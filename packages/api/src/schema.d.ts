@@ -13086,6 +13086,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/exceptions/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would */
+        post: operations["resolvePayrollRunExceptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve": {
         parameters: {
             query?: never;
@@ -30658,6 +30675,17 @@ export interface components {
                     /** @description The group's name; absent when it is restricted. */
                     pay_group?: string;
                 }[];
+                /** @description On PRORATION, planned work days that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
+                uncounted_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                    /** @description The minutes planned on these days, shifts on public holidays included. */
+                    scheduled_minutes: number;
+                    /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
+                    counted_in?: string;
+                }[];
             } & {
                 [key: string]: unknown;
             };
@@ -31034,9 +31062,9 @@ export interface components {
             ok: boolean;
             /** @description Soft signal only; can_close is the AND of the hard checks (attendance_material, period_lock). */
             warn: boolean;
-            /** @description A coded note; a client words it and shows a code it does not know as nothing. Months are YYYY-MM, days YYYY-MM-DD, lists comma-separated. On attendance_material: pay_group_roster_ambiguous (the run's legal entity has more than one pay group, so its roster is not known and the run cannot close), roster_empty (nobody to pay), attendance_missing:<people> (lines without closed attendance), or, with warn, snapshot_pending:<months> (the close takes those months' attendance snapshots). On period_lock: period_uncovered:<first day>:<last day>, repeated as :<first day>:<last day> for each further run of days (the attendance days no payroll lock covers), or, with warn, pay_group_lock_at_close (the close locks them for its pay group). On pending_leave: leave_pending:<requests>. On workplace_attendance_close, with warn: unclosed_workplaces:<workplaces>:<months>. */
+            /** @description A coded note; a client words it and shows a code it does not know as nothing. Months are YYYY-MM, days YYYY-MM-DD, lists comma-separated. On attendance_material: pay_group_roster_ambiguous (the run's legal entity has more than one pay group, so its roster is not known and the run cannot close), roster_empty (nobody to pay), attendance_missing:<people> (lines without closed attendance), or, with warn, snapshot_pending:<months> (the close takes those months' attendance snapshots). On period_lock: period_uncovered:<first day>:<last day>, repeated as :<first day>:<last day> for each further run of days (the attendance days no payroll lock covers), or, with warn, pay_group_lock_at_close (the close locks them for its pay group). On pending_leave: leave_pending:<requests>. On workplace_attendance_close, with warn: unclosed_workplaces:<workplaces>:<months>. On unrecorded_days, once for each that applies, planned work days that closed attendance holds without a record, as <people>:<days>:<first day>:<last day>: with warn, days_asked (they have passed: the calculation asks about each person's) and days_to_come (they had not passed at the calculation, or have not yet: the pay group's next run asks), and wage_unit_missing (nothing on record says how these people are paid, so no run asks, and the days count as 0 hours for anyone paid by the hour or day); without, days_in_monthly_pay (the base pay is fixed for the month). */
             note: string | null;
-            /** @description Up to 50 fix-link ids (draft lines missing attendance material, or pending leave requests); the note carries the full count. */
+            /** @description Up to 50 fix-link ids (draft lines missing attendance material, pending leave requests, or employees without a wage unit); the note carries the full count. */
             blocking_refs: components["schemas"]["Uuid"][];
         };
         PayrollProfessionalGate: {
@@ -34121,6 +34149,15 @@ export interface components {
             reason?: string;
             /** @description The decision_version of the exceptions the reader saw. A missing one, or one of a run that was calculated again since, is refused with 409 stale_version. */
             expected_version?: string;
+        };
+        ResolvePayrollExceptionsRequest: {
+            /** @enum {string} */
+            action: "CONFIRM" | "HOLD";
+            /** @description Stored with each exception. Required for HOLD (a blank reason is rejected with 422). */
+            reason?: string;
+            /** @description The decision_version of the exceptions the reader saw. With a missing one, or one of a run that was calculated again since, nobody is answered (409 stale_version). */
+            expected_version?: string;
+            exception_ids: components["schemas"]["Uuid"][];
         };
         ResolvedInstance: {
             /** Format: uuid */
@@ -66159,6 +66196,39 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    resolvePayrollRunExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolvePayrollExceptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description How many exceptions were resolved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        resolved: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     resolvePayrollRunException: {

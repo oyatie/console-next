@@ -55,6 +55,9 @@
     "/api/v1/payroll/runs/{id}/exceptions": [
       "get"
     ],
+    "/api/v1/payroll/runs/{id}/exceptions/resolve": [
+      "post"
+    ],
     "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve": [
       "post"
     ],
@@ -151,6 +154,7 @@
     "PayrollWageLedgerRow",
     "PayrollWageSourceInput",
     "ResolvePayrollExceptionRequest",
+    "ResolvePayrollExceptionsRequest",
     "SchedulePayrollDisbursementRequest"
   ],
   "external_schemas": [

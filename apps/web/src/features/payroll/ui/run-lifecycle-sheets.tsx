@@ -10,7 +10,6 @@ import { CommandError } from "../../../lib/react/command-error";
 import { useSettled } from "../../../lib/react/settled";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Chip } from "../../../ui/chip";
 import { Checks } from "../../../ui/choice/checks";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Composer } from "../../../ui/composer/composer";
@@ -31,10 +30,11 @@ import {
 } from "../api";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt, isStaleVersion, payrollLifecycleError, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
+import { issuedReceipt, isStaleVersion, payrollLifecycleError, preflightLabel, refusedSource, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import { LockRunPeriod } from "./run-period-lock";
+import { PreflightFinding } from "./preflight-finding";
 import s from "./payroll-console.module.css";
 
 type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
@@ -254,14 +254,10 @@ export function RunLifecycleSheet({
               label={t("payrollRun.tool.preflight")}
               items={preflight.data.checks.map((c, i) => ({
                 key: `${c.key}-${i}`,
-                label: c.key === "workplace_attendance_close" ? t("payroll.preflight.workplaceClose")
-                  : c.key === "period_lock" ? t("attendance.close.periodLock") : (c.label_ko ?? c.key),
+                label: preflightLabel(c),
                 value: (
                   <div className={s.headActions}>
-                    <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
-                      {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
-                    </Chip>
-                    {preflightNote(c.note) && <span>{preflightNote(c.note)}</span>}
+                    <PreflightFinding check={c} />
                     {c.key === "attendance_material" && c.note?.startsWith("attendance_missing:") && (
                       <Link to="/attendance" search={{ tab: "close", month: (detail.run.variable_period_start ?? detail.run.period_start).slice(0, 7) }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                         {t("attendance.tab.close")}

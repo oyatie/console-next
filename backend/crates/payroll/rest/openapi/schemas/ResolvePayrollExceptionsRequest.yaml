@@ -1,0 +1,21 @@
+type: object
+additionalProperties: false
+required: [action, exception_ids]
+properties:
+  action:
+    type: string
+    enum: [CONFIRM, HOLD]
+  reason:
+    type: string
+    description: Stored with each exception. Required for HOLD (a blank reason is rejected with 422).
+  expected_version:
+    type: string
+    description: The decision_version of the exceptions the reader saw. With a missing one, or one of a run that was
+      calculated again since, nobody is answered (409 stale_version).
+  exception_ids:
+    type: array
+    minItems: 1
+    maxItems: 500
+    uniqueItems: true
+    items:
+      $ref: '#/components/schemas/Uuid'

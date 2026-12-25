@@ -30274,6 +30274,48 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/payroll/runs/{id}/exceptions/resolve:
+    post:
+      x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: resolvePayrollRunExceptions
+      summary: Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolvePayrollExceptionsRequest'
+      responses:
+        '200':
+          description: How many exceptions were resolved.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resolved]
+                properties:
+                  resolved: { type: integer, minimum: 1 }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -66181,6 +66223,20 @@ components:
                   from: { type: string, format: date }
                   to: { type: string, format: date }
                   pay_group: { type: string, description: The group's name; absent when it is restricted. }
+            uncounted_days:
+              type: array
+              description: On PRORATION, planned work days that this run, or an earlier approved one of the
+                group that they had not passed for, pays nothing for because closed attendance holds no
+                record of them. Only for someone paid by the hour or day. Once answered they stay with
+                the answer; days that come up later are an exception of their own.
+              items:
+                type: object
+                required: [from, to, scheduled_minutes]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  scheduled_minutes: { type: integer, minimum: 1, description: "The minutes planned on these days, shifts on public holidays included." }
+                  counted_in: { type: string, pattern: "^\\d{4}-\\d{2}$", description: The payroll month of the earlier run that counted them as zero; absent for this run. }
         linked_refs:
           type: array
           description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the
@@ -66834,7 +66890,7 @@ components:
       properties:
         key:
           type: string
-          x-extensible-enum: [attendance_material, period_lock, pending_leave, workplace_attendance_close]
+          x-extensible-enum: [attendance_material, period_lock, pending_leave, workplace_attendance_close, unrecorded_days]
         label_ko:
           type: string
         ok:
@@ -66854,10 +66910,15 @@ components:
             close takes those months' attendance snapshots). On period_lock: period_uncovered:<first day>:<last day>, repeated
             as :<first day>:<last day> for each further run of days (the attendance days no payroll lock covers), or, with warn, pay_group_lock_at_close (the close locks them for its
             pay group). On pending_leave: leave_pending:<requests>. On workplace_attendance_close, with warn:
-            unclosed_workplaces:<workplaces>:<months>.
+            unclosed_workplaces:<workplaces>:<months>. On unrecorded_days, once for each that applies, planned work days that
+            closed attendance holds without a record, as <people>:<days>:<first day>:<last day>: with warn, days_asked (they
+            have passed: the calculation asks about each person's) and days_to_come (they had not passed at the calculation, or
+            have not yet: the pay group's next run asks), and wage_unit_missing (nothing on record says how these people are
+            paid, so no run asks, and the days count as 0 hours for anyone paid by the hour or day); without,
+            days_in_monthly_pay (the base pay is fixed for the month).
         blocking_refs:
           type: array
-          description: Up to 50 fix-link ids (draft lines missing attendance material, or pending leave requests); the note carries the full count.
+          description: Up to 50 fix-link ids (draft lines missing attendance material, pending leave requests, or employees without a wage unit); the note carries the full count.
           items:
             $ref: '#/components/schemas/Uuid'
     PayrollProfessionalGate:
@@ -73348,6 +73409,28 @@ components:
           type: string
           description: The decision_version of the exceptions the reader saw. A missing one, or one of a run that was
             calculated again since, is refused with 409 stale_version.
+    ResolvePayrollExceptionsRequest:
+      type: object
+      additionalProperties: false
+      required: [action, exception_ids]
+      properties:
+        action:
+          type: string
+          enum: [CONFIRM, HOLD]
+        reason:
+          type: string
+          description: Stored with each exception. Required for HOLD (a blank reason is rejected with 422).
+        expected_version:
+          type: string
+          description: The decision_version of the exceptions the reader saw. With a missing one, or one of a run that was
+            calculated again since, nobody is answered (409 stale_version).
+        exception_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
     ResolvedInstance:
       type: object
       required: [id, type, title]
