@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
 import type { OwnDay, OwnEntry } from "./domain/own-month";
-import { clockedText, clockText, entryText, leftOutText, overtimeOf, planText, stateText } from "./present";
+import { clockedText, clockText, entryText, leftOutText, overtimeOf, planText, stateText, weekTimes } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -39,11 +39,25 @@ test("a record that HR kept says what it leaves out, and beside any record stand
   expect(leftOutText(day({ kept: { left_out_minutes: 180 } }))).toBe(t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) }));
   expect(leftOutText(day({ kept: {} }))).toBeUndefined();
   const entry: OwnEntry = { kind: "TIMES", segments: [{ start: 540, end: 1080 }] };
-  const beside = day({ entry, clock: { out_minutes: 1260 } });
-  expect(clockedText(beside, "out_minutes")).toBe(t("me.attendance.desk.week.clocked", { time: "21:00" }));
-  expect(clockedText(beside, "in_minutes")).toBeUndefined();
+  const clock = { in_minutes: 540, out_minutes: 1260 };
+  const nine = t("me.attendance.desk.week.clocked", { time: "09:00" });
+  const late = t("me.attendance.desk.week.clocked", { time: "21:00" });
+  const beside = (entry: OwnEntry) => [clockedText(day({ entry, clock }), "in_minutes"), clockedText(day({ entry, clock }), "out_minutes")];
+  expect(beside(entry)).toEqual([undefined, late]);
+  expect(beside({ kind: "CLOCK_IN_ONLY", segments: [{ start: 540, end: 540 }] })).toEqual([undefined, late]);
+  expect(beside({ kind: "ABSENT", segments: [] })).toEqual([nine, late]);
   // Without a record the day's own columns say it.
   expect(clockedText(day({ clock: { out_minutes: 1260 } }), "out_minutes")).toBeUndefined();
+});
+
+test("the week never says one time twice: the record's, the clock's below it where that differs, or the clock's alone", () => {
+  const clock = { in_minutes: 540, out_minutes: 1260 };
+  const times = (entry?: OwnEntry) => [weekTimes(day({ entry, clock }), "in_minutes"), weekTimes(day({ entry, clock }), "out_minutes")];
+  const clocked = t("me.attendance.desk.week.clocked", { time: "21:00" });
+  expect(times({ kind: "TIMES", segments: [{ start: 540, end: 720 }, { start: 780, end: 1080 }] })).toEqual([["09:00"], ["18:00", clocked]]);
+  for (const entry of [undefined, { kind: "DECLARED", segments: [] }, { kind: "ABSENT", segments: [] }, { kind: "CLOCK_IN_ONLY", segments: [{ start: 540, end: 540 }] }] as (OwnEntry | undefined)[])
+    expect(times(entry)).toEqual([["09:00"], ["21:00"]]);
+  expect(weekTimes(day(), "in_minutes")).toEqual(["—"]);
 });
 
 test("a split day lists each of its spells", () => {

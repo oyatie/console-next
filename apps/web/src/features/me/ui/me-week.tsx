@@ -9,7 +9,7 @@ import { RecordDays, RecordMeterBand, RecordTicks } from "../../../ui/patterns/r
 import { GroupedTable, type Column } from "../../../ui/table-grouped";
 import { dayState, isRestDay, refusedByDate, scheduledMinutes, weekBar, type OwnDay, type OwnMonth, type OwnWeek } from "../domain/own-month";
 import { isoMondayOf } from "../domain/week";
-import { clockedText, clockText, leftOutText, overtimeOf, planText, stateText, uncountedText } from "../present";
+import { leftOutText, overtimeOf, planText, stateText, uncountedText, weekTimes } from "../present";
 import { OvertimeBadge } from "./overtime-badge";
 import s from "./me.module.css";
 
@@ -51,17 +51,12 @@ export function MeWeekBar({ week, range }: { week: OwnWeek; range: string }) {
 export function MeWeekTable({ data, week, title, range, today, day: chosen, onDay }: { data: OwnMonth; week: OwnWeek; title: string; range: string; today: string; day: string; onDay: (date: string) => void }) {
   const refused = refusedByDate(data);
   const days = data.days.filter(d => isoMondayOf(d.date) === week.week_start);
-  const clocked = ({ entry, clock }: OwnDay): { in?: number; out?: number } => {
-    if (entry?.kind === "TIMES") return { in: entry.segments[0]?.start, out: entry.segments.at(-1)?.end };
-    return { in: entry?.kind === "CLOCK_IN_ONLY" ? entry.segments[0]?.start : clock?.in_minutes, out: clock?.out_minutes };
-  };
-  const time = (minutes: number | undefined) => (minutes === undefined ? "—" : clockText(minutes));
-  const over = (value: ReactNode, below: string | undefined) => (below ? <>{value}<br />{below}</> : value);
+  const over = (value: ReactNode, below?: string) => (below ? <>{value}<br />{below}</> : value);
   const columns: Column<OwnDay>[] = [
     { header: t("me.attendance.schedule.col.date"), type: "date", emphasis: "strong", cell: d => fmtDateShortWeekday(d.date) },
     { header: t("me.attendance.desk.month.plan"), type: "text", cell: d => planText(d) },
-    { header: t("me.attendance.desk.week.in"), type: "time", cell: d => over(time(clocked(d).in), clockedText(d, "in_minutes")) },
-    { header: t("me.attendance.desk.week.out"), type: "time", cell: d => over(time(clocked(d).out), clockedText(d, "out_minutes")) },
+    { header: t("me.attendance.desk.week.in"), type: "time", cell: d => over(...weekTimes(d, "in_minutes")) },
+    { header: t("me.attendance.desk.week.out"), type: "time", cell: d => over(...weekTimes(d, "out_minutes")) },
     {
       header: t("me.attendance.desk.week.worked"),
       type: "duration",

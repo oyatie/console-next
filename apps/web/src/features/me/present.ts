@@ -54,10 +54,27 @@ export function stateText(state: string): string {
 export const leftOutText = ({ kept }: OwnDay) =>
   kept?.left_out_minutes ? t("attendanceClose.keep.leftOut", { time: fmtMinutes(kept.left_out_minutes) }) : undefined;
 
-/** A clock time that came after a day's record: the times of the day itself are the record's. */
-export function clockedText({ entry, clock }: OwnDay, at: "in_minutes" | "out_minutes"): string | undefined {
-  const minutes = entry && clock?.[at];
-  return minutes === undefined ? undefined : t("me.attendance.desk.week.clocked", { time: clockText(minutes) });
+type TimeOf = "in_minutes" | "out_minutes";
+
+/** The clock time that a day's record holds, if it holds one. */
+function recordedTime({ entry }: OwnDay, at: TimeOf): number | undefined {
+  if (at === "in_minutes") return entry?.kind === "TIMES" || entry?.kind === "CLOCK_IN_ONLY" ? entry.segments[0]?.start : undefined;
+  return entry?.kind === "TIMES" ? entry.segments.at(-1)?.end : undefined;
+}
+
+/** A clock time beside a day's record that is not the record's own. */
+export function clockedText(day: OwnDay, at: TimeOf): string | undefined {
+  const minutes = day.entry && day.clock?.[at];
+  return minutes === undefined || minutes === recordedTime(day, at) ? undefined : t("me.attendance.desk.week.clocked", { time: clockText(minutes) });
+}
+
+/** A day's time in the week: the record's with what was clocked instead below it, or the clock's alone. */
+export function weekTimes(day: OwnDay, at: TimeOf): [string, string?] {
+  const recorded = recordedTime(day, at);
+  const minutes = recorded ?? day.clock?.[at];
+  if (minutes === undefined) return ["—"];
+  const below = recorded === undefined ? undefined : clockedText(day, at);
+  return below ? [clockText(minutes), below] : [clockText(minutes)];
 }
 
 export type OvertimeMark = { tone: "unapproved" | "refused" | "overtime" | "holiday"; text: string; word: string; minutes: number };
