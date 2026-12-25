@@ -5556,6 +5556,21 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/me/month:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [attendance]
+      operationId: getMyAttendanceMonth
+      summary: The signed-in person's own attendance month — each day with its plan, record and marks, each week against its limits, and the month's overtime decisions and corrections
+      description: Evaluated by the same rules as the manager's month board. An account with no placed employee record reads an empty month. Nobody else is named.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: month, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+      responses:
+        '200': { description: Own month, content: { application/json: { schema: { $ref: '#/components/schemas/OwnAttendanceMonth' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/me/schedule:
     get:
       tags: [attendance]
@@ -44304,7 +44319,7 @@ components:
       type: object
       # Additive for N-1 fixtures; the server always returns intervals.
       required: [date, plan, recognition, marks]
-      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' } }
+      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, clock: { type: object, description: 'On a person''s month: clock events no record of the day has taken in. Absent otherwise.', properties: { in_minutes: { type: integer, description: 'The first clock-in, in minutes of the date.' }, out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight.' }, clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included.' } } } }
     AttendanceDayBoard:
       type: object
       required: [date, judged, ledger, marks, groups]
@@ -44405,7 +44420,7 @@ components:
     AttendanceGridCell:
       type: object
       required: [date, plan_kind, recognised, unrecognised, not_worked]
-      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' } }
+      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' } }
     AttendanceGridRow:
       type: object
       required: [employee_id, name, own, cells, totals, month_state]
@@ -45263,15 +45278,28 @@ components:
         name: { type: string }
         team: { type: string, nullable: true }
         week_start: { type: string, format: date }
-        current_minutes: { type: integer, format: int64, description: "Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds." }
-        projected_minutes: { type: integer, format: int64, description: "Projected time this week in whole minutes, rounded down from seconds." }
-        recognized_minutes: { type: integer, format: int64, nullable: true, description: "Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included." }
+        current_minutes: { type: integer, format: int64, description: "Minutes worked on the recorded days of this week, breaks left out, as the person's own month counts them." }
+        projected_minutes: { type: integer, format: int64, description: "current_minutes, the schedule still to come this week and the overtime already approved on it." }
+        recognized_minutes: { type: integer, format: int64, nullable: true, description: "Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or one of them is on a day with no schedule or no workplace, or was left without a clock-out before today. Missing days are not included." }
         overtime_minutes: { type: integer, format: int64, nullable: true, description: "Overtime the day board shows for the days of this week, regardless of approval: time outside the schedule on a workday, and time past the daily or weekly limit. Null under the same conditions as recognized_minutes." }
         current_hours: { type: number, deprecated: true, description: "current_minutes in hours; use current_minutes." }
         projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
         recognized_hours: { type: number, nullable: true, deprecated: true, description: "recognized_minutes in hours; use recognized_minutes." }
         overtime_hours: { type: number, nullable: true, deprecated: true, description: "overtime_minutes in hours; use overtime_minutes." }
-        tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }
+        clocked_minutes: { type: integer, format: int64, description: "Minutes clocked on the uncounted days before today, breaks included. In no other figure of this row, and approved by nobody." }
+        uncounted:
+          type: array
+          description: "Days before today, and today once a clock-out is missing, that were worked or clocked and are in no figure of this row: what each lacks, and its clock times."
+          items:
+            type: object
+            required: [date, mark]
+            properties:
+              date: { type: string, format: date }
+              mark: { $ref: '#/components/schemas/AttendanceMark' }
+              in_minutes: { type: integer, description: The first clock-in, in minutes of the date. }
+              out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight.' }
+              clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included. Absent when none was closed.' }
+        tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "The counted week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no statutory working-hours register is on file, or a day in uncounted could still take the week over a limit." }
         acked: { type: boolean }
         acked_at: { type: string, format: date-time, nullable: true }
     AttendanceWindow:
@@ -48457,6 +48485,11 @@ components:
           type: string
           minLength: 1
           maxLength: 128
+        long_span_confirmed:
+          type: boolean
+          description: >-
+            Optional (false when omitted). The person says that they clock out only now, although open_shift.next is CLOCK_IN.
+            Without it such a clock-out is refused with 409 attendance.refuse.long_shift, as it may come from a page left open since.
         note:
           type: string
           maxLength: 500
@@ -51226,6 +51259,22 @@ components:
         console_clock_out:
           type: boolean
           description: Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint.
+        open_shift:
+          type: object
+          description: The shift the current employee has not clocked out of. Absent once they have. Returned by the self endpoint.
+          required: [work_date, missing_out, next]
+          properties:
+            work_date:
+              type: string
+              format: date
+              description: The date of the clock-in, also after midnight.
+            missing_out:
+              type: boolean
+              description: It is more than four hours past the planned end of the shift. A clock-in no plan covers is held to the stretch the company asks about before recording it.
+            next:
+              type: string
+              enum: [CLOCK_OUT, CLOCK_IN]
+              description: The record that comes next. CLOCK_IN when the clock-in is so long ago that a clock-out needs long_span_confirmed.
         items:
           type: array
           items:
@@ -65234,6 +65283,15 @@ components:
           nullable: true
         created_at:
           $ref: '#/components/schemas/Timestamp'
+    OwnAttendanceEntry:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [kind, segments]
+      properties:
+        kind: { $ref: '#/components/schemas/AttendanceEntryKind' }
+        segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }
+        declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }
+        break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break taken out of clock times on a day with no work schedule.' }
     OwnAttendanceException:
       type: object
       additionalProperties: false
@@ -65249,17 +65307,91 @@ components:
       additionalProperties: false
       required: [action, reason, resolved_at]
       properties: { action: { type: string }, reason: { type: string }, ot_hours: { type: string, nullable: true }, resolved_at: { type: string, format: date-time } }
+    OwnAttendanceMonth:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [month, days, weeks, overtime, corrections]
+      properties:
+        month: { type: string }
+        days:
+          type: array
+          description: Every day of `weeks` the person was placed on, so the days of a neighbouring month in the first and last week too.
+          items:
+            type: object
+            required: [date, plan, expected_minutes, approved_minutes, planned_overtime_minutes, waiting_minutes, marks]
+            properties:
+              date: { type: string, format: date }
+              plan: { $ref: '#/components/schemas/AttendancePlan' }
+              entry: { $ref: '#/components/schemas/OwnAttendanceEntry' }
+              clock:
+                type: object
+                description: The day's clock-ins and clock-outs while no record holds them; their time is in no sum yet. Empty for other clock events.
+                properties:
+                  in_minutes: { type: integer, description: The first clock-in, in minutes of the date. }
+                  out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight. Absent while the person is clocked in.' }
+                  clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed.' }
+              missing_out: { type: boolean, description: 'Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise.' }
+              worked_minutes: { type: integer, description: 'Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule.' }
+              expected_minutes: { type: integer, description: 'Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day.' }
+              approved_minutes: { type: integer, description: Worked outside the schedule and approved. }
+              planned_overtime_minutes: { type: integer, description: Approved for today or later and not worked yet. }
+              waiting_minutes: { type: integer, description: 'Worked outside the schedule with no decision yet, before the work or after it.' }
+              marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }
+              off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day. Absent when a record was owed.' }
+              half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave. Absent when none.' }
+        weeks:
+          type: array
+          description: The Monday-to-Sunday weeks touching the month.
+          items:
+            type: object
+            required: [week_start, worked_minutes, projected_minutes, standard_minutes, uncounted_days, tone]
+            properties:
+              week_start: { type: string, format: date }
+              worked_minutes: { type: integer }
+              projected_minutes: { type: integer, description: Worked plus still expected. }
+              standard_minutes: { type: integer, description: 'Work past these minutes is overtime: the weekly minutes of a part-time contract, else 40 hours.' }
+              limit_minutes: { type: integer, format: int64, description: 'The most the week may hold: the contract''s weekly minutes, 40 hours at most, and the overtime the law adds. Absent when the register holds no limit for the date.' }
+              uncounted_days: { type: integer, description: 'Days worked or clocked whose time is in neither sum yet.' }
+              clocked_minutes: { type: integer, description: 'Clocked on the uncounted days before today, breaks included. In neither sum. Absent when none.' }
+              tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: 'The projected week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.' }
+        overtime:
+          type: array
+          description: The month's overtime, what still waits first, in one row a day, and then the newest decision.
+          items:
+            type: object
+            required: [date, status, minutes]
+            properties:
+              date: { type: string, format: date }
+              status: { type: string, enum: [WAITING, APPROVED, REJECTED, NOT_WORK], description: 'WAITING: worked and undecided. REJECTED: refused before the work. NOT_WORK: decided after the work to have been no work.' }
+              from_minutes: { type: integer, description: Absent for hours recorded without clock times and for more than one stretch of them. }
+              to_minutes: { type: integer }
+              minutes: { type: integer }
+              reason: { type: string }
+              decided_at: { type: string, format: date-time }
+        corrections:
+          type: array
+          description: Records of the month that were corrected or removed, newest first.
+          items:
+            type: object
+            required: [date, corrected_at]
+            properties:
+              date: { type: string, format: date }
+              before: { $ref: '#/components/schemas/OwnAttendanceEntry' }
+              after: { $ref: '#/components/schemas/OwnAttendanceEntry' }
+              reason: { type: string }
+              corrected_at: { type: string, format: date-time }
     OwnAttendanceWeek52:
       type: object
       additionalProperties: false
       required: [week_start, current_minutes, projected_minutes, current_hours, projected_hours, tone]
       properties:
         week_start: { type: string, format: date }
-        current_minutes: { type: integer, format: int64, description: "Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds." }
-        projected_minutes: { type: integer, format: int64, description: "Projected time this week in whole minutes, rounded down from seconds." }
+        current_minutes: { type: integer, format: int64, description: "Recognised minutes of the week's records: no breaks, and nothing for a day still without a record." }
+        projected_minutes: { type: integer, format: int64, description: "Worked plus the schedule and the approved overtime still to come this week." }
         current_hours: { type: number, deprecated: true, description: "current_minutes in hours; use current_minutes." }
         projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
-        tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }
+        uncounted_days: { type: integer, description: "Days worked or clocked whose time is in neither sum yet." }
+        tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "The projected week against the person's own limit. UNKNOWN: no register or warning on file, or below them with a past day not counted yet." }
         acknowledged_at: { type: string, format: date-time, nullable: true }
     OwnAttendanceWeek52Response:
       type: object

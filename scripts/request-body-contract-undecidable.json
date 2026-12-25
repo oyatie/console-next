@@ -909,7 +909,7 @@
       "body_type": "CreateEmployeeAttendanceRecordRequest",
       "body_struct_file": "backend/app/src/hr_bodies.rs",
       "body_struct": "CreateEmployeeAttendanceRecordRequest",
-      "schema_sha256": "902806514581f2b1f36f3952d5957e5533f78817bd315c4ac2b6ec114f3a3ea1",
+      "schema_sha256": "95edfc7bb5f0ce22b2cb6c367101dd78a425636416653677338f2d39ffebe65e",
       "status": "resolved"
     },
     {

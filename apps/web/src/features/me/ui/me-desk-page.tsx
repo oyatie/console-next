@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate, fmtMonth, fmtMinutes } from "@console/i18n/format";
-import { CHANGE_REQUEST_STATUS, EMPLOYEE_STATUS, codeText, labeled } from "../../../lib/labels";
+import { CHANGE_REQUEST_STATUS, EMPLOYEE_STATUS, codeText, labeled, leaveKindText } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { readGroup } from "../../../lib/react/query-view";
@@ -29,6 +29,7 @@ import {
 } from "../api";
 import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { isoMondayOf } from "../domain/week";
+import { uncountedText } from "../present";
 import { MeAttendanceSections } from "./me-attendance-sections";
 import s from "./me.module.css";
 
@@ -84,6 +85,7 @@ export function MeDeskPage() {
             ? fmtMinutes(availableWeek52.current_minutes)
             : t("me.attendance.week52.notAvailable"),
           tone: availableWeek52 ? undefined : "muted",
+          meta: uncountedText(availableWeek52),
         },
         {
           key: "requests",
@@ -195,7 +197,7 @@ export function MeDeskPage() {
               empty={<EmptyState compact title={t("me.desk.leave.empty")} reason={null} />}
               columns={[
                 { id: "period", header: t("me.attendance.records.col.date"), card: "fact", rowHeader: true, cell: r => `${fmtDate(r.start_date)} ~ ${fmtDate(r.end_date)}` },
-                { id: "type", header: t("attendance.col.kind"), card: "title", cell: r => r.leave_type === "half_day" ? t(r.partial_day_period === "pm" ? "leave.type.halfPm" : "leave.type.halfAm") : t("leave.type.annual") },
+                { id: "type", header: t("attendance.col.kind"), card: "title", cell: r => leaveKindText(r) },
                 { id: "status", header: t("attendance.col.state"), card: "status", cell: r => {
                   const tone = r.status === "approved" ? "ok" : r.status === "rejected" || r.status === "returned" ? "danger" : r.status === "time_change_consult" ? "warn" : "info";
                   const key = r.status === "approved" ? "leave.status.approved" : r.status === "rejected" || r.status === "returned" ? "leave.status.rejected" : r.status === "time_change_consult" ? "leave.status.consult" : "leave.status.pending";

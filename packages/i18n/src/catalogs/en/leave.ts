@@ -17,6 +17,8 @@ export const enLeave = {
   "leave.type.annual": "Annual",
   "leave.type.halfAm": "Morning half",
   "leave.type.halfPm": "Afternoon half",
+  "leave.type.half": "Half-day leave",
+  "leave.type.halfMark": "HL",
   "leave.date.label": "Dates",
   "leave.date.modeLabel": "Duration",
   "leave.date.oneDay": "Single day",

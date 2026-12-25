@@ -246,7 +246,7 @@ export function DayOpenPaneBody({
       mode={mode}
       onModeChange={onModeChange}
       onClose={onClose}
-      onRewrite={onClose}
+      onRewrite={() => onModeChange("record")}
       onDone={m => {
         onClose();
         onSetNote(m);

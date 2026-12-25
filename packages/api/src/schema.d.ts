@@ -2396,6 +2396,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/me/month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's own attendance month — each day with its plan, record and marks, each week against its limits, and the month's overtime decisions and corrections
+         * @description Evaluated by the same rules as the manager's month board. An account with no placed employee record reads an empty month. Nobody else is named.
+         */
+        get: operations["getMyAttendanceMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/me/schedule": {
         parameters: {
             query?: never;
@@ -19063,6 +19083,17 @@ export interface components {
             planned_vs_actual?: components["schemas"]["AttendancePlannedVsActual"];
             /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
             off_work?: string;
+            /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
+            half_leave?: string[];
+            /** @description On a person's month: clock events no record of the day has taken in. Absent otherwise. */
+            clock?: {
+                /** @description The first clock-in, in minutes of the date. */
+                in_minutes?: number;
+                /** @description The last clock-out, past 1440 after midnight. */
+                out_minutes?: number;
+                /** @description Each clock-in to its clock-out, breaks included. */
+                clocked_minutes?: number;
+            };
         };
         AttendanceDayBoard: {
             /** @description Requested-day issue counts before row filters or pagination; earliest_date is the oldest matching issue in the authorized scope within that calendar month, through the requested day, including people who left earlier in the month. */
@@ -19222,6 +19253,8 @@ export interface components {
             marks?: components["schemas"]["AttendanceMark"][];
             /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
             off_work?: string;
+            /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
+            half_leave?: string[];
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -20076,17 +20109,17 @@ export interface components {
             week_start: string;
             /**
              * Format: int64
-             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             * @description Minutes worked on the recorded days of this week, breaks left out, as the person's own month counts them.
              */
             current_minutes: number;
             /**
              * Format: int64
-             * @description Projected time this week in whole minutes, rounded down from seconds.
+             * @description current_minutes, the schedule still to come this week and the overtime already approved on it.
              */
             projected_minutes: number;
             /**
              * Format: int64
-             * @description Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included.
+             * @description Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or one of them is on a day with no schedule or no workplace, or was left without a clock-out before today. Missing days are not included.
              */
             recognized_minutes?: number | null;
             /**
@@ -20115,7 +20148,24 @@ export interface components {
              */
             overtime_hours?: number | null;
             /**
-             * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
+             * Format: int64
+             * @description Minutes clocked on the uncounted days before today, breaks included. In no other figure of this row, and approved by nobody.
+             */
+            clocked_minutes?: number;
+            /** @description Days before today, and today once a clock-out is missing, that were worked or clocked and are in no figure of this row: what each lacks, and its clock times. */
+            uncounted?: {
+                /** Format: date */
+                date: string;
+                mark: components["schemas"]["AttendanceMark"];
+                /** @description The first clock-in */
+                in_minutes?: number;
+                /** @description The last clock-out, past 1440 after midnight. */
+                out_minutes?: number;
+                /** @description Each clock-in to its clock-out, breaks included. Absent when none was closed. */
+                clocked_minutes?: number;
+            }[];
+            /**
+             * @description The counted week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no statutory working-hours register is on file, or a day in uncounted could still take the week over a limit.
              * @enum {string}
              */
             tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";
@@ -21870,6 +21920,8 @@ export interface components {
         CreateEmployeeAttendanceRecordRequest: {
             kind: components["schemas"]["AttendanceRecordKind"];
             idempotency_key: string;
+            /** @description Optional (false when omitted). The person says that they clock out only now, although open_shift.next is CLOCK_IN. Without it such a clock-out is refused with 409 attendance.refuse.long_shift, as it may come from a page left open since. */
+            long_span_confirmed?: boolean;
             note?: string | null;
         };
         /** @description The first contract (G1), recorded in the same transaction. The kind must fit employment_type (REGULAR OPEN_ENDED; CONTRACT FIXED_TERM; PART_TIME PART_TIME; INTERN FIXED_TERM or OPEN_ENDED; DAILY DAILY; EXECUTIVE EXECUTIVE_MANDATE; DISPATCHED_IN and OUTSOURCED_ON_SITE DISPATCH_OUTSOURCING; FREELANCE FREELANCE_SERVICE). Omitted terms default from the registration. */
@@ -23229,6 +23281,21 @@ export interface components {
         EmployeeAttendanceRecordPage: {
             /** @description Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint. */
             console_clock_out?: boolean;
+            /** @description The shift the current employee has not clocked out of. Absent once they have. Returned by the self endpoint. */
+            open_shift?: {
+                /**
+                 * Format: date
+                 * @description The date of the clock-in, also after midnight.
+                 */
+                work_date: string;
+                /** @description It is more than four hours past the planned end of the shift. A clock-in no plan covers is held to the stretch the company asks about before recording it. */
+                missing_out: boolean;
+                /**
+                 * @description The record that comes next. CLOCK_IN when the clock-in is so long ago that a clock-out needs long_span_confirmed.
+                 * @enum {string}
+                 */
+                next: "CLOCK_OUT" | "CLOCK_IN";
+            };
             items: components["schemas"]["EmployeeAttendanceRecord"][];
             /** Format: int64 */
             total: number;
@@ -30132,6 +30199,13 @@ export interface components {
             recorded_by_name: string | null;
             created_at: components["schemas"]["Timestamp"];
         };
+        OwnAttendanceEntry: {
+            kind: components["schemas"]["AttendanceEntryKind"];
+            segments: components["schemas"]["AttendanceWindow"][];
+            declared?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description The break taken out of clock times on a day with no work schedule. */
+            break_minutes?: number;
+        };
         OwnAttendanceException: {
             id: components["schemas"]["Uuid"];
             code: string;
@@ -30165,17 +30239,104 @@ export interface components {
             /** Format: date-time */
             resolved_at: string;
         };
+        OwnAttendanceMonth: {
+            month: string;
+            /** @description Every day of `weeks` the person was placed on, so the days of a neighbouring month in the first and last week too. */
+            days: {
+                /** Format: date */
+                date: string;
+                plan: components["schemas"]["AttendancePlan"];
+                entry?: components["schemas"]["OwnAttendanceEntry"];
+                /** @description The day's clock-ins and clock-outs while no record holds them; their time is in no sum yet. Empty for other clock events. */
+                clock?: {
+                    /** @description The first clock-in */
+                    in_minutes?: number;
+                    /** @description The last clock-out, past 1440 after midnight. Absent while the person is clocked in. */
+                    out_minutes?: number;
+                    /** @description Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed. */
+                    clocked_minutes?: number;
+                };
+                /** @description Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise. */
+                missing_out?: boolean;
+                /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
+                worked_minutes?: number;
+                /** @description Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day. */
+                expected_minutes: number;
+                /** @description Worked outside the schedule and approved. */
+                approved_minutes: number;
+                /** @description Approved for today or later and not worked yet. */
+                planned_overtime_minutes: number;
+                /** @description Worked outside the schedule with no decision yet, before the work or after it. */
+                waiting_minutes: number;
+                marks: components["schemas"]["AttendanceMark"][];
+                /** @description Why the person owed no record on the day. Absent when a record was owed. */
+                off_work?: string;
+                /** @description The halves of the day taken as approved leave. Absent when none. */
+                half_leave?: string[];
+            }[];
+            /** @description The Monday-to-Sunday weeks touching the month. */
+            weeks: {
+                /** Format: date */
+                week_start: string;
+                worked_minutes: number;
+                /** @description Worked plus still expected. */
+                projected_minutes: number;
+                /** @description Work past these minutes is overtime: the weekly minutes of a part-time contract, else 40 hours. */
+                standard_minutes: number;
+                /**
+                 * Format: int64
+                 * @description The most the week may hold: the contract's weekly minutes, 40 hours at most, and the overtime the law adds. Absent when the register holds no limit for the date.
+                 */
+                limit_minutes?: number;
+                /** @description Days worked or clocked whose time is in neither sum yet. */
+                uncounted_days: number;
+                /** @description Clocked on the uncounted days before today, breaks included. In neither sum. Absent when none. */
+                clocked_minutes?: number;
+                /**
+                 * @description The projected week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.
+                 * @enum {string}
+                 */
+                tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";
+            }[];
+            /** @description The month's overtime, what still waits first, in one row a day, and then the newest decision. */
+            overtime: {
+                /** Format: date */
+                date: string;
+                /**
+                 * @description WAITING: worked and undecided. REJECTED: refused before the work. NOT_WORK: decided after the work to have been no work.
+                 * @enum {string}
+                 */
+                status: "WAITING" | "APPROVED" | "REJECTED" | "NOT_WORK";
+                /** @description Absent for hours recorded without clock times and for more than one stretch of them. */
+                from_minutes?: number;
+                to_minutes?: number;
+                minutes: number;
+                reason?: string;
+                /** Format: date-time */
+                decided_at?: string;
+            }[];
+            /** @description Records of the month that were corrected or removed, newest first. */
+            corrections: {
+                /** Format: date */
+                date: string;
+                before?: components["schemas"]["OwnAttendanceEntry"];
+                after?: components["schemas"]["OwnAttendanceEntry"];
+                reason?: string;
+                /** Format: date-time */
+                corrected_at: string;
+            }[];
+        };
         OwnAttendanceWeek52: {
             /** Format: date */
             week_start: string;
             /**
              * Format: int64
-             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             * @description Recognised minutes of the week's records: no breaks, and nothing for a day still without a record.
              */
             current_minutes: number;
             /**
              * Format: int64
-             * @description Projected time this week in whole minutes, rounded down from seconds.
+             * @description Worked plus the schedule and the approved overtime still to come this week.
              */
             projected_minutes: number;
             /**
@@ -30188,8 +30349,10 @@ export interface components {
              * @description projected_minutes in hours; use projected_minutes.
              */
             projected_hours: number;
+            /** @description Days worked or clocked whose time is in neither sum yet. */
+            uncounted_days?: number;
             /**
-             * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
+             * @description The projected week against the person's own limit. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.
              * @enum {string}
              */
             tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";
@@ -42746,6 +42909,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnAttendanceExceptionPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    getMyAttendanceMonth: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Own month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAttendanceMonth"];
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -5,7 +5,7 @@ import { Meter } from "./meter";
 
 export const order = 86;
 
-/** Continuous retention bars and segmented half-day leave meters across rest, warn, pending, and partial states. */
+/** Continuous retention bars and segmented half-day leave meters across rest, warn, pending, partial and past-threshold states. */
 export default function MeterGallery() {
   return (
     <section className="card gallery__section" data-meter-gallery="">
@@ -37,6 +37,7 @@ export default function MeterGallery() {
           valueText={tg("meter.leaveWarnText")}
         />
       </div>
+      <Meter value={11} pending={37} max={52} cells={52} warnFrom={40} label={tg("meter.weekLabel")} valueText={tg("meter.weekText")} />
     </section>
   );
 }

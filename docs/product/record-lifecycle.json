@@ -6450,7 +6450,8 @@
      "be": [
       "GET /api/v1/attendance/month",
       "GET /api/v1/attendance/days",
-      "GET /api/v1/attendance/people/{employee_id}/month"
+      "GET /api/v1/attendance/people/{employee_id}/month",
+      "GET /api/v1/attendance/me/month"
      ]
     },
     "update": {
