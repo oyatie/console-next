@@ -946,7 +946,7 @@
       "body_type": "ConfirmEmployeeExitCaseRequest",
       "body_struct_file": "backend/crates/hr/adapter-postgres/src/exits/types.rs",
       "body_struct": "ConfirmEmployeeExitCaseRequest",
-      "schema_sha256": "74a26579a8d1bb63b83c45c4c6ef4ff45ac0c75433a3116c5607773b779f5758",
+      "schema_sha256": "9fa3570e1569d0fe26f305f762c45b675d009d1bd974b1a592c73a4e3a49b32f",
       "status": "resolved"
     },
     {

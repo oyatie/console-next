@@ -8880,7 +8880,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm an employee exit case for HR/HQ review
-         * @description HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces the reported reason. Involuntary reasons are refused with 409 exit_protected_period when the statutory exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation). Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code. HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a different actor than the HR confirmer (403). It names the settlement its confirmer read (expected_generated_at), and one computed again since is 409 settlement_changed. With a complete settlement_input an HQ-confirmed case becomes SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
+         * @description HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces the reported reason. Involuntary reasons are refused with 409 exit_protected_period when the statutory exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation). Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code. HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a different actor than the HR confirmer (403). With a complete settlement_input an HQ-confirmed case becomes SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
          */
         post: operations["confirmEmployeeExitCase"];
         delete?: never;
@@ -21369,8 +21369,6 @@ export interface components {
                 ground_code?: string;
                 evidence_ref?: string;
             };
-            /** @description HQ tier only. The generated_at of the settlement_package on the screen, whose figures this confirms. Another one on record is refused with 409 settlement_changed and nothing is saved. A request that sends none is accepted as before; the next release requires it. */
-            expected_generated_at?: components["schemas"]["Timestamp"] | null;
             /** @description HR tier only (ignored by the HQ tier). TERMINATE requires all four acknowledgements — privacy_notice_ack, korean_labor_law_ack, payroll_cutoff_ack, retirement_settlement_ack; a missing one is 422 lifecycle_signoff_required naming it. */
             signoffs?: components["schemas"]["EmployeeLifecycleSignoffs"];
             settlement_input?: components["schemas"]["ExitSettlementInput"] | null;
@@ -23667,7 +23665,7 @@ export interface components {
             certification_status: "UNCERTIFIED_DRAFT" | "CERTIFIED";
             generated_at: components["schemas"]["Timestamp"];
             generated_by?: components["schemas"]["Uuid"];
-            /** @description Display name of `generated_by`, who computed these figures. Both are omitted when that is not on record. */
+            /** @description Display name of `generated_by`, who computed these figures. Both are omitted when that is not on record, and when figures are withheld. */
             generated_by_name?: string;
             submitted_by?: components["schemas"]["Uuid"];
             submitted_at?: components["schemas"]["Timestamp"];
@@ -56271,7 +56269,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Invalid transition, settlement_changed, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events. */
+            /** @description Invalid transition, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events. */
             409: {
                 headers: {
                     [name: string]: unknown;

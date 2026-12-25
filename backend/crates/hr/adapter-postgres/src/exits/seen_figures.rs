@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Settlement figures are replaced, confirmed and filed by someone who has seen the ones on
+//! Settlement figures are replaced and filed by someone who has seen the ones on
 //! record: a correction somebody else saved meanwhile is never overwritten or filed unread.
 
 use sqlx::{Postgres, Transaction};

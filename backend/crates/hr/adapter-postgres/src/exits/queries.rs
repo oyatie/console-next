@@ -192,6 +192,7 @@ pub fn exit_case_select_sql() -> &'static str {
           AND a.target_type = 'employee_exit_case'
           AND a.target_id = c.id::TEXT
           AND a.created_at = p.generated_at
+          AND a.action LIKE 'employee.exit.%'
         LIMIT 1
     ) g ON TRUE
     "#

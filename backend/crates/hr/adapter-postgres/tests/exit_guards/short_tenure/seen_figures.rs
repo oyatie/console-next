@@ -108,21 +108,37 @@ async fn of_two_saves_at_once_the_second_replaces_nothing(pool: PgPool) {
         let (_, saved) = both.first.unwrap();
         assert_eq!(both.second, Err((409, "settlement_changed")));
         assert_eq!(s.stands().await.0, Some(mine));
-        let read =
+        let case =
             s.w.hr
                 .exit_case(s.w.hr(second), s.id, &register)
                 .await
                 .unwrap();
-        let read = serde_json::to_value(read.settlement_package).unwrap();
+        let read = serde_json::to_value(&case.settlement_package).unwrap();
         assert_eq!(read["generated_at"], saved["generated_at"]);
         assert_eq!(read["generated_by"], json!(first));
         assert_eq!(read["generated_by_name"], name);
+        // Whoever may not read the figures is not told who computed them.
+        let member = Principal::new(
+            console_kernel_core::UserId::from_uuid(second),
+            OrgId::from_uuid(s.w.org),
+            BTreeSet::from([Role::Member]),
+            BranchScope::All,
+        );
+        let withheld = serde_json::to_value(case.for_reader(&member).settlement_package).unwrap();
+        assert_eq!(withheld["figures_withheld"], true);
+        assert_eq!(
+            (
+                withheld.get("generated_by"),
+                withheld.get("generated_by_name")
+            ),
+            (None, None)
+        );
         seen = read["generated_at"].clone();
     }
 }
 
 /// Headquarters computes the figures again when it confirms: a page opened before that saves
-/// nothing, and headquarters confirms no figures that were computed since it read them.
+/// nothing.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_page_opened_before_headquarters_confirmed_saves_nothing(pool: PgPool) {
     let w = live(&pool).await;
@@ -131,31 +147,15 @@ async fn a_page_opened_before_headquarters_confirmed_saves_nothing(pool: PgPool)
         .await
         .unwrap();
     let before = confirm(&w, &c, json!({})).await.unwrap();
-    let read = |c: &Value| c["settlement_package"]["generated_at"].clone();
-    let id: Uuid = c["id"].as_str().unwrap().parse().unwrap();
-    let mut tx = pool.begin().await.unwrap();
-    console_hr_adapter_postgres::exits::settlement_store::upsert_exit_settlement_package(
-        &mut tx, w.org, id, None,
-    )
-    .await
-    .unwrap();
-    let again: String = sqlx::query_scalar(
-        "SELECT to_char(generated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') \
-           FROM employee_exit_settlement_packages WHERE exit_case_id = $1",
-    )
-    .bind(id)
-    .fetch_one(tx.as_mut())
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-    let hq = |seen: Value| json!({"hq_confirmation": true, "expected_generated_at": seen});
-    let refused = confirm(&w, &c, hq(read(&before))).await.unwrap_err();
-    assert_eq!(refused.code, "settlement_changed");
-    let case = confirm(&w, &c, hq(json!(again))).await.unwrap();
+    let case = confirm(&w, &c, json!({"hq_confirmation": true}))
+        .await
+        .unwrap();
     assert_eq!(case["status"], "HQ_CONFIRMED");
 
+    let id = c["id"].as_str().unwrap().parse().unwrap();
     let s = Screens { pool, w, id, case };
-    let old = s.press(s.w.hr_one, save(9_200_000, &json!(again))).await;
+    let read = |c: &Value| c["settlement_package"]["generated_at"].clone();
+    let old = s.press(s.w.hr_one, save(9_200_000, &read(&before))).await;
     assert_eq!(old, Err((409, "settlement_changed")));
     assert_eq!(s.stands().await, (None, None));
     let now = save(9_200_000, &read(&s.case));

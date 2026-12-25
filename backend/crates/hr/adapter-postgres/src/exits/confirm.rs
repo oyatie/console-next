@@ -21,7 +21,6 @@ use crate::corrections::refusal;
 use crate::digest::sha256_hex;
 use crate::exits::audit::exit_case_audit_event;
 use crate::exits::queries::load_exit_case_by_id;
-use crate::exits::seen_figures::refuse_unseen_in_tx;
 use crate::exits::settlement_store::upsert_exit_settlement_package;
 use crate::exits::store::{insert_confirmed_exit_lifecycle_event, load_exit_case_context};
 use crate::exits::types::{ConfirmEmployeeExitCaseRequest, EmployeeExitCaseResponse};
@@ -92,7 +91,6 @@ impl HrService {
                         ))
                     })?;
                 own_record_guard(tx, org, actor, context.employee_id, Feature::ExitCaseHqConfirm).await?;
-                refuse_unseen_in_tx(tx, org_uuid, case_id, body.expected_generated_at).await?;
                 if body.exit_reason_code.is_some() || body.dismissal_notice.is_some() || body.notice_disposition.is_some() {
                     return Err(HrError::validation("exit reason and dismissal notice belong to HR confirmation"));
                 }

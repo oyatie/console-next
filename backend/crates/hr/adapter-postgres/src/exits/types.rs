@@ -42,11 +42,6 @@ pub struct ConfirmEmployeeExitCaseRequest {
     pub note: Option<String>,
     #[serde(default)]
     pub settlement_input: Option<ExitSettlementInput>,
-    /// The settlement on the screen (its `generated_at`), whose figures this replaces or confirms.
-    /// shortcut: none is accepted, as a page opened before this release sends none; require it
-    /// in the next release.
-    #[serde(default, with = "time::serde::rfc3339::option")]
-    pub expected_generated_at: Option<OffsetDateTime>,
     /// HR tier only: the TERMINATE acknowledgements (all four are required).
     #[serde(default)]
     pub signoffs: EmployeeLifecycleSignoffs,
@@ -296,6 +291,8 @@ impl EmployeeExitSettlementPackageResponse {
         let marker = json!({ "certification_status": &self.certification_status });
         self.insurance_loss_payload = marker.clone();
         self.approval_payload = marker;
+        self.generated_by = None;
+        self.generated_by_name = None;
         self.figures_withheld = true;
     }
 }

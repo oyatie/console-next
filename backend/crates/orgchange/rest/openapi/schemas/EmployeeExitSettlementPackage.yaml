@@ -74,7 +74,7 @@ properties:
     $ref: '#/components/schemas/Uuid'
   generated_by_name:
     type: string
-    description: Display name of `generated_by`, who computed these figures. Both are omitted when that is not on record.
+    description: Display name of `generated_by`, who computed these figures. Both are omitted when that is not on record, and when figures are withheld.
   submitted_by:
     $ref: '#/components/schemas/Uuid'
   submitted_at:
