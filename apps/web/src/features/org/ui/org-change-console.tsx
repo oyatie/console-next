@@ -47,7 +47,8 @@ export function OrgChangeConsole({
   const d = q.data;
   const orgChrome = useReleaseToggle("org-chrome");
   const st = useOrgChangeRecord(d, n, can);
-  const statusChip = d ? changeStatus(d) : null;
+  // A date that failed is said by its step.
+  const statusChip = d && !d.refused ? changeStatus(d) : null;
   const days = d && AHEAD.has(d.status) ? daysBetween(st.today, d.effectiveDate) : 0;
   const effective = d && <time dateTime={d.effectiveDate} className="num">{fmtDate(d.effectiveDate)}{days > 0 && <> · {t("orgChange.rel.ahead", { days })}</>}</time>;
   const back = <Link to="/org" search={{ tab: "changes" }}>{t("structure.tab.changes")}</Link>;
@@ -65,11 +66,11 @@ export function OrgChangeConsole({
         title: t("structure.tab.changes"), recordTitle: d ? st.title : undefined,
         titleId: "change-title",
         crumbs: back,
-        meta: d && statusChip ? (
+        meta: d ? (
           <>
             <bdi className="num t-semibold">{d.code}</bdi>
             {orgChrome && <bdi>{t("orgChange.docType", { kind: label(ORG_CHANGE_KIND, d.kind) })}</bdi>}
-            <Chip tone={statusChip.tone}>{statusChip.label}</Chip>
+            {statusChip && <Chip tone={statusChip.tone}>{statusChip.label}</Chip>}
             {st.rail && <GateRail steps={st.rail.steps.map((x, i) => ({ ...x, label: `${i + 1} ${x.label}` }))} current={st.rail.current} failed={st.rail.failed} />}
           </>
         ) : undefined,
@@ -157,10 +158,10 @@ export function OrgChangeConsole({
         ) : undefined
       }
       statusSegments={
-        d && statusChip
+        d
           ? [
               { id: "code", tone: "strong", content: d.code },
-              { id: "status", content: statusChip.label },
+              ...(statusChip ? [{ id: "status", content: statusChip.label }] : []),
               { id: "effective", content: effective },
               ...(blockers > 0 ? [{ id: "blocked", tone: "attention" as const, content: t("orgChange.preflight.blocked", { count: blockers }) }] : []),
             ]

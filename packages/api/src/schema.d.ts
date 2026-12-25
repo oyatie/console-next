@@ -18136,6 +18136,10 @@ export interface components {
                 drafter?: string;
                 reason?: string;
                 command_id?: string | null;
+                /** @description Present on an approved org change that could not take effect on its date; the recorded code of what stopped it. */
+                refused?: {
+                    reason_code: string | null;
+                };
                 grants?: components["schemas"]["AccessEffectiveEntry"][];
                 is_ops?: boolean;
                 /** @description Access on a closing department, for whoever manages access there; closed once the department is. */

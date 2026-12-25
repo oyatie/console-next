@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Muted } from "../../../ui/muted/muted";
 import { useRefused, type RefusedProps } from "./use-refused";
 
-/** A due change that could not apply, in its row of the inbox. */
+/** What a due change that could not apply leaves to do in its row of the inbox; the row's reason says why. */
 export function InboxRefused(p: RefusedProps) {
-  const { title, why, press, failed } = useRefused({ ...p, row: true });
-  return <div className="form" data-refused><strong>{title}</strong><Muted>{why.join(" · ")}</Muted>{press && <div className="row">{press}</div>}{failed}</div>;
+  const { press, failed } = useRefused({ ...p, row: true });
+  return press && <div className="row">{press}{failed}</div>;
 }

@@ -32,6 +32,7 @@ vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof
   return { data: state.detail, isSuccess: !!state.detail && !state.detailFailed, isPending: !state.detail, isFetchedAfterMount: state.detailFresh, isError: state.detailFailed, isFetching: state.fetching, error: null, refetch: vi.fn() };
 } }));
 vi.mock("../api", () => ({
+  blockerCodes: () => [],
   changeQuery: (id: string) => get("/api/v1/org-changes/{id}", { params: { path: { id } } }),
   changeCommands: (id: string) => ({ decide: (...args: unknown[]) => state.decide(id, ...args), effectuate: () => state.effectuate(id), edit: (...args: unknown[]) => state.edit(id, ...args) }),
 }));
@@ -41,7 +42,7 @@ vi.mock("../../../lib/react/command", () => ({ useCommand: (options: Command) =>
   state.command = options;
   return { mutate: state.mutate, isPending: state.pending, error: state.error };
 } }));
-vi.mock("../../../lib/react/command-error", () => ({ CommandError: ({ error }: { error: unknown }) => error ? createElement("div", { role: "alert" }, String(error)) : null }));
+vi.mock("../../../lib/react/command-error", () => ({ CommandError: ({ error, own }: { error: unknown; own?: (code: string) => ReactNode }) => error ? createElement("div", { role: "alert" }, own?.((error as { code: string }).code) ?? String(error)) : null }));
 vi.mock("./effectuate-consequence", () => ({ EffectuateConsequence: ({ d }: { d: Detail }) => { state.snapshots.push(d.headcount); return createElement("span", null, t("org.change.effectuate.apply", { code: d.code })); } }));
 vi.mock("../../../ui/dialog", () => ({ Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => open ? createElement("div", { role: "dialog" }, children) : null }));
 vi.mock("../../../ui/button/button", async (original) => {
@@ -106,7 +107,7 @@ test.each([
   state.command!.onSuccess(now("APPROVED"));
   expect(state.note).toHaveBeenCalledWith({ id: "change", code: "OC-2026-0012", on: "inbox", tone: "warn", message: [
     `${t("org.change.decided.APPROVED", { role: label(APPROVAL_ROLE, "finance") })} · ${t("orgChange.decided.applies", { date: fmtDate("2026-10-23") })}`,
-    t("orgChange.decided.drafter", { what: t("orgChange.refused.code.workplace_not_open") }),
+    t("orgChange.refused.code.workplace_not_open"),
   ].join("\n") });
 });
 
@@ -146,9 +147,8 @@ test("a change its day stopped is moved to the next day from the inbox instead o
   const refused = { at: "2026-10-23T00:05:00Z", actor: "drafter", actorName: null, action: "effectuate.refused", reason: "raw", reasonCode: "ASSIGNMENT_STARTS_ON_MOVE_DATE" };
   state.detail = { ...detail(), status: "APPROVED", events: [refused] };
   const markup = render("effectuate");
-  // The row stands apart from the record: it says that the change did not apply, on which day, and why.
-  expect(markup).toContain(t("orgChange.scheduled.refused", { date: fmtDate("2026-10-23") }));
-  expect(markup).toContain(t("orgChange.scheduled.refused.assignment"));
+  // The row's reason already says that it failed and why: here is only what to do.
+  expect(markup).not.toContain(t("orgChange.scheduled.refused.assignment"));
   expect(markup).not.toContain(t("org.change.effectuate"));
   expect(state.buttons.map((b) => b.children)).toEqual([t("composer.commit.to", { to: "10-24", verb: t("composer.verb.change") })]);
   click(state.buttons[0]!);
@@ -168,9 +168,9 @@ test("a change its day stopped is moved to the next day from the inbox instead o
   expect(render("effectuate")).toContain(t("orgChange.scheduled.refused.assignment"));
   expect(state.buttons.map((b) => b.children)).toEqual([t("composer.commit.to", { to: "10-24", verb: t("composer.verb.change") })]);
   state.error = null;
-  // Another refusal has no such day: the row says why and leaves the rest to the record.
+  // Another refusal has no such day: the row leaves the rest to the record.
   state.detail = { ...state.detail, events: [{ ...refused, reasonCode: "ORG_UNIT_UNAVAILABLE" }] };
-  expect(render("effectuate")).toContain(t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE"));
+  expect(render("effectuate")).toBe("");
   expect(state.buttons).toHaveLength(0);
   vi.useRealTimers();
 });

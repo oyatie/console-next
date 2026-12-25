@@ -32,7 +32,7 @@ test("proposalDiffs formats org unit rename, move, reassign, dissolve, create wi
     { id: "op-1", subject: "Team A", before: t("orgPropose.diff.now"), after: "Division 1" },
     { id: "op-2", subject: t("home.worklist.impact.transfer"), before: "Team A", after: "Team B" },
     { id: "op-3", subject: "Team A", before: t("enum.unitStatus.ACTIVE"), after: t("orgPropose.diff.chip.dissolved") },
-    { id: "op-4", subject: "Team C", before: "—", after: "Division 1" },
+    { id: "op-4", subject: "Team C", after: `${t("orgPropose.diff.chip.created")} · Division 1` },
   ]);
   for (const row of diffs) {
     expect(row.subject).not.toBe(row.before);

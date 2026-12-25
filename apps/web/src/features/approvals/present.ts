@@ -101,9 +101,9 @@ export function proposalDiffs(d: Pick<ApprovalDocument, "title" | "proposal" | "
           after: t("orgPropose.diff.chip.dissolved"),
         };
       case "CREATE_ORG_UNIT":
-        return { id: `op-${index}`, subject: op.name, before: "—", after: fallback(op.parentId) };
+        return { id: `op-${index}`, subject: op.name, after: [t("orgPropose.diff.chip.created"), op.parentId && fallback(op.parentId)].filter(Boolean).join(" · ") };
       default:
-        return { id: `op-${index}`, subject: t("approvals.field.proposal"), before: "—", after: describeOp(op, names) };
+        return { id: `op-${index}`, subject: t("approvals.field.proposal"), after: describeOp(op, names) };
     }
   });
 }

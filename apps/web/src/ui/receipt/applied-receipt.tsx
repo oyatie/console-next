@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Check, TriangleAlert, Undo2, X } from "lucide-react";
 import { t } from "@console/i18n";
 import { StatusDock } from "../status-dock/status-dock";
+import { WholeDates } from "../whole-dates";
 import s from "./receipt.module.css";
 
 export type Placement = { placement?: "inline" | "docked" };
@@ -19,7 +20,7 @@ export function AppliedToast({ message, onUndo, onDismiss, undoing, warns, actio
   return (
     <div className={s.toast}>
       {warns ? <TriangleAlert size={16} aria-hidden /> : <Check size={16} aria-hidden />}
-      <span className={s.grow}>{message}</span>
+      <span className={s.grow}><WholeDates>{message}</WholeDates></span>
       {onUndo && (
         <button type="button" className={s.undo} onClick={onUndo} disabled={undoing}>
           <Undo2 size={14} aria-hidden />
