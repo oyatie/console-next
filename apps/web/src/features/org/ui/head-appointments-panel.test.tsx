@@ -8,6 +8,7 @@ import { todayKst } from "../../../lib/pure/today";
 import { readIdentity } from "../../../lib/query";
 import { ApiError } from "../../../reference/authz/api";
 import type { HeadAppointment } from "../api";
+import { addDays } from "../../../ui/date/days";
 import { HeadAppointmentsPanel } from "./head-appointments-panel";
 
 const state = vi.hoisted(() => ({
@@ -296,7 +297,7 @@ test.each(["pending", "failed", "denied"] as const)("a %s heads read is never dr
 test("a future-dated appointment is listed as scheduled, apart from history and without End", () => {
   state.heads = [
     appt({ id: "a-now", employee_name: "Bob Park", head_role: "PRIMARY", valid_from: "2026-06-01", active: true }),
-    appt({ id: "a-next", employee_id: "emp-4", employee_name: "Erin Seo", head_role: "CO_HEAD", valid_from: "2027-01-02", active: false }),
+    appt({ id: "a-next", employee_id: "emp-4", employee_name: "Erin Seo", head_role: "CO_HEAD", valid_from: addDays(todayKst(), 1), active: false }),
   ];
   const html = renderPanel();
   expect(html).toContain(t("org.heads.scheduled", { count: 1 }));

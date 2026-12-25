@@ -3,7 +3,7 @@ mod page;
 use page::{push_employee_join, push_page_order};
 
 use super::FilingQuery;
-use super::filing_hire::{ACQUIRED_ON, CORRECTED_HIRE, SOURCES, WHERE};
+use super::filing_hire::{ACQUIRED_ON, ACQUISITION_FILED, CORRECTED_HIRE, SOURCES, WHERE};
 use crate::HrError;
 use crate::authz::{Tier, hr_reach_in, push_reach};
 use console_hr_domain::profile::enums::{EmploymentType, WorkerClassification};
@@ -64,7 +64,7 @@ const FILING: &str = " LEFT JOIN filing_obligations f ON f.org_id=l.org_id AND f
 ";
 
 // Group identical legal inputs before decoding; retain each task's own server identity.
-const ASSESSMENT_FIELDS: &str = "kind,insurer,effective_date,source_event_id,acquired_on,ended_on,requested_acquisition_on,applicability_facts,birth_date,employment_type,nationality,action,ei_action,recording_held";
+const ASSESSMENT_FIELDS: &str = "kind,insurer,effective_date,source_event_id,acquired_on,ended_on,requested_acquisition_on,applicability_facts,birth_date,employment_type,nationality,action,ei_action,acquisition_filed,recording_held";
 const ENDED_ON: &str = "CASE WHEN (SELECT exits FROM presence) THEN (SELECT min(CASE WHEN h.event_type='GROUP_TRANSFER' THEN h.effective_date::date-1 ELSE h.effective_date::date END)::text FROM employee_lifecycle_events h WHERE h.org_id=l.org_id AND h.employee_id=l.employee_id AND h.event_type IN ('TERMINATE','OFFBOARD','GROUP_TRANSFER') AND h.state IN ('APPLIED','SCHEDULED') AND h.effective_date::date>l.source_on AND NOT EXISTS(SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id=h.org_id AND v.voids_event_id=h.id AND v.state='APPLIED')) END";
 const CASE_ID: &str = "CASE WHEN f.id IS NOT NULL THEN (SELECT i.case_id FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id WHERE i.org_id=l.org_id AND c.employee_id=l.employee_id AND i.filing_obligation_id=f.id AND c.state<>'CANCELLED' ORDER BY c.opened_at DESC LIMIT 1) END";
 const WORKPLACE_NAME: &str = "(SELECT w.name FROM workplace_revisions w WHERE w.org_id=l.org_id AND w.workplace_id=ea.workplace_id AND w.effective_from<=l.placement_date::date ORDER BY w.effective_from DESC,w.version DESC LIMIT 1)";
@@ -261,6 +261,8 @@ pub(super) async fn query_rows(
         .push(" AS applicability_facts,receipt.action,")
         .push(EI_ACTION)
         .push(" AS ei_action,")
+        .push(ACQUISITION_FILED)
+        .push(" AS acquisition_filed,")
         .push(REQUESTED_ON)
         .push(" AS requested_acquisition_on,");
     if lightweight {
