@@ -2,7 +2,9 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import { pressOnceDrawn, startHarness } from "../../../lib/browser-test";
+import { daySpan } from "../present";
 
 const code = `
 import { createElement as e } from 'react';
@@ -19,21 +21,23 @@ const detail = { run: { id: 'run', status: 'CALCULATED' }, lines: [], disburseme
 const router = createRouter({ history: createMemoryHistory(),
   routeTree: createRootRoute({ component: () => e(RunLifecyclePane, { tab: 'exceptions', detail }) }) });
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+window.readAgain = () => client.invalidateQueries();
 createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client }, e(RouterProvider, { router })));
 `;
 const question = (name: string, detail: object) => ({ id: name, run_id: "run", line_id: null, employee_id: name, employee_display_name: name,
   kind: "PRORATION", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [], detail, status: "OPEN", resolved_reason: null as string | null,
   carried_from_run_id: null, created_at: "2027-02-01T00:00:00Z" });
-const days = { uncounted_days: [{ from: "2027-01-21", to: "2027-01-22", scheduled_minutes: 960 }] };
+const until = (to: string) => ({ uncounted_days: [{ from: "2027-01-21", to, scheduled_minutes: 960 }] });
+const about = (to: string) => t("payrollRun.exceptions.uncountedDays", { span: daySpan({ from: "2027-01-21", to }), hours: fmtMinutes(960), month: "" });
 
 let h: Awaited<ReturnType<typeof startHarness>>;
 beforeAll(async () => { await loadCatalog("ko"); h = await startHarness("answer-selected", code); }, 60_000);
 afterAll(async () => { await h?.close(); });
 
-test("one press answers the sixty people picked on the run as shown, and no other question of it", async () => {
+test("one press answers the people picked about the days they were picked for, and no other question of the run", async () => {
   const { page } = h;
   const people = Array.from({ length: 61 }, (_, n) => `Person ${n + 1}`);
-  const rows = [...people.map(name => question(name, days)),
+  const rows = [...people.map(name => question(name, until("2027-01-22"))),
     { ...question("Bank account", {}), kind: "ACCOUNT_VERIFICATION" }, { ...question("Overtime", {}), kind: "OVERTIME_ALLOWANCE" },
     question("Corrected first", { attendance_holds: [{ entry_id: "e", work_date: "2027-01-21", from_minutes: 0, to_minutes: 60 }] })];
   const sent: unknown[] = [];
@@ -65,15 +69,26 @@ test("one press answers the sixty people picked on the run as shown, and no othe
   await expect(confirm).toBeEnabled();
   await expect(page.getByRole("button", { name: t("payrollRun.exceptions.holdSelected", { count: 60 }), exact: true })).toBeDisabled();
   await page.getByLabel(t("payrollRun.exceptions.reason")).fill(" Did not work ");
-  // Somebody calculates the run again meanwhile: the press is refused, and the next one is about the run as read again.
+  // Somebody calculates the run again, and it is read again before the press: one of the people picked has more days.
   version = "second";
-  await confirm.click();
+  rows[0]!.detail = until("2027-01-25");
+  await page.evaluate("readAgain()");
+  await expect(page.getByText(about("2027-01-25"), { exact: true })).toBeVisible();
+  await expect(page.getByText(t("payrollRun.exceptions.changedSelected", { names: "Person 1" }), { exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Person 1", exact: true })).not.toBeChecked();
+  const rest = page.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 59 }), exact: true });
+  await rest.click();
   await expect(page.getByText(t("payrollRun.error.stale_version"))).toBeVisible();
   await expect(page.getByText("Did not work", { exact: true })).toHaveCount(0);
-  await confirm.click();
-  await expect(page.getByText("Did not work", { exact: true })).toHaveCount(60);
-  const answer = { action: "CONFIRM", reason: "Did not work", exception_ids: people.filter(name => name !== "Person 2") };
-  expect(sent).toEqual([{ ...answer, expected_version: "first" }, { ...answer, expected_version: "second" }]);
-  // One question left has its own buttons.
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByLabel(t("payrollRun.exceptions.reason"))).toHaveValue(" Did not work ");
+  // And once more, not read yet: the refusal reads it.
+  version = "third";
+  rows[2]!.detail = until("2027-01-26");
+  await rest.click();
+  await expect(page.getByText(about("2027-01-26"), { exact: true })).toBeVisible();
+  await expect(page.getByText(t("payrollRun.exceptions.changedSelected", { names: "Person 1, Person 3" }), { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 58 }), exact: true }).click();
+  await expect(page.getByText("Did not work", { exact: true })).toHaveCount(58);
+  const answer = (from: number, expected_version: string) => ({ action: "CONFIRM", reason: "Did not work", exception_ids: people.slice(from).filter(name => name !== "Person 2"), expected_version });
+  expect(sent).toEqual([answer(1, "first"), answer(1, "second"), answer(3, "third")]);
 }, 60_000);
