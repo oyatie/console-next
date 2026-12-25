@@ -7,6 +7,10 @@ use console_attendance_application::records::VoidInput;
 use console_platform_db::period_lock::{UnlockWrite, relock_expired_in_tx, unlock_in_tx};
 use time::Date;
 
+#[path = "unrecorded_days_answers.rs"]
+mod answers;
+#[path = "unrecorded_days_reads.rs"]
+mod reads;
 #[path = "unrecorded_days_runs.rs"]
 mod runs;
 #[path = "unrecorded_days_shop.rs"]

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { fmtNumber } from "@console/i18n/format";
+import { normalizeNumericInput } from "./whole-amount";
 
 export type NumberVariant = "integer" | "decimal" | "money";
 
@@ -9,20 +10,11 @@ type ParsedNumber = {
   valid: boolean;
 };
 
-const FULLWIDTH_DIGITS = /[０-９]/g;
-
-/** Converts full-width numerals and strips grouping commas, whitespace, and currency marks. */
-export function normalizeNumericInput(raw: string): string {
-  const ascii = raw
-    .replace(FULLWIDTH_DIGITS, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-    .replace(/[－−]/g, "-")
-    .replace(/．/g, ".");
-  return ascii.replace(/[,\s₩]/g, "");
-}
-
 /** Parses user or canonical text according to the numeric variant without introducing floats for integers or money. */
 export function parseNumberText(raw: string, variant: NumberVariant): ParsedNumber {
-  const canonical = normalizeNumericInput(raw);
+  const text = normalizeNumericInput(raw);
+  // A sheet shows a whole amount with zero decimals too.
+  const canonical = variant === "decimal" ? text : text.replace(/^(-?\d+)\.0+$/, "$1");
   if (canonical === "") return { canonical: "", numeric: null, valid: true };
   if (variant === "integer" || variant === "money") {
     if (!/^-?\d+$/.test(canonical)) return { canonical, numeric: null, valid: false };

@@ -169,7 +169,7 @@ test("the pay says the monthly minimum wage and when it changes, and warns under
   await expect(form.getByText(t("register.pay.belowFrom", { date: "2027-01-01" }))).toHaveCount(0);
 });
 
-test("a likely duplicate opens beside the form and takes the focus; a namesake is one answer, its reason already filled in", async ({ page }) => {
+test("a likely duplicate opens beside the form and takes the focus; a namesake is one answer", async ({ page }) => {
   const { form, sent, hero, receipt } = await desk(page, 1440);
   await page.keyboard.type(hero.name);
   await form.getByRole("textbox", { name: named("register.hire") }).fill("2026-12-28");
@@ -178,11 +178,9 @@ test("a likely duplicate opens beside the form and takes the focus; a namesake i
   await expect(answers.getByRole("radio").first()).toBeFocused();
   await expect(form.getByText(t("register.foot.todo", { n: 1, list: t("register.dup.choice") }))).toBeVisible();
   await answers.getByText(t("register.dup.otherLabel"), { exact: true }).click();
-  const note = form.getByRole("textbox", { name: named("people.duplicate.note") });
-  await expect(note).toHaveValue(t("register.dup.noteDefault"));
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(receipt).toContainText(hero.name);
-  expect(sent.at(-1)).toMatchObject({ duplicate_override: { candidate_ids: [hero.id], reason_code: "OTHER", note: t("register.dup.noteDefault") } });
+  expect(sent.at(-1)!.duplicate_override).toEqual({ candidate_ids: [hero.id] });
   await expect(answers).toHaveCount(0);
 });
 

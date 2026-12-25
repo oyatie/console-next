@@ -57,6 +57,12 @@ function PageFixture() {
     bulkSelection.set(new Map(people().map((employee) => [employee.id, employee.name])));
     return () => bulkSelection.set(new Map());
   }, []);
+  useEffect(() => {
+    // A colleague's save, as the next read of the list brings it.
+    const read = ({ detail }: Event & { detail?: { id: string; gone?: true } }) => client.setQueriesData<{ items?: { id: string }[] }>({}, (was) => (was?.items ? { ...was, items: was.items.flatMap((item) => (item.id !== detail?.id ? [item] : detail.gone ? [] : [{ ...item, ...detail }])) } : was));
+    window.addEventListener("grid-fixture-read", read);
+    return () => window.removeEventListener("grid-fixture-read", read);
+  }, [client]);
   return <QueryClientProvider client={client}><GridPage /></QueryClientProvider>;
 }
 
@@ -66,7 +72,7 @@ function TableFixture({ readOnly }: { readOnly: boolean }) {
     current: [t("bulkGrid.sex.MALE"), employee.name, employee.job], typed: [undefined, undefined, undefined],
     cells: [{ keep: true }, { keep: true }, i === 999 ? { bad: "server", code: "stale_record" } : { keep: true }],
   })));
-  const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
+  const [activeCell, setActiveCell] = useState<{ row: string; col: string } | null>(null);
   const [activeChanges, setActiveChanges] = useState(0);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const fields = GRID_FIELDS.filter((field) => DEFAULT_COLUMNS.includes(field.key));
@@ -83,7 +89,7 @@ function TableFixture({ readOnly }: { readOnly: boolean }) {
         suggestion: readOnly && r === 1 && c === 1 ? { value: row.current[2]!, content: t("bulkGrid.err.suggest", { value: row.current[2]! }) } : undefined };
     },
   }));
-  const onCell = (changedRow: GridRow, col: number, text: string) => setRows((current) => current.map((row) => row.id === changedRow.id ? { ...row, typed: row.typed.map((value, i) => i === col ? text : value) } : row));
+  const onCell = (changedRow: GridRow, column: string, text: string) => setRows((current) => current.map((row) => row.id === changedRow.id ? { ...row, typed: row.typed.map((value, i) => fields[i]!.key === column ? text : value) } : row));
   return <div className={`${s.page} ${g.table}`}>
     <header className={g.before}>
       <Button id="filter-empty" onClick={() => setRows([])}>{tg("empty.title")}</Button>
@@ -94,8 +100,9 @@ function TableFixture({ readOnly }: { readOnly: boolean }) {
         leading={[{ key: "number", header: t("bulkGrid.col.number"), cell: (row) => row.number, className: "num" }, { key: "name", header: t("bulkGrid.col.name"), cell: (row) => row.name }]}
         tail={{ header: t("bulkGrid.col.status"), cell: (row) => row.cells.some((cell) => "bad" in cell) ? { tone: "error", content: t("bulkGrid.status.error") } : { tone: "same", content: t("bulkGrid.status.same") } }}
         rowHeader={t("bulkGrid.col.row")} label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv}
-        onPaste={(block, { top, left }) => {
-          const notice = pasteSkippedText(pasteBlock(block, top, left, rows, (row, r, c) => columns[c]?.cell(row, r), onCell));
+        onPaste={(block, box) => {
+          if (!box) return false;
+          const notice = pasteSkippedText(pasteBlock(block, box.top, box.left, rows, (row, r, c) => columns[c]?.cell(row, r), (row, c, text) => onCell(row, columns[c]!.key, text)));
           setPasteNotice(notice);
           if (notice) announce(notice);
         }}

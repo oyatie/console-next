@@ -81,13 +81,14 @@ macro_rules! uncounted_days {
     () => { concat!(
     "answered AS MATERIALIZED (", answered_days!(), "
     ), latest AS MATERIALIZED (
-        SELECT DISTINCT ON (r.id = c.id) r.id, r.org_id, r.pay_group_id, r.period_start, r.period_end, r.attribution_month,
+        SELECT DISTINCT ON (r.id = c.id) r.id, r.org_id, g.legal_entity_id, r.period_start, r.period_end, r.attribution_month,
                COALESCE(r.variable_period_start, r.period_start) AS first, COALESCE(r.variable_period_end, r.period_end) AS last, ",
     calculated_on!("c"),
     " AS calculated_on
         FROM payroll_draft_runs c JOIN payroll_draft_runs r ON ",
     asked_runs!(),
-    " WHERE c.id = $1 AND c.kind = 'REGULAR' ORDER BY r.id = c.id, r.period_end DESC
+    " JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
+        WHERE c.id = $1 AND c.kind = 'REGULAR' ORDER BY r.id = c.id, r.period_end DESC
     ), uncounted AS (
         SELECT org_id, employee_id, counted_in, answer, sum(minutes) AS minutes, daterange(min(day), max(day), '[]') AS days
         FROM (SELECT org_id, employee_id, counted_in, answer, minutes, day,
@@ -96,9 +97,10 @@ macro_rules! uncounted_days {
             SELECT DISTINCT ON (l.org_id, l.employee_id, d.work_date) l.org_id, l.employee_id, d.work_date AS day, d.minutes,
                    CASE WHEN r.id <> $1 THEN to_char(r.attribution_month, 'YYYY-MM') END AS counted_in, told.id AS answer
             FROM latest r
-            JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
             JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID'
-            JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id AND e.merged_into_employee_id IS NULL
+            CROSS JOIN LATERAL (
+                SELECT e.exit_on FROM employees e
+                WHERE e.org_id = r.org_id AND e.id = l.employee_id AND e.merged_into_employee_id IS NULL OFFSET 0) e
             CROSS JOIN LATERAL (
                 SELECT d.*, ",
     planned_minutes!(),
@@ -106,9 +108,9 @@ macro_rules! uncounted_days {
                 WHERE d.org_id = l.org_id AND d.snapshot_id = ANY(l.attendance_snapshot_ids) AND d.employee_id = l.employee_id
                   AND d.work_date BETWEEN r.first AND LEAST(r.last, e.exit_on, r.calculated_on - 1) AND ",
     unrecorded!(),
-    // Without the fence the planner may start from everybody's days.
+    // Without the fences the planner may start from everybody's days, or go over them again for each employee.
     r#" OFFSET 0) d
-            LEFT JOIN answered told ON told.employee_id = l.employee_id AND told.legal_entity_id = g.legal_entity_id
+            LEFT JOIN answered told ON told.employee_id = l.employee_id AND told.legal_entity_id = r.legal_entity_id
              AND d.work_date BETWEEN told."from" AND told."to"
             WHERE (told.id IS NULL OR told.run_id = $1) AND NOT EXISTS (
                 SELECT 1 FROM attendance_close_snapshot_days n
@@ -121,8 +123,8 @@ macro_rules! uncounted_days {
     " NOT IN ('MONTHLY', 'ANNUAL') AND NOT ",
     final_pay_settled!(
         "r.org_id",
-        "e.id",
-        "g.legal_entity_id",
+        "l.employee_id",
+        "r.legal_entity_id",
         "r.period_start",
         "r.period_end"
     ),
@@ -147,7 +149,8 @@ pub(crate) struct Unrecorded {
 
 /// The attendance period's unrecorded days of `people` on a pay group's regular run, by what the
 /// run does about them: the wage unit decides, then whether the day was still to come. `retired`
-/// are the snapshots a close would replace.
+/// are the snapshots a close would replace. The days are read person by person: joined to the closes
+/// as one set, everyone's were read again for each close there has ever been.
 pub(crate) async fn unrecorded_days_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
@@ -156,16 +159,20 @@ pub(crate) async fn unrecorded_days_in_tx(
 ) -> Result<Vec<Unrecorded>, sqlx::Error> {
     sqlx::query_as(concat!(
         "WITH r AS MATERIALIZED (SELECT r.org_id, COALESCE(r.variable_period_start, r.period_start) AS first, \
-             COALESCE(r.variable_period_end, r.period_end) AS last, ", calculated_on!("r"), " AS calculated_on \
+             COALESCE(r.variable_period_end, r.period_end) AS last, ", calculated_on!("r"), " AS calculated_on, \
+             ARRAY(SELECT s.id FROM attendance_close_snapshots s \
+                   WHERE s.org_id = r.org_id AND s.superseded_at IS NULL AND s.id <> ALL($3) \
+                     AND s.month BETWEEN COALESCE(r.variable_period_start, r.period_start) - 30 \
+                                     AND COALESCE(r.variable_period_end, r.period_end) ORDER BY s.taken_at DESC) AS kept \
            FROM payroll_draft_runs r WHERE r.id = $1 AND r.kind = 'REGULAR' AND r.pay_group_id IS NOT NULL), \
          found AS (SELECT d.employee_id, d.work_date, CASE \
              WHEN unit IS NULL THEN 'wage_unit_missing' WHEN unit IN ('MONTHLY', 'ANNUAL') THEN 'days_in_monthly_pay' \
-             WHEN d.work_date >= d.calculated_on THEN 'days_to_come' ELSE 'days_asked' END AS code \
-           FROM (SELECT DISTINCT ON (s.employee_id, s.work_date) s.*, r.calculated_on \
-             FROM r JOIN attendance_close_snapshots t ON t.org_id = r.org_id AND t.superseded_at IS NULL AND t.id <> ALL($3) \
-             JOIN attendance_close_snapshot_days s ON s.org_id = t.org_id AND s.snapshot_id = t.id AND s.employee_id = ANY($2) \
-              AND s.work_date BETWEEN r.first AND r.last \
-             ORDER BY s.employee_id, s.work_date, t.taken_at DESC) d \
+             WHEN d.work_date >= r.calculated_on THEN 'days_to_come' ELSE 'days_asked' END AS code \
+           FROM r CROSS JOIN unnest($2) AS who(id) \
+           CROSS JOIN LATERAL (SELECT DISTINCT ON (s.work_date) s.* FROM attendance_close_snapshot_days s \
+             WHERE s.org_id = r.org_id AND s.employee_id = who.id \
+               AND s.work_date BETWEEN r.first AND r.last AND s.snapshot_id = ANY(r.kept) \
+             ORDER BY s.work_date, array_position(r.kept, s.snapshot_id)) d \
            CROSS JOIN LATERAL (SELECT ", paid_by!(), " AS unit OFFSET 0) paid \
            WHERE ", unrecorded!(), ") \
          SELECT code, count(DISTINCT employee_id) AS people, count(DISTINCT work_date) AS days, \

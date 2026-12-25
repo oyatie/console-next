@@ -6,6 +6,7 @@ mod pay_view;
 #[path = "../../../../../test-support/person_fixtures.rs"]
 mod person_fixtures;
 
+use super::cost::NO_AUTOVACUUM;
 use super::harness::Harness;
 use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
@@ -17,6 +18,7 @@ pub const DAYS_CLOSED: usize = 61;
 // rls-arming: ok owner builds the company; every request runs as console_rt.
 pub async fn company(pool: PgPool, people: [usize; 2]) -> (Harness, [String; 3], [Uuid; 2]) {
     let h = Harness::new(pool, "run-scale").await;
+    sql(&h, NO_AUTOVACUUM.into()).await;
     let (maker, decider) = (h.user("maker").await, h.user("decider").await);
     let clerk = h.user("clerk").await;
     for user in [maker, decider] {
@@ -57,6 +59,8 @@ pub async fn company(pool: PgPool, people: [usize; 2]) -> (Harness, [String; 3],
          UPDATE access_grants SET scope_kind='WORKPLACE', workplace_id=legal_entity_id, legal_entity_id=NULL WHERE account_id='{}'; COMMIT;",
         clerk.as_uuid()
     )).await;
+    // The migrations filled it: every database knows its size, or each audit entry seems to cost more later.
+    sql(&h, "ANALYZE realtime_topic_map".into()).await;
     closed_months(&h, "2026-09-01", "2026-10-01").await;
     sql(
         &h,
@@ -118,7 +122,7 @@ pub async fn close_again(h: &Harness) {
 pub const MONTHS_BEHIND: usize = 25;
 
 /// Puts two years behind the group: everyone's closed attendance, and its people paid each month as
-/// the one run there is paid the other group's.
+/// the one run there is paid the other group's, each from the closes of its own two months.
 pub async fn two_years_behind(h: &Harness, group: Uuid) {
     closed_months(h, "2024-09-01", "2026-08-01").await;
     sql(h, format!(
@@ -131,7 +135,9 @@ pub async fn two_years_behind(h: &Harness, group: Uuid) {
            FROM past p JOIN payroll_draft_runs r ON r.id = p.paid; \
          INSERT INTO payroll_draft_lines SELECT (jsonb_populate_record(l, jsonb_build_object('id',gen_random_uuid(),'run_id',p.id,'employee_id',e.id, \
              'legal_entity_id','{group}','workplace_id','{group}','employer_assessment_month',p.month, \
-             'employer_assessment_entity_id','{group}','employer_assessment_workplace_id','{group}'))).* \
+             'employer_assessment_entity_id','{group}','employer_assessment_workplace_id','{group}','attendance_snapshot_ids', \
+             ARRAY(SELECT s.id FROM attendance_close_snapshots s WHERE s.superseded_at IS NULL \
+               AND s.month IN (p.month, (p.month - interval '1 month')::date) ORDER BY s.month)))).* \
            FROM past p JOIN payroll_draft_lines l ON l.run_id = p.paid JOIN employees o ON o.id = l.employee_id \
            JOIN employees e ON e.employee_number = '{group}' || substr(o.employee_number, 37); \
          COMMIT;"
@@ -144,4 +150,25 @@ pub async fn sql(h: &Harness, text: String) {
         .execute(&h.pool)
         .await
         .unwrap();
+}
+
+/// Lets a trigger end a step as the time limit does, and [`everything`] be read.
+pub async fn can_be_cut(h: &Harness) {
+    sql(h, "CREATE FUNCTION cut() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+               RAISE query_canceled USING MESSAGE = 'canceling statement due to statement timeout'; END $$; \
+             CREATE FUNCTION everything() RETURNS TABLE (held text, mark text) LANGUAGE plpgsql AS $$ BEGIN \
+               FOR held IN SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id' \
+                   WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace \
+                     AND c.relname NOT IN ('command_outcomes', 'audit_events', 'resource_changes') LOOP \
+                 EXECUTE format('SELECT md5(string_agg(t::text, chr(10) ORDER BY t::text)) FROM %I t', held) INTO mark; \
+                 RETURN NEXT; END LOOP; END $$;".into()).await;
+}
+
+/// What every table of the companies holds, as one mark each.
+// rls-arming: ok owner reads the tables themselves, to compare them.
+pub async fn everything(h: &Harness) -> Vec<(String, Option<String>)> {
+    sqlx::query_as("SELECT * FROM everything() ORDER BY 1")
+        .fetch_all(&h.pool)
+        .await
+        .unwrap()
 }

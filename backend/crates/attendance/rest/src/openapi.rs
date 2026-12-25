@@ -219,6 +219,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/attendance/me/month",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__attendance__me__month.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/me/schedule",
         operations: &[Operation {
             method: "get",
@@ -760,6 +767,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/CancelAttendanceSubstitutionRequest.yaml"),
     },
     NamedYaml {
+        name: "OwnAttendanceEntry",
+        body: include_str!("../openapi/schemas/OwnAttendanceEntry.yaml"),
+    },
+    NamedYaml {
         name: "OwnAttendanceException",
         body: include_str!("../openapi/schemas/OwnAttendanceException.yaml"),
     },
@@ -770,6 +781,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "OwnAttendanceExceptionResolution",
         body: include_str!("../openapi/schemas/OwnAttendanceExceptionResolution.yaml"),
+    },
+    NamedYaml {
+        name: "OwnAttendanceMonth",
+        body: include_str!("../openapi/schemas/OwnAttendanceMonth.yaml"),
     },
     NamedYaml {
         name: "OwnAttendanceWeek52",

@@ -115,3 +115,24 @@ test("a cold entity record loads its graph without the list chunk or a second im
     fixture.release();
   }
 });
+
+test("a company typed in stays when the last step's file is gone and the page reloads for it", async ({ page }) => {
+  const manifest = JSON.parse(readFileSync(`.cache/states-${PORTS.web}/.vite/manifest.json`, "utf8")) as Record<string, { file: string }>;
+  const file = `/${manifest["src/features/entity/ui/create-review-step.tsx"]!.file}`;
+  const wizard = await mockEntityCreate(page);
+  let reloads = 0;
+  page.on("framenavigated", frame => { if (frame === page.mainFrame() && /[?&]_r=/.test(frame.url())) reloads++; });
+  await page.route(url => url.pathname === file, route => (reloads ? route.continue() : route.fulfill({ status: 404, body: "" })));
+  try {
+    await page.goto("/org/entities/new");
+    await page.getByRole("radio", { name: new RegExp(t("enum.bizKind.CORPORATION")) }).check({ force: true });
+    await page.getByRole("textbox", { name: t("entityCreate.field.corpName") }).fill("Kept Corp");
+    const review = page.getByRole("heading", { name: t("entityCreate.review.typed"), exact: true });
+    const next = page.getByRole("button", { name: new RegExp(`^${t("entityCreate.foot.next")}`) });
+    for (let i = 0; i < 3; i++) await next.click();
+    await expect(review).toBeVisible();
+    expect(reloads).toBe(1);
+    await expect(page.locator("main")).toContainText("Kept Corp");
+    expect(wizard.unexpected).toEqual([]);
+  } finally { wizard.release(); await page.close(); }
+});

@@ -89,7 +89,7 @@ pub(super) async fn require_review_access(
     if allowed {
         return Ok(());
     }
-    let has_narrow = actor.subject.grants.iter().any(|g| {
+    let has_narrow = actor.subject().grants.iter().any(|g| {
         actor.may(Domain::Access, Level::View, &g.scope)
             || actor.may(Domain::Audit, Level::View, &g.scope)
     });

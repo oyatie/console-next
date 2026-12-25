@@ -57,7 +57,10 @@ export function MonthGridPattern({
                 {foot}
               </>
             }
-            bottom={shown(bottom) ? <div className={s.bottom}>{bottom}</div> : undefined}
+            bottom={shown(bottom) ? (
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scrollable read content must be keyboard reachable (WCAG 2.1.1).
+              <div className={s.bottom} tabIndex={0}>{bottom}</div>
+            ) : undefined}
           />
         </>
       )}

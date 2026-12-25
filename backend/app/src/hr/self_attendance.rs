@@ -2,6 +2,51 @@
 use super::*;
 use console_settings_domain::{SettingKey, SettingValue};
 
+/// What the clock button of the person's own records stands on.
+#[derive(Debug, Serialize)]
+pub(super) struct OwnClocking {
+    console_clock_out: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open_shift: Option<OpenShift>,
+}
+
+/// The shift the person's latest clock record leaves open.
+#[derive(Debug, Serialize)]
+struct OpenShift {
+    work_date: String,
+    missing_out: bool,
+    next: &'static str,
+}
+
+#[cfg(feature = "attendance")]
+async fn open_shift(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: OrgId,
+    employee: Uuid,
+) -> Result<Option<OpenShift>, HrError> {
+    let open = console_attendance_adapter_postgres::open_shift(tx, *org.as_uuid(), employee)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, "open shift read failed");
+            HrError::internal("employee attendance request failed")
+        })?;
+    Ok(open.map(|open| OpenShift {
+        work_date: open.work_date.to_string(),
+        missing_out: open.missing_out,
+        next: if open.over { "CLOCK_IN" } else { "CLOCK_OUT" },
+    }))
+}
+
+/// Without the attendance module no schedule says when a shift ends.
+#[cfg(not(feature = "attendance"))]
+async fn open_shift(
+    _tx: &mut sqlx::Transaction<'_, Postgres>,
+    _org: OrgId,
+    _employee: Uuid,
+) -> Result<Option<OpenShift>, HrError> {
+    Ok(None)
+}
+
 async fn console_clock_out(
     tx: &mut sqlx::PgConnection,
     org: OrgId,
@@ -52,11 +97,17 @@ pub(super) async fn list_my_attendance_records(
                     let mut page =
                         list_attendance_records_for_employee(tx, employee_id, None, limit, offset)
                             .await?;
-                    page.console_clock_out = Some(console_clock_out(tx, org, employee_id).await?);
+                    page.own = Some(OwnClocking {
+                        console_clock_out: console_clock_out(tx, org, employee_id).await?,
+                        open_shift: open_shift(tx, org, employee_id).await?,
+                    });
                     Ok(page)
                 }
                 None => Ok(EmployeeAttendanceRecordPage {
-                    console_clock_out: Some(false),
+                    own: Some(OwnClocking {
+                        console_clock_out: false,
+                        open_shift: None,
+                    }),
                     items: Vec::new(),
                     total: 0,
                     limit,
@@ -116,6 +167,18 @@ pub(super) async fn create_my_attendance_record(
             .bind(linked.employee_id)
             .fetch_optional(tx.as_mut())
             .await?;
+            let long_ago = open_shift(tx, org, linked.employee_id)
+                .await?
+                .is_some_and(|open| open.next == "CLOCK_IN");
+            // It may come from a page left open since: only the person knows that they leave only now.
+            if long_ago && kind == "CLOCK_OUT" && !body.long_span_confirmed {
+                return Err(HrError::from_kernel(
+                    KernelError::invalid_transition("the open clock-in is long ago")
+                        .with_code("attendance.refuse.long_shift"),
+                ));
+            }
+            // A clock-in nobody closed must not keep the next shift from being clocked in.
+            let previous_state = previous_state.filter(|_| !(long_ago && kind == "CLOCK_IN"));
             let state_after = next_employee_attendance_state(previous_state.as_deref(), kind)?;
 
             let record_row = sqlx::query(

@@ -65,6 +65,7 @@ mod types;
 mod util;
 
 use apply::*;
+pub use console_platform_access::{AccessService, StepUp as AccessStepUp};
 pub use error::*;
 use freeze::*;
 use legacy_setup::*;
@@ -74,7 +75,10 @@ use preflight::*;
 use rows::*;
 use schedule_time::*;
 use store::*;
-pub use store::{InboxScope, inbox_scope_in_tx};
+pub use store::{
+    InboxScope, OpenAccessMoves, access_move_facts_in_tx, inbox_scope_in_tx,
+    open_access_moves_in_tx,
+};
 pub use store::{
     StepDecisionFacts, StepDecisionScope, reads_tenant_in_tx, sole_holder_eligibility_in_tx,
     step_decision_facts_in_tx, step_decision_facts_with_access_in_tx,
@@ -97,6 +101,8 @@ pub struct PgOrgChangeStore {
     sole_holder_decision: Option<Arc<dyn SoleHolderDecisionPort>>,
     /// What follows from people's placement; without it a check names no such effect.
     placed_facts: Option<Arc<dyn PlacedFactsPort>>,
+    /// Verifies the passkey behind a choice about access; without it none is taken.
+    access: Option<AccessService>,
     releases: OrgChangeReleases,
 }
 
@@ -117,6 +123,7 @@ impl PgOrgChangeStore {
             org_unit_write: None,
             sole_holder_decision: None,
             placed_facts: None,
+            access: None,
             releases: OrgChangeReleases::default(),
         }
     }
@@ -144,6 +151,13 @@ impl PgOrgChangeStore {
     #[must_use]
     pub fn with_placed_facts(mut self, port: Arc<dyn PlacedFactsPort>) -> Self {
         self.placed_facts = Some(port);
+        self
+    }
+
+    /// Wire what proves who chooses what becomes of access.
+    #[must_use]
+    pub fn with_access(mut self, access: AccessService) -> Self {
+        self.access = Some(access);
         self
     }
 

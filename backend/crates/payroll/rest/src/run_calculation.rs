@@ -185,14 +185,7 @@ pub(crate) async fn resolve_exceptions_in_tx(
     lock_months(tx, run, &[]).await?;
     let (action, reason) = (&answer.action, answer.reason.as_deref());
     let version = answer.expected_version.as_deref().unwrap_or_default();
-    let mut resolved = Vec::new();
-    for exception in exceptions {
-        resolved.push(
-            lifecycle::resolve_exception_in_tx(tx, run, exception, actor, action, reason, version)
-                .await?,
-        );
-    }
-    Ok(resolved)
+    lifecycle::resolve_exceptions_in_tx(tx, run, exceptions, actor, action, reason, version).await
 }
 
 fn refresh_holds<'a, 'c>(

@@ -17,11 +17,9 @@ export function useGridData(picked: ReadonlyMap<string, string>, columns: readon
   const resolved = useBulkRows({ picked }, null, {}, {});
   const people = resolved.rows.map((r) => r.employee).filter((e): e is Employee => Boolean(e));
   const needFacts = columns.some((c) => FACT_KEYS.includes(c));
-  const idChunks = needFacts && people.length > 0
-    ? Array.from({ length: Math.ceil(people.length / REGISTER_FACTS_BATCH) }, (_, i) =>
-        people.slice(i * REGISTER_FACTS_BATCH, (i + 1) * REGISTER_FACTS_BATCH).map((e) => e.id),
-      )
-    : [];
+  // Asked for everyone picked: a batch cut from the people still there would change, and be read anew, with each one who leaves.
+  const ids = needFacts && people.length > 0 ? [...picked.keys()] : [];
+  const idChunks = Array.from({ length: Math.ceil(ids.length / REGISTER_FACTS_BATCH) }, (_, i) => ids.slice(i * REGISTER_FACTS_BATCH, (i + 1) * REGISTER_FACTS_BATCH));
   const batchReads = useQueries({ queries: idChunks.map((ids) => registerFactsBatchQuery(ids)) });
   const byId = new Map<string, RegisterFactsQueryItem>();
   for (const read of batchReads) {

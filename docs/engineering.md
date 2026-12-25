@@ -90,7 +90,8 @@ Every workflow and job declares a short English `name` describing its proof. Mat
 meaningful values (shard, language, architecture, environment or repetition); timeout values belong in
 `timeout-minutes`. `scripts/workflow-names.test.ts`, run by `npm test`, enforces explicit names and refuses
 timeout expressions or whole-matrix interpolation. Job IDs remain stable for `needs` and output wiring.
-The required contexts `ci-ok` and `Code scanning gate` keep their exact names.
+The required contexts `ci-ok` and `Code scanning gate` keep their exact names. So does `platform-ok`, the one
+result of the platform checks that run before a merge.
 
 When renaming a check, inspect the active repository rulesets read-only and update its consumers together:
 
@@ -110,6 +111,9 @@ When renaming a check, inspect the active repository rulesets read-only and upda
 The database workflow display name is `Database tests` (formerly `db-tests`), and shard checks are
 `Database tests · shard <number>` (formerly `db-tests (<number>)`). Its workflow filename, job IDs,
 artifact names and timing lookups remain stable. Repository settings are managed separately.
+
+A workflow uploads an artifact through `./.github/actions/upload`, which tries a second time when the first upload
+fails. A job without a checkout, such as `ci-ok`, writes out the same two tries.
 
 | Touched | Run |
 |---|---|
@@ -166,6 +170,10 @@ because released clients do not send the field. A response enum that may gain va
 - The migration-safety gate checks that order, immutability and `contract-of` only when `MIGRATION_BASE`
   names the base. CI sets it; a plain local run skips the check and still passes. After fetching, run it in `backend/` as
   `MIGRATION_BASE=<remote>/dev cargo run -q --locked -p console-gate-migration-safety`.
+- The running release keeps serving during an upgrade, so a migration sets a short `lock_timeout` for the tables
+  it alters. When a lock is refused, by that limit or by a deadlock, the installer rolls the migration back,
+  waits five seconds and goes on from it, at most ten times in one run. A `-- no-transaction` migration is not
+  tried again: a refused index build leaves an INVALID index, which somebody has to drop first.
 - A table that holds tenant data has row-level security, forced. The gates under `backend/ci/gates` check
   this, tenant isolation, personal-data classification and migration safety; run them after writing one.
 

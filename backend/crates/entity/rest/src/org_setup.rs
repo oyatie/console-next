@@ -17,7 +17,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::EntityRestState;
-use crate::auth::{Need, actor, rehearser, writer};
+use crate::auth::{Need, read_gate, rehearser, whole_tenant, writer};
 use crate::error::RestError;
 
 type Result<T> = std::result::Result<T, RestError>;
@@ -127,6 +127,14 @@ pub(crate) async fn list_batches(
     State(s): State<EntityRestState>,
     h: HeaderMap,
 ) -> Result<Response> {
-    let (a, _) = actor(&s, &h, Need::Read, Target::Tenant).await?;
-    Ok(Json(json!({ "items": s.store.list_org_setup_batches(&a).await? })).into_response())
+    let (a, _, gate) = read_gate(&s, &h, Need::Read, Target::Tenant).await?;
+    let mut items = s.store.list_org_setup_batches(&a).await?;
+    // The undo is a tenant-wide door: whoever it would refuse is not offered it.
+    if whole_tenant(a, &gate.principal, Need::Structure).is_err() {
+        for batch in items.iter_mut().filter(|batch| batch.undoable) {
+            batch.undo_blocked_by = Some("SCOPE".to_owned());
+            batch.undo_first = None;
+        }
+    }
+    Ok(Json(json!({ "items": items })).into_response())
 }
