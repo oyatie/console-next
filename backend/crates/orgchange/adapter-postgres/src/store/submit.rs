@@ -1,3 +1,4 @@
+use super::open_changes::{Told, warn_of_open_changes};
 use super::submission::{
     confirmed, line_blocker, line_in_tx, planned_views, receipt, routed_in_tx,
 };
@@ -28,7 +29,8 @@ impl PgOrgChangeStore {
         let policies = self.releases.policies;
         with_org_conn(&self.pool, org, |tx| {
             Box::pin(async move {
-                let (request, access) = super::draft_admission::lock(tx, org, actor, id).await?;
+                let (mut request, access) =
+                    super::draft_admission::lock(tx, org, actor, id).await?;
                 super::draft_admission::require(&access, org, actor, &request.target)?;
                 super::draft_admission::require_proposal(&access, org, actor, &request.proposal)?;
                 if !request.status.is_draft_editable() {
@@ -37,21 +39,15 @@ impl PgOrgChangeStore {
                     )
                     .into());
                 }
+                // Submitted now, a date that has passed becomes today's.
+                request.effective_date = request.effective_date.max(today_kst());
+                let concealed = confined && confined_people(&access)?.is_some();
                 let routed = routed_in_tx(tx, org, request.effective_date, false).await?;
                 let openable = access
                     .visible_employees(Feature::EmployeeDirectoryRead.as_str())
                     .map_err(|e| KernelError::internal(format!("people scope unavailable: {e}")))?;
-                let mut report = compute_preflight(
-                    tx,
-                    org,
-                    request.kind,
-                    &request.target,
-                    &request.proposal,
-                    request.effective_date,
-                    now,
-                    Some(&openable),
-                )
-                .await?;
+                let mut report =
+                    compute_preflight(tx, org, (id, &request), now, Some(&openable)).await?;
                 let ports = (
                     employment_transfer.as_deref(),
                     org_unit_write.as_deref(),
@@ -60,6 +56,12 @@ impl PgOrgChangeStore {
                 let run = (org, actor, now);
                 let seen = (routed, Some(&openable));
                 dry_run_apply(tx, run, id, &request, ports, seen, &mut report).await?;
+                let told = if concealed {
+                    Told::Within(&access)
+                } else {
+                    Told::Everything
+                };
+                warn_of_open_changes(tx, org, id, &request.proposal, told, &mut report).await?;
                 let mut steps = None;
                 if routed {
                     let nodes = request.nodes(&access, org)?;
@@ -84,7 +86,6 @@ impl PgOrgChangeStore {
                 detail.summary.site_count = site_count;
                 detail.summary.team_count = team_count;
                 detail.preflight = Some(report);
-                let concealed = confined && confined_people(&access)?.is_some();
                 if concealed {
                     super::detail::conceal_participants(&mut detail, actor);
                 }
@@ -126,7 +127,8 @@ impl PgOrgChangeStore {
         let policies = self.releases.policies;
         let outcome = with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let (request, access) = super::draft_admission::lock(tx, org, actor, id).await?;
+                let (mut request, access) =
+                    super::draft_admission::lock(tx, org, actor, id).await?;
                 super::draft_admission::require(&access, org, actor, &request.target)?;
                 super::draft_admission::require_drafter_of_returned(&request, actor)?;
                 super::draft_admission::require_proposal(
@@ -145,6 +147,9 @@ impl PgOrgChangeStore {
                     )
                     .into());
                 }
+                let run = (org, actor, now);
+                request.effective_date =
+                    super::dates::date_today_if_past(tx, run, id, request.effective_date).await?;
                 let routed = routed_in_tx(tx, org, request.effective_date, true).await?;
                 let next = if routed {
                     OrgChangeStatus::InApproval
@@ -157,11 +162,7 @@ impl PgOrgChangeStore {
                 let mut report = compute_preflight(
                     tx,
                     org,
-                    request.kind,
-                    &request.target,
-                    &request.proposal,
-                    request.effective_date,
-                    now,
+                    (id, &request), now,
                     None,
                 )
                 .await?;
@@ -170,9 +171,10 @@ impl PgOrgChangeStore {
                     org_unit_write.as_deref(),
                     placed_facts.as_deref(),
                 );
-                let run = (org, actor, now);
                 let seen = (routed, None);
                 dry_run_apply(tx, run, id, &request, ports, seen, &mut report).await?;
+                let told = Told::Count;
+                warn_of_open_changes(tx, org, id, &request.proposal, told, &mut report).await?;
                 if !report.blockers.is_empty() {
                     tracing::warn!(request = %id, codes = ?report.blockers.iter().map(|b| &b.code).collect::<Vec<_>>(), "org change submit refused by preflight");
                     return Err(PgOrgChangeError::PreflightBlocked(

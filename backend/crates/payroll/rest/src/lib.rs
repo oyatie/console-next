@@ -42,6 +42,7 @@ mod exports_bank;
 mod exports_format;
 mod lifecycle;
 mod lifecycle_disbursement;
+mod lifecycle_exceptions;
 mod lifecycle_step_up;
 mod pay_groups;
 mod payslip_component;
@@ -76,6 +77,8 @@ pub const PAYROLL_RUN_CLOSE_ATTENDANCE_PATH_TEMPLATE: &str =
 pub const PAYROLL_RUN_CALCULATE_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/calculate";
 pub const PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/wage-sources";
 pub const PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/exceptions";
+pub const PAYROLL_RUN_EXCEPTIONS_RESOLVE_PATH_TEMPLATE: &str =
+    "/api/v1/payroll/runs/{id}/exceptions/resolve";
 pub const PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/exceptions/{exception_id}/resolve";
 pub const PAYROLL_RUN_SUBMIT_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/submit";
@@ -117,6 +120,7 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE,
     professional_release::PATH,
     PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE,
+    PAYROLL_RUN_EXCEPTIONS_RESOLVE_PATH_TEMPLATE,
     PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE,
     PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,
     PAYROLL_RUN_DECISION_PATH_TEMPLATE,
@@ -184,8 +188,12 @@ pub fn router(state: PayrollRestState) -> Router {
             get(lifecycle::list_exceptions),
         )
         .route(
+            PAYROLL_RUN_EXCEPTIONS_RESOLVE_PATH_TEMPLATE,
+            post(lifecycle_exceptions::resolve_exceptions),
+        )
+        .route(
             PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE,
-            post(lifecycle::resolve_exception),
+            post(lifecycle_exceptions::resolve_exception),
         )
         .route(
             PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,

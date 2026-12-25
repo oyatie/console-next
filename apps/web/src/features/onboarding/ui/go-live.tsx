@@ -8,7 +8,7 @@ import { ApiError } from "../api";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
-import { codeText } from "../../../lib/labels";
+import { codeText } from "../../../lib/code-text";
 import { freshOnOpen } from "../../../lib/query";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { announce } from "../../../lib/react/announce";

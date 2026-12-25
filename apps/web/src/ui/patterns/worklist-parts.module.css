@@ -215,6 +215,11 @@
   white-space: nowrap;
 }
 
+.clampReason[data-whole] {
+  max-width: calc(var(--space-6) * 11);
+  white-space: normal;
+}
+
 @media (--phone) {
   .clampSubject {
     flex-wrap: wrap;

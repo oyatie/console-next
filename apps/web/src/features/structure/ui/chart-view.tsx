@@ -8,6 +8,7 @@ import { OrgCanvas, type CanvasHandle } from "../../../ui/org-canvas/org-canvas"
 import { unzoomOf } from "../../../ui/org-canvas/use-view";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { ChangeReceipt } from "../../../reference/org/ui/change-receipt";
+import { OtherChanges } from "../../../reference/org/ui/other-changes";
 import { useChangeNote } from "../../../reference/org/ui/use-change-note";
 import { receiptAction } from "../../../ui/receipt/receipt-action";
 import { Button } from "../../../ui/button/button";
@@ -163,7 +164,7 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
   ) : c.q.trim() ? (
     <FindStatus s={s} c={c} />
   ) : cmd.last ? receipt : note ? (
-    <ChangeReceipt />
+    <ChangeReceipt others={(found) => <OtherChanges found={found} />} />
   ) : null;
 
   const showChartTop = !consoleChrome || c.focus.kind !== "tenant" || Boolean(c.q.trim());

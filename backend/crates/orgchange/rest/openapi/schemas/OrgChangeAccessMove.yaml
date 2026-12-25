@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [grantId, state, accountId, roleName, unitId, unitName, mayChoose]
+properties:
+  grantId:
+    $ref: '#/components/schemas/Uuid'
+  state:
+    $ref: '#/components/schemas/OrgChangeAccessMoveState'
+  code:
+    type: string
+    description: Why it was not moved, or ended by itself.
+  accountId:
+    $ref: '#/components/schemas/Uuid'
+  accountName:
+    type: string
+    description: Absent for a reader of part of the organization, unless they decide on this access.
+  roleName: {type: string}
+  unitId:
+    $ref: '#/components/schemas/Uuid'
+  unitName: {type: string}
+  to:
+    $ref: '#/components/schemas/OrgChangeAccessNamedPlace'
+  suggested:
+    $ref: '#/components/schemas/OrgChangeAccessNamedPlace'
+  mayChoose:
+    type: boolean
+    description: Whether the caller may decide now what becomes of it.

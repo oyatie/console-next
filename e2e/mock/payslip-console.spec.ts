@@ -822,7 +822,7 @@ test("Console /payslips on a desktop steps to the nearest year with payslips and
   await page.setViewportSize({ width: 1440, height: 900 });
   const { fixture, docs } = await setupPayslipMock(page);
   const older = { ...docs.items[2]!, id: "00000000-0000-4000-8950-000000001912", created_at: "2025-01-25T00:00:00Z",
-    payslip_meta: { ...docs.items[2]!.payslip_meta!, attribution_month: "2024-12", pay_date: "2025-01-25" } };
+    payslip_meta: { ...docs.items[2]!.payslip_meta!, attribution_month: "2024-12", period_start: "2024-12-01", period_end: "2024-12-31", pay_date: "2025-01-25" } };
   await mockRoute(page, "get", "/api/v1/me/inbox-docs", { status: 200, json: { ...docs, items: [...docs.items, older] } });
   const amounts = { gross_won: 7_654_321, income_tax_won: 345_600, local_income_tax_won: 34_560 };
   await mockRoute(page, "get", "/api/v1/payroll/payslips/me/annual", { status: 200, json: { year: 2026, unresolved_count: 0, employers: [

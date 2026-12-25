@@ -228,7 +228,7 @@ test("PayslipPage rejects mismatched or placeholder detail payloads", () => {
     ...sampleDoc,
     id: "00000000-0000-4000-8950-000000002009",
     title: "Statement 2026-09",
-    payslip_meta: { ...sampleDoc.payslip_meta, attribution_month: "2026-09", pay_date: "2026-10-23", net_won: 2_908_474 },
+    payslip_meta: { ...sampleDoc.payslip_meta, attribution_month: "2026-09", period_start: "2026-09-01", period_end: "2026-09-30", pay_date: "2026-10-23", net_won: 2_908_474 },
   };
 
   const placeholderGuardHtml = renderPage({

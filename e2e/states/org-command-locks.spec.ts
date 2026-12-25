@@ -97,6 +97,7 @@ for (const width of [1440, 390]) {
       const item = { ...record.settlementItems[0]!, label: transfer ? "직원 이동" : record.settlementItems[0]!.label, itemKey: transfer ? "TRANSFER_EMPLOYEES" as const : "POSITIONS" as const };
       await mockRoute(page, "get", "/api/v1/org-changes/{id}", { status: 200, json: { ...record, kind: "DISSOLVE", proposal: [{ op: "DISSOLVE_ORG_UNIT", orgUnitId: record.target.ref }], settlementItems: [item] } });
       await mockRoute(page, "get", "/api/v1/org-units", { status: 200, json: { items: [{ id: record.target.ref, name: record.target.label!, kind: "DEPARTMENT", parentId: null, status: "DISSOLVED", effectiveFrom: record.effectiveDate, updatedAt: record.updatedAt, headcount: 0 }] } });
+      await mockRoute(page, "get", "/api/v1/org-changes/{id}/access-moves", { status: 200, json: { version: "1", moves: [] } });
       let writes = 0;
       await mockRoute(page, "post", "/api/v1/org-changes/{id}/settlement-items/{itemId}/complete", request => {
         writes++;

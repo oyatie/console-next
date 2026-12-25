@@ -95,7 +95,7 @@ export function RunRetroSheet({
   const noMatch = Boolean(query) && settled && people.isSuccess && found.length === 0;
 
   const [kind, setKind] = useState<RetroKind>("RETRO");
-  const [sourcePeriod, setSourcePeriod] = useState(detail.run.attribution_month ?? "");
+  const [sourcePeriod, setSourcePeriod] = useState(detail.run.period_end.slice(0, 7));
   const [sourcePeriodEnd, setSourcePeriodEnd] = useState("");
   const [reason, setReason] = useState("");
   const [deltaBase, setDeltaBase] = useState("0");

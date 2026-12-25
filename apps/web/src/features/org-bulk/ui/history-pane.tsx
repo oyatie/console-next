@@ -2,7 +2,8 @@
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDayClock, fmtNumber } from "@console/i18n/format";
-import { ORG_CHANGE_STATUS, actor, labeled } from "../../../lib/labels";
+import { actor } from "../../../lib/labels";
+import { changeStatus } from "../../../reference/org/present";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { KeyValue, type KeyValueItem } from "../../../ui/key-value/key-value";
@@ -22,7 +23,7 @@ export function HistoryPane({ row, rows, entities, onSelect }: { row: FeedRow; r
     ...(at.gone && row.unitIds ? [{ key: "gone", label: t("orgHistory.pane.gone"), value: t("orgHistory.target.departments", { count: at.gone }) }] : []),
   ];
   const c = row.change;
-  const status = c && labeled(ORG_CHANGE_STATUS, c.status);
+  const status = c && changeStatus(c);
   const facts: KeyValueItem[] = c ? [
     { key: "code", label: t("orgChange.list.col.code"), value: <Link to="/org/changes/$id" params={{ id: c.id }} className="code">{c.code}</Link> },
     { key: "effective", label: t("orgChange.date"), value: fmtDate(c.effectiveDate) },

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use super::open_changes::{Told, as_of_now};
 use crate::*;
 use console_settings_domain::SettingValue;
 use serde_json::json;
@@ -54,6 +55,8 @@ impl PgOrgChangeStore {
                 if scoped.is_some() {
                     super::detail::conceal_participants(&mut detail, actor);
                 }
+                let told = scoped.as_ref().map_or(Told::Everything, Told::Within);
+                as_of_now(tx, org, told, &mut detail).await?;
                 attach_offer(tx, org, actor, id, port.as_deref(), &mut detail).await?;
                 Ok(detail)
             })

@@ -80,13 +80,15 @@ const lines = (nodes: PreviewNode[], depth = 0, at = ""): Line[] => nodes.flatMa
   return [{ key, node, depth }, ...lines(node.children, depth + 1, key)];
 });
 
-/** The units the change touches, as they are today and as they will be, side by side. */
+/** The units the change touches, as they are today and as they will be, side by side; what is only new has no before. */
 function Trees({ units, ops, date }: { units: Unit[]; ops: Detail["proposal"]; date: string }) {
   const { before, after } = previewChange(units, ops);
+  const isNew = ops.every((op) => op.op === "CREATE_ORG_UNIT");
+  if (!after.length) return null;
   return (
     <div className={css.trees}>
-      <Table label={t("orgChange.before")} mobileLayout="rows" rows={lines(before)} rowId={(x) => x.key} columns={treeColumns(t("orgChange.before"), t("orgChange.until", { date: fmtDate(addDays(date, -1)) }))} />
-      <ArrowRight size={16} aria-hidden />
+      {!isNew && <><Table label={t("orgChange.before")} mobileLayout="rows" rows={lines(before)} rowId={(x) => x.key} columns={treeColumns(t("orgChange.before"), t("orgChange.until", { date: fmtDate(addDays(date, -1)) }))} />
+      <ArrowRight size={16} aria-hidden /></>}
       <Table label={t("orgChange.after")} mobileLayout="rows" rows={lines(after)} rowId={(x) => x.key} columns={treeColumns(t("orgChange.after"), t("orgChange.after.from", { date: fmtDate(date) }))} />
     </div>
   );

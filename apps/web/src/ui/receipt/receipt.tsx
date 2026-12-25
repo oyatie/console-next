@@ -1,7 +1,7 @@
-import { useId, type ReactNode } from "react";
-import { Check, CheckCircle2, Loader2, SearchCheck, Undo2, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { CheckCircle2, Loader2, SearchCheck, Undo2 } from "lucide-react";
 import { t } from "@console/i18n";
-import { StatusDock } from "../status-dock/status-dock";
+import { AppliedToast, ReceiptRegion, type AppliedProps, type Placement } from "./applied-receipt";
 import s from "./receipt.module.css";
 import metadata from "./receipt-meta.module.css";
 
@@ -15,31 +15,25 @@ import metadata from "./receipt-meta.module.css";
  * - `checking`: the response was lost; the caller looks the request up again with the same key.
  * - `applied`: a setup change the server applied at once and can put back (spec D18): it stays until dismissed or
  *   replaced, with undo (the server's undo, not a local one); without `onUndo` once it has been undone. `undoWhy`
- *   says, after the message, why nothing can be undone now: the button stays in reach and does nothing.
+ *   says, after the message, why nothing can be undone now: the button stays in reach and does nothing. `warns`:
+ *   something in its message still stands in the way.
  * Keep one Receipt mounted and change its state: the region is `role="status"` throughout, so each
  * change is announced politely. Nothing here times out.
  * `placement="docked"` (record screens, §5): fixed at the foot beside the rail, out of the flow, so a receipt landing
  * never pushes the record under the pointer.
  */
-type Placement = { placement?: "inline" | "docked" };
 export type ReceiptProps = Placement & (
   | { state: "draft"; message: string; onUndo: () => void }
   | { state: "sending"; message: string; meta?: ReactNode; actions?: ReactNode }
   | { state: "recorded"; message: string; meta?: ReactNode; actions?: ReactNode }
   | { state: "checking"; message?: string }
-  | { state: "applied"; message: string; onUndo?: () => void; onDismiss: () => void; undoing?: boolean; undoWhy?: string; actions?: ReactNode });
+  | { state: "applied" } & AppliedProps);
 
 export function Receipt(props: ReceiptProps) {
-  const content = (
-    <div role="status" className={props.placement === "docked" ? `${s.region} ${s.docked}` : s.region}>
-      <Body {...props} />
-    </div>
-  );
-  return props.placement === "docked" ? <StatusDock>{content}</StatusDock> : content;
+  return <ReceiptRegion placement={props.placement}><Body {...props} /></ReceiptRegion>;
 }
 
 function Body(props: ReceiptProps) {
-  const saidId = useId();
   switch (props.state) {
     case "draft":
       return (
@@ -72,22 +66,7 @@ function Body(props: ReceiptProps) {
         </div>
       );
     case "applied":
-      return (
-        <div className={s.toast}>
-          <Check size={16} aria-hidden />
-          <span id={saidId} className={s.grow}>{[props.message, props.undoWhy].filter(Boolean).join(" · ")}</span>
-          {props.onUndo && (
-            <button type="button" className={s.undo} onClick={props.undoWhy ? undefined : props.onUndo} disabled={props.undoing} aria-disabled={props.undoWhy ? true : undefined} aria-describedby={props.undoWhy && saidId}>
-              <Undo2 size={14} aria-hidden />
-              {t("uiReceipt.undoApplied")}
-            </button>
-          )}
-          {props.actions}
-          <button type="button" className={s.undo} onClick={props.onDismiss} aria-label={t("uiReceipt.dismiss")}>
-            <X size={14} aria-hidden />
-          </button>
-        </div>
-      );
+      return <AppliedToast {...props} />;
     case "checking":
       return (
         <div className={`${s.card} ${s.unknown}`}>

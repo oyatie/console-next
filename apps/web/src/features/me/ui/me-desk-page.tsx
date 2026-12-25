@@ -257,7 +257,10 @@ export function MeDeskPage() {
             mobileLayout="compact"
             empty={<EmptyState compact title={t("me.desk.payslips.empty")} reason={null} />}
             columns={[
-              { id: "title", header: t("account.hub.payslip"), card: "title", rowHeader: true, cell: d => d.payslip_meta?.attribution_month ? fmtMonth(d.payslip_meta.attribution_month) : d.title },
+              { id: "title", header: t("account.hub.payslip"), card: "title", rowHeader: true, cell: d => {
+                const month = d.payslip_meta?.period_end?.slice(0, 7) ?? d.payslip_meta?.attribution_month;
+                return month ? fmtMonth(month) : d.title;
+              } },
               { id: "date", header: t("attendance.col.date"), card: "fact", cell: d => fmtDate(d.payslip_meta?.pay_date ?? d.created_at) },
             ]}
           />
