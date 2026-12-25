@@ -28,6 +28,10 @@ test("a day clocked after the close that needs a decision leads the list, and on
   ] as unknown as Parameters<typeof extractOpenIssues>[0];
   expect(extractOpenIssues(rows).map(x => [x.name, x.mark])).toEqual([["b", "AFTER_CLOSE"], ["a", "AFTER_CLOSE"], ["d", "AFTER_CLOSE"], ["a", "NO_RECORD"]]);
   expect(filterMonthRows(rows, "issues").map(r => r.name)).toEqual(["a", "b", "d"]);
+  // A count of the banner opens the days it counted, and only those.
+  const counted = (filter: "owed" | "as_scheduled") => [filterMonthRows(rows, filter).map(r => r.name), extractOpenIssues(rows, filter).map(x => `${x.name} ${x.date}`)];
+  expect(counted("owed")).toEqual([["a", "b", "d"], ["b 2026-12-01", "a 2026-12-02", "d 2026-12-02"]]);
+  expect(counted("as_scheduled")).toEqual([["c"], ["c 2026-12-01"]]);
   expect(recordsToKeep(rows, days).map(x => x.entry_id)).toEqual(["kept"]);
   expect(recordsToKeep(rows, days.slice(0, 1))).toEqual([]);
 });

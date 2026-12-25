@@ -132,9 +132,10 @@ export const dayBoardQuery = (
     }
   } };
 };
+export type AfterCloseFilter = NonNullable<operations["readAttendanceMonthGrid"]["parameters"]["query"]["after_close"]>;
 /** The month grid, 100 people a page by keyset (useInfiniteQuery). */
-export const monthGridPages = (month: string, workplace_id?: string, unit_id?: string, legal_entity_id?: string) =>
-  cursorPages("/api/v1/attendance/month", { month, workplace_id, unit_id, ...(legal_entity_id ? { legal_entity_id } : {}), limit: 100 });
+export const monthGridPages = (month: string, workplace_id?: string, unit_id?: string, legal_entity_id?: string, after_close?: AfterCloseFilter) =>
+  cursorPages("/api/v1/attendance/month", { month, workplace_id, unit_id, ...(legal_entity_id ? { legal_entity_id } : {}), ...(after_close ? { after_close } : {}), limit: 100 });
 export const personMonthQuery = (employee_id: string, month: string) => get("/api/v1/attendance/people/{employee_id}/month", { params: { path: { employee_id }, query: { month } } });
 
 // The preview writes nothing; it answers what the save would do, and the save re-checks every cell.

@@ -18906,7 +18906,7 @@ export interface components {
         AttachmentStage: "REQUEST" | "BEFORE" | "DURING" | "AFTER" | "REPORT" | "OUTSOURCE_RESULT";
         /** @description The day was clocked after a close, and no record has taken it in. */
         AttendanceAfterClose: {
-            /** @description Pay may be due even to someone with fixed monthly pay: the clock runs past the schedule by more than the minutes the company takes notice of, has night or holiday minutes, has no clock-out, or runs past the record. False: clocked as scheduled. */
+            /** @description Pay may be due: the clock runs past the record, or there is none and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no leave of any kind on it, and the clock within the schedule: past it by no more than the minutes the company takes notice of, with no night or holiday minutes, a clock-in and a clock-out. False: clocked as scheduled, and nothing is owed. */
             owed: boolean;
             /**
              * Format: date-time
@@ -18914,7 +18914,7 @@ export interface components {
              */
             clocked_at: string;
             entry_id?: components["schemas"]["Uuid"];
-            /** @description Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in. */
+            /** @description Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-in or a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in. */
             left_out_minutes?: number;
         };
         AttendanceBoardGroup: {
@@ -18957,6 +18957,11 @@ export interface components {
             hours?: components["schemas"]["AttendanceDeclaredHours"];
             /** @description Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller's name. */
             approves_minutes?: number;
+            /**
+             * Format: date-time
+             * @description Optional. after_close.clocked_at, or kept.clocked_at, of the day as the caller read it: the save then also keeps the record beside the clock times it leaves out. Without it, or once the person has clocked again, the day still waits for a decision.
+             */
+            clocked_at?: string;
         };
         AttendanceCellPreview: {
             employee_id: components["schemas"]["Uuid"];
@@ -19062,6 +19067,11 @@ export interface components {
             hours?: components["schemas"]["AttendanceDeclaredHours"];
             /** @description Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller's name. */
             approves_minutes?: number;
+            /**
+             * Format: date-time
+             * @description Optional. after_close.clocked_at, or kept.clocked_at, of the day as the caller read it: the correction then also keeps the corrected record beside the clock times it leaves out. Without it, or once the person has clocked again, the day still waits for a decision.
+             */
+            clocked_at?: string;
         };
         AttendanceCrew: {
             id: components["schemas"]["Uuid"];
@@ -19492,7 +19502,7 @@ export interface components {
              * @description The clock event it was decided on.
              */
             clocked_at: string;
-            /** @description Clocked outside the record. Absent while a clock-out was missing. */
+            /** @description Clocked outside the record. Absent while a clock-in or a clock-out was missing. */
             left_out_minutes?: number;
         };
         AttendanceLayerSummary: {
@@ -19631,6 +19641,8 @@ export interface components {
              * @description The other days clocked after a close, as scheduled.
              */
             after_close_as_scheduled_days?: number;
+            /** @description Some of these days are left out by a payroll lock that is in force alone, their attendance month having no close. */
+            after_close_payroll_locked?: boolean;
         };
         /** @description Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box). */
         AttendanceMonthState: {
@@ -30300,7 +30312,10 @@ export interface components {
                 /** @description Clocked after a close that no record has taken in, and pay may be due: HR takes it over. Absent otherwise. */
                 after_close?: boolean;
                 /** @description HR kept the record of the day beside these clock times. Absent otherwise. */
-                kept?: boolean;
+                kept?: {
+                    /** @description Clocked and left out of the record. Absent while a clock-in or a clock-out is missing. */
+                    left_out_minutes?: number;
+                };
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;
                 /** @description Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day. */
@@ -42989,6 +43004,8 @@ export interface operations {
                 legal_entity_id?: components["schemas"]["Uuid"];
                 workplace_id?: components["schemas"]["Uuid"];
                 unit_id?: components["schemas"]["Uuid"];
+                /** @description Only people with a day clocked after a close that waits for a decision: owed, pay may be due; as_scheduled, clocked as scheduled. The summary still counts everyone. */
+                after_close?: "owed" | "as_scheduled";
                 cursor?: string;
                 limit?: number;
             };

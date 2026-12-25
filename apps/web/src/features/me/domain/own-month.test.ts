@@ -84,7 +84,7 @@ test("clock times with no record say so, and a clock-in alone is at work until i
   expect(dayState(day("2026-11-09", { entry, clock, marks: [], after_close: true }))).toBe("AFTER_CLOSE");
   // HR kept the record beside what was clocked after it.
   const recorded = { kind: "TIMES", segments: [{ start: 540, end: 1080 }] } as OwnDay["entry"];
-  expect(dayState(day("2026-11-09", { entry: recorded, clock, marks: [], kept: true }))).toBe("KEPT");
+  expect(dayState(day("2026-11-09", { entry: recorded, clock, marks: [], kept: {} }))).toBe("KEPT");
   // A night shift is still at work on the date after its own.
   expect(dayState(day("2026-11-09", { clock: { in_minutes: 1320 } }))).toBe("WORKING");
   expect(dayState(day("2026-11-10", { clock: { in_minutes: 472 }, missing_out: true, expected_minutes: 480 }))).toBe("MISSING_OUT");

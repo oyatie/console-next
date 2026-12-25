@@ -53,14 +53,14 @@ test("clock times after the close say whether they need a decision, and the reco
   day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1080 }], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T00:30:00Z", created_by_name: "Clerk" };
   day.after_close = { owed: true, clocked_at: "2026-10-06T12:00:00Z", entry_id: "entry", left_out_minutes: 180 };
   state.closed = true;
-  const keep = [t("attendanceClose.keep.action", { count: 1 }), t("attendanceClose.keep.notCounted", { time: fmtMinutes(180) })].join(" · ");
+  const keep = [t("attendanceClose.keep.action", { count: 1 }), t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) })].join(" · ");
   expect(render()).toContain(t("attendanceClose.after.owed"));
   expect(render()).not.toContain(waiting);
   expect(reasonOf(render(), keep)).toBeUndefined();
   expect(render(true)).not.toContain(keep);
   day.kept = { by_name: "Clerk", at: "2026-10-07T00:30:00Z", clocked_at: day.after_close.clocked_at, left_out_minutes: 180 };
   delete day.after_close;
-  expect(render()).toContain(`Clerk · ${fmtDateTime(day.kept.at)} · ${t("attendanceClose.keep.notCounted", { time: fmtMinutes(180) })}`);
+  expect(render()).toContain(`Clerk · ${fmtDateTime(day.kept.at)} · ${t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) })}`);
   expect(render()).not.toContain(keep);
   expect(reasonOf(render(), t("uiReceipt.undoApplied"))).toBeUndefined();
 });

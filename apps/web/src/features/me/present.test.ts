@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import type { OwnDay } from "./domain/own-month";
-import { clockText, entryText, overtimeOf, planText, stateText } from "./present";
+import { clockText, dayText, entryText, overtimeOf, planText, stateText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -32,6 +33,13 @@ test("leave of half a day names its half beside the shift", () => {
   expect(planText(day({ half_leave: ["AM"] }))).toBe(`${t("leave.type.halfAm")} · ${shift}`);
   expect(planText(day({ half_leave: ["AM", "PM"] }))).toBe(`${t("leave.type.halfAm")} · ${t("leave.type.halfPm")} · ${shift}`);
   expect(stateText("UNCOUNTED")).toBe(t("me.attendance.desk.state.UNCOUNTED"));
+});
+
+test("a record that HR kept says so, with the clocked time it leaves out where that is known", () => {
+  const kept = t("me.attendance.desk.state.KEPT");
+  expect(dayText(day({ kept: { left_out_minutes: 180 } }))).toBe(`${kept} · ${t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) })}`);
+  expect(dayText(day({ kept: {} }))).toBe(kept);
+  expect(dayText(day())).toBeUndefined();
 });
 
 test("a split day lists each of its spells", () => {

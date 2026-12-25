@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
+import type { AfterCloseFilter } from "../api";
 import { markTone } from "./day";
 import { cellOn } from "./grid";
 
@@ -7,7 +8,11 @@ type GridRow = components["schemas"]["AttendanceGridRow"];
 type Mark = components["schemas"]["AttendanceMark"];
 type AfterClose = components["schemas"]["AttendanceAfterClose"];
 
-export type MonthFilter = "all" | "issues" | "overtime";
+export type MonthFilter = "all" | "issues" | "overtime" | AfterCloseFilter;
+
+/** The filters that ask the server for the days clocked after a close, whoever is loaded. */
+export const afterCloseFilter = (filter: MonthFilter): AfterCloseFilter | undefined =>
+  filter === "owed" || filter === "as_scheduled" ? filter : undefined;
 
 export type OpenIssueRow = {
   key: string;
@@ -55,6 +60,9 @@ function primaryMark(marks: readonly Mark[], declared: boolean): { mark: Mark; t
   }
   return { mark: best, tone: bestTone };
 }
+
+/** Whether a day waits for the decision that `filter` asks about. */
+const waits = (cell: GridRow["cells"][number], filter: AfterCloseFilter) => cell.after_close?.owed === (filter === "owed");
 
 const hasIssue = (r: GridRow) =>
   r.totals.blocking + r.totals.decision > 0 || r.cells.some(c => c.after_close?.owed || (c.marks?.length ?? 0) > 0);
@@ -142,17 +150,21 @@ export function filterMonthRows(rows: readonly GridRow[], filter: MonthFilter): 
   if (filter === "overtime") {
     return rows.filter(r => (r.totals.outside_scheduled ?? r.totals.approved + r.totals.unrecognised) > 0);
   }
+  if (filter !== "all") {
+    return rows.filter(r => r.cells.some(c => waits(c, filter)));
+  }
   return rows;
 }
 
-export function extractOpenIssues(rows: readonly GridRow[]): OpenIssueRow[] {
+/** The days with something open, or, under an after-close filter, the days it asks about. */
+export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseFilter): OpenIssueRow[] {
   const items: OpenIssueRow[] = [];
   for (const row of rows) {
     for (const cell of row.cells) {
       const marks = cell.marks ?? [];
-      const late = cell.after_close?.owed;
-      if (!late && marks.length === 0) continue;
-      const { mark, tone } = late ? { mark: "AFTER_CLOSE" as const, tone: "warn" as const } : primaryMark(marks, cell.entry_kind === "DECLARED");
+      const late = filter ? waits(cell, filter) : cell.after_close?.owed;
+      if (!late && (filter || marks.length === 0)) continue;
+      const { mark, tone } = late ? { mark: "AFTER_CLOSE" as const, tone: filter === "as_scheduled" ? "info" as const : "warn" as const } : primaryMark(marks, cell.entry_kind === "DECLARED");
       items.push({
         key: `${row.employee_id}|${cell.date}`,
         employeeId: row.employee_id,

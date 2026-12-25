@@ -15,8 +15,9 @@ import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { approvalChanged, correctEntry, previewEntries, saveEntries, type DayWithPlannedVsActual, type Entry } from "../api";
 import { draftOf, hoursBody, totals, unreadable, type Buckets } from "../domain/buckets";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
-import { adjustedText, dateText, entryText, refusalText } from "../present";
+import { adjustedText, clockedText, dateText, entryText, refusalText } from "../present";
 import { ApprovesLine } from "./approves-line";
+import { LeftOutLine } from "./keep-records";
 import { EvidenceField } from "./evidence-field";
 import { HoursEditor } from "./hours-editor";
 import { usePreview } from "./use-preview";
@@ -25,10 +26,13 @@ import s from "./records.module.css";
 /**
  * A day's hours entered as work lines, docked where the day sheet was: a new record of an empty or voided day (a manual
  * save), or a correction of the day's entry with a reason. Either way the evidence is named, the server's preview
- * classifies the lines before the commit, and the done message names what the server split or added.
+ * classifies the lines before the commit, and the done message names what the server split or added. `clockedAt` names
+ * the clock times shown: the save decides about them too.
  */
-export function HoursForm({ entry, employeeId, name, date, variant = "dock", onClose, onDone }: {
+export function HoursForm({ entry, clock, clockedAt, employeeId, name, date, variant = "dock", onClose, onDone }: {
   entry: Entry | null;
+  clock?: DayWithPlannedVsActual["clock"];
+  clockedAt?: string;
   employeeId: string;
   name: string;
   date: string;
@@ -42,7 +46,7 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const [reason, setReason] = useState("");
   const [evidence, setEvidence] = useState(EMPTY_EVIDENCE);
   const hours = hoursBody(draft);
-  const cellInput = hours ? { employee_id: employeeId, work_date: date, value: "", hours, base_entry_id: entry?.id } : null;
+  const cellInput = hours ? { employee_id: employeeId, work_date: date, value: "", hours, base_entry_id: entry?.id, clocked_at: clockedAt } : null;
   const [round, setRound] = useState(0);
   const preview = usePreview(cellInput ? [cellInput] : null, previewEntries, round);
   const cell = preview.data?.cells[0] ?? preview.stale?.cells[0];
@@ -58,7 +62,7 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const run = useCommand({
     run: (_: void, key: string) =>
       correcting
-        ? correctEntry(entry.id, { value: "", hours: hours!, reason: reason.trim(), evidence: ev!, approves_minutes: open || undefined }, key)
+        ? correctEntry(entry.id, { value: "", hours: hours!, reason: reason.trim(), evidence: ev!, approves_minutes: open || undefined, clocked_at: clockedAt }, key)
         : saveEntries({ cells: [{ ...cellInput!, approves_minutes: open || undefined }], source: "MANUAL", evidence: ev! }, key),
     invalidates: ["/api/v1/attendance"],
     settle: true,
@@ -84,6 +88,7 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   const consequence = <>
     <div>{t("attendance.hours.consequence")}</div>
     <ApprovesLine minutes={open} pending={preview.pending} />
+    <LeftOutLine after={cell?.after} pending={preview.pending} />
   </>;
   const actions = (
     <>
@@ -93,6 +98,7 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   );
   const body = (
     <>
+      {clock && <KeyValue items={[{ key: "clock", label: t("me.attendance.records.title"), value: clockedText(clock) }]} />}
       {correcting && <KeyValue items={[{ key: "before", label: t("attendance.hours.before"), value: entryText(entry.kind, entry.segments, entry.declared, entry.break_minutes) }]} />}
       <HoursEditor draft={draft} onChange={setDraft} classified={hours ? answered.classified : undefined} pending={preview.pending} disabled={run.isPending} />
       {correcting && (

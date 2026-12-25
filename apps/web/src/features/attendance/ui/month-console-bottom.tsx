@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useState } from "react";
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
@@ -25,18 +26,22 @@ function statusChip(item: OpenIssueRow) {
 
 /**
  * Lower split panel for Console `/attendance` Month (`P5` `bottom`): open exceptions derived from loaded rows
- * alongside the recognition basis (`attendanceRecords.recognition.basis`) and concise mark legend.
+ * alongside the recognition basis (`attendanceRecords.recognition.basis`) and concise mark legend. `title` names the days
+ * of a filter shown in place of the exceptions.
  */
 export function MonthConsoleBottom({
+  title = t("attendance.monthConsole.bottom.issuesTitle"),
   issues,
   selectedKey,
   onInspect,
 }: {
+  title?: string;
   issues: readonly OpenIssueRow[];
   selectedKey?: string;
   onInspect: (item: OpenIssueRow) => void;
 }) {
-  const shown = issues.slice(0, 12);
+  const [limit, setLimit] = useState(12);
+  const shown = issues.slice(0, limit);
   const byKey = new Map(shown.map(item => [item.key, item]));
 
   return (
@@ -44,7 +49,7 @@ export function MonthConsoleBottom({
       toggleLabel={t("attendance.monthConsole.bottom.toggleSummary", { count: issues.length })}
       expandLabel={t("attendance.monthConsole.bottom.expand")}
       collapseLabel={t("attendance.monthConsole.bottom.collapse")}
-      issuesTitle={t("attendance.monthConsole.bottom.issuesTitle")}
+      issuesTitle={title}
       issuesMeta={t("attendance.count", { count: issues.length })}
       issuesContent={
         shown.length === 0 ? (
@@ -52,8 +57,9 @@ export function MonthConsoleBottom({
             <bdi className="t-sm muted">{t("attendance.issues.empty")}</bdi>
           </MonthGridEmptyCell>
         ) : (
+          <>
           <Table
-            label={t("attendance.monthConsole.bottom.issuesTitle")}
+            label={title}
             density="compact"
             mobileLayout="compact"
             rows={[...shown]}
@@ -121,6 +127,8 @@ export function MonthConsoleBottom({
               },
             ]}
           />
+          {issues.length > limit && <Button size="sm" onClick={() => setLimit(limit + 100)}>{t("attendance.monthConsole.bottom.more", { count: issues.length - limit })}</Button>}
+          </>
         )
       }
       basisTitle={t("attendance.monthConsole.bottom.basisTitle")}

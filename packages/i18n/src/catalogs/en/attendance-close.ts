@@ -21,10 +21,11 @@ export const enAttendanceClose = {
   "attendanceClose.after.uncounted": "Not in the recognized hours",
   "attendanceClose.after.count": "{days, plural, one {# day} other {# days}} of {people, plural, one {# person} other {# people}} clocked after the close: pay may be due",
   "attendanceClose.after.countScheduled": "{days, plural, one {# other day} other {# other days}} clocked as scheduled",
+  "attendanceClose.after.payrollLocked": "Payroll for {month} is closed and locked; its attendance is still open",
   "attendanceClose.refusal.late_clock_changed": "The person clocked again or the record changed since this was shown · check the day and decide again",
   "attendanceClose.keep.action": "{count, plural, one {Keep the record} other {Keep # records}}",
-  "attendanceClose.keep.notCounted": "{time} not counted",
-  "attendanceClose.keep.noOut": "{count, plural, one {no clock-out} other {# without a clock-out}}",
+  "attendanceClose.keep.leftOut": "{time} left out",
+  "attendanceClose.keep.unknown": "{count, plural, one {a clock-in or clock-out is missing} other {# days miss a clock-in or clock-out}}",
   "attendanceClose.keep.done": "{count, plural, one {Kept the record of # day} other {Kept the records of # days}}",
   "attendanceClose.keep.label": "Record kept",
 } as const;

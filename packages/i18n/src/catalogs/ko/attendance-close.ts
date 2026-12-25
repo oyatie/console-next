@@ -22,10 +22,11 @@ export const koAttendanceClose: Record<keyof typeof enAttendanceClose, string> =
   "attendanceClose.after.uncounted": "인정 시간에 없음",
   "attendanceClose.after.count": "마감 후 기록 {people, number}명 · {days, number}일: 지급할 임금이 있을 수 있음",
   "attendanceClose.after.countScheduled": "그 밖의 {days, number}일은 일정대로 출퇴근",
+  "attendanceClose.after.payrollLocked": "{month} 급여는 마감되어 잠겼고 근태는 아직 마감 전입니다",
   "attendanceClose.refusal.late_clock_changed": "표시된 뒤 새 출퇴근 기록이 들어왔거나 근태 기록이 바뀌었습니다 · 그날을 확인하고 다시 결정하십시오",
   "attendanceClose.keep.action": "{count, plural, =1 {기록 유지} other {{count, number}일 기록 유지}}",
-  "attendanceClose.keep.notCounted": "{time} 미집계",
-  "attendanceClose.keep.noOut": "퇴근 기록 없음 {count, number}일",
+  "attendanceClose.keep.leftOut": "{time} 제외",
+  "attendanceClose.keep.unknown": "출근 또는 퇴근 시각 없음 {count, number}일",
   "attendanceClose.keep.done": "{count, number}일의 기록을 유지했습니다",
   "attendanceClose.keep.label": "기록 유지",
 };

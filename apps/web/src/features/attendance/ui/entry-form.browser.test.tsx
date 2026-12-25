@@ -126,6 +126,43 @@ test("a day that was only clocked opens on recording it, with its clock times ab
   expect(sent).toEqual([expect.objectContaining({ source: "MANUAL", cells: [{ employee_id: PERSON, work_date: "2026-10-06", value: "8-21", approves_minutes: 180 }] })]);
 });
 
+test("a day clocked after the close is decided with its record: the save names the clock times on screen and says before it what they lose", async () => {
+  await serve(() => 0);
+  const clocked_at = "2026-11-03T12:00:00Z";
+  const asked: unknown[] = [], sent: unknown[] = [];
+  const late = (left_out_minutes: number) => ({ owed: true, clocked_at, entry_id: ENTRY, left_out_minutes });
+  await page.route("**/api/v1/attendance/people/*/month**", (route) => route.fulfill({ json: {
+    employee_id: PERSON, name: "Kim", month: "2026-10", month_state: { state: "OPEN" }, history: [],
+    days: [{ date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: ["NO_RECORD"], recognition: {}, clock: { in_minutes: 540, out_minutes: 1260, clocked_minutes: 720 }, after_close: { owed: true, clocked_at } }],
+  } }));
+  await page.route("**/api/v1/attendance/entries/preview", (route: Route) => {
+    const { cells: [cell] } = route.request().postDataJSON() as { cells: [{ value: string; clocked_at: string }] };
+    asked.push(cell.clocked_at);
+    return route.fulfill({ json: {
+      cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: "OK", after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], recognition: {}, ...(cell.value === "9-18" ? { after_close: late(180) } : {}) } }],
+      ok: 1, unchanged: 0, refused: 0, conflicts: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 },
+    } });
+  });
+  await page.route("**/api/v1/attendance/entries", (route: Route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: receipt });
+  });
+  const value = page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.day.recorded")}`) });
+  const leftOut = page.getByText(t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) }), { exact: true });
+  await openBrowserTestPage(page, `${url}?record`, value);
+  await value.fill("9-21");
+  await page.getByRole("radio", { name: t("attendanceRecords.evidence.WORK_OUTPUT"), exact: true }).locator("xpath=ancestor::label[1]").click();
+  const save = page.getByRole("button", { name: commitLabel({ kind: "attendanceHours", mode: "record" }), exact: true });
+  await expect(save).not.toHaveAttribute("aria-disabled", "true");
+  await expect(leftOut).toHaveCount(0);
+  await value.fill("9-18");
+  await expect(leftOut).toBeVisible();
+  await save.click();
+  await expect(page.locator("#done")).not.toBeEmpty();
+  expect(new Set(asked)).toEqual(new Set([clocked_at]));
+  expect(sent).toEqual([expect.objectContaining({ cells: [{ employee_id: PERSON, work_date: "2026-10-06", value: "9-18", clocked_at }] })]);
+}, 60_000);
+
 test("holding Enter on the dock's X, or Escape, warns of unsaved input without leaving; a second press leaves", async () => {
   await serve(() => 0);
   for (const key of ["Enter", "Escape"]) {

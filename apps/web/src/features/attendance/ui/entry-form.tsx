@@ -17,6 +17,7 @@ import { lowersShown, parseDraft } from "../domain/grammar";
 import { clockedText, dateText, entryText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
 import { ApprovesLine } from "./approves-line";
+import { LeftOutLine } from "./keep-records";
 import { usePreview } from "./use-preview";
 import { EvidenceField } from "./evidence-field";
 import s from "./records.module.css";
@@ -25,13 +26,15 @@ import s from "./records.module.css";
  * record of an empty or voided day, or correction (A3-correct) or void (A3-void) of one saved entry, docked where the day
  * sheet was. A record needs no reason and shows the clock times it is to take in. reason and evidence start
  * empty; a correction that lowers what was recorded needs its evidence (the server says so too). Both keep the old value in
- * the history; a void is undone by recording the day again (record again).
+ * the history; a void is undone by recording the day again (record again). `clockedAt` names the clock times shown: the
+ * save decides about them too.
  */
-export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind, variant = "dock", onClose, onDone }: {
+export function EntryForm({ mode, entry, clock, clockedAt, employeeId, name, date, planKind, variant = "dock", onClose, onDone }: {
   mode: "record" | "correct" | "void";
   /** Absent only from a day being recorded for the first time. */
   entry: Entry | null;
   clock?: Day["clock"];
+  clockedAt?: string;
   employeeId: string;
   name: string;
   date: string;
@@ -49,7 +52,7 @@ export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind
   const syntax = value.trim() ? parseDraft(value, undefined, false, { kind: planKind, hours: declaredHours }) : null;
   const [round, setRound] = useState(0);
   const recording = mode === "record", voiding = mode === "void";
-  const input = { employee_id: employeeId, work_date: date, value: value.trim(), base_entry_id: entry?.id, long_span_confirmed: confirmed || undefined };
+  const input = { employee_id: employeeId, work_date: date, value: value.trim(), base_entry_id: entry?.id, long_span_confirmed: confirmed || undefined, clocked_at: clockedAt };
   const preview = usePreview(!voiding && syntax?.ok ? [input] : null, previewEntries, round);
   const cell = preview.data?.cells[0] ?? preview.stale?.cells[0];
   // Hours typed here are approved in the saver's name where the server allows it: its preview says how much.
@@ -63,7 +66,7 @@ export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind
   const run = useCommand({
     run: (_: void, key: string) =>
       recording ? saveEntries({ cells: [{ ...input, approves_minutes: approves || undefined }], source: "MANUAL", evidence: ev! }, key)
-      : mode === "correct" ? correctEntry(entry!.id, { value: value.trim(), long_span_confirmed: confirmed || undefined, reason: reason.trim(), evidence: ev!, approves_minutes: approves || undefined }, key)
+      : mode === "correct" ? correctEntry(entry!.id, { value: value.trim(), long_span_confirmed: confirmed || undefined, reason: reason.trim(), evidence: ev!, approves_minutes: approves || undefined, clocked_at: clockedAt }, key)
       : voidEntry(entry!.id, { reason: reason.trim(), evidence: ev! }, key),
     invalidates: ["/api/v1/attendance"],
     settle: true,
@@ -89,6 +92,7 @@ export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind
   const consequence = <>
     {!recording && <div>{t(voiding ? "attendanceRecords.void.consequence" : "attendanceRecords.correct.consequence")}</div>}
     <ApprovesLine minutes={approves} pending={preview.pending} />
+    {!voiding && <LeftOutLine after={cell?.after} pending={preview.pending} />}
   </>;
   const actions = (
     <>

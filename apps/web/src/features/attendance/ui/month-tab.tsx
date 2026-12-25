@@ -4,6 +4,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
+import { CommandError } from "../../../lib/react/command-error";
 import { todayKst } from "../../../lib/pure/today";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
@@ -22,7 +23,7 @@ import { DayDock } from "./day-dock";
 import { FirstSchedule } from "./first-schedule";
 import { KeepRecords, type KeepDay } from "./keep-records";
 import { MonthConsoleView } from "./month-console-view";
-import { extractOpenIssues, filterMonthRows, recordsToKeep, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
+import { afterCloseFilter, extractOpenIssues, filterMonthRows, recordsToKeep, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
 import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
 import { SaveDock } from "./save-dock";
@@ -48,6 +49,16 @@ const daysOf = (m: string) => Array.from({ length: new Date(Date.UTC(Number(m.sl
 export function MonthTab() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
+  // Keep hook indices 0..5 stable for unit-test mocks.
+  const [range, setRange] = useState<Range | null>(null);
+  const [dock, setDock] = useState<Dock>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<SaveReceipt | null>(null);
+  const [undo, setUndo] = useState(false);
+  const [assign, setAssign] = useState<AssignTarget | null>(null);
+  const [filter, setFilter] = useState<MonthFilter>("all");
+  const [dayMode, setDayMode] = useState<DayDockMode>("view");
+  const [kept, setKept] = useState<readonly KeepDay[] | null>(null);
   const month = search.month ?? todayKst().slice(0, 7);
   const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
   const gridRead = monthGridPages(month, search.wp, search.unit, entityId);
@@ -61,8 +72,17 @@ export function MonthTab() {
   // Under a stepper or scope that names another read, the rows on screen are shown, never edited or saved, until it lands.
   const held = grid.isPlaceholderData;
   const days = useMemo(() => daysOf(shown), [shown]);
-  const rows: GridRow[] = useMemo(() => grid.data?.pages.flatMap((p) => p.rows) ?? [], [grid.data]);
+  const loaded: GridRow[] = useMemo(() => grid.data?.pages.flatMap((p) => p.rows) ?? [], [grid.data]);
   const total = firstPage?.people_total ?? 0;
+  // A count of days clocked after the close is over everybody, so its days are read from the server, not from the pages loaded.
+  const lateFilter = afterCloseFilter(filter);
+  const late = useInfiniteQuery({ ...monthGridPages(month, search.wp, search.unit, entityId, lateFilter ?? "owed"), enabled: !!lateFilter });
+  const lateRows = useMemo(() => (held ? undefined : late.data?.pages.flatMap((p) => p.rows)), [held, late.data]);
+  // Drafts typed under that filter keep the name and plan of a person on a page not loaded yet.
+  const rows: GridRow[] = useMemo(() => {
+    const known = new Set(loaded.map((r) => r.employee_id));
+    return [...loaded, ...(lateRows ?? []).filter((r) => !known.has(r.employee_id))];
+  }, [loaded, lateRows]);
   const workPatternSummary = firstPage?.work_pattern_summary ?? null;
   const serverSummary = firstPage?.summary;
   const monthState = useMemo(() => pageState(rows.map((r) => r.month_state)), [rows]);
@@ -70,23 +90,13 @@ export function MonthTab() {
   const online = useOnline();
   const declaredHours = useDeclaredHours();
   const narrow = useNarrow();
-  // Keep hook indices 0..5 stable for unit-test mocks.
-  const [range, setRange] = useState<Range | null>(null);
-  const [dock, setDock] = useState<Dock>(null);
-  const [note, setNote] = useState<string | null>(null);
   const feedback = [note, store.problem && t(`attendanceRecords.drafts.${store.problem}`)].filter(Boolean).join(" · ");
-  const [receipt, setReceipt] = useState<SaveReceipt | null>(null);
-  const [undo, setUndo] = useState(false);
-  const [assign, setAssign] = useState<AssignTarget | null>(null);
-  const [filter, setFilter] = useState<MonthFilter>("all");
-  const [dayMode, setDayMode] = useState<DayDockMode>("view");
-  const [kept, setKept] = useState<readonly KeepDay[] | null>(null);
   const go = (patch: Record<string, unknown>) => void navigate({ search: (x) => ({ ...x, ...patch }) });
 
   const drafts = Object.entries(store.drafts);
   const kindOf = usePlanKinds(rows);
   const bad = drafts.filter(([k, d]) => !draftState(d, kindOf(k), declaredHours).ok);
-  const filteredRows = useMemo(() => filterMonthRows(rows, filter), [rows, filter]);
+  const filteredRows = useMemo(() => filterMonthRows((lateFilter ? lateRows : loaded) ?? loaded, filter), [loaded, lateRows, lateFilter, filter]);
   const rect = rectIn(range, { rows: filteredRows.map((r) => r.employee_id), cols: days });
   const size = rectSize(rect);
   const toKeep = rect && !held ? recordsToKeep(filteredRows.slice(rect.top, rect.bottom + 1), days.slice(rect.left, rect.right + 1)) : [];
@@ -119,7 +129,7 @@ export function MonthTab() {
   const empty = grid.isSuccess && firstPage !== undefined && total === 0;
 
   const summary = useMemo(() => {
-    const local = summarizeMonth(rows, total, days);
+    const local = summarizeMonth(loaded, total, days);
     if (!serverSummary) return local;
     return {
       ...local,
@@ -145,8 +155,9 @@ export function MonthTab() {
       // Keep filterMonthRows(..., "issues") parity when rows include LATE/ABSENT info marks.
       issuePeopleCount: Math.max(serverSummary.issue_people_count, local.issuePeopleCount),
     };
-  }, [rows, total, days, serverSummary]);
-  const openIssues = useMemo(() => extractOpenIssues(rows), [rows]);
+  }, [loaded, total, days, serverSummary]);
+  const openIssues = useMemo(() => extractOpenIssues(loaded), [loaded]);
+  const lateDays = useMemo(() => (lateFilter ? extractOpenIssues(filteredRows, lateFilter) : undefined), [filteredRows, lateFilter]);
   const openIssue = (item: OpenIssueRow) => {
     setRange(at(item.employeeId, item.date));
     openDayDock(item.employeeId, item.date, item.own);
@@ -156,7 +167,8 @@ export function MonthTab() {
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
       {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
-      <KeepRecords days={toKeep} onDone={setKept} within={(keep) => <MonthStateBanner state={monthState} month={shown} summary={serverSummary} keep={keep} />} />
+      <KeepRecords days={toKeep} onDone={setKept} within={(keep) => <MonthStateBanner state={monthState} month={shown} summary={serverSummary} onFilter={setFilter} keep={keep} />} />
+      {lateFilter && <CommandError error={late.error} own={refusalText} />}
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}
@@ -195,8 +207,11 @@ export function MonthTab() {
     <EmptyState title={t("attendanceRecords.empty.title")} reason={t("attendanceRecords.empty.reason")} actions={<Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>{t("attendanceRecords.empty.toSchedule")}</Link>} />
   );
   // While a month is kept on screen, the next page belongs to the month still being read.
-  const moreButton = grid.hasNextPage && !grid.isPlaceholderData ? (
-    <Button onClick={() => void grid.fetchNextPage()} disabled={grid.isFetchingNextPage}>{t("attendanceRecords.more", { shown: rows.length, total })}</Button>
+  const paged = lateFilter
+    ? { read: late, shown: lateRows?.length ?? 0, total: late.data?.pages[0]?.people_total ?? filteredRows.length }
+    : { read: grid, shown: loaded.length, total };
+  const moreButton = paged.read.hasNextPage && !held ? (
+    <Button onClick={() => void paged.read.fetchNextPage()} disabled={paged.read.isFetchingNextPage}>{t("attendanceRecords.more", { shown: paged.shown, total: paged.total })}</Button>
   ) : null;
   const overlays = (
     <>
@@ -235,11 +250,12 @@ export function MonthTab() {
       empty={empty}
       rows={rows}
       filteredRows={filteredRows}
-      total={total}
+      total={paged.total}
       days={days}
       monthState={monthState}
       filter={filter}
       onFilter={setFilter}
+      lateDays={lateDays}
       summary={summary}
       workPatternSummary={workPatternSummary}
       openIssues={openIssues}

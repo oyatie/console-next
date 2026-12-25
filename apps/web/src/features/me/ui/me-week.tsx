@@ -6,9 +6,9 @@ import { MeterLegend, type MeterLegendItem } from "../../../ui/meter/meter-legen
 import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { RecordDays, RecordMeterBand, RecordTicks } from "../../../ui/patterns/record-days-parts";
 import { GroupedTable, type Column } from "../../../ui/table-grouped";
-import { dayState, isRestDay, refusedByDate, scheduledMinutes, weekBar, type OwnDay, type OwnMonth, type OwnWeek } from "../domain/own-month";
+import { isRestDay, refusedByDate, scheduledMinutes, weekBar, type OwnDay, type OwnMonth, type OwnWeek } from "../domain/own-month";
 import { isoMondayOf } from "../domain/week";
-import { clockText, overtimeOf, planText, stateText, uncountedText } from "../present";
+import { clockText, dayText, overtimeOf, planText, uncountedText } from "../present";
 import { OvertimeBadge } from "./overtime-badge";
 import s from "./me.module.css";
 
@@ -76,7 +76,7 @@ export function MeWeekTable({ data, week, title, range, today, day: chosen, onDa
         </span>
       ),
     },
-    { header: t("me.attendance.records.col.state"), type: "status", cell: d => { const state = dayState(d); return state ? stateText(state) : "—"; } },
+    { header: t("me.attendance.records.col.state"), type: "status", cell: d => dayText(d) ?? "—" },
   ];
   const overtime = days.reduce((n, d) => n + d.approved_minutes + d.planned_overtime_minutes, 0);
   return (
