@@ -143,6 +143,7 @@ async function setupConsoleApprovals(
       currentDoc = {
         ...currentDoc,
         revision: 2,
+        submission: 2,
         fingerprint: "sha256:saeon-oc-2026-0418-r2",
         summary: `${saeonUniverse.approval.reason} (v2)`,
         ...(options.staleToNone ? { my_actions: { kind: "none" } } : {}),

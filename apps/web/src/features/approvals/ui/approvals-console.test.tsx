@@ -205,7 +205,9 @@ test("ApprovalDecisionPanel hides return action when approvals-return-bulk-print
   const doc: ApprovalDocument = {
     ...eligibleItem,
     body: [],
-    revision: 1,
+    // A first submission whose first step is decided.
+    revision: 2,
+    submission: 1,
     fingerprint: "fp-2",
     consequence: "final",
     opinion_max: 500,
@@ -218,6 +220,7 @@ test("ApprovalDecisionPanel hides return action when approvals-return-bulk-print
   const html = await renderInRouter(<ApprovalDecisionPanel document={doc} />);
   expect(html).toContain(t("uiApprovalCard.reject"));
   expect(html).not.toContain(t("uiApprovalCard.return"));
+  expect(html).toContain(t("approvals.viewer.revision", { revision: 1 }));
 });
 
 test("the bulk bar says the batch limit once the selection reaches it, and a row without a revision has no box", async () => {
@@ -258,13 +261,13 @@ test("a bulk approval names refused items as the list showed them and shows its 
     ],
     names: { "org_change:oc-1": "OC-1", "org_change:oc-2": "OC-2026-09" },
   };
-  const html = await renderInRouter(<BulkOutcome error={null} receipt={receipt} />);
+  const html = await renderInRouter(<BulkOutcome changed={[]} error={null} receipt={receipt} />);
   expect(html).toContain(t("approvals.bulk.receipt", { decided: 1, refused: 2 }));
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-2026-09", reason: t("approvals.viewer.headUnresolved") }));
   expect(html).toContain(t("approvals.bulk.refusedItem", { name: t("approvals.document.title"), reason: t("approvals.viewer.headUnresolved") }));
   expect(html).not.toContain("org_change:oc-");
 
-  const failed = await renderInRouter(<BulkOutcome error={new ApiError(403, "forbidden", "")} receipt={null} />);
+  const failed = await renderInRouter(<BulkOutcome changed={[]} error={new ApiError(403, "forbidden", "")} receipt={null} />);
   expect(failed).toContain('role="alert"');
   expect(failed).not.toContain(t("approvals.bulk.receipt", { decided: 0, refused: 0 }));
 });

@@ -18480,7 +18480,10 @@ export interface components {
              * @description When the current step is due. In the approvals list it is omitted until the returns release is on.
              */
             due_at?: string | null;
+            /** @description Changes with every submission and every decided step; sent back with a bulk decision. */
             revision?: number;
+            /** @description How many times the document has been submitted. */
+            submission?: number;
             step_up_required?: boolean;
             /** @description The delegator whose authority the viewer decides under. In the approvals list it is omitted until the returns release is on. */
             delegated_from?: {
@@ -22848,7 +22851,7 @@ export interface components {
             reason?: string;
             /** @description Optional optimistic concurrency step identifier. */
             expected_step_id?: components["schemas"]["Uuid"];
-            /** @description Optional optimistic concurrency version token. */
+            /** @description The decision_version of the run detail the decider read. A missing one, or one of a run that changed since, is refused with 409 stale_version. */
             expected_version?: string;
             /** @description Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent). */
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
@@ -30675,6 +30678,8 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
         };
         PayrollExceptionPage: {
+            /** @description Opaque version of the run these exceptions belong to, sent back as expected_version with a resolution. */
+            decision_version?: string | null;
             items: components["schemas"]["PayrollException"][];
             /** Format: int64 */
             total: number;
@@ -31244,6 +31249,8 @@ export interface components {
             /** @description True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable. */
             scope_limited?: boolean;
             run: components["schemas"]["PayrollRunSummary"];
+            /** @description Opaque version of the run these figures state, sent back as expected_version with a decision. null when scope_limited. */
+            decision_version?: string | null;
             legal_basis: Record<string, never>;
             source_summary: Record<string, never>;
             lines: components["schemas"]["PayrollLineSummary"][];
@@ -34112,6 +34119,8 @@ export interface components {
             action: "CONFIRM" | "HOLD";
             /** @description Required for HOLD (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description The decision_version of the exceptions the reader saw. A missing one, or one of a run that was calculated again since, is refused with 409 stale_version. */
+            expected_version?: string;
         };
         ResolvedInstance: {
             /** Format: uuid */

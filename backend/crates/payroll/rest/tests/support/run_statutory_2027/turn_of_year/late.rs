@@ -13,9 +13,12 @@ impl Shop {
         token: &str,
         run: &Run,
         what: &str,
-        body: Value,
+        mut body: Value,
     ) -> (StatusCode, Value) {
-        let path = format!("/api/v1/payroll/runs/{}/{what}", run.id);
+        let path = format!("/api/v1/payroll/runs/{}", run.id);
+        let (_, shown) = send(&self.rt, &self.keys, "GET", &path, token, None).await;
+        body["expected_version"] = shown["decision_version"].clone();
+        let path = format!("{path}/{what}");
         send(&self.rt, &self.keys, "POST", &path, token, Some(body)).await
     }
 

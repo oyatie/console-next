@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
 import { loadCatalog, t } from "@console/i18n";
-import { startFixtureServer, type Page, dropRoutes } from "../../../lib/browser-test";
+import { startFixtureServer, type Page, dropRoutes, pressOnceDrawn } from "../../../lib/browser-test";
 import { commitLabel } from "../../../ui/composer/actions";
 
 const [fixture] = Object.values(import.meta.glob<string>("./approval-decision.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -45,7 +45,7 @@ type Host = "page" | "all" | "pending" | "last" | "console" | "console-auto" | "
  * else deciding, and `offer` hands the decision back. With `hold` the decision is not answered until `release` is
  * called. With `refuse` the first decision is refused because the document changed, and the document is then served
  * under a new fingerprint. `sent` counts the decisions sent. The pending box lists a document while it offers a
- * decision, and `others` adds a second document that does. With `browse` the list keeps both documents whatever
+ * decision, and `others` adds a second document that does. `change` serves the first document changed. With `browse` the list keeps both documents whatever
  * they offer, as a box of every document does, and the second offers no decision.
  */
 async function open({ stillOffered = false, hold = false, refuse = false, host = "page" as Host, others = false, browse = false } = {}) {
@@ -56,8 +56,9 @@ async function open({ stillOffered = false, hold = false, refuse = false, host =
   const held = new Promise<void>(resolve => { release = resolve; });
   const withdraw = () => { decided = true; stillOffered = false; };
   const offer = () => { decided = false; };
+  const change = () => { revision += 1; };
   const document = () => decided && !stillOffered
-    ? { ...served, status: { key: "APPROVED" }, my_actions: { kind: "none" } } : { ...served, revision, fingerprint: `sha256:approval-1-r${revision}` };
+    ? { ...served, status: { key: "APPROVED" }, my_actions: { kind: "none" } } : { ...served, revision, submission: revision, fingerprint: `sha256:approval-1-r${revision}` };
   // One page serves every test: each starts from a fresh load with only its own answers routed.
   await dropRoutes(page);
   await page.route("**/approval-decision-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Approval decision</title><main id="root"></main><script type="module" src="${fixture}"></script></html>` }));
@@ -82,7 +83,7 @@ async function open({ stillOffered = false, hold = false, refuse = false, host =
   });
   await page.goto(`${harness.url}approval-decision-test?host=${host}`);
   await approve().waitFor();
-  return { release, withdraw, offer, sent: () => posts };
+  return { release, withdraw, offer, change, sent: () => posts };
 }
 const approve = () => page.getByRole("button", { name: commitLabel({ kind: "entityRecord", mode: "approve" }), exact: true });
 /** The find box beside the list: a text field in the baseline fixture, a search field in the Console inbox. */
@@ -173,6 +174,18 @@ test.each([
   await element(receiptOf(decision)).toBeVisible();
   expect(sent()).toBe(2);
   await expect.poll(focused).toBe(recordedTitle(host));
+});
+
+test("the second press of a double click does not decide the document that a refusal has just brought", async () => {
+  const { sent } = await open({ refuse: true });
+  const second = pressOnceDrawn(approve(), t("approvals.viewer.revision", { revision: 2 }));
+  await approve().click();
+  await second;
+  await element(approve()).toBeEnabled();
+  expect(sent()).toBe(1);
+  await approve().click();
+  await element(receiptOf("APPROVE")).toBeVisible();
+  expect(sent()).toBe(2);
 });
 
 test("a refusal that arrives while the person types in another control leaves focus there", async () => {
@@ -278,4 +291,32 @@ test.each([["last", { host: "last" }], ["console", { host: "console" }]] as cons
   await page.keyboard.press("Escape");
   await element(column()).toHaveCount(0);
   await element(find()).toBeFocused();
+});
+
+test("a ticked document that changes before the press loses its tick, is named, and is not approved with the others", async () => {
+  const { change } = await open({ host: "console", others: true });
+  const sent: unknown[] = [];
+  await page.route(url => url.pathname === "/api/v1/approvals/bulk-decision", route => {
+    const { items } = route.request().postDataJSON() as { items: { id: string; revision: number }[] };
+    sent.push(items);
+    return route.fulfill({ json: { results: items.map(({ id }) => ({ id, status: "DECIDED" })) } });
+  });
+  const tick = (title: string) => page.getByRole("checkbox", { name: t("approvals.select.row", { title }), exact: true });
+  const selected = (count: number) => element(page.getByText(t("approvals.bulk.selected", { count }), { exact: true })).toBeVisible();
+  const press = () => page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true }).click();
+  await page.getByRole("checkbox", { name: t("approvals.select.all"), exact: true }).click();
+  await selected(2);
+  change();
+  await readAgain();
+  await selected(1);
+  await element(tick(served.title)).not.toBeChecked();
+  const line = page.getByText(t("approvals.bulk.refusedItem", { name: served.document_no, reason: t("approvals.viewer.changed") }), { exact: true });
+  await element(line).toBeVisible();
+  await press();
+  await expect.poll(() => sent).toEqual([[{ id: "approval-2", revision: 1, decision: "APPROVE" }]]);
+  // Ticked again after a look, it is approved as it now stands.
+  await tick(served.title).click();
+  await element(line).toHaveCount(0);
+  await press();
+  await expect.poll(() => sent[1]).toEqual([{ id: "approval-1", revision: 2, decision: "APPROVE" }]);
 });

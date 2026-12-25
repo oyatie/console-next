@@ -13,7 +13,6 @@ mod cost;
 mod harness;
 
 use company::{DAYS_CLOSED, MONTHS_BEHIND, close_again, company, sql, two_years_behind};
-use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
 use cost::{Cost, EXPLAINED};
 use harness::{Harness, SyntheticAccounts, call};
 use serde_json::{Value, json};
@@ -172,18 +171,12 @@ async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, cut: bool) -> Vec<S
         .await;
     assert_eq!(questions["open"], people.len(), "{questions}");
     sql(h, format!("UPDATE payroll_run_exceptions SET status='CONFIRMED', resolved_at=now(), resolved_by=(SELECT id FROM users LIMIT 1) WHERE run_id='{}'", run.as_str().unwrap())).await;
-    c.step("submit", maker, &format!("{p}/submit"), None).await;
-    let mut tx = h.pool.begin().await.unwrap();
-    let id = p[1..].parse().unwrap();
-    let version = load_payroll_decision_version_in_tx(&mut tx, *h.org.as_uuid(), id)
-        .await
-        .unwrap();
-    drop(tx);
+    let submitted = c.step("submit", maker, &format!("{p}/submit"), None).await;
     c.step(
         "approve",
         decider,
         &format!("{p}/decision"),
-        Some(json!({"decision": "APPROVE", "expected_version": version})),
+        Some(json!({"decision": "APPROVE", "expected_version": submitted["decision_version"]})),
     )
     .await;
     c.step(

@@ -25,6 +25,7 @@ use console_payroll_domain::ProfessionalReviewerKind;
 use console_payroll_domain::{DeductionCode, LineCalculationInput};
 #[path = "lifecycle_amounts.rs"]
 mod amounts;
+use crate::approval_steps::load_payroll_decision_version_in_tx;
 use amounts::{LineCalculation, SourceAmounts, insert_calculations_in_tx, select_source_amounts};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -66,7 +67,7 @@ pub mod professional_release;
 mod recipients;
 mod release_gate;
 pub mod wage_sources;
-pub use delivery::payslip_delivery_in_tx;
+pub use delivery::{payslip_delivery_in_tx, record_payslip_deliveries_in_tx};
 pub(crate) use issuance::register_calc_summary_in_tx;
 pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_payslip_issuance_in_tx};
 use issuance::{invalid_state, run_head};
@@ -98,6 +99,8 @@ pub struct PayrollException {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ExceptionPage {
+    /// The run's version these rows were read at; a resolution names it.
+    pub decision_version: Option<String>,
     pub items: Vec<PayrollException>,
     pub total: i64,
     pub open: i64,
@@ -226,9 +229,11 @@ pub async fn list_exceptions_in_tx(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> Result<Option<ExceptionPage>, LifecycleError> {
-    if run_head(tx, run_id, false).await?.is_none() {
+    let Some(run) = run_head(tx, run_id, false).await? else {
         return Ok(None);
-    }
+    };
+    // Before the rows: a recalculation in between leaves a version that is refused, never one that covers rows not read.
+    let decision_version = load_payroll_decision_version_in_tx(tx, run.org_id, run_id).await?;
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = offset.unwrap_or(0).max(0);
     let (open, total) = exception_counts_in_tx(tx, run_id).await?;
@@ -253,6 +258,7 @@ pub async fn list_exceptions_in_tx(
         .map(exception_from_row)
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Some(ExceptionPage {
+        decision_version,
         items,
         total,
         open,
@@ -261,6 +267,8 @@ pub async fn list_exceptions_in_tx(
     }))
 }
 
+/// `expected_version`: the page's [`ExceptionPage::decision_version`]. A recalculation opens a resolved overtime review
+/// again under the same id with its new hours, so without it an old screen would confirm hours nobody had read.
 pub async fn resolve_exception_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -268,12 +276,17 @@ pub async fn resolve_exception_in_tx(
     actor: Uuid,
     action: &str,
     reason: Option<&str>,
+    expected_version: &str,
 ) -> Result<PayrollException, LifecycleError> {
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
     if run.status != "CALCULATED" {
         return Err(invalid_state("resolve exceptions for", &run.status));
+    }
+    let current = load_payroll_decision_version_in_tx(tx, run.org_id, run_id).await?;
+    if current.as_deref() != Some(expected_version) {
+        return Err(LifecycleError::StaleVersion);
     }
     let new_status = match action {
         "CONFIRM" => "CONFIRMED",
@@ -358,51 +371,6 @@ mod disbursement;
 pub use disbursement::{
     attest_disbursement_in_tx, get_disbursement_in_tx, schedule_disbursement_in_tx,
 };
-
-// ---------------------------------------------------------------------------
-// Payslip issuance (release-gated) + delivery readback
-// ---------------------------------------------------------------------------
-
-/// Record the delivered inbox docs and flip the run to ISSUED. Idempotent:
-/// links insert `ON CONFLICT DO NOTHING`, and re-issuance on an already-ISSUED
-/// run delivers any newly linked employees without duplicating prior deliveries.
-pub async fn record_payslip_deliveries_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-    deliveries: &[(Uuid, Uuid, Uuid)],
-) -> Result<(), LifecycleError> {
-    let Some(run) = run_head(tx, run_id, true).await? else {
-        return Err(LifecycleError::NotFound);
-    };
-    if run.status != "PAID" && run.status != "ISSUED" {
-        return Err(invalid_state("record payslip deliveries for", &run.status));
-    }
-    if deliveries.is_empty() {
-        return Err(LifecycleError::NoDeliverablePayslips);
-    }
-    sqlx::query(
-        "INSERT INTO payroll_payslip_deliveries \
-         (org_id, run_id, line_id, employee_id, inbox_doc_id) \
-         SELECT r.org_id, r.id, d.* FROM payroll_draft_runs r \
-         CROSS JOIN unnest($2::uuid[], $3::uuid[], $4::uuid[]) d WHERE r.id = $1 \
-         ON CONFLICT (org_id, run_id, line_id) DO NOTHING",
-    )
-    .bind(run_id)
-    .bind(deliveries.iter().map(|d| d.0).collect::<Vec<_>>())
-    .bind(deliveries.iter().map(|d| d.1).collect::<Vec<_>>())
-    .bind(deliveries.iter().map(|d| d.2).collect::<Vec<_>>())
-    .execute(tx.as_mut())
-    .await?;
-    if run.status == "PAID" {
-        sqlx::query(
-            "UPDATE payroll_draft_runs SET status = 'ISSUED', updated_at = now() WHERE id = $1",
-        )
-        .bind(run_id)
-        .execute(tx.as_mut())
-        .await?;
-    }
-    Ok(())
-}
 
 #[cfg(test)]
 mod tests {

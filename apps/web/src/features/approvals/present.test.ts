@@ -259,17 +259,21 @@ test("bulk select all stops at the server's batch limit and skips rows it cannot
   ];
   expect(MAX_BULK_APPROVALS).toBe(50);
   expect(rows.slice(0, 3).some(bulkEligible)).toBe(false);
-  const all = bulkSelectAll(rows);
+  const all = Object.keys(bulkSelectAll(rows));
   expect(all).toHaveLength(MAX_BULK_APPROVALS);
   expect(all[0]).toBe("org_change:bulk-3");
   expect(all).not.toContain("org_change:bulk-0");
 });
 
 test("a row past the batch limit stays unchecked and unchecking frees a place", () => {
-  const full = Array.from({ length: MAX_BULK_APPROVALS }, (_, i) => `id-${i}`);
-  expect(bulkToggle(full, "id-extra", true)).toEqual(full);
-  const freed = bulkToggle(full, "id-0", false);
-  expect(freed).toHaveLength(MAX_BULK_APPROVALS - 1);
-  expect(bulkToggle(freed, "id-extra", true)).toContain("id-extra");
-  expect(bulkToggle(["id-1"], "id-1", true)).toEqual(["id-1"]);
+  const full = Object.fromEntries(Array.from({ length: MAX_BULK_APPROVALS }, (_, i) => [`id-${i}`, 1]));
+  const extra = { id: "id-extra", revision: 2 };
+  expect(bulkToggle(full, extra, true)).toEqual(full);
+  const freed = bulkToggle(full, { id: "id-0", revision: 1 }, false);
+  expect(Object.keys(freed)).toHaveLength(MAX_BULK_APPROVALS - 1);
+  expect(bulkToggle(freed, extra, true)).toEqual({ ...freed, "id-extra": 2 });
+});
+
+test("ticking a row again takes the revision it shows now", () => {
+  expect(bulkToggle({ "id-1": 1, "id-2": 1 }, { id: "id-1", revision: 2 }, true)).toEqual({ "id-1": 2, "id-2": 1 });
 });

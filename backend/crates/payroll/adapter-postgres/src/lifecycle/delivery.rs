@@ -6,8 +6,50 @@ use uuid::Uuid;
 
 use super::recipients::{unlinked_payslip_recipients_in_tx, unpaid_payslip_recipients_in_tx};
 use super::{
-    DEFAULT_LIMIT, LifecycleError, MAX_LIMIT, PayslipDeliveryItem, PayslipDeliverySummary, run_head,
+    DEFAULT_LIMIT, LifecycleError, MAX_LIMIT, PayslipDeliveryItem, PayslipDeliverySummary,
+    invalid_state, run_head,
 };
+
+/// Record the delivered inbox docs and flip the run to ISSUED. Idempotent:
+/// links insert `ON CONFLICT DO NOTHING`, and re-issuance on an already-ISSUED
+/// run delivers any newly linked employees without duplicating prior deliveries.
+pub async fn record_payslip_deliveries_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+    deliveries: &[(Uuid, Uuid, Uuid)],
+) -> Result<(), LifecycleError> {
+    let Some(run) = run_head(tx, run_id, true).await? else {
+        return Err(LifecycleError::NotFound);
+    };
+    if run.status != "PAID" && run.status != "ISSUED" {
+        return Err(invalid_state("record payslip deliveries for", &run.status));
+    }
+    if deliveries.is_empty() {
+        return Err(LifecycleError::NoDeliverablePayslips);
+    }
+    sqlx::query(
+        "INSERT INTO payroll_payslip_deliveries \
+         (org_id, run_id, line_id, employee_id, inbox_doc_id) \
+         SELECT r.org_id, r.id, d.* FROM payroll_draft_runs r \
+         CROSS JOIN unnest($2::uuid[], $3::uuid[], $4::uuid[]) d WHERE r.id = $1 \
+         ON CONFLICT (org_id, run_id, line_id) DO NOTHING",
+    )
+    .bind(run_id)
+    .bind(deliveries.iter().map(|d| d.0).collect::<Vec<_>>())
+    .bind(deliveries.iter().map(|d| d.1).collect::<Vec<_>>())
+    .bind(deliveries.iter().map(|d| d.2).collect::<Vec<_>>())
+    .execute(tx.as_mut())
+    .await?;
+    if run.status == "PAID" {
+        sqlx::query(
+            "UPDATE payroll_draft_runs SET status = 'ISSUED', updated_at = now() WHERE id = $1",
+        )
+        .bind(run_id)
+        .execute(tx.as_mut())
+        .await?;
+    }
+    Ok(())
+}
 
 pub async fn payslip_delivery_in_tx(
     tx: &mut Transaction<'_, Postgres>,
