@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! What a submitted run costs the database in its approver's list and on its document: its
-//! calculation is read once, not again for each person it pays, while the database's statistics
-//! know the earlier runs only.
+//! calculation is read once, not again for each person it pays, while the database knows how large
+//! its tables are, but nothing of what they hold, as after a VACUUM without an ANALYZE.
 #[path = "../../crates/payroll/rest/tests/support/statement_cost.rs"]
 mod cost;
 #[path = "support/approvals.rs"]
@@ -52,13 +52,14 @@ async fn an_approver_reads_a_run_once_however_many_it_pays(pool: PgPool) {
     let (org, maker, approver) = fixtures::setup(&pool).await;
     let levels = ["view", "edit", "approve"];
     pay_view::grant_pay_levels(&pool, OrgId::from_uuid(org), approver, &levels).await;
+    sqlx::raw_sql("ANALYZE").execute(&pool).await.unwrap();
     let mut costs = Vec::new();
     for people in [30, 300] {
-        sqlx::raw_sql("ANALYZE").execute(&pool).await.unwrap();
         let (maker, label) = (*maker.as_uuid(), format!("Finance {people}"));
         let run = fixtures::payroll_run(&pool, org, maker, "SUBMITTED", &label).await;
         calculated_lines(&pool, org, run, people).await;
         fixtures::payroll_step(&pool, org, run, None).await;
+        sqlx::raw_sql("VACUUM").execute(&pool).await.unwrap();
         let ctx = fixtures::ctx(&pool, org, approver, &["EXECUTIVE"], Some(EXPLAINED)).await;
         for uri in [
             "/api/v1/approvals?box=pending&source=payroll".to_owned(),
