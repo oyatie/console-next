@@ -301,7 +301,7 @@ jobs:
       - *playwright-cache
       - *drop-microsoft-apt
       - *playwright-install
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: states-plan
           path: .cache/states-plan
@@ -692,7 +692,7 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install --with-deps --only-shell chromium
           npm run build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: d10-backend
           path: .cache/home-backend

@@ -19,9 +19,10 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const expression = value => value.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
 const callers = Object.fromEntries(suites.map(suite =>
   [suite, Object.entries(nightly.jobs).filter(([, job]) => job.uses === `./.github/workflows/${suite}`)]));
-// The one local action a suite may call. Its steps are read below as if they stood in the suite.
+// The local actions a suite may call. Their steps are read below as if they stood in the suite.
 const upload = './.github/actions/upload';
-const uploadSteps = load(readFileSync(join(root, upload, 'action.yml'), 'utf8')).runs.steps;
+const localSteps = Object.fromEntries([upload, './.github/actions/download'].map(action =>
+  [action, load(readFileSync(join(root, action, 'action.yml'), 'utf8')).runs.steps]));
 // The remote actions the called suites run today, each pinned to a full commit.
 const suiteActions = ['step-security/harden-runner', 'actions/checkout', 'actions/setup-node', 'actions/download-artifact',
   'actions/upload-artifact'];
@@ -51,7 +52,7 @@ test('the nightly run tests its own commit: the suites take no commit input and 
     assert.equal(read(suite).on.workflow_call, null, `${suite}: callable without inputs`);
     assert.equal(read(suite).on.schedule, undefined, `${suite}: only the nightly run schedules it`);
     // A called suite should build the caller's commit. Every step is read here, so no job may hide steps in a nested
-    // workflow or a local action other than the shared upload. Pinned: each remote action is one the suites run today, by name, at a full commit, so
+    // workflow or a local action other than the shared upload and download. Pinned: each remote action is one the suites run today, by name, at a full commit, so
     // a new action is reviewed here while a version bump of one of them is not; each shell, step or default, is bash; no job runs in a container image, and no
     // service mounts anything or takes an option other than a health check, so no job or service image reaches the
     // tree; no checkout names another ref or repository; no artifact comes from another repository, nor from another
@@ -69,7 +70,7 @@ test('the nightly run tests its own commit: the suites take no commit input and 
         assert.match(service.options ?? '', /^((?:--health-[a-z-]+ ("[^"]*"|[^\s"-][^\s"]*)|--tmpfs \/var\/lib\/postgresql:rw,size=[0-9]+g)( |$))*$/, `${suite} ${id}: service ${name} options`);
       }
       const steps = called.steps ?? assert.fail(`${suite} ${id}: nested workflow`);
-      for (const step of steps.flatMap(step => step.uses === upload ? uploadSteps : [step])) {
+      for (const step of steps.flatMap(step => localSteps[step.uses] ?? [step])) {
         assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);
         if (step.uses) {
           const [action, ref] = step.uses.split('@');

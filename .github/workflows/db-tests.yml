@@ -227,7 +227,7 @@ jobs:
           path: .cache/db-test-timings
       - name: Start archive transfer timer
         run: echo "TRANSFER_START=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+      - uses: ./.github/actions/download
         with:
           pattern: db-test-binaries-*-${{ matrix.shard }}
           merge-multiple: true
@@ -325,7 +325,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .node-version}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+      - uses: ./.github/actions/download
         with:
           pattern: db-test-results-*
           path: .cache/db-test-results
