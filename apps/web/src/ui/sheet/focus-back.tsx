@@ -17,6 +17,8 @@ export function FocusBack() {
   const back = useRef<Element>(null);
   const note = useCallback((event: Event) => { back.current ??= event.target as Element; }, []);
   useLayoutEffect(() => {
+    // Left on where the page hid the modal while it waited and shows it again.
+    document.removeEventListener(RETURN, note, true);
     // A receipt that takes the place of its form: the button it was opened from went with the form.
     if (!opener?.isConnected || opener === document.body) back.current ??= going.find((from) => from?.isConnected && from !== document.body) ?? null;
     // As the modal goes, not before: a list closing inside the open one returns its focus with the same event.

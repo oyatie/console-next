@@ -9,16 +9,19 @@ beforeAll(async () => {
   mounted = await mountBrowserModule({
     slug: "sheet-focus-test", lang: "en", readySelector: "#sheet",
     moduleCode: `
-      import { createElement as h, StrictMode, useState } from 'react';
+      import { createElement as h, StrictMode, Suspense, use, useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { loadCatalog } from '@console/i18n'; import '/apps/web/src/app.css';
       import { focusIfLost, focusSoon } from '/apps/web/src/lib/react/announce.ts';
       import { Dialog } from '/apps/web/src/ui/dialog.tsx'; import { Sheet } from '/apps/web/src/ui/sheet/sheet.tsx';
       await loadCatalog('en');
       window.lost = focusIfLost;
+      const Wait = ({ on }) => { if (on) use(on); return null; };
       const App = () => {
         const [open, setOpen] = useState('');
         const [pending, setPending] = useState(false);
+        const [read, setRead] = useState(null);
+        window.wait = setRead;
         const onClose = () => setOpen('');
         window.answer = (next, title) => { setPending(false); setOpen(next); if (title) focusSoon(title); };
         // Longer than React works at one go, so what follows the drawing waits for its next turn.
@@ -26,8 +29,8 @@ beforeAll(async () => {
         const button = h('button', { onClick: () => setPending(true) }, 'Save');
         return h('main', null, h('h1', { id: 'title', tabIndex: -1 }, 'Staff list'),
           ['sheet', 'dialog', 'drawn'].map(id => h('input', { key: id, id, 'aria-label': id, onKeyDown: e => { if (e.key === 'Enter') setOpen(id); } })),
-          h(Sheet, { open: open === 'sheet' || open === 'over', title: 'New person', onClose, pending, consequence: '', actions: button },
-            h('input', { 'aria-label': 'Memo', onKeyDown: e => { if (e.key === 'Enter') setOpen('over'); } })),
+          h(Suspense, null, h(Wait, { on: read }), h(Sheet, { open: open === 'sheet' || open === 'over', title: 'New person', onClose, pending, consequence: '', actions: button },
+            h('input', { 'aria-label': 'Memo', onKeyDown: e => { if (e.key === 'Enter') setOpen('over'); } }))),
           h(Sheet, { open: open === 'over', title: 'Reason', onClose, consequence: '', actions: h('button', null, 'Send') }, h('input', { 'aria-label': 'Why' })),
           open === 'drawn' && h(Dialog, { open: true, title: 'New person', onClose }, h('input', { 'aria-label': 'Memo' }), button),
           h(Dialog, { open: open === 'dialog', title: 'New person', onClose }, h('input', { 'aria-label': 'Memo' }), button),
@@ -128,4 +131,18 @@ test("what has taken the focus before the page is free keeps it", async () => {
   await save("sheet");
   await mounted.page.waitForTimeout(300);
   await expect(mounted.page.getByRole("heading", { name: "Staff list" })).toBeFocused();
+});
+
+test("a sheet that was hidden while its page waited gives the focus back past a list that closed in it", async () => {
+  const { page } = mounted;
+  await page.getByLabel("sheet").press("Enter");
+  await expect(page.getByLabel("Memo")).toBeVisible();
+  await page.evaluate(() => (window as unknown as { wait: (read: unknown) => void }).wait(new Promise(() => undefined)));
+  await expect(page.getByLabel("Memo")).toBeHidden();
+  await page.evaluate(() => (window as unknown as { wait: (read: unknown) => void }).wait(null));
+  await expect(page.getByLabel("Memo")).toBeVisible();
+  await page.getByLabel("Memo").dispatchEvent("react-aria-focus-scope-restore");
+  await page.getByLabel("Memo").click();
+  await page.evaluate(() => (window as unknown as { answer: (to: string) => void }).answer(""));
+  await expect(page.getByLabel("sheet")).toBeFocused();
 });
