@@ -70,6 +70,7 @@ export function payrollErrorMessageKey(code: string): string | null {
     case "payroll.refuse.identity_unbound":
     case "no_deliverable_payslips":
     case "stale_version":
+    case "already_resolved":
       return `payrollRun.error.${code}`;
     // The approval screens already word these two; payroll reuses their copy.
     case "approval_head_unresolved":
