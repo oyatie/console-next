@@ -126,28 +126,28 @@ jobs:
       - name: Include the retention proof on shard one
         if: matrix.variant == 'default'
         run: mv "$RUNNER_TEMP/db-test-binaries/seaweedfs.tar.zst" "$RUNNER_TEMP/db-test-binaries/1/"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         with:
           name: db-test-binaries-${{ matrix.variant }}-1
           path: ${{ runner.temp }}/db-test-binaries/1/
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         with:
           name: db-test-binaries-${{ matrix.variant }}-2
           path: ${{ runner.temp }}/db-test-binaries/2/
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         with:
           name: db-test-binaries-${{ matrix.variant }}-3
           path: ${{ runner.temp }}/db-test-binaries/3/
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         with:
           name: db-test-binaries-${{ matrix.variant }}-4
           path: ${{ runner.temp }}/db-test-binaries/4/
@@ -303,7 +303,7 @@ jobs:
             echo 'PostgreSQL tmpfs after database tests:'
             docker exec "$POSTGRES_CONTAINER" df -h /var/lib/postgresql || true
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: db-test-results-${{ matrix.shard }}
@@ -333,7 +333,7 @@ jobs:
         run: node scripts/backend-tests.mjs --collect .cache/db-test-results .cache/db-test-timings/timings.json
       - name: Verify payroll access, reconciliation and delivery cases
         run: node scripts/check-payroll-release-gate.mjs --database .cache/db-test-results
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && hashFiles('.cache/db-test-timings/timings.json') != '' }}
         with:
           name: db-test-timings
