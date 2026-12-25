@@ -111,6 +111,8 @@ properties:
             started, pre_hire]
           description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
             personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
+            On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading
+            `legal entity > place`.
             placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who
             left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note
             is named without its value. employment_type — the person has no employment type yet, which a contract or probation

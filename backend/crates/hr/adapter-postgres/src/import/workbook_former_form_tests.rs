@@ -10,45 +10,33 @@ use console_hr_domain::import::form::{
     FORM_ID, LISTS_SHEET, MARKER_SHEET, form_columns, form_spec,
 };
 
-/// Each earlier version: how many of today's columns it had, and the length of every line below its
-/// guide's title, in Korean and in English. The lines were whole sentences, one to a row.
-const VERSIONS: [(u32, usize, [&[usize]; 2]); 4] = [
-    (
-        1,
-        19,
-        [
-            &[59, 96, 66, 76, 35, 59, 39, 60],
-            &[135, 170, 127, 133, 43, 124, 105, 107],
-        ],
-    ),
-    (
-        2,
-        19,
-        [
-            &[63, 96, 66, 74, 35, 40, 105, 60],
-            &[143, 170, 127, 148, 43, 82, 272, 107],
-        ],
-    ),
-    (
-        3,
-        19,
-        [
-            &[53, 53, 68, 109, 96, 66, 74, 70, 35, 40, 107, 115, 103, 60],
-            &[
-                93, 123, 170, 256, 170, 127, 148, 151, 43, 82, 272, 259, 261, 107,
-            ],
-        ],
-    ),
-    (
-        4,
-        30,
-        [
-            &[53, 53, 68, 177, 96, 66, 74, 70, 35, 52, 107, 115, 103, 60],
-            &[
-                93, 123, 170, 435, 170, 127, 148, 151, 43, 114, 272, 259, 261, 107,
-            ],
-        ],
-    ),
+/// Each earlier version, and how many of today's columns it had.
+const VERSIONS: [(u32, usize); 4] = [(1, 19), (2, 19), (3, 19), (4, 30)];
+
+/// The title they all opened their guide with, in English and in Korean, as those files hold it.
+const TITLES: [&str; 2] = ["How to fill in this form", "작성 방법"];
+
+/// Every line their English guides held below it, one to a row; the longer ones up to a full stop.
+const LINES: [&str; 19] = [
+    "Only two columns are required: Name and Resident registration no. (marked *).",
+    "Three columns are required: Name, Resident registration no. and Hire date (marked *).",
+    "Header colours show when each column is needed, as below; a required header also ends with *.",
+    "Required: Name, Resident registration no., Hire date. Without it the row is not imported.",
+    "Needed before go-live: Legal entity, Workplace. The row is imported without it.",
+    "Optional: Identity type, Employee number, Department, Employment status, Employment type.",
+    "One row per person. Do not rename, move or delete the header row.",
+    "Registration numbers: 13 digits, with or without the hyphen (YYMMDD-NNNNNNN).",
+    "Dates: YYYY-MM-DD, for example 2026-03-02. A missing hire date is allowed.",
+    "Status: a former employee needs an exit date; one on leave needs a leave start date.",
+    "Mobile phone: 010-1234-5678 or 01012345678.",
+    "Columns with a list (identity type, status, employment type): pick a value from the list.",
+    "Identity type, status, employment type and leave type: pick a value from the list.",
+    "Departments and workplaces in the lists are the ones set up in the console.",
+    "Departments, legal entities and workplaces in the lists are the ones set up in the console.",
+    "Department, legal entity and workplace: pick from the list where the column has one.",
+    "Department: write it as the console names it, or give its path from the outermost department.",
+    "If the console has only one legal entity, a row with no legal entity is imported under it.",
+    "Upload the filled-in file on the import screen. Nothing is saved until you apply it.",
 ];
 
 struct Former {
@@ -97,15 +85,17 @@ impl Former {
 
 fn formers() -> impl Iterator<Item = Former> {
     let spec = form_spec();
-    VERSIONS.iter().flat_map(move |&(version, columns, lines)| {
-        [true, false]
+    // Korean lines are kept in the catalogs alone; the form's version test holds them there.
+    let korean_lines = (spec.guide.former_lines.iter()).filter(|line| !line.is_ascii());
+    let korean_lines: Vec<_> = korean_lines.map(|line| format!("{line} 1, 2.")).collect();
+    let english_lines: Vec<_> = LINES.iter().map(|line| (*line).to_owned()).collect();
+    VERSIONS.iter().flat_map(move |&(version, columns)| {
+        [english_lines.clone(), korean_lines.clone()]
             .into_iter()
-            .zip(lines)
-            .map(move |(korean, lines)| {
-                let title = &spec.guide.formerly[usize::from(korean)];
-                let lines = lines
-                    .iter()
-                    .map(|chars| format!("{}.", "x".repeat(chars - 1)));
+            .zip(TITLES)
+            .zip([false, true])
+            .map(move |((mut guide, title), korean)| {
+                guide.insert(0, title.to_owned());
                 let columns = form_columns(korean).into_iter().take(columns);
                 Former {
                     version,
@@ -116,7 +106,7 @@ fn formers() -> impl Iterator<Item = Former> {
                     columns: (columns.filter(|c| version > 1 || c.key != "company"))
                         .map(|c| (c.key.to_owned(), c.header))
                         .collect(),
-                    guide: std::iter::once(title.clone()).chain(lines).collect(),
+                    guide,
                 }
             })
     })
@@ -146,15 +136,23 @@ fn a_form_of_any_earlier_version_is_read_with_no_question() {
 
 #[test]
 fn whoever_was_typed_below_an_earlier_guide_is_named_and_can_be_read() {
-    let typed: [&[&str]; 5] = [
+    let typed: [&[&str]; 7] = [
         &["Wer", "Seit"],
         &["Kim One", "2024-03-04"],
         // A list of names alone, and a number.
         &["Lee Two"],
         &["Lee Two Jr."],
         &["900101-1234567"],
+        // A person in one cell, as long as a line of the guide and ending as one does.
+        &["Kim One, 900101-1234567, Sales Team 1, joined 2024. 3. 4."],
+        &["Kim One, Sales Team 1, Head Office, joined 2024. 3. 4."],
     ];
-    for form in formers() {
+    // Below the whole guide, and pasted over its lines.
+    let pasted_over = formers().map(|mut form| {
+        form.guide.truncate(1);
+        form
+    });
+    for form in formers().chain(pasted_over) {
         let what = (form.version, form.korean);
         let sheets = form.filled_in(&typed);
         // With the marker, and saved by a program that left it out.
@@ -173,5 +171,24 @@ fn whoever_was_typed_below_an_earlier_guide_is_named_and_can_be_read() {
             assert_eq!(guide["status"], "needs_mapping", "{what:?}");
             assert_eq!(guide["header_candidates"][0]["row"], first, "{what:?}");
         }
+    }
+}
+
+/// The guide's old title says nothing the form owns: a client's own sheet that opens with it is read.
+#[test]
+fn a_roster_that_opens_with_the_old_title_is_read_under_any_other_sheet_name() {
+    for title in TITLES {
+        let words = |row: &[&str]| row.iter().map(|cell| (*cell).to_owned()).collect();
+        let rows = [
+            words(&[title]),
+            words(&["name", "hire_date"]),
+            words(&["Kim One", "2024-03-04"]),
+        ];
+        let parsed = read(&[sheet("Staff 2026", &rows)], json!({}));
+        assert_eq!(
+            listed(&parsed),
+            [("Staff 2026", "needs_mapping", None, 1)],
+            "{title}"
+        );
     }
 }

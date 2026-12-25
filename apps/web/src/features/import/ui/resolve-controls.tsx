@@ -119,6 +119,11 @@ export function ValuePick({ kind, text, picks, busy, onResolve, item }: Common &
         : [...(item?.resolution?.choices ?? []).filter((c) => EMPLOYMENT_TYPES.includes(c as never)), ...EMPLOYMENT_TYPES].filter((c, i, list) => list.indexOf(c) === i).map((c) => ({ value: c, label: employmentTypeLabel(c) }));
   const sourceText = item?.value ?? text;
   const near = item?.candidates ?? [];
+  /** A place by its name; two of one name, told apart: a workplace by its legal entity, a department by its path. */
+  const named = ({ id, name }: (typeof near)[number]) => {
+    const target = near.some((c) => c.id !== id && c.name === name) ? targets.find((x) => x.value === id) : undefined;
+    return target && "description" in target ? `${name} (${target.description})` : target?.label ?? name;
+  };
   const sole = kind === "company" && item ? soleCompanyCandidate(item) : undefined;
   return (
     <fieldset className={`form form__group ${s.plain}`} disabled={busy}>
@@ -131,7 +136,7 @@ export function ValuePick({ kind, text, picks, busy, onResolve, item }: Common &
             return (
               <Button key={c.id} variant={chosen || sole ? "primary" : "secondary"} aria-pressed={chosen} onClick={() => onResolve(withChoice(picks, decision, text, c.id))}>
                 {sole && !chosen && <>{t("importReview.company.confirm", { count: item?.rows ?? 1 })} · </>}
-                {kind === "company" ? <EntityName name={c.name} alias={c.alias} /> : c.name} <span className="muted">{candidateBasisLabel(c.basis)}</span>
+                {kind === "company" ? <EntityName name={c.name} alias={c.alias} /> : named(c)} <span className="muted">{candidateBasisLabel(c.basis)}</span>
               </Button>
             );
           })}

@@ -8,7 +8,7 @@ use super::plan::{
 };
 use super::plan_dates::{Standing, end_changes, leave_changes};
 use super::plan_identity::candidate;
-use super::plan_same_place::{same_unit, same_workplace, unit_sides, workplace_name};
+use super::plan_same_place::{same_unit, same_workplace, unit_sides, workplace_sides};
 use super::plan_status::status_of;
 
 /// People of the same name (spaces ignored) a row without an employee number
@@ -173,6 +173,13 @@ pub(super) fn existing(
     let queued = (first_place.as_ref()).is_some_and(|p| p.unresolved_org_unit.is_some());
     let at = (first_place.as_ref().map(|place| place.workplace_id)).or(person.workplace_id);
     let on_file = (person, entity_moves);
+    let route_of = |crosses| {
+        if crosses {
+            "entity_transfer"
+        } else {
+            move_route
+        }
+    };
     if let Some(unit) = &row.org_unit
         && joins.is_none()
         && !same_unit(row, unit, on_file, facts, decisions)
@@ -181,23 +188,28 @@ pub(super) fn existing(
             && at.is_some()
             && super::plan_place::named_workplace(row, facts, decisions) == at)
     {
-        let (from, to) = unit_sides(row, unit, person, facts, decisions);
+        let (from, to, crosses) = unit_sides(row, unit, on_file, facts, decisions);
         deferred.push(Deferred {
             field: "org_unit",
             from,
-            to: Some(to),
-            route: if queued { "placement" } else { move_route },
+            to,
+            route: if queued {
+                "placement"
+            } else {
+                route_of(crosses)
+            },
         });
     }
     if let Some(text) = &row.workplace
         && first_place.is_none()
         && !same_workplace(row, text, on_file, facts, decisions)
     {
+        let (from, to, crosses) = workplace_sides(row, text, on_file, facts, decisions);
         deferred.push(Deferred {
             field: "workplace",
-            from: workplace_name(person.workplace_id, facts).cloned(),
-            to: Some(text.clone()),
-            route: move_route,
+            from,
+            to,
+            route: route_of(crosses),
         });
     }
     deferred.extend(status_and_number(row, person, decisions));
@@ -245,6 +257,7 @@ pub(super) fn existing(
     if person.status == "EXITED" {
         let orders = [
             "lifecycle_transfer",
+            "entity_transfer",
             "placement",
             "lifecycle",
             "leave",

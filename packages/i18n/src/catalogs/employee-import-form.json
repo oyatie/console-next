@@ -161,8 +161,8 @@
         "ko": "재직 상태"
       },
       "when": {
-        "en": "Someone on leave. When blank, it is read from the hire and exit dates.",
-        "ko": "휴직자. 비어 있으면 입사일과 퇴직일로 판단합니다."
+        "en": "Someone on leave. When blank, it is read from the hire date and the last working day.",
+        "ko": "휴직자. 비어 있으면 입사일과 마지막 근무일로 판단합니다."
       },
       "options": {
         "enum": "employeeStatus",
@@ -311,16 +311,17 @@
       "key": "exit_date",
       "again": "stays",
       "label": {
-        "en": "Exit date",
-        "ko": "퇴직일"
+        "en": "Last working day",
+        "ko": "마지막 근무일"
       },
+      "formerly": ["Exit date", "퇴직일"],
       "when": {
         "en": "A former employee",
         "ko": "퇴직자"
       },
       "prompt": {
-        "en": "YYYY-MM-DD. The last day worked, not the day after it.",
-        "ko": "YYYY-MM-DD. 마지막 근무일을 입력합니다. 그다음 날이 아닙니다."
+        "en": "YYYY-MM-DD. The exit date is the day after it.",
+        "ko": "YYYY-MM-DD. 퇴직일은 그다음 날입니다."
       }
     },
     {
@@ -692,6 +693,44 @@
       "ko": "직원 가져오기 양식 작성 방법"
     },
     "formerly": ["How to fill in this form", "작성 방법"],
+    "former_lines": [
+      "Only two columns are required",
+      "Three columns are required",
+      "One row per person. Do not rename",
+      "Registration numbers: 13 digits",
+      "Dates: YYYY-MM-DD",
+      "Status: a former employee",
+      "Mobile phone: 010-1234-5678",
+      "Columns with a list (identity",
+      "Departments and workplaces in the lists",
+      "Departments, legal entities and workplaces in the lists",
+      "Identity type, status, employment type",
+      "Department, legal entity and workplace: pick",
+      "Department: write it as",
+      "If the console has only one legal entity",
+      "Upload the filled-in file",
+      "Header colours show when",
+      "Required: Name, Resident",
+      "Needed before go-live: Legal entity",
+      "Optional: Identity type, Employee number",
+      "필수 열은 성명",
+      "한 행에 한 사람을 적습니다",
+      "등록번호: 13자리",
+      "날짜: YYYY-MM-DD 형식",
+      "재직 상태: 퇴직자는",
+      "휴대전화: 010-1234-5678",
+      "목록이 있는 열(신분증",
+      "목록의 부서",
+      "신분증 유형, 재직 상태,",
+      "부서, 법인, 사업장은 목록이",
+      "부서: 콘솔의 부서 이름",
+      "콘솔에 법인이 하나뿐이면",
+      "작성한 파일을 가져오기",
+      "머리글 색은 각 열이",
+      "필수: 성명, 주민등록번호",
+      "운영 시작 전 필요: 법인",
+      "선택: 신분증 유형, 사번"
+    ],
     "rules": [
       {
         "en": "One row per person. Leave the header row as it is: once a header is changed, you confirm every column yourself.",

@@ -2,6 +2,7 @@
 //! is offered again on the next file.
 
 use console_hr_domain::import::detect::{SheetMappingRequest, WorkbookMappingRequest, memory_key};
+use console_hr_domain::import::exit_day::ExitDay;
 use console_hr_domain::import::grid::GridSheet;
 use sqlx::PgPool;
 
@@ -31,6 +32,7 @@ async fn mapped_labels_and_values_are_remembered_per_tenant(pool: PgPool) {
             "인원",
             SheetMappingRequest {
                 two_digit_year_base: None,
+                exit_day: None,
                 header_row: Some(1),
                 columns: map(&[("A", Some("name".to_owned()))]),
                 skip: Some(false),
@@ -116,6 +118,7 @@ fn sheet_mapping(
             sheet,
             SheetMappingRequest {
                 two_digit_year_base: None,
+                exit_day: None,
                 header_row: Some(1),
                 columns,
                 skip: Some(false),
@@ -221,4 +224,36 @@ async fn a_label_a_later_file_mapped_again_stays_after_the_rollback(pool: PgPool
         !kept.iter().any(|(key, _)| *key == memory_key("hire_date")),
         "{kept:?}"
     );
+}
+
+/// The day an exit column holds is answered once: the last working day is recorded, the next file
+/// with the heading is not asked, and a rolled-back run takes its answer along.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_day_an_exit_column_holds_is_remembered_until_the_run_is_rolled_back(pool: PgPool) {
+    let i = importer(pool).await;
+    let rrn = synthetic_rrn("left");
+    let header = ["name", "hire_date", "Left on", HEADER];
+    let person = ["Synthetic Left", "2024-01-02", "2026-03-01", &rrn];
+    let file = [table("People", 0, &[&header, &person])];
+    let mut mapping = sheet_mapping("People", map(&[("C", Some("exit_date".to_owned()))]));
+    mapping.sheets.get_mut("People").unwrap().exit_day = Some(ExitDay::DayAfter);
+    let run = i.preview("a.xlsx", &file, &mapping).await.unwrap().run_id;
+    let plan = i.dry_run(run, decisions()).await;
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    let left: String = sqlx::query_scalar("SELECT exit_date FROM employees WHERE org_id = $1")
+        .bind(i.org())
+        .fetch_one(&i.owner)
+        .await
+        .unwrap();
+    assert_eq!(left, "2026-02-28");
+    let known = async |name: &str| {
+        let unanswered = WorkbookMappingRequest::default();
+        let seen = i.preview_unconfirmed(name, &file, &unanswered).await;
+        seen.unwrap().sheets[0]["exit_day"]["answer"].clone()
+    };
+    assert_eq!(known("b.xlsx").await, "day_after");
+    crate::setup_org::roll_back(&i, run).await;
+    // Nothing maps the heading any more either.
+    assert_eq!(known("c.xlsx").await, serde_json::Value::Null);
+    assert_eq!(i.count(COLUMNS).await, 0);
 }

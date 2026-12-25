@@ -3,6 +3,7 @@
 use console_hr_domain::import::detect::{
     SheetDetection, SheetMappingRequest, WorkbookMappingRequest, detect,
 };
+use console_hr_domain::import::exit_day::ExitDay;
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::roster_cells::sheet_memory_key;
 use std::collections::BTreeMap;
@@ -31,6 +32,8 @@ pub fn confirmed_mapping(
                 sheet.name.clone(),
                 SheetMappingRequest {
                     two_digit_year_base: None,
+                    exit_day: (mapping.sheets.get(&sheet.name).and_then(|m| m.exit_day))
+                        .or(Some(ExitDay::LastDay)),
                     header_row: Some(header_row + 1),
                     columns: columns
                         .iter()

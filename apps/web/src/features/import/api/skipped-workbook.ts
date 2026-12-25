@@ -3,6 +3,8 @@ import type { Fill } from "exceljs";
 import { t } from "@console/i18n";
 import { reasonFormWorkbook } from "../api";
 import type { ImportOutcome, ImportPreview, ImportReport } from "../domain/contract";
+import { addDays, isDate } from "../../../ui/date/days";
+import { readDate } from "../domain/sheet-entry";
 import { fieldLabel, outcomeLabel, refusalLabel } from "../present";
 
 export type Skipped = NonNullable<ImportReport["skipped_rows"]>[number];
@@ -22,6 +24,18 @@ const plain = (v: unknown): string | number | boolean | Date | null => {
   if (typeof v !== "object" || v instanceof Date) return v as string | number | boolean | Date;
   if ("richText" in v) return (v.richText as { text: string }[]).map((part) => part.text).join("");
   return "text" in v ? plain(v.text) : null;
+};
+/** A date cell one day earlier, in a form the importer reads the same way; one it cannot read stays. */
+const dayEarlier = (v: string | number | boolean | Date) => {
+  if (v instanceof Date) return new Date(v.getTime() - 86_400_000);
+  const text = String(v).normalize("NFKC").trim();
+  const read = readDate(text);
+  if (read && "iso" in read) return addDays(read.iso, -1);
+  // A two-digit year stays one, for the base date to place; words between the numbers are the importer's to read.
+  const [, y, m, d] = /^\D*(\d{4}|\d{2})\D+(\d{1,2})\D+(\d{1,2})\D*$/.exec(text) ?? /^(\d\d)(\d\d)(\d\d)$/.exec(text) ?? [];
+  if (!y || !m || !d) return v;
+  const day = `${y.padStart(4, "20")}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  return !isDate(day) ? v : y.length === 4 ? addDays(day, -1) : addDays(day, -1).slice(2).replaceAll("-", ".");
 };
 /** The cell a correction is needed in, as spreadsheets mark one. */
 const AT_FAULT: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFC7CE" } };
@@ -53,7 +67,10 @@ export async function skippedWorkbook({ file, preview }: Uploaded, rows: readonl
     for (const { column, target } of read?.columns ?? []) {
       if (!sheet || !target) continue;
       const source = sheet.getCell(`${column}${skipped.row}`);
-      const value = plain(source.formula ? source.result : source.value);
+      const written = plain(source.formula ? source.result : source.value);
+      // The form's column holds the last working day; the file's was answered to hold the day after it.
+      const after = target === "exit_date" && read?.exit_day?.answer === "day_after";
+      const value = after && written !== null ? dayEarlier(written) : written;
       const cell = out.getCell(at(target));
       // Two columns of one field, such as two qualifications, share its cell.
       if (value !== null) cell.value = cell.value == null ? value : `${cell.text}, ${String(value)}`;

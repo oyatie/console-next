@@ -177,6 +177,7 @@ fn the_operators_mapping_is_checked_and_wins() {
     let s = sheet("s", &[&["제목"], &["가", "1", ""], &["나", "2", "x"]]);
     let request = |row: Option<u32>, cols: &[(&str, Option<&str>)]| SheetMappingRequest {
         two_digit_year_base: None,
+        exit_day: None,
         header_row: row,
         columns: cols
             .iter()

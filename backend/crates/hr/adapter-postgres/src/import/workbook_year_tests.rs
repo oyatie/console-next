@@ -39,7 +39,8 @@ fn two_digit_years_are_read_against_the_approved_base_else_the_upload_day() {
     };
     let mapping = |base: Option<&str>| -> WorkbookMappingRequest {
         let mut sheet = json!({
-            "header_row": 1, "columns": {"A": "name", "B": "hire_date", "C": "exit_date"}
+            "header_row": 1, "columns": {"A": "name", "B": "hire_date", "C": "exit_date"},
+            "exit_day": "last_day"
         });
         if let Some(base) = base {
             sheet["two_digit_year_base"] = base.into();

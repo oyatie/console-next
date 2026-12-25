@@ -89,3 +89,18 @@ test("a legal entity and workplace written once above the header come along on e
   const sheet = await open(await skippedWorkbook({ file, preview: mapped(["name", "workplace"], place) }, rows));
   expect([2, 3].map((row) => [4, 5].map((at) => sheet.getRow(row).getCell(at).value))).toEqual([["Synthetic Co.", "Plant 2"], ["Synthetic Co.", "Plant 1"]]);
 });
+
+test("a file's day after the last working day is written as the last working day the form asks for", async () => {
+  blank.read = () => book({ Roster: [["Why", "Name", "Last day"]], console_form: ["import_reason", "name", "exit_date"].map((key) => ["column", key]) });
+  const written = [new Date(Date.UTC(2026, 2, 1)), "2026. 3. 1.", 46082, "26.03.01", "260301", "2026y 3m 1d", "00.01.01", "soon", "26.13.01"];
+  const file = await book({ Ours: written.map((day, i) => [`Synthetic ${i}`, day]) });
+  const rows = written.map((_, i) => ({ sheet: "Ours", row: i + 1, source_key: `k${i}`, outcome: "skipped" }));
+  const days = async (answer: string | null) => {
+    const preview = mapped(["name", "exit_date"]);
+    Object.assign(preview.sheets[0]!, { exit_day: { label: "Left on", answer } });
+    const sheet = await open(await skippedWorkbook({ file, preview }, rows));
+    return written.map((_, i) => sheet.getRow(i + 2).getCell(3).value);
+  };
+  expect(await days("day_after")).toEqual([new Date(Date.UTC(2026, 1, 28)), "2026-02-28", "2026-02-28", "26.02.28", "26.02.28", "2026-02-28", "99.12.31", "soon", "26.13.01"]);
+  expect(await days("last_day")).toEqual(written);
+});

@@ -5,7 +5,7 @@
 use uuid::Uuid;
 
 use super::{World, person, row};
-use crate::import::company_review::company_key;
+use crate::import::company_review::{company_key, workplace_entity_key};
 use crate::import::names::answer_key;
 use crate::import::plan::{Decisions, ImportRow};
 
@@ -136,9 +136,10 @@ fn a_place_registered_under_the_text_goes_before_the_earlier_answer() {
     }
 }
 
-/// On rows that name no workplace, a department name two workplaces have means what was answered.
+/// The answer says which of two departments of one name a new person's row means; somebody who is
+/// in either is where the text says.
 #[test]
-fn two_departments_of_one_name_are_told_apart_by_their_workplace() {
+fn nobody_in_one_of_two_departments_of_one_name_is_listed() {
     let (mut world, mut both) = companies(false);
     let (one, other) = (&mut both[0], Uuid::new_v4());
     one.row.workplace = None;
@@ -147,15 +148,78 @@ fn two_departments_of_one_name_are_told_apart_by_their_workplace() {
     world.unit_workplaces.insert(other, one.plant);
     let key = answer_key(&one.row, "Sales", true);
     let mut answers = confirmed(&both);
-    assert_eq!(listed(&world, &both, &answers), NOBODY);
-    answers.unit_map.insert(key, Some(other));
-    assert_eq!(listed(&world, &both, &answers), [vec!["org_unit"], vec![]]);
-    let plan = world.plan(std::slice::from_ref(&both[0].row), &answers);
-    let change = &plan[0].deferred[0];
+    for answer in [Some(other), Some(both[0].sales), None] {
+        answers.unit_map.insert(key.clone(), answer);
+        assert_eq!(listed(&world, &both, &answers), NOBODY, "{answer:?}");
+    }
+}
+
+/// Places of one name in two companies, on a row that names neither: whoever is at one of them is
+/// not listed, and a change to a place of the other company says which company each is of.
+#[test]
+fn a_place_of_another_company_is_listed_under_its_company() {
+    let (mut world, both) = companies(false);
+    for (company, name) in both.iter().zip(["Acme", "Borealis"]) {
+        let places = vec![company.office, company.plant];
+        for at in &places {
+            world.entity_names.insert(*at, name.into());
+            (world.company_workplaces).insert(workplace_entity_key(*at), places.clone());
+        }
+    }
+    let changes = |world: &World, texts: (&str, &str), places: Option<[Uuid; 2]>| {
+        let row = ImportRow {
+            workplace: Some(texts.0.into()),
+            org_unit: Some(texts.1.into()),
+            ..row("E-1", Some("E-1"), "Kim One")
+        };
+        let mut answers = Decisions::default();
+        if let Some([at, unit]) = places {
+            (answers.workplace_map).insert(answer_key(&row, texts.0, false), Some(at));
+            (answers.unit_map).insert(answer_key(&row, texts.1, true), Some(unit));
+        }
+        let plan = world.plan(&[row], &answers);
+        let line = |side: &Option<String>| side.clone().unwrap_or_default();
+        (plan[0].deferred.iter())
+            .map(|d| format!("{} -> {} ({})", line(&d.from), line(&d.to), d.route))
+            .collect::<Vec<_>>()
+    };
+    let there = Some([both[1].office, both[1].sales]);
+    assert!(changes(&world, ("Head office", "Sales"), there).is_empty());
     assert_eq!(
-        (change.from.as_deref(), change.to.as_deref()),
-        (Some("Head office > Sales"), Some("Plant > Sales"))
+        changes(&world, TEXTS, there),
+        [
+            "Acme > Sales -> Borealis > Field force (entity_transfer)",
+            "Acme > Head office -> Borealis > The tower (entity_transfer)",
+        ]
     );
+    // Within the person's own company the places say enough.
+    let ops = Uuid::new_v4();
+    world.unit_workplaces.insert(ops, both[0].plant);
+    assert_eq!(
+        changes(&world, TEXTS, Some([both[0].plant, ops])),
+        [
+            "Sales -> Field force (lifecycle_transfer)",
+            "Head office -> The tower (lifecycle_transfer)",
+        ]
+    );
+    // A name only the other company has is its place without an answer.
+    let (annex, crew) = (Uuid::new_v4(), Uuid::new_v4());
+    world.workplaces.insert("Annex".into(), vec![annex]);
+    world.entity_names.insert(annex, "Borealis".into());
+    world.units.insert("Crew".into(), vec![crew]);
+    world.unit_workplaces.insert(crew, annex);
+    (world.people[0].org_unit, world.people[0].org_unit_id) = (None, None);
+    assert_eq!(
+        changes(&world, ("Annex", "Crew"), None),
+        [
+            "Acme -> Borealis > Crew (entity_transfer)",
+            "Acme > Head office -> Borealis > Annex (entity_transfer)",
+        ]
+    );
+    // Nobody who left is moved between companies.
+    world.people[0].status = "EXITED".into();
+    let left = changes(&world, ("Annex", "Crew"), None);
+    assert!(!left.concat().contains("entity_transfer"), "{left:?}");
 }
 
 /// A new person's row is asked which of the two it means, so an answer given once settles neither.

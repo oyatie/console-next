@@ -333,6 +333,8 @@ pub struct PlanFacts<'a> {
     pub unit_paths: &'a BTreeMap<String, Vec<Uuid>>,
     /// Unit id → the open workplace it sits in (itself or an ancestor).
     pub unit_workplaces: &'a BTreeMap<Uuid, Uuid>,
+    /// Open workplace id → the name of its legal entity, where that is confirmed.
+    pub entity_names: &'a BTreeMap<Uuid, String>,
     /// Workplace name → ids of the open workplaces with that name.
     pub workplaces: &'a BTreeMap<String, Vec<Uuid>>,
     pub today: Date,

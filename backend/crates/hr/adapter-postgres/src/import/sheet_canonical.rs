@@ -4,6 +4,7 @@
 
 use console_hr_domain::import::cells::read_two_digit_year;
 use console_hr_domain::import::detect::ColumnPlan;
+use console_hr_domain::import::exit_day::ExitDay;
 use console_hr_domain::import::facts::FACT_TARGETS;
 use console_hr_domain::import::grid::GridRow;
 use console_hr_domain::import::normalize::employee_number;
@@ -72,16 +73,20 @@ pub(super) fn read_date(text: String, base: Option<time::Date>) -> String {
         .map_or(text, |day| day.to_string())
 }
 
+/// How a sheet's hire and exit dates are read: the base date of two-digit years, and the day its
+/// exit column holds.
+pub type DatesRead = (Option<time::Date>, ExitDay);
+
 pub(super) fn canonical(
     row: &GridRow,
     t: &Targets<'_>,
     id: ExtractedIdentity,
-    two_digit_year_base: Option<time::Date>,
+    (two_digit_year_base, exit_day): DatesRead,
 ) -> EmployeeCanonicalFields {
     let text = |target: &str| t.text(row, target);
     let decimal = |target: &str| text(target).and_then(|v| normalized_decimal_text(&v));
     let date = |target: &str| text(target).map(|v| read_date(v, two_digit_year_base));
-    let exit_date = date("exit_date");
+    let exit_date = date("exit_date").map(|text| exit_day.last_day(text));
     EmployeeCanonicalFields {
         place_targets_split: true,
         company_brn: text("company_brn"),
