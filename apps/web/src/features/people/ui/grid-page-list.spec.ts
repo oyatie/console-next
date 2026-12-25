@@ -81,7 +81,8 @@ test("GridPage leaves the focus and the view where the person works when someone
   // The rows are numbered from the top; after the active one only those near the view are drawn.
   const top = async () => Number(await page.getByRole("rowheader").nth(1).textContent());
   await page.locator("#grid-5-2").click();
-  await page.mouse.wheel(0, 9000);
+  // As many turns as a person makes: Firefox takes a single long one for a page.
+  for (let turn = 0; turn < 20; turn++) await page.mouse.wheel(0, 400);
   await expect.poll(top).toBeGreaterThan(200);
   const before = await top();
   await gone(4);
