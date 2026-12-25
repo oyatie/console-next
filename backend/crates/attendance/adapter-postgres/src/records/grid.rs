@@ -6,7 +6,6 @@ use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
     GridCell, GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
 };
-use console_attendance_domain::records::EntryKind;
 use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
@@ -19,7 +18,7 @@ use super::day::{add, as_shown, day_read, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
-use super::late_clocks::{LateDay, LateDays, late_days};
+use super::late_clocks::{LateDay, LateDays, late_days, settle, show_clocks};
 use super::roster::{load_members, load_record_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
@@ -159,9 +158,7 @@ impl PgAttendanceStore {
                             .into_iter()
                             .filter(|x| x.0 >= first && m.on(x.0).is_some())
                             .map(|(d, _, mut e, entry)| {
-                                if let (false, Some(late)) = (month_state.takes_writes(), late(d)) {
-                                    late.settle(&mut e.marks);
-                                }
+                                settle(late(d), month_state, &mut e.marks);
                                 add(&mut totals, &e);
                                 GridCell {
                                     after_close: late(d).and_then(LateDay::waiting),
@@ -248,7 +245,7 @@ impl PgAttendanceStore {
                     let rules = FirstRuleMonths::load(tx).await?;
                     let part_time = PartTime::load(tx, &[employee], lead, last).await?;
                     let mut late = late_days(tx, caller.org_id, &u, &[&m], (first, last)).await?;
-                    let mut late = late.remove(&employee).unwrap_or_default();
+                    let late = late.remove(&employee).unwrap_or_default();
                     let placed = (first.to_julian_day()..=last.to_julian_day())
                         .filter_map(|d| m.on(Date::from_julian_day(d).ok()?));
                     let branches: Vec<_> = placed.map(|p| branch_of(&u, &p)).collect();
@@ -270,27 +267,13 @@ impl PgAttendanceStore {
                         if !show_operators && let Some(entry) = &mut entry {
                             entry.created_by_name.clear();
                         }
-                        if let (false, Some(late)) = (month_state.takes_writes(), late.get(&d)) {
-                            late.settle(&mut e.marks);
-                        }
+                        settle(late.get(&d), month_state, &mut e.marks);
                         add(&mut totals, &e);
                         days.push(day_read(d, e, entry));
                     }
                     let mut clocks = clocks(tx, &[employee], first, last).await?;
-                    let mut clocks = clocks.remove(&employee).unwrap_or_default();
-                    for day in &mut days {
-                        let clock = clocks.remove(&day.date);
-                        let free = day.entry.as_ref().is_none_or(|e| e.kind == EntryKind::Void);
-                        day.clock = clock.filter(|_| free);
-                        if let Some(late) = late.remove(&day.date) {
-                            day.clock = Some(late.clock);
-                            day.after_close = late.waiting();
-                            day.kept = late.kept;
-                            if let Some(kept) = day.kept.as_mut().filter(|_| !show_operators) {
-                                kept.by_name.clear();
-                            }
-                        }
-                    }
+                    let clocks = clocks.remove(&employee).unwrap_or_default();
+                    show_clocks(&mut days, clocks, late, show_operators);
                     // Each version shows as the day does: a filled break only while unscheduled.
                     let kinds: HashMap<Date, DayKind> =
                         days.iter().map(|d| (d.date, d.plan.kind)).collect();

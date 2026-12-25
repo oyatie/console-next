@@ -7,7 +7,7 @@ mod half_leave;
 mod marks;
 mod open_clock;
 mod planned_vs_actual;
-mod recognise;
+pub(crate) mod recognise;
 mod recognition_interval;
 mod weekly;
 mod words;
@@ -22,8 +22,6 @@ pub use half_leave::HalfLeave;
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
 pub use open_clock::{OpenClockIn, open_clock_in};
 pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
-#[cfg(debug_assertions)]
-pub use recognise::INTERVAL_LISTS;
 pub use recognise::{
     IntervalCategory, IntervalReason, Minutes, RECOGNITION_RULE_VERSION, Recognition,
     RecognitionInterval, recognise, scheduled,

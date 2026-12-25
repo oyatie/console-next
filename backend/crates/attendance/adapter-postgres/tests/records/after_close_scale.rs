@@ -4,7 +4,7 @@ use std::fmt::Debug;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use console_attendance_adapter_postgres::GridQuery;
-use console_attendance_domain::records::INTERVAL_LISTS;
+use console_attendance_domain::INTERVAL_LISTS;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};

@@ -5,7 +5,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::own_month::OwnClock;
-use console_attendance_application::records_read::{AfterClose, EntryRead, KeptRecord};
+use console_attendance_application::records_read::{AfterClose, DayRead, EntryRead, KeptRecord};
+use console_attendance_domain::close::MonthState;
 use console_attendance_domain::records::{
     EntryKind, Mark, Minutes, OpenClockIn, night_work_mask, open_clock_in, scheduled,
 };
@@ -48,11 +49,38 @@ impl LateDay {
     pub fn owed(&self) -> bool {
         self.waiting().is_some_and(|late| late.owed)
     }
+}
 
-    /// In a closed month nothing is left to record for a day clocked as scheduled.
-    pub fn settle(&self, marks: &mut Vec<Mark>) {
-        if self.waiting().is_some_and(|late| !late.owed) {
-            marks.retain(|mark| *mark != Mark::NoRecord);
+/// In a closed month nothing is left to record for a day clocked as scheduled.
+pub(super) fn settle(late: Option<&LateDay>, month: MonthState, marks: &mut Vec<Mark>) {
+    let waiting = late
+        .filter(|_| !month.takes_writes())
+        .and_then(LateDay::waiting);
+    if waiting.is_some_and(|late| !late.owed) {
+        marks.retain(|mark| *mark != Mark::NoRecord);
+    }
+}
+
+/// Puts the clock on the days of one person that no record holds, and what came after the close on
+/// its days. Who kept a record is named only to whoever may see who entered one.
+pub(super) fn show_clocks(
+    days: &mut [DayRead],
+    mut clocks: BTreeMap<Date, OwnClock>,
+    mut late: LateDays,
+    show_operators: bool,
+) {
+    for day in days {
+        let clock = clocks.remove(&day.date);
+        let free = |e: &EntryRead| e.kind == EntryKind::Void;
+        day.clock = clock.filter(|_| day.entry.as_ref().is_none_or(free));
+        let Some(late) = late.remove(&day.date) else {
+            continue;
+        };
+        day.after_close = late.waiting();
+        day.clock = Some(late.clock);
+        day.kept = late.kept;
+        if let Some(kept) = day.kept.as_mut().filter(|_| !show_operators) {
+            kept.by_name.clear();
         }
     }
 }

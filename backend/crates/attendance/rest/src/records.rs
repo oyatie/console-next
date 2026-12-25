@@ -4,6 +4,8 @@
 use crate::audit;
 #[path = "records_access.rs"]
 pub(crate) mod access;
+#[path = "records_keep.rs"]
+mod keep;
 #[path = "records_query.rs"]
 mod query;
 use query::{DaysQuery, MonthQuery, PersonMonthQuery};
@@ -17,7 +19,7 @@ use console_attendance_adapter_postgres::{
 };
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{
-    CorrectInput, KeepInput, PreviewInput, SaveInput, UndoInput, VoidInput,
+    CorrectInput, PreviewInput, SaveInput, UndoInput, VoidInput,
 };
 use console_attendance_application::records_read::{
     DayBoard, MonthGrid, PersonMonth, SavePreview, SaveReceipt,
@@ -73,7 +75,7 @@ pub(crate) fn router() -> axum::Router<AttendanceRestState> {
         .route(PERSON_MONTH_PATH, get(person_month))
         .route(ENTRIES_PREVIEW_PATH, post(preview))
         .route(ENTRIES_PATH, post(save))
-        .route(ENTRIES_KEEP_PATH, post(keep))
+        .route(ENTRIES_KEEP_PATH, post(keep::keep))
         .route(BATCH_UNDO_PATH, post(undo))
         .route(ENTRY_CORRECT_PATH, post(correct))
         .route(ENTRY_VOID_PATH, post(void))
@@ -288,21 +290,6 @@ async fn undo(
             .await
             .map_err(RestError::schedule)?,
     ))
-}
-
-/// The right to correct a record is the right to decide that it stays.
-async fn keep(
-    State(s): State<AttendanceRestState>,
-    h: HeaderMap,
-    Body(b): Body<KeepInput>,
-) -> Result<Json<serde_json::Value>, RestError> {
-    let c = caller(&principal(&s, &h).await?, WRITE)?;
-    let days = s
-        .store
-        .keep_records(&c, b)
-        .await
-        .map_err(RestError::schedule)?;
-    Ok(Json(json!({ "days": days })))
 }
 
 async fn correct(
