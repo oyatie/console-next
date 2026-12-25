@@ -15,7 +15,7 @@ beforeAll(async () => {
       import React from 'react'; import { createRoot } from 'react-dom/client';
       import { loadCatalog } from '@console/i18n';
       import { RosterFacts } from '/apps/web/src/features/people/ui/roster-facts.tsx';
-      import { useFactPicker } from '/apps/web/src/features/people/ui/fact-picker.tsx';
+      import { useFactPicker } from '/apps/web/src/features/people/ui/use-fact-picker.ts';
       import '/apps/web/src/app.css';
       await loadCatalog('ko');
       const facts = { residence_statuses: [], work_arrangement: null, leave_settlement_basis: null };
