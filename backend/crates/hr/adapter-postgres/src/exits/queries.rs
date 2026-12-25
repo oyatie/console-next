@@ -168,6 +168,8 @@ pub fn exit_case_select_sql() -> &'static str {
         p.certification_status,
         p.certified_package_digest,
         p.generated_at,
+        g.generated_by,
+        g.generated_by_name,
         p.submitted_by,
         p.submitted_at
     FROM employee_exit_cases c
@@ -181,5 +183,16 @@ pub fn exit_case_select_sql() -> &'static str {
     LEFT JOIN employee_exit_settlement_packages p
       ON p.exit_case_id = c.id
      AND p.org_id = c.org_id
+    -- The write that computed the figures recorded itself in the same transaction.
+    LEFT JOIN LATERAL (
+        SELECT u.id AS generated_by, u.display_name AS generated_by_name
+        FROM audit_events a
+        JOIN person_accounts_current u ON u.id = a.actor
+        WHERE a.org_id = c.org_id
+          AND a.target_type = 'employee_exit_case'
+          AND a.target_id = c.id::TEXT
+          AND a.created_at = p.generated_at
+        LIMIT 1
+    ) g ON TRUE
     "#
 }

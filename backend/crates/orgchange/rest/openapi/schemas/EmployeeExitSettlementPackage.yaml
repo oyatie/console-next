@@ -70,6 +70,11 @@ properties:
     - CERTIFIED
   generated_at:
     $ref: '#/components/schemas/Timestamp'
+  generated_by:
+    $ref: '#/components/schemas/Uuid'
+  generated_by_name:
+    type: string
+    description: Display name of `generated_by`, who computed these figures. Both are omitted when that is not on record.
   submitted_by:
     $ref: '#/components/schemas/Uuid'
   submitted_at:

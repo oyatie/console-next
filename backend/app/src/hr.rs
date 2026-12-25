@@ -6532,6 +6532,7 @@ E-001,홍길동,본사,2026-07-01,abc
                 hq_confirmation: false,
                 note: None,
                 settlement_input: None,
+                expected_generated_at: None,
                 step_up: None,
                 signoffs: EmployeeLifecycleSignoffs {
                     privacy_notice_ack: true,
@@ -6556,6 +6557,7 @@ E-001,홍길동,본사,2026-07-01,abc
                 hq_confirmation: true,
                 note: None,
                 settlement_input: None,
+                expected_generated_at: None,
                 step_up: None,
                 signoffs: EmployeeLifecycleSignoffs::default(),
             }),
@@ -6573,6 +6575,7 @@ E-001,홍길동,본사,2026-07-01,abc
                 submit: false,
                 note: None,
                 settlement_input: Some(sample_settlement_input()),
+                expected_generated_at: None,
             }),
         )
         .await
@@ -6585,6 +6588,7 @@ E-001,홍길동,본사,2026-07-01,abc
                 submit: true,
                 note: None,
                 settlement_input: None,
+                expected_generated_at: None,
             }),
         )
         .await

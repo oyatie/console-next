@@ -929,7 +929,7 @@
       "body_type": "DraftEmployeeExitApprovalRequest",
       "body_struct_file": "backend/crates/hr/adapter-postgres/src/exits/types.rs",
       "body_struct": "DraftEmployeeExitApprovalRequest",
-      "schema_sha256": "52233ce95d82179b0ac1f3b40ed4ee0190edf064ef39ca4b774ae9751bbd2841",
+      "schema_sha256": "a042e51ee417d8f5cc9615d9cbb932958e0f5475abad36a3fd743a7fdac33654",
       "status": "resolved"
     },
     {
@@ -946,7 +946,7 @@
       "body_type": "ConfirmEmployeeExitCaseRequest",
       "body_struct_file": "backend/crates/hr/adapter-postgres/src/exits/types.rs",
       "body_struct": "ConfirmEmployeeExitCaseRequest",
-      "schema_sha256": "9fa3570e1569d0fe26f305f762c45b675d009d1bd974b1a592c73a4e3a49b32f",
+      "schema_sha256": "74a26579a8d1bb63b83c45c4c6ef4ff45ac0c75433a3116c5607773b779f5758",
       "status": "resolved"
     },
     {

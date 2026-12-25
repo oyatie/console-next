@@ -61,6 +61,11 @@ properties:
       evidence_ref:
         type: string
         maxLength: 1000
+  expected_generated_at:
+    description: HQ tier only. The generated_at of the settlement_package on the screen, whose figures this confirms. Another one on record is refused with 409 settlement_changed and nothing is saved. A request that sends none is accepted as before; the next release requires it.
+    anyOf:
+    - $ref: '#/components/schemas/Timestamp'
+    - type: 'null'
   signoffs:
     $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
     description: HR tier only (ignored by the HQ tier). TERMINATE requires all four acknowledgements —

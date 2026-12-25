@@ -42,6 +42,11 @@ pub struct ConfirmEmployeeExitCaseRequest {
     pub note: Option<String>,
     #[serde(default)]
     pub settlement_input: Option<ExitSettlementInput>,
+    /// The settlement on the screen (its `generated_at`), whose figures this replaces or confirms.
+    /// shortcut: none is accepted, as a page opened before this release sends none; require it
+    /// in the next release.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub expected_generated_at: Option<OffsetDateTime>,
     /// HR tier only: the TERMINATE acknowledgements (all four are required).
     #[serde(default)]
     pub signoffs: EmployeeLifecycleSignoffs,
@@ -67,6 +72,11 @@ pub struct DraftEmployeeExitApprovalRequest {
     pub note: Option<String>,
     #[serde(default)]
     pub settlement_input: Option<ExitSettlementInput>,
+    /// The settlement on the screen (its `generated_at`), whose figures this replaces or files.
+    /// shortcut: none is accepted, as a page opened before this release sends none; require it
+    /// in the next release.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub expected_generated_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -250,6 +260,11 @@ pub struct EmployeeExitSettlementPackageResponse {
     pub certification_status: String,
     #[serde(with = "time::serde::rfc3339")]
     pub generated_at: OffsetDateTime,
+    /// Who computed these figures.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generated_by: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generated_by_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub submitted_by: Option<Uuid>,
     #[serde(

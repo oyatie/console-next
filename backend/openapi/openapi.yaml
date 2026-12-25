@@ -19770,6 +19770,8 @@ paths:
       description: Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files
         it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED
         submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then).
+        Saving and filing name the settlement they were made from (expected_generated_at). One that somebody computed
+        again since is 409 settlement_changed, nothing is saved, and the case shows the figures as they are now.
         Without settlement_input, the computed settlement is filed as it stands only while what it was computed from
         is unchanged; after a change to the contract in force on the exit date, the service dates or the wage figures
         it is 409 settlement_inputs_changed, and sending the settlement_input again computes it anew. A settlement
@@ -19867,7 +19869,8 @@ paths:
         HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event
         that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first
         missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a
-        different actor than the HR confirmer (403). With a complete settlement_input an HQ-confirmed case becomes
+        different actor than the HR confirmer (403). It names the settlement its confirmer read (expected_generated_at),
+        and one computed again since is 409 settlement_changed. With a complete settlement_input an HQ-confirmed case becomes
         SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled.
         403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
       security:
@@ -19898,7 +19901,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Invalid transition, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events.
+          description: Invalid transition, settlement_changed, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events.
           content:
             application/json:
               schema:
@@ -47650,6 +47653,11 @@ components:
             evidence_ref:
               type: string
               maxLength: 1000
+        expected_generated_at:
+          description: HQ tier only. The generated_at of the settlement_package on the screen, whose figures this confirms. Another one on record is refused with 409 settlement_changed and nothing is saved. A request that sends none is accepted as before; the next release requires it.
+          anyOf:
+          - $ref: '#/components/schemas/Timestamp'
+          - type: 'null'
         signoffs:
           $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
           description: HR tier only (ignored by the HQ tier). TERMINATE requires all four acknowledgements —
@@ -50928,6 +50936,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ExitSettlementInput'
           - type: 'null'
+        expected_generated_at:
+          description: The generated_at of the settlement_package on the screen, whose figures this replaces or files. Another one on record is refused with 409 settlement_changed and nothing is saved. A request that sends none is accepted as before; the next release requires it.
+          anyOf:
+          - $ref: '#/components/schemas/Timestamp'
+          - type: 'null'
     DuplicateOverride:
       type: object
       additionalProperties: false
@@ -52022,6 +52035,11 @@ components:
           - CERTIFIED
         generated_at:
           $ref: '#/components/schemas/Timestamp'
+        generated_by:
+          $ref: '#/components/schemas/Uuid'
+        generated_by_name:
+          type: string
+          description: Display name of `generated_by`, who computed these figures. Both are omitted when that is not on record.
         submitted_by:
           $ref: '#/components/schemas/Uuid'
         submitted_at:
