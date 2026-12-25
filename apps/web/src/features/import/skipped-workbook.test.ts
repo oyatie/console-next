@@ -57,7 +57,7 @@ const open = async (file: Blob) => {
 const mapped = (targets: (string | null)[], place?: object) =>
   ({ sheets: [{ name: "Ours", place, columns: targets.map((target, i) => ({ column: "ABCDEFG"[i], target })) }] }) as unknown as ImportPreview;
 
-test("a formula or cell in error comes back blank, never as text the next upload would save", async () => {
+test("a cell in error comes back as the text it shows, and a formula without a result blank", async () => {
   blank.read = form;
   const jobs: ExcelJS.CellValue[] = [
     { error: "#N/A" }, { formula: "1/0", result: { error: "#DIV/0!" } }, { formula: "A1", result: "Sales" }, { formula: "NOW()" } as ExcelJS.CellValue,
@@ -66,7 +66,7 @@ test("a formula or cell in error comes back blank, never as text the next upload
   const file = await book({ Ours: jobs.map((job, i) => [`Synthetic ${i}`, job]) });
   const rows = jobs.map((_, i) => ({ sheet: "Ours", row: i + 1, source_key: `k${i}`, outcome: "skipped" }));
   const sheet = await open(await skippedWorkbook({ file, preview: mapped(["name", "job"]) }, rows));
-  expect(jobs.map((_, i) => sheet.getRow(i + 2).getCell(6).value)).toEqual([null, null, "Sales", null, "Accounting", "Support"]);
+  expect(jobs.map((_, i) => sheet.getRow(i + 2).getCell(6).value)).toEqual(["#N/A", "#DIV/0!", "Sales", null, "Accounting", "Support"]);
 });
 
 test("the reason names the column at fault and its cell is marked", async () => {
@@ -90,32 +90,29 @@ test("a legal entity and workplace written once above the header come along on e
   expect([2, 3].map((row) => [4, 5].map((at) => sheet.getRow(row).getCell(at).value))).toEqual([["Synthetic Co.", "Plant 2"], ["Synthetic Co.", "Plant 1"]]);
 });
 
-test("a file's day after the last working day is written as the last working day the form asks for", async () => {
+test("an exit column keeps its own heading and cells, and only one headed as the form's own goes under the form's", async () => {
   blank.read = () => book({ Roster: [["Why", "Name", "Last day"]], console_form: ["import_reason", "name", "exit_date"].map((key) => ["column", key]) });
-  const written = [new Date(Date.UTC(2026, 2, 1)), "2026. 3. 1.", 46082, "26.03.01", "260301", "2026y 3m 1d", "00.01.01", "soon", "26.13.01"];
-  const file = await book({ Ours: written.map((day, i) => [`Synthetic ${i}`, day]) });
-  const rows = written.map((_, i) => ({ sheet: "Ours", row: i + 1, source_key: `k${i}`, outcome: "skipped" }));
-  const days = async (answer: string | null) => {
-    const preview = mapped(["name", "exit_date"]);
-    Object.assign(preview.sheets[0]!, { exit_columns: [{ column: "B", label: "Left on", day: answer }] });
-    const sheet = await open(await skippedWorkbook({ file, preview }, rows));
-    return written.map((_, i) => sheet.getRow(i + 2).getCell(3).value);
-  };
-  expect(await days("day_after")).toEqual([new Date(Date.UTC(2026, 1, 28)), "2026-02-28", "2026-02-28", "26.02.28", "26.02.28", "2026-02-28", "99.12.31", "soon", "26.13.01"]);
-  expect(await days("last_day")).toEqual(written);
-});
-
-test("of two exit columns the one the import read is written, and two dates that disagree together", async () => {
-  blank.read = () => book({ Roster: [["Why", "Name", "Last day"]], console_form: ["import_reason", "name", "exit_date"].map((key) => ["column", key]) });
-  const day = (text: string) => new Date(`${text}T00:00:00Z`);
-  const file = await book({ Ours: [
-    ["Synthetic One", day("2026-03-01"), "2026-02-28"],
-    ["Synthetic Two", day("2026-03-01"), null],
-    ["Synthetic Three", day("2026-03-31"), "2026-02-28"],
-  ] });
-  const preview = mapped(["name", "exit_date", "exit_date"]);
-  Object.assign(preview.sheets[0]!, { exit_columns: [{ column: "C", label: "Last day", day: "last_day" }, { column: "B", label: "Left on", day: "day_after" }] });
-  const rows = [1, 2, 3].map((row) => ({ sheet: "Ours", row, source_key: `k${row}`, outcome: "skipped", ...(row === 3 ? { reason_code: "exit_dates_differ" } : {}) }));
-  const sheet = await open(await skippedWorkbook({ file, preview }, rows));
-  expect([2, 3, 4].map((row) => sheet.getRow(row).getCell(3).value)).toEqual(["2026-02-28", day("2026-02-28"), "2026-02-28, 2026-03-31"]);
+  const left = new Date(Date.UTC(2026, 2, 1));
+  const file = await book({
+    Ours: [["Synthetic One", left, "2026-02-28", "26.12.31", 46082], ["Synthetic Two", null, null, "until 2027", null], ["Synthetic Three", null, null, null, null]],
+    Branch: [["Synthetic Four", "2026-04-01"], ["Synthetic Five", "2026-05-01"]],
+  });
+  const asked = { name: null, date: null, day_before: null, alone: 0 };
+  const preview = mapped(["name", "exit_date", "exit_date", "exit_date", "exit_date"]);
+  const exits = (columns: [string, string, string, object?][]) => ({ exit_columns: columns.map(([column, label, day, question]) => ({ column, label, day, asked: question })) });
+  Object.assign(preview.sheets[0]!, exits([["B", "Left on", "day_after", asked], ["C", "Last day", "last_day"], ["D", "Insured until", "not_exit", asked], ["E", "", "last_day", asked]]));
+  preview.sheets.push({ ...mapped(["name", "exit_date"]).sheets[0]!, name: "Branch", ...exits([["B", "Left on", "last_day", asked]]) } as never);
+  const at = (sheet: string, row: number, reason_code: string) => ({ sheet, row, source_key: `${sheet}${row}`, outcome: "refused", reason_code, refusal_field: "exit_date" });
+  const sheet = await open(await skippedWorkbook({ file, preview }, [at("Ours", 1, "exit_dates_differ"), at("Ours", 2, "invalid_date"), at("Ours", 3, "exit_date_required"), at("Branch", 1, "invalid_date")]));
+  const rows = sheet.getSheetValues().slice(1).map((row) => Array.from((row as unknown[]).slice(2), (cell) => cell ?? null));
+  // The two sheets answered "Left on" differently, so its columns stay apart.
+  expect(rows).toEqual([
+    ["Name", "Last day", "Left on", "Insured until", t("importSheet.exit.unnamed"), "Left on"],
+    ["Synthetic One", "2026-02-28", left, "26.12.31", 46082],
+    ["Synthetic Two", null, null, "until 2027"],
+    ["Synthetic Three"],
+    ["Synthetic Four", null, null, null, null, "2026-04-01"],
+  ]);
+  const marked = [2, 3, 4, 5].map((row) => [3, 4, 5, 6, 7].filter((column) => sheet.getRow(row).getCell(column).fill?.type === "pattern"));
+  expect(marked).toEqual([[3, 4, 5, 6], [5], [3], [7]]);
 });

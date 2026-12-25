@@ -8,7 +8,7 @@ import { initialPicks } from "../domain/steps";
 import { valueGroups } from "../domain/values";
 import { DryRunStep } from "./dryrun-step";
 import { candidateBasisLabel } from "../present";
-import { CellRepairControl, ValuePick } from "./resolve-controls";
+import { ValuePick } from "./resolve-controls";
 
 const read = vi.hoisted(() => ({ entities: undefined as object | undefined }));
 vi.mock("@tanstack/react-query", async (original) => ({
@@ -68,16 +68,4 @@ test("two places of one name are told apart by the legal entity", () => {
   );
   const near = html.split("<button").filter((button) => button.includes(candidateBasisLabel("same_name"))).map((button) => button.replace(/^[^>]*>/, "").split(" <span")[0]);
   expect(near).toEqual(["Head Office (Acme)", "Head Office (Borealis)", "Head Office 2"]);
-});
-
-test("an exit date is typed under the heading of the column it is read as, and two that differ are not filled in", () => {
-  const box = (item: Partial<ReviewItem>) => renderToStaticMarkup(
-    <QueryClientProvider client={client()}>
-      <CellRepairControl item={{ ...ask("S1:2#exit", 2), field: "exit_date", value: undefined, ...item }} row={dry.rows[0]!} field="exit_date" runId="run-1" picks={initialPicks()} busy={false} onDryRun={noop} onExpired={noop} />
-    </QueryClientProvider>,
-  );
-  expect(box({ reason: "invalid_date", source_column: "Synthetic left" })).toContain("Synthetic left");
-  const differ = box({ reason: "exit_dates_differ", value: "2026-02-28, 2026-03-31" });
-  expect(differ).toContain(t("import.target.exit_date"));
-  expect(differ).not.toContain("2026-02-28");
 });

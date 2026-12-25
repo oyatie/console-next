@@ -5,7 +5,7 @@ import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
-import { factText, fieldLabel, heldSides, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
+import { factText, fieldLabel, heldName, heldSides, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
 import s from "./import.module.css";
 
 /**
@@ -41,9 +41,9 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
       )}
       {(r.deferred?.length ?? 0) > 0 && (
         <ul className={s.lines}>
-          {r.deferred!.map((h) => {
+          {r.deferred!.map((h, at) => {
             const [before, after] = heldSides(h);
-            return <li key={h.field} className={s.held}>{t("import.rows.held", { field: fieldLabel(h.field), before, after, route: routeLabel(h.route) })}</li>;
+            return <li key={at} className={s.held}>{t("import.rows.held", { field: heldName(h), before, after, route: routeLabel(h.route) })}</li>;
           })}
           {r.employee_id && <li><Link to="/people/$id" params={{ id: r.employee_id }} target="_blank" rel="noopener noreferrer" className="link">{t("importChanges.openPerson")}</Link></li>}
         </ul>

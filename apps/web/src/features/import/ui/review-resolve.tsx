@@ -26,6 +26,7 @@ const ExcludeRow = lazy(() => chunk(import("./resolve-controls")).then(m => ({ d
 const NumberAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.NumberAnswer })));
 const ValuePick = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ValuePick })));
 const CellRepairControl = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.CellRepairControl })));
+const ExitDates = lazy(() => chunk(import("./exit-cells")).then(m => ({ default: m.ExitDates })));
 const RowIdentifierControl = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.RowIdentifierControl })));
 
 /**
@@ -78,12 +79,16 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
       )}
       <Suspense fallback={<Skeleton bones={["block"]} label={t("common.loading")} />}>
         {kind === "identity" && res && row && <Identity item={item} row={row} picks={picks} busy={busy} onResolve={onResolve} />}
-        {kind === "cells" && row && repairField && onDryRun && (
+        {/* A date against the stated employment status: either may be the wrong one. */}
+        {row && onDryRun && (repairField === "exit_date" || (item.reason === "status_conflict" && row.exit_cells)) && (
+          <ExitDates key={`${item.id}:exit`} row={row} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
+        )}
+        {kind === "cells" && row && repairField && repairField !== "exit_date" && onDryRun && (
           <CellRepairControl key={`${item.id}:${row.source_key}:${repairField}`} item={item} row={row} field={repairField} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
         )}
         {kind === "exclude" && res && row && (
           <>
-            {repairField && onDryRun && (
+            {repairField && repairField !== "exit_date" && onDryRun && (
               <CellRepairControl key={`${item.id}:${row.source_key}:${repairField}`} item={item} row={row} field={repairField} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
             )}
             <ExcludeRow item={item} row={row} picks={picks} busy={busy} onResolve={onResolve} />

@@ -4,7 +4,7 @@ import { Card } from "../../../ui/card/card";
 import { Table } from "../../../ui/table";
 import type { ImportRow } from "../domain/contract";
 import { heldChanges } from "../domain/changes";
-import { fieldLabel, heldSides, routeLabel } from "../present";
+import { heldName, heldSides, routeLabel } from "../present";
 import { PersonName } from "./person-name";
 
 /** Not applied: an import never moves a person's department, status, entity or number; each change goes to its own flow. */
@@ -20,7 +20,7 @@ export function HeldChanges({ rows }: { rows: readonly ImportRow[] }) {
         rowId={(h) => h.key}
         columns={[
           { header: t("import.rows.col.name"), cell: (h) => <PersonName id={h.person} name={h.name} /> },
-          { header: t("import.done.held.field"), cell: (h) => fieldLabel(h.change.field) },
+          { header: t("import.done.held.field"), cell: (h) => heldName(h.change) },
           { header: t("import.done.held.change"), cell: (h) => heldSides(h.change).join(" → ") },
           { header: t("import.done.held.route"), cell: (h) => routeLabel(h.change.route) },
         ]}

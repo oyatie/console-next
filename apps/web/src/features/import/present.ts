@@ -78,9 +78,12 @@ export function factText(field: string, v: unknown): string {
   return raw;
 }
 
+type Held = { field: string; from?: string | null; to?: string | null; route?: string };
+/** What a change is of: the field, or the file's own heading of a cell that is not the exit date taken. */
+export const heldName = (c: Held) => ((c.route === "not_exit" && c.from) || fieldLabel(c.field));
 /** The two sides of a change; one named without either (never sent to this page) is a dash, not a blank. */
-export const heldSides = (c: { field: string; from?: string | null; to?: string | null }): [string, string] =>
-  c.from == null && c.to == null ? ["—", "—"] : [factText(c.field, c.from), factText(c.field, c.to)];
+export const heldSides = (c: Held): [string, string] =>
+  c.from == null && c.to == null ? ["—", "—"] : [factText(c.field, c.route === "not_exit" ? null : c.from), factText(c.field, c.to)];
 
 /** A reason code's words: a tenant code carries its own label, a system code its catalog entry. */
 export const reasonLabel = (domain: string, r: ReasonCatalogEntry) =>

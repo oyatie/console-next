@@ -200,8 +200,7 @@ export function CellRepairControl({
   const [value, setValue] = useState(() => {
     if (field === "id_type") return row.new_person?.id_type ?? "";
     if (field === "employment_status") return row.new_person?.status ?? "";
-    // Two exit dates that disagree are said above; the right one is typed.
-    return item.reason === "exit_dates_differ" ? "" : (item.value ?? "");
+    return item.value ?? "";
   });
   const cmd = useCellRepairCommand(onDryRun);
   useExpiry(cmd.error, onExpired);
@@ -210,8 +209,7 @@ export function CellRepairControl({
 
   return (
     <div className="form">
-      {/* A date is read as its column is, so the column says which day to type. */}
-      <Field label={item.source_column || fieldLabel(field)} required>
+      <Field label={fieldLabel(field)} required>
         {(p) =>
           field === "id_type" ? (
             <SelectInput {...p} value={value} onChange={(e) => (setValue(e.target.value), cmd.reset())}>
@@ -243,7 +241,7 @@ export function CellRepairControl({
         <Button
           variant="primary"
           disabled={busy || cmd.isPending || !value.trim()}
-          onClick={() => cmd.run({ runId, sourceKey: row.source_key, field, value: value.trim(), picks })}
+          onClick={() => cmd.run({ runId, cells: { [row.source_key]: { [field]: value.trim() } }, picks })}
         >
           {t("importReview.cells.save")}
         </Button>

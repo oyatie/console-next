@@ -11,7 +11,8 @@ function isWarningRow(row: ImportRow): boolean {
   if (isHardBlockerRow(row)) return false;
   return (
     row.outcome === "excluded" ||
-    (row.deferred?.length ?? 0) > 0 ||
+    // A date in a column that holds no exit says nothing about the person.
+    (row.deferred ?? []).some((d) => d.route !== "not_exit") ||
     Boolean(row.unit_name || row.workplace_name) ||
     (row.new_person != null && row.new_person.employee_number == null) ||
     // Coming in unplaced or flagged for backfill: the row has a question, so it is not ready as is.

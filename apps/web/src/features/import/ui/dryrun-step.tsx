@@ -25,6 +25,7 @@ import { isValueItem, unitToCreate, valueItem } from "../domain/values";
 import { importError, outcomeLabel } from "../present";
 import { ChangedCells } from "./changed-cells";
 import { DryRows } from "./dry-rows";
+import { ExitCells } from "./exit-cells";
 import { ReviewGroups } from "./review-groups";
 import { ReviewQueue } from "./review-queue";
 import { NewDepartments } from "./new-departments";
@@ -147,6 +148,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
     [t("import.stat.blocking"), dry.review.blocking],
   ];
 
+  const exitCells = <ExitCells dry={dry} picks={picks} busy={rerun.isPending} onDryRun={onDryRun} onExpired={onExpired} />;
   const counts = triageCounts(dry.rows);
   const sexMapped = hasMappedSexColumn(preview);
   // A value question as the value table groups it (its answer covers every row with its key), remembered and catalog-matched
@@ -245,6 +247,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
       <>
         {summary}
         <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
+        {exitCells}
         <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
         <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
         <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
@@ -292,6 +295,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
         </div>
       </section>
       <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
+      {exitCells}
       <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />
       <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
       <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />

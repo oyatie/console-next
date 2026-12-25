@@ -6,11 +6,13 @@ import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
 import { Toolbar } from "../../../ui/toolbar/toolbar";
 import type { ImportPreview, ImportSheet } from "../domain/contract";
+import { givenExits, withExitAnswers, type ExitAnswers } from "../domain/exit-columns";
 import { confirmingSaved, savedMappingSheets, sheetMapping, sheetsToMap, type Draft, type Mapping, type SheetMapping } from "../domain/mapping";
 import { fieldLabel, importError, sourceLabel } from "../present";
 import { ColumnLabel } from "./column-label";
 import { IMPORT_SHEET_STATUS, labeled } from "../../../lib/labels";
 import { EnumValue } from "../../../ui/enum-value";
+import { ExitColumns } from "./exit-columns";
 import { SheetEditor } from "./sheet-editor";
 import css from "./import.module.css";
 
@@ -21,22 +23,26 @@ import css from "./import.module.css";
  */
 export function SheetsPanel({ preview, mapping, busy, remapError, onRemap }: { preview: ImportPreview; mapping: Mapping; busy: boolean; remapError?: unknown; onRemap: (m: Mapping) => void }) {
   const [open, setOpen] = useState<string | null>(() => sheetsToMap(preview.sheets)[0]?.name ?? null);
-  const save = (name: string, d: Draft) => onRemap({ ...mapping, [name]: sheetMapping(d) });
+  // The answers go along with whatever reads the file again, so answering never drops a sheet's unsaved mapping.
+  const [exits, setExits] = useState<ExitAnswers>(() => givenExits(preview.sheets));
+  const remap = (m: Mapping) => onRemap(withExitAnswers(m, preview.sheets, exits));
+  const save = (name: string, d: Draft) => remap({ ...mapping, [name]: sheetMapping(d) });
   // r3:hire-18: a sheet skipped because an earlier import skipped it is read this time, in place.
-  const unskip = (name: string) => onRemap({ ...mapping, [name]: { skip: false } });
+  const unskip = (name: string) => remap({ ...mapping, [name]: { skip: false } });
   const needsMapping = preview.sheets.filter((s) => s.status === "needs_mapping" && !s.needs_confirmation).length;
   const needsConfirmation = preview.sheets.filter((s) => s.needs_confirmation).length;
-  const saved = savedMappingSheets(preview.sheets);
+  const saved = savedMappingSheets(preview.sheets, exits);
   return (
     <section className="card" aria-labelledby="import-sheets">
       <div className="section-head">
         <h2 id="import-sheets" className="toolbar__title" tabIndex={-1}>{t("importSheet.title", { count: preview.sheets.length })}</h2>
       </div>
       {(needsMapping > 0 || needsConfirmation > 0) && <p className={`muted ${css.inset}`}>{t(needsMapping > 0 ? "importSheet.needs" : "importSheet.confirmation", { count: needsMapping || needsConfirmation })}</p>}
+      <ExitColumns sheets={preview.sheets} answers={exits} onAnswer={setExits} />
       {saved.length > 0 && (
         <div className={css.inset}>
           <Toolbar>
-            <Button variant="primary" disabled={busy} aria-describedby="import-sheets-saved" onClick={() => onRemap(confirmingSaved(mapping, saved))}>
+            <Button variant="primary" disabled={busy} aria-describedby="import-sheets-saved" onClick={() => remap(confirmingSaved(mapping, saved))}>
               {t("importSheet.confirmSaved", { count: saved.length })}
             </Button>
             <ul id="import-sheets-saved" aria-label={t("importSheet.confirmSaved.list")}>
