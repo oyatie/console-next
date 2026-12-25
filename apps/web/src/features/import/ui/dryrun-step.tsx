@@ -78,9 +78,18 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   const [triage, setTriage] = useState<TriageBucket>("all");
   const [skipAck, setSkipAck] = useState<string[]>([]);
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(() => firstActionableRowKey(dry));
+  // The dry run in which a person with nothing to answer was chosen: they stand alone until the next one, which goes on
+  // with a question that it has about them, then with the others.
+  const [alone, setAlone] = useState<ImportDryRun | null>(null);
   const asked = [...dry.review.items.filter(isValueItem), ...dry.review.items.filter((i) => !isValueItem(i))];
-  const sel = (chosen && (asked.some((i) => i.id === chosen) || /^(remembered|auto):/.test(chosen)) ? chosen : null) ?? (asked.find((i) => i.blocking) ?? asked[0])?.id ?? null;
+  const questionOf = (key: string | null) => {
+    const row = dry.rows.find((r) => r.source_key === key);
+    return row && asked.find((i) => i.sheet === row.sheet && i.row === row.row);
+  };
+  const theirs = alone ? questionOf(selectedRowKey)?.id : undefined;
+  const sel = alone === dry ? null : theirs ?? (chosen && (asked.some((i) => i.id === chosen) || /^(remembered|auto):/.test(chosen)) ? chosen : null) ?? (asked.find((i) => i.blocking) ?? asked[0])?.id ?? null;
   const selectItem = (id: string) => {
+    setAlone(null);
     setChosen(id);
     const match = asked.find((i) => i.id === id);
     const matchedRow = match ? rowOf(dry, match) : undefined;
@@ -88,9 +97,9 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   };
   const selectRow = (key: string) => {
     setSelectedRowKey(key);
-    const row = dry.rows.find((r) => r.source_key === key);
-    const match = row ? asked.find((i) => i.sheet === row.sheet && i.row === row.row) : undefined;
-    if (match) setChosen(match.id);
+    const question = questionOf(key);
+    if (question) setChosen(question.id);
+    setAlone(question ? null : dry);
   };
   const block = applyBlockers(dry, picks);
   const skipUnresolved = block.canSkip && skipAck.includes("skip");
@@ -153,9 +162,10 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   // A value question as the value table groups it (its answer covers every row with its key), remembered and catalog-matched
   // ones included; else a queue item.
   const currentItem = valueItem(dry, sel) ?? asked.find((i) => i.id === sel);
+  // One person at a time: whoever the open question is about, else the chosen one.
   const activeRow =
-    (selectedRowKey ? dry.rows.find((r) => r.source_key === selectedRowKey) : undefined)
-    ?? (currentItem ? rowOf(dry, currentItem) : undefined)
+    (currentItem ? rowOf(dry, currentItem) : undefined)
+    ?? dry.rows.find((r) => r.source_key === selectedRowKey)
     ?? (dry.rows.find((r) => r.source_key === firstActionableRowKey(dry)))
     ?? dry.rows[0];
 

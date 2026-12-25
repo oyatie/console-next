@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useId, useState } from "react";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
-import { Field, TextInput } from "../../../ui/field/field";
+import { Field, FieldSet, TextInput } from "../../../ui/field/field";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { Table } from "../../../ui/table";
 import type { ImportDryRun, ImportRow } from "../domain/contract";
@@ -97,8 +97,10 @@ export function ExitDates({ row, runId, picks, busy, onDryRun, onExpired }: Comm
   ];
   const changed = Object.fromEntries(fields.flatMap(({ key, text }) => (typed[key] !== undefined && typed[key].trim() !== text ? [[key, typed[key]]] : [])));
   const waits = busy || cmd.isPending;
+  // Whose dates these are, seen above them and heard with the fields and the buttons.
+  const who = useId();
   return (
-    <div className="form">
+    <FieldSet className="form" label={<b id={who}>{t("import.rows.detail", { sheet: row.sheet, row: row.row, name: row.name })}</b>} required={null}>
       {cells.filter((c) => c.column && !holdsExit(c)).map((c) => <div key={c.column} className="muted">{c.label} · {factText("exit_date", c.text)}</div>)}
       {fields.map(({ key, label, text }) => (
         <Field key={key} label={label} required={false}>
@@ -107,9 +109,9 @@ export function ExitDates({ row, runId, picks, busy, onDryRun, onExpired }: Comm
       ))}
       <CommandError error={cmd.error} recover={false} own={importError} />
       <div className="form__actions">
-        {fields.some(({ text }) => text) && <Button disabled={waits} onClick={() => cmd.run({ runId, cells: stillWorks(row), picks })}>{t("importSheet.exit.works")}</Button>}
-        <Button variant="primary" disabled={waits || Object.keys(changed).length === 0} onClick={() => cmd.run({ runId, cells: typedDates(row, changed), picks })}>{t("importReview.cells.save")}</Button>
+        {fields.some(({ text }) => text) && <Button aria-describedby={who} disabled={waits} onClick={() => cmd.run({ runId, cells: stillWorks(row), picks })}>{t("importSheet.exit.works")}</Button>}
+        <Button aria-describedby={who} variant="primary" disabled={waits || Object.keys(changed).length === 0} onClick={() => cmd.run({ runId, cells: typedDates(row, changed), picks })}>{t("importReview.cells.save")}</Button>
       </div>
-    </div>
+    </FieldSet>
   );
 }
