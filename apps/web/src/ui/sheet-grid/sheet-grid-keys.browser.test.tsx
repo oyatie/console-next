@@ -195,7 +195,7 @@ const EVENTS: Record<string, (at: number) => Promise<unknown>> = { ...HAPPENS, .
 const says = () => mounted.page.getByRole("status").filter({ hasText: ASKS });
 const MOVED = "WebKit brings an input that React moves into view";
 /** Where WebKit goes back to the cell that has the keys and is out of view. */
-const BROUGHT: Record<string, string> = { "the rows change their order": MOVED, "the columns change places": MOVED, "the view gets narrower": "WebKit brings a field whose width changes into view" };
+const BROUGHT: Record<string, string> = { "the rows change their order": MOVED, "the columns change places": MOVED, "the view gets narrower": "WebKit brings a field whose width changes into view, also when a scroll bar that takes room appears" };
 /** Where the list is, and on Windows once more what a person presses. */
 for (const [at, view, system = "MacIntel"] of [[0, ""], [0, ", on Windows", "Win32"], [20, ", below the view"], [50, ", scrolled away"]] as const)
   for (const [event, outcomes] of Object.entries(TABLE(at, system === "Win32")) as [keyof typeof COPIED, Outcomes][])
