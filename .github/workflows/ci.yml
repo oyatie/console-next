@@ -76,7 +76,7 @@ jobs:
                 await new Promise(resolve => setTimeout(resolve, 10000));
               }
             }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: github.event_name == 'push'
         with:
           name: ci-proof
@@ -342,14 +342,14 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .node-version}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           run-id: ${{ needs.affected.outputs.run-id }}
           github-token: ${{ github.token }}
           pattern: states-report-*
           merge-multiple: true
           path: .cache/states-reports
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           run-id: ${{ needs.affected.outputs.run-id }}
           github-token: ${{ github.token }}
@@ -820,13 +820,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .node-version, cache: npm}
       - run: npm ci --no-audit --no-fund
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ !cancelled() && needs.affected.outputs.web == 'true' }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', pattern: states-report-*, merge-multiple: true, path: .cache/d7-input}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ !cancelled() }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', name: d7-playwright, path: .cache/d7-input}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ !cancelled() }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', name: beacon-playwright, path: .cache/d7-input}
       - id: e2e
@@ -839,7 +839,7 @@ jobs:
           path: .cache/d7-evidence/e2e.json
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', pattern: backend-test-results-*, path: .cache/d7-nextest}
       - id: nextest
@@ -860,7 +860,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', name: d10-playwright, path: .cache/d10-input}
       - run: node scripts/d10-census.mjs > .cache/d10-census.json
@@ -913,7 +913,7 @@ jobs:
           echo "TOOL_ROOT=${RUNNER_TEMP}/cargo-security-tools" >> "$GITHUB_ENV"
           echo "key=${CACHE_KEY}" >> "$GITHUB_OUTPUT"
           node .github/ci-proof.cjs "$CACHE_KEY" ci.yml push || echo "::warning::No trusted tool cache found; building the pinned tools"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: steps.cache.outputs.run-id != ''
         with:
           name: ${{ steps.cache.outputs.key }}
@@ -980,7 +980,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: {node-version-file: .node-version}
       - *playwright-version
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: ${{ needs.affected.outputs.tools }}
           path: .cache/dev-tools
@@ -988,7 +988,7 @@ jobs:
           github-token: ${{ github.token }}
       - uses: ./.github/actions/upload
         with: {name: '${{ needs.affected.outputs.tools }}', path: '.cache/dev-tools/cargo-*', retention-days: 90, if-no-files-found: error}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: needs.affected.outputs.web == 'true'
         with:
           name: playwright-cache

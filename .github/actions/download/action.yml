@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# actions/download-artifact fetches a file up to five times, but before that it asks which artifacts the run holds and
-# where they lie, and gives up on the first of those requests that the network loses, also in its newest version
-# (https://github.com/actions/toolkit/issues/2579). Each download is tried once more after half a minute. A second failure
-# fails the step. Only for artifacts of the same run: those of another run are looked up with requests that are repeated.
-name: Download artifacts of this run
+# actions/download-artifact fetches a file up to five times. Before that it asks which artifacts a run holds and where
+# each one lies, and it gives up when the network loses one of these requests; only the first question to another run is
+# repeated. The newest version does the same (https://github.com/actions/toolkit/issues/2579). Each download is tried once
+# more after half a minute. A second failure fails the step.
+name: Download artifacts
 description: actions/download-artifact with a second attempt. The inputs mean what they mean there, and have the same defaults.
 inputs:
   name: {description: Name of the artifact}
   pattern: {description: Pattern of the names of several artifacts}
   merge-multiple: {description: Whether several artifacts go into one folder, default: "false"}
   path: {description: Folder to download to, required: true}
+  run-id: {description: Another run to download from; needs github-token}
+  github-token: {description: Token to read another run with}
 runs:
   using: composite
   steps:
@@ -21,6 +23,8 @@ runs:
         pattern: ${{ inputs.pattern }}
         merge-multiple: ${{ inputs.merge-multiple }}
         path: ${{ inputs.path }}
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}
     - if: steps.first.outcome == 'failure'
       shell: bash
       run: sleep 30
@@ -31,3 +35,5 @@ runs:
         pattern: ${{ inputs.pattern }}
         merge-multiple: ${{ inputs.merge-multiple }}
         path: ${{ inputs.path }}
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}

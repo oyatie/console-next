@@ -183,11 +183,10 @@ test('every step that runs a script of this repository on Node follows the setup
   assert.deepEqual(missing, []);
 });
 
-test('every upload and every download within a run is tried twice by a shared action, and fails when the second try fails too', () => {
+test('every upload and every download is tried twice by a shared action, and fails when the second try fails too', () => {
   const direct = {
     upload: step => /^actions\/upload-artifact@/i.test(step.uses ?? ''),
-    // Artifacts of another run are looked up with a client that repeats a lost request itself.
-    download: step => /^actions\/download-artifact@/i.test(step.uses ?? '') && step.with?.['run-id'] === undefined,
+    download: step => /^actions\/download-artifact@/i.test(step.uses ?? ''),
   };
   const retried = (kind, steps, where) => {
     assert.deepEqual(steps.map(direct[kind]), [true, false, true], where);
@@ -208,9 +207,12 @@ test('every upload and every download within a run is tried twice by a shared ac
     return [`./.github/actions/${kind}`, inputs];
   }));
 
+  // The one direct download: the cache may be missing, and its two minutes leave no room for a second try.
+  const [cacheFile, cacheJob] = ['ci.yml', 'backend-cache'];
   const called = new Set();
   for (const file of readdirSync(join(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))) {
-    for (const [name, {steps = []}] of Object.entries(yaml.load(read(`.github/workflows/${file}`)).jobs)) {
+    const workflow = yaml.load(read(`.github/workflows/${file}`));
+    for (const [name, {steps = [], permissions = workflow.permissions}] of Object.entries(workflow.jobs)) {
       const where = `${file} ${name}`;
       const checkout = steps.findIndex(step => step.uses?.startsWith('actions/checkout@'));
       steps.forEach((step, index) => {
@@ -221,11 +223,19 @@ test('every upload and every download within a run is tried twice by a shared ac
         assert.equal(steps[checkout].if, undefined, `${where}: a checkout without a condition`);
         for (const key of ['path', 'sparse-checkout', 'repository']) assert.equal(steps[checkout].with?.[key], undefined, `${where}: checkout ${key}`);
         for (const input of Object.keys(step.with)) assert.ok(input in shared[step.uses], `${where}: ${input}`);
+        if (step.with['run-id'] === undefined) return;
+        assert.ok(step.with['run-id'] && step.with['github-token'], `${where}: another run needs its id and a token`);
+        assert.ok(['read', 'write'].includes(permissions?.actions), `${where}: another run needs actions: read`);
       });
       // Only a job without a checkout may call an action itself, with the same two tries.
       for (const [kind, isDirect] of Object.entries(direct)) {
         const own = steps.findIndex(isDirect);
         if (own < 0) continue;
+        if (kind === 'download' && file === cacheFile && name === cacheJob) {
+          const {'continue-on-error':mayFail, 'timeout-minutes':minutes} = steps[own];
+          assert.deepEqual([steps.filter(isDirect).length, mayFail, minutes], [1, true, 2], where);
+          continue;
+        }
         assert.equal(checkout, -1, `${where}: use ./.github/actions/${kind}`);
         assert.equal(steps.filter(isDirect).length, 2, where);
         retried(kind, steps.slice(own, own + 3), where);

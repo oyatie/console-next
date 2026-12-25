@@ -19,9 +19,9 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const expression = value => value.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
 const callers = Object.fromEntries(suites.map(suite =>
   [suite, Object.entries(nightly.jobs).filter(([, job]) => job.uses === `./.github/workflows/${suite}`)]));
-// The local actions a suite may call. Their steps are read below as if they stood in the suite.
-const upload = './.github/actions/upload';
-const localSteps = Object.fromEntries([upload, './.github/actions/download'].map(action =>
+// The local actions a suite may call. Their steps are read below as if they stood in the suite, next to the call.
+const upload = './.github/actions/upload', download = './.github/actions/download';
+const localSteps = Object.fromEntries([upload, download].map(action =>
   [action, load(readFileSync(join(root, action, 'action.yml'), 'utf8')).runs.steps]));
 // The remote actions the called suites run today, each pinned to a full commit.
 const suiteActions = ['step-security/harden-runner', 'actions/checkout', 'actions/setup-node', 'actions/download-artifact',
@@ -70,15 +70,16 @@ test('the nightly run tests its own commit: the suites take no commit input and 
         assert.match(service.options ?? '', /^((?:--health-[a-z-]+ ("[^"]*"|[^\s"-][^\s"]*)|--tmpfs \/var\/lib\/postgresql:rw,size=[0-9]+g)( |$))*$/, `${suite} ${id}: service ${name} options`);
       }
       const steps = called.steps ?? assert.fail(`${suite} ${id}: nested workflow`);
-      for (const step of steps.flatMap(step => localSteps[step.uses] ?? [step])) {
-        assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);
-        if (step.uses) {
+      for (const step of steps.flatMap(step => [step, ...localSteps[step.uses] ?? []])) {
+        if (step.uses?.startsWith('./')) assert.ok(step.uses in localSteps, `${suite} ${id}: local action`);
+        else if (step.uses) {
           const [action, ref] = step.uses.split('@');
           assert.ok(suiteActions.includes(action) && /^[0-9a-f]{40}$/.test(ref ?? ''), `${suite} ${id}: action ${step.uses}`);
         }
         assert.ok([undefined, 'bash'].includes(step.shell), `${suite} ${id}: shell ${step.shell}`);
         assert.doesNotMatch(step.run ?? '', /\b(git|gh)\b/, `${suite} ${id}: a step runs git or gh`);
-        if (step.uses?.startsWith('actions/download-artifact@')) {
+        // The action's own steps hand on the run that the call names.
+        if (step.uses === download || step.uses?.startsWith('actions/download-artifact@') && step.with?.['run-id'] !== '${{ inputs.run-id }}') {
           assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: artifact from another repository`);
           if (!(suite === 'db-tests.yml' && step.with?.name === 'db-test-timings'))
             assert.equal(Object.hasOwn(step.with ?? {}, 'run-id'), false, `${suite} ${id}: artifact from another run`);
