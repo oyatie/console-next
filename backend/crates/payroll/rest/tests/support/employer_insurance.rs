@@ -160,9 +160,9 @@ async fn employer_premiums_bind_the_establishment_month_and_preserve_employee_ne
 }
 
 /// Two runs that claim the same people's month at the same moment, their lines stored in opposite
-/// order and read as stored: the first is kept, and the second is told that it is.
+/// order and read as stored: one is kept, and the other is told that it is.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn two_uploads_of_one_assessment_month_wait_for_each_other(pool: PgPool) {
+async fn two_uploads_that_hold_each_others_people_end_in_one_refusal(pool: PgPool) {
     sqlx::raw_sql("DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET enable_indexscan = off', current_database());
         EXECUTE format('ALTER DATABASE %I SET enable_bitmapscan = off', current_database()); END $$")
         .execute(&pool).await.unwrap();
@@ -223,6 +223,23 @@ async fn two_uploads_of_one_assessment_month_wait_for_each_other(pool: PgPool) {
         .unwrap();
     let beside = overlap(&pool, held, first, second).await;
     assert!(beside.overlapped, "the first upload did not wait");
-    assert_eq!(beside.first.0, StatusCode::OK, "{}", beside.first.1);
-    assert_eq!(beside.second.0, StatusCode::CONFLICT, "{}", beside.second.1);
+    let mut answers = [beside.first, beside.second];
+    answers.sort_by_key(|answer| answer.0);
+    assert_eq!(answers[0].0, StatusCode::OK, "{}", answers[0].1);
+    assert_eq!(answers[1].0, StatusCode::CONFLICT, "{}", answers[1].1);
+    // In one order the second only waits, and this would say nothing about a deadlock.
+    let mut met = 0_i64;
+    for _ in 0..60 {
+        met = sqlx::query_scalar(
+            "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if met > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+    assert_eq!(met, 1, "the uploads claimed their people in one order");
 }
