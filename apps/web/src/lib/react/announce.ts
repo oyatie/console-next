@@ -70,7 +70,8 @@ const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ids: readonly s
   const tick = () => {
     if (cancelled) return;
     const el = ids.map((id) => document.getElementById(id)).find((e) => e !== null) ?? null;
-    quiet = dialogOutside(el) ? 0 : quiet + 1;
+    // The page behind a modal can stay inert for some frames after the modal has gone, and nothing inert takes the focus.
+    quiet = dialogOutside(el) || el?.closest("[inert]") ? 0 : quiet + 1;
     // Nothing to focus yet (the view that holds it is still rendering, e.g. a tab a navigation is opening): keep waiting.
     if (quiet >= 2 && el) {
       stop();
