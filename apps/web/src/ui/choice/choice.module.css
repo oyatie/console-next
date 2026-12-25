@@ -16,7 +16,7 @@
 .card[data-hovered] { border-color: var(--control-border); }
 .card[data-selected] { border-color: var(--primary); background: var(--primary-soft); outline: 1px solid var(--primary); outline-offset: -2px; }
 .card[data-focus-visible] { box-shadow: var(--focus); }
-.dot { grid-row: span 2; width: var(--space-4); height: var(--space-4); margin-top: var(--space-1); border: 2px solid var(--control-border); border-radius: var(--radius-lg); background: var(--surface); }
+.dot { grid-row: span 2; width: var(--space-4); height: var(--space-4); margin-top: var(--space-1); border: 2px solid var(--control-border); border-radius: var(--radius-full); background: var(--surface); }
 .card[data-selected] .dot { border: 5px solid var(--primary); }
 .optLabel { font-weight: var(--fw-medium); }
 .desc { grid-column: 2; font-size: var(--text-xs); color: var(--steel); }

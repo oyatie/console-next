@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { startHarness } from "../../../lib/browser-test";
+import { pressOnceDrawn, startHarness } from "../../../lib/browser-test";
 import type { PayrollRun } from "../api";
 
 const code = `
@@ -22,6 +22,7 @@ app.update({ getParentRoute: () => root, beforeLoad: undefined });
 const router = createRouter({ routeTree: root.addChildren([app.addChildren([...payrollRoutes])]),
   history: createMemoryHistory({ initialEntries: [new URLSearchParams(location.search).get('at')] }) });
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+window.readAgain = () => client.invalidateQueries();
 createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client }, e(RouterProvider, { router })));
 `;
 
@@ -40,34 +41,38 @@ const DECISIONS = [
   ["DISBURSEMENT_SCHEDULED", "payrollRun.cta.attestDisbursement", "payrollRun.cta.attestDisbursement"],
 ] as const satisfies readonly (readonly [PayrollRun["status"], string, string])[];
 
+const figures = (people: number, net: number) => ({ calculated_lines: people, blocked_lines: 0,
+  total_gross_won: net + 1000, total_deductions_won: 1000, total_net_won: net });
+/** The reads a run's page makes; `run` answers the run's own, and a test's later route goes first. */
+const serve = (run: (search: URLSearchParams) => object) => h.page.route("**/api/v1/**", route => {
+  const { pathname, searchParams } = new URL(route.request().url());
+  const json = (body: unknown) => route.fulfill({ json: body });
+  if (pathname === "/api/v1/release-toggles") return json({ enabled: ["payroll-register-filters"] });
+  if (pathname === "/api/v1/access/me") return json({ is_ops: false, entries: ["view", "edit"].map(level => ({
+    grant_id: level, domain: "pay", level, enforcement: "ENFORCED", scope: { kind: "TENANT" } })) });
+  if (pathname === "/api/v1/payroll/pay-groups") return json({ legal_entities: [{ id: ENTITY, name: "Entity" }],
+    items: [{ id: GROUP, legal_entity_id: ENTITY, name: "Group" }] });
+  if (pathname === "/api/v1/org-structure") return json({ entities: [{ id: ENTITY, name: "Entity", kind: "LEGAL_ENTITY",
+    headcount: 120, children: [{ id: WORKPLACE, name: "Plant", kind: "WORKPLACE", headcount: 1, children: [] }] }] });
+  if (pathname !== "/api/v1/payroll/runs/" + RUN) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "" } } });
+  return json(run(searchParams));
+});
+const runDetail = (status: PayrollRun["status"], net: number, filtered = false) => ({
+  run: { id: RUN, legal_entity_id: ENTITY, pay_group_id: GROUP, kind: "REGULAR", attribution_month: "2026-12", pay_date: "2027-01-10",
+    period_start: "2026-12-01", period_end: "2026-12-31", source_label: "Run", status, calculation_enabled: true, created_at: at, updated_at: at },
+  decision_version: `run-at-${net}`,
+  legal_basis: {}, source_summary: {}, lines_total: filtered ? 1 : 120, lines_limit: 50, lines_offset: 0,
+  lines: [{ id: id(9), employee_id: id(10), employee_display_name: filtered ? "Filtered Person" : "Someone", employee_company: "Entity",
+    bank_account_registered: true, calculation_status: "READY_FOR_REVIEW", blockers: [], net_won: 7_000 }],
+  missing_bank_account_count: 0, exceptions_open: 0, exceptions_total: 0, disbursement: null, payslip_delivery: null,
+  calculation: { version: 1, calculated_at: at, payable: true, kernel_rate_table: "table", ...figures(120, net) },
+  lines_calculation: filtered ? figures(1, 7_000) : figures(120, net),
+});
+
 // The register may be narrowed while someone decides on the run; the server acts on the whole run, so the sheet says so.
 test.each(DECISIONS)("the %s run's decision states the whole run while its register is filtered", async (status, action, title) => {
   const { page } = h;
-  const figures = (people: number, net: number) => ({ calculated_lines: people, blocked_lines: 0,
-    total_gross_won: net + 1000, total_deductions_won: 1000, total_net_won: net });
-  await page.route("**/api/v1/**", route => {
-    const { pathname, searchParams } = new URL(route.request().url());
-    const json = (body: unknown) => route.fulfill({ json: body });
-    if (pathname === "/api/v1/release-toggles") return json({ enabled: ["payroll-register-filters"] });
-    if (pathname === "/api/v1/access/me") return json({ is_ops: false, entries: ["view", "edit"].map(level => ({
-      grant_id: level, domain: "pay", level, enforcement: "ENFORCED", scope: { kind: "TENANT" } })) });
-    if (pathname === "/api/v1/payroll/pay-groups") return json({ legal_entities: [{ id: ENTITY, name: "Entity" }],
-      items: [{ id: GROUP, legal_entity_id: ENTITY, name: "Group" }] });
-    if (pathname === "/api/v1/org-structure") return json({ entities: [{ id: ENTITY, name: "Entity", kind: "LEGAL_ENTITY",
-      headcount: 120, children: [{ id: WORKPLACE, name: "Plant", kind: "WORKPLACE", headcount: 1, children: [] }] }] });
-    if (pathname !== "/api/v1/payroll/runs/" + RUN) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "" } } });
-    const filtered = searchParams.has("q") || searchParams.has("workplace_id") || searchParams.has("attention_only");
-    return json({
-      run: { id: RUN, legal_entity_id: ENTITY, pay_group_id: GROUP, kind: "REGULAR", attribution_month: "2026-12", pay_date: "2027-01-10",
-        period_start: "2026-12-01", period_end: "2026-12-31", source_label: "Run", status, calculation_enabled: true, created_at: at, updated_at: at },
-      legal_basis: {}, source_summary: {}, lines_total: filtered ? 1 : 120, lines_limit: 50, lines_offset: 0,
-      lines: [{ id: id(9), employee_id: id(10), employee_display_name: filtered ? "Filtered Person" : "Someone", employee_company: "Entity",
-        bank_account_registered: true, calculation_status: "READY_FOR_REVIEW", blockers: [], net_won: 7_000 }],
-      missing_bank_account_count: 0, exceptions_open: 0, exceptions_total: 0, disbursement: null, payslip_delivery: null,
-      calculation: { version: 1, calculated_at: at, payable: true, kernel_rate_table: "table", ...figures(120, 840_000) },
-      lines_calculation: filtered ? figures(1, 7_000) : figures(120, 840_000),
-    });
-  });
+  await serve(search => runDetail(status, 840_000, ["q", "workplace_id", "attention_only"].some(key => search.has(key))));
   for (const workplace of [undefined, WORKPLACE]) {
     await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}${workplace ? `?workplace=${workplace}` : ""}`));
     if (!workplace) await page.getByLabel(t("payroll.run.findPlaceholder")).fill("Filtered");
@@ -78,4 +83,165 @@ test.each(DECISIONS)("the %s run's decision states the whole run while its regis
     await expect(facts).toContainText(t("payroll.employee.won", { amount: "840,000" }));
     await expect(facts).not.toContainText("7,000");
   }
+}, 60_000);
+
+// Somebody else rejects, recalculates and submits the run again while this sheet is open.
+test("an approval of figures that changed under the open sheet is refused, and only a later press decides the ones on screen", async () => {
+  const { page } = h;
+  let net = 840_000;
+  const sent: string[] = [];
+  await serve(() => runDetail("SUBMITTED", net));
+  await page.route("**/api/v1/payroll/runs/*/decision", route => {
+    const version = route.request().postDataJSON().expected_version;
+    sent.push(version);
+    // The first press is refused for a reason that says nothing about the figures.
+    const refusal = sent.length === 1 ? "sod_violation" : version === `run-at-${net}` ? undefined : "stale_version";
+    return refusal ? route.fulfill({ status: 409, json: { error: { code: refusal, message: "" } } }) : route.fulfill({ json: runDetail("APPROVED", net) });
+  });
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.cta.decide") }).first().click({ timeout: 15_000 });
+  const sheet = page.getByRole("dialog", { name: t("payrollRun.cta.decide") });
+  await expect(sheet).toContainText("840,000");
+  net = 900_000;
+  await page.evaluate("readAgain()");
+  await expect(sheet).toContainText("900,000");
+  const commit = sheet.locator('button[type="submit"]');
+  await commit.click();
+  await expect(sheet.getByRole("alert")).toContainText(t("payrollRun.error.sod_violation"));
+  await expect(commit).toBeEnabled();
+  const second = pressOnceDrawn(commit, t("payrollRun.error.stale_version"));
+  await commit.click();
+  await second;
+  await expect(commit).toBeEnabled();
+  expect(sent).toEqual(["run-at-840000", "run-at-840000"]);
+  await commit.click();
+  await expect(sheet).toBeHidden();
+  expect(sent).toEqual(["run-at-840000", "run-at-840000", "run-at-900000"]);
+}, 60_000);
+
+// Somebody else calculates the run again while its open question is on screen: four hours have become forty.
+test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation changed is refused, and only a later press answers the ones on screen", async action => {
+  const { page } = h;
+  let hours = 4;
+  const sent: string[] = [];
+  await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: `hours-${hours}`,
+    total: 1, open: 1, limit: 50, offset: 0, items: [{ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10),
+      employee_display_name: "Someone", kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [],
+      detail: { overtime_hours: hours }, status: "OPEN", resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at }] } }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", route => {
+    const answer = route.request().postDataJSON();
+    expect(answer.action).toBe(action);
+    sent.push(answer.expected_version);
+    return answer.expected_version === `hours-${hours}` ? route.fulfill({ json: {} })
+      : route.fulfill({ status: 409, json: { error: { code: "stale_version", message: "" } } });
+  });
+  const summary = (value: number) => t("payrollRun.exceptions.overtimeSummary", { summary: t("payrollRun.exceptions.kind.OVERTIME_ALLOWANCE"), hours: value });
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first().click({ timeout: 15_000 });
+  await expect(page.getByText(summary(4), { exact: true })).toBeVisible();
+  let button = page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true });
+  if (action === "HOLD") {
+    await page.getByRole("button", { name: t("payrollRun.exceptions.hold"), exact: true }).click();
+    const form = page.getByRole("dialog", { name: t("payrollRun.exceptions.hold") });
+    await expect(form).toContainText(summary(4));
+    await form.getByRole("textbox").fill("Next month");
+    button = form.locator('button[type="submit"]');
+  }
+  await expect(button).toBeEnabled();
+  hours = 40;
+  if (action === "HOLD") {
+    // Read again behind the form: its answer is still about the hours it opened over.
+    await page.evaluate("readAgain()");
+    await expect(page.getByRole("dialog")).toContainText(summary(40));
+  }
+  const second = pressOnceDrawn(button, t("payrollRun.error.stale_version"), summary(40));
+  await button.click();
+  await second;
+  await expect(button).toBeEnabled();
+  expect(sent).toEqual(["hours-4"]);
+  await button.click();
+  await expect.poll(() => sent).toEqual(["hours-4", "hours-40"]);
+}, 60_000);
+
+// Somebody else calculates the run again while an answer is on its way: the question it answered is open again.
+test("an answer that arrives after a recalculation does not show the question as answered", async () => {
+  const { page } = h;
+  let hours = 4;
+  const question = (value: number, status: string) => ({ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10), employee_display_name: "Someone",
+    kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [], detail: { overtime_hours: value },
+    status, resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at });
+  await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: `hours-${hours}`,
+    total: 1, open: 1, limit: 50, offset: 0, items: [question(hours, "OPEN")] } }));
+  let arrive = () => {};
+  const arrived = new Promise<void>(done => { arrive = done; });
+  await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", async route => {
+    await arrived;
+    await route.fulfill({ json: question(4, "CONFIRMED") });
+  });
+  const summary = (value: number) => page.getByText(t("payrollRun.exceptions.overtimeSummary",
+    { summary: t("payrollRun.exceptions.kind.OVERTIME_ALLOWANCE"), hours: value }), { exact: true });
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first().click({ timeout: 15_000 });
+  const confirm = page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true });
+  await confirm.click();
+  hours = 40;
+  await page.evaluate("readAgain()");
+  await expect(summary(40)).toBeVisible();
+  const answer = page.waitForResponse("**/resolve");
+  arrive();
+  await answer;
+  await expect(confirm).toBeEnabled();
+  await expect(summary(40)).toBeVisible();
+}, 60_000);
+
+// An answered question goes to the end of the list the server reads, so the next person's came up under the pointer.
+test("a second click at the same spot answers nobody else's question, and the answered one stays where it was", async () => {
+  const { page } = h;
+  const open = { run_id: RUN, line_id: id(9), kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [],
+    detail: { overtime_hours: 4 }, status: "OPEN", resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at };
+  const rows = ["First", "Second", "Third", "Fourth"].map((name, n) => ({ ...open, id: id(20 + n), employee_id: id(30 + n), employee_display_name: name }));
+  const answered: string[] = [];
+  await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 4 - answered.length, exceptions_total: 4 }));
+  // A page of three: the answered question also leaves the page it was on.
+  await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: "v", total: 4, open: 4 - answered.length,
+    limit: 3, offset: 0, items: rows.toSorted((a, b) => Number(a.status !== "OPEN") - Number(b.status !== "OPEN")).slice(0, 3) } }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", route => {
+    const n = rows.findIndex(row => route.request().url().includes(row.id));
+    answered.push(rows[n]!.employee_display_name);
+    rows[n] = { ...rows[n]!, status: "CONFIRMED" };
+    return route.fulfill({ json: rows[n] });
+  });
+  const names = () => page.getByRole("heading", { name: /^(First|Second|Third|Fourth)$/ }).allTextContents();
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  const tab = page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first();
+  await tab.click({ timeout: 15_000 });
+  const confirm = page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true });
+  await expect(confirm).toHaveCount(3);
+  const spot = (await confirm.first().boundingBox())!;
+  const click = () => page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await click();
+  await page.waitForTimeout(400);
+  await click();
+  await expect(page.getByText(t("payrollRun.exceptions.status.CONFIRMED"), { exact: true })).toBeVisible();
+  await expect(confirm.first()).toBeEnabled();
+  expect(answered).toEqual(["First"]);
+  expect(await names()).toEqual(["First", "Second", "Third", "Fourth"]);
+  // Somebody else answers the second and it leaves the page: a press in the frame that moves the third up decides nothing.
+  rows[1] = { ...rows[1]!, status: "CONFIRMED" };
+  const pressed = page.evaluate(label => new Promise<void>(done => {
+    const observer = new MutationObserver(() => {
+      if (document.body.textContent.includes("Second")) return;
+      observer.disconnect();
+      for (const button of document.querySelectorAll("button")) if (button.textContent === label) button.click();
+      done();
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }), t("payrollRun.exceptions.confirm"));
+  await page.evaluate("readAgain()");
+  await pressed;
+  expect(await names()).toEqual(["First", "Third", "Fourth"]);
+  await expect(confirm.first()).toBeEnabled();
+  expect(answered).toEqual(["First"]);
 }, 60_000);

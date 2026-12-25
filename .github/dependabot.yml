@@ -4,7 +4,9 @@ version: 2
 # https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/upload
     target-branch: dev
     schedule:
       interval: weekly

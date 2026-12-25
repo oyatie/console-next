@@ -28,6 +28,21 @@ pub async fn calculate(h: &Harness, run: uuid::Uuid, net: i64) {
     .unwrap();
 }
 
+/// The run asked about days of its only person that no run listed, and no longer does.
+// rls-arming: ok owner seeds the emptied question before requests use console_rt.
+pub async fn question_emptied(h: &Harness, run: uuid::Uuid) {
+    sqlx::query(
+        "INSERT INTO payroll_run_exceptions (org_id, run_id, employee_id, employee_display_name, kind, \
+         severity, summary_ko, detail) \
+         SELECT org_id, run_id, employee_id, employee_display_name, 'PRORATION', 'warn', \
+                'days_not_listed', '{\"unlisted_days\": []}' FROM payroll_draft_lines WHERE run_id = $1",
+    )
+    .bind(run)
+    .execute(&h.pool)
+    .await
+    .unwrap();
+}
+
 /// The file as served: status, the file name it is saved under, and its bytes.
 pub async fn download(app: &axum::Router, token: &str, uri: &str) -> (StatusCode, String, Vec<u8>) {
     let request = http::Request::builder()

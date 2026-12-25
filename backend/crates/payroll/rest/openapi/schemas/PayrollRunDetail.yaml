@@ -19,6 +19,10 @@ properties:
     description: True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable.
   run:
     $ref: '#/components/schemas/PayrollRunSummary'
+  decision_version:
+    type: [string, 'null']
+    description: Opaque version of the run these figures state, sent back as expected_version with a decision.
+      null when scope_limited.
   legal_basis:
     type: object
   source_summary:
@@ -79,4 +83,4 @@ properties:
     description: The run's status admits the wage ledger and bank transfer exports. Always sent; optional for older servers.
   can_withdraw:
     type: boolean
-    description: The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers.
+    description: The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since or while days that no run lists came up, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers.

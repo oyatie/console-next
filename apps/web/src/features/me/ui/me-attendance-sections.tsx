@@ -1,46 +1,35 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtMinutes } from "@console/i18n/format";
-import { useCommand } from "../../../lib/react/command";
-import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
-import { useReleaseToggle } from "../../../lib/release-toggles";
 import { ReadReference } from "../../../lib/react/read-reference";
-import { myAccessQuery } from "../../../reference/authz/api";
-import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { addDays } from "../../../ui/date/days";
 import { EmptyState } from "../../../ui/empty-state";
 import { StatRow, type StatRowItem } from "../../../ui/key-value/key-value";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
-import { Receipt } from "../../../ui/receipt/receipt";
 import { RecordSection } from "../../../ui/record/record-section";
 import { Table, type Column } from "../../../ui/table";
-import { useQuery } from "@tanstack/react-query";
 import {
-  createMyAttendanceRecord,
   isForbiddenError,
-  type AttendanceRecordKind,
   type OwnAttendanceRecord,
   type OwnException,
   type OwnScheduleCalendar,
   type OwnWeek52,
 } from "../api";
-import { countOpenOwnExceptions, countScheduledWorkDays, nextPunchKind } from "../domain/week";
+import { countOpenOwnExceptions, countScheduledWorkDays, openClockIns } from "../domain/week";
+import { uncountedText } from "../present";
+import { ClockButton } from "./clock-button";
+import { ClockKind } from "./clock-kind";
+import { ClockOutcome } from "./clock-outcome";
+import { useClock, type OwnClockRecords } from "./use-clock";
 import s from "./me.module.css";
 
 const WEEK_TONE = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "muted" } as const;
 const EXC_TONE = { OPEN: "warn", RESOLVED: "ok" } as const;
-const STATE_TONE = {
-  CLOCKED_IN: "ok",
-  OUT_FOR_WORK: "info",
-  BUSINESS_TRIP: "info",
-  OFF_DUTY: "neutral",
-} as const;
 
 function padTime(mins: number): string {
   const h = Math.floor(mins / 60);
@@ -57,14 +46,18 @@ export function MeAttendanceStrip({
   week52,
   schedule,
   exceptions,
+  loading,
 }: {
   week52: OwnWeek52 | undefined;
   schedule: UseQueryResult<OwnScheduleCalendar>;
   exceptions: readonly OwnException[] | undefined;
+  /** The page is marked as loading, and with it what is left of the month before. */
+  loading: boolean | undefined;
 }) {
   const available = week52?.status === "available" ? week52.projection : undefined;
-  const scheduledDays = schedule.isSuccess ? countScheduledWorkDays(schedule.data) : undefined;
+  const scheduledDays = schedule.isSuccess && (loading || !schedule.isPlaceholderData) ? countScheduledWorkDays(schedule.data) : undefined;
   const openCount = countOpenOwnExceptions(exceptions);
+  const uncounted = uncountedText(available);
   const items: StatRowItem[] = [
     {
       key: "current",
@@ -73,6 +66,7 @@ export function MeAttendanceStrip({
         ? fmtMinutes(available.current_minutes)
         : t("me.attendance.week52.notAvailable"),
       tone: available ? WEEK_TONE[available.tone] : "muted",
+      meta: uncounted,
     },
     {
       key: "projected",
@@ -81,6 +75,7 @@ export function MeAttendanceStrip({
         ? fmtMinutes(available.projected_minutes)
         : t("me.attendance.week52.notAvailable"),
       tone: available ? WEEK_TONE[available.tone] : "muted",
+      meta: uncounted,
     },
     {
       key: "scheduled",
@@ -112,7 +107,7 @@ export function MeAttendanceSections({
 }: {
   schedule: UseQueryResult<OwnScheduleCalendar>;
   exceptions: readonly OwnException[];
-  recordsQuery: UseQueryResult<{ items: OwnAttendanceRecord[]; total?: number; console_clock_out?: boolean }>;
+  recordsQuery: OwnClockRecords;
   exceptionsQuery?: UseQueryResult<{ items: OwnException[]; total?: number }>;
   compactScheduleWeekStart?: string;
   fullScheduleLink?: boolean;
@@ -131,30 +126,13 @@ export function MeAttendanceSections({
     const total = page?.total ?? page?.items.length ?? 0;
     return preview && total > preview ? t("me.desk.previewCount", { shown: preview, total }) : undefined;
   };
-  const access = useQuery(myAccessQuery);
-  const [receipt, setReceipt] = useState<string | null>(null);
-  // Web clock-in waits for mobile check-in; its records and API stay as they are.
-  const selfClock = useReleaseToggle("attendance-self-clock");
-  const canClock = selfClock && (access.data?.is_ops || access.data?.entries.some(entry =>
-    entry.domain === "attendance" && entry.enforcement === "ENFORCED" &&
-    (entry.level === "edit" || entry.level === "approve"),
-  ));
-  const nextKind = nextPunchKind(recordsQuery.data?.items ?? []);
-  const canPunch = canClock && recordsQuery.data && !recordsQuery.error &&
-    (nextKind !== "CLOCK_OUT" || recordsQuery.data.console_clock_out === true);
-  const punch = useCommand<AttendanceRecordKind, OwnAttendanceRecord>({
-    run: (kind, idempotency_key) => createMyAttendanceRecord({ kind, idempotency_key }),
-    invalidates: ["/api/v1/hr/attendance-records/me", "/api/v1/attendance/me/week52"],
-    onSuccess: created => {
-      setReceipt(t("me.attendance.records.recorded", { kind: t(`me.attendance.recordKind.${created.kind}`) }));
-    },
-  });
+  const clock = useClock(recordsQuery);
 
+  const open = openClockIns(recordsQuery.data?.items ?? [], recordsQuery.data?.open_shift);
   const recordCols: LongColumn<OwnAttendanceRecord>[] = [
     { id: "date", header: t("me.attendance.records.col.date"), type: "date", card: "fact", rowHeader: true, cell: r => <bdi className="num">{fmtDate(r.work_date)}</bdi> },
-    { id: "kind", header: t("me.attendance.records.col.kind"), card: "title", cell: r => t(`me.attendance.recordKind.${r.kind}`) },
+    { id: "kind", header: t("me.attendance.records.col.kind"), card: "title", cell: r => <ClockKind record={r} open={open} /> },
     { id: "time", header: t("me.attendance.records.col.time"), card: "fact", cell: r => <time className="num" dateTime={r.occurred_at}>{fmtDateTime(r.occurred_at)}</time> },
-    { id: "state", header: t("me.attendance.records.col.state"), card: "status", cell: r => <Chip tone={STATE_TONE[r.state_after]}>{t(`me.attendance.recordState.${r.state_after}`)}</Chip> },
     { id: "note", header: t("me.attendance.records.col.note"), card: "omit", cell: r => r.note ?? "—" },
   ];
 
@@ -198,28 +176,10 @@ export function MeAttendanceSections({
         id="me-att-records"
         title={t("me.attendance.records.title")}
         meta={more(recordsQuery.data)}
-        tools={
-          canPunch ? (
-            <div className={s.sectionTools}>
-              <Button
-                size="sm"
-                variant="primary"
-                className={s.nowrap}
-                disabled={punch.isPending}
-                onClick={() => punch.mutate(nextKind)}
-              >
-                {t(nextKind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut")}
-              </Button>
-            </div>
-          ) : undefined
-        }
+        tools={clock.next ? <div className={s.sectionTools}><ClockButton clock={clock} size="sm" /></div> : undefined}
       >
         <div className={s.sectionWrap}>
-          {receipt ? <Receipt state="recorded" message={receipt} /> : null}
-          <CommandError
-            error={punch.error}
-            own={code => (code === "attendance.refuse.missing_grant" || code === "attendance.refuse.console_clock_out_disabled" ? t(code) : undefined)}
-          />
+          <ClockOutcome clock={clock} />
           <div className={s.reserve}><QueryState q={recordsQuery} compact>
             {data => (
               <LongTable

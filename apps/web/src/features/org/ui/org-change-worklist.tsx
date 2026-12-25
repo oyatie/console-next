@@ -23,6 +23,7 @@ import {
   type WorklistChainStep,
 } from "../../../ui/patterns/worklist-parts";
 import { changeQuery } from "../api";
+import { useShownChange } from "./use-shown-change";
 export { OrgChangeInlineRowActions, OrgChangeWorklistDecisionFooter } from "./org-change-worklist-actions";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
@@ -88,14 +89,12 @@ function proposalDiffRows(
         return {
           id: `op-${idx}`,
           subject: op.name,
-          before: "—",
-          after: fallback(op.parentId),
+          after: [t("orgPropose.diff.chip.created"), op.parentId && fallback(op.parentId)].filter(Boolean).join(" · "),
         };
       default:
         return {
           id: `op-${idx}`,
           subject: label(ORG_CHANGE_KIND, detail.kind),
-          before: "—",
           after: describeOp(op, names),
         };
     }
@@ -113,6 +112,7 @@ export function OrgChangeWorklistBody({
   trailing?: ReactNode;
 }) {
   const detail = freshOnOpen(useQuery({ ...changeQuery(id), refetchOnMount: "always" }));
+  const { access } = useShownChange(detail.data);
   const units = useQuery(unitsQuery);
   const unitMap = new Map((units.data?.items ?? []).map(u => [u.id, { name: u.name, headcount: u.headcount }]));
 
@@ -142,6 +142,7 @@ export function OrgChangeWorklistBody({
                   ...(d.draftedByName ? [{ key: "drafter", label: authorLabels(d).by, value: d.draftedByName }] : []),
                   { key: "created", label: authorLabels(d).on, value: fmtDate(d.createdAt) },
                   { key: "effective", label: t("orgChange.date"), value: <strong>{fmtDate(d.effectiveDate)}</strong> },
+                  ...(access ? [{ key: "access", label: t("orgChangeAccess.title"), value: access }] : []),
                   ...(d.reason ? [{ key: "reason", label: t("home.inbox.record.reason"), value: d.reason }] : []),
                 ]}
               />

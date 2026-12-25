@@ -9,7 +9,7 @@ import { Chip } from "../../ui/chip";
 import { ErrorSummary, type ErrorSummaryItem } from "../../ui/error-summary";
 import { catalogRefusal, failureText, readFailureText } from "../refusal";
 import { SupportReference } from "./support-reference";
-import { outcomeUnknown, recoveryOf } from "./command";
+import { focusStays, outcomeUnknown, recoveryOf } from "./command";
 import { OutcomeLink } from "./outcome-link";
 
 type FieldRefusal = {
@@ -78,7 +78,7 @@ export function CommandError({
   const refused = focusOnRefusal && !read && api?.status === 403 && Boolean(api.requestKey);
   const focusKey = refused ? JSON.stringify([api?.requestKey, api?.code]) : undefined;
   useEffect(() => {
-    if (!api || !focusKey || focusedKey.current === focusKey || focusedErrors.get(api) === focusKey) return;
+    if (!api || !focusKey || focusedKey.current === focusKey || focusedErrors.get(api) === focusKey || focusStays.has(api)) return;
     focusedKey.current = focusKey;
     focusedErrors.set(api, focusKey);
     refusal.current?.focus();
@@ -120,6 +120,8 @@ export function CommandError({
         errors={summaryItems}
         title={t("common.validation.title")}
         focusKey={error}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- The summary's own switch, here to keep the focus with somebody typing elsewhere.
+        autoFocus={!(api && focusStays.has(api))}
         formId={formId}
         formFields={formFields}
         onFocusField={onFocusField}

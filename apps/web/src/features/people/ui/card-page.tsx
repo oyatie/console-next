@@ -4,9 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { freshOnOpen } from "../../../lib/query";
-import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, factsQuery, personBindingReviewsQuery } from "../api";
-import { bankAccountQuery, employeeCorrectionsQuery, personalFactsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
+import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, factsQuery, jobTitlesQuery, personBindingReviewsQuery } from "../api";
+import { bankAccountQuery, employeeCorrectionsQuery, personalFactsQuery, recordsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
 import { lifecycleCasesQuery } from "../api/lifecycle-trail";
+import { answeredPlace } from "../domain/place";
 import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
 import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
@@ -48,7 +49,8 @@ export function EmployeeCard() {
   const contracts = freshOnOpen(useQuery({ ...contractsQuery(id), enabled: manage, refetchOnMount: "always" }));
   const ends = freshOnOpen(useQuery({ ...endOptionsQuery(id), enabled: manage, refetchOnMount: "always" }));
   // The key becomes known after the employee read; a cached key must fetch even when this observer was already mounted.
-  const account = freshOnOpen(useQuery({ ...directorySearch(detail.data?.employee.employee_number || detail.data?.employee.name || "", true), enabled: users && !!detail.data, staleTime: 0, refetchOnMount: "always" }));
+  // It adds the invite button alone, whose place the head holds: the record does not wait for it.
+  useQuery({ ...directorySearch(detail.data?.employee.employee_number || detail.data?.employee.name || "", true), enabled: users && !!detail.data, staleTime: 0, refetchOnMount: "always" });
   // The exit block's first answer changes section 4's height, so it settles before the controls appear too.
   const exits = freshOnOpen(useQuery({ ...exitCasesQuery({ employeeId: id }), refetchOnMount: "always" }));
   // Open binding evidence adds the identity review chip and button to the name row (wrapping it): it lands with the head.
@@ -58,11 +60,16 @@ export function EmployeeCard() {
   const personal = useQuery({ ...personalFactsQuery(id), enabled: manage, retry: false });
   const register = useQuery({ ...registerFactsQuery(id), enabled: manage, retry: false });
   const facts = useQuery({ ...factsQuery(id), enabled: manage, retry: false });
-  // The hire filings sit above the exit block: answered late, they pushed its button down as it was pressed.
-  const filings = useQuery({ ...lifecycleCasesQuery(id), enabled: manage, retry: false });
+  // Asked for together with the rest, and not waited for: the hire filings and the history entries are below the first
+  // screen, and the sections hold their places until they answer.
+  useQuery({ ...lifecycleCasesQuery(id), enabled: manage, retry: false });
+  useQuery({ ...recordsQuery(id), enabled: manage, retry: false });
+  useQuery({ ...jobTitlesQuery, enabled: manage });
   // Only until each first answers: a read the reader may not make (403) retries behind the card, never behind the skeleton.
   const first = (q: { isPending: boolean; failureCount: number }) => q.isPending && q.failureCount === 0;
-  const loading = (authzApplies() && authz.isPending) || !togglesReady || first(events) || (correctionsEnabled && first(corrections)) || first(placed) || first(entities) || first(units) || first(bankRead.access) || (bankRead.readable && first(bank)) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts) || first(filings))) || (users && !!detail.data && first(account));
+  // The person's own answers name their place; the whole lists are waited for only where a name is missing.
+  const { needs } = detail.data ? answeredPlace(detail.data, placed.data?.items) : { needs: { entities: false, units: false } };
+  const loading = (authzApplies() && authz.isPending) || !togglesReady || first(events) || (correctionsEnabled && first(corrections)) || first(placed) || (needs.entities && first(entities)) || (needs.units && first(units)) || first(bankRead.access) || (bankRead.readable && first(bank)) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts)));
   if (detail.isSuccess && !loading && opened !== id) setOpened(id);
 
   return <CardConsole id={id} detail={detail} loading={loading} opened={opened} />;

@@ -120,6 +120,7 @@ async fn a_change_reaching_past_the_workplace_is_absent_at_every_door(pool: PgPo
     let cancel = Some(json!({ "reason": "No longer needed" }));
     let missing = [
         door(&reader, "GET", &random, "", None).await,
+        door(&reader, "GET", &random, "/access-moves", None).await,
         door(&reader, "POST", &random, "/effectuate", None).await,
         door(&reader, "POST", &random, "/cancel", cancel.clone()).await,
     ];
@@ -127,6 +128,7 @@ async fn a_change_reaching_past_the_workplace_is_absent_at_every_door(pool: PgPo
     for id in &crossing {
         let answers = [
             door(&reader, "GET", id, "", None).await,
+            door(&reader, "GET", id, "/access-moves", None).await,
             door(&reader, "POST", id, "/effectuate", None).await,
             door(&reader, "POST", id, "/cancel", cancel.clone()).await,
         ];

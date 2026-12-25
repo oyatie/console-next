@@ -84,6 +84,7 @@ describe("what stands before an undo", () => {
       batch("rename", "2026-10-04T12:00:00Z"),
       batch("older", "2026-10-04T00:00:00Z", { undo_blocked_by: "LATER_CHANGE", undo_first: "rename" }),
       batch("moved", "2026-10-03T12:00:00Z", { undo_blocked_by: "PARENT" }),
+      batch("elsewhere", "2026-10-03T06:00:00Z", { undo_blocked_by: "SCOPE" }),
     ],
     entity: [
       entity("places", "2026-10-03T00:00:00Z", { undo_blocked_by: "DEPARTMENTS", undo_first: "depts" }),
@@ -96,7 +97,7 @@ describe("what stands before an undo", () => {
     changes: [], nameOf: () => undefined, me: "me",
   });
   it("offers undo only where nothing the server names stands before it", () => {
-    expect(rows.map(r => ("block" in r.undo ? r.undo.block : "ok"))).toEqual(["ok", "ok", "later", "parent", "departments", "workplaces", "people", "records", "other", "other"]);
+    expect(rows.map(r => ("block" in r.undo ? r.undo.block : "ok"))).toEqual(["ok", "ok", "later", "parent", "scope", "departments", "workplaces", "people", "records", "other", "other"]);
     expect(filterRows(rows, { source: "all", undoable: true, from: "", to: "", actorId: "" }).map(r => r.id)).toEqual(["org:depts", "org:rename"]);
   });
   it("opens only the batch the server names, and only while that one can go", () => {
@@ -109,7 +110,7 @@ describe("what stands before an undo", () => {
     expect(of("org:depts")).toBeUndefined();
   });
   it("counts the rows of each source", () => {
-    expect(sourceCounts(rows)).toEqual({ all: 10, org: 4, entity: 6, change: 0 });
+    expect(sourceCounts(rows)).toEqual({ all: 11, org: 5, entity: 6, change: 0 });
   });
   it("groups the rows under the business day they were recorded", () => {
     const days = byDay([{ ...rows[0]!, at: "2026-10-05T15:30:00Z" }, { ...rows[1]!, at: "2026-10-05T14:59:00Z" }, { ...rows[2]!, at: "2026-10-04T15:00:00Z" }]);

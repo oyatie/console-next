@@ -247,6 +247,7 @@ Also accepts the attributes of `ButtonHTMLAttributes` (`@types/react`). Defaults
 | `aria-label` | no | `string` |  |  |
 | `children` | no | `ReactNode` |  |  |
 | `count` | no | `ReactNode` |  | Optional facet or item count shown beside the checkbox statement. |
+| `disabled` | no | `boolean` |  |  |
 | `switch` | no | `boolean` |  |  |
 
 ### Form

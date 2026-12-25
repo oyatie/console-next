@@ -39,9 +39,10 @@ export function RunPayslipPreview({
   /** Opens the run's calculation, where the person's verified pay is recorded; absent when the reader cannot calculate. */
   onRecordPay?: () => void;
 }) {
-  const monthNum = Number(detail.run.attribution_month?.slice(5, 7) ?? 0);
-  const monthText = monthNum > 0 ? t("attendanceHolidays.monthN", { n: monthNum }) : detail.run.attribution_month;
-  const effectiveOn = detail.run.pay_date || detail.run.period_end;
+  // The month the attendance is of, whichever month the run is named after.
+  const monthText = t("attendanceHolidays.monthN", { n: Number((detail.run.variable_period_end ?? detail.run.period_end).slice(5, 7)) });
+  // Premiums are those of the month worked; only the tax table follows the pay date.
+  const rateDate = (code: (typeof DEDUCTION_CODES)[number]) => (code === "INCOME_TAX" && detail.run.pay_date) || detail.run.period_end;
   const extraLine = line as PayrollLineSummary & { retro_adjustment_won?: number | null; wage_source_kind?: string | null; provisional?: boolean };
   const retroWon = extraLine.retro_adjustment_won;
   const isProvisional = Boolean(extraLine.provisional);
@@ -151,7 +152,7 @@ export function RunPayslipPreview({
   const deductionRows: LedgerRow[] = DEDUCTION_CODES.flatMap(code => {
     const amt = deductionAmount(line, code);
     if (amt == null) return [];
-    const basis = deductionRateBasis(code, line, rates, effectiveOn);
+    const basis = deductionRateBasis(code, line, rates, rateDate(code));
     const detailText =
       basis?.kind === "taxable"
         ? t("payroll.run.rateNote.taxable", { rate: basis.rate })

@@ -3,6 +3,13 @@ required: [employee, employment, allowed_events, allowed_scheduled_events, sched
 properties:
   employee:
     $ref: '#/components/schemas/Employee'
+  org_unit_path:
+    type: array
+    description: GET /api/v1/employees/{id} only. The names from the department below the workplace down to the
+      person's own, as far as the caller's own list of units shows them; empty when they sit on the workplace's own
+      unit. Absent without a department and for callers who may not read the units.
+    items:
+      type: string
   employment:
     description: Null when the employee has no employment profile yet (roster-import rows).
     oneOf:

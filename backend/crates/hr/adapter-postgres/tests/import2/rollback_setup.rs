@@ -134,19 +134,7 @@ async fn in_setup_a_merge_into_a_run_person_holds_the_rollback(pool: PgPool) {
         i.person("Quinn Twin").await.0,
         i.person("Parker Twin").await.0,
     );
-    sqlx::query(
-        "WITH merge AS (INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
-           merged_into_employee_id, reason_code, resolved_by, step_up_assertion_id) \
-           VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())) \
-         UPDATE employees SET merged_into_employee_id = $3 WHERE org_id = $1 AND id = $2",
-    )
-    .bind(i.org())
-    .bind(q)
-    .bind(p)
-    .bind(*i.f.principal.user_id.as_uuid())
-    .execute(&i.owner)
-    .await
-    .unwrap();
+    crate::setup_removal_merge::merge(&i, q, p).await;
     let preview =
         i.f.hr
             .preview_import_rollback(i.f.principal.clone(), run)

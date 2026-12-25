@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMutationState } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
-import { governed, inlineUnitBody, changeReceipt, STRUCTURE_READS, type InlineUnitSpec } from "../../../reference/org/api";
+import { governed, inlineUnitBody, changeReceipt, STAYED, STRUCTURE_READS, type InlineUnitSpec } from "../../../reference/org/api";
 import { noteChange } from "../../../reference/org/ui/use-change-note";
 import { applyBatch, reorder, undoBatch, type ReorderRequest, type SetupOp } from "../api";
 
@@ -75,9 +75,9 @@ export function useStructureCommands(readOnly = false, receipt = false) {
     invalidates: STRUCTURE_READS,
     awaitFirstRead: true,
     onSuccess: (r, c) => {
-      if (r.sent !== "sent") return void nav({ to: "/org/changes/$id", params: { id: r.id }, search: { done: "drafted", unsent: r.sent === "unsent" || undefined } });
+      if (r.sent !== "sent") return void nav({ to: "/org/changes/$id", params: { id: r.id }, search: STAYED[r.sent] });
       const title = c.kind === "create" ? t("orgChange.title.create", { name: c.name }) : t("orgChange.title.rename", { from: c.fromName, to: c.name });
-      noteChange({ id: r.id, code: r.code, message: changeReceipt(r.status, title, r.code, c.effectiveDate) });
+      noteChange({ id: r.id, code: r.code, found: r.found, message: changeReceipt(r.status, title, r.code, c.effectiveDate) });
       return c.kind === "create" ? c.onDone?.(r.select ? [r.select] : []) : c.onDone?.();
     },
   });

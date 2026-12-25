@@ -4,8 +4,8 @@ import { getRouteApi } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
-import { focusSoon } from "../../../lib/react/announce";
-import { useCommand } from "../../../lib/react/command";
+import { focusIfLost } from "../../../lib/react/announce";
+import { focusStays, useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button, Check } from "../../../ui/button/button";
 import { Banner } from "../../../ui/banner/banner";
@@ -71,7 +71,7 @@ function SessionDetails({ session: s, canApprove, onClose }: { session: SupportS
   useEffect(() => {
     if (receipt) {
       const heading = receiptBox.current?.closest("[data-side-panel]")?.querySelector("h2");
-      if (heading?.id) return focusSoon(heading.id);
+      if (heading?.id) return focusIfLost(heading.id);
     }
   }, [receipt]);
   const [duration, setDuration] = useState(String(s.requested_duration_seconds / 60));
@@ -94,7 +94,7 @@ function SessionDetails({ session: s, canApprove, onClose }: { session: SupportS
   const composing = command === "approve" ? approval : command === "end" && terminable;
   const error = decide.error ?? end.error;
   const notice = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (error) notice.current?.focus({ preventScroll: true }); }, [error, composing]);
+  useEffect(() => { if (error && !focusStays.has(error)) notice.current?.focus({ preventScroll: true }); }, [error, composing]);
   const refusal = error && <div ref={notice} tabIndex={-1}><CommandError error={error} own={supportRefusal} /></div>;
   const facts = <KeyValue items={[
       { key: "operator", label: t("supportAccess.operator"), value: s.operator_label },

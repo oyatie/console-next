@@ -9,7 +9,7 @@ import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import type { BoardRow, DayBoard, ScheduleTree } from "../api";
 import type { ATTENDANCE_MARK } from "../../../lib/labels";
 import { baseOf, ledgerParts } from "../domain/grid";
-import { pageState } from "../domain/month-state";
+import { closed, pageState } from "../domain/month-state";
 import { adjustedText, dayPaneHead, monthText, onLeaveNote, useDeclaredHours, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { DayBars } from "./day-bar";
@@ -79,6 +79,10 @@ export function DayConsoleBody({
   onSetSave,
   onSetOpen,
 }: Props) {
+  const openRow = rows.find(r => r.employee_id === open?.id);
+  // A link asks to record a day: one that has its record, or that this reader may not enter, is read.
+  const recorded = openRow?.day.entry && openRow.day.entry.kind !== "VOID";
+  const mode = open?.mode === "record" && (recorded || openRow?.own || closed(openRow?.month_state)) ? "view" : open?.mode ?? "view";
   const ledger = ledgerParts(b.ledger);
   // A scope of people all on a leave of absence still lists their groups, but nobody is there to record.
   const nobody = !b.groups.length || b.ledger.people === 0;
@@ -221,14 +225,14 @@ export function DayConsoleBody({
             : open
               ? {
                   id: open.id,
-                  ...dayPaneHead(open.mode, date, rows.find(r => r.employee_id === open.id)),
+                  ...dayPaneHead(mode, date, openRow),
                   onClose: () => onSetOpen(null),
                   children: (
                     <DayOpenPaneBody
                       employeeId={open.id}
                       date={date}
-                      own={open.own}
-                      mode={open.mode}
+                      own={open.own || !!openRow?.own}
+                      mode={mode}
                       onModeChange={mode => onSetOpen(o => o && { ...o, mode })}
                       onClose={() => onSetOpen(null)}
                       onSetNote={onSetNote}

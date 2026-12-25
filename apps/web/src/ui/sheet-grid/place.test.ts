@@ -12,7 +12,7 @@ const columns = [{ title: "Sex" }, { title: "Address" }, { title: "Job" }, { tit
 const at = (top: number, left: number, bottom = top, right = left): Box => ({ top, left, bottom, right });
 const cells = (text: string) => text.split("\n").map((line) => line.split("\t"));
 const place = (text: string, box: Box, o: { people?: Person[]; shown?: Person[]; columns?: { title: string; byPerson?: boolean; isName?: boolean }[] } = {}) =>
-  placePaste(cells(text), { shown: o.shown ?? shown, people: o.people ?? o.shown ?? shown, titles, columns: o.columns ?? columns, box });
+  placePaste(cells(text), { shown: o.shown ?? shown, people: o.people ?? o.shown ?? shown, titles, columns: o.columns ?? columns, box })!;
 /** Who gets what: `name: cells` for each written line, `why · number name` for each line kept back. */
 const read = (p: ReturnType<typeof place>) => p.lines.map((l) => (l.person ? `${l.person.name}: ${l.cells.join("|")}` : `${l.why} · ${l.number} ${l.name}`.trim()));
 
@@ -209,7 +209,7 @@ test("one name on file is enough to ask, instead of writing by position", () => 
 
 test("values under a blank title, or past the end of the title row, are reported as an untitled column", () => {
   expect(place("Employee no.\tJob\t\n00123\tWelder\tnote", at(0, 2))).toMatchObject({ ask: false, unknown: [""] });
-  expect(placePaste([["Employee no.", "Job"], ["00123", "Welder", "note"]], { shown, people: shown, titles, columns, box: at(0, 2) }).unknown).toEqual([""]);
+  expect(placePaste([["Employee no.", "Job"], ["00123", "Welder", "note"]], { shown, people: shown, titles, columns, box: at(0, 2) })!.unknown).toEqual([""]);
 });
 
 test("numbers a spreadsheet has changed are still numbers: grouped ones are read, shortened ones wait", () => {
@@ -293,4 +293,13 @@ test("registration numbers go under no other column's title, wherever they stand
 
 test("a line whose cell happens to read like a title is still a person's when it carries a number on file", () => {
   expect(read(place("00123\tJob\n00124\tDriver", at(0, 2)))).toEqual(["Ann Lee: ||Job|", "Ben Cho: ||Driver|"]);
+});
+
+test("with no cell chosen, only a sheet that names its people and its columns is placed", () => {
+  const placed = (text: string) => placePaste(cells(text), { shown, people: shown, titles, columns, box: null });
+  const sheet = placed("Employee no.\tJob\nA-7\tWelder\n00123\tDriver")!;
+  expect(read(sheet)).toEqual(["Cay Min: ||Welder|", "Ann Lee: ||Driver|"]);
+  expect(sheet.ask).toBe(false);
+  // By its people alone nobody can tell which columns it brings.
+  for (const text of ["Welder", "Welder\nDriver", "A-7\tWelder\n00123\tDriver"]) expect(placed(text)).toBeNull();
 });

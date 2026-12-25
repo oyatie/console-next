@@ -99,6 +99,7 @@ async function setupConsoleSaeonWorklist(
   await mockRoute(page, "get", "/api/v1/org-structure", { status: 200, json: structure });
   await mockRoute(page, "get", "/api/v1/org-units", { status: 200, json: { items: orgUnits } });
   await mockRoute(page, "get", "/api/v1/org-changes/{id}", { status: 200, json: orgDetail });
+  await mockRoute(page, "get", "/api/v1/org-changes/{id}/access-moves", { status: 200, json: { version: "1", moves: [] } });
   const leaveMock = saeonUniverse.worklist.items.find(item => item.id === "leave-app-1")!;
   await mockRoute(page, "get", "/api/v1/approvals/{id}", {
     status: 200,

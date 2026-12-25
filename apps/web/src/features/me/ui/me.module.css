@@ -26,6 +26,11 @@
   flex-shrink: 0;
 }
 
+.held {
+  visibility: hidden;
+  white-space: nowrap;
+}
+
 .railStack {
   display: flex;
   flex-direction: column;

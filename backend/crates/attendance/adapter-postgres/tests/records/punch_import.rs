@@ -26,6 +26,7 @@ fn punch(
         row_number,
         employee_id: Some(employee_id),
         employee_number: None,
+        employee_name: None,
         work_date,
         clock_in_minutes,
         clock_out_minutes,
@@ -264,4 +265,52 @@ async fn punch_import_long_spans_require_confirmation_report_exact_rows_and_audi
         )
         .await;
     assert!(matches!(mismatch, Err(ScheduleStoreError::Conflict(_))));
+}
+
+/// Whether a number or a name is someone's is told only about people the caller may record.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_held_row_tells_nothing_about_someone_out_of_reach(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let before_hire = date!(2019 - 12 - 31);
+    let wrong_number = |who: usize, work_date| ParsedPunchRow {
+        employee_number: Some("99999".into()),
+        ..punch(2, w.people[who], work_date, 540, Some(1080))
+    };
+    let seoul = w.seoul_hr();
+    for dry_run in [true, false] {
+        for (row, told) in [
+            (wrong_number(2, TUE), Ok("employee_number_mismatch")),
+            (wrong_number(0, before_hire), Ok("not_on_roster")),
+            (wrong_number(0, TUE), Err(())),
+        ] {
+            let answer = w
+                .store
+                .import_punch_batch(
+                    &seoul,
+                    &key(),
+                    "held.csv".into(),
+                    None,
+                    dry_run,
+                    vec![row],
+                    Vec::new(),
+                    Vec::new(),
+                )
+                .await;
+            match told {
+                Ok(code) => {
+                    let (receipt, _) = answer.unwrap();
+                    let error = &receipt.errors[0];
+                    assert_eq!(error.code, code);
+                    // Whose number it is stays unsaid with the reason, and the access log names
+                    // only whom the answer does.
+                    let named = code == "employee_number_mismatch";
+                    assert_eq!(error.person.is_some(), named);
+                    assert_eq!(receipt.subjects.contains(&w.people[2]), named);
+                    assert_eq!(receipt.subjects.len(), usize::from(named));
+                }
+                Err(()) => assert!(matches!(answer, Err(ScheduleStoreError::Forbidden))),
+            }
+        }
+    }
+    assert_eq!(rows(&w, "attendance_entries").await, 0);
 }

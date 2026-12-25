@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Punch CSV/XLSX batch import route: `POST /api/v1/attendance/batches/import`.
 
+use std::collections::HashMap;
+
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use axum::{Json, Router};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use console_attendance_application::punch_import::{
-    LongSpanConfirmationKey, PunchBatchImportReceipt,
+    LongSpanConfirmationKey, ParsedPunchRow, PunchBatchImportReceipt,
 };
 use serde::Deserialize;
 
@@ -179,7 +181,7 @@ async fn import_punch_batch(
     };
 
     let parse_filename = filename.clone();
-    let (rows, parse_errors) = tokio::task::spawn_blocking(move || {
+    let (rows, parse_errors, unread_columns) = tokio::task::spawn_blocking(move || {
         let bytes = match upload {
             RawUpload::Base64(b64) => STANDARD.decode(b64.trim()).map_err(|_| {
                 PunchParseError::validation("content_base64 must be valid standard base64")
@@ -198,11 +200,22 @@ async fn import_punch_batch(
     })?
     .map_err(map_parse_error)?;
 
+    let written: HashMap<usize, (Option<String>, Option<String>)> = rows
+        .iter()
+        .map(|r| {
+            let who = (r.employee_number.clone(), r.employee_name.clone());
+            (r.row_number, who)
+        })
+        .collect();
+    let by_number_alone = |r: &&ParsedPunchRow| {
+        r.employee_id.is_none() && r.employee_number.is_some() && r.employee_name.is_none()
+    };
+    let unnamed_rows = rows.iter().filter(by_number_alone).count();
     let mut confirmed_long_spans = body.confirmed_long_spans;
     confirmed_long_spans.sort();
     confirmed_long_spans.dedup();
 
-    let (receipt, fresh) = state
+    let (mut receipt, fresh) = state
         .store
         .import_punch_batch(
             &c,
@@ -216,6 +229,23 @@ async fn import_punch_batch(
         )
         .await
         .map_err(RestError::schedule)?;
+    audit::read(
+        &state,
+        &p,
+        "attendance.punch_import_read",
+        "query".to_owned(),
+        &receipt.subjects,
+        None,
+    )
+    .await?;
+    receipt.unread_columns = unread_columns;
+    receipt.unnamed_rows = unnamed_rows;
+    for error in &mut receipt.errors {
+        if let Some((number, name)) = written.get(&error.row_number) {
+            error.employee_number.clone_from(number);
+            error.employee_name.clone_from(name);
+        }
+    }
 
     let status = if fresh {
         StatusCode::CREATED
