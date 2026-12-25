@@ -81,7 +81,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   const [skipAck, setSkipAck] = useState<string[]>([]);
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(() => firstActionableRowKey(dry));
   // The dry run in which a person with nothing to answer was chosen: they stand alone until the next one, which goes on
-  // with a question that it has about them, then with the others.
+  // with a question that it has about them, else with one that blocks; with neither they stay, to see their answer.
   const [alone, setAlone] = useState<ImportDryRun | null>(null);
   const asked = [...dry.review.items.filter(isValueItem), ...dry.review.items.filter((i) => !isValueItem(i))];
   const questionOf = (key: string | null) => {
@@ -89,7 +89,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
     return row && asked.find((i) => i.sheet === row.sheet && i.row === row.row);
   };
   const theirs = alone ? questionOf(selectedRowKey)?.id : undefined;
-  const sel = alone === dry ? null : theirs ?? (chosen && (asked.some((i) => i.id === chosen) || /^(remembered|auto):/.test(chosen)) ? chosen : null) ?? (asked.find((i) => i.blocking) ?? asked[0])?.id ?? null;
+  const sel = alone === dry ? null : theirs ?? (chosen && (asked.some((i) => i.id === chosen) || /^(remembered|auto):/.test(chosen)) ? chosen : null) ?? (asked.find((i) => i.blocking) ?? (alone ? undefined : asked[0]))?.id ?? null;
   const selectItem = (id: string) => {
     setAlone(null);
     setChosen(id);
@@ -100,7 +100,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   const selectRow = (key: string) => {
     setSelectedRowKey(key);
     const question = questionOf(key);
-    if (question) setChosen(question.id);
+    setChosen(question?.id ?? null);
     setAlone(question ? null : dry);
   };
   const block = applyBlockers(dry, picks);

@@ -7,6 +7,7 @@ import { openBrowserTestPage, startHarness } from "../../../lib/browser-test";
 // The side panel is about one person: the one chosen, though somebody else's question is open, and after an answer the
 // next question with its own person.
 const cell = (column: string, text: string, day = "last_day", last: string | null = null) => ({ column, label: `Head ${column}`, text, day, last });
+const review = (blocking: boolean) => ({ count: 1, blocking: blocking ? 1 : 0, groups: [], items: [{ id: "q", sheet: "S1", row: 4, reason: "invalid_date", field: "exit_date", value: "soon", rows: 1, blocking, resolution: { decision: "exclusions", key: "S1:4", choices: [] } }] });
 const HARNESS_CODE = `
 import { createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -24,7 +25,7 @@ const first = {
   companies: [], org_unit_bound_rows: 2, org_unit_unbound_rows: 0, unresolved_org_units: [],
   dry_run_digest: 'a'.repeat(64), decisions: {}, remembered: [], auto_mapped: [],
   employment_type_empty_rows: 0, unplaced: { rows: 0, by_reason: {} }, phone_unstored_rows: 0,
-  review: { count: 1, blocking: 1, groups: [], items: [{ id: 'q', sheet: 'S1', row: 4, reason: 'invalid_date', field: 'exit_date', value: 'soon', rows: 1, blocking: true, resolution: { decision: 'exclusions', key: 'S1:4', choices: [] } }] },
+  review: ${JSON.stringify(review(true))},
   rows: [
     { source_key: 'S1:3', sheet: 'S1', row: 3, name: 'Unused', outcome: 'insert', exit_cells: ${JSON.stringify([cell("C", "2026-02-28", "last_day", "2026-02-28"), cell("E", "2027-01-01", "not_exit")])} },
     { source_key: 'S1:4', sheet: 'S1', row: 4, name: 'Text', outcome: 'refused', refusal_code: 'invalid_date', refusal_field: 'exit_date', exit_cells: ${JSON.stringify([cell("C", "soon")])} },
@@ -33,11 +34,11 @@ const first = {
 const noop = () => undefined;
 function Page() {
   const [dry, setDry] = useState(first);
-  const shell = (p) => createElement('div', null, p.body, createElement(ImportConsoleInspector, {
+  const shell = (p) => createElement('div', null, p.body, p.actions, createElement(ImportConsoleInspector, {
     dry, picks: initialPicks(), currentItem: p.currentItem, activeRow: p.activeRow, sexMapped: p.sexMapped, busy: p.resolveBusy,
     onResolve: p.onResolve, onSheets: p.onSheets, onDryRun: p.onDryRun, onExpired: p.onExpired,
   }));
-  return createElement(DryRunStep, { picks: initialPicks(), onPicks: noop, dry, onDryRun: () => setDry({ ...first }), onApplied: noop, onJob: noop, onExpired: noop, onSheets: noop, onRestart: noop, consoleShell: shell });
+  return createElement(DryRunStep, { picks: initialPicks(), onPicks: noop, dry, onDryRun: (next) => setDry({ ...first, ...next }), onApplied: noop, onJob: noop, onExpired: noop, onSheets: noop, onRestart: noop, consoleShell: shell });
 }
 createRoot(document.getElementById('root')).render(
   createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(Page)));
@@ -52,7 +53,7 @@ afterAll(() => h?.close());
 
 test("a chosen person is answered for alone, and the next question opens after that", async () => {
   const sent: unknown[] = [];
-  await h.page.route("**/api/v1/**", (route) => route.fulfill({ json: {} }));
+  await h.page.route("**/api/v1/**", (route) => route.fulfill({ json: { review: review(sent.length < 2) } }));
   await h.page.route("**/api/v1/employees/import/run-1/cells", (route) => (sent.push(route.request().postDataJSON().cells), route.fulfill({ json: {} })));
   const panel = h.page.locator("section").filter({ has: h.page.locator("#import-inspector") });
   const works = panel.getByRole("button", { name: t("importSheet.exit.works") });
@@ -74,7 +75,11 @@ test("a chosen person is answered for alone, and the next question opens after t
   await expect.poll(() => sent).toEqual([{ "S1:3": { "exit_date:C": "not_exit" } }]);
   await only(4, "Text");
 
-  // From the rows as well.
+  // From the rows as well. A question that need not be answered does not take the page from them after the answer.
   await h.page.getByRole("grid", { name: t("import.rows.title") }).getByRole("row").filter({ hasText: "Unused" }).click();
+  await only(3, "Unused");
+  await works.click();
+  await expect.poll(() => sent.length).toBe(2);
+  await expect(h.page.getByRole("button", { name: t("import.apply", { insert: 1, update: 0 }) })).toBeEnabled();
   await only(3, "Unused");
 }, 60_000);
