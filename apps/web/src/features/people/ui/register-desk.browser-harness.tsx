@@ -4,7 +4,6 @@ import { loadCatalog, t } from "@console/i18n";
 import { platformFromAddress, startFixtureServer } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./register-keys.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
-export const REASONS = { domain: "exception", items: [{ domain: "exception", code: "OTHER", label_ko: "Other", label_en: "Other", requires_note: true, active: true, system: true, sort: 1 }] };
 export type Sent = { name: string; duplicate_override?: unknown };
 type Reply = { status: number; json: unknown };
 /** What the server says to a registration. */
@@ -20,6 +19,7 @@ export const mayBe = (...refusals: object[]) => refused(409, "duplicate_candidat
 export const named = (...keys: Parameters<typeof t>[0][]) => new RegExp(`^(${keys.map(key => t(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`);
 export const question = (form: Locator) => form.getByRole("radiogroup", { name: named("register.dup.choice") });
 
+type Where = "desk" | "sheet" | "run";
 /** The registration form in a browser, every read empty and each registration answered by `reply`. `name` keys the dependency cache. */
 export async function openRegisterDesk(name: string, reply: Answer) {
   await loadCatalog("ko");
@@ -28,26 +28,28 @@ export async function openRegisterDesk(name: string, reply: Answer) {
   await page.route("**/register-desk-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Register</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.route("**/api/v1/**", route => route.fulfill({ json: { items: [], entities: [], total: 0, limit: 100, offset: 0, next_cursor: null } }));
   await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: true, entries: [] } }));
-  await page.route("**/api/v1/reason-codes*", route => route.fulfill({ json: REASONS }));
   await page.route("**/api/v1/employee-number-rules", route => route.fulfill({ json: [] }));
   await page.route("**/api/v1/employees", async route => route.request().method() === "POST" ? route.fulfill(await reply(route.request().postDataJSON() as Sent)) : route.fallback());
   const said = (what: string) => page.evaluate(w => document.documentElement.dataset[w], what);
-  /** The form on the page a desktop gives it, or in the sheet over the roster. */
-  const open = async (which: "desk" | "sheet" = "desk") => {
+  /** A field of the run's entry row, before anyone is registered. */
+  const cell = (field: "birth" | "hire" | "name") => page.getByLabel(t("register.run.cell", { n: 1, field: t(`register.run.col.${field}`) }), { exact: true });
+  /** The form on the page a desktop gives it, in the sheet over the roster, or as a row of the run. */
+  const open = async (which: Where = "desk") => {
     await page.goto(`${url}register-desk-test?case=${which}&look=console&platform=Win32`);
-    const form = page.getByRole(which === "desk" ? "region" : "dialog", { name: t("register.title"), exact: true });
-    const name = form.locator('input[name="name"]');
+    const form = which === "run" ? page.locator("#root") : page.getByRole(which === "desk" ? "region" : "dialog", { name: t("register.title"), exact: true });
+    const name = form.locator(which === "run" ? '[data-run="name"]' : 'input[name="name"]');
     await element(name).toBeFocused();
-    return { form, name, hire: form.getByRole("textbox", { name: named("register.hire") }) };
+    return { form, name, hire: which === "run" ? cell("hire") : form.getByRole("textbox", { name: named("register.hire") }) };
   };
   /** One person typed and sent. */
-  const typed = async (which: "desk" | "sheet", who: string) => {
+  const typed = async (which: Where, who: string) => {
     const { form, name: field, hire } = await open(which);
     await field.fill(who);
     await hire.fill("2027-01-04");
-    const send = () => form.getByRole("button", { name: t("register.run.submit"), exact: true }).click();
-    await (which === "desk" ? page.keyboard.press("Control+Enter") : send());
+    // The key every register button shows.
+    const send = () => page.keyboard.press("Control+Enter");
+    await send();
     return { form, field, send, answers: question(form) };
   };
-  return { page, url, said, open, typed, close };
+  return { page, url, said, open, typed, cell, close };
 }

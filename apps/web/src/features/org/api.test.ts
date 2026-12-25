@@ -1,18 +1,17 @@
 import { ApiError } from "@console/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { get } from "../../lib/query";
-import { appendOp, scheduledUnitChangesQuery, myChangesQuery, refusalOf, submitUnseen } from "./api";
+import { appendOp, scheduledUnitChangesQuery, myChangesQuery, refusalOf } from "./api";
 
 vi.mock("../../lib/query", async (original) => ({ ...await original<typeof import("../../lib/query")>(), get: vi.fn() }));
-const { fetchPage, patchChange, post } = vi.hoisted(() => ({ fetchPage: vi.fn(), patchChange: vi.fn(), post: vi.fn() }));
+const { fetchPage, patchChange } = vi.hoisted(() => ({ fetchPage: vi.fn(), patchChange: vi.fn() }));
 vi.mock("@console/api", async (original) => {
   const actual = await original<typeof import("@console/api")>();
-  return { ...actual, api: { GET: fetchPage, PATCH: patchChange, POST: post } };
+  return { ...actual, api: { GET: fetchPage, PATCH: patchChange } };
 });
 afterEach(() => {
   fetchPage.mockReset();
   patchChange.mockReset();
-  post.mockReset();
 });
 
 test("personal redrafts forward the effective-date bounds to the shared query builder", () => {
@@ -25,19 +24,6 @@ test("personal redrafts forward the effective-date bounds to the shared query bu
   expect(get).toHaveBeenLastCalledWith("/api/v1/org-changes", {
     params: { query: expect.not.objectContaining(range) },
   });
-});
-
-const found = { code: "ACCESS_ENDS", label: "Access ends" };
-test.each([
-  ["clear", { blockers: [], warnings: [] }, "sent"],
-  ["warned", { blockers: [], warnings: [found] }, "unread"],
-  ["blocked", { blockers: [found], warnings: [] }, "unsent"],
-] as const)("a draft whose check nobody has seen goes on its own only when the check is clear: %s", async (_, report, outcome) => {
-  const answer = (data: object) => ({ data, response: new Response() });
-  post.mockResolvedValueOnce(answer({ preflight: { ...report, receipt: "r1" } })).mockResolvedValueOnce(answer({}));
-  expect(await submitUnseen("change")).toBe(outcome);
-  expect(post.mock.calls.map(call => call[0])).toEqual(["/api/v1/org-changes/{id}/preflight", ...outcome === "sent" ? ["/api/v1/org-changes/{id}/submit"] : []]);
-  if (outcome === "sent") expect(post.mock.calls[1]![1]).toMatchObject({ body: { receipt: "r1", acknowledged: [] } });
 });
 
 test("a unit timeline reads every target-filtered page before publishing the result", async () => {

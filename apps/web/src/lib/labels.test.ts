@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
 import { isMessageId, loadCatalog, t } from "@console/i18n";
-import { ATTENDANCE_EVIDENCE, LEAVE_TYPE, actor, label, labeled } from "./labels";
+import { ATTENDANCE_EVIDENCE, LEAVE_TYPE, actor, label, labeled, leaveKindText } from "./labels";
 import * as enums from "./labels";
 import type { Enum } from "./labels";
 
@@ -17,6 +17,12 @@ test("unknown leave types have a neutral label and a separate diagnostic code", 
   expect(label(LEAVE_TYPE, "FUTURE_LEAVE")).toBe("확인되지 않은 항목");
   expect(labeled(LEAVE_TYPE, "FUTURE_LEAVE")).toEqual({ label: "확인되지 않은 항목", tone: "neutral", code: "FUTURE_LEAVE" });
   expect(label(LEAVE_TYPE, "WORK_INJURY")).toBe("산재 요양");
+});
+
+test("a half day of leave saved without its half names none", () => {
+  const words = ([["half_day", "am"], ["half_day", "pm"], ["half_day", undefined], ["annual", undefined]] as const)
+    .map(([leave_type, partial_day_period]) => leaveKindText({ leave_type, partial_day_period }));
+  expect(words).toEqual([t("leave.type.halfAm"), t("leave.type.halfPm"), t("leave.type.half"), t("leave.type.annual")]);
 });
 
 test("known leave choices remain checked by TypeScript", () => {

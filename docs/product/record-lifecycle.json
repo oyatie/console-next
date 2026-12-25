@@ -1596,6 +1596,7 @@
    "parent": null,
    "tables": [
     "org_change_requests",
+    "org_change_access_moves",
     "org_change_approval_steps",
     "org_change_events",
     "org_change_settlement_items"
@@ -1612,13 +1613,15 @@
      "st": "ok",
      "be": [
       "GET /api/v1/org-changes",
-      "GET /api/v1/org-changes/{id}"
+      "GET /api/v1/org-changes/{id}",
+      "GET /api/v1/org-changes/{id}/access-moves"
      ]
     },
     "update": {
      "st": "ok",
      "be": [
       "PATCH /api/v1/org-changes/{id}",
+      "PUT /api/v1/org-changes/{id}/access-moves",
       "POST /api/v1/org-changes/{id}/preflight",
       "POST /api/v1/org-changes/{id}/submit",
       "POST /api/v1/org-changes/{id}/approval-steps/{stepId}/decision",
@@ -6450,7 +6453,8 @@
      "be": [
       "GET /api/v1/attendance/month",
       "GET /api/v1/attendance/days",
-      "GET /api/v1/attendance/people/{employee_id}/month"
+      "GET /api/v1/attendance/people/{employee_id}/month",
+      "GET /api/v1/attendance/me/month"
      ]
     },
     "update": {
@@ -8136,7 +8140,10 @@
     }
    },
    "bulk": {
-    "st": "gap"
+    "st": "partial",
+    "be": [
+     "POST /api/v1/payroll/runs/{id}/exceptions/resolve"
+    ]
    },
    "gaps": [
     {

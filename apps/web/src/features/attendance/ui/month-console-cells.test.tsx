@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { GridCellBadge } from "../../../ui/person-day-grid/person-day-grid";
 import type { GridRow } from "../api";
 import { consoleCellContent } from "./month-console-cells";
 
@@ -14,6 +15,13 @@ test("a work day of approved annual leave shows the leave badge the month board 
   const html = renderToStaticMarkup(<>{consoleCellContent(cell({ off_work: "ANNUAL_LEAVE" }))}</>);
   expect(html).toContain('data-badge="annual"');
   expect(html).toContain(`>${t("attendanceRecords.cell.ANNUAL_LEAVE")}<`);
+});
+
+test("a day with a half of approved leave names the half until a record says more", () => {
+  const half = cell({ half_leave: ["PM"] });
+  expect(renderToStaticMarkup(<>{consoleCellContent(half)}</>)).toBe(renderToStaticMarkup(<GridCellBadge tone="half">{t("leave.type.halfMark")}</GridCellBadge>));
+  expect(renderToStaticMarkup(<>{consoleCellContent({ ...half, entry_kind: "TIMES", recognised: 240 })}</>)).toContain('data-badge="half"');
+  expect(renderToStaticMarkup(<>{consoleCellContent({ ...half, entry_kind: "TIMES", recognised: 240, marks: ["LATE"] })}</>)).toContain('data-badge="late"');
 });
 
 test("a day of a leave of absence stays blank, as the board draws no mark for it", () => {

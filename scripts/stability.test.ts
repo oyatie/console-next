@@ -259,6 +259,26 @@ test("a command sent from a typed field keeps its exemption when the page then l
   expect(await page.evaluate(() => window.__shifts)).toEqual([]);
 });
 
+// A slow machine paints what the typing drew later than a fixed time (74 ms on CI), a read landed in between: that
+// first frame is still the typing's own. The frame after it is not.
+test.each([["what the typing drew in its slow first frame", false], ["what was drawn in the frame after it", true]] as const)("%s is charged: %s", async (_, load) => {
+  const day = await fieldOverControl();
+  await day.evaluate((input, load) => {
+    const draw = () => { document.getElementById("line")!.style.height = "60px"; };
+    const busy = (ms: number) => { for (const end = performance.now() + ms; performance.now() < end;); };
+    (input as HTMLInputElement).oninput = () => {
+      if (!load) draw();
+      busy(5);
+      // Refused before it leaves the page: a read that lands without letting a frame in first.
+      void fetch("https://").catch(() => busy(80));
+      if (load) requestAnimationFrame(() => requestAnimationFrame(draw));
+    };
+  }, load);
+  await day.fill("2026-10-26");
+  await settle();
+  expect((await page.evaluate(() => window.__shifts ?? [])).some(shift => shift.control)).toBe(load);
+});
+
 // A query whose key the typing replaced aborts its read: that read draws nothing, so it is no response landing under
 // the hand. A read that failed did land: the page draws its failure.
 test.each([["aborted", false], ["failed", true]] as const)("a read %s after typing: what the typing drew is a load: %s", async (how, load) => {

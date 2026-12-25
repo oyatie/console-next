@@ -92,5 +92,5 @@ export const koAttendancePatterns: Record<keyof typeof enAttendancePatterns, str
   "attendancePatterns.checks.week": "주 평균 {week} ({cycle, number}일 주기) · 40시간을 넘지 않습니다",
   "attendancePatterns.checks.rest": "7일마다 주휴일 하루 이상",
   "attendancePatterns.checks.starts": "출근 시각 선택지 두 개 이상 · 모든 근무가 하루 안에 끝남",
-  "attendancePatterns.checks.night": "야간 칸(22:00–06:00)은 인정되면 야간 가산 대상입니다 · 지정할 때 여성 근로자의 야간근로 동의와 보호 대상(18세 미만 · 임신 중 · 산후 1년 이내)의 인가를 확인합니다",
+  "attendancePatterns.checks.night": "야간 칸(22:00–06:00)은 인정되면 야간 가산 대상입니다",
 };

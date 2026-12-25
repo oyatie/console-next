@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [kind, nodeId]
+properties:
+  kind:
+    type: string
+    enum: [LEGAL_ENTITY, WORKPLACE, DEPARTMENT]
+  nodeId:
+    $ref: '#/components/schemas/Uuid'

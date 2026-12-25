@@ -3,7 +3,9 @@ import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { OPEN_CHANGE_STATUSES } from "./api";
-import { awaitingRedraft, changeRail, changeTitle, datePresets, editableChange, eventTitle, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
+import { ORG_CHANGE_STATUS, labeled } from "../../lib/labels";
+import { approvedNote, findingText } from "../../reference/org/domain/found";
+import { awaitingRedraft, changeRail, changeStatus, changeTitle, datePresets, dateStops, editableChange, eventTitle, historyLines, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
@@ -60,7 +62,7 @@ test("a title names the unit, never a raw id (D1)", () => {
 
 test("the rail has no precheck step and counts approvals (D6), and fails where the change ended", () => {
   const r = changeRail(change({ status: "IN_APPROVAL", approvalSteps: [step(1, "APPROVED"), step(2), step(3), step(4)] }));
-  expect(r.steps.map((s) => s.label)).toEqual(["초안", "결재 1/4", "승인", "반영 2026. 11. 02."]);
+  expect(r.steps.map((s) => s.label)).toEqual(["초안", "결재 1/4", "승인", "반영 · 2026. 11. 02."]);
   expect(r.current).toBe("approval");
   const rejected = changeRail(change({ kind: "NEW", status: "REJECTED", approvalSteps: [step(1, "APPROVED"), step(2, "REJECTED"), step(3), step(4)] }));
   expect(rejected).toMatchObject({ current: "approval", failed: true });
@@ -78,8 +80,17 @@ test("the rail has no precheck step and counts approvals (D6), and fails where t
 
 test("without approval (decisions #26) the rail never says 결재 or 승인, and a 폐지 has no tick list (regression: org-03, org-05)", () => {
   const scheduled = changeRail(change({ status: "APPROVED" }));
-  expect(scheduled.steps.map((s) => s.label)).toEqual(["초안", "예약 · 2026. 11. 02.", "2026. 11. 02. 반영"]);
+  expect(scheduled.steps.map((s) => s.label)).toEqual(["초안", "예약 · 2026. 11. 02.", "반영 · 2026. 11. 02."]);
   expect(scheduled.current).toBe("approved");
+  // The schedule tried and was refused: it stopped at applying, until a new date is set.
+  const event = (action: string) => ({ at: "2026-11-02T00:05:00Z", actor: "u", actorName: null, action });
+  const late = change({ status: "APPROVED", events: [event("effectuate.refused")] });
+  expect(changeRail(late)).toMatchObject({ current: "applied", failed: true });
+  expect(changeRail(late).steps.at(-1)!.label).toBe(t("orgChange.rail.refused", { date: fmtDate("2026-11-02") }));
+  expect(changeStatus({ ...late, refused: true })).toEqual({ label: t("orgChange.status.refused"), tone: "danger" });
+  const moved = change({ status: "APPROVED", events: [event("effectuate.refused"), event("reschedule")] });
+  expect(changeRail(moved)).toMatchObject({ current: "approved", failed: false });
+  expect(changeStatus({ ...late, status: "APPLIED" })).toEqual(labeled(ORG_CHANGE_STATUS, "APPLIED"));
   const applied = changeRail(change({ status: "APPLIED" }));
   expect(applied.steps.map((s) => s.label).join(" ")).not.toMatch(/결재|승인|기안|상신|정리/);
   expect(applied.current).toBe("applied");
@@ -130,12 +141,29 @@ test("a change returned for changes is open, and only its drafter edits and resu
   expect(changeRail(returned).current).toBe("draft");
 });
 
+test("the same act done again on one day is one line of the history, dated by the last time", () => {
+  const e = (at: string, action: string, reason?: string) => ({ at, actor: "u", actorName: "Hana Kim", action, reason });
+  const edited = t("orgChange.event.update", { actor: "Hana Kim" });
+  const lines = historyLines([
+    e("2026-10-01T00:00:00Z", "create"), e("2026-10-01T01:00:00Z", "draft.update"), e("2026-10-01T02:00:00Z", "draft.update"), e("2026-10-01T03:00:00Z", "draft.update"),
+    // 00:30 the next day in Korea.
+    e("2026-10-01T15:30:00Z", "draft.update"),
+    e("2026-10-01T16:00:00Z", "reschedule", "effectiveDate=2026-11-09"), e("2026-10-01T17:00:00Z", "reschedule", "effectiveDate=2026-11-10"),
+  ]);
+  expect(lines.map((x) => [x.at.slice(11, 13), x.title])).toEqual([
+    ["17", eventTitle(e("", "reschedule", "effectiveDate=2026-11-10")).title], ["16", eventTitle(e("", "reschedule", "effectiveDate=2026-11-09")).title],
+    ["15", edited], ["03", t("orgChange.event.times", { what: edited, count: 3 })], ["00", eventTitle(e("", "create")).title],
+  ]);
+});
+
 test("history drops the server's system reasons except a cancellation's (D2)", () => {
   const e = { at: "2026-10-01T00:00:00Z", actor: "u", actorName: "김인사" };
   expect(eventTitle({ ...e, action: "create", reason: "Dissolve org unit" })).toEqual({ title: "김인사님이 조직 변경을 작성했습니다", detail: undefined });
   // decisions #26: a submit under approval.policy none records the change; nothing is 상신 (regression: org-03).
   expect(eventTitle({ ...e, action: "submit", fromStatus: "DRAFT", toStatus: "APPROVED", reason: "approval.policy=none" }).title).toBe("김인사님이 조직 변경을 기록했습니다");
+  expect(eventTitle({ ...e, action: "access.choose" }).title).toBe(t("orgChange.event.access", { actor: e.actorName }));
   expect(eventTitle({ ...e, action: "reschedule", reason: "effectiveDate=2026-11-09" }).title).toBe(t("orgChange.event.reschedule", { actor: e.actorName, date: fmtDate("2026-11-09") }));
+  expect(eventTitle({ ...e, action: "date.passed", reason: "2026-10-26/2026-11-09" })).toEqual({ title: t("orgChange.event.datePassed", { was: fmtDate("2026-10-26"), date: fmtDate("2026-11-09") }) });
   expect(eventTitle({ ...e, action: "cancel", fromStatus: "APPROVED", reason: "일정 변경" })).toEqual({ title: "김인사님이 예약을 취소했습니다", detail: "일정 변경" });
   expect(eventTitle({ ...e, action: "effectuate.refused", reason: "transfer_cross_entity" })).toEqual({ title: t("orgChange.event.refused"), detail: "transfer_cross_entity" });
   expect(eventTitle({ ...e, action: "cancel", reason: "중복" })).toEqual({ title: "김인사님이 조직 변경을 취소했습니다", detail: "중복" });
@@ -176,6 +204,31 @@ test.each(["조직 운영 계획", "REORG"])("a written reason stays verbatim: %
   const d = change({ kind: "NEW", reason });
   expect(reasonText(d)).toBe(reason);
   expect(reasonNote(d)).toBe(reason);
+});
+
+test("a finding is said in the reader's language, and in the server's words only where the catalog has none", () => {
+  for (const code of ["assignment_starts_on_move_date", "employee_unassigned", "lifecycle_schedule_conflict", "assignment_after_move", "workplace_not_open", "transfer_cross_entity", "entity_change_needs_group_transfer"])
+    expect(findingText({ code, label: "raw" }), code).not.toContain("raw");
+  expect(findingText({ code: "SOMETHING_NEW", label: "raw" })).toBe("raw");
+  expect(dateStops(["assignment_starts_on_move_date"])).toContain(t("orgChange.refused.code.assignment_starts_on_move_date"));
+});
+
+test("the last approval says which day applies and what keeps the change from it, the others only that they are recorded", () => {
+  const seen = { preflight: { warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "" }] } } as never;
+  const now = (status: string, blockers: object[] = []) => ({ status, effectiveDate: "2026-12-24", preflight: { blockers, warnings: [{ code: "FREEZE_WINDOW_REVIEW", label: "Closed" }] } }) as never;
+  expect(approvedNote(seen, "Approved", now("IN_APPROVAL"))).toEqual({ message: "Approved" });
+  expect(approvedNote(seen, "Approved")).toEqual({ message: "Approved" });
+  const applies = t("orgChange.decided.applies", { date: fmtDate("2026-12-24") });
+  expect(approvedNote(seen, "Approved", now("APPROVED"))).toEqual({ message: `Approved · ${applies}`, tone: undefined });
+  const stopped = now("APPROVED", [{ code: "ORG_UNIT_UNAVAILABLE", label: "" }]);
+  // What stands in the way has a line of its own, and says that the drafter is the one who can repair it.
+  expect(approvedNote(seen, "Approved", stopped)).toEqual({ message: `Approved · ${applies}\n${t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE")}`, tone: "warn" });
+});
+
+test("a check that ran only in part is said again with the approval, also when the submission's did", () => {
+  const partly = { blockers: [], warnings: [{ code: "CHECKED_IN_PART", label: "" }] };
+  const d = { preflight: partly } as never;
+  expect(approvedNote(d, "Approved", { status: "APPROVED", effectiveDate: "2026-12-24", preflight: partly } as never).message).toContain(t("orgChange.preflight.code.CHECKED_IN_PART"));
 });
 
 test.each(["head_appointment_ended", "valid_to_after_current_end"] as const)("an end the server refuses as %s is explained in the panel's words", code => {

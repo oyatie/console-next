@@ -146,6 +146,7 @@ async function setupConsoleOrg(
     if (refusalOnChangeRefetch && changeReads > 1) return { status: 403, json: failure("forbidden") };
     return { status: 200, json: change };
   });
+  await mockRoute(page, "get", "/api/v1/org-changes/{id}/access-moves", { status: 200, json: { version: "1", moves: [] } });
   await mockRoute(page, "post", "/api/v1/org-changes/{id}/preflight", { status: 200, json: change });
   await mockRoute(page, "get", "/api/v1/org-structure/batches", { status: 200, json: { items: [] } });
   await mockRoute(page, "get", "/api/v1/entity-setup/batches", { status: 200, json: { items: [] } });

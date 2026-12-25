@@ -236,6 +236,7 @@ summary::marker { line-height: 1; }
 .field { display: flex; flex-direction: column; gap: var(--space-1); }
 .field__label { font-size: var(--text-sm); font-weight: var(--fw-medium); color: var(--steel); }
 .field__input { height: var(--field-h); max-width: 100%; padding: 0 var(--space-3); border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--surface); }
+.field__input[aria-invalid="true"] { border-color: var(--danger-solid); }
 select.field__input {
   min-width: 0;
   max-width: 100%;
@@ -335,6 +336,9 @@ aside.panel { position: sticky; top: 0; }
 .dialog[data-size="sm"] { width: min(100%, var(--dialog-w-sm)); }
 .dialog__body { display: flex; flex-direction: column; gap: var(--space-4); outline: none; }
 .dialog__body--read { min-block-size: min(var(--panel-w), calc(100dvh - var(--space-6) - var(--space-5) * 2)); }
+/* The room kept for a read stays between a short answer and the actions, never under the title. */
+.dialog__body--read > .panel__title { flex: none; }
+.dialog__body--read > .form__actions { margin-block-start: auto; }
 .popover { z-index: 30; }
 .form { display: flex; flex-direction: column; gap: var(--space-3); }
 .form__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }

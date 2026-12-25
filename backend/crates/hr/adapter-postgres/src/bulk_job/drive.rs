@@ -201,12 +201,14 @@ async fn step(
         .await?;
     // People the server failed on before go after the rest, and only once their wait has passed (longer after each
     // failure), so a passing trouble has time to pass.
-    let people: Vec<(Uuid, i32)> = sqlx::query_as(
+    let people: Vec<(Uuid, i32)> = sqlx::query_as(concat!(
         "SELECT employee_id, attempts FROM employee_bulk_job_items \
           WHERE org_id = $1 AND job_id = $2 AND state = 'pending' \
             AND (tried_at IS NULL OR tried_at < now() - make_interval(secs => 30 * attempts)) \
-          ORDER BY attempts, employee_id LIMIT $3 FOR UPDATE SKIP LOCKED",
-    )
+          ORDER BY attempts, ",
+        crate::registration_void::merged_into!("employee_id"),
+        ", employee_id LIMIT $3 FOR UPDATE SKIP LOCKED",
+    ))
     .bind(org_uuid)
     .bind(job.id)
     .bind(i64::try_from(size).unwrap_or(i64::MAX))

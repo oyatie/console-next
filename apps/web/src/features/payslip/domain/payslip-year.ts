@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
 import { todayKst } from "../../../lib/pure/today";
-import { buildWorkSummary, payslipMonth } from "./payslip";
+import { buildWorkSummary, payslipMonth, payslipYear } from "./payslip";
 
 type InboxDocSummary = components["schemas"]["InboxDocSummary"];
 
@@ -12,6 +12,7 @@ export const issuedOn = (doc: InboxDocSummary) => todayKst(new Date(doc.created_
 export type PayslipYearRow = {
   doc: InboxDocSummary;
   month: string;
+  year: string;
   payDate: string | null;
   workDays: number | null;
   overtimeMinutes: number | null;
@@ -37,11 +38,13 @@ function sumStated(values: readonly (number | null)[], scale: number): number | 
 
 export function payslipRow(doc: InboxDocSummary): PayslipYearRow | null {
   const month = payslipMonth(doc);
-  if (!month) return null;
+  const year = payslipYear(doc);
+  if (!month || !year) return null;
   const meta = doc.payslip_meta;
   return {
     doc,
     month,
+    year,
     payDate: meta?.pay_date ?? null,
     workDays: buildWorkSummary(meta?.work_days ?? null, meta?.paid_holiday_days ?? null)?.totalDays ?? null,
     overtimeMinutes: meta?.overtime_minutes ?? null,
@@ -55,7 +58,7 @@ export function payslipRow(doc: InboxDocSummary): PayslipYearRow | null {
 export function payslipYearRows(items: readonly InboxDocSummary[], year: string): PayslipYearRow[] {
   return items
     .map(payslipRow)
-    .filter((row): row is PayslipYearRow => row !== null && row.month.startsWith(`${year}-`))
+    .filter((row): row is PayslipYearRow => row !== null && row.year === year)
     .sort((a, b) => b.month.localeCompare(a.month));
 }
 
@@ -68,9 +71,9 @@ export function payslipYearTotals(rows: readonly PayslipYearRow[]): PayslipYearT
 export function payslipYearSteps(items: readonly InboxDocSummary[], year: string) {
   const rows = items.map(payslipRow).filter((row): row is PayslipYearRow => row !== null);
   const newest = (found: PayslipYearRow[]) => found.sort((a, b) => b.month.localeCompare(a.month))[0]?.doc ?? null;
-  const later = rows.filter(row => row.month.slice(0, 4) > year).map(row => row.month.slice(0, 4)).sort()[0];
+  const later = rows.filter(row => row.year > year).map(row => row.year).sort()[0];
   return {
-    earlier: newest(rows.filter(row => row.month.slice(0, 4) < year)),
-    later: later ? newest(rows.filter(row => row.month.startsWith(later))) : null,
+    earlier: newest(rows.filter(row => row.year < year)),
+    later: later ? newest(rows.filter(row => row.year === later)) : null,
   };
 }

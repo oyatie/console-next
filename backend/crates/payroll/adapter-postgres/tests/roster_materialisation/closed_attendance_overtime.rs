@@ -2,6 +2,7 @@
 //! A confirmed overtime review stands for the hours it was confirmed at: a new close that
 //! changes them opens it again at the new hours, and nothing else does.
 use super::*;
+use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
 use console_payroll_adapter_postgres::lifecycle::resolve_exception_in_tx;
 
 /// A new close of `previous`'s month whose first day holds `overtime` minutes.
@@ -69,9 +70,21 @@ async fn confirm(pool: &PgPool, f: &Fixture) {
         .await
         .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    resolve_exception_in_tx(&mut tx, f.run, id, actor, "CONFIRM", Some("Agreed"))
+    let version = load_payroll_decision_version_in_tx(&mut tx, f.org, f.run)
         .await
+        .unwrap()
         .unwrap();
+    resolve_exception_in_tx(
+        &mut tx,
+        f.run,
+        id,
+        actor,
+        "CONFIRM",
+        Some("Agreed"),
+        &version,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 }
 

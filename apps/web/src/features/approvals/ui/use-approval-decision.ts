@@ -2,12 +2,18 @@
 import { useState } from "react";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
+import { approvedNote } from "../../../reference/org/domain/found";
 import { decideApproval, type ApprovalDecision, type ApprovalDocument } from "../api";
 
 type Receipt = Awaited<ReturnType<typeof decideApproval>>;
 
-/** What was recorded, from the decision and the document's status after it. */
-const receiptText = (r: Receipt) =>
+/** What was recorded; `tone` when something still stands in the way of it. */
+export type DecisionReceipt = ReturnType<typeof approvedNote>;
+
+/** What was recorded, from the decision and the document's status after it, and what an approved change meets on its day. */
+const receiptOf = (r: Receipt): DecisionReceipt =>
+  r.effective_date ? approvedNote({}, recorded(r).replace(/\.$/, ""), { status: r.status, effectiveDate: r.effective_date, preflight: r.preflight }) : { message: recorded(r) };
+const recorded = (r: Receipt) =>
   r.decision === "REJECTED"
     ? t("approvals.receipt.rejected")
     : r.decision === "RETURNED"
@@ -18,8 +24,8 @@ const receiptText = (r: Receipt) =>
 
 type ApprovalDecisionInput = ApprovalDecision & { stepUpRequired?: boolean };
 
-export function useApprovalDecisionCommand(documentId: string, onReceipt?: (text: string) => void) {
-  const [localReceipt, setLocalReceipt] = useState<string>();
+export function useApprovalDecisionCommand(documentId: string, onReceipt?: (receipt: DecisionReceipt) => void) {
+  const [localReceipt, setLocalReceipt] = useState<DecisionReceipt>();
   const command = useCommand({
     run: (input: ApprovalDecisionInput, key: string) => {
       const { stepUpRequired, ...body } = input;
@@ -28,11 +34,11 @@ export function useApprovalDecisionCommand(documentId: string, onReceipt?: (text
     invalidates: ["/api/v1/approvals"],
     settle: true,
     onSuccess: result => {
-      const text = receiptText(result);
-      setLocalReceipt(text);
-      onReceipt?.(text);
+      const receipt = receiptOf(result);
+      setLocalReceipt(receipt);
+      onReceipt?.(receipt);
     },
-    announce: receiptText,
+    announce: r => receiptOf(r).message,
   });
   return { command, localReceipt };
 }

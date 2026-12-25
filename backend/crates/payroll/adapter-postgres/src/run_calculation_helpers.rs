@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::super::{LifecycleError, RunHead, json_internal, overtime_holds};
+use super::super::{LifecycleError, json_internal, overtime_holds};
 
 pub(super) async fn lock_calculation_lines(
     tx: &mut Transaction<'_, Postgres>,
@@ -17,7 +17,7 @@ pub(super) async fn lock_calculation_lines(
                 (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR EXISTS (SELECT 1 FROM payroll_run_exceptions x WHERE x.line_id = l.id AND x.kind = 'OVERTIME_ALLOWANCE' AND x.detail->>'overtime_hours' IS NOT NULL)) AS overtime_review, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
-                  AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
+                  AND l.employer_assessment_month=date_trunc('month',r.period_end)::date,false) AS matches_insurance, \
                 (SELECT w.figures FROM payroll_wage_sources w WHERE w.org_id=l.org_id \
                  AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1) AS wage_source \
          FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id WHERE l.run_id = $1 AND calculation_status <> 'VOID' \
@@ -26,20 +26,6 @@ pub(super) async fn lock_calculation_lines(
     .bind(run_id)
     .fetch_all(tx.as_mut())
     .await
-}
-
-/// Employee premiums are assessed on the period end and employer premiums on the attribution
-/// month; a run whose two fall in different years would mix two years' rates.
-pub(super) fn refuse_year_split(run: &RunHead) -> Result<(), LifecycleError> {
-    if let Some(month) = run.attribution_month.as_deref()
-        && !month.starts_with(&format!("{}-", run.period_end.year()))
-    {
-        return Err(LifecycleError::AssessmentYearSplit {
-            period_end: run.period_end,
-            attribution_month: month.to_owned(),
-        });
-    }
-    Ok(())
 }
 
 pub(super) fn format_tenths_hours(tenths: i64) -> String {
@@ -122,13 +108,14 @@ pub(super) async fn record_overtime_exception_in_tx(
 }
 
 /// Raises the exceptions of the run itself: someone a paid settlement keeps off it though their
-/// exit was withdrawn, and what the group's previous run held. A hold of a line that left that run comes only
+/// exit was withdrawn, days no run lists, and what the group's previous run held. A hold of a line that left that run comes only
 /// with its person: on a run without them nobody could act on it.
 pub(super) async fn raise_run_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<i64, LifecycleError> {
-    let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?;
+    let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?
+        + crate::roster::ask_about_unlisted_days_in_tx(tx, run_id).await?;
     let carried = sqlx::query(concat!(
         r"WITH previous AS (
             SELECT p.id FROM payroll_draft_runs r JOIN payroll_draft_runs p

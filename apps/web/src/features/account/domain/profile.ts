@@ -14,10 +14,10 @@ interface PayslipSummaryLike {
   } | null;
 }
 
-/** Extract the attribution month (YYYY-MM) from an inbox payslip summary when available. */
+/** The month worked (YYYY-MM), else the one the run is named after, of an inbox payslip summary. */
 export function payslipMonthSource(doc: PayslipSummaryLike): string | null {
   const meta = doc.payslip_meta;
-  return meta?.attribution_month ?? meta?.period_end?.slice(0, 7) ?? /\d{4}-\d{2}/.exec(doc.title)?.[0] ?? null;
+  return meta?.period_end?.slice(0, 7) ?? meta?.attribution_month ?? /\d{4}-\d{2}/.exec(doc.title)?.[0] ?? null;
 }
 
 /** Combine grade and position without duplicating when `position` already carries `grade`. */

@@ -58,11 +58,11 @@ beforeEach(async () => {
     return answer("preview", route, { run_id, columns: [{ source_header: `Column of ${run_id}`, classification: "canonical" }] });
   });
   await h.page.route("**/api/v1/hr/attendance-import/*/dry-run", (route) =>
-    answer("dry-run", route, { run_id: runOf(route), input_rows: 1, ready_rows: 1, error_rows: 0, duplicate_rows: 0, missing_employee_rows: 0, ambiguous_employee_rows: 0, row_errors: [] }));
+    answer("dry-run", route, { run_id: runOf(route), input_rows: 1, ready_rows: 1, error_rows: 0, already_applied_rows: 0, duplicate_rows: 0, missing_employee_rows: 0, ambiguous_employee_rows: 0, row_errors: [] }));
   await h.page.route("**/api/v1/hr/attendance-import/*/apply", (route) => {
     applied.push(runOf(route));
     if (hold === "apply") return void held.push(() => route.fulfill({ status: 500, json: { error: { code: "internal", message: "internal" } } }));
-    return route.fulfill({ json: { run_id: runOf(route), inserted: 1, skipped: 0, error_rows: 0 } });
+    return route.fulfill({ json: { run_id: runOf(route), inserted: 1, skipped: 0, error_rows: 0, already_applied_rows: 0, skipped_rows: [] } });
   });
   // The same address again would only move the hash: each case starts from a new page.
   await h.page.goto("about:blank");
@@ -144,7 +144,7 @@ test("the file and the dates wait until the outcome of their import is known, an
   await fixed();
   await recover.click();
   await expect.poll(() => applied).toEqual(["run-1", "run-1"]);
-  const receipt = h.page.getByText(t("attendance.import.appliedReceipt", { inserted: 1, skipped: 0 })).first();
+  const receipt = h.page.getByText(t("attendance.import.appliedReceipt", { inserted: 1, held: 0, there: 0 })).first();
   await expect(receipt).toBeVisible();
   await choose("second.csv");
   await nothingShown("second.csv");

@@ -30,8 +30,8 @@ struct Line {
 }
 
 async fn calculated_line(h: &Harness, run: Uuid, line: &Line) {
-    let pay_date = date!(2027 - 01 - 10);
-    let period_end = date!(2026 - 12 - 31);
+    let pay_date = date!(2026 - 12 - 31);
+    let period_end = date!(2027 - 01 - 15);
     let calc = build_line_calculation_for_assessment(
         LineCalculationInput {
             pay_date,
@@ -100,10 +100,10 @@ async fn the_statement_recomputes_from_the_calculations_own_inputs(pool: PgPool)
     let viewer = h.user("viewer").await;
     pay_view::grant_pay_levels(&h.pool, h.org, viewer, &["view"]).await;
     let (run, _) = h.run_with_line("CALCULATED", viewer).await;
-    // A December run paid in January: premiums on December, EI on the pay date.
+    // Work up to 15 January, paid on 31 December: every premium is January's.
     sqlx::query(
-        "UPDATE payroll_draft_runs SET attribution_month = DATE '2026-12-01', period_start = DATE '2026-12-01', \
-         period_end = DATE '2026-12-31', pay_date = DATE '2027-01-10' WHERE id = $1",
+        "UPDATE payroll_draft_runs SET attribution_month = DATE '2026-12-01', period_start = DATE '2026-12-16', \
+         period_end = DATE '2027-01-15', pay_date = DATE '2026-12-31' WHERE id = $1",
     )
     .bind(run)
     .execute(&h.pool)
@@ -194,12 +194,11 @@ async fn the_statement_recomputes_from_the_calculations_own_inputs(pool: PgPool)
     );
     assert_eq!(
         report["rates_confirmed"], false,
-        "2027 rates on the pay date are pending: {report}"
+        "the 2027 rates are pending: {report}"
     );
-    // The marks a December line paid in January carries: employment insurance, read on the pay date.
     assert_eq!(
         report["pending_provisional_rate_codes"],
-        json!(["EMPLOYMENT_INSURANCE"]),
+        json!(["HEALTH_INSURANCE", "LONG_TERM_CARE", "EMPLOYMENT_INSURANCE"]),
         "{report}"
     );
 }

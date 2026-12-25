@@ -37,7 +37,7 @@ beforeEach(() => {
 const runId = "00000000-0000-4000-8000-000000000001";
 
 const cases: readonly [string, () => Promise<unknown>, Record<string, unknown>][] = [
-  ["decidePayrollRun APPROVE", () => decidePayrollRun(runId, { decision: "APPROVE" }), { decision: "APPROVE", step_up: stepUp }],
+  ["decidePayrollRun APPROVE", () => decidePayrollRun(runId, { decision: "APPROVE", expected_version: "v1" }), { decision: "APPROVE", expected_version: "v1", step_up: stepUp }],
   ["schedulePayrollDisbursement", () => schedulePayrollDisbursement(runId, "2026-12-25T09:00:00+09:00"), { scheduled_at: "2026-12-25T09:00:00+09:00", step_up: stepUp }],
   ["attestPayrollDisbursement", () => attestPayrollDisbursement(runId, { status: "PAID" }), { status: "PAID", step_up: stepUp }],
   ["issuePayrollPayslips", () => issuePayrollPayslips(runId), { step_up: stepUp }],

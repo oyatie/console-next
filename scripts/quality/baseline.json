@@ -1,6 +1,5 @@
 {
   "clone:apps/web/src/features/attendance/ui/crew-members-sheet.tsx:apps/web/src/features/attendance/ui/crew-sheet.tsx:ad0493302563ba1214ba": 1,
-  "dead-file:apps/web/src/features/people/ui/duplicate-candidates.tsx": 1,
   "dead-file:apps/web/src/features/people/ui/use-active-branches.ts": 1,
   "empty-catch:apps/web/src/auth/idle.ts:8ea48c20b19a6f568de2": 1,
   "empty-catch:apps/web/src/auth/idle.ts:e173683a1fd98fe2bceb": 1,
@@ -8,7 +7,6 @@
   "empty-catch:apps/web/src/features/entity/ui/use-entity-draft.ts:31ae3aea9b92d6d5f75d": 1,
   "empty-catch:apps/web/src/features/entity/ui/use-entity-draft.ts:b922ad674ce133fe6e9e": 1,
   "empty-catch:apps/web/src/features/import/domain/job.ts:696225ae32ca50c0ee84": 1,
-  "empty-catch:apps/web/src/features/people/ui/register-run-page.tsx:a740f4416cca925dd676": 1,
   "empty-catch:apps/web/src/features/people/ui/use-roster-columns.ts:9611e7ab22bd8d7a2e6b": 1,
   "empty-catch:apps/web/src/features/people/ui/use-roster-columns.ts:f97c1745deab778bfd11": 1,
   "empty-catch:apps/web/src/shell/locale.ts:88f06af12ec9d3e9efe3": 1,
@@ -200,7 +198,6 @@
   "unused-export:apps/web/src/reference/org/domain/structure.ts:closeGroups": 1,
   "unused-export:apps/web/src/reference/org/domain/structure.ts:Group": 1,
   "unused-export:apps/web/src/reference/org/present.ts:opUnits": 1,
-  "unused-export:apps/web/src/reference/org/ui/use-change-note.ts:ChangeNote": 1,
   "unused-export:apps/web/src/reference/statutory/api.ts:REGISTER": 1,
   "unused-export:apps/web/src/ui/action-grid/action-grid.tsx:ActionGroup": 1,
   "unused-export:apps/web/src/ui/banner/banner.tsx:BannerTone": 1,

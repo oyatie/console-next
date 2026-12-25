@@ -4,13 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { RegisterToast } from "./register-toast";
-import { receipts } from "./use-register-receipts";
+import { receipts, run, useRunRows } from "./use-register-receipts";
 
 vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: ReactNode }) => <span data-to={to}>{children}</span> }));
-const undo = vi.hoisted(() => ({ mutate: () => {}, isPending: false, error: undefined as Error | undefined }));
+const undo = vi.hoisted(() => ({ mutate: () => {}, isPending: false, variables: { id: "1" }, error: undefined as Error | undefined }));
 vi.mock("./use-register", () => ({ useUndoRegister: () => undo }));
-const account = vi.hoisted(() => ({ changed: () => {} }));
-vi.mock("../api", () => ({ onAccountChange: (f: () => void) => { account.changed = f; return () => {}; } }));
+const account = vi.hoisted(() => ({ told: [] as (() => void)[] }));
+vi.mock("../api", () => ({ onAccountChange: (f: () => void) => { account.told.push(f); return () => {}; } }));
 beforeAll(() => loadCatalog("ko"));
 
 const missed = "The registration number was not recorded";
@@ -44,9 +44,13 @@ test("numbers not recorded stay in view as one line under the newest receipt, wi
 });
 
 test("another account in this tab never sees who this one registered", () => {
+  const Rows = () => useRunRows().map((r) => r.name).join();
   receipts.push(person("1", "Garam", missed));
-  account.changed();
+  run.add({ id: "1", name: "Garam", birth: "", number: "", type: "", place: "", hire: "", phone: "", position: "", pay: "", updatedAt: "" });
+  expect(renderToStaticMarkup(<Rows />)).toBe("Garam");
+  account.told.forEach((tell) => tell());
   expect(renderToStaticMarkup(<RegisterToast inline />)).toBe("");
+  expect(renderToStaticMarkup(<Rows />)).toBe("");
 });
 
 test("a finished receipt gives way to the next task; an undo not answered yet, or refused, does not", () => {
