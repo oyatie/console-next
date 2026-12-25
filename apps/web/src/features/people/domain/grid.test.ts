@@ -9,6 +9,7 @@ test("a typed cell reads as a value, a keep, or why it is not one", () => {
   expect(readCell(f("sex"), "M?", SEX)).toEqual({ bad: "choice", suggest: undefined });
   expect(readCell(f("job"), "  ", SEX)).toEqual({ keep: true });
   expect(readCell(f("job"), "∅", SEX)).toEqual({ send: null });
+  expect(readCell(f("employment_type"), "∅", SEX)).toEqual({ bad: "choice" });
   expect(readCell(f("hire_date"), "2026.10.12", SEX)).toEqual({ send: "2026-10-12" });
   expect(readCell(f("hire_date"), "2026-13-01", SEX)).toEqual({ bad: "date" });
   for (const day of ["2024. 3. 4.", "20240304"]) expect(readCell(f("hire_date"), day, SEX), day).toEqual({ send: "2024-03-04" });
