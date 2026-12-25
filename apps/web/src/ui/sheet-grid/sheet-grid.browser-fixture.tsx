@@ -22,6 +22,8 @@ export type Sheet = {
   leave: (...ids: string[]) => void;
   enter: (id: string, before: string) => void;
   sort: () => void;
+  /** So many people: more come at the end, as when the list reads on, or the last ones go, as with a filter. */
+  size: (rows: number) => void;
   /** The list as a read that is empty for a moment leaves it, and then the same people again. */
   empty: (now: boolean) => void;
   setKeys: (keys: Key[]) => void;
@@ -44,6 +46,7 @@ function People({ count }: { count: number }) {
     leave: (...ids) => setRows((all) => all.filter((x) => !ids.includes(x.id))),
     enter: (id, before) => setRows((all) => all.toSpliced(all.findIndex((x) => x.id === before), 0, row(id))),
     sort: () => setRows((all) => [...all.slice(20), ...all.slice(0, 20)]),
+    size: (rows) => setRows((all) => Array.from({ length: rows }, (_, i) => all[i] ?? row(`r${i}`))),
   } satisfies Partial<Sheet>), []);
   return (
     <main>

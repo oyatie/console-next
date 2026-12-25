@@ -68,6 +68,11 @@ const HAPPENS = {
     await inPage((sheet) => sheet.empty(true));
     await inPage((sheet) => sheet.empty(false));
   },
+  "the list grows to two thousand": () => inPage((sheet) => sheet.size(2_000)).then(settled),
+  "the list grows and is filtered": async () => {
+    await HAPPENS["the list grows to two thousand"]();
+    await inPage((sheet) => sheet.size(60)).then(settled);
+  },
   "the rows change their order": () => inPage((sheet) => sheet.sort()),
   "the rows grow taller": () => inPage(async () => {
     document.querySelector<HTMLElement>('[role="grid"]')!.style.setProperty("--row-h", "60px");
@@ -75,6 +80,10 @@ const HAPPENS = {
   }),
   "the view gets lower": () => inPage(async () => {
     document.querySelector<HTMLElement>("#scroller")!.style.height = "200px";
+    await new Promise(requestAnimationFrame);
+  }),
+  "the view gets narrower": () => inPage(async () => {
+    document.querySelector<HTMLElement>("#scroller")!.style.width = "900px";
     await new Promise(requestAnimationFrame);
   }),
   "the columns change places": () => inPage((sheet) => sheet.setKeys(["note", "unit"])),
@@ -184,12 +193,15 @@ const SCROLLS = {
 const EVENTS: Record<string, (at: number) => Promise<unknown>> = { ...HAPPENS, ...ASKED, ...KEYS, ...SCROLLS };
 
 const says = () => mounted.page.getByRole("status").filter({ hasText: ASKS });
+const MOVED = "WebKit brings an input that React moves into view";
+/** Where WebKit goes back to the cell that has the keys and is out of view. */
+const BROUGHT: Record<string, string> = { "the rows change their order": MOVED, "the columns change places": MOVED, "the view gets narrower": "WebKit brings a field whose width changes into view" };
 /** Where the list is, and on Windows once more what a person presses. */
 for (const [at, view, system = "MacIntel"] of [[0, ""], [0, ", on Windows", "Win32"], [20, ", below the view"], [50, ", scrolled away"]] as const)
   for (const [event, outcomes] of Object.entries(TABLE(at, system === "Win32")) as [keyof typeof COPIED, Outcomes][])
     for (const state of Object.keys(STATES) as (keyof typeof STATES)[]) {
       const name = `${state}${view}: ${event}`, composed = state === "a syllable being composed";
-      const outcome = at && e2eBrowser() === "webkit" && event.includes(" change ") ? "WebKit brings an input that React moves into view" : composed && (event in KEYS || event.includes("another window")) ? "the syllable is finished first" : composed && e2eBrowser() !== "chromium" ? "the test runner composes in Chromium only" : outcomes[COLUMN[state]]!;
+      const outcome = at && e2eBrowser() === "webkit" && BROUGHT[event] ? BROUGHT[event] : composed && (event in KEYS || event.includes("another window")) ? "the syllable is finished first" : composed && e2eBrowser() !== "chromium" ? "the test runner composes in Chromium only" : outcomes[COLUMN[state]]!;
       if (at && (event in SCROLLS || event.includes("100"))) continue;
       if (system === "Win32" && !(event in KEYS || /press|button/.test(event))) continue;
       if (typeof outcome === "string") test.skip(`${name} (${outcome})`);
