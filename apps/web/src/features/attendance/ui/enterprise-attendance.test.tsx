@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { todayKst } from "../../../lib/pure/today";
 import { signedDuration } from "../domain/minutes";
 import { summarizeMonth } from "../domain/month-console-summary";
 import {
@@ -23,7 +24,7 @@ const postMock = vi.hoisted(() => vi.fn());
 const getMock = vi.hoisted(() => vi.fn());
 const h = vi.hoisted(() => ({
   active: false, cursor: 0, slots: [] as unknown[],
-  commands: [] as Array<{ run: (input: File, key: string) => Promise<unknown>; announce?: (res: unknown) => string; sent: File[] }>,
+  commands: [] as Array<{ run: (input: unknown, key: string) => Promise<unknown>; announce?: (res: unknown) => string; sent: File[] }>,
   onFiles: null as null | ((files: File[]) => void),
   onChecks: null as null | ((next: string[]) => void),
   blocked: undefined as undefined | { reason: unknown },
@@ -260,25 +261,27 @@ test("applying the attendance import shows what it held, the days already there 
     h.commands = [];
     return renderToStaticMarkup(<QueryClientProvider client={client}><ImportConsoleView /></QueryClientProvider>);
   };
-  const answer = async (step: number, data: unknown) => {
+  const answer = async (step: number, input: unknown, data: unknown) => {
     postMock.mockResolvedValueOnce({ data, response: new Response() });
-    const result = await h.commands[step]!.run(new File(["x"], "days.csv"), "key");
+    const result = await h.commands[step]!.run(input, "key");
     return { html: renderPage(), result };
   };
   const row = (source_row: number, name: string) => ({ source_sheet: "csv", source_row, source_key: `k${source_row}`, code: "employee_name_mismatch", message: "server text", employee_number: `E-${source_row}`, employee_name: name });
   renderPage();
-  h.onFiles!([new File(["x"], "days.csv", { type: "text/csv" })]);
+  const file = new File(["x"], "days.csv", { type: "text/csv" });
+  h.onFiles!([file]);
   renderPage();
 
-  const preview = await answer(0, { run_id: "run-1", columns: [], unnamed_rows: 2 });
+  const preview = await answer(0, { file, start: `${todayKst().slice(0, 7)}-01`, end: todayKst() }, { run_id: "run-1", columns: [], unnamed_rows: 2 });
   expect(preview.html).toContain(t("attendance.import.unnamedRows", { rows: 2 }));
   const counts = { duplicate_rows: 0, missing_employee_rows: 0, ambiguous_employee_rows: 0 };
-  const dry = await answer(1, { ...counts, input_rows: 6, ready_rows: 3, error_rows: 1, already_applied_rows: 2, row_errors: [row(2, "Park Doyun")] });
+  const check = { ...counts, run_id: "run-1", input_rows: 6, ready_rows: 3, error_rows: 1, already_applied_rows: 2, row_errors: [row(2, "Park Doyun")] };
+  const dry = await answer(1, "run-1", check);
   expect(dry.html).toContain(t("attendance.import.kpi.applied"));
   expect(dry.html).toContain("E-2 Park Doyun");
 
   // Somebody was renamed in between, so applying holds one more row than the check did.
-  const applied = await answer(2, { run_id: "run-1", inserted: 1, skipped: 1, error_rows: 2, already_applied_rows: 2, skipped_rows: [row(2, "Park Doyun"), row(3, "Lee Seo")] });
+  const applied = await answer(2, check, { run_id: "run-1", inserted: 1, skipped: 1, error_rows: 2, already_applied_rows: 2, skipped_rows: [row(2, "Park Doyun"), row(3, "Lee Seo")] });
   const receipt = t("attendance.import.appliedReceipt", { inserted: 1, held: 2, there: 3 });
   expect(receipt).toMatch(/^Applied 1 rows? · 2 rows left out for errors · 3 rows already applied$/);
   expect(applied.html).toContain(receipt);
