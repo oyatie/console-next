@@ -70,9 +70,8 @@ export function RunTable(p: Props) {
     e.preventDefault();
     p.onHire(p.today);
   };
-  const col = (header: string, read: (r: RunRow) => ReactNode, entry: () => ReactNode, fit = false): Column<Line> => ({
+  const col = (header: string, read: (r: RunRow) => ReactNode, entry: () => ReactNode): Column<Line> => ({
     header,
-    fit,
     cell: (l) => (l.kind === "done" ? <span className={l.undo === "done" ? s.undone : undefined}>{read(l)}</span> : entry()),
   });
   const columns: Column<Line>[] = [
@@ -117,7 +116,7 @@ export function RunTable(p: Props) {
           </Field>
         )}
       </span>
-    ), true),
+    )),
     col(t("register.run.col.phone"), (r) => <span className="num">{FORMATS.phone.display(r.phone)}</span>, () => (
       <TextInput className="num" inputMode="tel" aria-label={aria(t("register.run.col.phone"))} aria-invalid={bad("phone")} value={FORMATS.phone.display(p.d.phone)} onChange={(e) => p.set("phone", e.target.value.replace(/[^\d]/g, ""))} />
     )),

@@ -63,8 +63,8 @@ test.each([1440, 1024])("at %i px an employee number typed by hand stands beside
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
-// Whoever registers twenty people checks these values, so every field has room for a long one, and nothing moves as they are
-// typed. 1250 px is the narrowest screen with one line for a person, 768 px the narrowest with two.
+// Whoever registers twenty people checks these values, so a long name, a date, a number and a wage show in full, and nothing
+// moves as they are typed. 1250 px is the narrowest screen with one line for a person, 768 px the narrowest with two.
 const WIDTHS = [1440, 1250, 1000, 768].flatMap(width => ["ko", "en"].map(lang => ({ width, lang })));
 test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in columns that stay put ($lang)", async ({ width, lang }) => {
   const long = "Nguyen Thi Phuong Thao";
