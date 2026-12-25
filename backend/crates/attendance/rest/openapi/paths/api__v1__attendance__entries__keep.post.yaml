@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 tags: [attendance]
 operationId: keepAttendanceRecords
 summary: Keep the records of days clocked after the close as they are, or take that back; no hours and no record change, so a closed month takes it

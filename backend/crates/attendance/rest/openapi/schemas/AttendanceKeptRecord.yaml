@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 description: The record stays as it is beside what was clocked after the close.
 required: [by_name, at, clocked_at]

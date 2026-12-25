@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 description: The day was clocked after a close, and no record has taken it in.
 required: [owed, clocked_at]
