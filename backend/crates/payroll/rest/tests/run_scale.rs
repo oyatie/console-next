@@ -76,7 +76,14 @@ impl Costs<'_> {
             .with_subscriber(cost.clone())
             .await;
         assert!(status.is_success(), "{name}: {status} {answer}");
-        let (statements, rows) = cost.so_far();
+        let (statements, rows, again) = cost.so_far();
+        // The month locks are asked for each close, a few times at most, and the members listed once: neither for each line.
+        let most = 3.0 * (MONTHS_BEHIND + 2) as f64;
+        assert!(
+            again < most,
+            "{name}: {again} times to the locks or members"
+        );
+        assert!(name != "submit" || again > 0.0, "nothing went to the locks");
         self.steps.push((name.to_owned(), statements, rows));
         answer
     }
@@ -303,9 +310,8 @@ async fn a_run_the_statistics_know_costs_no_more_for_each_person_as_it_grows(poo
     assert_in_step(&few, &many, as_many_more_as_people);
 }
 
-/// The read before the close asks for each person which days nobody recorded and how they are paid: the rows of its
-/// plans are those of everyone's closed days about eight times. Finding each one's line or place among everybody's
-/// would add several times more.
+/// The read before the close asks for each person which days are missing, unlisted or without a record, and how they are
+/// paid: the rows of its plans are those of everyone's closed days about eight times.
 fn assert_read_before_close(many: &[Step]) {
     let days = ((FEW + MANY) * DAYS_CLOSED) as f64;
     let read = many.iter().find(|step| step.0 == "read the close").unwrap();

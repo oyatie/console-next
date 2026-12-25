@@ -8,19 +8,20 @@ use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
 
-/// What a step cost: the statements it sent, and the rows that went through their plans.
+/// What a step cost: the statements it sent, the rows that went through their plans, and the most times one of them went
+/// to the month locks or to a pay group's members.
 #[derive(Clone, Default)]
-pub struct Cost(Arc<Mutex<(usize, f64)>>);
+pub struct Cost(Arc<Mutex<(usize, f64, f64)>>);
 
 impl Cost {
     /// Every request reads something: nothing counted means that the counting is broken.
-    pub fn so_far(&self) -> (usize, f64) {
-        let (statements, rows) = *self.0.lock().unwrap();
+    pub fn so_far(&self) -> (usize, f64, f64) {
+        let (statements, rows, again) = *self.0.lock().unwrap();
         assert!(
             statements > 0 && rows > 0.0,
             "{statements} statements, {rows} rows"
         );
-        (statements, rows)
+        (statements, rows, again)
     }
 }
 
@@ -49,9 +50,21 @@ impl Visit for Cost {
     fn record_str(&mut self, _: &Field, notice: &str) {
         if let Some((_, plan)) = notice.split_once("plan:") {
             let plan: Value = serde_json::from_str(plan).unwrap();
-            self.0.lock().unwrap().1 += rows_through(&plan["Plan"]);
+            let mut cost = self.0.lock().unwrap();
+            cost.1 += rows_through(&plan["Plan"]);
+            for name in ["period_locks", "members"] {
+                cost.2 = cost.2.max(times_to(&plan["Plan"], name));
+            }
         }
     }
+}
+
+/// How often a plan went to a table or to a named part of its statement.
+fn times_to(node: &Value, name: &str) -> f64 {
+    let here = node["Relation Name"] == name || node["CTE Name"] == name;
+    let below = node["Plans"].as_array().into_iter().flatten();
+    f64::from(here) * node["Actual Loops"].as_f64().unwrap_or(0.0)
+        + below.map(|node| times_to(node, name)).sum::<f64>()
 }
 
 /// The rows a plan's node gave or threw away in all its passes, and those of the nodes under it.
