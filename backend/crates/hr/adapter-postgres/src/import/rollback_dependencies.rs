@@ -11,6 +11,8 @@ use uuid::Uuid;
 /// The blockers later work raises against rolling back `run` (applied at `applied`). In setup a
 /// later edit and a work record go back with the run (owner: history never blocks a setup undo);
 /// a merged identity, a later run and a linked account still hold it.
+/// A profile the run created is compared as it was then: the history the database keeps of its type
+/// is cut back to the first entry, as an undone later run leaves its own there.
 pub(super) async fn blockers(
     tx: &mut Transaction<'_, Postgres>,
     (org, run, applied): (Uuid, Uuid, OffsetDateTime),
@@ -42,7 +44,7 @@ pub(super) async fn blockers(
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employees e ON e.org_id=f.org_id AND e.id=f.employee_id \
           WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='home_branch_set' AND e.home_branch_id IS DISTINCT FROM f.target_id) OR \
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employee_employment_profiles ep ON ep.org_id=f.org_id AND ep.employee_id=f.target_id \
-          WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='profile_created' AND f.target_digest IS DISTINCT FROM encode(sha256(convert_to(to_jsonb(ep)::text,'UTF8')),'hex')) OR \
+          WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='profile_created' AND f.target_digest IS DISTINCT FROM encode(sha256(convert_to(jsonb_set(to_jsonb(ep),'{asof_history}',jsonb_build_array(ep.asof_history->0))::text,'UTF8')),'hex')) OR \
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employee_register_facts rf ON rf.org_id=f.org_id AND rf.employee_id=f.target_id \
           WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='register_fact' AND rf.updated_at>p.settled) AS changed_since, \
         EXISTS(SELECT 1 FROM employee_identity_resolutions m WHERE m.org_id=$1 \
