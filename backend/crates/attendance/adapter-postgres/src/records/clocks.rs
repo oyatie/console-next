@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Clock-ins and clock-outs by the work date they belong to.
+
+use std::collections::{BTreeMap, HashMap};
+
+use console_attendance_application::own_month::OwnClock;
+use sqlx::{Postgres, Transaction};
+use time::{Date, Duration, OffsetDateTime, UtcOffset};
+use uuid::Uuid;
+
+pub(super) type Clocks = BTreeMap<Date, OwnClock>;
+
+/// The date and the minute of it in Korea.
+pub(super) fn kst(at: OffsetDateTime) -> (Date, i64) {
+    let at = at.to_offset(UtcOffset::UTC) + Duration::hours(9);
+    (
+        at.date(),
+        i64::from(at.hour()) * 60 + i64::from(at.minute()),
+    )
+}
+
+/// Each person's first clock-in and last clock-out of each date. What follows a clock-in belongs
+/// to its date until the clock-out, so a night's clock-out does not start a day of its own.
+pub(super) async fn clocks(
+    tx: &mut Transaction<'_, Postgres>,
+    people: &[Uuid],
+    from: Date,
+    to: Date,
+) -> Result<HashMap<Uuid, Clocks>, sqlx::Error> {
+    let day = Duration::days(1);
+    let events: Vec<(Uuid, String, OffsetDateTime, Date)> = sqlx::query_as(
+        "SELECT employee_id, kind, occurred_at, work_date FROM employee_attendance_records \
+         WHERE employee_id = ANY($1) AND work_date BETWEEN $2 AND $3 \
+         ORDER BY employee_id, occurred_at, id",
+    )
+    .bind(people)
+    .bind(from - day)
+    .bind(to + day)
+    .fetch_all(tx.as_mut())
+    .await?;
+    let mut people = HashMap::<Uuid, Clocks>::new();
+    let mut open: Option<(Uuid, Date, Option<u16>)> = None;
+    for (person, kind, at, work_date) in events {
+        // An open clock-in older than the day before was never clocked out.
+        let since = open.filter(|(who, date, _)| {
+            *who == person && kind != "CLOCK_IN" && work_date - *date <= day
+        });
+        let date = since.map_or(work_date, |(_, date, _)| date);
+        let (on, minute) = kst(at);
+        let minutes = u16::try_from((on - date).whole_minutes() + minute).ok();
+        let clocks = people.entry(person).or_default();
+        let clock = clocks.entry(date).or_default();
+        match kind.as_str() {
+            "CLOCK_IN" => {
+                // In twice: the stretch began with the first.
+                let first = open.filter(|(who, on, _)| *who == person && *on == date);
+                let began = first.map_or(minutes, |(.., first)| first);
+                clock.in_minutes = clock.in_minutes.or(minutes);
+                clock.again_minutes = began.filter(|at| Some(*at) != clock.in_minutes);
+                clock.out_minutes = None;
+                open = Some((person, date, began));
+            }
+            "CLOCK_OUT" => {
+                if let (Some((.., Some(first))), Some(last)) = (since, minutes) {
+                    clock.clocked_minutes += u32::from(last.saturating_sub(first));
+                }
+                clock.out_minutes = minutes;
+                clock.again_minutes = None;
+                open = None;
+            }
+            _ => {}
+        }
+    }
+    for clocks in people.values_mut() {
+        clocks.retain(|date, _| (from..=to).contains(date));
+    }
+    Ok(people)
+}

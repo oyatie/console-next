@@ -90,7 +90,8 @@ async fn issue(
         ), r AS (
           INSERT INTO payroll_draft_runs (org_id,id,source_label,status,period_start,period_end,
                            attribution_month,pay_group_id,kind,pay_date,variable_period_start,variable_period_end)
-          SELECT $1,g.id,g.id::text,'ISSUED','2026-12-01','2026-12-31',$3,
+          SELECT $1,g.id,g.id::text,'ISSUED',coalesce($3::date,'2026-12-01'),
+                 (coalesce($3::date,'2026-12-01') + interval '1 month' - interval '1 day')::date,$3,
                  CASE WHEN $3::date IS NOT NULL THEN g.id END,
                  CASE WHEN $3 IS NOT NULL THEN 'REGULAR' END,
                  $3,$3,$3 FROM g RETURNING id

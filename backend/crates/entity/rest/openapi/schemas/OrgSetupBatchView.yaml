@@ -36,8 +36,9 @@ properties:
     - PEOPLE
     - LATER_CHANGE
     - PARENT
+    - SCOPE
     - OTHER
-    description: What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now.
+    description: What has to be undone or moved before this batch (OTHER when the reader may not see it), or SCOPE when the reader's access does not cover the whole tenant; absent when it can be undone now.
   undo_first:
     type: string
     format: uuid

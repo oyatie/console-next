@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtMinutes } from "@console/i18n/format";
+import { fmtDateShortWeekday, fmtMinutes } from "@console/i18n/format";
+import { ATTENDANCE_MARK, label } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { Chip } from "../../../ui/chip";
@@ -13,7 +14,7 @@ import { ListRecord } from "../../../ui/patterns/list-record";
 import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { acknowledgeWeek52, week52Query, type Week52Row } from "../api";
-import { dateText } from "../present";
+import { clockedText, dateText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { OvertimeDecisions } from "./overtime-decisions";
@@ -26,8 +27,26 @@ import s from "./attendance-console.module.css";
 const route = getRouteApi("/app/attendance");
 const TONES = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "neutral" } as const;
 
-const hoursLabel = (minutes?: number | null) =>
-  minutes == null ? t("attendance.overtime.notReported") : fmtMinutes(minutes);
+/** Nothing counted yet is not zero hours. */
+const hoursLabel = (row: Week52Row, minutes?: number | null) =>
+  !minutes && row.uncounted?.length ? "—" : minutes == null ? t("attendance.overtime.notReported") : fmtMinutes(minutes);
+
+/** The week as counted and planned and, while clock times wait to be counted, with them: the sum its warning stands on. */
+const projectedText = (row: Week52Row) =>
+  [hoursLabel(row, row.projected_minutes), row.clocked_minutes && t("attendance.overtime.withClocked", { time: fmtMinutes(row.projected_minutes + row.clocked_minutes) })].filter(Boolean).join(" · ");
+
+/** What keeps a day out of the week's hours; clock times alone wait to be counted. */
+function DayFault({ day: { mark, in_minutes: from, out_minutes: to } }: { day: NonNullable<Week52Row["uncounted"]>[number] }) {
+  const waiting = mark === "NO_RECORD" && (from !== undefined || to !== undefined);
+  return <Chip tone="warn">{waiting ? t("me.attendance.desk.state.UNCOUNTED") : label(ATTENDANCE_MARK, mark)}</Chip>;
+}
+
+/** Where the week stands, or what keeps it from being counted; the pane names each such day. */
+function WeekLine({ row }: { row: Week52Row }) {
+  const fault = row.tone === "UNKNOWN" ? row.uncounted?.[0] : undefined;
+  if (fault) return <DayFault day={fault} />;
+  return <Chip tone={TONES[row.tone]}>{t(`attendance.overtime.${row.tone}`)}</Chip>;
+}
 
 export function OvertimeConsoleView() {
   const search = route.useSearch();
@@ -56,6 +75,7 @@ export function OvertimeConsoleView() {
     UNKNOWN: items.filter(r => r.tone === "UNKNOWN").length,
   };
 
+  const noLimits = items.some(r => r.tone === "UNKNOWN" && !r.uncounted?.length);
   const phaseLine = useAttendancePhaseLine();
   return (
     <ListRecord
@@ -80,13 +100,13 @@ export function OvertimeConsoleView() {
               { key: "ok", label: t("attendance.overtime.OK"), value: counts.OK },
               { key: "warn", label: t("attendance.overtime.WARN"), value: counts.WARN, tone: counts.WARN > 0 ? "warn" : undefined },
               { key: "danger", label: t("attendance.overtime.DANGER"), value: counts.DANGER, tone: counts.DANGER > 0 ? "danger" : undefined },
-              { key: "unknown", label: t("attendance.overtime.UNKNOWN"), value: counts.UNKNOWN, tone: "muted" },
+              { key: "unknown", label: t("settingsHub.unknown"), value: counts.UNKNOWN, tone: "muted" },
             ]}
           />
         ) : undefined
       }
       notes={
-        items.some(r => r.tone === "UNKNOWN") ? (
+        noLimits ? (
           <RecordBannerBand tone="warn">
             <bdi>{t("attendance.week.unknown.reason")}</bdi>
           </RecordBannerBand>
@@ -107,12 +127,13 @@ export function OvertimeConsoleView() {
             empty={t(scope.unavailable ? "attendanceRecords.scope.unavailable" : "attendance.overtime.empty")}
             columns={[
               { id: "person", type: "text", header: t("attendance.col.person"), card: "title", rowHeader: true, cell: row => row.name },
-              { id: "current", type: "duration", header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row.current_minutes) },
-              { id: "recognized", type: "duration", header: t("attendance.overtime.recognized"), card: "fact", cell: row => hoursLabel(row.recognized_minutes) },
-              { id: "overtime", type: "duration", header: t("attendance.overtime.approved"), card: "fact", cell: row => hoursLabel(row.overtime_minutes) },
+              { id: "current", type: "duration", width: 88, header: t("attendance.week.hours"), card: "fact", cell: row => hoursLabel(row, row.current_minutes) },
+              { id: "clocked", type: "duration", width: 128, header: t("attendance.overtime.clocked"), cardHeader: t("attendance.overtime.clocked"), card: "fact", cell: row => row.clocked_minutes ? fmtMinutes(row.clocked_minutes) : null },
+              { id: "overtime", type: "duration", width: 88, header: t("attendance.overtime.approved"), card: "fact", cell: row => hoursLabel(row, row.overtime_minutes) },
               {
                 id: "ack",
                 type: "status",
+                width: 120,
                 header: t("attendance.overtime.ackCol"),
                 card: "fact",
                 cell: row => (
@@ -124,9 +145,10 @@ export function OvertimeConsoleView() {
               {
                 id: "line",
                 type: "status",
+                width: noLimits ? 224 : 104,
                 header: t("attendance.overtime.line"),
                 card: "status",
-                cell: row => <Chip tone={TONES[row.tone]}>{t(`attendance.overtime.${row.tone}`)}</Chip>,
+                cell: row => <WeekLine row={row} />,
               },
             ]}
           />
@@ -144,17 +166,26 @@ export function OvertimeConsoleView() {
                 <div className={s.paneBody}>
                   <RecordIdentityBar
                     name={selectedRow.name}
-                    badges={<Chip tone={TONES[selectedRow.tone]}>{t(`attendance.overtime.${selectedRow.tone}`)}</Chip>}
+                    badges={<WeekLine row={selectedRow} />}
                   />
                   <RecordPaneSection title={t("attendance.overtime.pane.title")}>
                     <KeyValue
                       density="dense"
                       label={t("attendance.overtime.pane.title")}
                       items={[
-                        { key: "current", label: t("attendance.week.hours"), value: hoursLabel(selectedRow.current_minutes) },
-                        { key: "recognized", label: t("attendance.overtime.recognized"), value: hoursLabel(selectedRow.recognized_minutes) },
-                        { key: "overtime", label: t("attendance.overtime.approved"), value: hoursLabel(selectedRow.overtime_minutes) },
-                        { key: "projected", label: t("me.attendance.week52.projected"), value: hoursLabel(selectedRow.projected_minutes) },
+                        { key: "current", label: t("attendance.week.hours"), value: hoursLabel(selectedRow, selectedRow.current_minutes) },
+                        ...(selectedRow.clocked_minutes ? [{ key: "clocked", label: t("attendance.overtime.clocked"), value: fmtMinutes(selectedRow.clocked_minutes) }] : []),
+                        { key: "overtime", label: t("attendance.overtime.approved"), value: hoursLabel(selectedRow, selectedRow.overtime_minutes) },
+                        { key: "projected", label: t("me.attendance.week52.projected"), value: projectedText(selectedRow) },
+                        ...(selectedRow.uncounted ?? []).map(day => ({
+                          key: day.date,
+                          label: (
+                            <Link to="/attendance" search={{ tab: "day", date: day.date, wp: search.wp, kind: "PERSON", id: selectedRow.employee_id }}>
+                              {fmtDateShortWeekday(day.date)}
+                            </Link>
+                          ),
+                          value: <>{clockedText(day) && `${clockedText(day)} `}<DayFault day={day} /></>,
+                        })),
                         {
                           key: "ack",
                           label: t("attendance.overtime.ackCol"),

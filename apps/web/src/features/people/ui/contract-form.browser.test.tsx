@@ -2,11 +2,11 @@
 import { browserTestOptimizeDeps } from "../../../lib/browser-test";
 import { resolve } from "node:path";
 import { realpathSync } from "node:fs";
-import { chromium, type Browser, type Page } from "@playwright/test";
+import { chromium, expect as element, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-type Labels = Record<"daily" | "days" | "paid" | "save" | "whole", string>;
+type Labels = Record<"daily" | "days" | "paid" | "save" | "wage" | "wageWhole" | "whole", string>;
 let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
@@ -30,8 +30,8 @@ beforeAll(async () => {
         window.correct=(schedule)=>{
           flushSync(()=>root.render(createElement(QueryClientProvider,{client:new QueryClient()},createElement(ContractForm,{
             key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, onClose:()=>{}, onCorrect:()=>{}}))));
-          return {daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
-            save:t('facts.contract.saveCorrection'),whole:t('facts.contract.error.scheduleWhole')};
+          return {wage:t('facts.contract.wage'),daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
+            save:t('facts.contract.saveCorrection'),wageWhole:t('facts.contract.error.wageWhole'),whole:t('facts.contract.error.scheduleWhole')};
         };
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
@@ -69,4 +69,29 @@ test("a correction starts from the recorded working day", async () => {
   expect(await page.getByLabel(l.daily, { exact: false }).inputValue()).toBe("6");
   expect(await page.getByLabel(l.days, { exact: false }).inputValue()).toBe("5");
   expect(await page.getByLabel(l.paid, { exact: false }).inputValue()).toBe("0");
+});
+
+// Payroll reads this wage. A cell copied from a sheet keeps its shown decimals.
+test("amounts and hours typed or pasted in the form are sent at their own size, and what cannot be read is refused in sight", async () => {
+  const l = await correct({ daily_minutes: 480, scheduled_days_per_week: 4, weekly_paid_minutes: 30 });
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/employees/e-1/contracts", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: {} }); });
+  const wage = page.getByRole("textbox", { name: new RegExp(`^${l.wage}`) }).first();
+  const paid = page.getByLabel(l.paid, { exact: false });
+  await wage.fill("3300000.5");
+  await page.getByRole("button", { name: l.save }).click();
+  await element(page.getByText(l.wageWhole, { exact: true })).toBeVisible();
+  await element(wage).toHaveValue("3300000.5");
+  expect(sent).toEqual([]);
+  await wage.fill("");
+  await wage.pressSequentially("3200000.00");
+  // Paid hours read back as h:mm: taking the last digit out and typing it again leaves half an hour, not thirty hours.
+  await element(paid).toHaveValue("0:30");
+  await paid.press("End");
+  await paid.press("Backspace");
+  await paid.press("0");
+  const request = page.waitForRequest("**/api/v1/employees/e-1/contracts");
+  await page.getByRole("button", { name: l.save }).click();
+  expect((await request).postDataJSON()).toMatchObject({ wage_won: 3200000, weekly_paid_minutes: 30, scheduled_days_per_week: 4 });
+  await page.unroute("**/api/v1/employees/e-1/contracts");
 });

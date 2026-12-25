@@ -194,6 +194,18 @@ async fn attention_only_surfaces_page_2_plus_lines_on_page_1(pool: PgPool) {
     .await
     .unwrap();
 
+    // Alpha's days that no run listed are listed now: the emptied question asks for nothing.
+    sqlx::query(
+        "INSERT INTO payroll_run_exceptions \
+         (org_id, run_id, employee_id, employee_display_name, kind, severity, summary_ko, detail) \
+         SELECT org_id, run_id, employee_id, employee_display_name, 'PRORATION', 'warn', 'days_not_listed', \
+                '{\"unlisted_days\": []}' FROM payroll_draft_lines WHERE run_id = $1 AND employee_source_key = 'alpha'",
+    )
+    .bind(run_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let rt = console_platform_test_support::runtime_role_pool(&pool).await;
     let app = router(PayrollRestState::new(
         PgPayrollStore::new(rt),

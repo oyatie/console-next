@@ -46,10 +46,10 @@ export async function attendanceReadState(page: Page, screen: typeof attendanceS
       await expect(table.getByText(t("attendance.count", { count: state === "empty" ? 0 : 7 }), { exact: true }).first()).toBeVisible();
       await expect(table.getByText(t("attendance.close.open"), { exact: true })).toBeVisible();
     } else if (screen.key === "attendance-overtime") {
-      await expect(table.getByText(fmtMinutes(1950), { exact: true })).toBeVisible();
+      await expect(table.getByText(fmtMinutes(1200), { exact: true })).toBeVisible();
       await expect(table.getByText(fmtMinutes(90), { exact: true })).toBeVisible();
       await expect(table.getByText(t("attendance.overtime.UNKNOWN"), { exact: true })).toBeVisible();
-      await expect(table.getByText(t("attendance.overtime.notReported"), { exact: true })).toHaveCount(2);
+      await expect(table.getByText(t("attendance.overtime.notReported"), { exact: true })).toHaveCount(1);
     } else {
       await expect(table.getByText("검증직원 1", { exact: true })).toBeVisible();
       await expect(table.getByText("검증직원 3", { exact: true })).toBeVisible();

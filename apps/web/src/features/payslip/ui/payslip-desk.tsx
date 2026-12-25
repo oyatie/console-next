@@ -25,10 +25,10 @@ import type { PayslipState } from "./use-payslip";
 export function PayslipDesk({ c }: { c: PayslipState }) {
   const { items, active, month, pay } = c;
   const [annualOpen, setAnnualOpen] = useState(false);
-  const year = month?.slice(0, 4) ?? null;
+  const row = active ? payslipRow(active) : null;
+  const year = row?.year ?? month?.slice(0, 4) ?? null;
   const rows = year ? payslipYearRows(items, year) : [];
   const steps = year ? payslipYearSteps(items, year) : null;
-  const row = active ? payslipRow(active) : null;
   const monthName = month ? fmtMonth(month, "name") : "";
   // The list may stop short of its oldest year; that year's totals would leave payslips out.
   const whole = !c.listQuery.data?.next_cursor || Boolean(steps?.earlier);

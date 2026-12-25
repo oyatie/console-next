@@ -2396,6 +2396,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/me/month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's own attendance month — each day with its plan, record and marks, each week against its limits, and the month's overtime decisions and corrections
+         * @description Evaluated by the same rules as the manager's month board. An account with no placed employee record reads an empty month. Nobody else is named.
+         */
+        get: operations["getMyAttendanceMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/me/schedule": {
         parameters: {
             query?: never;
@@ -12147,7 +12167,7 @@ export interface paths {
         };
         /**
          * Read one org change
-         * @description Out-of-scope rows are concealed as 404 (deny by omission).
+         * @description Out-of-scope rows are concealed as 404 (deny by omission). The preflight is the one the submission was checked on, except that OTHER_OPEN_CHANGE, and FREEZE_WINDOW_REVIEW while the request is IN_APPROVAL, say what is true when it is read.
          */
         get: operations["getOrgChange"];
         put?: never;
@@ -12157,9 +12177,33 @@ export interface paths {
         head?: never;
         /**
          * Edit an org-change draft, or move a scheduled change
-         * @description DRAFT or PRECHECKED: every edit returns the request to DRAFT, so a stored preflight receipt must be re-run before submit. APPROVED before its effective date (scheduled-change edit): only effectiveDate and reason move (a kind or proposal is 409 org_change_scheduled_content); moved to today it applies at once; under approval.policy.org_structure = route only a caller holding org_change_apply may move it (403 org_change_scheduled_locked). Omitted fields are left unchanged.
+         * @description DRAFT or PRECHECKED: every edit returns the request to DRAFT, so a stored preflight receipt must be re-run before submit. APPROVED before its effective date (scheduled-change edit): only effectiveDate and reason move (a kind or proposal is 409 org_change_scheduled_content). A new date is checked first: what would stop the change on that date but not on the current one is 409 preflight_blocked with the blocker codes in error.reasons, and the response's preflight is what the check found (not stored). Moved to today it applies at once; under approval.policy.org_structure = route only a caller holding org_change_apply may move it (403 org_change_scheduled_locked). Omitted fields are left unchanged.
          */
         patch: operations["updateOrgChangeDraft"];
+        trace?: never;
+    };
+    "/api/v1/org-changes/{id}/access-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What becomes of the access on closing departments
+         * @description Every grant given on a department the change closes, with what was chosen for it, and after the closing what became of it. Whoever may read the change reads all of it; somebody who only manages access reads what they may decide, and gets 404 when that is nothing. A change that ended without closing anything has none.
+         */
+        get: operations["getOrgChangeAccessMoves"];
+        /**
+         * Choose what becomes of the access on closing departments
+         * @description Each choice is kept with the change and carried out when the department closes; a change that never applies takes nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that whoever manages access there decides what is still open, and gives access anew that the closing ended without moving it. A choice while the change waits for approval makes a new version of it: a decision on the one read before is refused as stale. The choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer open to a choice, and scope_node_closed when the place closes with the change.
+         */
+        put: operations["chooseOrgChangeAccessMoves"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/org-changes/{id}/approval-steps/{stepId}/decision": {
@@ -12173,7 +12217,7 @@ export interface paths {
         put?: never;
         /**
          * Decide one approval step
-         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. RETURNED returns 403 feature_not_released until returns are released, 422 approval_return_not_allowed when the tenant policy forbids returns, and 422 reason_code_required without a reason code. With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns 428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey. Refusals write no business state.
+         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. When the last approval comes after effectiveDate, effectiveDate becomes that day (Asia/Seoul); a date.passed event keeps both dates. The last approval checks the change again on the date it then has: the response's preflight is what that check found, and a blocker in it does not refuse the approval but will keep the change from applying. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. RETURNED returns 403 feature_not_released until returns are released, 422 approval_return_not_allowed when the tenant policy forbids returns, and 422 reason_code_required without a reason code. With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns 428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey. Refusals write no business state.
          */
         post: operations["decideOrgChangeApprovalStep"];
         delete?: never;
@@ -12871,8 +12915,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Review my issued payroll withholding by employer and attribution year
-         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and final settlements, which issue no payslip, and does not determine annual tax liability. A missing attribution month is counted as unresolved for the period-end year. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
+         * Review my issued payroll withholding by employer and year earned
+         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and final settlements, which issue no payslip, and does not determine annual tax liability. Wages count in the year their base period ends in, whichever year they are paid in. A missing attribution month is counted as unresolved. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
          */
         get: operations["reviewMyAnnualWithholding"];
         put?: never;
@@ -12989,7 +13033,7 @@ export interface paths {
         put?: never;
         /**
          * Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. A line whose pay differs from its reviewed register stays blocked with REGISTER_MISMATCH or REGISTER_DEDUCTIONS_MISMATCH, and one whose stored earning items no longer hold with EARNING_ITEMS_INVALID; the other lines are calculated. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
+         * @description A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. A line whose pay differs from its reviewed register stays blocked with REGISTER_MISMATCH or REGISTER_DEDUCTIONS_MISMATCH, and one whose stored earning items no longer hold with EARNING_ITEMS_INVALID; the other lines are calculated. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
          */
         post: operations["calculatePayrollRun"];
         delete?: never;
@@ -13043,7 +13087,7 @@ export interface paths {
         put?: never;
         /**
          * APPROVE or REJECT a SUBMITTED run under maker-checker separation of duties (the decider must not be the submitter)
-         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate.
+         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. It answers 409 days_not_listed when days that no run lists came up since the calculation; withdraw the run and calculate it again, which asks about them.
          */
         post: operations["decidePayrollRun"];
         delete?: never;
@@ -13080,6 +13124,23 @@ export interface paths {
         get: operations["listPayrollRunExceptions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/exceptions/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would */
+        post: operations["resolvePayrollRunExceptions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13235,7 +13296,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a CALCULATED run for approval; fail-closed while any exception is still OPEN (409 carries the open count in error.details.open)
-         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate.
+         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. Refused with 409 days_not_listed when days that no run lists came up since the calculation; calculate again, which asks about them.
          */
         post: operations["submitPayrollRun"];
         delete?: never;
@@ -13276,7 +13337,7 @@ export interface paths {
         put?: never;
         /**
          * Verify run members’ wage sources and calculate draft payroll in one transaction.
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
+         * @description Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
          */
         post: operations["verifyPayrollWageSources"];
         delete?: never;
@@ -13294,7 +13355,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw a REJECTED run, or a SUBMITTED run whose closed attendance changed since, back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible */
+        /** Withdraw a REJECTED run, or a SUBMITTED run whose closed attendance changed since or that leaves out days no run lists, back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible */
         post: operations["withdrawPayrollRun"];
         delete?: never;
         options?: never;
@@ -18112,8 +18173,17 @@ export interface components {
                 drafter?: string;
                 reason?: string;
                 command_id?: string | null;
+                /** @description Present on an approved org change that could not take effect on its date; the recorded code of what stopped it. */
+                refused?: {
+                    reason_code: string | null;
+                };
                 grants?: components["schemas"]["AccessEffectiveEntry"][];
                 is_ops?: boolean;
+                /** @description Access on a closing department, for whoever manages access there; closed once the department is. */
+                access_moves?: {
+                    count: number;
+                    closed: boolean;
+                };
                 /** @description Present on a to-do request the caller made; the note is present only when it was sent back. */
                 todo?: {
                     /** @enum {string} */
@@ -18405,6 +18475,13 @@ export interface components {
                 status: string;
                 decision?: string;
                 document_status?: string;
+                /**
+                 * Format: date
+                 * @description The day an organization change applies; with its last approval.
+                 */
+                effective_date?: string;
+                /** @description What a check against that day found; with an organization change's last approval. */
+                preflight?: components["schemas"]["OrgChangePreflightReport"];
                 error_code?: string;
                 message?: string;
             }[];
@@ -18413,6 +18490,13 @@ export interface components {
             decision: string;
             /** @description The source document's status key after the decision. */
             status: string;
+            /**
+             * Format: date
+             * @description The day an organization change applies; with its last approval.
+             */
+            effective_date?: string;
+            /** @description What a check against that day found; with an organization change's last approval. */
+            preflight?: components["schemas"]["OrgChangePreflightReport"];
         };
         ApprovalDecisionRequest: {
             /** @enum {string} */
@@ -18480,7 +18564,10 @@ export interface components {
              * @description When the current step is due. In the approvals list it is omitted until the returns release is on.
              */
             due_at?: string | null;
+            /** @description Changes with every submission and every decided step; sent back with a bulk decision. */
             revision?: number;
+            /** @description How many times the document has been submitted. */
+            submission?: number;
             step_up_required?: boolean;
             /** @description The delegator whose authority the viewer decides under. In the approvals list it is omitted until the returns release is on. */
             delegated_from?: {
@@ -18529,6 +18616,18 @@ export interface components {
             proposal_names?: {
                 [key: string]: string;
             };
+            /** @description What happens to the access given on the departments the change closes, covered by the fingerprint. */
+            access_moves?: {
+                state: components["schemas"]["OrgChangeAccessMoveState"];
+                /** @description Why it was not moved */
+                code?: string | null;
+                /** @description Null for an approver who reads part of the organization. */
+                account_name?: string | null;
+                role_name: string;
+                unit_name: string;
+                /** @description Where it moves; null when it does not. */
+                to_name?: string | null;
+            }[];
             /** @description Source event sequence length plus one; the fingerprint also covers edits without new events. */
             revision: number;
             /** @description Opaque snapshot token covering the source request, proposal, route and displayed facts. */
@@ -19063,6 +19162,17 @@ export interface components {
             planned_vs_actual?: components["schemas"]["AttendancePlannedVsActual"];
             /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
             off_work?: string;
+            /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
+            half_leave?: string[];
+            /** @description On a person's month: clock events no record of the day has taken in. Absent otherwise. */
+            clock?: {
+                /** @description The first clock-in, in minutes of the date. */
+                in_minutes?: number;
+                /** @description The last clock-out, past 1440 after midnight. */
+                out_minutes?: number;
+                /** @description Each clock-in to its clock-out, breaks included. */
+                clocked_minutes?: number;
+            };
         };
         AttendanceDayBoard: {
             /** @description Requested-day issue counts before row filters or pagination; earliest_date is the oldest matching issue in the authorized scope within that calendar month, through the requested day, including people who left earlier in the month. */
@@ -19222,6 +19332,8 @@ export interface components {
             marks?: components["schemas"]["AttendanceMark"][];
             /** @description Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed. */
             off_work?: string;
+            /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
+            half_leave?: string[];
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -19299,6 +19411,8 @@ export interface components {
             run_id: components["schemas"]["Uuid"];
             inserted: number;
             skipped: number;
+            /** @description Rows whose day was booked before this run, with the same times. */
+            already_applied_rows: number;
             error_rows: number;
             /** @description Rows left out during partial apply because of unresolved or invalid values. */
             skipped_rows?: components["schemas"]["AttendanceImportRowError"][];
@@ -19322,6 +19436,8 @@ export interface components {
             preserved_rows: number;
             ready_rows: number;
             error_rows: number;
+            /** @description Rows whose day is booked already, with the same times. Neither ready nor an error. */
+            already_applied_rows: number;
             duplicate_rows: number;
             missing_employee_rows: number;
             ambiguous_employee_rows: number;
@@ -19336,6 +19452,8 @@ export interface components {
             input_rows: number;
             candidate_rows: number;
             preserved_rows: number;
+            /** @description Rows with an employee number and no name, whose number nothing can check. */
+            unnamed_rows: number;
             columns: components["schemas"]["AttendanceImportColumn"][];
             sample_rows: components["schemas"]["AttendanceImportPreviewRow"][];
             mapping_profile: {
@@ -19362,6 +19480,15 @@ export interface components {
             source_key: string;
             code: string;
             message: string;
+            /** @description The employee number as the file writes it. Absent when the row has none and in stored run summaries. */
+            employee_number?: string;
+            /** @description The name as the file writes it. Absent when the row has none and in stored run summaries. */
+            employee_name?: string;
+            /** @description The employee the number belongs to, given with `employee_name_mismatch`. Absent in stored run summaries. */
+            person?: {
+                name: string;
+                employee_number?: string | null;
+            };
         };
         AttendanceImportSummaryItem: {
             run_id: components["schemas"]["Uuid"];
@@ -19716,6 +19843,7 @@ export interface components {
             filename: string;
             source: string;
             evidence_kind: string;
+            /** @description The file's rows below its headings, those that could not be read among them. */
             parsed_rows: number;
             imported_cells: number;
             unchanged_cells: number;
@@ -19724,6 +19852,7 @@ export interface components {
             long_spans: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string | null;
+                employee_name: string;
                 /** Format: date */
                 work_date: string;
                 value: string;
@@ -19736,11 +19865,16 @@ export interface components {
             declared_kept?: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string | null;
+                employee_name: string;
                 /** Format: date */
                 work_date: string;
                 value: string;
                 source_rows: number[];
             }[];
+            /** @description The file's column headings the import does not read. Absent when there are none. */
+            unread_columns?: string[];
+            /** @description Rows with an employee number, no employee_id and no name, whose number nothing can check. */
+            unnamed_rows: number;
             closes: components["schemas"]["AttendanceMarkCounts"];
             opens: components["schemas"]["AttendanceMarkCounts"];
         };
@@ -19762,6 +19896,15 @@ export interface components {
             source_rows: number[];
             code: string;
             message: string;
+            /** @description The employee number as the file writes it. Absent when the row has none. */
+            employee_number?: string;
+            /** @description The name as the file writes it. Absent when the row has none. */
+            employee_name?: string;
+            /** @description The employee found for the row, given with `employee_number_mismatch` and `employee_name_mismatch` when the number or the name in the row is somebody else's. */
+            person?: {
+                name: string;
+                employee_number?: string;
+            };
         };
         AttendanceReasonInput: {
             reason: string;
@@ -20076,17 +20219,17 @@ export interface components {
             week_start: string;
             /**
              * Format: int64
-             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             * @description Minutes worked on the recorded days of this week, breaks left out, as the person's own month counts them.
              */
             current_minutes: number;
             /**
              * Format: int64
-             * @description Projected time this week in whole minutes, rounded down from seconds.
+             * @description current_minutes, the schedule still to come this week and the overtime already approved on it.
              */
             projected_minutes: number;
             /**
              * Format: int64
-             * @description Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or a live entry is incomplete, unplaced or lacks a schedule. Missing days are not included.
+             * @description Sum of grid-recognized worked minutes, regardless of approval. Null when there are no live entries, or one of them is on a day with no schedule or no workplace, or was left without a clock-out before today. Missing days are not included.
              */
             recognized_minutes?: number | null;
             /**
@@ -20115,7 +20258,24 @@ export interface components {
              */
             overtime_hours?: number | null;
             /**
-             * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
+             * Format: int64
+             * @description Minutes clocked on the uncounted days before today, breaks included. In no other figure of this row, and approved by nobody.
+             */
+            clocked_minutes?: number;
+            /** @description Days before today, and today once a clock-out is missing, that were worked or clocked and are in no figure of this row: what each lacks, and its clock times. */
+            uncounted?: {
+                /** Format: date */
+                date: string;
+                mark: components["schemas"]["AttendanceMark"];
+                /** @description The first clock-in */
+                in_minutes?: number;
+                /** @description The last clock-out, past 1440 after midnight. */
+                out_minutes?: number;
+                /** @description Each clock-in to its clock-out, breaks included. Absent when none was closed. */
+                clocked_minutes?: number;
+            }[];
+            /**
+             * @description The counted week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no statutory working-hours register is on file, or a day in uncounted could still take the week over a limit.
              * @enum {string}
              */
             tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";
@@ -21005,6 +21165,14 @@ export interface components {
             reason_code: string;
             note?: string | null;
         };
+        ChooseOrgChangeAccessMovesRequest: {
+            moves: {
+                grantId: components["schemas"]["Uuid"];
+                /** @description Where the access moves; absent or null ends it with the department. */
+                to?: components["schemas"]["OrgChangeAccessPlace"] | null;
+            }[];
+            step_up: components["schemas"]["PasskeyStepUpAssertion"];
+        };
         ClaimWorkflowTaskRequest: {
             idempotency_key: string;
         };
@@ -21870,6 +22038,8 @@ export interface components {
         CreateEmployeeAttendanceRecordRequest: {
             kind: components["schemas"]["AttendanceRecordKind"];
             idempotency_key: string;
+            /** @description Optional (false when omitted). The person says that they clock out only now, although open_shift.next is CLOCK_IN. Without it such a clock-out is refused with 409 attendance.refuse.long_shift, as it may come from a page left open since. */
+            long_span_confirmed?: boolean;
             note?: string | null;
         };
         /** @description The first contract (G1), recorded in the same transaction. The kind must fit employment_type (REGULAR OPEN_ENDED; CONTRACT FIXED_TERM; PART_TIME PART_TIME; INTERN FIXED_TERM or OPEN_ENDED; DAILY DAILY; EXECUTIVE EXECUTIVE_MANDATE; DISPATCHED_IN and OUTSOURCED_ON_SITE DISPATCH_OUTSOURCING; FREELANCE FREELANCE_SERVICE). Omitted terms default from the registration. */
@@ -22848,7 +23018,7 @@ export interface components {
             reason?: string;
             /** @description Optional optimistic concurrency step identifier. */
             expected_step_id?: components["schemas"]["Uuid"];
-            /** @description Optional optimistic concurrency version token. */
+            /** @description The decision_version of the run detail the decider read. A missing one, or one of a run that changed since, is refused with 409 stale_version. */
             expected_version?: string;
             /** @description Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent). */
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
@@ -23088,10 +23258,10 @@ export interface components {
             /** @description Required unless a complete settlement package already exists for the case. */
             settlement_input?: components["schemas"]["ExitSettlementInput"] | null;
         };
-        /** @description BW-19: confirms a different person after 409 duplicate_candidate. Names every candidate; the reason is a BW-07 code of domain exception (OTHER needs note). Recorded as the governed exception DUPLICATE_NAME_CONFIRMED (low risk, no second person). */
+        /** @description BW-19: confirms a different person after 409 duplicate_candidate. Names every candidate; the answer itself is the reason, recorded as DIFFERENT_PERSON. A BW-07 reason_code of domain exception (OTHER needs note) is recorded instead when sent; a note needs one. Recorded as the governed exception DUPLICATE_NAME_CONFIRMED (low risk, no second person). */
         DuplicateOverride: {
             candidate_ids: components["schemas"]["Uuid"][];
-            reason_code: string;
+            reason_code?: string;
             note?: string;
         };
         EmergencyContact: {
@@ -23229,6 +23399,21 @@ export interface components {
         EmployeeAttendanceRecordPage: {
             /** @description Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint. */
             console_clock_out?: boolean;
+            /** @description The shift the current employee has not clocked out of. Absent once they have. Returned by the self endpoint. */
+            open_shift?: {
+                /**
+                 * Format: date
+                 * @description The date of the clock-in, also after midnight.
+                 */
+                work_date: string;
+                /** @description It is more than four hours past the planned end of the shift. A clock-in no plan covers is held to the stretch the company asks about before recording it. */
+                missing_out: boolean;
+                /**
+                 * @description The record that comes next. CLOCK_IN when the clock-in is so long ago that a clock-out needs long_span_confirmed.
+                 * @enum {string}
+                 */
+                next: "CLOCK_OUT" | "CLOCK_IN";
+            };
             items: components["schemas"]["EmployeeAttendanceRecord"][];
             /** Format: int64 */
             total: number;
@@ -23394,6 +23579,8 @@ export interface components {
         };
         EmployeeDetail: {
             employee: components["schemas"]["Employee"];
+            /** @description GET /api/v1/employees/{id} only. The names from the department below the workplace down to the person's own, as far as the caller's own list of units shows them; empty when they sit on the workplace's own unit. Absent without a department and for callers who may not read the units. */
+            org_unit_path?: string[];
             /** @description Null when the employee has no employment profile yet (roster-import rows). */
             employment: components["schemas"]["EmployeeEmploymentDetail"] | null;
             /** @description Facts recorded before employment classification; absent once classified. */
@@ -24908,6 +25095,14 @@ export interface components {
             valid_to?: string | null;
             /** @enum {string} */
             cause: "HIRE" | "TRANSFER" | "GROUP_TRANSFER" | "CORRECTION" | "SETUP_BIND" | "MIGRATION" | "MIGRATION_UNMAPPED";
+            /** @description The legal entity's names today, on reads, where the caller's own list of legal entities shows it. Absent otherwise. */
+            legal_entity_names?: {
+                name: string;
+                display_name?: string | null;
+                english_name?: string | null;
+            };
+            /** @description The workplace's name today, on reads, where the caller's own list of legal entities shows it. Absent otherwise. */
+            workplace_name?: string;
         };
         EmploymentAssignmentList: {
             items: components["schemas"]["EmploymentAssignment"][];
@@ -29436,6 +29631,37 @@ export interface components {
             path: string;
             session_family_id?: components["schemas"]["Uuid"] | null;
         };
+        OrgChangeAccessMove: {
+            grantId: components["schemas"]["Uuid"];
+            state: components["schemas"]["OrgChangeAccessMoveState"];
+            /** @description Why it was not moved, or ended by itself. */
+            code?: string;
+            accountId: components["schemas"]["Uuid"];
+            /** @description Absent for a reader of part of the organization, unless they decide on this access. */
+            accountName?: string;
+            roleName: string;
+            unitId: components["schemas"]["Uuid"];
+            unitName: string;
+            to?: components["schemas"]["OrgChangeAccessNamedPlace"];
+            suggested?: components["schemas"]["OrgChangeAccessNamedPlace"];
+            /** @description Whether the caller may decide now what becomes of it. */
+            mayChoose: boolean;
+        };
+        /** @description UNDECIDED and ASKED (chosen by somebody who may not manage it) wait for somebody who manages access. ENDS and MOVES happen when the department closes; ENDED and MOVED did. NOT_MOVED ended with the department and waits to be given anew. */
+        OrgChangeAccessMoveState: string;
+        OrgChangeAccessMoves: {
+            /** @description The change as these were read. Send as expected_version when deciding on them. */
+            version: string;
+            moves: components["schemas"]["OrgChangeAccessMove"][];
+        };
+        OrgChangeAccessNamedPlace: components["schemas"]["OrgChangeAccessPlace"] & {
+            name: string;
+        };
+        OrgChangeAccessPlace: {
+            /** @enum {string} */
+            kind: "LEGAL_ENTITY" | "WORKPLACE" | "DEPARTMENT";
+            nodeId: components["schemas"]["Uuid"];
+        };
         /** @description Approval role or head-resolver key; clients must tolerate tenant-configured keys beyond the built-in defaults. */
         OrgChangeApprovalRoleKey: string;
         OrgChangeApprovalStep: {
@@ -29516,7 +29742,10 @@ export interface components {
             fromStatus?: string;
             /** @description An OrgChangeStatus wire value. */
             toStatus?: string;
+            /** @description The two dates, old and new, joined by a slash where the action is date.passed. */
             reason?: string;
+            /** @description The stable code of a returned step's reason, or of what refused the change on its date (an error code in capitals). */
+            reasonCode?: string;
         };
         /** @enum {string} */
         OrgChangeKind: "NEW" | "REORG" | "DISSOLVE";
@@ -29569,11 +29798,21 @@ export interface components {
             receipt?: string;
         };
         OrgChangePreflightWarning: {
+            /** @description CHECKED_IN_PART: something that is gone by the effective date ended the rehearsal early, so headcount counts everyone the change may reach and the rest is checked on that date. */
             code: string;
             label: string;
             dependentKind?: string;
             /** Format: int64 */
             count?: number;
+            /** @description OTHER_OPEN_CHANGE only. Those of the counted changes which the reader may open, first to take effect first. */
+            changes?: {
+                id: components["schemas"]["Uuid"];
+                code: string;
+                /** @description Absent when the reader's access covers only part of the tenant. */
+                draftedByName?: string;
+                /** Format: date */
+                effectiveDate: string;
+            }[];
             /** @description True when a submission that sends the check's receipt must name this code in acknowledged. Absent otherwise. */
             acknowledge?: boolean;
         };
@@ -29621,6 +29860,8 @@ export interface components {
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
             supersedesId?: components["schemas"]["Uuid"];
+            /** @description True for an approved change that could not be applied on the date it has now; omitted otherwise. */
+            refused?: boolean;
             /** @description The approval step a request in approval waits on now; omitted in every other status. */
             waitingOn?: {
                 roleKey: components["schemas"]["OrgChangeApprovalRoleKey"];
@@ -29795,7 +30036,7 @@ export interface components {
             /** Format: uuid */
             undone_by: string | null;
             undoable: boolean;
-            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now. */
+            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it), or SCOPE when the reader's access does not cover the whole tenant; absent when it can be undone now. */
             undo_blocked_by?: string;
             /**
              * Format: uuid
@@ -30132,6 +30373,13 @@ export interface components {
             recorded_by_name: string | null;
             created_at: components["schemas"]["Timestamp"];
         };
+        OwnAttendanceEntry: {
+            kind: components["schemas"]["AttendanceEntryKind"];
+            segments: components["schemas"]["AttendanceWindow"][];
+            declared?: components["schemas"]["AttendanceDeclaredHours"];
+            /** @description The break taken out of clock times on a day with no work schedule. */
+            break_minutes?: number;
+        };
         OwnAttendanceException: {
             id: components["schemas"]["Uuid"];
             code: string;
@@ -30165,17 +30413,104 @@ export interface components {
             /** Format: date-time */
             resolved_at: string;
         };
+        OwnAttendanceMonth: {
+            month: string;
+            /** @description Every day of `weeks` the person was placed on, so the days of a neighbouring month in the first and last week too. */
+            days: {
+                /** Format: date */
+                date: string;
+                plan: components["schemas"]["AttendancePlan"];
+                entry?: components["schemas"]["OwnAttendanceEntry"];
+                /** @description The day's clock-ins and clock-outs while no record holds them; their time is in no sum yet. Empty for other clock events. */
+                clock?: {
+                    /** @description The first clock-in */
+                    in_minutes?: number;
+                    /** @description The last clock-out, past 1440 after midnight. Absent while the person is clocked in. */
+                    out_minutes?: number;
+                    /** @description Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed. */
+                    clocked_minutes?: number;
+                };
+                /** @description Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise. */
+                missing_out?: boolean;
+                /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
+                worked_minutes?: number;
+                /** @description Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day. */
+                expected_minutes: number;
+                /** @description Worked outside the schedule and approved. */
+                approved_minutes: number;
+                /** @description Approved for today or later and not worked yet. */
+                planned_overtime_minutes: number;
+                /** @description Worked outside the schedule with no decision yet, before the work or after it. */
+                waiting_minutes: number;
+                marks: components["schemas"]["AttendanceMark"][];
+                /** @description Why the person owed no record on the day. Absent when a record was owed. */
+                off_work?: string;
+                /** @description The halves of the day taken as approved leave. Absent when none. */
+                half_leave?: string[];
+            }[];
+            /** @description The Monday-to-Sunday weeks touching the month. */
+            weeks: {
+                /** Format: date */
+                week_start: string;
+                worked_minutes: number;
+                /** @description Worked plus still expected. */
+                projected_minutes: number;
+                /** @description Work past these minutes is overtime: the weekly minutes of a part-time contract, else 40 hours. */
+                standard_minutes: number;
+                /**
+                 * Format: int64
+                 * @description The most the week may hold: the contract's weekly minutes, 40 hours at most, and the overtime the law adds. Absent when the register holds no limit for the date.
+                 */
+                limit_minutes?: number;
+                /** @description Days worked or clocked whose time is in neither sum yet. */
+                uncounted_days: number;
+                /** @description Clocked on the uncounted days before today, breaks included. In neither sum. Absent when none. */
+                clocked_minutes?: number;
+                /**
+                 * @description The projected week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.
+                 * @enum {string}
+                 */
+                tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";
+            }[];
+            /** @description The month's overtime, what still waits first, in one row a day, and then the newest decision. */
+            overtime: {
+                /** Format: date */
+                date: string;
+                /**
+                 * @description WAITING: worked and undecided. REJECTED: refused before the work. NOT_WORK: decided after the work to have been no work.
+                 * @enum {string}
+                 */
+                status: "WAITING" | "APPROVED" | "REJECTED" | "NOT_WORK";
+                /** @description Absent for hours recorded without clock times and for more than one stretch of them. */
+                from_minutes?: number;
+                to_minutes?: number;
+                minutes: number;
+                reason?: string;
+                /** Format: date-time */
+                decided_at?: string;
+            }[];
+            /** @description Records of the month that were corrected or removed, newest first. */
+            corrections: {
+                /** Format: date */
+                date: string;
+                before?: components["schemas"]["OwnAttendanceEntry"];
+                after?: components["schemas"]["OwnAttendanceEntry"];
+                reason?: string;
+                /** Format: date-time */
+                corrected_at: string;
+            }[];
+        };
         OwnAttendanceWeek52: {
             /** Format: date */
             week_start: string;
             /**
              * Format: int64
-             * @description Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds.
+             * @description Recognised minutes of the week's records: no breaks, and nothing for a day still without a record.
              */
             current_minutes: number;
             /**
              * Format: int64
-             * @description Projected time this week in whole minutes, rounded down from seconds.
+             * @description Worked plus the schedule and the approved overtime still to come this week.
              */
             projected_minutes: number;
             /**
@@ -30188,8 +30523,10 @@ export interface components {
              * @description projected_minutes in hours; use projected_minutes.
              */
             projected_hours: number;
+            /** @description Days worked or clocked whose time is in neither sum yet. */
+            uncounted_days?: number;
             /**
-             * @description UNKNOWN: cannot be determined — no statutory working-hours register on file
+             * @description The projected week against the person's own limit. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.
              * @enum {string}
              */
             tone: "OK" | "WARN" | "DANGER" | "UNKNOWN";
@@ -30639,6 +30976,33 @@ export interface components {
                 } & {
                     [key: string]: unknown;
                 })[];
+                /** @description On PRORATION, days that no payroll run lists someone of this pay group for, in the run's period or that of an earlier approved run of the group. Another run that asks about a day asks alone. */
+                unlisted_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                }[];
+                /** @description On PRORATION, such days while the run of the person's earlier pay group that decides them has not closed. */
+                awaited_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                    /** @description The group's name; absent when it is restricted. */
+                    pay_group?: string;
+                }[];
+                /** @description On PRORATION, planned work days that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
+                uncounted_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                    /** @description The minutes planned on these days, shifts on public holidays included. */
+                    scheduled_minutes: number;
+                    /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
+                    counted_in?: string;
+                }[];
             } & {
                 [key: string]: unknown;
             };
@@ -30659,6 +31023,8 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
         };
         PayrollExceptionPage: {
+            /** @description Opaque version of the run these exceptions belong to, sent back as expected_version with a resolution. */
+            decision_version?: string | null;
             items: components["schemas"]["PayrollException"][];
             /** Format: int64 */
             total: number;
@@ -31013,9 +31379,9 @@ export interface components {
             ok: boolean;
             /** @description Soft signal only; can_close is the AND of the hard checks (attendance_material, period_lock). */
             warn: boolean;
-            /** @description A coded note; a client words it and shows a code it does not know as nothing. Months are YYYY-MM, days YYYY-MM-DD, lists comma-separated. On attendance_material: pay_group_roster_ambiguous (the run's legal entity has more than one pay group, so its roster is not known and the run cannot close), roster_empty (nobody to pay), attendance_missing:<people> (lines without closed attendance), or, with warn, snapshot_pending:<months> (the close takes those months' attendance snapshots). On period_lock: period_uncovered:<first day>:<last day>, repeated as :<first day>:<last day> for each further run of days (the attendance days no payroll lock covers), or, with warn, pay_group_lock_at_close (the close locks them for its pay group). On pending_leave: leave_pending:<requests>. On workplace_attendance_close, with warn: unclosed_workplaces:<workplaces>:<months>. */
+            /** @description A coded note; a client words it and shows a code it does not know as nothing. Months are YYYY-MM, days YYYY-MM-DD, lists comma-separated. On attendance_material: pay_group_roster_ambiguous (the run's legal entity has more than one pay group, so its roster is not known and the run cannot close), roster_empty (nobody to pay), attendance_missing:<people> (lines without closed attendance), or, with warn, snapshot_pending:<months> (the close takes those months' attendance snapshots). On period_lock: period_uncovered:<first day>:<last day>, repeated as :<first day>:<last day> for each further run of days (the attendance days no payroll lock covers), or, with warn, pay_group_lock_at_close (the close locks them for its pay group). On pending_leave: leave_pending:<requests>. On workplace_attendance_close, with warn: unclosed_workplaces:<workplaces>:<months>. On unrecorded_days, once for each that applies, planned work days that closed attendance holds without a record, as <people>:<days>:<first day>:<last day>: with warn, days_asked (they have passed: the calculation asks about each person's) and days_to_come (they had not passed at the calculation, or have not yet: the pay group's next run asks), and wage_unit_missing (nothing on record says how these people are paid, so no run asks, and the days count as 0 hours for anyone paid by the hour or day); without, days_in_monthly_pay (the base pay is fixed for the month). */
             note: string | null;
-            /** @description Up to 50 fix-link ids (draft lines missing attendance material, or pending leave requests); the note carries the full count. */
+            /** @description Up to 50 fix-link ids (draft lines missing attendance material, pending leave requests, or employees without a wage unit); the note carries the full count. */
             blocking_refs: components["schemas"]["Uuid"][];
         };
         PayrollProfessionalGate: {
@@ -31115,7 +31481,7 @@ export interface components {
             source_period: string;
             /** @description True when no line of this run would carry a provisional mark. */
             rates_confirmed: boolean;
-            /** @description Deduction codes the run's lines carry as provisional, premiums read on the period end and employment insurance on the pay date. */
+            /** @description Deduction codes the run's lines carry as provisional, every premium read on the period end. */
             pending_provisional_rate_codes: string[];
             /** Format: int64 */
             total_provisional_won: number;
@@ -31228,6 +31594,8 @@ export interface components {
             /** @description True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable. */
             scope_limited?: boolean;
             run: components["schemas"]["PayrollRunSummary"];
+            /** @description Opaque version of the run these figures state, sent back as expected_version with a decision. null when scope_limited. */
+            decision_version?: string | null;
             legal_basis: Record<string, never>;
             source_summary: Record<string, never>;
             lines: components["schemas"]["PayrollLineSummary"][];
@@ -31256,7 +31624,7 @@ export interface components {
             can_record_retro?: boolean;
             /** @description The run's status admits the wage ledger and bank transfer exports. Always sent; optional for older servers. */
             can_export?: boolean;
-            /** @description The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers. */
+            /** @description The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since or while days that no run lists came up, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers. */
             can_withdraw?: boolean;
         };
         /** @enum {string} */
@@ -34096,6 +34464,17 @@ export interface components {
             action: "CONFIRM" | "HOLD";
             /** @description Required for HOLD (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description The decision_version of the exceptions the reader saw. A missing one, or one of a run that was calculated again since, is refused with 409 stale_version. */
+            expected_version?: string;
+        };
+        ResolvePayrollExceptionsRequest: {
+            /** @enum {string} */
+            action: "CONFIRM" | "HOLD";
+            /** @description Stored with each exception. Required for HOLD (a blank reason is rejected with 422). */
+            reason?: string;
+            /** @description The decision_version of the exceptions the reader saw. With a missing one, or one of a run that was calculated again since, nobody is answered (409 stale_version). */
+            expected_version?: string;
+            exception_ids: components["schemas"]["Uuid"][];
         };
         ResolvedInstance: {
             /** Format: uuid */
@@ -42730,6 +43109,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnAttendanceExceptionPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    getMyAttendanceMonth: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Own month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAttendanceMonth"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -63604,6 +64008,65 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    getOrgChangeAccessMoves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The access and what becomes of it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChangeAccessMoves"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    chooseOrgChangeAccessMoves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseOrgChangeAccessMovesRequest"];
+            };
+        };
+        responses: {
+            /** @description The access after the choice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChangeAccessMoves"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     decideOrgChangeApprovalStep: {
         parameters: {
             query?: never;
@@ -65650,6 +66113,7 @@ export interface operations {
                             receipts: {
                                 /** Format: uuid */
                                 document_id: string;
+                                /** @description The month worked, which the run's base period ends in. */
                                 month: string;
                                 calculation_version: number;
                                 amounts: components["schemas"]["IssuedWithholdingAmounts"];
@@ -66133,6 +66597,39 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    resolvePayrollRunExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolvePayrollExceptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description How many exceptions were resolved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        resolved: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     resolvePayrollRunException: {

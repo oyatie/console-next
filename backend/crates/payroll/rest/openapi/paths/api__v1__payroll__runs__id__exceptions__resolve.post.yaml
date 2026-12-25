@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+tags:
+- payroll
+operationId: resolvePayrollRunExceptions
+summary: Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/ResolvePayrollExceptionsRequest'
+responses:
+  '200':
+    description: How many exceptions were resolved.
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [resolved]
+          properties:
+            resolved: { type: integer, minimum: 1 }
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'

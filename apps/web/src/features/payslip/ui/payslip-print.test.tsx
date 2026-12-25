@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDate, fmtMonth } from "@console/i18n/format";
 import { parsePayslipPayload } from "../domain/payslip";
 import { buildPayslipPrintHtml } from "./payslip-print";
 
@@ -42,6 +42,13 @@ test("buildPayslipPrintHtml escapes hostile strings and formats payslip tables c
   expect(html).toContain("3,567,000");
   expect(html).toContain("425,245");
   expect(html).toContain('href="/payslip-print.css"');
+});
+
+test("the printed payslip names the month worked, whichever month its run is named after", () => {
+  const december = { ...slip, attribution_month: "2027-01", period_start: "2026-12-01", period_end: "2026-12-31", pay_date: "2027-01-08" };
+  const html = buildPayslipPrintHtml(parsePayslipPayload(december)!, null);
+  expect(html).toContain(`${fmtMonth("2026-12")} ${t("payslip.title")}`);
+  expect(html).not.toContain(fmtMonth("2027-01"));
 });
 
 test("the printed payslip labels each deduction computed from a provisional rate", () => {

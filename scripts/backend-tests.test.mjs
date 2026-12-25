@@ -568,7 +568,7 @@ test("the database workflow is tiered, pinned and limited to four duration shard
   assert.equal(results.if, "${{ !cancelled() }}");
   assert.equal(results.with["if-no-files-found"], "error");
   for (const workflowJob of Object.values(dbWorkflow.jobs)) for (const step of workflowJob.steps) {
-    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/);
+    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/upload$/);
     assert.ok(!step["continue-on-error"]);
   }
 });
@@ -844,7 +844,7 @@ test("backend tests inherit hardening, pinned tooling, JUnit artifacts and block
   assert.ok(!job["continue-on-error"]);
   assert.ok(job.steps[0].uses.startsWith("step-security/harden-runner@"));
   for (const step of job.steps) {
-    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/);
+    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/upload$/);
     const cacheMaintenance = step.name === "Collect Rust cache changes" || step.with?.name?.startsWith("rust-cache-") === true;
     assert.equal(step["continue-on-error"] ?? false, cacheMaintenance);
   }
@@ -856,7 +856,7 @@ test("backend tests inherit hardening, pinned tooling, JUnit artifacts and block
   const install = job.steps.find((s) => s.name === "Install pinned Rust test runner");
   assert.ok(install.run.includes("releases/download/cargo-nextest-${CARGO_NEXTEST_VERSION}/"));
   assert.match(install.run, /[a-f0-9]{64}.*sha256sum -c -/);
-  const artifact = job.steps.find((s) => s.uses?.startsWith("actions/upload-artifact@") && s.with?.name === "backend-test-results-${{ matrix.shard }}");
+  const artifact = job.steps.find((s) => s.uses === "./.github/actions/upload" && s.with?.name === "backend-test-results-${{ matrix.shard }}");
   assert.equal(artifact.if, "${{ !cancelled() }}");
   assert.equal(artifact.with["if-no-files-found"], "error");
   assert.ok(workflow.jobs["ci-ok"].needs.includes("backend-tests"));

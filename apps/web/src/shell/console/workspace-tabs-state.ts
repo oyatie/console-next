@@ -210,32 +210,17 @@ export function useWorkspaceTabs({
 }) {
   const storageKey = principal ? `console.tabs.${principal}` : null;
   const activeUrl = currentHref ?? pathname;
-  const [state, setState] = useState<{ key: string | null; tabs: StoredTab[]; activeId: string }>(() => {
-    const stored = readStoredWorkspaceTabs(storageKey) ?? [];
-    const storedActive = readStoredActiveWorkspaceTab(storageKey);
-    const reconciled = reconcileWorkspaceTabs(stored, storedActive, {
-      defaultHref,
-      defaultLabel,
-      pathname,
-      pathLabel,
-      isFallbackLabel,
-    });
-    return { key: storageKey, ...reconciled };
+  const page = { defaultHref, defaultLabel, pathname, pathLabel, isFallbackLabel };
+  const stored = () => ({
+    key: storageKey,
+    ...reconcileWorkspaceTabs(readStoredWorkspaceTabs(storageKey) ?? [], readStoredActiveWorkspaceTab(storageKey), page),
   });
+  const [state, setState] = useState(stored);
   /** The current page's tab once closed: the page may hold the move (unsaved input), so the tab goes when the page does. */
   const [leaving, setLeaving] = useState<{ id: string; from: string } | null>(null);
 
   if (state.key !== storageKey) {
-    const stored = readStoredWorkspaceTabs(storageKey) ?? [];
-    const storedActive = readStoredActiveWorkspaceTab(storageKey);
-    const reconciled = reconcileWorkspaceTabs(stored, storedActive, {
-      defaultHref,
-      defaultLabel,
-      pathname,
-      pathLabel,
-      isFallbackLabel,
-    });
-    setState({ key: storageKey, ...reconciled });
+    setState(stored());
   } else {
     const left = leaving !== null && leaving.from !== activeUrl;
     if (left) setLeaving(null);
@@ -249,13 +234,7 @@ export function useWorkspaceTabs({
       (!shouldKeepExplicitLabel && activeTab.label !== pathLabel) ||
       state.tabs[0]?.label !== defaultLabel
     ) {
-      const reconciled = reconcileWorkspaceTabs(open, state.activeId, {
-        defaultHref,
-        defaultLabel,
-        pathname,
-        pathLabel,
-        isFallbackLabel,
-      });
+      const reconciled = reconcileWorkspaceTabs(open, state.activeId, page);
       if (
         reconciled.activeId !== state.activeId ||
         JSON.stringify(reconciled.tabs) !== JSON.stringify(state.tabs)

@@ -106,7 +106,7 @@ pub(super) async fn ensure(w: &World, first: Date, last: Date) {
 }
 
 /// The months a payroll close would snapshot, as a read works them out without writing.
-async fn pending(w: &World, first: Date, last: Date) -> Vec<Date> {
+pub(super) async fn pending(w: &World, first: Date, last: Date) -> Vec<Date> {
     let mut tx = w.store.pool().begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org', $1, true)")
         .bind(w.org.to_string())

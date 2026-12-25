@@ -9,6 +9,11 @@ properties:
     type: string
     minLength: 1
     maxLength: 128
+  long_span_confirmed:
+    type: boolean
+    description: >-
+      Optional (false when omitted). The person says that they clock out only now, although open_shift.next is CLOCK_IN.
+      Without it such a clock-out is refused with 409 attendance.refuse.long_shift, as it may come from a page left open since.
   note:
     type: string
     maxLength: 500

@@ -9,6 +9,7 @@ import {
   isKnownDeductionCode,
   parsePayslipPayload,
   payslipMonth,
+  payslipYear,
   selectPayslipDoc,
   stepBoundaries,
 } from "./payslip";
@@ -69,14 +70,23 @@ describe("payslip domain", () => {
     expect(findDocForMonth(docs, "2026-07")).toBeNull();
   });
 
-  test("payslipMonth falls back from attribution_month to period_end then title", () => {
+  test("payslipMonth falls back from the period to the run's month, then the title", () => {
     const withTitleOnly = {
       title: "Statement 2026-07-01 ~ 2026-07-31",
       payslip_meta: null,
     };
     expect(payslipMonth(withTitleOnly)).toBe("2026-07");
+    expect(payslipMonth({ title: "", payslip_meta: { attribution_month: "2026-08", period_start: "", period_end: "" } })).toBe("2026-08");
     expect(formatShortMonthDay("2026-11-25")).toBe("11-25");
     expect(formatShortMonthDay("invalid")).toBeNull();
+  });
+
+  test("pay of December's work is December's, of that year, though its run is named January", () => {
+    const january = { attribution_month: "2027-01", period_start: "2026-12-01", period_end: "2026-12-31" };
+    expect(payslipMonth({ title: "", payslip_meta: january })).toBe("2026-12");
+    expect(payslipYear({ title: "", payslip_meta: january })).toBe("2026");
+    expect(payslipYear({ title: "2026-07", payslip_meta: null })).toBe("2026");
+    expect(payslipYear({ title: "", payslip_meta: null })).toBeNull();
   });
 
   test("parsePayslipPayload validates totals, nullable breakdowns, and deduction items", () => {

@@ -180,3 +180,32 @@ async fn a_workplace_holder_reads_only_records_inside_its_workplace(pool: PgPool
     let (_, entities) = w.ops.call("GET", "/api/v1/legal-entities", None).await;
     assert!(entities.to_string().contains(&wp_b), "{entities}");
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_history_offers_an_undo_only_to_whoever_may_do_it(pool: PgPool) {
+    const BATCHES: &str = "/api/v1/org-structure/batches";
+    let mut w = world::world_in_setup(pool, lines()).await;
+    let wp_a = w.wp_a.clone();
+    let site = w.holder("WORKPLACE", Some(&wp_a)).await;
+    let (status, body) = site.call("GET", BATCHES, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items = body["items"].as_array().unwrap();
+    assert!(!items.is_empty(), "{body}");
+    for batch in items {
+        let undo = format!("{BATCHES}/{}/undo", batch["id"].as_str().unwrap());
+        assert_eq!(batch["undo_blocked_by"], "SCOPE", "{batch}");
+        let (status, refusal) = site.call("GET", &undo, None).await;
+        assert_eq!(
+            (status, code(&refusal)),
+            (StatusCode::FORBIDDEN, "scope_tenant_wide_only")
+        );
+    }
+
+    // Whoever may undo them is told what stands in the way, if anything does.
+    let (_, all) = w.ops.call("GET", BATCHES, None).await;
+    assert!(all["items"].as_array().unwrap().len() >= items.len());
+    assert!(!all.to_string().contains("SCOPE"), "{all}");
+    let undo = format!("{BATCHES}/{}/undo", items[0]["id"].as_str().unwrap());
+    let (status, _) = w.ops.call("GET", &undo, None).await;
+    assert_ne!(status, StatusCode::FORBIDDEN);
+}

@@ -159,7 +159,7 @@ test('proof runs on dev for a dispatch, a green platform push or a green nightly
       assert.equal(jobIf('publish', {proof, gates}), Boolean(sha) && result === 'pass', `publish for ${JSON.stringify({sha, result})}`);
     }
   }
-  const upload = workflow.jobs.proof.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const upload = workflow.jobs.proof.steps.find(step => step.uses === './.github/actions/upload');
   assert.equal(upload.if, "steps.proof.outputs.sha != ''");
 });
 
@@ -407,6 +407,21 @@ for (const [name, message] of [
   } finally { rmSync(dir, {recursive:true, force:true}); }
 });
 
+test('promotion accepts the platform summary only when it ran green on the dev push', async () => {
+  const {assertPromotion} = await api();
+  const summary = input => input.jobs.find(job => job.name === 'platform-ok');
+  assert.ok(summary(proof()));
+  assert.doesNotThrow(() => assertPromotion(proof(), historyRoot));
+  for (const conclusion of ['failure', 'skipped', 'cancelled']) {
+    const input = proof();
+    summary(input).conclusion = conclusion;
+    assert.throws(() => assertPromotion(input, historyRoot), /PROMOTE_NOT_GREEN/, conclusion);
+  }
+  const input = proof();
+  input.jobs = input.jobs.filter(job => job.name !== 'platform-ok');
+  assert.throws(() => assertPromotion(input, historyRoot), /PROMOTE_NOT_GREEN: missing platform-ok/);
+});
+
 test('PROMOTE_NOT_GREEN: refuses expressions in non-matrix display names', async () => {
   const {assertPromotion} = await api();
   const dir = mkdtempSync(join(tmpdir(), 'promotion-name-'));
@@ -567,7 +582,7 @@ async function publishingFixture(options = {}) {
       }
       if (args[0] === 'verify' && ref.endsWith(digests.artifact) &&
         (args.some(a => a.includes('platform.yml')) || !signed)) {
-        throw new Error('no matching signature');
+        throw new Error(signed ? 'no matching attestations: no matching CertificateIdentity found' : 'no signatures found');
       }
       if (args[0] === 'verify-attestation') {
         if (options.missingAttestation || !attested) throw new Error('no attestations found');
@@ -1174,6 +1189,57 @@ test('publisher tries the attest again after a transparency-log outage, and publ
     assert.deepEqual(fixture.calls[first + 1], fixture.calls[first], 'the same call is tried again');
     assert.deepEqual(fixture.slept, [5000]);
     assert.equal(fixture.calls.filter(call => call[0] === 'flux' && call[1] === 'push').length, 1);
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+// The publisher shows twice that verification can fail: for the unsigned artifact, and for the signed one under the build's
+// identity. As execFileSync reports it, the failure starts with the command line, which names a certificate identity.
+const verifyFailure = detail => new Error('Command failed: cosign verify --certificate-identity=' +
+  'https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev ref' +
+  (detail && `\nError: ${detail}\nerror during command execution: ${detail}\n`));
+const wrongSigner = 'no matching signatures: none of the expected identities matched what was in the certificate, got subjects ' +
+  '[https://github.com/example/console/.github/workflows/promote.yml@refs/heads/dev] with issuer https://token.actions.githubusercontent.com';
+const controls = {'unsigned artifact':1, 'build identity':3}; // The verify calls of a first publish before each control.
+const unreachable = 'Get "https://ghcr.io/v2/": dial tcp: connect: connection refused';
+
+for (const [control, earlier] of Object.entries(controls)) for (const [reason, detail, tries] of [
+  ['an outage', unreachable, 5],
+  ['an outage while checking the signature', `no matching signatures: ${unreachable}`, 1],
+  ['an error that is neither', 'loading the trusted root: unexpected end of JSON input', 1],
+  ['a cosign that died without a word', '', 1],
+  // cosign drops an error of its first lookup and goes on to report that it found no signature.
+  control === 'build identity' ? ['a signature it did not find', 'no signatures found', 5] : ['a wrong signer', wrongSigner, 1],
+]) test(`the ${control} control does not take ${reason} for the refusal it expects`, async t => {
+  t.mock.method(console, 'error', () => {});
+  const failure = verifyFailure(detail);
+  const fixture = await publishingFixture({faults:{verify:[...Array(earlier), ...Array(tries).fill(failure)]}});
+  try {
+    await assert.rejects(fixture.publish(), actual => actual === failure);
+    assert.equal(fixture.calls.some(call => call[0] === 'flux' && call[1] === 'tag'), false, 'the channel stays where it was');
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+// The pinned cosign checks bundles first, and words a wrong signer there in its own way.
+for (const signer of [wrongSigner, 'no matching attestations: failed to verify certificate identity: no matching CertificateIdentity found, ' +
+  'last error: expected SAN value "https://github.com/example/console/.github/workflows/platform.yml@refs/heads/dev", got ' +
+  '"https://github.com/example/console/.github/workflows/promote.yml@refs/heads/dev"']) {
+  test(`both controls accept a refusal as cosign words it: ${signer.split(':')[0]}`, async () => {
+    const fixture = await publishingFixture({faults:{verify:[undefined, verifyFailure('no signatures found'), undefined, verifyFailure(signer)]}});
+    try {
+      assert.equal((await fixture.publish()).published, true);
+      assert.deepEqual(fixture.slept, [], 'a refusal is not asked twice');
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  });
+}
+
+// Only the unsigned artifact may have no signature: the shadow, the signed artifact and the build identity's check of it look again.
+test('publisher looks again for a signature that cosign did not find, where there has to be one', async t => {
+  t.mock.method(console, 'error', () => {});
+  const lost = verifyFailure('no signatures found');
+  const fixture = await publishingFixture({faults:{verify:[lost, undefined, undefined, lost, undefined, lost]}});
+  try {
+    assert.equal((await fixture.publish()).published, true);
+    assert.deepEqual(fixture.slept, [5000, 5000, 5000]);
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 

@@ -295,6 +295,14 @@ pub struct UnmappedCompany {
     pub employees: i64,
 }
 
+/// A legal entity's names, as its own record serves them.
+#[derive(Debug, Clone, Serialize)]
+pub struct EntityNames {
+    pub name: String,
+    pub display_name: Option<String>,
+    pub english_name: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AssignmentView {
     pub id: Uuid,
@@ -306,4 +314,9 @@ pub struct AssignmentView {
     #[serde(with = "crate::iso_date::option")]
     pub valid_to: Option<time::Date>,
     pub cause: String,
+    /// On reads: today's names, where the reader's own list of legal entities shows them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legal_entity_names: Option<EntityNames>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workplace_name: Option<String>,
 }

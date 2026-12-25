@@ -18,18 +18,19 @@ use uuid::Uuid;
 
 use crate::fixture::{Fixture, fixture};
 use crate::void::{code, delete_body, go_live, register, tombstone, version, visible};
+use crate::void_merged::merge;
 
 fn body(ids: &[Uuid]) -> BulkSetupDeleteRequest {
     serde_json::from_value(json!({ "employee_ids": ids })).unwrap()
 }
 
-async fn bulk(f: &Fixture, ids: &[Uuid]) -> Result<BulkSetupDeleteResponse, HrError> {
+pub(crate) async fn bulk(f: &Fixture, ids: &[Uuid]) -> Result<BulkSetupDeleteResponse, HrError> {
     f.hr.bulk_setup_delete_employees(f.principal.clone(), body(ids))
         .await
 }
 
 /// Each person's answer: `None` when cancelled, else the refusal's code.
-fn answers(done: &BulkSetupDeleteResponse) -> BTreeMap<Uuid, Option<&'static str>> {
+pub(crate) fn answers(done: &BulkSetupDeleteResponse) -> BTreeMap<Uuid, Option<&'static str>> {
     done.results
         .iter()
         .map(|r| (r.employee_id, if r.ok { None } else { r.code }))
@@ -74,19 +75,7 @@ async fn a_bulk_setup_delete_cancels_everyone_it_can_and_names_each_refusal(pool
     .unwrap();
     let kept = register(&f, "bk-5", "2026-09-01", "B-005").await;
     let duplicate = register(&f, "bk-6", "2026-09-01", "B-006").await;
-    sqlx::query(
-        "WITH merge AS (INSERT INTO employee_identity_resolutions (org_id, employee_id, verdict, \
-           merged_into_employee_id, reason_code, resolved_by, step_up_assertion_id) \
-           VALUES ($1, $2, 'SAME', $3, 'DUPLICATE', $4, gen_random_uuid())) \
-         UPDATE employees SET merged_into_employee_id = $3 WHERE org_id = $1 AND id = $2",
-    )
-    .bind(org)
-    .bind(duplicate)
-    .bind(kept)
-    .bind(*f.principal.user_id.as_uuid())
-    .execute(&pool)
-    .await
-    .unwrap();
+    merge(&pool, &f, duplicate, kept).await;
     let gone = register(&f, "bk-7", "2026-09-01", "B-007").await;
     f.hr.setup_delete_employee(
         f.principal.clone(),

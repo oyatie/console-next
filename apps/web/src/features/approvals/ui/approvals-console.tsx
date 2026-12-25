@@ -229,7 +229,7 @@ export function ConsoleApprovalsTable({
       wide: true,
       cell: item => (
         <time className="num muted" dateTime={item.requested_at}>
-          {fmtDate(item.requested_at.slice(0, 10))}
+          {fmtDate(item.requested_at)}
         </time>
       ),
     },

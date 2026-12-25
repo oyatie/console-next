@@ -14,8 +14,8 @@ import { receipts, useLastRegistration } from "./use-register-receipts";
  * `away`: the reader went on from the roster to a task whose commit bar comes where this stands. What is finished gives way
  * with the press and is back, undo and all, with the roster; an undo not answered yet, or refused, stays.
  */
-export function RegisterToast({ inline = false, away = false }: { inline?: boolean; away?: boolean }) {
-  const last = useLastRegistration();
+export function RegisterToast({ inline = false, away = false, listed }: { inline?: boolean; away?: boolean; listed?: boolean }) {
+  const last = useLastRegistration(listed);
   if (!last || (away && !last.undoing && !last.undoError)) return null;
   const { missed } = last;
   const content = <>
@@ -25,6 +25,7 @@ export function RegisterToast({ inline = false, away = false }: { inline?: boole
         state="applied"
         message={[last.title, ...last.notes].join(" · ")}
         onUndo={last.undo}
+        undoWhy={last.undoWhy}
         undoing={last.undoing}
         onDismiss={last.drop}
         actions={<Link to="/people/$id" params={{ id: last.r.id }} search={{}} className={receiptAction}>{t("register.openRecord")}</Link>}
