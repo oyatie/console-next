@@ -9,6 +9,7 @@ vi.mock("../../../lib/react/command", () => ({ useCommand: (options: { forget?: 
   command.options = options;
   return { isPending: true, error: null, mutate: vi.fn(), reset: vi.fn() };
 } }));
+vi.mock("./form-download", () => ({ FormDownload: () => null }));
 beforeAll(() => loadCatalog("ko"));
 
 test("pending roster reads lock their source and dates and forget the raw workbook result", () => {
