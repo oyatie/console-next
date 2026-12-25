@@ -14024,6 +14024,15 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/exceptions/resolve",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__exceptions__resolve.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve",
         operations: &[Operation {
             method: "post",
@@ -14395,6 +14404,12 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         name: "ResolvePayrollExceptionRequest",
         body: include_str!(
             "../../payroll/rest/openapi/schemas/ResolvePayrollExceptionRequest.yaml"
+        ),
+    },
+    NamedYaml {
+        name: "ResolvePayrollExceptionsRequest",
+        body: include_str!(
+            "../../payroll/rest/openapi/schemas/ResolvePayrollExceptionsRequest.yaml"
         ),
     },
     NamedYaml {
