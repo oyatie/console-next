@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
-import { fmtDate, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { ApiError } from "@console/api";
 import { codeText } from "../../lib/code-text";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
-import type { PayGroup, PayrollException, PayrollRate, PayrollRates, PayrollRun } from "./api";
+import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
 import {
   exactPercent,
   type PayrollLineSummary,
@@ -335,25 +335,4 @@ export function employerPremiumRows(receipt?: EmployerReceipt | null) {
     { key: "insurance-source", label: t("payrollRun.employer.evidence"), value: t("payrollRun.employer.reference",
       { month: receipt.assessment_month, reference: receipt.evidence_ref }) },
   ];
-}
-
-/** What an exception of a run asks, in one line. */
-export function exceptionSummary(exc: PayrollException): string {
-  const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
-  const { unlisted_days = [], awaited_days = [], uncounted_days = [] } = exc.detail;
-  if (unlisted_days.length || awaited_days.length || uncounted_days.length) {
-    return [
-      ...unlisted_days.map((days) => t("payrollRun.exceptions.unlistedDays", { span: daySpan(days) })),
-      ...awaited_days.map((days) =>
-        t("payrollRun.exceptions.awaitedDays", { span: daySpan(days), group: days.pay_group ?? t("payrollRun.exceptions.anotherGroup") })),
-      ...uncounted_days.map((days) =>
-        t(days.counted_in ? "payrollRun.exceptions.uncountedEarlier" : "payrollRun.exceptions.uncountedDays",
-          { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
-    ].join(" · ");
-  }
-  const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
-  if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {
-    return t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });
-  }
-  return base || exc.summary_ko;
 }
