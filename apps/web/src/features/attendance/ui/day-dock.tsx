@@ -19,12 +19,12 @@ import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } f
 import { duration } from "../domain/minutes";
 import { toKeep } from "../domain/month-console-summary";
 import { closed } from "../domain/month-state";
-import { bucketsText, clockedText, clockText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, useDeclaredHours, type DayDockMode } from "../present";
+import { bucketsText, clockedText, clockText, dateText, entryText, leftOutText, plannedVsActualSummaryText, refusalText, shiftText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
 import { DeclaredOvertimeApproval } from "./declared-overtime-approval";
-import { KeepRecords, leftOutText } from "./keep-records";
+import { KeepRecords } from "./keep-records";
 import { MarkChip } from "./mark-chip";
 import s from "./records.module.css";
 

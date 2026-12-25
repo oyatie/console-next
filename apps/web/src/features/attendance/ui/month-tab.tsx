@@ -18,7 +18,7 @@ import { shiftMonth } from "../domain/month";
 import { cellKey, draftState, splitKey } from "../domain/grid";
 import { suggestFix } from "../domain/grammar";
 import { pageState } from "../domain/month-state";
-import { adjustedText, dayPaneHead, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
+import { adjustedText, afterCloseText, dayPaneHead, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { FirstSchedule } from "./first-schedule";
 import { KeepRecords, type KeepDay } from "./keep-records";
@@ -157,7 +157,7 @@ export function MonthTab() {
     };
   }, [loaded, total, days, serverSummary]);
   const openIssues = useMemo(() => extractOpenIssues(loaded), [loaded]);
-  const lateDays = useMemo(() => (lateFilter ? extractOpenIssues(filteredRows, lateFilter) : undefined), [filteredRows, lateFilter]);
+  const lateDays = useMemo(() => (lateFilter ? { label: afterCloseText(lateFilter), days: extractOpenIssues(filteredRows, lateFilter) } : undefined), [filteredRows, lateFilter]);
   const openIssue = (item: OpenIssueRow) => {
     setRange(at(item.employeeId, item.date));
     openDayDock(item.employeeId, item.date, item.own);
@@ -255,7 +255,7 @@ export function MonthTab() {
       monthState={monthState}
       filter={filter}
       onFilter={setFilter}
-      lateDays={lateDays}
+      late={lateDays}
       summary={summary}
       workPatternSummary={workPatternSummary}
       openIssues={openIssues}

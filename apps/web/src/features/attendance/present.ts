@@ -6,7 +6,7 @@ import { commitLabel } from "../../ui/composer/actions";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
+import { closeBlockedOf, type AfterCloseFilter, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
 import { declaredText, markTone } from "./domain/day";
 import { BUCKETS, totals, typedHours, type BucketKey } from "./domain/buckets";
 
@@ -224,3 +224,15 @@ export const closeRefusal = (error: unknown) => (code: string): string | undefin
   const checks = code === "close_blocked" ? closeBlockedOf(error) : [];
   return checks.length > 0 ? t("attendanceClose.refused", { checks: checks.map(closeCheckLabel).join(", ") }) : undefined;
 };
+
+/** What an after-close filter asks about. */
+export const afterCloseText = (filter: AfterCloseFilter) => t(filter === "owed" ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");
+
+/** What stays out of the hours when these records are kept: said before the press that keeps them. */
+export function leftOutText(days: readonly { left_out_minutes?: number }[]) {
+  const known = days.flatMap((d) => d.left_out_minutes ?? []);
+  return [
+    known.length > 0 && t("attendanceClose.keep.leftOut", { time: fmtMinutes(known.reduce((a, b) => a + b, 0)) }),
+    known.length < days.length && t("attendanceClose.keep.unknown", { count: days.length - known.length }),
+  ].filter(Boolean).join(" · ");
+}

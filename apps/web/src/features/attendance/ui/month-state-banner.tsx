@@ -32,12 +32,12 @@ export function MonthStateBanner({ state, month, summary, onFilter, keep }: {
   const show = (filter: AfterCloseFilter, count: string) => <Button key={filter} variant="link" onClick={() => onFilter?.(filter)}>{count}</Button>;
   const parts = [
     owed > 0 && show("owed", t("attendanceClose.after.count", { people, days: owed })),
-    text && <span key="state">{text}</span>,
+    text,
     scheduled > 0 && show("as_scheduled", t("attendanceClose.after.countScheduled", { days: scheduled })),
   ].filter(Boolean);
   return (
     <Banner tone={owed > 0 || (!open && ATTENDANCE_MONTH_STATE.tone?.[state.state] === "warn") ? "warn" : "info"} actions={<>{keep}<Link to="/people/period-locks" search={unlock ? { unlock } : {}}>{link}</Link></>}>
-      {parts.length > 1 ? <p>{parts.flatMap((part, i) => (i ? [" · ", part] : [part]))}</p> : parts}
+      <div>{parts.flatMap((part, i) => (i ? [" · ", part] : [part]))}</div>
     </Banner>
   );
 }

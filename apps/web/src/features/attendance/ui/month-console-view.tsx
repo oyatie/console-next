@@ -23,7 +23,7 @@ import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { MonthConsoleBottom } from "./month-console-bottom";
 import { MonthConsoleSummary } from "./month-console-summary";
-import { afterCloseFilter, summarizeDailyFooter, type MonthFilter, type OpenIssueRow, type summarizeMonth } from "../domain/month-console-summary";
+import { summarizeDailyFooter, type MonthFilter, type OpenIssueRow, type summarizeMonth } from "../domain/month-console-summary";
 import { MonthGridView, type GridAct } from "./month-grid-view";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
@@ -45,7 +45,7 @@ type Props = {
   filter: MonthFilter;
   onFilter: (f: MonthFilter) => void;
   /** The days an after-close filter asks about, in place of the open exceptions. */
-  lateDays?: readonly OpenIssueRow[];
+  late?: { label: string; days: readonly OpenIssueRow[] };
   summary: ReturnType<typeof summarizeMonth>;
   workPatternSummary?: string | null;
   openIssues: readonly OpenIssueRow[];
@@ -83,7 +83,7 @@ export function MonthConsoleView({
   monthState,
   filter,
   onFilter,
-  lateDays,
+  late,
   summary,
   workPatternSummary,
   openIssues,
@@ -165,8 +165,6 @@ export function MonthConsoleView({
           : { wp: undefined, kind: undefined, id: undefined, unit: undefined },
     );
   const phaseLine = useAttendancePhaseLine();
-  const late = afterCloseFilter(filter);
-  const lateTitle = late && t(late === "owed" ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");
   return (
     <MonthGridPattern
       q={grid}
@@ -209,7 +207,7 @@ export function MonthConsoleView({
                 { id: "all", label: t("home.inbox.filter.all") },
                 { id: "issues", label: t("attendance.monthConsole.filter.issues"), count: summary.issuePeopleCount || undefined, tone: summary.issuePeopleCount > 0 ? "warn" : undefined },
                 { id: "overtime", label: t("attendance.monthConsole.filter.overtime"), count: summary.overtimePeopleCount || undefined },
-                ...(late ? [{ id: late, label: lateTitle }] : []),
+                ...(late ? [{ id: filter, label: late.label }] : []),
               ]}
             />
           </>
@@ -294,7 +292,7 @@ export function MonthConsoleView({
           </>
         )
       }
-      bottom={rows.length > 0 ? <MonthConsoleBottom key={filter} title={lateTitle} issues={lateDays ?? openIssues} selectedKey={selectedDayKey} onInspect={onInspectIssue} /> : undefined}
+      bottom={rows.length > 0 ? <MonthConsoleBottom key={filter} title={late?.label} issues={late?.days ?? openIssues} selectedKey={selectedDayKey} onInspect={onInspectIssue} /> : undefined}
       record={record}
       overlays={overlays}
       statusSegments={rows.length > 0 ? [

@@ -1,24 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { fmtMinutes } from "@console/i18n/format";
 import type { components } from "@console/api/schema";
 import type { ReactNode } from "react";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { keepRecords, type Day } from "../api";
-import { refusalText } from "../present";
+import { leftOutText, refusalText } from "../present";
 
 export type KeepDay = components["schemas"]["AttendanceKeepInput"]["days"][number] & { left_out_minutes?: number };
-
-/** What stays out of the hours when these records are kept: said before the press that keeps them. */
-export function leftOutText(days: readonly { left_out_minutes?: number }[]) {
-  const known = days.flatMap((d) => d.left_out_minutes ?? []);
-  return [
-    known.length > 0 && t("attendanceClose.keep.leftOut", { time: fmtMinutes(known.reduce((a, b) => a + b, 0)) }),
-    known.length < days.length && t("attendanceClose.keep.unknown", { count: days.length - known.length }),
-  ].filter(Boolean).join(" · ");
-}
 
 /** What a save leaves out of the clock times on screen, as the server's preview counted it. */
 export function LeftOutLine({ after, pending }: { after: Pick<Day, "after_close"> | undefined; pending: boolean }) {
