@@ -9,8 +9,15 @@ use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
 pub(super) type Clocks = BTreeMap<Date, OwnClock>;
-/// With when the last event of each date was stored.
-pub(super) type StoredClocks = BTreeMap<Date, (OwnClock, OffsetDateTime)>;
+pub(super) type StoredClocks = BTreeMap<Date, StoredClock>;
+
+pub(super) struct StoredClock {
+    pub clock: OwnClock,
+    /// Each clock-in to its clock-out.
+    pub stretches: Vec<(u16, u16)>,
+    /// When the last event of the date was stored.
+    pub stored_at: OffsetDateTime,
+}
 
 /// The date and the minute of it in Korea.
 pub(super) fn kst(at: OffsetDateTime) -> (Date, i64) {
@@ -30,7 +37,7 @@ pub(super) async fn clocks(
     to: Date,
 ) -> Result<HashMap<Uuid, Clocks>, sqlx::Error> {
     let stored = stored_clocks(tx, people, from, to).await?;
-    let clocks = |days: StoredClocks| days.into_iter().map(|(day, (clock, _))| (day, clock));
+    let clocks = |days: StoredClocks| days.into_iter().map(|(day, stored)| (day, stored.clock));
     let people = stored.into_iter();
     Ok(people
         .map(|(id, days)| (id, clocks(days).collect()))
@@ -65,9 +72,13 @@ pub(super) async fn stored_clocks(
         let (on, minute) = kst(at);
         let minutes = u16::try_from((on - date).whole_minutes() + minute).ok();
         let clocks = people.entry(person).or_default();
-        let first = || (OwnClock::default(), stored_at);
-        let (clock, last_stored) = clocks.entry(date).or_insert_with(first);
-        *last_stored = stored_at.max(*last_stored);
+        let stored = clocks.entry(date).or_insert_with(|| StoredClock {
+            clock: OwnClock::default(),
+            stretches: Vec::new(),
+            stored_at,
+        });
+        stored.stored_at = stored_at.max(stored.stored_at);
+        let clock = &mut stored.clock;
         match kind.as_str() {
             "CLOCK_IN" => {
                 // In twice: the stretch began with the first.
@@ -81,6 +92,7 @@ pub(super) async fn stored_clocks(
             "CLOCK_OUT" => {
                 if let (Some((.., Some(first))), Some(last)) = (since, minutes) {
                     clock.clocked_minutes += u32::from(last.saturating_sub(first));
+                    stored.stretches.push((first, last));
                 }
                 clock.out_minutes = minutes;
                 clock.again_minutes = None;

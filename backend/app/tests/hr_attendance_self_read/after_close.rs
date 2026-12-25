@@ -16,6 +16,12 @@ async fn locked_month(pool: &PgPool, toggles: &str) -> (Uuid, Uuid, axum::Router
     let open = press(&app, &token, "CLOCK_IN", "open-month").await;
     assert_eq!(open.status, StatusCode::OK, "{}", open.json);
     assert_eq!(open.json.get("after_close"), None, "{}", open.json);
+    sqlx::query("INSERT INTO tenant_setting_overrides(org_id,key,value,effective_from,set_by,reason_code) VALUES ($1,'attendance.console_clock_out','true',now(),$2,'TEST')")
+        .bind(*OrgId::one().as_uuid())
+        .bind(*actor.as_uuid())
+        .execute(pool)
+        .await
+        .unwrap();
     let lock = sqlx::query_scalar(
         "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason, locked_by) \
          VALUES ($1, 'payroll', CURRENT_DATE - 40, CURRENT_DATE + 40, 'month close', $2) RETURNING id",
@@ -47,12 +53,17 @@ async fn a_press_under_a_payroll_lock_is_kept_and_names_the_lock(pool: PgPool) {
         .await
         .unwrap();
     let again = press(&app, &token, "BUSINESS_TRIP", "locked-month").await;
-    assert_eq!(
-        (&again.json["after_close"], &again.json["duplicate"]),
-        (&json!(true), &json!(true)),
-        "{}",
-        again.json
-    );
+    assert_eq!(again.json["duplicate"], true, "{}", again.json);
+    assert_eq!(again.json.get("after_close"), None, "still at work");
+    for duplicate in [false, true] {
+        let left = press(&app, &token, "CLOCK_OUT", "locked-month-out").await;
+        assert_eq!(
+            (&left.json["after_close"], &left.json["duplicate"]),
+            (&json!(true), &json!(duplicate)),
+            "{}",
+            left.json
+        );
+    }
     let stored: Vec<(String, Option<String>)> = sqlx::query_as(
         "SELECT r.kind, a.after_snap->>'period_lock_id' FROM employee_attendance_records r \
          JOIN payroll_attendance_material_refs m ON m.attendance_record_id = r.id \
@@ -67,7 +78,8 @@ async fn a_press_under_a_payroll_lock_is_kept_and_names_the_lock(pool: PgPool) {
         stored,
         [
             ("CLOCK_IN".to_owned(), None),
-            ("BUSINESS_TRIP".to_owned(), Some(lock.to_string()))
+            ("BUSINESS_TRIP".to_owned(), Some(lock.to_string())),
+            ("CLOCK_OUT".to_owned(), Some(lock.to_string()))
         ]
     );
 }

@@ -1249,8 +1249,8 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            14 + 13 + 9 + 2,
-            "14 manager and own paths, 13 schedule paths, 9 record/import paths, and 2 overtime decision resources"
+            14 + 13 + 10 + 2,
+            "14 manager and own paths, 13 schedule paths, 10 record/import paths, and 2 overtime decision resources"
         );
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));

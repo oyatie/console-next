@@ -279,4 +279,5 @@ async fn two_thousand_people_have_stable_uuid_pages_and_unpaged_counts(owner: Pg
         elapsed.as_secs_f64() < 2.0,
         "2,000 people over 31 days took {elapsed:?}"
     );
+    super::after_close_scale::october_closed_on_the_20th(&w).await;
 }

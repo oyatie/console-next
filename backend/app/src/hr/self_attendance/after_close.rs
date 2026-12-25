@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A clock event of a closed or locked day. It is kept, and its answer says that HR sees it, while
-//! the release that lets people clock in here is on; it is refused until then, as no payroll run
-//! asks about such a day yet.
+//! A clock event of a closed or locked day. While the release that lets people clock in here is on it
+//! is kept, and its answer says when HR takes it over. Until then an event dated in a locked payroll
+//! period is refused, as no payroll run asks about such a day yet; the close of a workplace alone
+//! refuses none, nor does a lock that a night's clock-out is dated after.
 use super::*;
 
 /// The release toggle, which the web app reads too.
@@ -25,7 +26,7 @@ pub(in crate::hr) struct ClockedResponse {
 }
 
 impl ClockedResponse {
-    /// `after_close` as HR's marks show the day at this moment.
+    /// `after_close` while HR's marks show the day as one that pay may be due for.
     pub(super) async fn of(
         tx: &mut sqlx::Transaction<'_, Postgres>,
         org: Uuid,

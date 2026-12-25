@@ -6457,7 +6457,8 @@
     "update": {
      "st": "ok",
      "be": [
-      "POST /api/v1/attendance/entries/{entry_id}/correct"
+      "POST /api/v1/attendance/entries/{entry_id}/correct",
+      "POST /api/v1/attendance/entries/keep"
      ]
     },
     "lifecycle": {

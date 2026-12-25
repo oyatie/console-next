@@ -4,7 +4,7 @@ pub mod thresholds;
 
 use console_attendance_domain::records::Declared;
 use serde::{Deserialize, Serialize};
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
@@ -131,6 +131,24 @@ pub struct CorrectInput {
 pub struct VoidInput {
     pub reason: String,
     pub evidence: Evidence,
+}
+
+/// The records of days clocked after a close, to stay as they are (`keep`) or to be asked about
+/// again.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeepInput {
+    pub days: Vec<KeepDay>,
+    pub keep: bool,
+}
+
+/// A record and the clock event it is kept beside: a later one is not decided with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeepDay {
+    pub entry_id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    pub clocked_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Deserialize)]

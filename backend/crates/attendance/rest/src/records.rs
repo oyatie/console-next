@@ -17,7 +17,7 @@ use console_attendance_adapter_postgres::{
 };
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{
-    CorrectInput, PreviewInput, SaveInput, UndoInput, VoidInput,
+    CorrectInput, KeepInput, PreviewInput, SaveInput, UndoInput, VoidInput,
 };
 use console_attendance_application::records_read::{
     DayBoard, MonthGrid, PersonMonth, SavePreview, SaveReceipt,
@@ -44,6 +44,7 @@ pub const DAYS_PATH: &str = "/api/v1/attendance/days";
 pub const MONTH_PATH: &str = "/api/v1/attendance/month";
 pub const PERSON_MONTH_PATH: &str = "/api/v1/attendance/people/{employee_id}/month";
 pub const ENTRIES_PREVIEW_PATH: &str = "/api/v1/attendance/entries/preview";
+pub const ENTRIES_KEEP_PATH: &str = "/api/v1/attendance/entries/keep";
 pub const ENTRIES_PATH: &str = "/api/v1/attendance/entries";
 pub const BATCH_UNDO_PATH: &str = "/api/v1/attendance/batches/{batch_id}/undo";
 pub const ENTRY_CORRECT_PATH: &str = "/api/v1/attendance/entries/{entry_id}/correct";
@@ -72,6 +73,7 @@ pub(crate) fn router() -> axum::Router<AttendanceRestState> {
         .route(PERSON_MONTH_PATH, get(person_month))
         .route(ENTRIES_PREVIEW_PATH, post(preview))
         .route(ENTRIES_PATH, post(save))
+        .route(ENTRIES_KEEP_PATH, post(keep))
         .route(BATCH_UNDO_PATH, post(undo))
         .route(ENTRY_CORRECT_PATH, post(correct))
         .route(ENTRY_VOID_PATH, post(void))
@@ -286,6 +288,21 @@ async fn undo(
             .await
             .map_err(RestError::schedule)?,
     ))
+}
+
+/// The right to correct a record is the right to decide that it stays.
+async fn keep(
+    State(s): State<AttendanceRestState>,
+    h: HeaderMap,
+    Body(b): Body<KeepInput>,
+) -> Result<Json<serde_json::Value>, RestError> {
+    let c = caller(&principal(&s, &h).await?, WRITE)?;
+    let days = s
+        .store
+        .keep_records(&c, b)
+        .await
+        .map_err(RestError::schedule)?;
+    Ok(Json(json!({ "days": days })))
 }
 
 async fn correct(

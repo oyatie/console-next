@@ -1,0 +1,12 @@
+tags: [attendance]
+operationId: keepAttendanceRecords
+summary: Keep the records of days clocked after the close as they are, or take that back; no hours and no record change, so a closed month takes it
+security: [{ bearerAuth: [] }]
+requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceKeepInput' } } } }
+responses:
+  '200': { description: 'Decided. Days already as asked are left alone, so a repeated request changes nothing.', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceKeepReceipt' } } } }
+  '401': { $ref: '#/components/responses/Unauthorized' }
+  '403': { $ref: '#/components/responses/Forbidden' }
+  '404': { $ref: '#/components/responses/NotFound' }
+  '409': { $ref: '#/components/responses/Conflict' }
+  '422': { $ref: '#/components/responses/ValidationError' }

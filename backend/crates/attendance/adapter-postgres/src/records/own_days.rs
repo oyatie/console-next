@@ -18,7 +18,7 @@ use super::clocks::{Clocks, clocks, kst};
 use super::day::{Evaluated, as_shown, counted, plan_read};
 use super::decisions::{DayDecisions, DayRecords};
 use super::half_leave::covered;
-use super::late_clocks::{LateDays, late_days};
+use super::late_clocks::{LateDay, LateDays, late_days};
 use super::own_decisions::waiting;
 use super::roster::Member;
 use super::thresholds::RecordSettings;
@@ -37,7 +37,7 @@ pub(crate) struct DaySource {
     pub(crate) part_time: PartTime,
     /// Clock events by the date they belong to.
     clocks: HashMap<Uuid, Clocks>,
-    /// Those of the days that wait for HR: no closed record holds them.
+    /// Those of the days clocked after a close that no record has taken in.
     late: HashMap<Uuid, LateDays>,
     range: (Date, Date),
     pub(crate) today: Date,
@@ -175,12 +175,13 @@ impl DaySource {
         let none = DayDecisions::default();
         let shown = own.evaluated.iter().map(|(date, _, day, entry)| {
             let decisions = self.records.decisions.get(&(id, *date)).unwrap_or(&none);
-            let late = late.get(date).map(|l| l.clock);
-            let clock = clocks.get(date).copied().or(late);
+            let late = late.get(date);
+            let clock = clocks.get(date).copied().or(late.map(|l| l.clock));
             let missing_out = own.uncounted.get(date).map(|d| d.mark) == Some(Mark::MissingOut);
             OwnMonthDay {
                 missing_out,
-                after_close: late.is_some(),
+                after_close: late.is_some_and(LateDay::owed),
+                kept: late.is_some_and(|l| l.kept.is_some()),
                 ..own_day(*date, day, entry.clone(), clock, decisions, today)
             }
         });
@@ -274,6 +275,7 @@ fn own_day(
         marks: day.marks.clone(),
         missing_out: false,
         after_close: false,
+        kept: false,
         off_work: day.off_work,
         half_leave: day.half_leave.clone(),
     }

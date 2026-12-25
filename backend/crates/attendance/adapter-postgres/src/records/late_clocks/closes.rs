@@ -50,14 +50,6 @@ const WORKPLACE_CLOSED_SQL: &str = "SELECT DISTINCT d.employee_id, d.day \
      AND a.valid_from <= d.day AND (a.valid_to IS NULL OR a.valid_to > d.day) \
    JOIN workplaces w ON w.org_id = $1 AND w.id = a.workplace_id AND w.default_branch_id = c.branch_id";
 
-/// Which of the days a current close holds with what was recorded by the time given with each.
-const TAKEN_IN_SQL: &str = "SELECT d.employee_id, d.day \
-   FROM unnest($2::uuid[], $3::date[], $4::timestamptz[]) d(employee_id, day, recorded_at) \
-   WHERE EXISTS (SELECT 1 FROM attendance_close_snapshot_days s \
-     JOIN attendance_close_snapshots t ON t.org_id = s.org_id AND t.id = s.snapshot_id \
-     WHERE s.org_id = $1 AND s.employee_id = d.employee_id AND s.work_date = d.day \
-       AND t.superseded_at IS NULL AND t.taken_at > d.recorded_at)";
-
 /// A person's day with a time that its close is compared with.
 pub(super) type DayAt = (Uuid, Date, OffsetDateTime);
 
@@ -94,40 +86,25 @@ pub(super) async fn left_by_month(
     Ok(months.into_values().collect())
 }
 
-/// Those of the days that `sql` finds.
-async fn found(
+/// Those of the days that were closed or locked before the time given with each.
+pub(super) async fn closed(
     tx: &mut Transaction<'_, Postgres>,
-    sql: &'static str,
     org: Uuid,
-    days: &[DayAt],
+    mut days: Vec<DayAt>,
 ) -> Result<HashSet<(Uuid, Date)>, sqlx::Error> {
-    let found: Vec<(Uuid, Date)> = sqlx::query_as(sql)
+    let closed: Vec<(Uuid, Date)> = sqlx::query_as(WORKPLACE_CLOSED_SQL)
         .bind(org)
         .bind(days.iter().map(|d| d.0).collect::<Vec<_>>())
         .bind(days.iter().map(|d| d.1).collect::<Vec<_>>())
         .bind(days.iter().map(|d| d.2).collect::<Vec<_>>())
         .fetch_all(tx.as_mut())
         .await?;
-    Ok(found.into_iter().collect())
-}
-
-/// Those of the days that were closed or locked before the time given with each.
-pub(super) async fn closed(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    days: &[DayAt],
-) -> Result<HashSet<(Uuid, Date)>, sqlx::Error> {
-    let mut closed = found(tx, WORKPLACE_CLOSED_SQL, org, days).await?;
-    let locks = payroll_locks_by_day(tx, org, days).await?;
-    closed.extend(locks.into_iter().map(|l| (l.employee, l.day)));
+    let mut closed: HashSet<_> = closed.into_iter().collect();
+    // The look-up of a lock goes through the pay groups of each day: only for the days still open.
+    days.retain(|(person, day, _)| !closed.contains(&(*person, *day)));
+    if !days.is_empty() {
+        let locks = payroll_locks_by_day(tx, org, &days).await?;
+        closed.extend(locks.into_iter().map(|l| (l.employee, l.day)));
+    }
     Ok(closed)
-}
-
-/// Those of the days whose record, made at the time given with each, is in a current close.
-pub(super) async fn taken_in(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    records: &[DayAt],
-) -> Result<HashSet<(Uuid, Date)>, sqlx::Error> {
-    found(tx, TAKEN_IN_SQL, org, records).await
 }

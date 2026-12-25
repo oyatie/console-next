@@ -5374,6 +5374,20 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: 'entry_conflict (error.details.conflicts), entry_month_closed or approval_changed', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceEntryConflictBody' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/entries/keep:
+    post:
+      tags: [attendance]
+      operationId: keepAttendanceRecords
+      summary: Keep the records of days clocked after the close as they are, or take that back; no hours and no record change, so a closed month takes it
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceKeepInput' } } } }
+      responses:
+        '200': { description: 'Decided. Days already as asked are left alone, so a repeated request changes nothing.', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceKeepReceipt' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/entries/preview:
     post:
       tags: [attendance]
@@ -44072,6 +44086,15 @@ components:
       - AFTER
       - REPORT
       - OUTSOURCE_RESULT
+    AttendanceAfterClose:
+      type: object
+      description: The day was clocked after a close, and no record has taken it in.
+      required: [owed, clocked_at]
+      properties:
+        owed: { type: boolean, description: 'Pay may be due even to someone with fixed monthly pay: the clock runs past the schedule by more than the minutes the company takes notice of, has night or holiday minutes, has no clock-out, or runs past the record. False: clocked as scheduled.' }
+        clocked_at: { type: string, format: date-time, description: When the last of its clock events was stored. }
+        entry_id: { $ref: '#/components/schemas/Uuid' }
+        left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in.' }
     AttendanceBoardGroup:
       type: object
       required: [name, people, normal, no_schedule, marks, rows, hidden]
@@ -44155,7 +44178,7 @@ components:
       type: object
       # Additive for N-1 fixtures; the server always returns intervals.
       required: [date, plan, recognition, marks]
-      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, clock: { type: object, description: 'On a person''s month: clock events no record of the day has taken in. Absent otherwise.', properties: { in_minutes: { type: integer, description: 'The first clock-in, in minutes of the date.' }, out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight.' }, clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included.' } } } }
+      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, clock: { type: object, description: 'On a person''s month: clock events no record of the day has taken in, or that the record was kept beside. Absent otherwise.', properties: { in_minutes: { type: integer, description: 'The first clock-in, in minutes of the date.' }, out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight.' }, clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included.' } } }, after_close: { $ref: '#/components/schemas/AttendanceAfterClose' }, kept: { $ref: '#/components/schemas/AttendanceKeptRecord' } }
     AttendanceDayBoard:
       type: object
       required: [date, judged, ledger, marks, groups]
@@ -44256,7 +44279,7 @@ components:
     AttendanceGridCell:
       type: object
       required: [date, plan_kind, recognised, unrecognised, not_worked]
-      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, after_close: { type: boolean, description: 'Clocked after the month was closed, and no record holds it yet: the day has none, or the clock runs past the one made before. Absent otherwise.' } }
+      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, after_close: { $ref: '#/components/schemas/AttendanceAfterClose' } }
     AttendanceGridRow:
       type: object
       required: [employee_id, name, own, cells, totals, month_state]
@@ -44578,6 +44601,37 @@ components:
         recognised: { type: boolean }
         reason_code: { type: string, enum: [SCHEDULED_WORK, SCHEDULED_BREAK, PRIOR_APPROVED_OVERTIME, POST_APPROVED_OVERTIME, OPEN_OVERTIME, HOLIDAY_WORK, CONFIRMED_NOT_WORK, SCHEDULE_MISSING] }
         rule_version: { type: string, minLength: 1 }
+    AttendanceKeepInput:
+      type: object
+      additionalProperties: false
+      required: [days, keep]
+      properties:
+        keep: { type: boolean, description: 'True keeps the records; false takes that back, and the days are asked about again.' }
+        days:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items:
+            type: object
+            additionalProperties: false
+            required: [entry_id, clocked_at]
+            properties:
+              entry_id: { $ref: '#/components/schemas/Uuid' }
+              clocked_at: { type: string, format: date-time, description: 'As read with the day. Refused with late_clock_changed once the person has clocked again or the record has changed.' }
+    AttendanceKeepReceipt:
+      type: object
+      required: [days]
+      properties:
+        days: { type: integer, minimum: 0, description: The days this request decided. }
+    AttendanceKeptRecord:
+      type: object
+      description: The record stays as it is beside what was clocked after the close.
+      required: [by_name, at, clocked_at]
+      properties:
+        by_name: { type: string, description: Who decided it. Empty when the reader may not see operators. }
+        at: { type: string, format: date-time }
+        clocked_at: { type: string, format: date-time, description: The clock event it was decided on. }
+        left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record. Absent while a clock-out was missing.' }
     AttendanceLayerSummary:
       type: object
       required: [layer_id, pattern_id, pattern_name, effective_from, version]
@@ -44688,11 +44742,15 @@ components:
         after_close_people:
           type: integer
           format: int64
-          description: Everyone the filters reach, not this page alone, with days marked after_close.
+          description: Everyone the filters reach, not this page alone, clocked after a close with pay that may be due.
         after_close_days:
           type: integer
           format: int64
           description: The days of after_close_people.
+        after_close_as_scheduled_days:
+          type: integer
+          format: int64
+          description: The other days clocked after a close, as scheduled.
     AttendanceMonthState:
       type: object
       description: Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box).
@@ -65118,7 +65176,8 @@ components:
                   out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight. Absent while the person is clocked in.' }
                   clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed.' }
               missing_out: { type: boolean, description: 'Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise.' }
-              after_close: { type: boolean, description: 'The clock times came after the month was closed, and no record holds them yet: they show beside a record that they run past. Absent otherwise.' }
+              after_close: { type: boolean, description: 'Clocked after a close that no record has taken in, and pay may be due: HR takes it over. Absent otherwise.' }
+              kept: { type: boolean, description: 'HR kept the record of the day beside these clock times. Absent otherwise.' }
               worked_minutes: { type: integer, description: 'Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule.' }
               expected_minutes: { type: integer, description: 'Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day.' }
               approved_minutes: { type: integer, description: Worked outside the schedule and approved. }

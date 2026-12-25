@@ -47,8 +47,12 @@ properties:
   after_close_people:
     type: integer
     format: int64
-    description: Everyone the filters reach, not this page alone, with days marked after_close.
+    description: Everyone the filters reach, not this page alone, clocked after a close with pay that may be due.
   after_close_days:
     type: integer
     format: int64
     description: The days of after_close_people.
+  after_close_as_scheduled_days:
+    type: integer
+    format: int64
+    description: The other days clocked after a close, as scheduled.

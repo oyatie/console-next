@@ -18,7 +18,7 @@ mod grid;
 mod grid_summary;
 mod half_leave;
 mod late_clocks;
-pub use late_clocks::{LateDays, payroll_late_days, waits_for_hr};
+pub use late_clocks::waits_for_hr;
 pub(crate) mod next_month;
 mod off_work;
 pub(crate) mod overtime;

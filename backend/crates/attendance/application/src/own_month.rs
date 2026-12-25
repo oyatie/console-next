@@ -47,20 +47,6 @@ const fn is_zero(minutes: &u32) -> bool {
     *minutes == 0
 }
 
-/// A clocked day that no closed record holds, with what payroll needs to ask about it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LateDay {
-    pub clock: OwnClock,
-    /// When the last of its clock events was stored.
-    pub stored_at: OffsetDateTime,
-    /// Money may be due for it even to someone with fixed monthly pay: the clock runs past the
-    /// schedule by more than the minutes the company takes notice of, or has night or holiday
-    /// minutes inside it, or it is not known what was worked, or the record says something else.
-    pub owed: bool,
-    /// A record made since holds the day, which HR no longer has to do anything about.
-    pub recorded: bool,
-}
-
 /// Where the person's latest clock record leaves them while it is not a clock-out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OpenShift {
@@ -84,9 +70,12 @@ pub struct OwnMonthDay {
     /// Clocked in and not out, and more than four hours past the planned end of the shift.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub missing_out: bool,
-    /// The clock times came after the month was closed, and no record holds them yet.
+    /// Clocked after a close that no record has taken in, and money may be due for it: HR takes it over.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub after_close: bool,
+    /// HR kept the record of the day beside these clock times.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub kept: bool,
     /// Recognised minutes; absent without a record, and while a record cannot be counted yet
     /// (no clock-out, or clock times on a day with no schedule).
     #[serde(skip_serializing_if = "Option::is_none")]
