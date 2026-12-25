@@ -10,7 +10,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { SiteRail } from "./register-sites";
-import { usePreviewFacts, useSites } from "./use-register-sites";
+import { usePreviewFacts, useSites, type Site } from "./use-register-sites";
 import { ChipChoice } from "../../../ui/choice/chip-choice";
 import { RecordRows } from "../../../ui/record/rows";
 import { Card } from "../../../ui/card/card";
@@ -23,6 +23,9 @@ import s from "./card.module.css";
 const ITEMS = ["name", "sex", "birth", "address", "history", "job", "contract", "exit", "note"] as const;
 // The register paper keeps the locale date form whatever the screen style draws.
 const day = (v: unknown) => fmtDate(v, { style: "locale" });
+
+type Asked = { site: Site; people?: number; purpose: ExportPurpose; date: string };
+const fileName = ({ site, date }: Asked) => t("empDoc.reg.file", { site: site.name, date });
 
 /**
  * Employee register export: one workplace's register (Labor Standards Act §41: per workplace), the nine items of Decree §20 always,
@@ -43,13 +46,16 @@ export function RegisterExport({ onClose }: { onClose: () => void }) {
   const counted = chosen?.workers !== undefined && chosen.exited !== undefined;
   const workers = chosen?.workers ?? 0;
   const exited = chosen?.exited ?? 0;
+  // A file is named after what was asked for: another workplace may be chosen by the time it arrives.
   const run = useCommand({
-    run: () => exportRoster({ workplace_id: site, status: ["ACTIVE", "ON_LEAVE", "EXITED"], layout: "register" }, purpose!),
-    onSuccess: (blob) => saveFile(blob, t("empDoc.reg.file", { site: chosen?.name ?? "", date: today })),
-    announce: () => t("empDoc.reg.done", { count: workers + exited }),
+    run: (asked: Asked) => exportRoster({ workplace_id: asked.site.id, status: ["ACTIVE", "ON_LEAVE", "EXITED"], layout: "register" }, asked.purpose),
+    onSuccess: (blob, asked) => saveFile(blob, fileName(asked)),
+    announce: (_, asked) => (asked.people === undefined ? fileName(asked) : t("empDoc.reg.done", { count: asked.people })),
   });
-  const missing = !site ? "reg-site" : !purpose ? "reg-purpose" : !privacy ? "reg-privacy" : null;
-  const press = () => (missing ? document.getElementById(missing)?.querySelector<HTMLElement>("input")?.focus() : run.mutate(undefined));
+  const missing = !chosen ? "reg-site" : !purpose ? "reg-purpose" : !privacy ? "reg-privacy" : null;
+  const press = () => (chosen && purpose && privacy
+    ? run.mutate({ site: chosen, people: counted ? workers + exited : undefined, purpose, date: today })
+    : document.getElementById(missing!)?.querySelector<HTMLElement>("input")?.focus());
   return (
     <div className={s.printPage}>
       <Band className={s.printHead}>
@@ -111,7 +117,7 @@ export function RegisterExport({ onClose }: { onClose: () => void }) {
         {run.isError && <CommandError error={run.error} />}
         <span className="grow" />
         <Button variant="ghost" onClick={onClose}>{t("composer.dismiss")}</Button>
-        <Button variant="primary" aria-disabled={missing ? true : undefined} onClick={press}><Download size={16} aria-hidden /> {t("empDoc.reg.commit")}</Button>
+        <Button variant="primary" pending={run.isPending} aria-disabled={missing ? true : undefined} onClick={press}><Download size={16} aria-hidden /> {t("empDoc.reg.commit")}</Button>
       </Band>
     </div>
   );

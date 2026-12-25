@@ -2,10 +2,10 @@
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
-import { expect as element } from "@playwright/test";
+import { expect as element, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, selectTrigger, type Browser, type Page } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./statutory-console-pane.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let server: ViteDevServer;
@@ -46,4 +46,43 @@ test("a linked filing whose read is already answered opens its pane in place of 
   await element(pane).toContainText(t("statutory.NPS"));
   await page.evaluate(() => { const w = window as unknown as { link: (filing: string) => void; other: string }; w.link(w.other); });
   await element(pane).toContainText(t("statutory.NHIS"));
+});
+
+// A register is a legal document: the staff of one workplace under the name of another must never leave the page.
+test("a register that arrives after another workplace was opened keeps the name and the count it was asked for", async () => {
+  let asked: Route | undefined;
+  let held: Route | undefined;
+  const answerRegister = (route: Route, workplace_name: string, total: number) => {
+    const { workplace_id, as_of } = Object.fromEntries(new URL(route.request().url()).searchParams);
+    return route.fulfill({ json: { workplace_id, workplace_name, as_of, total, next: null, headers: [], items: [] } });
+  };
+  await page.route("**/api/v1/statutory/worker-register/export?**", route => void (asked = route));
+  await page.route("**/api/v1/statutory/worker-register?**", route => {
+    const site = new URL(route.request().url()).searchParams.get("workplace_id");
+    return site === "a" ? answerRegister(route, "Plant A", 3) : site === "b" ? answerRegister(route, "Plant B", 30) : void (held = route);
+  });
+  await page.goto(`${server.resolvedUrls!.local[0]}statutory-console-pane-test`);
+  await element(page.getByRole("complementary", { name: t("statutory.detailTitle"), exact: true })).toBeVisible();
+  const open = (site: string) => page.evaluate(id => (window as unknown as { openRegister: (site: string) => Promise<void> }).openRegister(id), site);
+  const purpose = async () => {
+    await selectTrigger(page, t("statutory.purpose")).click();
+    await page.getByRole("option", { name: t("roster.export.purpose.INTERNAL_REVIEW"), exact: true }).click();
+  };
+  const save = page.getByRole("button", { name: t("statutory.xlsx"), exact: true });
+  await open("a");
+  await purpose();
+  await save.click();
+  await element.poll(() => asked).toBeDefined();
+  await Promise.all([page.waitForResponse(/worker-register\?.*workplace_id=b/), open("b")]);
+  const download = page.waitForEvent("download");
+  await asked!.fulfill({ body: "synthetic", contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  element((await download).suggestedFilename()).toContain("Plant A");
+  await element(page.getByText(t("statutory.exported", { count: 3 }), { exact: true })).toBeVisible();
+
+  // The register before stays on screen until the next one is read: it cannot be taken for the next one's.
+  await open("c");
+  await purpose();
+  await element(save).toBeDisabled();
+  await answerRegister(held!, "Plant C", 300);
+  await element(save).toBeEnabled();
 });
