@@ -4,7 +4,7 @@ import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { todayKst } from "../../../lib/pure/today";
-import { useNeedsNote } from "../../../lib/reason-codes";
+import { reasonCodesQuery, reasonOptions, useNeedsNote } from "../../../lib/reason-codes";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { Dialog } from "../../../ui/dialog";
 import { ActionBar } from "../../../ui/action-bar/action-bar";
@@ -22,21 +22,26 @@ import { joinLate } from "../../../lib/query";
 const NOTE_MAX = 1000;
 /** The server's own bound when the settings read is unavailable (period_lock.unlock_max_days default). */
 const FALLBACK_MAX_DAYS = 7;
+/** Days entered after the close: a retroactive correction, open long enough for a second person to approve it. */
+const LATE_DAYS = { reason: "RETRO_CORRECTION", days: 3 };
 
 /**
  * Unlock one lock for a time box (BW-15): a reason code and its note, the last day the period stays open (it locks
  * again on its own after it, never later than the setting allows), then the user's passkey bound to exactly this
  * unlock. With another close authority the unlock waits for them; a sole holder's unlocks at once, flagged for review.
  */
-export function UnlockDialog({ lock, onClose, onDone }: { lock: PeriodLock | null; onClose: () => void; onDone: (l: PeriodLock, out: UnlockOutcome) => void }) {
-  const [code, setCode] = useState<string | null>(null);
+export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock: PeriodLock | null; /** Opened to enter days a close left without a record: the reason and the days are filled in. */ lateDays?: boolean; onClose: () => void; onDone: (l: PeriodLock, out: UnlockOutcome) => void }) {
+  const [picked, setCode] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const [until, setUntil] = useState("");
+  const [day, setUntil] = useState("");
   const [pressed, setPressed] = useState(false);
   const today = todayKst();
   const settings = useQuery({ ...settingsQuery, enabled: joinLate(lock !== null) });
   const max = Number(settings.data?.items.find((x) => x.key === "period_lock.unlock_max_days")?.value ?? FALLBACK_MAX_DAYS);
   const last = lastUnlockDay(today, max);
+  const reasons = reasonOptions("period_unlock", useQuery(reasonCodesQuery("period_unlock")).data?.items);
+  const code = picked ?? (lateDays && reasons.some((o) => o.value === LATE_DAYS.reason) ? LATE_DAYS.reason : null);
+  const until = day || (lateDays ? lastUnlockDay(today, Math.min(LATE_DAYS.days, max)) : "");
   const needsNote = useNeedsNote("period_unlock", code);
   const missing = { code: !code, note: needsNote && !note.trim(), until: !until || until < today || until > last };
   const reset = () => {
@@ -58,7 +63,7 @@ export function UnlockDialog({ lock, onClose, onDone }: { lock: PeriodLock | nul
     unlock.reset();
     onClose();
   };
-  const dirty = Boolean(code || note.trim() || until);
+  const dirty = Boolean(picked || note.trim() || day);
   const title = lock ? t("periodLocks.unlockOne", { domain: domainText(lock.domain), period: periodText(lock) }) : "";
   // Decision #8b: 1 / 3 / 7 days, nothing preselected, never past the setting's maximum.
   const presets = [...new Set([1, 3, 7].map((n) => Math.min(n, max)))].map((n) => ({ label: t("periodLocks.unlock.days", { days: n }), date: addDays(today, n - 1) }));

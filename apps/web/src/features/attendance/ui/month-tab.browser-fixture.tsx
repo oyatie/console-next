@@ -24,11 +24,14 @@ const changeMonth = () => invalidatePaths(client, ["/api/v1/attendance/month"]);
 if (query.get("arrival") === "changed") await Promise.all(changeMonth());
 Object.assign(window, { changeMonth });
 
+// `?row=…&from=…&to=…`: the tab opened by a link to a person's days.
+const named = query.has("row") ? `&row=${query.get("row")}&from=${query.get("from")}&to=${query.get("to")}` : "";
+
 const root = createRootRoute();
 const app = createRoute({ getParentRoute: () => root, id: "app" });
 const attendance = createRoute({ getParentRoute: () => app, path: "/attendance", validateSearch: (s: Record<string, unknown>) => s, component: () => <MonthTab /> });
 const router = createRouter({
   routeTree: root.addChildren([app.addChildren([attendance])]),
-  history: createMemoryHistory({ initialEntries: [today ? "/attendance?tab=month" : "/attendance?tab=month&month=2026-12"] }),
+  history: createMemoryHistory({ initialEntries: [today ? "/attendance?tab=month" : `/attendance?tab=month&month=2026-12${named}`] }),
 });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

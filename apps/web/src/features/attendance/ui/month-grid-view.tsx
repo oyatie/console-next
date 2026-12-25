@@ -39,7 +39,7 @@ type PendingPaste = { scope: string; month: string; people: PastePerson[]; plan:
  * Delete clears drafts or asks to void a saved cell, P the day sheet, ⌘S the save sheet, [ ] the month. The own row
  * and a closed month's rows are read-only. All four totals stay, a docked sheet or not (FE-2 restored).
  */
-export function MonthGridView({ rows, total, days, store, held = false, range, onRange, act, consoleOrder, activeRowId, tailGroupHeader, footerRows }: {
+export function MonthGridView({ rows, total, days, store, held = false, range, onArrived, onRange, act, consoleOrder, activeRowId, tailGroupHeader, footerRows }: {
   rows: readonly GridRow[];
   total: number;
   days: readonly string[];
@@ -47,6 +47,8 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   /** The rows are not the read asked for yet (another month or scope is being read): shown and moved through, never edited. */
   held?: boolean;
   range: Range | null;
+  /** A link brought the person to the selection: the grid takes the focus when its row is drawn, and says so. */
+  onArrived?: () => void;
   onRange: (r: Range) => void;
   act: (a: GridAct) => void;
   consoleOrder?: boolean;
@@ -208,6 +210,12 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
 
   // ⌘V while the grid has focus: rows by employee number, one row across from the focused cell.
   const table = useRef<HTMLTableElement>(null);
+  const drawn = f !== null;
+  useEffect(() => {
+    if (!onArrived || !drawn) return;
+    table.current?.focus({ preventScroll: true });
+    onArrived();
+  }, [drawn, onArrived]);
   const box = useRef({ rows, focus: f, held, heldNote });
   useEffect(() => {
     box.current = { rows, focus: f, held, heldNote };

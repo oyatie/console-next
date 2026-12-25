@@ -51,7 +51,7 @@ afterAll(async () => {
 });
 
 /** The tab over a held server whose answers `read` draws: each month's first read answers at once; later ones, and the first of `heldMonth`, wait for `release`. */
-async function open(search: string, width = 1280, heldMonth?: string, read = month) {
+async function open(search: string, width = 1280, heldMonth?: string, read = month, second?: Month) {
   await dropRoutes(page);
   await page.setViewportSize({ width, height: 720 });
   const reads: string[] = [];
@@ -59,12 +59,13 @@ async function open(search: string, width = 1280, heldMonth?: string, read = mon
   const release = () => held.splice(0).forEach((go) => go());
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
   await page.route("**/api/v1/attendance/month?*", async (route: Route) => {
-    const m = new URL(route.request().url()).searchParams.get("month")!;
+    const asked = new URL(route.request().url()).searchParams, m = asked.get("month")!;
+    if (second && asked.has("cursor")) return route.fulfill({ json: { ...second, next_cursor: null } });
     reads.push(m);
     const again = reads.filter((r) => r === m).length > 1;
     if (again || m === heldMonth) await new Promise<void>((go) => held.push(go));
     // November's old read says it has a second page, which a kept December must not offer to load.
-    await route.fulfill({ json: { ...read(m, again), next_cursor: m === "2026-11" && !again ? "page-2" : null } });
+    await route.fulfill({ json: { ...read(m, again), next_cursor: second || (m === "2026-11" && !again) ? "page-2" : null } });
   });
   await page.route("**/month-tab-test*", (route) => route.fulfill({
     contentType: "text/html",
@@ -233,6 +234,17 @@ test("a save and its batch undo answer only once the month re-read is drawn, and
   await browserExpect(issues().getByRole("row")).toHaveCount(5);
   expect(await drawn()).toEqual(atNote);
   expect(readsOf("2026-12")).toBe(3);
+});
+
+// A payroll question leads here by a link: the person may be on a later page, and the next key acts on their days.
+test("a link to a person's days opens on them, from a later page too, with the grid ready for a key", async () => {
+  const choi = { ...person("2026-12", 9, "Choi", "ZZ-0009", true) };
+  await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, undefined, unrecorded, { ...unrecorded("2026-12"), people_total: 3, rows: [choi] });
+  await browserExpect(day("Choi", "2026-12-31")).toBeVisible();
+  await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(4);
+  await browserExpect(grid()).toBeFocused();
+  await page.keyboard.press("=");
+  await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
 });
 
 // Last in the file: the clock these cases set stays on the page. Opened by the clock (KST), the tab shows its month; a step

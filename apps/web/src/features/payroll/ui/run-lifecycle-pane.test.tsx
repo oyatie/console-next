@@ -13,7 +13,8 @@ vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQuery: (await import("../../../lib/read-test-helpers")).answerReads(reads),
 }));
-vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <span>{children}</span> }));
+// oxlint-disable-next-line react/forbid-elements -- Native links expose the router mock's destination.
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> }) => <a href={`${to}?${new URLSearchParams(search)}`}>{children}</a> }));
 beforeAll(async () => { await loadCatalog("ko"); await loadCatalog("en"); }, 60_000);
 
 test.each(["en", "ko"] as const)("%s: days no run pays are named with their person, and the group they wait for", async (locale) => {
@@ -41,4 +42,31 @@ test.each(["en", "ko"] as const)("%s: days no run pays are named with their pers
   expect(html).toContain(t("payrollRun.exceptions.uncountedDays", { ...uncounted!, hours: fmtMinutes(960) }));
   expect(html).toContain(t("payrollRun.exceptions.uncountedEarlier", { span: fmtDate("2026-12-31"), hours: fmtMinutes(480), month: fmtMonth("2026-12") }));
   expect(html).not.toContain(t("payrollRun.exceptions.kind.PRORATION"));
+});
+
+test("a question about days without a record leads to them, by the unlock of the lock in force over them", () => {
+  const ask = (locks: object[] | undefined) => {
+    if (locks) reads.set("/api/v1/period-locks", { items: locks });
+    else reads.delete("/api/v1/period-locks");
+    reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+      items: [{
+        id: "e1", employee_id: "p1", line_id: null, employee_display_name: "Kim Sample", kind: "PRORATION", severity: "warn", status: "OPEN",
+        amount_delta_won: null, summary_ko: "days_not_listed", detail: { uncounted_days: [{ from: "2026-12-30", to: "2027-01-04", scheduled_minutes: 1920 }] }, carried_from_run_id: null,
+      }],
+      total: 1, open: 1, limit: 50, offset: 0,
+    });
+    const detail = { run: { id: "run-1", status: "CALCULATED", pay_group_id: "g1" }, lines: [], disbursement: null } as unknown as PayrollRunDetail;
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>,
+    );
+    return [...html.matchAll(/href="([^"]*from=[^"]*)">([^<]*)</g)].map(([, href, label]) => [href!.replaceAll("&amp;", "&"), label]);
+  };
+  const enter = (month: string, from: string, to: string) => [`/attendance?tab=month&month=${month}&row=p1&from=${from}&to=${to}`, t("payrollRun.exceptions.enterDays", { month: fmtMonth(month) })];
+  const january = enter("2027-01", "2027-01-01", "2027-01-04");
+  const lock = { id: "l1", domain: "payroll", periodStart: "2026-12-01", periodEnd: "2026-12-31", active: true };
+  // Another group's lock, or one already unlocked, stands in nobody's way; nor does one the reader may not see.
+  for (const locks of [undefined, [{ ...lock, payGroupId: "g2" }, { ...lock, active: false }, { ...lock, domain: "accounting" }]]) {
+    expect(ask(locks)).toEqual([enter("2026-12", "2026-12-30", "2026-12-31"), january]);
+  }
+  expect(ask([lock])).toEqual([["/people/period-locks?unlock=l1&row=p1&from=2026-12-30&to=2026-12-31", t("payrollRun.exceptions.unlockDays", { month: fmtMonth("2026-12") })], january]);
 });

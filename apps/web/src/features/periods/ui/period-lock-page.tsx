@@ -44,7 +44,7 @@ export function PeriodLockPage() {
   const [formOpen, setFormOpen] = useState<boolean | null>(null);
   const [unlocking, setUnlocking] = useState<PeriodLock | null>(null);
   // The request under review is in the URL (Home links to it); the dialog follows the live list, never a stale copy.
-  const { review, unlock } = route.useSearch();
+  const { review, unlock, row, from, to } = route.useSearch();
   const navigate = route.useNavigate();
   const setReviewing = (id: string | null) => void navigate({ search: { review: id ?? undefined }, replace: true });
   const [preset, setPreset] = useState<{ domain: Domain; month: string } | null>(null);
@@ -84,6 +84,8 @@ export function PeriodLockPage() {
     const until = out.lock.relockAt ?? out.request?.relockAt;
     const relock = until ? t("periodLocks.unlock.relocksAt", { at: fmtDateTime(until) }) : undefined;
     if (out.status === "PENDING_SECOND_PERSON") return recorded("periodLocks.unlockPending", l, out.request?.requestedAt ?? l.lockedAt, relock);
+    // Unlocked to enter somebody's days: on to them, where the open month and its re-lock are named.
+    if (row && from && to) return void navigate({ to: "/attendance", search: { tab: "month", month: from.slice(0, 7), row, from, to } });
     unlocked.current = l.id;
     setView("active");
     recorded("periodLocks.unlocked", out.lock, out.lock.unlockedAt ?? l.lockedAt, [relock, out.lock.unlockReviewRequired ? t("periodLocks.unlock.review") : ""].filter(Boolean).join(" "));
@@ -150,7 +152,7 @@ export function PeriodLockPage() {
   );
   const dialogs = (
     <>
-      <UnlockDialog lock={unlocking ?? (linked && !linkedPending ? linked : null)} onClose={() => (setUnlocking(null), unlock && dropLink())} onDone={(l, out) => (unlock && dropLink(), unlockDone(l, out))} />
+      <UnlockDialog lock={unlocking ?? (linked && !linkedPending ? linked : null)} lateDays={!unlocking && Boolean(from)} onClose={() => (setUnlocking(null), unlock && dropLink())} onDone={(l, out) => (unlock && dropLink(), unlockDone(l, out))} />
       <UnlockRequestDialog lock={items.find((l) => l.id === (review ?? (linkedPending ? unlock : undefined))) ?? null} asOf={locks.dataUpdatedAt} onClose={() => setReviewing(null)} onDone={decided} />
     </>
   );

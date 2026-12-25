@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -70,7 +70,9 @@ export function MonthTab() {
   const declaredHours = useDeclaredHours();
   const narrow = useNarrow();
   // Keep hook indices 0..5 stable for unit-test mocks.
-  const [range, setRange] = useState<Range | null>(null);
+  // A link may name a person's days: they open selected, with the grid ready for a key.
+  const asked = search.row && search.from && search.to ? { anchor: { row: search.row, col: search.from }, focus: { row: search.row, col: search.to } } : null;
+  const [range, setRange] = useState<Range | null>(asked);
   const [dock, setDock] = useState<Dock>(null);
   const [note, setNote] = useState<string | null>(null);
   const feedback = [note, store.problem && t(`attendanceRecords.drafts.${store.problem}`)].filter(Boolean).join(" · ");
@@ -80,6 +82,15 @@ export function MonthTab() {
   const [filter, setFilter] = useState<MonthFilter>("all");
   const [dayMode, setDayMode] = useState<DayDockMode>("view");
   const go = (patch: Record<string, unknown>) => void navigate({ search: (x) => ({ ...x, ...patch }) });
+
+  // shortcut: their row is looked for page by page, 100 people each; give the month read a person once companies of
+  // thousands come here often.
+  const [arriving, setArriving] = useState(asked !== null);
+  const { fetchNextPage } = grid;
+  const looking = !held && !!grid.hasNextPage && !grid.isFetchingNextPage && !grid.isFetchNextPageError && asked?.focus.col.slice(0, 7) === month && !rows.some((r) => r.employee_id === asked.focus.row);
+  useEffect(() => {
+    if (looking) void fetchNextPage();
+  }, [looking, fetchNextPage]);
 
   const drafts = Object.entries(store.drafts);
   const kindOf = usePlanKinds(rows);
@@ -246,6 +257,7 @@ export function MonthTab() {
       store={store}
       held={held}
       range={range}
+      onArrived={arriving ? () => setArriving(false) : undefined}
       onRange={(r) => (setNote(null), setRange(r))}
       act={act}
       notes={notes}

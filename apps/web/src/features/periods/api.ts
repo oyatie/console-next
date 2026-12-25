@@ -3,11 +3,8 @@ import { get } from "../../lib/query";
 import type { PeriodLock } from "../../reference/periods/api";
 
 export type { PeriodLock, UnlockRequest } from "../../reference/periods/api";
-export { LOCK_READS, lockPeriod } from "../../reference/periods/api";
+export { LOCK_READS, lockPeriod, locksQuery } from "../../reference/periods/api";
 export type Domain = PeriodLock["domain"];
-
-/** Every lock, newest first; `active` (BW-15) says whether it is in force now (never unlocked, or its unlock window passed). */
-export const locksQuery = get("/api/v1/period-locks", { params: { query: { limit: 200 } } });
 
 /**
  * Org changes a lock can strand: effectuate (APPROVED) and archive (SETTLING) are refused while their

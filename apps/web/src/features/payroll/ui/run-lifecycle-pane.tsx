@@ -29,6 +29,7 @@ import {
 import { isStaleVersion, payrollLifecycleError, preflightLabel } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { AnswerSelected } from "./answer-selected";
+import { EnterDays } from "./enter-days";
 import { ExceptionAbout, ExceptionSummary } from "./exception-about";
 import { PreflightFinding } from "./preflight-finding";
 import { RunDeliveryPane } from "./run-delivery-pane";
@@ -182,6 +183,7 @@ export function RunLifecyclePane({
                       )}
                       {exc.status === "OPEN" && (
                         <>
+                          <EnterDays exc={exc} payGroup={detail.run.pay_group_id} />
                           <Button
                             size="sm"
                             variant="primary"
