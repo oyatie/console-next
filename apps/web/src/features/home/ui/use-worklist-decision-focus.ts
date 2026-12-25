@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { unfocused } from "../../../lib/react/announce";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 
 type RowTarget = { id: string; index: number };
 type PendingDecision = { id: string; fallbackIndex: number; dataUpdatedAt: number };
 
-/** Restores keyboard focus to the decided row or the row occupying its slot when an inbox item leaves the queue. */
+/** Restores keyboard focus, where nothing else has it by then, to the decided row or the row occupying its slot when an inbox item leaves the queue. */
 export function useWorklistDecisionFocus({
   surfaceRef,
   visibleRows,
@@ -31,11 +32,10 @@ export function useWorklistDecisionFocus({
   const lastSelectedRef = useRef<RowTarget | null>(null);
   const restoreListRef = useRef<RowTarget | null>(null);
   const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
-  const placedRef = useRef<PendingDecision | null>(null);
 
   const focusWorklistRow = useCallback((target: RowTarget | null) => {
     const surface = surfaceRef.current;
-    if (!surface) return;
+    if (!surface || !unfocused()) return;
     if (target) {
       const exact = surface.querySelector<HTMLElement>(`tbody tr[data-id="${CSS.escape(target.id)}"]`);
       if (exact) {
@@ -99,9 +99,7 @@ export function useWorklistDecisionFocus({
     // The read that the decision caused may land after it is told of, or before: then its row is gone already.
     const settled = !isFetching && (dataUpdatedAt !== pendingDecision.dataUpdatedAt || decidedLeft);
     const frame = requestAnimationFrame(() => {
-      // After the first time only a focus that went with its row is brought back: the person may be elsewhere by now.
-      if (placedRef.current !== pendingDecision || document.activeElement === document.body) focusWorklistRow({ id: pendingDecision.id, index });
-      placedRef.current = pendingDecision;
+      focusWorklistRow({ id: pendingDecision.id, index });
       if (settled) setPendingDecision(null);
     });
     return () => cancelAnimationFrame(frame);

@@ -9,7 +9,9 @@ import { STALE_TIME_MS } from "../../../lib/freshness";
 import { changeQuery } from "../api";
 import { AccessMoves } from "./access-moves";
 import { ChangeNextStep } from "./change-next-step";
+import { ChangeSettlement } from "./change-settlement";
 import { OrgChangeInlineRowActions, OrgChangeWorklistBody, OrgChangeWorklistDecisionFooter } from "./org-change-worklist";
+import { useNote } from "./use-note";
 import "../../../app.css";
 
 await loadCatalog("en");
@@ -80,7 +82,21 @@ function InboxFixture() {
     </main>
   );
 }
+const item = (id: string, label: string, done: boolean) => ({ id, itemKey: id, label, done }) as Detail["settlementItems"][number];
+
+/** A dissolution being settled: two items, each recorded with a note of what was done. */
+function SettleFixture() {
+  const { note, show } = useNote();
+  const d: Detail = { ...rejected, status: "SETTLING", settlementItems: [item("keys", "Keys", !!note), item("lease", "Lease", false)] };
+  return (
+    <main>
+      {note && <p id="change-receipt" role="status" tabIndex={-1}>{note.message}</p>}
+      <ChangeSettlement d={d} refetch={async () => ({ data: d })} onNote={show} />
+    </main>
+  );
+}
+
 // In the inbox a read stays fresh as long as in the app; elsewhere coming back to the tab stands for a live change.
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: search.has("inbox") ? STALE_TIME_MS : 0 } } });
-const router = createRouter({ routeTree: createRootRoute({ component: search.has("inbox") ? InboxFixture : search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
+const router = createRouter({ routeTree: createRootRoute({ component: search.has("inbox") ? InboxFixture : search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : search.has("settle") ? SettleFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

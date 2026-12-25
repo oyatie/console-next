@@ -22,7 +22,7 @@ test("live E2E builds one candidate and runs at most four Chromium shards before
   const cargo = build.steps.find((step) => step.run?.includes("cargo build"));
   assert.match(cargo.run, /--release/);
   assert.match(cargo.run, /full,e2e-test-support/);
-  const artifact = build.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"));
+  const artifact = build.steps.find((step) => step.uses === "./.github/actions/upload");
   assert.ok(artifact);
   assert.deepEqual(chromium.needs, ["build"]);
   assert.deepEqual(firefox.needs, ["build", "chromium"]);

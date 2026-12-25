@@ -2,14 +2,14 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { t } from "@console/i18n";
-import { type Answer, created, held, mayBe, named, openRegisterDesk, question, REASONS, refused, type Sent } from "./register-desk.browser-harness";
+import { type Answer, created, held, mayBe, named, openRegisterDesk, question, refused, type Sent } from "./register-desk.browser-harness";
 
 let reply: Answer = created;
 beforeEach(() => { reply = created; });
 type Desk = Awaited<ReturnType<typeof openRegisterDesk>>;
-let page: Desk["page"], url: Desk["url"], said: Desk["said"], open: Desk["open"], typed: Desk["typed"], close: Desk["close"] | undefined;
+let page: Desk["page"], url: Desk["url"], said: Desk["said"], open: Desk["open"], typed: Desk["typed"], cell: Desk["cell"], close: Desk["close"] | undefined;
 beforeAll(async () => {
-  ({ page, url, said, open, typed, close } = await openRegisterDesk("register-desk", sent => reply(sent)));
+  ({ page, url, said, open, typed, cell, close } = await openRegisterDesk("register-desk", sent => reply(sent)));
 }, 60_000);
 afterAll(() => close?.());
 
@@ -43,15 +43,9 @@ test("on the page, an empty send names the gaps and moves to the first, and leav
   await element(page.locator("html[data-closed]")).toHaveCount(1);
 });
 
-// The server records why a namesake is registered; the answer fills that in, so it takes one choice and the same chord,
-// even before the list of reasons arrives.
+// The answer is the reason, so a namesake takes one choice and the same chord.
 test("on the page, the duplicate question takes the focus and a namesake is registered with one answer", async () => {
   const bodies: Sent[] = [];
-  const { promise: answered, resolve: release } = Promise.withResolvers<void>();
-  await page.route("**/api/v1/reason-codes*", async route => {
-    await answered;
-    await route.fulfill({ json: REASONS });
-  });
   reply = sent => (bodies.push(sent), sent.duplicate_override ? created(sent) : mayBe(held(sent.name)));
   const { form, hire } = await open();
   await page.keyboard.type("Hong Gildong");
@@ -61,18 +55,17 @@ test("on the page, the duplicate question takes the focus and a namesake is regi
   await element(answers.getByRole("radio").first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await element(answers.getByRole("radio").nth(1)).toBeChecked();
-  release();
-  await element(form.getByRole("textbox", { name: named("people.duplicate.note") })).toHaveValue(t("register.dup.noteDefault"));
+  await element(page.getByRole("status").filter({ has: answers }).getByRole("textbox")).toHaveCount(0);
   await page.keyboard.press("Control+Enter");
   await element(form.getByRole("status").filter({ hasText: "Hong Gildong" })).toBeVisible();
   await element(answers).toHaveCount(0);
   expect(bodies).toHaveLength(2);
-  expect(bodies[1]).toMatchObject({ duplicate_override: { candidate_ids: ["held"], reason_code: "OTHER", note: t("register.dup.noteDefault") } });
+  expect(bodies[1]!.duplicate_override).toEqual({ candidate_ids: ["held"] });
 });
 
-test("on the page, refused fields are named in a summary that keeps the focus, and its link leads to the field", async () => {
+test.each(["desk", "run"] as const)("refused fields are named in a summary that keeps the focus, and its link leads to the field (%s)", async which => {
   reply = () => refused(422, "validation", { errors: ["name", "work_email", "hire_date"].map(field => ({ field, code: "validation" })) });
-  const { form, field } = await typed("desk", "Hong Gildong");
+  const { form, field } = await typed(which, "Hong Gildong");
   const summary = form.locator('[data-component="error-summary"]');
   await element(summary).toBeFocused();
   await element(summary).toContainText(t("facts.workEmail"));
@@ -123,15 +116,11 @@ test("on the page, Escape closes a list but neither leaves nor asks", async () =
   expect(await said("closed")).toBeUndefined();
 });
 
-test.each(["desk", "sheet"] as const)("an answer given for one person is never carried to the next question (%s)", async which => {
+test.each(["desk", "sheet", "run"] as const)("an answer given for one person is never carried to the next question (%s)", async which => {
   // The first person's answer is refused for something else; the corrected name then meets another namesake.
   reply = sent => sent.duplicate_override ? refused(409, "employee_number_taken") : mayBe(held(sent.name, sent.name));
-  const { form, field, send, answers } = await typed(which, "Hong Gildong");
+  const { field, send, answers } = await typed(which, "Hong Gildong");
   await answers.getByText(t("register.dup.otherLabel"), { exact: true }).click();
-  if (which === "sheet") {
-    await form.getByText(t("reason.exception.OTHER"), { exact: true }).click();
-    await form.getByRole("textbox", { name: named("people.duplicate.note") }).fill("Another branch");
-  }
   await send();
   await element(answers).toHaveCount(0);
   await field.fill("Jung Hana");
@@ -143,13 +132,14 @@ test.each(["desk", "sheet"] as const)("an answer given for one person is never c
 test.each([
   { which: "desk", what: "name" }, { which: "sheet", what: "name" },
   { which: "desk", what: "phone" }, { which: "sheet", what: "birth" }, { which: "desk", what: "rrn" },
+  { which: "run", what: "name" }, { which: "run", what: "birth" },
 ] as const)("changing the $what under an open question withdraws it, and the next send asks afresh ($which)", async ({ which, what }) => {
   const bodies: Sent[] = [];
   reply = sent => (bodies.push(sent), bodies.length === 1 ? mayBe(held(sent.name)) : created(sent));
   const { form, send, answers } = await typed(which, "Hong Gildong");
   await element(answers).toBeVisible();
   if (which === "desk" && what === "phone") await form.getByRole("button", { name: new RegExp(t("register.phone")) }).click();
-  await form.getByRole("textbox", { name: named(`register.${what}`) }).pressSequentially("9");
+  await (which === "run" ? cell(what) : form.getByRole("textbox", { name: named(`register.${what}`) })).pressSequentially("9");
   await element(answers).toHaveCount(0);
   // A part number or date is a gap of its own; the corrected name goes out as a new person.
   if (what !== "name") return;
@@ -175,13 +165,14 @@ test("on the page, a number shown for one person is hidden again for the next", 
   await element(number).toHaveValue(`${shown}●`);
 });
 
-test("on the page, sending with the question unanswered leads to it from any field", async () => {
+test.each(["desk", "sheet", "run"] as const)("sending with the question unanswered leads to it from any field (%s)", async which => {
   reply = sent => mayBe(held(sent.name));
-  const { form, answers } = await typed("desk", "Hong Gildong");
-  await element(answers.getByRole("radio").first()).toBeFocused();
+  const { form, field, answers } = await typed(which, "Hong Gildong");
+  await element(answers).toBeVisible();
+  if (which === "desk") await element(answers.getByRole("radio").first()).toBeFocused();
   // One person on file leaves nobody else to compare.
   await element(form.getByText(t("register.dup.several"), { exact: true })).toHaveCount(0);
-  await form.getByRole("textbox", { name: named("register.pay") }).focus();
+  await field.focus();
   await page.keyboard.press("Control+Enter");
   await element(answers.getByRole("radio").first()).toBeFocused();
   await element(answers).toContainText(t("register.dup.choice"));
@@ -211,17 +202,17 @@ test("with several people on file, the one who left is compared first, the other
   await element.poll(() => said("rehired")).toBe("left");
 });
 
-test("on the page, a namesake's emptied reason is asked for instead of sent", async () => {
-  const bodies: Sent[] = [];
-  reply = sent => (bodies.push(sent), mayBe(held(sent.name)));
-  const { form, answers } = await typed("desk", "Hong Gildong");
-  await answers.getByRole("radio").nth(1).press("Space");
-  const note = form.getByRole("textbox", { name: named("people.duplicate.note") });
-  await note.fill("");
+// A birth date typed and sent is written out in full as its field is left: the same date is still the same question.
+test("in the run, leaving the birth date for the question keeps it open", async () => {
+  reply = sent => mayBe(held(sent.name));
+  const { name, hire } = await open("run");
+  await name.fill("Hong Gildong");
+  await hire.fill("2027-01-04");
+  await cell("birth").pressSequentially("19901012");
   await page.keyboard.press("Control+Enter");
-  await element(form.getByText(t("people.duplicate.noteMissing"))).toBeVisible();
-  await element(note).toBeFocused();
-  expect(bodies).toHaveLength(1);
+  const answers = question(page.locator("#root"));
+  await answers.getByText(t("register.dup.otherLabel"), { exact: true }).click();
+  await element(answers.getByRole("radio").nth(1)).toBeChecked();
 });
 
 // The place may be cut, whoever is coming may not; the longest words are the English headings'.
@@ -237,4 +228,44 @@ test.each(["ko", "en"] as const)("at 1440 px the coming hires' names and every h
   expect(await list.evaluate(el => el.clientWidth)).toBeGreaterThan(300);
   expect(cut).toEqual([]);
   await page.unroute("**/api/v1/employees?*");
+});
+
+// The input came as a line of its own: choosing it moved every row below, and the next person's empty form moved them back.
+test("on the page, a number typed by hand starts in its input, and no row moves for it or for the next person", async () => {
+  const { form, name, hire } = await open();
+  const rows = async () => (await form.getByRole("group", { name: t("register.extra.title"), exact: true }).boundingBox())!.y - (await name.boundingBox())!.y;
+  const typed = form.getByRole("textbox", { name: t("register.number.manualLabel"), exact: true });
+  const [auto, manual] = [t("register.number.auto"), t("register.number.manual")].map(label => form.getByRole("radio", { name: label, exact: true }));
+  await name.fill("Hong Gildong");
+  await hire.fill("2027-01-04");
+  const before = await rows();
+  await form.getByText(t("register.number.manual"), { exact: true }).click();
+  await element(typed).toBeFocused();
+  expect(await rows(), "typed by hand").toBe(before);
+  // From the keyboard an arrow only passes over the choice: it stays on it, and Tab goes on to the input.
+  await page.keyboard.press("Shift+Tab");
+  await element(manual!).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await element(auto!).toBeFocused();
+  await element(typed).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await element(typed).toBeVisible();
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 300))); // a late move of the focus would come by now
+  await element(manual!).toBeFocused();
+  expect(await rows(), "typed by hand, from the keyboard").toBe(before);
+  await page.keyboard.press("Tab");
+  await element(typed).toBeFocused();
+  // Sent empty, the input says what is missing, beside it, and its border turns.
+  const border = () => typed.evaluate(el => getComputedStyle(el).borderTopColor);
+  const calm = await border();
+  await page.keyboard.press("Control+Enter");
+  await element(typed).toBeFocused();
+  await element(typed).toHaveAccessibleDescription(t("register.err.number"));
+  expect(await border()).not.toBe(calm);
+  expect(await rows(), "nothing typed").toBe(before);
+  await page.keyboard.type("J6-0001");
+  await page.keyboard.press("Control+Enter");
+  await element(form.getByRole("status").filter({ hasText: "Hong Gildong" })).toBeVisible();
+  await element(auto!).toBeChecked();
+  expect(await rows(), "the next person").toBe(before);
 });

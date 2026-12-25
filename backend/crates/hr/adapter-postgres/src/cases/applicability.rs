@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Missing applicability facts keep work visible until their basis is verified.
 use crate::HrError;
+use crate::statutory::ACQUISITION_FILED;
 use console_compliance_domain::statutory::{
     StatutoryRegister, StatutoryUnit, codes,
     filing::{Applicability, FilingFacts},
@@ -57,12 +58,17 @@ pub(crate) async fn apply(
     register: &StatutoryRegister,
 ) -> Result<(), HrError> {
     // Fresh batches need key lookups before table statistics are available.
-    let rows = sqlx::query(
-        "SELECT i.id,i.item_key,i.status,i.status_code,i.mode,i.kind AS item_kind,l.event_type,i.due_rule_ref,t.applicability,c.variant,c.kind, \
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH presence AS MATERIALIZED (SELECT EXISTS(SELECT 1 FROM insurance_filing_records WHERE org_id=$1) AS receipts), \
+         hire_corrected AS MATERIALIZED (SELECT employee_id FROM employee_corrections WHERE org_id=$1 AND field='hire_date') \
+         SELECT i.id,i.item_key,i.status,i.status_code,i.mode,i.kind AS item_kind,l.event_type,i.due_rule_ref,t.applicability,c.variant,c.kind, \
            c.effective_date,e.hire_on,e.birth_date::text AS birth_date,p.employment_type,f.nationality, \
            s.severance_pay_won,COALESCE(s.status='SUBMITTED',false) AS filed,g.continuity,COALESCE(g.annual_leave_continuity,g.continuity) AS annual_continuity, \
            (now() AT TIME ZONE lifecycle_time_zone(c.org_id,c.employee_id,c.effective_date,c.workplace_id))::date AS today, \
            COALESCE(l.state='SCHEDULED',false) AS scheduled, \
+           CASE WHEN c.kind='EXIT' AND i.kind='FIL' THEN ARRAY(SELECT l.insurer FROM (SELECT c.org_id,c.employee_id, \
+             c.effective_date AS placement_date,c.kind AS source_type,'LOSE' AS kind,agency.insurer \
+             FROM unnest(ARRAY['EI','IACI']) agency(insurer)) l WHERE {ACQUISITION_FILED}) ELSE '{{}}' END AS acquired, \
            CASE WHEN COALESCE(c.legal_entity_id,anchor.legal_entity_id) IS NULL THEN NULL ELSE EXISTS( \
              SELECT 1 FROM employment_assignments a WHERE a.org_id=c.org_id AND a.employee_id=c.employee_id \
                AND a.superseded_at IS NULL AND a.legal_entity_id<>COALESCE(c.legal_entity_id,anchor.legal_entity_id) \
@@ -86,7 +92,7 @@ pub(crate) async fn apply(
              AND a.valid_from<=c.effective_date ORDER BY a.valid_from DESC LIMIT 1) anchor ON true \
          WHERE i.org_id=$1 AND i.case_id=ANY($2) AND c.state='OPEN' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED') \
          FOR UPDATE OF i",
-    ).bind(org).bind(cases).fetch_all(tx.as_mut()).await?;
+    ))).bind(org).bind(cases).fetch_all(tx.as_mut()).await?;
     let mut updates = Vec::with_capacity(rows.len());
     for row in rows {
         let on: Date = row.try_get("effective_date")?;
@@ -157,6 +163,9 @@ pub(crate) async fn apply(
                     nationality: row.try_get("nationality")?,
                     action: None,
                     employment_filed: false,
+                    acquisition_filed: row
+                        .try_get::<Vec<String>, _>("acquired")?
+                        .contains(&rule.insurer),
                     request: false,
                 },
                 register,

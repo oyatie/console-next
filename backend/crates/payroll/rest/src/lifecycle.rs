@@ -34,9 +34,7 @@ use console_inbox_application::EmitInboxDocCommand;
 use console_inbox_domain::{InboxDocKind, NewInboxDoc};
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext, UserId};
 use console_payroll_adapter_postgres::PayrollRunDetail;
-use console_payroll_adapter_postgres::lifecycle::{
-    self, ExceptionPage, PayrollException, PayslipDeliverySummary,
-};
+use console_payroll_adapter_postgres::lifecycle::{self, ExceptionPage, PayslipDeliverySummary};
 use console_platform_authz::Feature;
 use console_platform_db::{with_audit, with_audits};
 use serde::Deserialize;
@@ -183,54 +181,6 @@ pub(crate) async fn list_exceptions(
     let page =
         page.ok_or_else(|| RestError::new(StatusCode::NOT_FOUND, "not_found", "run not found"))?;
     Ok(Json(page).into_response())
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct ResolveExceptionBody {
-    pub(crate) action: String,
-    pub(crate) reason: Option<String>,
-    pub(crate) expected_version: Option<String>,
-}
-
-pub(crate) async fn resolve_exception(
-    State(state): State<PayrollRestState>,
-    headers: HeaderMap,
-    Path((run_id, exception_id)): Path<(Uuid, Uuid)>,
-    Json(body): Json<ResolveExceptionBody>,
-) -> Result<Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    let (org, actor) = (principal.org_id, principal.user_id);
-    let pool = state.store.pool().clone();
-    let exception = with_audits::<_, PayrollException, RestError>(&pool, org, move |tx| {
-        Box::pin(async move {
-            require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let exception = crate::run_calculation::resolve_exception_in_tx(
-                tx,
-                run_id,
-                exception_id,
-                *actor.as_uuid(),
-                &body,
-            )
-            .await
-            .map_err(RestError::from_lifecycle)?;
-            let event = audit_event(
-                actor,
-                org,
-                "payroll_run.exception_resolve",
-                "payroll_run_exception",
-                exception_id,
-                Some(json!({
-                    "run_id": run_id,
-                    "action": body.action,
-                    "reason": body.reason,
-                    "status": exception.status,
-                })),
-            )?;
-            Ok((exception, vec![event]))
-        })
-    })
-    .await?;
-    Ok(Json(exception).into_response())
 }
 
 // ---------------------------------------------------------------------------

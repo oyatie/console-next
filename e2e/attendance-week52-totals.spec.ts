@@ -48,7 +48,7 @@ test("weekly totals render stored scheduled work and keep unknown values distinc
     await admin.locator("html").evaluate((el, theme) => { el.dataset.theme = theme; }, colorScheme);
     const grid = admin.getByRole("grid", { name: "연장근로", exact: true });
     await expect(grid.getByRole("row").filter({ hasText: "윤하준" })).toContainText("10시간");
-    await expect(grid.getByRole("row").filter({ hasText: "황정우" }).getByText("미제공", { exact: true })).toHaveCount(2);
+    await expect(grid.getByRole("row").filter({ hasText: "황정우" }).getByText("미제공", { exact: true })).toHaveCount(1);
     await info.attach(`weekly-${width}-${colorScheme}`, { body: await admin.screenshot({ fullPage: true }), contentType: "image/png" });
     await fits(admin, `weekly totals ${width} ${colorScheme}`);
     await expectAxe(admin, `weekly totals ${width} ${colorScheme}`);

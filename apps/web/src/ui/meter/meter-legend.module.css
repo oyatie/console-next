@@ -52,3 +52,8 @@
   border: 2px solid var(--primary);
   background: var(--primary-soft);
 }
+
+.swatch[data-swatch="over"] {
+  border: 2px solid var(--warn-solid);
+  background: var(--warn-bg);
+}

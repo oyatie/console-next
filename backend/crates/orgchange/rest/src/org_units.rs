@@ -1,6 +1,23 @@
 use crate::*;
 use console_platform_request_context::audit_context::access_log::AccessRecord;
 
+/// The department path for a record that shows where a person sits (`PgOrgChangeStore::org_unit_path`);
+/// `None` for a caller the unit list refuses.
+///
+/// # Errors
+/// The units could not be read.
+pub async fn unit_path(
+    store: &PgOrgChangeStore,
+    p: &Principal,
+    unit: Uuid,
+) -> Result<Option<Vec<String>>, PgOrgChangeError> {
+    if allow_read(p).is_err() {
+        return Ok(None);
+    }
+    let path = store.org_unit_path(p.user_id, confined(p), unit).await?;
+    Ok(Some(path))
+}
+
 pub(crate) async fn list_org_units(
     State(s): State<OrgChangeRestState>,
     h: HeaderMap,

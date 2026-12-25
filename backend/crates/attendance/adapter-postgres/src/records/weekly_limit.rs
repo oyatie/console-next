@@ -90,6 +90,7 @@ const FULL_TIME: Limits = Limits {
 
 /// The part-time contracts in force over a reader's days, by person: from when their terms
 /// apply, until when, and their daily and weekly scheduled minutes.
+#[derive(Default)]
 pub(crate) struct PartTime(HashMap<Uuid, Vec<Terms>>);
 
 /// From when part-time terms apply, until when, and their daily and weekly scheduled minutes.
@@ -131,6 +132,11 @@ impl PartTime {
             ));
         }
         Ok(Self(by_person))
+    }
+
+    /// Past these minutes the work of a week `person` was first placed in on `date` is overtime.
+    pub(crate) fn weekly_minutes(&self, person: Uuid, date: Date) -> u32 {
+        self.limits(person, date).weekly
     }
 
     /// The limits of `person` on `date`: the latest part-time terms in force, never above 40

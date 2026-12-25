@@ -159,7 +159,7 @@ test('proof runs on dev for a dispatch, a green platform push or a green nightly
       assert.equal(jobIf('publish', {proof, gates}), Boolean(sha) && result === 'pass', `publish for ${JSON.stringify({sha, result})}`);
     }
   }
-  const upload = workflow.jobs.proof.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const upload = workflow.jobs.proof.steps.find(step => step.uses === './.github/actions/upload');
   assert.equal(upload.if, "steps.proof.outputs.sha != ''");
 });
 

@@ -193,7 +193,7 @@ function InviteEntry({ c }: { c: Card }) {
   const { mine, linked } = useLinkedAccount(c.e);
   const eligible = mine.isSuccess && !linked;
   return (
-    <Button className={eligible ? undefined : s.hiddenInvite} disabled={!eligible} onClick={() => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: c.e.id } })}>
+    <Button className={eligible ? undefined : s.hidden} disabled={!eligible} onClick={() => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: c.e.id } })}>
       <UserPlus size={16} aria-hidden /> {t("people.account.invite")}
     </Button>
   );

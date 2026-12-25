@@ -47,6 +47,8 @@ test("a decision told of after the read that dropped its row focuses the row now
 test("a decision told of before the read that drops its row focuses the row that takes its place", async () => {
   await run("setRead({ ids: ['a', 'b', 'c'], at: 4 })");
   await settle();
+  // The button that decided has left with the row's actions: nothing holds the focus.
+  await run("document.activeElement.blur()");
   await run("decided('b')");
   await expect.poll(focused).toBe("b");
   await settle();
@@ -57,6 +59,7 @@ test("a decision told of before the read that drops its row focuses the row that
 test("a decision whose row stays does not take the focus back from where the person has gone", async () => {
   await run("setRead({ ids: ['a', 'b', 'c'], at: 6 })");
   await settle();
+  await run("document.activeElement.blur()");
   await run("decided('b')");
   await expect.poll(focused).toBe("b");
   await run("document.querySelector('[data-id=a]').focus()");

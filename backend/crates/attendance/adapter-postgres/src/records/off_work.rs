@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Person-days a person is off work by approved full-day annual leave or a leave of absence: nothing is owed to the
+//! Person-days a person is off work by a full day of approved annual leave or a leave of absence: nothing is owed to the
 //! attendance record on them, so a missing record there is no gap. The grid and the day read say why, and the month
 //! close does not wait for a record. A leave of absence owes no schedule either, so its days carry no missing-schedule
 //! mark unless time is recorded on them, which still needs a schedule to judge it. The day board counts a day of annual leave with the days off and leaves a person on a leave of absence out of
@@ -14,10 +14,16 @@ use uuid::Uuid;
 
 use crate::schedule::ScheduleStoreError;
 
-// A half day still owes a record for the half worked, so only a whole day of leave counts.
+// A half day still owes a record for the half worked, so only a whole day of leave counts: a full day, or the
+// morning and the afternoon of one day.
 const LEAVE_SQL: &str = "SELECT subject_employee_id, start_date, end_date FROM leave_requests \
      WHERE org_id = $1 AND subject_employee_id = ANY($2) AND status IN ('approved','APPROVED') \
-       AND leave_type = 'annual' AND start_date <= $4 AND end_date >= $3";
+       AND leave_type = 'annual' AND start_date <= $4 AND end_date >= $3 \
+     UNION ALL \
+     SELECT subject_employee_id, start_date, start_date FROM leave_requests \
+     WHERE org_id = $1 AND subject_employee_id = ANY($2) AND status IN ('approved','APPROVED') \
+       AND leave_type = 'half_day' AND start_date BETWEEN $3 AND $4 \
+     GROUP BY subject_employee_id, start_date HAVING count(DISTINCT partial_day_period) = 2";
 // Leaves of absence and returns, applied or still ahead (a SCHEDULED event is always dated after today), so a planned
 // start or return already decides its days; a cancelled or failed one never does, and a void that stands takes its
 // event back. An exit needs no event here: the roster stops placing the person after the exit date.

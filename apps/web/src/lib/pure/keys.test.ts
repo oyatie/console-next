@@ -43,9 +43,9 @@ test("a field keeps its keys, a dialog holds page keys, and a region key needs f
   expect(pick(press("k", "KeyK", { metaKey: true }), ["people.find"], { ...free, typing: true, dialog: true })?.id).toBe("people.find");
   // The people search takes ⌘⇧K too, as it always did, so the shell's palette never opens over it.
   expect(pick(press("K", "KeyK", { metaKey: true, shiftKey: true }), ["people.find"], free)?.id).toBe("people.find");
-  const save = press("Enter", "Enter", { metaKey: true, shiftKey: true });
-  expect(pick(save, ["registerSheet.save"], { ...free, typing: true })).toBeNull();
-  expect(pick(save, ["registerSheet.save"], { ...free, typing: true, dialog: true, inRegion: true })?.id).toBe("registerSheet.save");
+  const save = press("Enter", "Enter", { metaKey: true });
+  expect(pick(save, ["register.save"], { ...free, typing: true })).toBeNull();
+  expect(pick(save, ["register.save"], { ...free, typing: true, dialog: true, inRegion: true })?.id).toBe("register.save");
 });
 
 test("a single key is one printable character with no ⌘, Ctrl or Alt; Shift only picks the character", () => {
@@ -104,7 +104,7 @@ const OWN_LISTENERS = [
   "features/people/ui/grid-columns.tsx",
   "features/people/ui/masked-value.tsx",
   // Not a shortcut: keys pressed while a registration is sent hold the focus move that follows it.
-  "features/people/ui/register-desk.tsx",
+  "features/people/ui/use-register-focus.ts",
   "features/structure/ui/use-drag-move.ts",
   // Not a shortcut: any key cancels a focus move that is still waiting, and ends a receipt's hold on heading reads.
   "lib/react/announce.ts",
