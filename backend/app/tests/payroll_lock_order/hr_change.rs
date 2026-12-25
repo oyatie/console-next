@@ -11,15 +11,15 @@ use time::macros::date;
 
 /// Someone at the first of two workplaces of a run's legal entity, their October recorded as
 /// planned, and the staged October run of its pay group.
-struct World {
-    t: Tenant,
-    run: Uuid,
-    person: Uuid,
+pub(super) struct World {
+    pub(super) t: Tenant,
+    pub(super) run: Uuid,
+    pub(super) person: Uuid,
     sites: [Uuid; 2],
     branches: [Uuid; 2],
 }
 
-async fn world(pool: PgPool) -> World {
+pub(super) async fn world(pool: PgPool) -> World {
     let t = tenant(pool).await;
     let (org, maker) = (t.org, *t.maker.as_uuid());
     let run = fixtures::payroll_run(&t.pool, org, maker, "STAGED", "October").await;
@@ -74,7 +74,7 @@ async fn world(pool: PgPool) -> World {
 }
 
 impl World {
-    async fn close_october(&self) -> (StatusCode, Value) {
+    pub(super) async fn close_october(&self) -> (StatusCode, Value) {
         let body = json!({"month":"2026-10","attest":true});
         self.t
             .clerk

@@ -22,6 +22,7 @@ pub enum DbError {
 
 tokio::task_local! {
     static POOL_TIMED_OUT: Cell<bool>;
+    static PAYROLL_IN_PROGRESS: Cell<bool>;
 }
 
 impl DbError {
@@ -74,6 +75,25 @@ pub async fn watch_pool_timeouts<F: std::future::Future>(f: F) -> (F::Output, bo
             (out, POOL_TIMED_OUT.with(Cell::get))
         })
         .await
+}
+
+/// Runs `f` and says whether it gave up waiting for a payroll or attendance month, or for the
+/// payroll period, that somebody else is working on: the app then answers 409
+/// `payroll_in_progress`, whatever the crate made of the error.
+pub async fn watch_payroll_in_progress<F: std::future::Future>(f: F) -> (F::Output, bool) {
+    PAYROLL_IN_PROGRESS
+        .scope(Cell::new(false), async move {
+            let out = f.await;
+            (out, PAYROLL_IN_PROGRESS.with(Cell::get))
+        })
+        .await
+}
+
+/// Tells [`watch_payroll_in_progress`] when `error` is the end of a wait (`lock_timeout`).
+pub(crate) fn mark_payroll_in_progress(error: &sqlx::Error) {
+    if error.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03") {
+        let _ = PAYROLL_IN_PROGRESS.try_with(|seen| seen.set(true));
+    }
 }
 
 #[cfg(test)]

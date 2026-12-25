@@ -12,6 +12,8 @@
 //!   (no other 503 gets the header: "not configured" is not transient). It is
 //!   seen by a database helper inside the request timing out
 //!   (`watch_pool_timeouts`) where a crate answered an opaque 500.
+//! * Giving up on a payroll or attendance month somebody else is working on is no fault either: 409
+//!   `payroll_in_progress`, seen the same way (`watch_payroll_in_progress`).
 //!
 //! Mounted inside `error_i18n::localize`, so the Korean layer translates the
 //! generic message by code.
@@ -21,7 +23,8 @@ use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
-use serde_json::{Map, Value};
+use console_platform_db::watch_payroll_in_progress;
+use serde_json::{Map, Value, json};
 
 use crate::error_i18n::buffer_small_body;
 use crate::http::overload::RETRY_AFTER_SECS;
@@ -144,8 +147,9 @@ pub async fn redact(
 ) -> Response {
     let authorization = request.headers().get(header::AUTHORIZATION).cloned();
     let route = super::metrics::cardinality_safe_http_route(&request).to_owned();
-    let (response, pool_timed_out) =
-        console_platform_db::watch_pool_timeouts(next.run(request)).await;
+    let ((response, pool_timed_out), payroll_in_progress) =
+        watch_payroll_in_progress(console_platform_db::watch_pool_timeouts(next.run(request)))
+            .await;
     let status = response.status();
     let kind = content_type(&response);
     let json = kind.starts_with("application/json") || kind.starts_with("application/problem+json");
@@ -156,6 +160,13 @@ pub async fn redact(
     let (mut parts, bytes) = match buffer_small_body(response).await {
         Ok(buffered) => buffered,
         Err(response) => return *response,
+    };
+    let (status, json, bytes) = if payroll_in_progress && status.is_server_error() {
+        let body = json!({"error": {"code": "payroll_in_progress", "message":
+            "Payroll or attendance is being processed. Nothing was saved. Try again shortly."}});
+        (StatusCode::CONFLICT, true, body.to_string().into())
+    } else {
+        (status, json, bytes)
     };
     let Some(mut rewritten) = rewrite(status, (json, pool_timed_out), &bytes, || {
         crate::telemetry::record_otel_ids(&tracing::Span::current())

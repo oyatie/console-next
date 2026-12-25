@@ -19,7 +19,7 @@ use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::error::DbError;
+use crate::error::{DbError, mark_payroll_in_progress};
 
 mod request;
 mod unlock;
@@ -188,8 +188,9 @@ pub async fn lock_period_lock_key(
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(period_lock_key(domain, org_id))
         .execute(tx.as_mut())
-        .await?;
-    Ok(())
+        .await
+        .map(drop)
+        .inspect_err(mark_payroll_in_progress)
 }
 
 /// Waits until every write that has the key now, or asked for it before, has ended, and keeps
@@ -215,6 +216,7 @@ async fn share_period_lock_key(
         .execute(tx.as_mut())
         .await
         .map(drop)
+        .inspect_err(mark_payroll_in_progress)
 }
 
 fn period_lock_key(domain: PeriodLockDomain, org: Uuid) -> String {
@@ -239,6 +241,7 @@ pub async fn lock_attendance_month(
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(material)
         .execute(tx.as_mut())
-        .await?;
-    Ok(())
+        .await
+        .map(drop)
+        .inspect_err(mark_payroll_in_progress)
 }
