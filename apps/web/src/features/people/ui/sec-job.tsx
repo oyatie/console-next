@@ -36,14 +36,16 @@ export function SecJob({ c, calm = false, onFix, onAct, onTab, onContract }: { c
   const status = labeled(EMPLOYEE_STATUS, e.status ?? "UNKNOWN");
   const moved = since(items, "TRANSFER");
   const promoted = since(items, "PROMOTE");
-  const probation = c.facts.data?.employment;
+  const facts = c.facts.data;
+  const probation = facts?.employment ?? facts?.pending_employment;
   const group = c.personal.data?.group_service_start_date;
-  const end = d.employment?.contract_end_date;
+  const employment = d.employment ?? d.pending_employment;
+  const end = employment?.contract_end_date;
   const left = end ? daysBetween(todayKst(), end) : 0;
   // A reader without the grant does not read the job facts: say so rather than show them as empty.
   const none = <Muted>{t(c.readable ? "empCard.none" : "people.field.restricted")}</Muted>;
   const rc = (field: string, key: string, empty = false) => c.editable && <FieldMark kind={empty ? "first" : "rc"} field={field} onPress={() => onFix(key)} />;
-  const type = (d.employment ?? d.pending_employment)?.employment_type;
+  const type = employment?.employment_type;
   const verb = (field: string, text: string, act: string) => c.editable && <FieldMark kind="verb" field={field} text={text} onPress={() => onAct(act)} />;
   const count = items.filter((x) => x.state !== "CANCELLED").length;
   return (
@@ -77,7 +79,7 @@ export function SecJob({ c, calm = false, onFix, onAct, onTab, onContract }: { c
       <FieldRow id="f-family" label={t("empCard.f.family")} mark={rc(t("empCard.f.family"), "family")}>{title(k.job_family_id) ?? none}</FieldRow>
       <FieldRow id="f-employment_type" no="7" label={t("empCard.f.type")} mark={rc(t("empCard.f.type"), "employment_type", !type)}>{type ? label(EMPLOYMENT_TYPE, type) : <span className={s.warn}>{t("empCard.type.missing")}</span>}</FieldRow>
       {end && (
-        <FieldRow id="f-contract_end" no="7" label={t("empCard.f.contractEnd")} mark={verb(t("empCard.f.contractEnd"), t("empCard.verb.renew"), "CONTRACT_RENEWAL")}>
+        <FieldRow id="f-contract_end" no="7" label={t("empCard.f.contractEnd")} mark={type && verb(t("empCard.f.contractEnd"), t("empCard.verb.renew"), "CONTRACT_RENEWAL")}>
           <span className={s.num}>{fmtDate(end)}</span> <span className={left < 0 ? s.warn : s.steel}>{left < 0 ? t("empCard.contractEnd.past") : t("empCard.contractEnd.left", { days: left })}</span>
         </FieldRow>
       )}

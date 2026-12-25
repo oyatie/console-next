@@ -3,13 +3,13 @@
 //! the apply re-planned and digest-checked):
 //!
 //! - every person the run inserted gets the employment profile when the file
-//!   gave an employment type, and a current one is placed at their workplace
-//!   (the first legal entity and workplace assignment, through the entity
-//!   owner) unless unplaced; so is a person on file nobody had placed whose
-//!   place the file fills in, and their head takes it;
+//!   gave an employment type, a contract end or a probation end, and a current
+//!   one is placed at their workplace (the first legal entity and workplace
+//!   assignment, through the entity owner) unless unplaced; so is a person on
+//!   file nobody had placed whose place the file fills in, and their head takes it;
 //! - every change the run made to a person on file is a row of the BW-18
 //!   correction ledger naming the run, and an employment type the person had
-//!   none of creates their profile or fills the one they have.
+//!   none of creates their profile or fills the one that has none.
 //!
 //! Each write is skipped when already there, so a replayed settle (a second
 //! apply, or one after a failure here) completes the run without doubling.
@@ -26,8 +26,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::clock::today_kst;
-use crate::corrections::update_profile_in_tx;
-use crate::digest::sha256_hex;
+use crate::import::settle_profile;
 use crate::lifecycle::title_reason::coded;
 
 /// The ledger reason of a change an import applied.
@@ -45,58 +44,6 @@ impl Recorded {
     pub fn any(&self) -> bool {
         self.profiles + self.placed + self.ledgered > 0
     }
-}
-
-/// The profile from the employment type, the file's mobile phone (W12; pay
-/// unknown) and its contract end date and probation end date (r3:hire-16);
-/// `true` when it was created now.
-async fn profile(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    (org, actor, employee): (Uuid, Uuid, Uuid),
-    kind: &str,
-    (phone, person): (Option<&str>, &Value),
-    key: &str,
-) -> Result<bool, HrError> {
-    let done = sqlx::query(
-        "INSERT INTO employee_employment_profiles \
-           (employee_id, org_id, employment_type, idempotency_key, request_hash, created_by, \
-            phone_e164, contract_end_date, probation_end_date) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::DATE, $9::DATE) \
-         ON CONFLICT (employee_id) DO NOTHING",
-    )
-    .bind(employee)
-    .bind(org)
-    .bind(kind)
-    .bind(key)
-    .bind(sha256_hex(key.as_bytes()))
-    .bind(actor)
-    .bind(phone)
-    .bind(person["contract_end_date"].as_str())
-    .bind(person["probation_end_date"].as_str())
-    .execute(tx.as_mut())
-    .await?;
-    Ok(done.rows_affected() == 1)
-}
-
-/// A new person's mobile phone with no employment type, so no profile: kept as
-/// their phone fact, which needs none (as self-service keeps it). A rollback
-/// voids the person, and the void clears the fact with the rest of their history.
-async fn phone_fact(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    (org, actor, employee): (Uuid, Uuid, Uuid),
-    phone: &str,
-) -> Result<(), HrError> {
-    sqlx::query(
-        "SELECT console_revise_person_facts($1, console_employee_person($1, $2), \
-         jsonb_build_object('phone', $3::text), $4)",
-    )
-    .bind(org)
-    .bind(employee)
-    .bind(phone)
-    .bind(actor)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
 }
 
 /// Each new person's sex as their first worker register record,
@@ -283,17 +230,10 @@ pub async fn record_import_facts(
         }
         if outcome == "INSERTED" {
             let person = &row["new_person"];
-            if let Some(kind) = person["employment_type"].as_str()
-                && profile(tx, who, kind, (phone, person), &key).await?
-            {
+            if settle_profile::first(tx, who, (phone, person), &key).await? {
                 super::effects::record(tx, org, run, *employee, "profile_created", *employee)
                     .await?;
                 recorded.profiles += 1;
-            }
-            if person["employment_type"].as_str().is_none()
-                && let Some(phone) = phone
-            {
-                phone_fact(tx, who, phone).await?;
             }
             if let Some(sex) = person["sex"].as_str() {
                 sexes.push((*employee, sex));
@@ -312,26 +252,19 @@ pub async fn record_import_facts(
                 .is_none_or(|f| !PLACE_FIELDS.contains(&f))
         });
         for change in changes {
-            let kind = change["to"]
-                .as_str()
-                .filter(|_| change["field"] == "employment_type");
-            let created = match kind {
-                Some(kind) => profile(tx, who, kind, (None, &Value::Null), &key).await?,
-                None => false,
-            };
-            if created {
-                super::effects::record(tx, org, run, *employee, "profile_created", *employee)
-                    .await?;
-                recorded.profiles += 1;
+            if change["field"] == "employment_type"
+                && let Some(kind) = change["to"].as_str()
+            {
+                if settle_profile::create(tx, who, Some(kind), (None, &Value::Null), &key).await? {
+                    super::effects::record(tx, org, run, *employee, "profile_created", *employee)
+                        .await?;
+                    recorded.profiles += 1;
+                } else if !settle_profile::fill_type(tx, who, kind).await? {
+                    continue;
+                }
             }
-            if !ledger(tx, org, actor, run, *employee, change).await? {
-                continue;
-            }
-            recorded.ledgered += 1;
-            // A profile recorded without a type is filled.
-            if let Some(kind) = kind.filter(|_| !created) {
-                let fill = |name: &str| (name == "employment_type").then(|| Some(kind.to_owned()));
-                update_profile_in_tx(tx, who, true, fill).await?;
+            if ledger(tx, org, actor, run, *employee, change).await? {
+                recorded.ledgered += 1;
             }
         }
     }

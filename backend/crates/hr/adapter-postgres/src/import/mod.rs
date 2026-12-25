@@ -27,6 +27,7 @@ mod rollback_facts;
 pub mod run_record;
 pub mod settle;
 pub mod settle_facts;
+mod settle_profile;
 pub mod staged_facts;
 mod staged_ttl;
 mod statistics;

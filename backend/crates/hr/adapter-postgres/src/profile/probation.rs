@@ -49,8 +49,7 @@ impl HrService {
                 crate::employee_state::require_editable(tx.as_mut(), org_uuid, employee_id).await?;
                 // The record as served: an expected birth date is checked, and refused, against its mask.
                 let current = load_facts(tx, org_uuid, employee_id, true).await?.masked();
-                let doc =
-                    serde_json::to_value(&current).map_err(|e| HrError::internal(e.to_string()))?;
+                let doc = current.document()?;
                 check_expected(
                     &request.expected,
                     &REQUIRED_FACTS,

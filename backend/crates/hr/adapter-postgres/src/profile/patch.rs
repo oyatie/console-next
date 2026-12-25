@@ -193,11 +193,9 @@ impl HrService {
                 if current.employment.is_none() && ops.iter().any(touches_employment) {
                     return Err(no_profile());
                 }
-                let mut doc =
-                    serde_json::to_value(&current).map_err(|e| HrError::internal(e.to_string()))?;
+                let mut doc = current.document()?;
                 // Tests and their refusals see the record as served, so neither confirms the birth date.
-                let served = serde_json::to_value(current.clone().masked())
-                    .map_err(|e| HrError::internal(e.to_string()))?;
+                let served = current.clone().masked().document()?;
                 // The route is manager-only and the record is the manager's
                 // own read: every path passes the read check (ME-11).
                 check_patch(&ops, &served, &provenance(&current)?, |_| true)
