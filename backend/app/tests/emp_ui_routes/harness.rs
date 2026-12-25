@@ -165,9 +165,15 @@ async fn role_pool(owner: &PgPool, role: &'static str) -> PgPool {
 }
 
 pub async fn router(pool: &PgPool, keys: &(String, String)) -> axum::Router {
+    released(pool, keys, "").await
+}
+
+/// The router with `toggles` released (`CONSOLE_RELEASE_TOGGLES`).
+pub async fn released(pool: &PgPool, keys: &(String, String), toggles: &str) -> axum::Router {
     let config = AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
         ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
+        ("CONSOLE_RELEASE_TOGGLES", toggles.to_owned()),
         ("CONSOLE_JWT_ISSUER", ISSUER.to_owned()),
         ("CONSOLE_JWT_AUDIENCE", AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", keys.1.clone()),

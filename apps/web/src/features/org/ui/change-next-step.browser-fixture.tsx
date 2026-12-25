@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { i18n, loadCatalog } from "@console/i18n";
+import { STALE_TIME_MS } from "../../../lib/freshness";
+import { changeQuery } from "../api";
+import { AccessMoves } from "./access-moves";
 import { ChangeNextStep } from "./change-next-step";
+import { OrgChangeInlineRowActions, OrgChangeWorklistBody, OrgChangeWorklistDecisionFooter } from "./org-change-worklist";
 import "../../../app.css";
 
 await loadCatalog("en");
@@ -51,6 +55,32 @@ function DraftFixture() {
     </main>
   );
 }
-const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-const router = createRouter({ routeTree: createRootRoute({ component: search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
+
+/** A change to approve that closes a department, as its page reads it: the change, and apart from it what becomes of the access. */
+function DecideFixture() {
+  const { data: d, refetch } = useQuery(changeQuery("closing-change"));
+  if (!d) return null;
+  return (
+    <main>
+      <ChangeNextStep d={search.has("sole") ? { ...d, sole_holder_decision: { step_id: "step-1", expected_version: d.version!, payload_hash: `offer-${d.version}`, notice_count: 1, review_due_at: "2026-12-09T00:00:00Z" } } : d} s={{ kind: "decide", step: d.approvalSteps[0]!, n: 1, total: 1, prevByMe: false, withdraw: false }} title="Platform team" n={{ region: none, branch: none, unit: none }} today="2026-12-01"
+        hold={false} editor={null} refetch={refetch} onNote={none} onReopen={none} onEdit={none} onPreflight={none} flat />
+      <AccessMoves id={d.id} draft={false} />
+      <output>{d.version}</output>
+    </main>
+  );
+}
+/** The same change in the inbox: its row, whose "Reject" opens the pane, or the pane at once. */
+function InboxFixture() {
+  const row = search.get("inbox") === "row";
+  const [pane, setPane] = useState(!row);
+  return (
+    <main>
+      {row && <OrgChangeInlineRowActions id="closing-change" onSelectForReject={() => setPane(true)} />}
+      {pane && <><OrgChangeWorklistBody id="closing-change" /><OrgChangeWorklistDecisionFooter id="closing-change" /></>}
+    </main>
+  );
+}
+// In the inbox a read stays fresh as long as in the app; elsewhere coming back to the tab stands for a live change.
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: search.has("inbox") ? STALE_TIME_MS : 0 } } });
+const router = createRouter({ routeTree: createRootRoute({ component: search.has("inbox") ? InboxFixture : search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

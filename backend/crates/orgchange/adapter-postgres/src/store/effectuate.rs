@@ -79,6 +79,7 @@ pub(crate) async fn effectuate_in_tx(
     if today < request.effective_date {
         return Err(KernelError::conflict("발효일 이전에는 적용할 수 없습니다.").into());
     }
+    let closing = super::access_moves::closing(tx, org, id, request, (today, now)).await?;
     let applied = apply_ops(
         tx,
         (org, actor, now),
@@ -90,6 +91,8 @@ pub(crate) async fn effectuate_in_tx(
     .await?;
     let headcount = applied.headcount();
     let mut audits = applied.audits;
+    let run = (org, actor, now, today);
+    audits.extend(super::access_moves::settle(tx, run, id, &request.code, closing).await?);
     let next = OrgChangeStatus::Applied;
     request.status.can_transition_to(next)?;
     sqlx::query(

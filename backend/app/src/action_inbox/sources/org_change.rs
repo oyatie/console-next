@@ -28,6 +28,8 @@ struct Change {
     drafted_by: Uuid,
     drafted_by_name: Option<String>,
     command_id: Option<Uuid>,
+    /// The recorded code of what kept a due change from applying, empty where none was recorded.
+    refusal: Option<String>,
 }
 
 // Keep membership identical for the exact count and keyset page. A caller confined to
@@ -43,6 +45,11 @@ macro_rules! eligible {
           AND e.target_type = 'org_change_request' AND e.target_id = r.id::text \
           AND e.outcome = 'ALLOWED' AND e.command_id IS NOT NULL \
           ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS command_id, \
+         CASE WHEN r.status = 'APPROVED' THEN \
+          (SELECT CASE WHEN e.action = 'effectuate.refused' THEN COALESCE(e.reason_code, '') END \
+             FROM org_change_events e WHERE e.org_id = r.org_id AND e.request_id = r.id \
+              AND e.action IN ('effectuate.refused', 'reschedule') \
+            ORDER BY e.created_at DESC, e.id DESC LIMIT 1) END AS refusal, \
          (SELECT s.role_key FROM org_change_approval_steps s \
           WHERE s.org_id = r.org_id AND s.request_id = r.id AND s.decision = 'PENDING' \
             AND s.round = (SELECT COALESCE(MAX(m.round), 1) FROM org_change_approval_steps m \
@@ -197,6 +204,9 @@ pub(crate) async fn page(
                 // Who drafted another's change is for readers of the whole tenant.
                 let drafter = if conceal && row.drafted_by != me { None } else { row.drafted_by_name };
                 let mut context = serde_json::json!({"command": match row.kind.as_str() { "org_change_approve" => Some("approve"), "org_change_apply" => Some("effectuate"), _ => None }, "drafter": drafter.unwrap_or_default(), "command_id": row.command_id });
+                if let Some(code) = &row.refusal {
+                    context["refused"] = serde_json::json!({ "reason_code": (!code.is_empty()).then_some(code) });
+                }
                 if let Some(fields) = decisions.get(&row.id) {
                     context["decision"] = fields.clone();
                 }

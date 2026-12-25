@@ -12,6 +12,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { useSettled } from "../../../lib/react/settled";
 import { ApprovalCard } from "../../../ui/approval-card/approval-card";
 import { buttonClass } from "../../../ui/button/button-class";
+import { Banner } from "../../../ui/banner/banner";
 import { Card } from "../../../ui/card/card";
 import { commitLabel } from "../../../ui/composer/actions";
 import { Field } from "../../../ui/field/field";
@@ -24,7 +25,7 @@ import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import type { ApprovalDecision, ApprovalDocument } from "../api";
 import { decisionRefusalText, relatedApprovalLinks } from "../present";
 import { SoleHolderApproval } from "./sole-holder-approval";
-import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
+import { useApprovalDecisionCommand, useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
 
 const emptyReason = (): Reason => ({ code: null, memo: "" });
 /** The longest note a reason takes (the reason catalog's own limit). */
@@ -70,8 +71,8 @@ export function ApprovalDecisionPanel({
   controller,
 }: {
   document: ApprovalDocument;
-  receipt?: string;
-  onReceipt?: (text: string) => void;
+  receipt?: DecisionReceipt;
+  onReceipt?: (receipt: DecisionReceipt) => void;
   onDecisionStart?: () => void;
   showNext?: boolean;
   docked?: boolean;
@@ -86,7 +87,7 @@ export function ApprovalDecisionPanel({
   const internal = useApprovalDecisionCommand(d.id, onReceipt);
   const { command, localReceipt } = controller ?? internal;
   // A solo approval's receipt stays where its card was once the next read offers nothing.
-  const [soloReceipt, setSoloReceipt] = useState<string>();
+  const [soloReceipt, setSoloReceipt] = useState<DecisionReceipt>();
   const receipt = controlledReceipt ?? localReceipt ?? soloReceipt;
   const actions = d.my_actions;
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
@@ -127,13 +128,15 @@ export function ApprovalDecisionPanel({
   // Only the action the server offers is drawn; nothing is inferred from the document's status.
   const reject = actions.kind === "approve" ? actions.reject : undefined;
   if (actions.kind === "approve" && actions.sole_holder && !receipt) {
-    return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={text => { setSoloReceipt(text); onReceipt?.(text); }} />;
+    return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={message => { setSoloReceipt({ message }); onReceipt?.({ message }); }} />;
   }
   // A card drawn here that a later read no longer offers means someone else has decided: the status line says so, in
   // place of the card. A decision of this person's on its way is still pending here, and shows nothing of the kind.
   const withdrawn = offered && !reject && !receipt && !command.isPending && !visibleError;
-  const status = receipt ?? (withdrawn ? t("approvals.viewer.unavailable") : undefined);
-  const statusLine = status && <p role="status" tabIndex={withdrawn ? -1 : undefined} ref={withdrawn ? takeDroppedFocus : undefined}>{status}</p>;
+  const status = receipt?.message ?? (withdrawn ? t("approvals.viewer.unavailable") : undefined);
+  const statusLine = status && (
+    <Banner tone={receipt ? receipt.tone ?? "ok" : "info"} live="polite" tabIndex={withdrawn ? -1 : undefined} ref={withdrawn ? takeDroppedFocus : undefined}>{status}</Banner>
+  );
   if (!reject && !receipt && !command.isPending) {
     const content = visibleError ? <CommandError error={visibleError} own={ownError} /> : statusLine;
     if (!content) return null;

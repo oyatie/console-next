@@ -12147,7 +12147,7 @@ export interface paths {
         };
         /**
          * Read one org change
-         * @description Out-of-scope rows are concealed as 404 (deny by omission).
+         * @description Out-of-scope rows are concealed as 404 (deny by omission). The preflight is the one the submission was checked on, except that OTHER_OPEN_CHANGE, and FREEZE_WINDOW_REVIEW while the request is IN_APPROVAL, say what is true when it is read.
          */
         get: operations["getOrgChange"];
         put?: never;
@@ -12157,9 +12157,33 @@ export interface paths {
         head?: never;
         /**
          * Edit an org-change draft, or move a scheduled change
-         * @description DRAFT or PRECHECKED: every edit returns the request to DRAFT, so a stored preflight receipt must be re-run before submit. APPROVED before its effective date (scheduled-change edit): only effectiveDate and reason move (a kind or proposal is 409 org_change_scheduled_content); moved to today it applies at once; under approval.policy.org_structure = route only a caller holding org_change_apply may move it (403 org_change_scheduled_locked). Omitted fields are left unchanged.
+         * @description DRAFT or PRECHECKED: every edit returns the request to DRAFT, so a stored preflight receipt must be re-run before submit. APPROVED before its effective date (scheduled-change edit): only effectiveDate and reason move (a kind or proposal is 409 org_change_scheduled_content). A new date is checked first: what would stop the change on that date but not on the current one is 409 preflight_blocked with the blocker codes in error.reasons, and the response's preflight is what the check found (not stored). Moved to today it applies at once; under approval.policy.org_structure = route only a caller holding org_change_apply may move it (403 org_change_scheduled_locked). Omitted fields are left unchanged.
          */
         patch: operations["updateOrgChangeDraft"];
+        trace?: never;
+    };
+    "/api/v1/org-changes/{id}/access-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What becomes of the access on closing departments
+         * @description Every grant given on a department the change closes, with what was chosen for it, and after the closing what became of it. Whoever may read the change reads all of it; somebody who only manages access reads what they may decide, and gets 404 when that is nothing. A change that ended without closing anything has none.
+         */
+        get: operations["getOrgChangeAccessMoves"];
+        /**
+         * Choose what becomes of the access on closing departments
+         * @description Each choice is kept with the change and carried out when the department closes; a change that never applies takes nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that whoever manages access there decides what is still open, and gives access anew that the closing ended without moving it. A choice while the change waits for approval makes a new version of it: a decision on the one read before is refused as stale. The choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer open to a choice, and scope_node_closed when the place closes with the change.
+         */
+        put: operations["chooseOrgChangeAccessMoves"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/org-changes/{id}/approval-steps/{stepId}/decision": {
@@ -12173,7 +12197,7 @@ export interface paths {
         put?: never;
         /**
          * Decide one approval step
-         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. RETURNED returns 403 feature_not_released until returns are released, 422 approval_return_not_allowed when the tenant policy forbids returns, and 422 reason_code_required without a reason code. With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns 428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey. Refusals write no business state.
+         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. When the last approval comes after effectiveDate, effectiveDate becomes that day (Asia/Seoul); a date.passed event keeps both dates. The last approval checks the change again on the date it then has: the response's preflight is what that check found, and a blocker in it does not refuse the approval but will keep the change from applying. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. RETURNED returns 403 feature_not_released until returns are released, 422 approval_return_not_allowed when the tenant policy forbids returns, and 422 reason_code_required without a reason code. With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns 428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey. Refusals write no business state.
          */
         post: operations["decideOrgChangeApprovalStep"];
         delete?: never;
@@ -18129,8 +18153,17 @@ export interface components {
                 drafter?: string;
                 reason?: string;
                 command_id?: string | null;
+                /** @description Present on an approved org change that could not take effect on its date; the recorded code of what stopped it. */
+                refused?: {
+                    reason_code: string | null;
+                };
                 grants?: components["schemas"]["AccessEffectiveEntry"][];
                 is_ops?: boolean;
+                /** @description Access on a closing department, for whoever manages access there; closed once the department is. */
+                access_moves?: {
+                    count: number;
+                    closed: boolean;
+                };
                 /** @description Present on a to-do request the caller made; the note is present only when it was sent back. */
                 todo?: {
                     /** @enum {string} */
@@ -18422,6 +18455,13 @@ export interface components {
                 status: string;
                 decision?: string;
                 document_status?: string;
+                /**
+                 * Format: date
+                 * @description The day an organization change applies; with its last approval.
+                 */
+                effective_date?: string;
+                /** @description What a check against that day found; with an organization change's last approval. */
+                preflight?: components["schemas"]["OrgChangePreflightReport"];
                 error_code?: string;
                 message?: string;
             }[];
@@ -18430,6 +18470,13 @@ export interface components {
             decision: string;
             /** @description The source document's status key after the decision. */
             status: string;
+            /**
+             * Format: date
+             * @description The day an organization change applies; with its last approval.
+             */
+            effective_date?: string;
+            /** @description What a check against that day found; with an organization change's last approval. */
+            preflight?: components["schemas"]["OrgChangePreflightReport"];
         };
         ApprovalDecisionRequest: {
             /** @enum {string} */
@@ -18549,6 +18596,18 @@ export interface components {
             proposal_names?: {
                 [key: string]: string;
             };
+            /** @description What happens to the access given on the departments the change closes, covered by the fingerprint. */
+            access_moves?: {
+                state: components["schemas"]["OrgChangeAccessMoveState"];
+                /** @description Why it was not moved */
+                code?: string | null;
+                /** @description Null for an approver who reads part of the organization. */
+                account_name?: string | null;
+                role_name: string;
+                unit_name: string;
+                /** @description Where it moves; null when it does not. */
+                to_name?: string | null;
+            }[];
             /** @description Source event sequence length plus one; the fingerprint also covers edits without new events. */
             revision: number;
             /** @description Opaque snapshot token covering the source request, proposal, route and displayed facts. */
@@ -21024,6 +21083,14 @@ export interface components {
             /** @description A `sign_in_id_change` reason code (NAME_CHANGE, INPUT_ERROR, HOLDER_REQUEST, SECURITY_INCIDENT, a tenant code, or OTHER with a note). */
             reason_code: string;
             note?: string | null;
+        };
+        ChooseOrgChangeAccessMovesRequest: {
+            moves: {
+                grantId: components["schemas"]["Uuid"];
+                /** @description Where the access moves; absent or null ends it with the department. */
+                to?: components["schemas"]["OrgChangeAccessPlace"] | null;
+            }[];
+            step_up: components["schemas"]["PasskeyStepUpAssertion"];
         };
         ClaimWorkflowTaskRequest: {
             idempotency_key: string;
@@ -29456,6 +29523,37 @@ export interface components {
             path: string;
             session_family_id?: components["schemas"]["Uuid"] | null;
         };
+        OrgChangeAccessMove: {
+            grantId: components["schemas"]["Uuid"];
+            state: components["schemas"]["OrgChangeAccessMoveState"];
+            /** @description Why it was not moved, or ended by itself. */
+            code?: string;
+            accountId: components["schemas"]["Uuid"];
+            /** @description Absent for a reader of part of the organization, unless they decide on this access. */
+            accountName?: string;
+            roleName: string;
+            unitId: components["schemas"]["Uuid"];
+            unitName: string;
+            to?: components["schemas"]["OrgChangeAccessNamedPlace"];
+            suggested?: components["schemas"]["OrgChangeAccessNamedPlace"];
+            /** @description Whether the caller may decide now what becomes of it. */
+            mayChoose: boolean;
+        };
+        /** @description UNDECIDED and ASKED (chosen by somebody who may not manage it) wait for somebody who manages access. ENDS and MOVES happen when the department closes; ENDED and MOVED did. NOT_MOVED ended with the department and waits to be given anew. */
+        OrgChangeAccessMoveState: string;
+        OrgChangeAccessMoves: {
+            /** @description The change as these were read. Send as expected_version when deciding on them. */
+            version: string;
+            moves: components["schemas"]["OrgChangeAccessMove"][];
+        };
+        OrgChangeAccessNamedPlace: components["schemas"]["OrgChangeAccessPlace"] & {
+            name: string;
+        };
+        OrgChangeAccessPlace: {
+            /** @enum {string} */
+            kind: "LEGAL_ENTITY" | "WORKPLACE" | "DEPARTMENT";
+            nodeId: components["schemas"]["Uuid"];
+        };
         /** @description Approval role or head-resolver key; clients must tolerate tenant-configured keys beyond the built-in defaults. */
         OrgChangeApprovalRoleKey: string;
         OrgChangeApprovalStep: {
@@ -29536,7 +29634,10 @@ export interface components {
             fromStatus?: string;
             /** @description An OrgChangeStatus wire value. */
             toStatus?: string;
+            /** @description The two dates, old and new, joined by a slash where the action is date.passed. */
             reason?: string;
+            /** @description The stable code of a returned step's reason, or of what refused the change on its date (an error code in capitals). */
+            reasonCode?: string;
         };
         /** @enum {string} */
         OrgChangeKind: "NEW" | "REORG" | "DISSOLVE";
@@ -29589,11 +29690,21 @@ export interface components {
             receipt?: string;
         };
         OrgChangePreflightWarning: {
+            /** @description CHECKED_IN_PART: something that is gone by the effective date ended the rehearsal early, so headcount counts everyone the change may reach and the rest is checked on that date. */
             code: string;
             label: string;
             dependentKind?: string;
             /** Format: int64 */
             count?: number;
+            /** @description OTHER_OPEN_CHANGE only. Those of the counted changes which the reader may open, first to take effect first. */
+            changes?: {
+                id: components["schemas"]["Uuid"];
+                code: string;
+                /** @description Absent when the reader's access covers only part of the tenant. */
+                draftedByName?: string;
+                /** Format: date */
+                effectiveDate: string;
+            }[];
             /** @description True when a submission that sends the check's receipt must name this code in acknowledged. Absent otherwise. */
             acknowledge?: boolean;
         };
@@ -29641,6 +29752,8 @@ export interface components {
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
             supersedesId?: components["schemas"]["Uuid"];
+            /** @description True for an approved change that could not be applied on the date it has now; omitted otherwise. */
+            refused?: boolean;
             /** @description The approval step a request in approval waits on now; omitted in every other status. */
             waitingOn?: {
                 roleKey: components["schemas"]["OrgChangeApprovalRoleKey"];
@@ -29815,7 +29928,7 @@ export interface components {
             /** Format: uuid */
             undone_by: string | null;
             undoable: boolean;
-            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it); absent when it can be undone now. */
+            /** @description What has to be undone or moved before this batch (OTHER when the reader may not see it), or SCOPE when the reader's access does not cover the whole tenant; absent when it can be undone now. */
             undo_blocked_by?: string;
             /**
              * Format: uuid
@@ -63663,6 +63776,65 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getOrgChangeAccessMoves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The access and what becomes of it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChangeAccessMoves"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    chooseOrgChangeAccessMoves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseOrgChangeAccessMovesRequest"];
+            };
+        };
+        responses: {
+            /** @description The access after the choice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChangeAccessMoves"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
