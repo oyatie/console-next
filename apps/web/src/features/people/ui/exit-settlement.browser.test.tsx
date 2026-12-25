@@ -22,7 +22,7 @@ beforeAll(async () => {
         import {commitLabel} from '/apps/web/src/ui/composer/actions.ts';
         import {caseQuery} from '/apps/web/src/features/people/api.ts';
         import {ExitPaymentTiming} from '/apps/web/src/features/people/ui/exit-payment-plan.tsx';
-        import {SettlementForm} from '/apps/web/src/features/people/ui/exit-settlement.tsx';
+        import {CaseAxis} from '/apps/web/src/features/people/ui/exit-axis.tsx';
         import Gallery from '/apps/web/src/features/people/ui/exit-settlement.gallery.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('ko'); const root=createRoot(document.getElementById('root')); root.render(createElement(Gallery));
@@ -36,16 +36,17 @@ beforeAll(async () => {
             groupChanged:t('common.failed.code.settlement_pay_group_changed'),
             fields:Object.fromEntries(['gross_entitlement_won','prior_gross_won','prior_net_won','deductions_won','net_won','statutory_ref','statement_evidence_id','destination_evidence_id'].map(k=>[k,t('exit.paymentRun.'+k)]))};
         };
-        // The settlement step as the case page holds it: the form follows the case read, which each command refreshes.
-        const Live=()=>{ const q=useQuery(caseQuery('settle-case')); return q.data ? createElement(SettlementForm,{c:q.data,onDone:m=>{window.done=m;}}) : null; };
+        // The settlement step as the case page draws it: the form follows the case read, which each command refreshes.
+        const Live=()=>{ const q=useQuery(caseQuery('settle-case')); return q.data ? createElement(CaseAxis,{c:q.data,onBack:()=>{},onDone:m=>{window.done=m;}}) : null; };
         // A fresh tree each time: a query keeps the client it was first read with.
         let shown=0;
         window.showSettlement=()=>{
           configure({baseUrl:location.origin}); window.done=undefined;
-          flushSync(()=>root.render(createElement(QueryClientProvider,{key:++shown,client:new QueryClient()},createElement(Live))));
+          const client=new QueryClient({defaultOptions:{queries:{retry:false}}}); window.reread=()=>client.fetchQuery(caseQuery('settle-case'));
+          flushSync(()=>root.render(createElement(QueryClientProvider,{key:++shown,client},createElement(Live))));
           return {calculate:commitLabel({kind:'settlement',mode:'calculate',count:1}),submit:commitLabel({kind:'settlement',mode:'request',count:1}),
-            changed:t('common.failed.code.settlement_inputs_changed'),unverified:t('common.failed.code.settlement_inputs_unverified'),
-            whyChanged:t('exit.settlement.why.changed'),whyUnverified:t('exit.settlement.why.unverified'),notEligible:t('exit.settlement.notEligible.serviceYears',{threshold:1}),threeMonths:t('exit.settlement.sources.threeMonths'),
+            changed:t('common.failed.code.settlement_inputs_changed'),since:t('common.failed.code.settlement_changed'),mine:t('uiConflict.mine'),current:t('uiConflict.current'),useTheirs:t('uiConflict.useTheirs'),keepMine:t('uiConflict.keepMine'),unverified:t('common.failed.code.settlement_inputs_unverified'),
+            whyChanged:t('exit.settlement.why.changed'),whyOutdated:t('exit.settlement.why.outdated'),whyUnverified:t('exit.settlement.why.unverified'),notEligible:t('exit.settlement.notEligible.serviceYears',{threshold:1}),threeMonths:t('exit.settlement.sources.threeMonths'),
             fields:Object.fromEntries(['periodStart','periodEnd','calendarDays','totalWage','ordinaryWage'].map(k=>[k,t('exit.settlement.'+k)]))};
         };
       ` : undefined,
@@ -129,7 +130,7 @@ test("a refused settlement says why after the case it re-read closes the form", 
   expect(await page.getByText(labels.groupChanged).count()).toBe(1);
 });
 
-type Labels = { calculate: string; submit: string; changed: string; unverified: string; whyChanged: string; whyUnverified: string; notEligible: string; threeMonths: string; fields: Record<string, string> };
+type Labels = { calculate: string; submit: string; changed: string; since: string; mine: string; current: string; useTheirs: string; keepMine: string; unverified: string; whyChanged: string; whyOutdated: string; whyUnverified: string; notEligible: string; threeMonths: string; fields: Record<string, string> };
 const showSettlement = async () => {
   await page.waitForFunction(() => "showSettlement" in window);
   return page.evaluate(() => (window as unknown as { showSettlement: () => Labels }).showSettlement());
@@ -138,6 +139,7 @@ const settled = { insurance_loss_payload: {}, approval_payload: {}, generated_at
 const wages = { average_wage_period_start: "2026-07-13", average_wage_period_end: "2026-10-12", average_wage_calendar_days: 92, average_wage_total_won: 9_200_000, monthly_ordinary_wage_won: 3_000_000 };
 const exitCase = (status: string, settlement_package: object) => ({
   id: "settle-case", employee_id: "settle-person", employee_name: "Synthetic Person", effective_exit_date: "2026-10-13", exit_event_state: "APPLIED", status, settlement_package,
+  next_actions: [{ key: "prepare_settlement" }],
 });
 /** Serves the case read from `now()` and answers each draft or submit with `answer`, recording what was sent. */
 async function serve(now: () => object, answer: (body: { submit: boolean; settlement_input?: object }) => { status?: number; json: object }) {
@@ -164,12 +166,13 @@ test(`a submit refused with ${code} clears once the figures are calculated again
     return { json: current };
   });
   const labels = await showSettlement();
-  const [refusal, why] = code === "settlement_inputs_changed" ? [labels.changed, labels.whyChanged] : [labels.unverified, labels.whyUnverified];
+  const [refusal, why] = code === "settlement_inputs_changed" ? [labels.changed, labels.whyOutdated] : [labels.unverified, labels.whyUnverified];
   const submit = page.getByRole("button", { name: labels.submit, exact: true });
   await page.getByText("4,567,890").first().waitFor();
   await submit.click();
   await page.getByText(refusal).waitFor();
   await page.getByText(why).first().waitFor();
+  expect(await page.getByText(labels.whyChanged).count(), "nothing was typed here").toBe(0);
   expect(await page.getByText("4,567,890").count()).toBe(0);
   await page.getByRole("button", { name: labels.calculate, exact: true }).click();
   // Calculated again: the refusal is gone and submit is open, before anything is sent again.
@@ -178,7 +181,91 @@ test(`a submit refused with ${code} clears once the figures are calculated again
   expect(await submit.getAttribute("aria-disabled")).toBeNull();
   await submit.click();
   await page.waitForFunction(() => (window as unknown as { done?: string }).done !== undefined);
-  expect(sent).toEqual([{ submit: true }, { submit: false, settlement_input: wages }, { submit: true }]);
+  const { generated_at: expected_generated_at } = settled;
+  expect(sent).toEqual([{ submit: true, expected_generated_at }, { submit: false, settlement_input: wages, expected_generated_at }, { submit: true, expected_generated_at }]);
+});
+
+// What a colleague saved while this page was open.
+const theirs = { ...wages, average_wage_total_won: 11_000_000, monthly_ordinary_wage_won: 3_300_000 };
+const later = { generated_at: "2026-10-14T00:05:00Z", generated_by: "colleague", generated_by_name: "Colleague" };
+const drafted = (more: object = {}) => exitCase("APPROVAL_DRAFTED", { id: "package", status: "APPROVAL_DRAFTED", ...settled, missing_source_fields: [], service_days: 731, statutory_basis: {}, severance_pay_won: 4_567_890, ...wages, ...more });
+const corrected = drafted({ ...theirs, ...later, severance_pay_won: 5_678_901 });
+const conflict = { status: 409, json: { error: { code: "settlement_changed", message: "server words" } } };
+
+test("a settlement somebody else calculated since is not filed before it was on the screen", async () => {
+  let current: object = drafted();
+  const sent = await serve(() => current, () => {
+    if (sent.length > 1) return { json: (current = { ...corrected, status: "SUBMITTED", next_actions: [] }) };
+    current = corrected;
+    return conflict;
+  });
+  const labels = await showSettlement();
+  await page.getByText("4,567,890").first().waitFor();
+  const submit = page.getByRole("button", { name: labels.submit, exact: true });
+  await submit.click();
+  await page.getByText(labels.since).waitFor();
+  await page.getByText("5,678,901").first().waitFor();
+  expect(await submit.isDisabled(), "a press already on its way does not file them").toBe(true);
+  await page.getByText(/^Colleague/).waitFor();
+  expect(await page.getByRole("textbox", { name: labels.fields.totalWage }).inputValue()).toBe("11,000,000");
+  await submit.click();
+  await page.waitForFunction(() => (window as unknown as { done?: string }).done !== undefined);
+  expect(sent).toEqual([settled, later].map(({ generated_at }) => ({ submit: true, expected_generated_at: generated_at })));
+});
+
+// Two people have the settlement open and the other one saves. The page that comes second replaces nothing: untouched,
+// it takes the other's wages; with something typed, both stand side by side and one press takes one or the other. The
+// first save of all also moves the case on a step, which keeps the form.
+test.each([["drafted", null], ["drafted", "mine"], ["without wages", "theirs"]] as const)("%s, choosing %s: a save replaces no wages somebody else saved since", async (start, choice) => {
+  const opened = start === "drafted" ? drafted() : exitCase("HQ_CONFIRMED", { id: "package", status: "NEEDS_SOURCE", ...settled, missing_source_fields: [], statutory_basis: {} });
+  let current: object = opened;
+  const sent = await serve(() => current, () => sent.length > 1 ? { json: current } : conflict);
+  const labels = await showSettlement();
+  const field = (name: string) => page.getByRole("textbox", { name: labels.fields[name] });
+  const calculate = page.getByRole("button", { name: labels.calculate, exact: true });
+  await field("totalWage").waitFor();
+  if (start !== "drafted") for (const [k, v] of [["periodStart", wages.average_wage_period_start], ["periodEnd", wages.average_wage_period_end], ["calendarDays", "92"], ["ordinaryWage", "3000000"]] as const) {
+    await field(k).fill(v);
+    await field(k).press("Tab");
+  }
+  if (choice) await field("totalWage").fill("9500000");
+  const typed = { ...wages, average_wage_total_won: choice ? 9_500_000 : 9_200_000 };
+  current = corrected;
+  await calculate.click();
+  await page.getByText(/^Colleague/).waitFor();
+  if (choice) {
+    expect(await page.getByRole("status").getByRole("listitem").allInnerTexts()).toEqual([
+      `${labels.fields.totalWage} · ${labels.mine} 9,500,000 · ${labels.current} 11,000,000`,
+      `${labels.fields.ordinaryWage} · ${labels.mine} 3,000,000 · ${labels.current} 3,300,000`,
+    ]);
+    expect(await field("totalWage").inputValue()).toBe("9,500,000");
+    await calculate.click();
+    expect(sent, "nothing is sent while the choice is open").toHaveLength(1);
+    const theirsButton = page.getByRole("button", { name: labels.useTheirs, exact: true });
+    expect(await theirsButton.evaluate(node => node === document.activeElement), "the press leads to the choice").toBe(true);
+    await (choice === "theirs" ? theirsButton : page.getByRole("button", { name: labels.keepMine, exact: true })).click();
+    await theirsButton.waitFor({ state: "detached" });
+  } else await page.getByText(labels.since).waitFor();
+  expect(await page.getByText(labels.whyChanged).count(), "said only of what was typed here").toBe(choice === "mine" ? 1 : 0);
+  await calculate.click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent).toEqual([
+    { submit: false, settlement_input: typed, expected_generated_at: settled.generated_at },
+    { submit: false, settlement_input: choice === "mine" ? typed : theirs, expected_generated_at: later.generated_at },
+  ]);
+});
+
+test("a settlement read again shows the wages somebody else saved, and who", async () => {
+  let current: object = drafted();
+  await serve(() => current, () => ({ json: current }));
+  const labels = await showSettlement();
+  await page.getByText("4,567,890").first().waitFor();
+  current = corrected;
+  await page.evaluate(() => (window as unknown as { reread: () => Promise<void> }).reread());
+  await page.getByText(/^Colleague/).waitFor();
+  expect(await page.getByRole("textbox", { name: labels.fields.totalWage }).inputValue()).toBe("11,000,000");
+  await page.getByText("5,678,901").first().waitFor();
+  expect(await page.getByText(labels.whyChanged).count()).toBe(0);
 });
 
 test("a not-eligible settlement whose person became eligible asks for the wage figures once saved", async () => {
@@ -208,5 +295,6 @@ test("a not-eligible settlement whose person became eligible asks for the wage f
   await page.getByRole("textbox", { name: labels.fields.ordinaryWage }).fill("3000000");
   await page.getByRole("button", { name: labels.calculate, exact: true }).click();
   await expect.poll(() => sent.length).toBe(2);
-  expect(sent).toEqual([{ submit: false }, { submit: false, settlement_input: wages }]);
+  const { generated_at: expected_generated_at } = settled;
+  expect(sent).toEqual([{ submit: false, expected_generated_at }, { submit: false, settlement_input: wages, expected_generated_at }]);
 });

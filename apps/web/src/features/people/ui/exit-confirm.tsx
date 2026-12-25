@@ -68,7 +68,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
   const run = useExitCommand({
     caseId: c.id,
     check: hq ? "confirm_exit_hq" : "confirm_exit",
-    run: () => confirmExit(c.id, { hq_confirmation: hq, exit_reason_code: hq ? undefined : reason ?? undefined, dismissal_notice: !hq && noticeRequired ? { ...notice, method: notice.method as "IN_PERSON_SIGNED" | "CERTIFIED_MAIL" | "ELECTRONIC" } : undefined, notice_disposition: !hq && noticeRequired ? draft.disposition : undefined, note: note.trim() || undefined, signoffs: hq ? undefined : (Object.fromEntries(EXIT_ACKS.map((k) => [k, Boolean(acks[k])])) as Record<(typeof EXIT_ACKS)[number], boolean>) }),
+    run: () => confirmExit(c.id, { hq_confirmation: hq, expected_generated_at: hq ? c.settlement_package?.generated_at : undefined, exit_reason_code: hq ? undefined : reason ?? undefined, dismissal_notice: !hq && noticeRequired ? { ...notice, method: notice.method as "IN_PERSON_SIGNED" | "CERTIFIED_MAIL" | "ELECTRONIC" } : undefined, notice_disposition: !hq && noticeRequired ? draft.disposition : undefined, note: note.trim() || undefined, signoffs: hq ? undefined : (Object.fromEntries(EXIT_ACKS.map((k) => [k, Boolean(acks[k])])) as Record<(typeof EXIT_ACKS)[number], boolean>) }),
     onSuccess: (out) => {
       drafts.delete(slot);
       onDone(t(hq ? "exit.hqConfirmed" : out.exit_event_state === "SCHEDULED" ? "exit.hrConfirmed.scheduled" : "exit.hrConfirmed", { name, date }), c.id);

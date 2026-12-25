@@ -4,14 +4,16 @@ import { useId, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { CommandError } from "../../../lib/react/command-error";
 import { useCommand } from "../../../lib/react/command";
+import { useSettled } from "../../../lib/react/settled";
 import { todayKst } from "../../../lib/pure/today";
-import { draftExitApproval, problemOf } from "../api";
+import { draftExitApproval, mySub, problemOf } from "../api";
 import type { Effect } from "../domain/exits";
 import { ineligibleSeverance, settlementOutcome } from "../domain/severance";
 import { SettlementFigures } from "./exit-facts";
@@ -32,19 +34,21 @@ const SOURCE: Record<keyof Fields, keyof Input> = {
   ordinary: "monthly_ordinary_wage_won",
 };
 const KEYS = Object.keys(SOURCE) as (keyof Fields)[];
+const shown = (k: keyof Fields, v: string) => (!v ? t("uiConflict.empty") : k === "start" || k === "end" ? fmtDate(v) : fmtNumber(Number(v)));
+const digits = (v: string) => v.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
 
 /**
  * Wage sources for the statutory severance calculation. Saving the draft has the server compute the figures
  * (no client arithmetic); submitting sends no input, so the server files exactly the package on screen.
+ * Both name that package: one that somebody else computed since is neither replaced nor filed unread.
  * Submission waits, with its reason beside it, until the figures shown match the form and the exit is in effect.
  */
-export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone }: {
+export function SettlementForm({ c, aside, sheet, stale, follow, onDone }: {
   c: Case;
   aside?: ReactNode;
   sheet?: SheetSpec;
   stale?: Effect | null;
   follow?: ReactNode;
-  onSaved?: () => void;
   onDone: (message: string, reference?: string) => void;
 }) {
   const p = c.settlement_package;
@@ -58,6 +62,20 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
     ordinary: p?.monthly_ordinary_wage_won?.toString() ?? "",
   };
   const [f, setF] = useState(stored);
+  // Wages somebody else saved since replace the ones shown. Once something was typed, both stand side by side and one
+  // press takes one or the other, whole: a period and its total belong together.
+  const [base, setBase] = useState(stored);
+  const take = (theirs: boolean) => {
+    setBase(stored);
+    if (theirs) setF(stored);
+  };
+  const moved = KEYS.some((k) => stored[k] !== base[k]);
+  const conflicts = moved && KEYS.some((k) => f[k] !== base[k]) ? KEYS.filter((k) => f[k] !== stored[k]) : [];
+  if (moved && !conflicts.length) take(true);
+  const [opened] = useState(p?.generated_at);
+  const at = p ? fmtDateTime(p.generated_at) : "";
+  const changed = p?.generated_by && p.generated_by !== mySub() && p.generated_at !== opened;
+  const settled = useSettled(p?.generated_at);
   const [tried, setTried] = useState(false);
   const formId = useId();
   const name = c.employee_name;
@@ -73,18 +91,15 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
   // a submit refused because the figures' inputs changed, or were not kept, after they were computed. A
   // not-eligible package computed again may now need wage figures: the case comes back asking for them.
   const save = useCommand({
-    run: () => draftExitApproval(c.id, { submit: false, ...(ineligible ? {} : { settlement_input: input }) }),
+    run: () => draftExitApproval(c.id, { submit: false, expected_generated_at: p?.generated_at, ...(ineligible ? {} : { settlement_input: input }) }),
     invalidates: EXIT_INVALIDATES,
-    onSuccess: () => {
-      submit.reset();
-      onSaved?.();
-    },
+    onSuccess: () => submit.reset(),
     announce: (out) => t(out.settlement_package?.missing_source_fields.length ? "exit.settlement.needsSources" : "exit.settlement.drafted", { name }),
   });
   const submit = useExitCommand({
     caseId: c.id,
     check: "submit",
-    run: () => draftExitApproval(c.id, { submit: true }),
+    run: () => draftExitApproval(c.id, { submit: true, expected_generated_at: p?.generated_at }),
     onSuccess: () => onDone(t("exit.settlement.submitted", { name }), c.id),
   });
   // Submit refused because these figures' inputs changed, or were not kept, after they were computed: they are
@@ -95,8 +110,9 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
   const same = !outdated && (Boolean(ineligible) || KEYS.every((k) => f[k] === stored[k]));
   const computed = p && (ineligible || ((outcome === undefined || outcome === "ELIGIBLE") && p.severance_pay_won != null)) && p.missing_source_fields.length === 0;
   const why =
-    !computed ? t("exit.settlement.why.notComputed")
-    : !same ? t(unverified ? "exit.settlement.why.unverified" : "exit.settlement.why.changed")
+    conflicts.length ? t("exit.settlement.why.choose")
+    : !computed ? t("exit.settlement.why.notComputed")
+    : !same ? t(unverified ? "exit.settlement.why.unverified" : outdated ? "exit.settlement.why.outdated" : "exit.settlement.why.changed")
     : c.exit_event_state === "SCHEDULED" ? t("exit.settlement.why.scheduled", { date: fmtDate(retirementDate(c.effective_exit_date)) })
     : c.exit_event_state === "APPLY_FAILED" ? t("exit.settlement.why.failed")
     : null;
@@ -120,7 +136,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
   );
   const amount = (k: "total" | "ordinary", label: string) => (
     <Field label={label} required unit={t("exit.settlement.unit.won")} error={error(k)}>
-      {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f[k] ? fmtNumber(Number(f[k])) : ""} onChange={(e) => set(k)(e.target.value.replace(/[^\d]/g, ""))} />}
+      {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f[k] ? fmtNumber(Number(f[k])) : ""} onChange={(e) => set(k)(digits(e.target.value))} />}
     </Field>
   );
   return (
@@ -129,7 +145,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
       onSubmit={() => submit.submit(undefined)}
       sheet={sheet}
       run={submit}
-      busy={save.isPending}
+      busy={save.isPending || !settled}
       stale={stale}
       follow={follow}
       employeeId={c.employee_id}
@@ -144,7 +160,8 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
       onSaveDraft={() => {
         // Only wage figures can be wrong: a not-eligible form sends none, and may come back asking for them.
         if (!ineligible) setTried(true);
-        if (empty.length === 0) save.mutate(undefined);
+        if (conflicts.length) document.getElementById(`${formId}-theirs`)?.focus();
+        else if (empty.length === 0) save.mutate(undefined);
         else focusFirstInvalid(formId);
       }}
 
@@ -159,6 +176,18 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
           </li>)}
         </ul>
       </section>}
+      {p && (conflicts.length > 0 || changed) && <section className={s.blocking} role="status">
+        <h3 className={s.groupTitle}>{p.generated_by_name ? t("uiConflict.changedBy", { actor: p.generated_by_name, at }) : t("uiConflict.changedBy.hidden", { at })}</h3>
+        {conflicts.length > 0 && <>
+          <ul className={s.lines}>
+            {conflicts.map((k) => <li key={k}>{sourceLabels[SOURCE[k]]} · {t("uiConflict.mine")} {shown(k, f[k])} · {t("uiConflict.current")} {shown(k, stored[k])}</li>)}
+          </ul>
+          <div className="row">
+            <Button id={`${formId}-theirs`} onClick={() => take(true)}>{t("uiConflict.useTheirs")}</Button>
+            <Button onClick={() => take(false)}>{t("uiConflict.keepMine")}</Button>
+          </div>
+        </>}
+      </section>}
       {!ineligible && <fieldset className={s.group} disabled={locked}>
         <legend className={s.groupTitle}>{t("exit.settlement.period")}</legend>
         <div className={s.pair}>
@@ -166,7 +195,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
           {date("end", t("exit.settlement.periodEnd"))}
         </div>
         <Field label={t("exit.settlement.calendarDays")} required unit={t("exit.settlement.unit.days")}  error={error("days")}>
-          {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f.days} onChange={(e) => set("days")(e.target.value.replace(/[^\d]/g, ""))} />}
+          {(ctl) => <TextInput {...ctl} inputMode="numeric" className="num" value={f.days} onChange={(e) => set("days")(digits(e.target.value))} />}
         </Field>
         <div className={s.pair}>
           {amount("total", t("exit.settlement.totalWage"))}
@@ -175,7 +204,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onSaved, onDone
       </fieldset>}
       {p && same && <SettlementFigures pkg={p} />}
       {c.notice_pay && <NoticePayFact pay={c.notice_pay} disposition={c.notice_disposition} dailyWageBasis={c.settlement_package?.daily_wage_basis} />}
-      <CommandError error={save.error} />
+      <CommandError error={conflicts.length ? null : save.error} />
     </StepFrame>
   );
 }

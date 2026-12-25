@@ -4,6 +4,7 @@ import type { enCommon } from "../en/common";
 export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.contract_schedule_incomplete": "계약에 근무 일정이 일부만 기록되어 있습니다. 1일 소정근로시간, 주 소정근로일수, 주휴 등 유급시간을 함께 기록한 뒤 다시 시도하십시오.",
   "common.failed.code.contract_terms_ambiguous": "퇴직일에 적용되는 계약이 둘 이상입니다. 계약 이력을 정정한 뒤 다시 계산하십시오.",
+  "common.failed.code.settlement_changed": "정산이 다시 계산되었습니다. 현재 내용을 확인한 뒤 계속하십시오.",
   "common.failed.code.settlement_inputs_changed": "정산을 계산한 뒤 계약이나 임금 자료가 바뀌었습니다. 다시 계산한 뒤 제출하십시오.",
   "common.failed.code.settlement_pay_group_changed": "저장하는 동안 직원의 급여 그룹이 변경되었습니다. 지급 승인을 다시 요청하십시오.",
   "common.failed.code.settlement_inputs_unverified": "이 정산 금액은 입력값 확인 기능이 생기기 전에 계산되었습니다. 다시 계산하십시오.",
