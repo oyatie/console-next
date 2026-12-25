@@ -10,6 +10,10 @@
   pointer-events: none;
 }
 
+/* A right press selects the word under it in some browsers, and takes the letters from the input that has the keys. */
+.grid { -webkit-user-select: none; user-select: none; }
+.grid input { -webkit-user-select: text; user-select: text; }
+
 /* Keep rendered rows the same height as their virtual spacers. */
 .row > span {
   height: var(--row-h);

@@ -159,3 +159,18 @@ test("the Paste button keeps the chosen cell, chooses the first where none was c
   await expect(says).toBeVisible();
   await expect(page.getByRole("button", { name: "Changed 1", exact: true })).toBeVisible();
 });
+
+test("the Fill down button fills the chosen range and gives the keys back to it", async ({ page }) => {
+  await mount(page, true, "page");
+  await page.locator("#grid-4-2").click();
+  await page.keyboard.type("Chef");
+  await page.keyboard.press("Enter");
+  await page.locator("#grid-4-2").click();
+  await page.locator("#grid-6-2").click({ modifiers: ["Shift"] });
+  await page.getByRole("button", { name: /^Fill down/ }).click();
+  await expect(page.getByRole("button", { name: "Changed 3", exact: true })).toBeVisible();
+  await expect(page.locator("#grid-6-2 input")).toBeFocused();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("button", { name: "Changed 3", exact: true })).toBeVisible();
+  await expect(page.locator("#grid-5-2")).not.toContainText("Chef");
+});

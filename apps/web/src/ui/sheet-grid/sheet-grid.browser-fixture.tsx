@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // A sheet of sixty rows in a low view, for its browser tests, which drive the list from the window.
 import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { loadCatalog } from "@console/i18n";
 import "../../app.css";
@@ -14,9 +15,10 @@ export type Sheet = {
   said: string[];
   /** Where a syllable is being composed, if anywhere. */
   composing: Element | null;
+  /** The sheet as it was at first, drawn when this returns. */
   fresh: (n: number) => void;
   leave: (...ids: string[]) => void;
-  enter: (id: string, at: number) => void;
+  enter: (id: string, before: string) => void;
   sort: () => void;
   setKeys: (keys: Key[]) => void;
   setCell: (cell: At) => void;
@@ -35,12 +37,14 @@ function Sixty() {
     setKeys, setCell,
     takeKeys: () => handleRef.current!.focus(),
     leave: (...ids) => setRows((all) => all.filter((x) => !ids.includes(x.id))),
-    enter: (id, at) => setRows((all) => all.toSpliced(at, 0, row(id))),
+    enter: (id, before) => setRows((all) => all.toSpliced(all.findIndex((x) => x.id === before), 0, row(id))),
     sort: () => setRows((all) => [...all.slice(20), ...all.slice(0, 20)]),
   } satisfies Partial<Sheet>), []);
   return (
     <main>
-      <div id="scroller" ref={(el) => void (el && Object.assign(el.style, { height: "400px", overflow: "auto" }))}>
+      {/* Its padding stands for a scroll bar: a press there is on the scroller itself. */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scroller that takes the focus, as on the people page. */}
+      <div id="scroller" role="region" aria-label="scroller" tabIndex={0} ref={(el) => void (el && Object.assign(el.style, { height: "400px", overflow: "auto", paddingRight: "20px" }))}>
         <SheetGrid<Row> handleRef={handleRef} rows={rows} rowKey={(x) => x.id} rowHeader="#" label="People" activeCell={cell} onActiveChange={setCell}
           columns={keys.map((key) => ({ key, header: key, cell: (x) => ({ label: `${x.id}.${key}`, value: x[key], invalid: x.id === "r8" && key === "unit" }) }))}
           leading={[{ key: "name", header: "Name", cell: (x) => x.id }]} tail={{ header: "Status", cell: () => ({ tone: "same", content: "" }) }}
@@ -68,6 +72,6 @@ await loadCatalog("en");
 const root = createRoot(document.getElementById("root")!);
 sheet.fresh = (n) => {
   sheet.said = [];
-  root.render(<Sixty key={n} />);
+  flushSync(() => root.render(<Sixty key={n} />));
 };
 sheet.fresh(0);

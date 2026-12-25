@@ -89,6 +89,15 @@ export function useKeptFocus(gridRef: RefObject<HTMLElement | null>, input: RefO
   useLayoutEffect(() => {
     if (held.current && (document.activeElement === document.body || document.activeElement === gridRef.current)) take();
   });
+  useEffect(() => {
+    // A press on what only holds the grid (its scroll bar, the space under a short list) takes the keys from nothing.
+    const press = (e: MouseEvent) => {
+      const on = e.target as Node, grid = gridRef.current;
+      if (grid && on !== grid && on.contains(grid) && grid.contains(document.activeElement)) e.preventDefault();
+    };
+    window.addEventListener("mousedown", press);
+    return () => window.removeEventListener("mousedown", press);
+  }, [gridRef]);
   return {
     take,
     /** A press brings the keys, and does not say in which cell. */

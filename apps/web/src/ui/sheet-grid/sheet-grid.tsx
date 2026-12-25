@@ -112,7 +112,7 @@ export function SheetGrid<R>({
     for (let c = box.left; c <= box.right; c++) for (let r = box.top + 1; r <= box.bottom; r++)
       if (!columns[c]!.cell(rows[r]!, r).readOnly) onCell(rows[r]!, columns[c]!.key, shown(rows[box.top]!, box.top, c));
   };
-  useImperativeHandle(handleRef, () => ({ fillDown, focus: () => (keepFocus.take(), want()) }));
+  useImperativeHandle(handleRef, () => ({ fillDown: () => (fillDown(), keepFocus.take()), focus: () => (keepFocus.take(), want()) }));
   const clear = (r: number, c: number) => {
     const box = rectIn(selection, axes) ?? { top: r, bottom: r, left: c, right: c };
     want();
@@ -225,12 +225,16 @@ export function SheetGrid<R>({
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) setUnchosen(true);
   };
 
-  /** A press on a cell chooses it. */
-  const press = (e: MouseEvent, r: number, column: number) => {
-    const c = Math.min(column, columns.length - 1);
+  const editableStart = leading.length + 2;
+  const colCount = leading.length + columns.length + 2;
+  /** A press anywhere in somebody's row chooses the cell under it, and on what takes no value (a number, a name, a status) their cell in the active column. */
+  const press = (e: MouseEvent, r: number) => {
+    const at = Number((e.target as Element).closest("[aria-colindex]")?.ariaColIndex) - editableStart, c = columns[at] ? at : Math.min(place.c, columns.length - 1);
     // The second press of two is for the cell of the first: a row that left between them has brought another one there.
     if (e.detail > 1 && !same(active, r, c)) return e.preventDefault();
     if (c < 0 || (same(active, r, c) && editing)) return;
+    // The menu is about the whole range.
+    if ((e.button || e.ctrlKey) && inRect(rect, r, c)) return (e.preventDefault(), keepFocus.take());
     // Before the press moves the input: the blur that follows would read the new cell's.
     if (editingNow.current) leave(true);
     const next = rangeAt(rowKey(rows[r]!), columns[c]!.key);
@@ -238,8 +242,6 @@ export function SheetGrid<R>({
     if (!same(active, r, c)) setActive({ r, c });
   };
 
-  /** A press on somebody's number or name chooses their cell in the active column. */
-  const lead = (r: number) => ({ tabIndex: -1, onMouseDown: (e: MouseEvent) => press(e, r, place.c), onFocus: keepFocus.take });
   /** Two presses open the cell of the first one, wherever the second fell; in an open cell they are the text's. */
   const open = () => {
     const column = active && columns[active.c]!, cell = active && column!.cell(rows[active.r]!, active.r);
@@ -252,8 +254,6 @@ export function SheetGrid<R>({
   if (active && active.r >= last) drawn.push(active.r);
   const gap = (after: number, before: number) => before - after > 1 && <svg height={(before - after - 1) * rowHeight} className={m.spacer} aria-hidden />;
   const activeView = active && columns[active.c]!.cell(rows[active.r]!, active.r);
-  const editableStart = leading.length + 2;
-  const colCount = leading.length + columns.length + 2;
   return (
     <div ref={(element) => {
       gridRef.current = element;
@@ -281,9 +281,9 @@ export function SheetGrid<R>({
         return (
           <Fragment key={rowKey(row)}>
           {gap(drawn[i - 1] ?? -1, r)}
-          <div role="row" aria-rowindex={r + 2} className={`${s.row} ${m.row}`}>
-            <span role="rowheader" aria-colindex={1} className={`${s.n} ${s.stickyRow}`} {...lead(r)}>{r + 1}</span>
-            {leading.map((column, c) => <span key={column.key} role="gridcell" aria-colindex={c + 2} className={`${column.className ?? ""} ${c === 0 ? s.stickyLead : ""}`} {...lead(r)}>{column.cell(row)}</span>)}
+          <div role="row" aria-rowindex={r + 2} className={`${s.row} ${m.row}`} onMouseDown={(e) => press(e, r)}>
+            <span role="rowheader" aria-colindex={1} className={`${s.n} ${s.stickyRow}`}>{r + 1}</span>
+            {leading.map((column, c) => <span key={column.key} role="gridcell" aria-colindex={c + 2} className={`${column.className ?? ""} ${c === 0 ? s.stickyLead : ""}`}>{column.cell(row)}</span>)}
             {columns.map((f, c) => {
               const cell = f.cell(row, r);
               const changed = cell.changed;
@@ -301,7 +301,6 @@ export function SheetGrid<R>({
                   data-changed={changed || undefined} data-bad={bad || undefined} data-editing={isEditing || undefined} data-readonly={cell.readOnly || undefined}
                   onFocus={(e) => e.target === e.currentTarget && (same(active, r, c) ? keepFocus.take() : setActive({ r, c }))}
                   onDoubleClick={open}
-                  onMouseDown={(e) => press(e, r, c)}
                 >
                   {!isEditing && changed && <s className={s.old}>{cell.previous}</s>}
                   {!isEditing && <span className={changed ? s.new : undefined}>{cell.value}</span>}

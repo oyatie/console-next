@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
-import { at, indexOf, rectIn, rectSize, spanIn, type Cell, type Range } from "./range";
+import { at, indexOf, rectIn, rectSize, spanIn, standsAt, type Axes, type Cell, type Range } from "./range";
 
 export type At = { r: number; c: number };
+const alike = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((key, i) => key === b[i]);
 /** The cell being typed in: its row as it was when the cell was opened, its column, and the sheet around it then. */
 type Open<R, C> = { row: R; col: string; rows: readonly R[]; columns: readonly C[] };
 
@@ -18,8 +19,8 @@ export function useActiveCell<R, C extends { key: string }>({ listed, offered, r
 }) {
   const [own, setOwn] = useState<Cell | null>(null);
   const [editing, setEditing] = useState<Open<R, C> | null>(null);
-  /** Where the active cell was drawn last. */
-  const [place, setPlace] = useState<At>({ r: 0, c: 0 });
+  /** The active cell as it was drawn last, among its neighbours: they say where it stands once its row or its column has gone. */
+  const [last, setLast] = useState<Cell & Axes>({ row: "", col: "", rows: [], cols: [] });
   const asked = activeCell !== undefined ? activeCell : own;
   const cell = editing ? { row: rowKey(editing.row), col: editing.col } : asked;
   const waits = editing !== null && (cell!.row !== asked?.row || cell!.col !== asked.col);
@@ -27,10 +28,12 @@ export function useActiveCell<R, C extends { key: string }>({ listed, offered, r
   // Rows and columns of one moment belong together, so a column that is gone brings back the sheet as it was.
   const { rows: now, columns } = editing && !offered.some(({ key }) => key === editing.col) ? editing : { rows: listed, columns: offered };
   const keys = now.map(rowKey), left = editing !== null && !keys.includes(rowKey(editing.row));
-  const rows = left ? now.toSpliced(place.r, 0, editing.row) : now;
+  const rows = left ? now.toSpliced(standsAt(rowKey(editing.row), last.rows, keys), 0, editing.row) : now;
   const axes = { rows: left ? rows.map(rowKey) : keys, cols: columns.map(({ key }) => key) };
   const active = cell && indexOf(cell, axes);
-  if (active && (active.r !== place.r || active.c !== place.c)) setPlace(active);
+  if (active && !(cell!.row === last.row && cell!.col === last.col && alike(axes.rows, last.rows) && alike(axes.cols, last.cols))) setLast({ ...cell!, ...axes });
+  /** Where the active cell is drawn, or where it stood. */
+  const place = active ?? { r: standsAt(last.row, last.rows, axes.rows), c: standsAt(last.col, last.cols, axes.cols) };
 
   const setActive = ({ r, c }: At) => {
     const next = { row: axes.rows[r]!, col: axes.cols[c]! };
