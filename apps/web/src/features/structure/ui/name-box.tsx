@@ -61,7 +61,7 @@ export function NameBox({ box, parent, renaming, setup = true, asOf, pending, on
     if (trimmed && !clash && !pending && state.attempt()) onSubmit(trimmed, { ...state.values, submit: send }, () => setName(""));
   };
   return (
-    <OrgNode ref={node} level="dept" box={{ ...box, w: Math.max(box.w, EDITOR_SIZE.w), h: Math.max(box.h, EDITOR_SIZE.h) }} states={["edit"]} className={css.nameBox}>
+    <OrgNode ref={node} level="dept" grows box={{ ...box, w: Math.max(box.w, EDITOR_SIZE.w), h: Math.max(box.h, EDITOR_SIZE.h) }} states={["edit"]} className={css.nameBox}>
       <span className={css.nameKicker}>{baseRenaming ? t("structure.edit.renameKicker") : t("structure.edit.addKicker", { parent: baseParent.name })}</span>
       <TextInput
         ref={input}
