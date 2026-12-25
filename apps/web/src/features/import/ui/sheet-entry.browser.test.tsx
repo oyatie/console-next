@@ -239,7 +239,7 @@ test("pressing Remove row again removes the row below, and the focus stays on th
   await page.evaluate((was) => (window as unknown as { setSheet: (was: unknown) => void }).setSheet(was), before);
 });
 
-test("removing the last row with a problem hands the keys to Add row, and undo works from Remove row", async () => {
+test("removing the last row with a problem hands the keys to Add row, and undo works from both buttons", async () => {
   const { page } = mounted, button = (key: "add" | "remove") => page.getByRole("button", { name: t(`importEntry.${key}`) }), first = page.locator("#grid-0-0");
   const before = await page.evaluate(() => (window as unknown as { sheet: unknown }).sheet);
   await paste("#grid-0-0", "Avery Synthetic\nBriar Synthetic");
@@ -258,7 +258,9 @@ test("removing the last row with a problem hands the keys to Add row, and undo w
   await page.keyboard.press("Enter");
   await expect(first).toHaveCount(0);
   await expect(button("add")).toBeFocused();
-  await page.getByRole("button", { name: t("importEntry.all", { count: 0 }) }).click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(first).toHaveText("Briar Synthetic");
+  await page.getByRole("button", { name: t("importEntry.all", { count: 1 }) }).click();
   await page.evaluate((was) => (window as unknown as { setSheet: (was: unknown) => void }).setSheet(was), before);
 });
 
