@@ -3,7 +3,7 @@ import { t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
 import { codeText } from "../../lib/code-text";
 import { ATTENDANCE_MARK, halfLeaveText, labeled } from "../../lib/labels";
-import { compactHours, dayState, isRestDay, type OwnDay, type OwnEntry } from "./domain/own-month";
+import { compactHours, isRestDay, type OwnDay, type OwnEntry } from "./domain/own-month";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** Minutes of a work date as a clock: "17:00", and "06:00 (+1)" for the next day's. */
@@ -50,11 +50,14 @@ export function stateText(state: string): string {
   return mark.label === state ? codeText(`attendanceRecords.entry.${state}`, state) : mark.label;
 }
 
-/** A day's state in words; of a record HR kept, also the clocked time that it leaves out. */
-export function dayText(day: OwnDay): string | undefined {
-  const state = dayState(day);
-  const left = state === "KEPT" && day.kept?.left_out_minutes;
-  return state === null ? undefined : [stateText(state), left && t("attendanceClose.keep.leftOut", { time: fmtMinutes(left) })].filter(Boolean).join(" · ");
+/** The clocked time that the record HR kept leaves out, where it is known. */
+export const leftOutText = ({ kept }: OwnDay) =>
+  kept?.left_out_minutes ? t("attendanceClose.keep.leftOut", { time: fmtMinutes(kept.left_out_minutes) }) : undefined;
+
+/** A clock time that came after a day's record: the times of the day itself are the record's. */
+export function clockedText({ entry, clock }: OwnDay, at: "in_minutes" | "out_minutes"): string | undefined {
+  const minutes = entry && clock?.[at];
+  return minutes === undefined ? undefined : t("me.attendance.desk.week.clocked", { time: clockText(minutes) });
 }
 
 export type OvertimeMark = { tone: "unapproved" | "refused" | "overtime" | "holiday"; text: string; word: string; minutes: number };

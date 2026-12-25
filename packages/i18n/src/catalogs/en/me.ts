@@ -102,6 +102,7 @@ export const enMe = {
   "me.attendance.desk.key.holidayWork": "Holiday work",
   "me.attendance.desk.week.in": "In",
   "me.attendance.desk.week.out": "Out",
+  "me.attendance.desk.week.clocked": "clock {time}",
   "me.attendance.desk.week.worked": "Worked",
   "me.attendance.desk.week.overtime": "Overtime · holiday",
   "me.attendance.desk.week.total": "Total",

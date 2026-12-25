@@ -7,7 +7,7 @@ import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { RecordDays, RecordMarkKey, RecordNow } from "../../../ui/patterns/record-days-parts";
 import { GridCellBadge, PersonDayGrid, type DayColumn } from "../../../ui/person-day-grid/person-day-grid";
 import { compactHours, dayState, isRestDay, refusedByDate, type OwnDay, type OwnMonth } from "../domain/own-month";
-import { dayText, entryText, overtimeOf, planText, stateText } from "../present";
+import { clockedText, entryText, leftOutText, overtimeOf, planText, stateText } from "../present";
 import { OvertimeBadge } from "./overtime-badge";
 
 const TITLE = "me-attendance-month";
@@ -63,11 +63,15 @@ export function MeMonthGrid({ data, today, day: chosen, onDay }: { data: OwnMont
   const describe = (row: Row, index: number) => {
     const day = byDate.get(dates[index]!);
     if (!day) return fmtDateShortWeekday(dates[index]);
+    const state = dayState(day);
     const parts = row === "plan"
       ? [planText(day)]
       : [
-          dayText(day),
+          state && stateText(state),
+          leftOutText(day),
           day.entry && entryText(day.entry),
+          clockedText(day, "in_minutes"),
+          clockedText(day, "out_minutes"),
           day.worked_minutes !== undefined && fmtMinutes(day.worked_minutes),
           ...overtimeOf(day, refused.get(day.date) ?? 0).map(o => `${o.word} ${fmtMinutes(o.minutes)}`),
         ];

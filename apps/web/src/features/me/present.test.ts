@@ -2,8 +2,8 @@
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
-import type { OwnDay } from "./domain/own-month";
-import { clockText, dayText, entryText, overtimeOf, planText, stateText } from "./present";
+import type { OwnDay, OwnEntry } from "./domain/own-month";
+import { clockedText, clockText, entryText, leftOutText, overtimeOf, planText, stateText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -35,11 +35,15 @@ test("leave of half a day names its half beside the shift", () => {
   expect(stateText("UNCOUNTED")).toBe(t("me.attendance.desk.state.UNCOUNTED"));
 });
 
-test("a record that HR kept says so, with the clocked time it leaves out where that is known", () => {
-  const kept = t("me.attendance.desk.state.KEPT");
-  expect(dayText(day({ kept: { left_out_minutes: 180 } }))).toBe(`${kept} · ${t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) })}`);
-  expect(dayText(day({ kept: {} }))).toBe(kept);
-  expect(dayText(day())).toBeUndefined();
+test("a record that HR kept says what it leaves out, and beside any record stand the times clocked since", () => {
+  expect(leftOutText(day({ kept: { left_out_minutes: 180 } }))).toBe(t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) }));
+  expect(leftOutText(day({ kept: {} }))).toBeUndefined();
+  const entry: OwnEntry = { kind: "TIMES", segments: [{ start: 540, end: 1080 }] };
+  const beside = day({ entry, clock: { out_minutes: 1260 } });
+  expect(clockedText(beside, "out_minutes")).toBe(t("me.attendance.desk.week.clocked", { time: "21:00" }));
+  expect(clockedText(beside, "in_minutes")).toBeUndefined();
+  // Without a record the day's own columns say it.
+  expect(clockedText(day({ clock: { out_minutes: 1260 } }), "out_minutes")).toBeUndefined();
 });
 
 test("a split day lists each of its spells", () => {
