@@ -98,3 +98,53 @@ async fn without_its_release_a_press_under_a_payroll_lock_is_refused(pool: PgPoo
             .unwrap();
     assert_eq!(stored, 1);
 }
+
+/// Somebody with access to attendance alone reads which pay group's lock left a day out, but not
+/// the name of a group whose pay has its own access.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_pay_group_with_its_own_access_is_not_named_to_a_reader_of_attendance(pool: PgPool) {
+    let (employee, lock, app, token) = locked_month(&pool, "attendance-self-clock").await;
+    let placed = "WITH entity AS (INSERT INTO legal_entities (org_id, id, needs_confirmation, created_change_mode) \
+           VALUES ($1, gen_random_uuid(), true, 'MIGRATION') RETURNING org_id, id), \
+         placed AS (INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, valid_from, cause, command_id) \
+           SELECT org_id, $2, id, '2020-01-01', 'MIGRATION_UNMAPPED', gen_random_uuid() FROM entity) \
+         INSERT INTO pay_groups (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, \
+           proration, channel, sensitive) \
+         SELECT org_id, gen_random_uuid(), id, 'Executive pay', \
+           '{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}', \
+           '{\"start_day\":\"FIRST\",\"month_offset\":0}', '{\"start_day\":\"FIRST\",\"month_offset\":0}', \
+           'CALENDAR_DAYS', 'ATTESTATION_ONLY', false FROM entity RETURNING id";
+    let group: Uuid = sqlx::query_scalar(placed)
+        .bind(*OrgId::one().as_uuid())
+        .bind(employee)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE period_locks SET pay_group_id = $2 WHERE id = $1")
+        .bind(lock)
+        .bind(group)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let left = press(&app, &token, "CLOCK_OUT", "left-after-the-lock").await;
+    assert_eq!(left.json["after_close"], true, "{}", left.json);
+    let month: String =
+        sqlx::query_scalar("SELECT to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let uri = format!("/api/v1/attendance/month?month={month}");
+    for (sensitive, names) in [(false, json!(["Executive pay"])), (true, json!([]))] {
+        sqlx::query("UPDATE pay_groups SET sensitive = $1")
+            .bind(sensitive)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let read = get(app.clone(), &uri, &token).await;
+        assert_eq!(read.status, StatusCode::OK, "{}", read.json);
+        let lock = &read.json["summary"]["after_close_payroll_lock"];
+        let expected = json!({"whole_month": false, "pay_groups": names});
+        assert_eq!(lock, &expected, "{}", read.json);
+        assert_eq!(read.json.to_string().contains("Executive"), !sensitive);
+    }
+}
