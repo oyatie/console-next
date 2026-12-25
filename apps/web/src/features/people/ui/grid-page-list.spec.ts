@@ -55,6 +55,23 @@ test("GridPage keeps typing with the person whose cell is open, whoever leaves t
   await expect(job(4)).toHaveText("Assistant manager");
 });
 
+test("GridPage takes corrections typed one after another under Errors to one person after another", async ({ page }) => {
+  await mount(page, true, "page");
+  const sex = (r: number) => page.locator(`#grid-${r}-0`);
+  await sex(0).click();
+  await sex(4).click({ modifiers: ["Shift"] });
+  await pasteClipboard(sex(0), { "text/plain": "x1\nx2\nx3\nx4\nx5" });
+  // A person whose mistake is put right leaves "Errors", and the next one takes their place.
+  await page.getByRole("button", { name: /^Errors 5/ }).click();
+  await sex(0).click();
+  for (const text of ["F", "M", "F"]) {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+  }
+  await page.getByRole("button", { name: /^All/ }).click();
+  for (const [r, text] of ["F", "M", "F", "x4", "x5"].entries()) await expect(sex(r)).toHaveText(new RegExp(`${text}$`));
+});
+
 test("GridPage leaves the focus and the view where the person works when someone leaves the list", async ({ page }) => {
   await mount(page, true, "page");
   const gone = (n: number) => readAgain(page, { id: `emp-${n}`, gone: true }), rows = page.getByRole("button", { name: /^All / });
