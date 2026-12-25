@@ -106,7 +106,7 @@ mod tests {
     use sqlx::PgPool;
     use uuid::Uuid;
 
-    /// Every report the plan read, over all repetitions.
+    /// The reports that the plan's reads returned, over all repetitions.
     fn reports_read(node: &Value) -> f64 {
         let own = if node["Relation Name"] == "insurance_filing_records" {
             node["Actual Rows"].as_f64().unwrap() * node["Actual Loops"].as_f64().unwrap()
@@ -121,6 +121,8 @@ mod tests {
     async fn a_loss_reads_only_the_reports_of_its_own_hire_before_there_are_statistics(
         pool: PgPool,
     ) {
+        // The planner may find the good plan by itself; at 300 hires it did not.
+        assert!(ACQUISITION_FILED.contains("OFFSET 0"), "keep the fence");
         let org = Uuid::new_v4();
         let mut tx = pool.begin().await.unwrap();
         // Only hires and their reports matter here, so the rows they would hang from are left out.
