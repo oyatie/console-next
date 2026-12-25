@@ -21,7 +21,7 @@ use super::{
 #[derive(Debug, Serialize)]
 pub(super) struct AttendanceImportApplyReport {
     run_id: Uuid,
-    inserted: usize,
+    pub(super) inserted: usize,
     skipped: usize,
     already_applied_rows: usize,
     error_rows: usize,
