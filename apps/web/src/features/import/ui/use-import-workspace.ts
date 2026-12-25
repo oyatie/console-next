@@ -117,7 +117,10 @@ export function useImportWorkspace() {
     picks,
     setPicks,
     dry,
-    setDry,
+    // A page that was left keeps the signal it had: its late answer takes nobody's place.
+    setDry: (d: ImportDryRun) => {
+      if (!asking.signal.aborted) setDry(d);
+    },
     signal: asking.signal,
     report,
     jobRun,
