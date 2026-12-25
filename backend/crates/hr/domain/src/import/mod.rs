@@ -28,6 +28,7 @@ pub mod workbook;
 pub mod detect;
 mod detect_candidates;
 pub mod detect_values;
+pub mod exit_alone;
 pub mod exit_day;
 pub mod facts;
 pub mod form;

@@ -4,7 +4,7 @@ import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import type { ImportDryRun } from "../domain/contract";
 import { changedCells, type ChangedCell } from "../domain/changes";
-import { fieldLabel, heldSides, routeLabel } from "../present";
+import { heldName, heldSides, routeLabel } from "../present";
 import { PersonName } from "./person-name";
 import s from "./import.module.css";
 
@@ -43,7 +43,7 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
         density={consoleMode ? "compact" : undefined}
         mobileLayout={consoleMode ? "compact" : "cards"}
         rows={cells}
-        rowId={(c) => `${c.key}\u0000${c.field}`}
+        rowId={(c) => `${c.key}\u0000${heldName(c)}`}
         columns={[
           { header: t("importChanges.col.number"), card: consoleMode ? "omit" : undefined, cell: (c) => <span className="code">{c.number ?? "—"}</span>, fit: true },
           {
@@ -66,11 +66,11 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
             cell: (c) =>
               consoleMode ? (
                 <>
-                  <b className={s.desktopOnly}>{fieldLabel(c.field)}</b>
-                  <bdi className={s.phoneOnly}>{t("import.rows.change", { field: fieldLabel(c.field), before: now(c), after: file(c) })}</bdi>
+                  <b className={s.desktopOnly}>{heldName(c)}</b>
+                  <bdi className={s.phoneOnly}>{t("import.rows.change", { field: heldName(c), before: now(c), after: file(c) })}</bdi>
                 </>
               ) : (
-                <b>{fieldLabel(c.field)}</b>
+                <b>{heldName(c)}</b>
               ),
             fit: true,
           },

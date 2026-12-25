@@ -39,6 +39,8 @@ pub(super) fn person(number: &str, name: &str, status: &str) -> OnFile {
     }
 }
 
+#[path = "plan_exit_alone_tests.rs"]
+mod exit_alone;
 #[path = "plan_facts_tests.rs"]
 mod facts;
 #[path = "plan_first_place_tests.rs"]

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import type { HeldChange } from "../domain/contract";
@@ -56,6 +57,14 @@ test("the result names every held change, links the person and offers the appoin
   expect(await drawn(held.slice(3), true)).not.toContain("<button");
   expect(await drawn(held, false)).not.toContain("<button");
   expect(await drawn([], true)).toBe("");
+});
+
+test("each date that was answered to be no exit is listed with its person, its own heading and the date", async () => {
+  const date = (from: string, to: string) => ({ ...change("a", "exit_date", to, "not_exit"), from });
+  const out = await drawn([date("Insurance ended", "2026-03-31"), date("Contract end", "2026-12-31")], false);
+  const cells = [...out.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].slice(1).map((line) => [...line[1]!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((cell) => cell[1]!.replace(/<[^>]*>/g, "")));
+  const listed = (heading: string, day: string) => ["Synthetic a", heading, `${t("import.rows.blank")} → ${fmtDate(day)}`, routeLabel("not_exit")];
+  expect(cells).toEqual([listed("Insurance ended", "2026-03-31"), listed("Contract end", "2026-12-31")]);
 });
 
 test("a held value that is never sent here is a dash, not a blank", async () => {

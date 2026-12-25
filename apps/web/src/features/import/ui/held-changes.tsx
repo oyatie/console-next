@@ -11,7 +11,7 @@ import { Card } from "../../../ui/card/card";
 import { Table } from "../../../ui/table";
 import type { HeldChange } from "../domain/contract";
 import { appointmentLines } from "../domain/changes";
-import { fieldLabel, heldSides, routeLabel } from "../present";
+import { heldName, heldSides, routeLabel } from "../present";
 import { PersonName } from "./person-name";
 
 const KINDS = ["TRANSFER", "PROMOTE"] as const;
@@ -43,10 +43,10 @@ export function HeldChanges({ changes }: { changes: HeldChange[] }) {
       <Table
         label={title}
         rows={changes}
-        rowId={(h) => `${h.source_key}:${h.field}`}
+        rowId={(h) => `${h.source_key}:${heldName(h)}`}
         columns={[
           { header: t("import.rows.col.name"), cell: (h) => <PersonName id={h.employee_id} name={h.name} /> },
-          { header: t("import.done.held.field"), cell: (h) => fieldLabel(h.field) },
+          { header: t("import.done.held.field"), cell: (h) => heldName(h) },
           { header: t("import.done.held.change"), cell: (h) => heldSides(h).join(" → ") },
           { header: t("import.done.held.route"), cell: (h) => routeLabel(h.route) },
         ]}

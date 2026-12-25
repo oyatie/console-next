@@ -4,8 +4,10 @@
 use std::collections::BTreeMap;
 
 use super::{Resolution, ReviewItem};
+use crate::import::exit_alone::written_day;
+use crate::import::exit_day::{EXIT_DATE, ExitDay};
 use crate::import::normalize::employment_type_choices;
-use crate::import::plan::PlannedRow;
+use crate::import::plan::{ImportRow, PlannedRow};
 use crate::import::review_values::{EMPLOYMENT_TYPE, ValueMap};
 
 pub(super) fn resolution(
@@ -54,6 +56,31 @@ impl Builder<'_> {
             expected_format: None,
             workplace_id: None,
         });
+    }
+
+    /// One item per exit date that may mean no exit, answered under its heading: held, or answered
+    /// already.
+    pub(super) fn lone_exits(&mut self, row: &ImportRow, plan: &PlannedRow, reason: &'static str) {
+        for lone in &row.exit_alone {
+            let days = match lone.day {
+                Some(day) => vec![day],
+                None => vec![ExitDay::LastDay, ExitDay::DayAfter],
+            };
+            let choices = days.iter().map(|day| day.code().to_owned()).collect();
+            let answer = resolution("exit_map", &lone.label, choices);
+            self.row(
+                plan,
+                reason,
+                reason == "exit_unconfirmed",
+                Some(EXIT_DATE),
+                answer,
+            );
+            if let Some(item) = self.items.last_mut() {
+                item.id = format!("{}:{}", item.id, lone.label);
+                item.value = Some(written_day(&lone.date));
+                item.source_column = Some(lone.label.clone());
+            }
+        }
     }
 
     /// One item per answer `key` (the text, or the text within its legal entity and

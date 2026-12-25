@@ -9,7 +9,7 @@ use crate::import::apply_drive::refuse_while_running;
 use crate::import::apply_job::require_row_limit;
 use crate::import::identities;
 pub use crate::import::plan_run::{RunPlan, plan_run};
-use crate::import::review::{check_import2_decisions, remembered_for_run, review_of};
+use crate::import::review::{remembered_for_run, review_of};
 use crate::import::store::{import_run_for_update, load_candidate_import_rows};
 use crate::import::types::{
     CompanyImportSummary, DataImportRunRecord, EmployeeImportDryRunSummary, ImportDryRunRequest,
@@ -18,6 +18,7 @@ use crate::import::types::{
 use crate::lifecycle::title_reason::coded;
 use crate::{HrError, HrService};
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
+use console_hr_domain::import::normalize::known_code;
 use console_hr_domain::import::plan::{Decisions, GROUP_ANSWERS, ImportRow, PlannedRow};
 use console_hr_domain::import::plan_group::group_key_ok;
 use console_hr_domain::import::review::ReviewQueue;
@@ -59,6 +60,7 @@ async fn check_decisions(
         .identity
         .keys()
         .chain(decisions.exclusions.keys())
+        .chain(decisions.exit_rows.keys())
         .find(|key| !known(key))
     {
         return Err(HrError::validation(format!(
@@ -121,6 +123,47 @@ async fn check_decisions(
     crate::import::cells_repair::validate_cell_repairs(stored, &decisions.cells)?;
     check_import2_decisions(stored, decisions)
 }
+
+/// The status, leave-type and employee number answers name known codes and
+/// rows.
+///
+/// # Errors
+/// 400 for an unknown code, an employee number answer for a row not in the
+/// run, or a blank / overlong employee number.
+fn check_import2_decisions(
+    stored: &[StoredEmployeeImportRow],
+    decisions: &Decisions,
+) -> Result<(), HrError> {
+    if let Some(code) = decisions
+        .status_map
+        .values()
+        .find(|code| known_code("status", code).is_none())
+    {
+        return Err(HrError::validation(format!("unknown status code: {code}")));
+    }
+    if let Some(code) = decisions
+        .leave_type_map
+        .values()
+        .find(|code| known_code("leave_type", code).is_none())
+    {
+        return Err(HrError::validation(format!("unknown leave type: {code}")));
+    }
+    for (key, number) in &decisions.employee_numbers {
+        if !stored.iter().any(|row| &row.source_key == key) {
+            return Err(HrError::validation(format!(
+                "decision names a row that is not in this run: {key}"
+            )));
+        }
+        let number = number.trim();
+        if number.is_empty() || number.chars().count() > 40 {
+            return Err(HrError::validation(
+                "a 사번 answer is blank or longer than 40",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn summarize(
     run_id: Uuid,
     run: &DataImportRunRecord,
