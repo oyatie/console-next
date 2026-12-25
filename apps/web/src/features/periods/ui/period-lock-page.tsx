@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Navigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { focusSoon } from "../../../lib/react/announce";
+import { focusIfLost, focusSoon } from "../../../lib/react/announce";
 import { QueryState } from "../../../lib/react/query-state";
 import { EmptyState } from "../../../ui/empty-state";
 import { Card } from "../../../ui/card/card";
@@ -71,7 +71,7 @@ export function PeriodLockPage() {
   useEffect(() => {
     if (unlocked.current && !rows.active.some((l) => l.id === unlocked.current)) {
       unlocked.current = null;
-      focusSoon("pl-list");
+      focusIfLost("pl-list");
     }
   });
 

@@ -14,8 +14,9 @@ import metadata from "./receipt-meta.module.css";
  *   (change, withdraw) and any open-next link, which goes here, away from the primary decision button.
  * - `checking`: the response was lost; the caller looks the request up again with the same key.
  * - `applied`: a setup change the server applied at once and can put back (spec D18): it stays until dismissed or
- *   replaced, with undo (the server's undo, not a local one); without `onUndo` once it has been undone. `warns`: something
- *   in its message still stands in the way.
+ *   replaced, with undo (the server's undo, not a local one); without `onUndo` once it has been undone. `undoWhy`
+ *   says, after the message, why nothing can be undone now: the button stays in reach and does nothing. `warns`:
+ *   something in its message still stands in the way.
  * Keep one Receipt mounted and change its state: the region is `role="status"` throughout, so each
  * change is announced politely. Nothing here times out.
  * `placement="docked"` (record screens, §5): fixed at the foot beside the rail, out of the flow, so a receipt landing

@@ -2,39 +2,23 @@
 # with license compliance, source restriction, and duplicate/wildcard checks.
 # Run: `cargo deny --manifest-path backend/Cargo.toml check`.
 
+[graph]
+# Every feature and, by default, every target: more than any image or test build
+# compiles. backend/.cargo/audit.toml relies on it for packages that are only in
+# Cargo.lock; scripts/check-audit-ignores.mjs holds the two together.
+all-features = true
+
 [advisories]
 version = 2
 # Yanked crates and unmaintained/vulnerable advisories fail the check. cargo
 # audit already gates RUSTSEC in CI; this keeps the policy self-contained.
 yanked = "deny"
-# Must equal backend/.cargo/audit.toml; each line carries
+# The dated entries of backend/.cargo/audit.toml, each with
 # '# expires YYYY-MM-DD: reason' (enforced by scripts/check-audit-ignores.mjs).
 ignore = [
-  # rsa: retained in Cargo.lock by sqlx 0.8's optional MySQL dependency through
-  # apalis-postgres. It is absent from the resolved all-target feature graph,
-  # so no RSA implementation is compiled from this crate. The fixed rsa 0.10 is
-  # outside sqlx 0.8's range; remove this exception when the jobs stack moves to
-  # stable apalis on sqlx 0.9, a move whose schema change needs a planned stop.
-  "RUSTSEC-2023-0071", # expires 2027-01-07: rsa is lockfile-only via sqlx 0.8 optional MySQL metadata and absent from the all-target build graph; fixed 0.10 is outside sqlx 0.8's range
-  # paste: unmaintained (not a vulnerability). Build-time proc-macro pulled
-  # transitively by umya-spreadsheet (Excel export); no runtime attack surface.
-  "RUSTSEC-2024-0436", # expires 2027-01-07: paste is unmaintained, not vulnerable; build-time proc-macro via umya-spreadsheet, no runtime surface
-  "RUSTSEC-2026-0441", # expires 2027-02-05: pin-utils is unmaintained, not vulnerable; via async-imap (comms IMAP adapter, not in MVP), 0.12 still depends on it
-  # libsqlite3-sys (C SQLite CVE): retained in Cargo.lock by the optional SQLite
-  # driver of sqlx 0.8 (via apalis-postgres) and sqlx 0.9. No workspace crate
-  # enables it, so `cargo tree -i libsqlite3-sys --workspace --target all
-  # -e normal,build,dev` prints nothing and no SQLite is compiled. The fixed
-  # release (>=0.39) is outside sqlx's accepted range; remove this exception
-  # when sqlx moves to it.
-  "RUSTSEC-2026-0459", # expires 2027-01-09: libsqlite3-sys is lockfile-only via sqlx's optional SQLite driver and absent from the all-target build graph; fixed 0.39 is outside sqlx's range
-  # chrono: unmaintained (not a vulnerability); the advisory names no flaw and
-  # no fixed release. It is the date and time type across the backend, so
-  # replacing it is its own change.
-  "RUSTSEC-2026-0543", # expires 2027-01-16: chrono is unmaintained, not vulnerable; it is the backend's date and time library, and moving off it is a separate change
-  # chrono-tz: unmaintained (not a vulnerability); the advisory names no flaw
-  # and no fixed release. Confined to the optional workflow_schedules cron
-  # boundary alongside chrono (RUSTSEC-2026-0543), so replacing both is its own change.
-  "RUSTSEC-2026-0555", # expires 2027-01-16: chrono-tz is unmaintained, not vulnerable; confined to non-MVP workflow_schedules cron boundary alongside chrono (RUSTSEC-2026-0543), no fixed release
+  "RUSTSEC-2026-0441", # expires 2027-05-07: pin-utils is unmaintained, with no known hole and no version to move to; only async-imap (reading mailboxes, not in the MVP) pulls it in, its newest release too. Changes when a hole is reported or async-imap drops it
+  "RUSTSEC-2026-0543", # expires 2027-04-16: chrono is unmaintained, with no known hole and no version to move to; the job queue, cedar, calamine and async-imap pull it in. Changes when a hole is reported or those libraries replace it
+  "RUSTSEC-2026-0555", # expires 2027-04-23: chrono-tz is unmaintained, with no known hole and no version to move to; only our cron and on-call time zones use it. Changes when a hole is reported or those two move to jiff
 ]
 
 [licenses]

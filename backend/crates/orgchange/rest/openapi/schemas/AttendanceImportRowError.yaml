@@ -18,3 +18,20 @@ properties:
     type: string
   message:
     type: string
+  employee_number:
+    type: string
+    description: The employee number as the file writes it. Absent when the row has none and in stored run summaries.
+  employee_name:
+    type: string
+    description: The name as the file writes it. Absent when the row has none and in stored run summaries.
+  person:
+    type: object
+    description: The employee the number belongs to, given with `employee_name_mismatch`. Absent in stored run summaries.
+    required:
+    - name
+    properties:
+      name:
+        type: string
+      employee_number:
+        type: string
+        nullable: true

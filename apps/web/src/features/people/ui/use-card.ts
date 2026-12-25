@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
-import { checklistRef, entitiesRef } from "../../../reference/entity/api";
+import { assignmentsRef, checklistRef, entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
-import { unitPath } from "../../../reference/org/present";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { eventsQuery, factsQuery, jobTitlesQuery } from "../api";
 import { employeeCorrectionsQuery, personalFactsQuery, recordsQuery, registerFactsQuery } from "../api/record";
 import { employeeRosterFieldsQuery } from "../api/roster-fields";
 import { entityName } from "../../../reference/entity/domain/names";
+import { answeredPlace, departmentPath } from "../domain/place";
 
 type Detail = components["schemas"]["EmployeeDetail"];
 
@@ -35,14 +35,15 @@ export function useCard(d: Detail) {
   const titles = useQuery({ ...jobTitlesQuery, enabled: manage }).data?.items ?? [];
   // The earliest reservation (a dated act not applied yet): the head's next-scheduled line and the tag on the field it changes.
   const planned = (events.data?.items ?? []).filter((x) => x.state === "SCHEDULED").sort((a, b) => a.effective_date.localeCompare(b.effective_date))[0];
-  const units = useQuery(unitsQuery).data?.items ?? [];
+  const units = useQuery(unitsQuery).data?.items;
   const entities = useQuery(entitiesRef).data?.items ?? [];
   const phase = useQuery({ ...checklistRef, retry: false }).data?.phase;
-  const unit = units.find((u) => u.id === e.org_unit_id);
+  // Named by the person's own answers until the whole lists have answered (the card page reads the placements).
+  const answered = answeredPlace(d, useQuery({ ...assignmentsRef(e.id), enabled: false }).data?.items);
   const entity = entities.find((x) => x.id === e.legal_entity_id);
   const workplace = entity?.workplaces.find((w) => w.id === e.workplace_id);
   // The department path below the workplace (production dept › production1team); the workplace itself is named on its own.
-  const path = unit && unit.kind !== "SITE" ? unitPath(units, unit).split(" › ").slice(1) : [];
+  const path = units ? departmentPath(units, e.org_unit_id) : answered.path ?? [];
   return {
     d,
     e,
@@ -67,7 +68,7 @@ export function useCard(d: Detail) {
     /** A grade, position, duty title, job or job family id as the tenant's list names it. */
     title: (id: string | null | undefined) => titles.find((x) => x.id === id)?.label,
     setup: phase === "SETUP",
-    place: { entity: entityName(entity) || e.company, workplace: workplace?.current?.name ?? null, path },
+    place: { entity: entityName(entity ?? { current: answered.entity }) || e.company, workplace: workplace?.current?.name ?? answered.workplace ?? null, path },
   };
 }
 export type Card = ReturnType<typeof useCard>;

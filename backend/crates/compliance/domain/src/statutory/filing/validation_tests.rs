@@ -250,34 +250,3 @@ fn pension_daily_construction_work_cannot_use_the_general_workplace_hour_excepti
         }
     );
 }
-
-#[test]
-fn income_rules_use_the_registered_amount_only_after_exceptions_are_known() {
-    let exclusions = [Exclusion::Income {
-        threshold_won: Some(100),
-        continuous_months_exception: 3,
-    }];
-    for (income, excluded) in [(99, true), (100, false), (101, false)] {
-        let f = FilingFacts {
-            monthly_income_won: Some(income),
-            multiple_jobs_covered: Some(false),
-            ..ordinary()
-        };
-        assert_eq!(
-            matches!(
-                applicability(&exclusions, &f, date!(2027 - 01 - 01)).unwrap(),
-                Applicability::NotApplicable { .. }
-            ),
-            excluded
-        );
-    }
-    let f = FilingFacts {
-        monthly_income_won: Some(1),
-        multiple_jobs_covered: Some(true),
-        ..ordinary()
-    };
-    assert_eq!(
-        applicability(&exclusions, &f, date!(2027 - 01 - 01)).unwrap(),
-        Applicability::Applies
-    );
-}

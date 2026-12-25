@@ -5,6 +5,7 @@ import type { Checklist } from "@console/api/pending";
 import { t, type MessageId } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { liveApplying } from "../../../lib/live/live";
+import { unfocused } from "../../../lib/react/announce";
 import { queryView } from "../../../lib/react/query-view";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button, ToggleButton } from "../../../ui/button/button";
@@ -94,7 +95,7 @@ function Queue({ preview = false, filter = "turn", setup, setupPhase = false, se
       const frame = requestAnimationFrame(() => {
         nextFrame = requestAnimationFrame(() => {
           restoreList.current = false;
-          surface.current?.querySelector<HTMLElement>("[data-id], a[href], button")?.focus();
+          if (unfocused()) surface.current?.querySelector<HTMLElement>("[data-id], a[href], button")?.focus();
         });
       });
       return () => { cancelAnimationFrame(frame); cancelAnimationFrame(nextFrame); };
