@@ -96,6 +96,7 @@ export function SettlementForm({ c, aside, sheet, stale, follow, onDone }: {
   const save = useCommand({
     run: () => draftExitApproval(c.id, { submit: false, expected_generated_at: p?.generated_at, ...(ineligible ? {} : { settlement_input: input }) }),
     invalidates: EXIT_INVALIDATES,
+    settle: true,
     onSuccess: () => submit.reset(),
     announce: (out) => t(out.settlement_package?.missing_source_fields.length ? "exit.settlement.needsSources" : "exit.settlement.drafted", { name }),
   });
