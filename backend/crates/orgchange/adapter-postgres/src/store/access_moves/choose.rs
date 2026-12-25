@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Reading and choosing what becomes of the access on closing departments.
 use super::settle::record;
-use super::{GrantOn, When, access_error, entitled, grants_on, has_closed, suggested, view};
+use super::{GrantOn, Standing, When, access_error, grants_on, has_closed, view};
+use crate::store::decision_admission as decision;
 use crate::*;
 use console_orgchange_domain::{AccessMoveChoice, AccessMoves, AccessPlace, AccessPlaceKind};
 use console_platform_access::closing::{self as access, Chooser, Judged, Move, Outcome};
@@ -43,11 +44,13 @@ fn stale_choice() -> PgOrgChangeError {
 /// The change as `actor` meets it here: who chooses, what is open, and at which moment.
 struct Open {
     request: RequestRow,
+    version: String,
     chooser: Chooser,
     closed: bool,
     /// Whether the viewer may still change the draft; `None` once it is submitted.
     drafts: Option<bool>,
     grants: Vec<GrantOn>,
+    standing: Standing,
     when: When,
     concealed: bool,
 }
@@ -68,6 +71,8 @@ async fn open(
         let row = row.ok_or_else(crate::store::draft_admission::concealed)?;
         (request_row(&row)?, facts)
     };
+    // Read before the choices: they are never older than the version they go by.
+    let version = decision::version_in_tx(tx, id).await?;
     let now = OffsetDateTime::now_utc();
     let when = (request.effective_date.max(today_kst()), now);
     let closed = has_closed(request.status);
@@ -79,13 +84,16 @@ async fn open(
         }
         None => Vec::new(),
     };
+    let standing = Standing::load(tx, org, &[(&request.proposal, &grants)]).await?;
     let chooser = Chooser::load(tx, org, *actor.as_uuid()).await;
     let editable = request.status.is_draft_editable();
     Ok(Open {
+        version,
         chooser: chooser.map_err(access_error)?,
         closed: closed.unwrap_or_default(),
         drafts: editable.then(|| may_draft(&facts, org, actor, &request).is_ok()),
         grants,
+        standing,
         when,
         concealed: confined_people(&facts)?.is_some(),
         request,
@@ -101,8 +109,8 @@ async fn views(
     let mut moves = Vec::with_capacity(open.grants.len());
     for grant in &open.grants {
         let viewer = (&open.chooser, open.drafts);
-        let at = (open.closed, open.when);
-        let mut row = view(tx, org, &open.request.proposal, grant, viewer, at).await?;
+        let of = (open.request.proposal.as_slice(), open.closed);
+        let mut row = view(tx, org, of, grant, &open.standing, viewer).await?;
         if !row.may_choose {
             if !reads {
                 continue;
@@ -114,7 +122,10 @@ async fn views(
         }
         moves.push(row);
     }
-    Ok(AccessMoves { moves })
+    Ok(AccessMoves {
+        version: open.version.clone(),
+        moves,
+    })
 }
 
 /// What the caller meets; a change they may not read and decide nothing on is absent.
@@ -180,6 +191,9 @@ impl PgOrgChangeStore {
                     let kept = keep(tx, (org, *actor.as_uuid()), id, &at, *choice).await?;
                     told.push(json!({"grant": choice.grant_id, "to": choice.to, "decided": kept}));
                 }
+                if at.request.status == OrgChangeStatus::InApproval {
+                    decision::access_chosen(tx, (org, actor), id, at.when.1).await?;
+                }
                 let done = audit(
                     org,
                     actor,
@@ -207,13 +221,12 @@ async fn keep(
 ) -> Result<bool, PgOrgChangeError> {
     let grant = open.grants.iter().find(|g| g.grant == choice.grant_id);
     let grant = grant.ok_or_else(stale_choice)?;
-    let at = (open.closed, open.when);
     if open.drafts.is_none() {
         if !grant.state().is_open() {
             return Err(stale_choice());
         }
-        let to = suggested(tx, org, &open.request.proposal, grant.unit).await?;
-        if !entitled(tx, &open.chooser, grant.grant, to, at).await? {
+        let (proposal, by) = (&open.request.proposal, &open.chooser);
+        if !open.standing.entitled(by, proposal, grant, open.closed) {
             return Err(
                 KernelError::forbidden("access management is not granted here")
                     .with_code("access_denied")

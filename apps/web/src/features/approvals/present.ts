@@ -9,6 +9,7 @@ import type { ApprovalDocument, ApprovalItem, ApprovalPage, ApprovalViewer } fro
 export const decisionRefusalText = (code: string) =>
   code === "approval_decision_unavailable"
     ? t("approvals.viewer.unavailable")
+    : code === "approval_document_changed" ? t("approvals.viewer.changed")
     : code === "step_up_required" || code === "passkey_step_up_required"
       ? t("approvals.bulk.stepUpRequired")
       : code === "passkey_step_up_failed"

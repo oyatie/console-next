@@ -27561,6 +27561,7 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/org-changes/{id}/access-moves:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - org
       operationId: getOrgChangeAccessMoves
@@ -27593,16 +27594,18 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
     put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - org
       operationId: chooseOrgChangeAccessMoves
       summary: Choose what becomes of the access on closing departments
       description: >-
         Each choice is kept with the change and carried out when the department closes; a change that never applies takes
-        nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that whoever
-        manages access there decides what is still open, and gives access anew that the closing ended without moving it. The
-        choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer open to a choice, and
-        scope_node_closed when the place closes with the change.
+        nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that
+        whoever manages access there decides what is still open, and gives access anew that the closing ended without moving
+        it. A choice while the change waits for approval makes a new version of it: a decision on the one read before is
+        refused as stale. The choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer
+        open to a choice, and scope_node_closed when the place closes with the change.
       security:
       - bearerAuth: []
       parameters:
@@ -43513,6 +43516,7 @@ components:
               required: [state, role_name, unit_name]
               properties:
                 state: {$ref: '#/components/schemas/OrgChangeAccessMoveState'}
+                code: {type: [string, 'null'], description: Why it was not moved, or ended by itself.}
                 account_name: {type: [string, 'null'], description: Null for an approver who reads part of the organization.}
                 role_name: {type: string}
                 unit_name: {type: string}
@@ -63887,8 +63891,11 @@ components:
     OrgChangeAccessMoves:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [moves]
+      required: [version, moves]
       properties:
+        version:
+          type: string
+          description: The change as these were read. Send as expected_version when deciding on them.
         moves:
           type: array
           items: {$ref: '#/components/schemas/OrgChangeAccessMove'}

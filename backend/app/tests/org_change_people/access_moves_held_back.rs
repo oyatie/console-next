@@ -54,7 +54,7 @@ async fn sql(t: &Tenant, sql: &str) {
 
 fn task(got: &(Vec<Uuid>, Value, usize), code: &str) {
     let (places, row, waiting) = got;
-    assert_eq!(places, &[Uuid::nil(); 0], "{row}");
+    assert!(places.is_empty(), "{row}");
     assert_eq!(
         (&row["state"], &row["code"]),
         (&json!("NOT_MOVED"), &json!(code)),
@@ -162,7 +162,7 @@ async fn a_department_chosen_for_the_access_has_gone_elsewhere(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{moved}");
     let on = today() + Duration::days(3);
     assert_eq!(apply_due_org_changes(&t.owner, on).await, Ok(1));
-    assert_eq!(places(&t, account).await, [Uuid::nil(); 0]);
+    assert!(places(&t, account).await.is_empty());
     let (_, moves) = drafter.moves(&id).await;
     assert_eq!(
         (state(&moves), &moves["moves"][0]["code"]),
@@ -182,7 +182,7 @@ async fn somebody_who_manages_one_workplace_decides_what_is_theirs(pool: PgPool)
     let (status, sent) = submit(&t, &id).await;
     assert_eq!(status, StatusCode::OK, "{sent}");
 
-    assert_eq!(here.waiting().await, [id.clone()]);
+    assert_eq!(here.waiting().await, std::slice::from_ref(&id));
     assert_eq!(elsewhere.waiting().await, [""; 0]);
     assert_eq!(elsewhere.moves(&id).await.0, StatusCode::NOT_FOUND);
     let (status, open) = here.moves(&id).await;

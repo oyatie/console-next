@@ -33,7 +33,7 @@ export const KIND_TEXT: Record<string, MessageId> = {
   privacy_request: "home.inbox.privacyRequest",
   registration_check: "nts.title",
   identifier_correction_waiting: "entityRecord.corrections.title", identifier_correction_decide: "entityRecord.corrections.title", identifier_correction_apply: "entityRecord.corrections.title", identifier_correction_review: "entityRecord.corrections.title",
-  access_move: "orgChange.access", support_access: "home.part.support", approval: "home.attention.approvals", org_change: "home.part.changes", org_change_waiting: "home.part.changes", org_change_scheduled: "home.part.changes", org_change_approve: "home.part.decide",
+  access_move: "orgChangeAccess.title", support_access: "home.part.support", approval: "home.attention.approvals", org_change: "home.part.changes", org_change_waiting: "home.part.changes", org_change_scheduled: "home.part.changes", org_change_approve: "home.part.decide",
   org_change_apply: "home.part.changes", org_change_draft: "home.part.changes", org_change_rejected: "home.part.changes", org_change_settle: "home.part.changes",
   hr_exit: "home.part.exits", hr_exit_confirm: "home.part.exits", hr_exit_confirm_hq: "home.part.exits", hr_exit_settle: "home.part.exits",
   hr_lifecycle: "home.part.failedActions", lifecycle_apply_failed: "home.part.failedActions", hr_request: "home.part.requests",
@@ -64,7 +64,7 @@ const REGISTER_FIELDS: Record<string, { label: MessageId; block: string }> = {
 const RECORD_SOURCE: Record<string, MessageId> = {
   privacy_request: "account.privacy.title",
   employee: "people.title", exit_case: "people.title", change_request: "home.part.requests",
-  access_move: "orgChange.access", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
+  access_move: "orgChangeAccess.title", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
   access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
   identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title",
 };

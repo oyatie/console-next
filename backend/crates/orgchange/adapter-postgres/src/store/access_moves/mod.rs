@@ -3,19 +3,20 @@
 //! change and belongs to it: nothing happens to the access before the change applies.
 use crate::*;
 use console_orgchange_domain::AccessMoveState;
-use console_platform_access::closing::{Chooser, Move, Seen};
+use console_platform_access::closing::{Move, Seen};
 use console_platform_access::{AccessError, Refusal};
-use console_platform_authz::access::{NodeKind, NodeRef, dept_path};
-use std::collections::BTreeSet;
+use console_platform_authz::access::{NodeKind, NodeRef};
 
 mod choose;
 mod inbox;
 mod settle;
 mod shown;
+mod standing;
 pub use inbox::{OpenAccessMoves, open_access_moves_in_tx};
 pub(crate) use settle::{closing, settle};
 pub use shown::access_move_facts_in_tx;
 use shown::view;
+use standing::Standing;
 
 /// The day the departments close and the moment this is asked.
 type When = (Date, OffsetDateTime);
@@ -33,6 +34,7 @@ struct GrantOn {
     grant: Uuid,
     account: Uuid,
     account_name: String,
+    role: Uuid,
     role_name: String,
     unit: Uuid,
     /// Its account and role are still in use, and it has not ended by itself.
@@ -68,6 +70,14 @@ fn has_closed(status: OrgChangeStatus) -> Option<bool> {
     }
 }
 
+/// A change and the day its access is judged by; `closed` once its departments are.
+struct Asked<'a> {
+    id: Uuid,
+    request: &'a RequestRow,
+    closed: bool,
+    on: Date,
+}
+
 /// The grants on the departments `request` closes: the live ones until it applies, after
 /// that the ones it settled.
 async fn grants_on(
@@ -77,35 +87,65 @@ async fn grants_on(
     request: &RequestRow,
     (closed, on): (bool, Date),
 ) -> Result<Vec<GrantOn>, PgOrgChangeError> {
-    let units: Vec<Uuid> = dissolved(&request.proposal).into_iter().collect();
+    let asked = Asked {
+        id,
+        request,
+        closed,
+        on,
+    };
+    let mut grants = grants_of_all(tx, org, &[asked]).await?;
+    Ok(grants.remove(&id).unwrap_or_default())
+}
+
+/// [`grants_on`] of each change, in one read.
+async fn grants_of_all(
+    tx: Tx<'_, '_>,
+    org: OrgId,
+    asked: &[Asked<'_>],
+) -> Result<BTreeMap<Uuid, Vec<GrantOn>>, PgOrgChangeError> {
+    let (mut requests, mut units, mut closed, mut days) = (vec![], vec![], vec![], vec![]);
+    for a in asked {
+        for unit in dissolved(&a.request.proposal) {
+            requests.push(a.id);
+            units.push(unit);
+            closed.push(a.closed);
+            days.push(a.on);
+        }
+    }
+    let mut out: BTreeMap<Uuid, Vec<GrantOn>> = BTreeMap::new();
     if units.is_empty() {
-        return Ok(Vec::new());
+        return Ok(out);
     }
     let rows = sqlx::query(
-        "WITH held AS (SELECT g.*, u.display_name, r.name_ko, \
+        "WITH held AS (SELECT g.*, a.request_id, a.closed, u.display_name, r.name_ko, \
             u.is_active AND NOT u.is_tenant_ops AND r.status = 'ACTIVE' \
-              AND (g.valid_to IS NULL OR (g.valid_to AT TIME ZONE 'Asia/Seoul')::date > $4) AS needed \
-           FROM access_grants g \
+              AND (g.valid_to IS NULL OR (g.valid_to AT TIME ZONE 'Asia/Seoul')::date > a.on_day) AS needed \
+           FROM unnest($2::uuid[], $3::uuid[], $4::bool[], $5::date[]) a(request_id, unit_id, closed, on_day) \
+           JOIN access_grants g ON g.org_unit_id = a.unit_id AND g.scope_kind = 'DEPARTMENT' \
            JOIN access_roles r ON r.org_id = g.org_id AND r.id = g.role_id \
            JOIN person_accounts_current u ON u.org_id = g.org_id AND u.id = g.account_id \
-          WHERE g.org_id = $1 AND g.scope_kind = 'DEPARTMENT' AND g.org_unit_id = ANY($3)) \
-         SELECT h.id AS grant_id, h.account_id, h.display_name, h.name_ko, h.org_unit_id, h.needed, \
+          WHERE g.org_id = $1) \
+         SELECT h.request_id, h.id AS grant_id, h.account_id, h.display_name, h.role_id, h.name_ko, h.org_unit_id, h.needed, \
                 m.request_id IS NOT NULL AS stored, m.to_kind, m.to_node_id, m.chosen_by, m.authorized, \
                 m.seen_valid_to, m.seen_role_version, m.seen_path, m.new_grant_id, m.activates_at, \
                 m.outcome, m.outcome_code \
            FROM held h LEFT JOIN org_change_access_moves m \
-             ON m.org_id = h.org_id AND m.grant_id = h.id AND m.request_id = $2 \
-          WHERE CASE WHEN $5 THEN m.outcome IS NOT NULL ELSE h.needed AND h.status <> 'REVOKED' END \
+             ON m.org_id = h.org_id AND m.grant_id = h.id AND m.request_id = h.request_id \
+          WHERE CASE WHEN h.closed THEN m.outcome IS NOT NULL ELSE h.needed AND h.status <> 'REVOKED' END \
           ORDER BY h.display_name, h.name_ko, h.id",
     )
     .bind(org.as_uuid())
-    .bind(id)
+    .bind(requests)
     .bind(units)
-    .bind(on)
     .bind(closed)
+    .bind(days)
     .fetch_all(tx.as_mut())
     .await?;
-    rows.iter().map(grant_from_row).collect()
+    for row in &rows {
+        let grants = out.entry(row.try_get("request_id")?).or_default();
+        grants.push(grant_from_row(row)?);
+    }
+    Ok(out)
 }
 
 fn grant_from_row(row: &PgRow) -> Result<GrantOn, PgOrgChangeError> {
@@ -148,75 +188,12 @@ fn grant_from_row(row: &PgRow) -> Result<GrantOn, PgOrgChangeError> {
         grant,
         account: row.try_get("account_id")?,
         account_name: row.try_get("display_name")?,
+        role: row.try_get("role_id")?,
         role_name: row.try_get("name_ko")?,
         unit: row.try_get("org_unit_id")?,
         needed: row.try_get("needed")?,
         stored,
     })
-}
-
-/// Where the people of `unit` go when that is one place, else the nearest place above it that
-/// stays; `None` right under the company.
-async fn suggested(
-    tx: Tx<'_, '_>,
-    org: OrgId,
-    proposal: &[OrgProposalOp],
-    unit: Uuid,
-) -> Result<Option<NodeRef>, PgOrgChangeError> {
-    let closing = dissolved(proposal);
-    let mut next = successor(proposal, unit);
-    if next.is_none() {
-        next = load_unit_head(tx, unit).await?.and_then(|h| h.parent_id);
-    }
-    let mut seen = BTreeSet::new();
-    while let Some(at) = next.filter(|at| seen.insert(*at)) {
-        if !closing.contains(&at)
-            && let Some(node) = dept_path(tx, org, at).await?.0.into_iter().next()
-        {
-            return Ok(Some(node).filter(|n| n.kind != NodeKind::Tenant));
-        }
-        next = load_unit_head(tx, at).await?.and_then(|h| h.parent_id);
-    }
-    Ok(None)
-}
-
-fn successor(proposal: &[OrgProposalOp], unit: Uuid) -> Option<Uuid> {
-    let mut goes = BTreeSet::new();
-    for op in proposal {
-        match op {
-            OrgProposalOp::DissolveOrgUnit {
-                org_unit_id,
-                merged_into: Some(into),
-            } if *org_unit_id == unit => return Some(*into),
-            OrgProposalOp::ReassignOrgUnit {
-                from_org_unit,
-                to_org_unit,
-                ..
-            } if Uuid::parse_str(from_org_unit.trim()).ok() == Some(unit) => {
-                goes.extend(Uuid::parse_str(to_org_unit.trim()).ok());
-            }
-            _ => {}
-        }
-    }
-    goes.pop_first().filter(|_| goes.is_empty())
-}
-
-/// Whether `chooser` may decide what becomes of `grant`, judged by the suggested place.
-async fn entitled(
-    tx: Tx<'_, '_>,
-    chooser: &Chooser,
-    grant: Uuid,
-    to: Option<NodeRef>,
-    (closed, when): (bool, When),
-) -> Result<bool, PgOrgChangeError> {
-    let Some(to) = to else {
-        return Ok(chooser.manages_company());
-    };
-    let judged = chooser.judge(tx, grant, Some(to), closed, when).await;
-    let judged = judged.map_err(access_error)?;
-    Ok(judged
-        .refusal
-        .is_none_or(|refusal| refusal.kind != Refusal::Forbidden))
 }
 
 /// An access refusal under the kinds and codes a change's commands answer with.

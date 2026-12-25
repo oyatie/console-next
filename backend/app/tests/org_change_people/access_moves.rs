@@ -11,22 +11,30 @@ use time::Duration;
 use uuid::Uuid;
 
 use super::fixture::{CHANGES, Tenant, code, day, seed, tenant, today};
-use super::harness::{Caller, token, user};
-use super::late::{approver, routed};
+use super::harness::{Caller, released, token, user};
+use super::late::{approver, decided, routed};
 use super::org_change_fixtures::grant_levels;
 use super::redate::redate;
 
+/// The approval document of a change, as `reader` sees it.
+async fn document(t: &Tenant, reader: &Caller, id: &str) -> Value {
+    let reader = Caller {
+        service: released(&t.owner, &t.keys, "approvals").await,
+        token: reader.token.clone(),
+    };
+    let path = format!("/api/v1/approvals/org_change:{id}");
+    reader.send("GET", &path, None, false).await.1
+}
+
 /// Somebody who proves each choice with a passkey.
 pub struct Manager {
-    pub id: UserId,
     pub caller: Caller,
     key: SoftKey,
 }
 
 impl Manager {
-    async fn new(t: &Tenant, id: UserId, role: &str) -> Self {
+    pub async fn new(t: &Tenant, id: UserId, role: &str) -> Self {
         Self {
-            id,
             caller: Caller {
                 service: t.ops.service.clone(),
                 token: Some(token(&t.owner, &t.keys, t.org, id, role).await),
@@ -90,7 +98,7 @@ impl Manager {
 }
 
 /// Puts every company-wide grant of `account` on one place.
-async fn scope(t: &Tenant, account: Uuid, (kind, column, node): (&str, &str, Uuid)) {
+pub async fn scope(t: &Tenant, account: Uuid, (kind, column, node): (&str, &str, Uuid)) {
     let sql = format!(
         "UPDATE access_grants SET scope_kind = '{kind}', {column} = '{node}' \
           WHERE account_id = '{account}' AND scope_kind = 'TENANT'"
@@ -178,17 +186,23 @@ async fn a_declined_closing_leaves_the_access_as_it_was(pool: PgPool) {
         "nothing before the closing"
     );
 
+    let approver = approver(&t).await;
+    let read = document(&t, &approver, &id).await;
+    let told = &read["access_moves"][0];
+    assert_eq!(told["state"], "MOVES", "{read}");
+    assert!(
+        told["to_name"].is_string() && told["code"].is_null(),
+        "{told}"
+    );
+
     let step = sent["approvalSteps"][0]["id"].as_str().unwrap();
     let path = format!("{CHANGES}/{id}/approval-steps/{step}/decision");
     let no = json!({"decision": "REJECTED", "memo": "Not this year"});
-    let (status, declined) = approver(&t)
-        .await
-        .send("POST", &path, Some(no), false)
-        .await;
+    let (status, declined) = approver.send("POST", &path, Some(no), false).await;
     assert_eq!(status, StatusCode::OK, "{declined}");
     assert_eq!(declined["status"], "REJECTED", "{declined}");
     assert_eq!(places(&t, account).await, [team]);
-    assert_eq!(drafter.moves(&id).await.1, json!({"moves": []}));
+    assert_eq!(drafter.moves(&id).await.1["moves"], json!([]));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -260,7 +274,7 @@ async fn of_two_closings_of_one_department_only_the_one_that_happens_moves_its_a
     let later = today() + Duration::days(5);
     assert_eq!(apply_due_org_changes(&t.owner, later).await, Ok(0));
     assert_eq!(places(&t, account).await, [t.workplaces[0]]);
-    assert_eq!(drafter.moves(&second).await.1, json!({"moves": []}));
+    assert_eq!(drafter.moves(&second).await.1["moves"], json!([]));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -277,11 +291,11 @@ async fn access_nobody_chose_for_ends_with_the_department_and_becomes_a_task(poo
         (StatusCode::OK, &json!("APPLIED")),
         "{sent}"
     );
-    assert_eq!(places(&t, account).await, [Uuid::nil(); 0]);
+    assert!(places(&t, account).await.is_empty());
 
     // Whoever manages access gives it anew, once.
     let mut drafter = Manager::drafter(&t).await;
-    assert_eq!(drafter.waiting().await, [id.clone()]);
+    assert_eq!(drafter.waiting().await, std::slice::from_ref(&id));
     let (_, open) = drafter.moves(&id).await;
     assert_eq!(state(&open), "NOT_MOVED", "{open}");
     assert_eq!(open["moves"][0]["code"], "undecided");
@@ -297,8 +311,27 @@ async fn access_nobody_chose_for_ends_with_the_department_and_becomes_a_task(poo
 
     // Access through a department above was not given on the one that closes.
     let id = closing(&t, inner, &day(0)).await;
-    assert_eq!(drafter.moves(&id).await.1, json!({"moves": []}));
+    assert_eq!(drafter.moves(&id).await.1["moves"], json!([]));
     submit(&t, &id).await;
     assert_eq!(places(&t, covering).await, [above]);
     assert_eq!(drafter.waiting().await, [""; 0]);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_approved_closing_says_in_its_document_why_access_was_not_moved(pool: PgPool) {
+    let t = routed(pool).await;
+    let (team, account, _) = held(&t, t.sites[0]).await;
+    let id = closing(&t, team, &day(0)).await;
+    let (_, sent) = submit(&t, &id).await;
+    assert_eq!(decided(&t, &sent).await["status"], "APPROVED", "{sent}");
+    let next = today() + Duration::days(1);
+    assert_eq!(apply_due_org_changes(&t.owner, next).await, Ok(1));
+    assert!(places(&t, account).await.is_empty());
+    let read = document(&t, &t.ops, &id).await;
+    let told = &read["access_moves"][0];
+    assert_eq!(
+        (&told["state"], &told["code"]),
+        (&json!("NOT_MOVED"), &json!("undecided")),
+        "{read}"
+    );
 }

@@ -12176,7 +12176,7 @@ export interface paths {
         get: operations["getOrgChangeAccessMoves"];
         /**
          * Choose what becomes of the access on closing departments
-         * @description Each choice is kept with the change and carried out when the department closes; a change that never applies takes nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that whoever manages access there decides what is still open, and gives access anew that the closing ended without moving it. The choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer open to a choice, and scope_node_closed when the place closes with the change.
+         * @description Each choice is kept with the change and carried out when the department closes; a change that never applies takes nothing. The drafter chooses with the draft; what they may not manage themselves is kept as asked. After that whoever manages access there decides what is still open, and gives access anew that the closing ended without moving it. A choice while the change waits for approval makes a new version of it: a decision on the one read before is refused as stale. The choice needs a fresh passkey. 409 lifecycle.refuse.stale_version when the access is no longer open to a choice, and scope_node_closed when the place closes with the change.
          */
         put: operations["chooseOrgChangeAccessMoves"];
         post?: never;
@@ -18582,6 +18582,8 @@ export interface components {
             /** @description What happens to the access given on the departments the change closes, covered by the fingerprint. */
             access_moves?: {
                 state: components["schemas"]["OrgChangeAccessMoveState"];
+                /** @description Why it was not moved */
+                code?: string | null;
                 /** @description Null for an approver who reads part of the organization. */
                 account_name?: string | null;
                 role_name: string;
@@ -29523,6 +29525,8 @@ export interface components {
         /** @description UNDECIDED and ASKED (chosen by somebody who may not manage it) wait for somebody who manages access. ENDS and MOVES happen when the department closes; ENDED and MOVED did. NOT_MOVED ended with the department and waits to be given anew. */
         OrgChangeAccessMoveState: string;
         OrgChangeAccessMoves: {
+            /** @description The change as these were read. Send as expected_version when deciding on them. */
+            version: string;
             moves: components["schemas"]["OrgChangeAccessMove"][];
         };
         OrgChangeAccessNamedPlace: components["schemas"]["OrgChangeAccessPlace"] & {

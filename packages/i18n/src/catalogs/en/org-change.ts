@@ -1,7 +1,4 @@
-import { enOrgChangeAccess } from "./org-change-access";
-
 export const enOrgChange = {
-  ...enOrgChangeAccess,
   "orgChange.sole.open": "Sole-holder exception",
   "orgChange.sole.next": "Open the next approval step",
   "orgChange.sole.rule": "Approve as a sole-holder exception because no other approver is eligible",
@@ -78,9 +75,8 @@ export const enOrgChange = {
   "orgChange.decided.openNext": "Open the next approval",
   "orgChange.effectuate": "Apply {title} now",
   "orgChange.effectuate.wait": "Effective {date} · an admin with org change permission can edit or cancel it",
-  "orgChange.effectuate.final": "It stays on record; a mistake is corrected with a new org change",
   "orgChange.effectuate.freezeRisk": "If the payroll or accounting period is locked, this change can no longer apply · apply it today",
-  "orgChange.effectuate.dissolve": "Applying {code} dissolves {name} today. A dissolved department is never deleted; it stays in the history",
+  "orgChange.effectuate.dissolve": "Applying {code} closes {name} today",
   "orgChange.settling.left": "{count, plural, one {# settlement item is} other {# settlement items are}} left",
   "orgChange.archive": "Archive {title}",
   "orgChange.archive.consequence": "Archiving closes {name}. This cannot be undone and is recorded in the audit log.",
@@ -206,6 +202,7 @@ export const enOrgChange = {
   "orgChange.history.empty": "No changes recorded yet",
   "orgChange.event.create": "{actor} wrote the org change",
   "orgChange.event.update": "{actor} edited the draft",
+  "orgChange.event.access": "{actor} decided on the access of the closing department",
   "orgChange.event.submit": "{actor} submitted the org change",
   "orgChange.event.approved": "{actor} approved the {role} step",
   "orgChange.event.rejected": "{actor} rejected the {role} step",
@@ -285,6 +282,7 @@ export const enOrgChange = {
   "orgChange.event.reschedule": "{actor} changed the date to {date}",
   "orgChange.event.refused": "It could not apply on its date",
   "orgChange.event.datePassed": "The effective date had passed · {was} → {date}",
+  "orgChange.event.times": "{what} · {count, plural, one {# time} other {# times}}",
   "orgChange.event.unschedule": "{actor} cancelled the schedule",
   "orgChange.receipt.routedChart": "Sent {title} for approval · {code} · effective {date}",
   "orgChange.receipt.rescheduled": "Schedule changed · effective {date}",

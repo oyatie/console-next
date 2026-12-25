@@ -24,6 +24,7 @@ beforeAll(async () => {
   await page.route("**/dept-dissolve-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="en"><title>Dissolve</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.route("**/api/v1/org-units/packing", route => route.fulfill({ json: { members: { items: [{ employeeId: "kim", name: "Kim Mina" }, { employeeId: "lee", name: "Lee Jun" }] } } }));
   await page.route("**/api/v1/access/grants", route => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/auth/passkey/login/start", (route) => route.fulfill({ json: { ceremony_id: "ceremony", expires_at: "2099-01-01T00:00:00Z", challenge: { publicKey: { challenge: "dGVzdA", rpId: "localhost" } } } }));
   await page.route("**/api/v1/settings", route => route.fulfill({ json: { items: [] } }));
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
@@ -143,7 +144,6 @@ async function chosen(proves: boolean) {
     "/api/v1/org-changes/c1/preflight": { ...change, status: "DRAFT", preflight: { blockers: [], receipt: "r1", warnings: [] } },
     "/api/v1/org-changes/c1/submit": change,
   };
-  await page.route("**/api/v1/auth/passkey/login/start", (route) => route.fulfill({ json: { ceremony_id: "ceremony", expires_at: "2099-01-01T00:00:00Z", challenge: { publicKey: { challenge: "dGVzdA", rpId: "localhost" } } } }));
   await page.route(/\/api\/v1\/org-changes/, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() !== "GET") sent.push({ path, body: route.request().postDataJSON() });
@@ -168,4 +168,37 @@ test("a passkey put aside leaves the sheet as it was and writes nothing", async 
   await element(page.getByRole("button", { name: commitLabel({ kind: "orgDissolve", mode: "apply", count: 1 }) })).toBeEnabled();
   await element(page.getByRole("alert")).toBeVisible();
   expect(sent).toEqual([]);
+});
+
+test("what is still missing is said once, beside the button it holds back", async () => {
+  await load();
+  const missing = page.getByText(t("orgUnit.gov.missingReason"));
+  await element(missing).toHaveCount(1);
+  const press = page.getByRole("button", { name: commitLabel({ kind: "orgDissolve", mode: "apply", count: 1 }) });
+  const at = (await press.boundingBox())!, said = (await missing.boundingBox())!;
+  expect(Math.abs(said.y - at.y - at.height)).toBeLessThan(24);
+});
+
+test("the inbox task saves only what was chosen, and closes when it is kept", async () => {
+  const ops = { kind: "DEPARTMENT", nodeId: "operations", name: "Operations" };
+  const move = { state: "NOT_MOVED", code: "undecided", accountId: "a1", roleName: "Approver", unitId: "packing", unitName: "Packing", suggested: ops, mayChoose: true };
+  const moves = [{ ...move, grantId: "g1", accountName: "Park Jun" }, { ...move, grantId: "g2", accountName: "Kim Mina" }];
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/org-changes/c1/access-moves", (route) => {
+    if (route.request().method() === "PUT") sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { moves } });
+  });
+  await page.goto("about:blank");
+  await page.goto(`${server.resolvedUrls!.local[0]}dept-dissolve-test#task`);
+  const verb = commitLabel({ kind: "orgAccess", mode: "assign" });
+  await page.getByRole("button", { name: verb }).click();
+  const dialog = page.getByRole("dialog", { name: t("orgChangeAccess.title") });
+  await element(dialog.getByRole("button", { name: verb })).toBeDisabled();
+  // As tall as what it holds: the actions follow the last row.
+  const last = (await dialog.getByRole("listitem").last().boundingBox())!, foot = (await dialog.getByRole("button", { name: verb }).boundingBox())!;
+  expect(foot.y - last.y - last.height).toBeLessThan(40);
+  await dialog.getByRole("group", { name: "Kim Mina · Approver" }).getByRole("button", { name: t("orgUnit.dissolve.grantRescope", { to: "Operations" }) }).click();
+  await dialog.getByRole("button", { name: verb }).click();
+  await element(dialog).toHaveCount(0);
+  expect(sent).toMatchObject([{ moves: [{ grantId: "g2", to: { kind: "DEPARTMENT", nodeId: "operations" } }] }]);
 });

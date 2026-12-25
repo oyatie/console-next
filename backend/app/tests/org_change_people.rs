@@ -7,8 +7,18 @@
 
 #[path = "org_change_people/access_moves.rs"]
 mod access_moves;
+#[path = "org_change_people/access_moves_as_read.rs"]
+mod access_moves_as_read;
+#[path = "org_change_people/access_moves_at_once.rs"]
+mod access_moves_at_once;
 #[path = "org_change_people/access_moves_held_back.rs"]
 mod access_moves_held_back;
+#[path = "org_change_people/access_moves_many.rs"]
+mod access_moves_many;
+#[path = "org_change_people/access_moves_proposed.rs"]
+mod access_moves_proposed;
+#[path = "org_change_people/access_moves_who.rs"]
+mod access_moves_who;
 #[path = "org_change_people/dated.rs"]
 mod dated;
 #[path = "org_change_people/depth.rs"]
@@ -44,6 +54,9 @@ mod overlap;
 mod person_fixtures;
 #[path = "org_change_people/redate.rs"]
 mod redate;
+#[allow(dead_code)]
+#[path = "support/reference_logs.rs"]
+mod reference_logs;
 #[path = "org_change_people/refusals.rs"]
 mod refusals;
 #[path = "org_change_people/schedule.rs"]

@@ -3,25 +3,24 @@
 //! move somebody entitled chose is made anew at the chosen place, if the day still finds the
 //! access and the place as they were chosen, and the chooser still able to manage both.
 //! A grant on a parent covers the department too, but was not given on it: it stays.
-use std::collections::BTreeSet;
-
-use console_kernel_core::{BranchScope, FixedClock, OrgId, UserId};
-use console_platform_authz::Principal;
+use console_kernel_core::{FixedClock, OrgId};
 use console_platform_authz::access::{Level, NodeKind, NodePath, NodeRef};
-use sqlx::{Postgres, Transaction};
+use sqlx::{Postgres, Row, Transaction};
+use std::collections::BTreeMap;
 use time::{Date, OffsetDateTime, macros::offset};
 use uuid::Uuid;
 
 use crate::actor::{Actor, node_path, phase_for_write};
-use crate::dto::ScopeIn;
+use crate::dto::{LineOut, ScopeIn};
 use crate::error::{AccessError, AccessResult};
 use crate::grant_ops::{Checked, check_inner, require_scope_edit};
 use crate::grant_types::Op;
 use crate::grants_store::{self as store, GrantRow};
 use crate::pending::sole_admin_deadline;
+use crate::roles_store::line_of;
 
 mod settle;
-pub use settle::{Outcome, Stale, last_manager, make, settle, stale};
+pub use settle::{Outcome, Stale, last_manager, make, one_at_a_time, settle, stale};
 
 type Tx<'a, 'b> = &'a mut Transaction<'b, Postgres>;
 /// The day the department closes and the moment this is asked.
@@ -71,9 +70,7 @@ impl Chooser {
         let active = store::account(tx, org, account)
             .await?
             .is_some_and(|(active, _)| active);
-        let user = UserId::from_uuid(account);
-        let principal = Principal::new(user, org, BTreeSet::new(), BranchScope::All);
-        let actor = Actor::load(tx, &principal).await?;
+        let actor = Actor::of(tx, org, account).await?;
         Ok(Self { actor, active })
     }
 
@@ -81,6 +78,23 @@ impl Chooser {
     #[must_use]
     pub fn manages_company(&self) -> bool {
         self.active && self.actor.require_access(Level::Edit).is_ok()
+    }
+
+    /// Whether they may decide what becomes of access that gives `lines`: they manage it at `from`,
+    /// asked while the department stands, and could give it at `to`.
+    #[must_use]
+    pub fn may_decide(
+        &self,
+        account: Uuid,
+        lines: &[LineOut],
+        from: Option<&NodePath>,
+        to: &NodePath,
+    ) -> bool {
+        self.active
+            && account != self.actor.id()
+            && from.is_none_or(|from| require_scope_edit(&self.actor, from).is_ok())
+            && require_scope_edit(&self.actor, to).is_ok()
+            && self.actor.require_holds(lines, to).is_ok()
     }
 
     /// Whether they manage access anywhere.
@@ -132,17 +146,46 @@ impl Chooser {
         closed: bool,
         when: When,
     ) -> AccessResult<Option<OffsetDateTime>> {
-        let Some(to) = to else { return Ok(None) };
         if !self.active {
             return Err(AccessError::access_denied());
         }
         if !closed {
-            let from = node_path(tx, self.actor.org(), row.kind, row.node_id).await?;
+            let from = match node_path(tx, self.actor.org(), row.kind, row.node_id).await {
+                // As when it is ended by hand: where the place is gone, the whole company's access counts.
+                Err(gone) if to.is_none() && gone.code == "scope_node_not_found" => {
+                    self.actor.tenant()
+                }
+                from => from?,
+            };
             require_scope_edit(&self.actor, &from)?;
         }
+        let Some(to) = to else { return Ok(None) };
         let made = remake(tx, &self.actor, row, to, Uuid::nil(), when, None).await?;
         Ok(made.and_then(|c| c.activates_at))
     }
+}
+
+/// What each of `roles` gives now.
+pub async fn lines(
+    tx: Tx<'_, '_>,
+    org: OrgId,
+    roles: &[Uuid],
+) -> AccessResult<BTreeMap<Uuid, Vec<LineOut>>> {
+    let rows = sqlx::query(
+        "SELECT l.role_id, l.domain, l.levels FROM access_role_lines l
+           JOIN access_roles r ON r.org_id = l.org_id AND r.id = l.role_id AND r.version = l.version
+          WHERE l.org_id = $1 AND l.role_id = ANY($2)",
+    )
+    .bind(org.as_uuid())
+    .bind(roles)
+    .fetch_all(tx.as_mut())
+    .await?;
+    let mut out: BTreeMap<Uuid, Vec<LineOut>> = BTreeMap::new();
+    for row in &rows {
+        let role = row.try_get("role_id")?;
+        out.entry(role).or_default().push(line_of(row)?);
+    }
+    Ok(out)
 }
 
 fn ids(path: &NodePath) -> Vec<Uuid> {

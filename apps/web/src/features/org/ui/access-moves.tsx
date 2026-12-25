@@ -10,12 +10,12 @@ import { AccessChoices } from "./access-choices";
 import { useAccessMoves } from "./use-access-moves";
 
 /** What becomes of the access on the departments a change closes: chosen here by whoever may, said to everybody else. */
-export function AccessMoves({ id, onKept }: { id: string; onKept?: () => void }) {
-  const { q, rows, picked, pick, ready, open, keep, summary } = useAccessMoves(id, onKept);
+export function AccessMoves({ id, draft, onKept }: { id: string; draft: boolean; onKept?: () => void }) {
+  const { q, rows, picked, pick, ready, open, keep, summary } = useAccessMoves(id, { draft, onKept });
   if (!rows.length) return q.error ? <DocRailBody><CommandError error={q.error} /></DocRailBody> : null;
   return (
-    <DocRailSection label={t("orgChange.access")}>
-      <PaneHead title={t("orgChange.access")} meta={summary} level={3} />
+    <DocRailSection label={t("orgChangeAccess.title")}>
+      <PaneHead title={t("orgChangeAccess.title")} meta={summary} level={3} />
       <DocRailBody>
         <AccessChoices rows={rows} choices={picked} onChoose={pick} />
         <CommandError error={keep.error} own={grantRefusal} />

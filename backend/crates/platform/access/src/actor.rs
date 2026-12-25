@@ -23,28 +23,33 @@ use crate::dto::StepUp;
 use crate::error::{AccessError, AccessResult, Refusal};
 
 pub(crate) struct Actor {
-    pub principal: Principal,
+    org: OrgId,
+    id: Uuid,
     access: Arc<AccessSnapshot>,
 }
 
 impl Actor {
-    /// Load the caller inside `tx` (the same transaction as the write it guards). A read reuses what its
-    /// request loaded already.
+    /// Load the caller inside `tx` (the same transaction as the write it guards).
     pub(crate) async fn load(
         tx: &mut Transaction<'_, Postgres>,
         principal: &Principal,
     ) -> AccessResult<Self> {
-        let (org, account) = (principal.org_id, *principal.user_id.as_uuid());
-        let access = match console_platform_request_context::current_access_snapshot(org, account) {
+        Self::of(tx, principal.org_id, *principal.user_id.as_uuid()).await
+    }
+
+    /// The same for an account by its id. A read reuses what its request loaded already.
+    pub(crate) async fn of(
+        tx: &mut Transaction<'_, Postgres>,
+        org: OrgId,
+        id: Uuid,
+    ) -> AccessResult<Self> {
+        let access = match console_platform_request_context::current_access_snapshot(org, id) {
             Some(access) => access,
             None => Arc::new(AccessSnapshot::new(
-                load_access_subject(tx, org, account, OffsetDateTime::now_utc()).await?,
+                load_access_subject(tx, org, id, OffsetDateTime::now_utc()).await?,
             )),
         };
-        Ok(Self {
-            principal: principal.clone(),
-            access,
-        })
+        Ok(Self { org, id, access })
     }
 
     pub(crate) fn subject(&self) -> &AccessSubject {
@@ -52,11 +57,11 @@ impl Actor {
     }
 
     pub(crate) fn org(&self) -> OrgId {
-        self.principal.org_id
+        self.org
     }
 
     pub(crate) fn id(&self) -> Uuid {
-        *self.principal.user_id.as_uuid()
+        self.id
     }
 
     pub(crate) fn tenant(&self) -> NodePath {

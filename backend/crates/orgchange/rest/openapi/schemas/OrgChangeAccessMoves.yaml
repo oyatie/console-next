@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
-required: [moves]
+required: [version, moves]
 properties:
+  version:
+    type: string
+    description: The change as these were read. Send as expected_version when deciding on them.
   moves:
     type: array
     items: {$ref: '#/components/schemas/OrgChangeAccessMove'}

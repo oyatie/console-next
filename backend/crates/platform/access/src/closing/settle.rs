@@ -210,6 +210,16 @@ pub async fn make(
     Ok(Outcome::Moved(Some(new.id)))
 }
 
+/// Holds back every other closing in the company until this one is over, so that two of them
+/// never count each other's managers as the ones who remain.
+pub async fn one_at_a_time(tx: Tx<'_, '_>, org: OrgId) -> AccessResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('access.last_manager'), hashtext($1))")
+        .bind(org.as_uuid().to_string())
+        .execute(tx.as_mut())
+        .await?;
+    Ok(())
+}
+
 /// Whether closing `units` ends the last access that can manage access: after that nobody
 /// could give anybody access again. A move never helps, for whoever makes it can manage access.
 pub async fn last_manager(

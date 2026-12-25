@@ -5,7 +5,7 @@ import { fmtDate } from "@console/i18n/format";
 import { OPEN_CHANGE_STATUSES } from "./api";
 import { ORG_CHANGE_STATUS, labeled } from "../../lib/labels";
 import { approvedNote, findingText } from "../../reference/org/domain/found";
-import { awaitingRedraft, changeRail, changeStatus, changeTitle, datePresets, dateStops, editableChange, eventTitle, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
+import { awaitingRedraft, changeRail, changeStatus, changeTitle, datePresets, dateStops, editableChange, eventTitle, historyLines, headRefusal, nextStep, reasonNote, reasonText, type Names } from "./present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
@@ -141,11 +141,27 @@ test("a change returned for changes is open, and only its drafter edits and resu
   expect(changeRail(returned).current).toBe("draft");
 });
 
+test("the same act done again on one day is one line of the history, dated by the last time", () => {
+  const e = (at: string, action: string, reason?: string) => ({ at, actor: "u", actorName: "Hana Kim", action, reason });
+  const edited = t("orgChange.event.update", { actor: "Hana Kim" });
+  const lines = historyLines([
+    e("2026-10-01T00:00:00Z", "create"), e("2026-10-01T01:00:00Z", "draft.update"), e("2026-10-01T02:00:00Z", "draft.update"), e("2026-10-01T03:00:00Z", "draft.update"),
+    // 00:30 the next day in Korea.
+    e("2026-10-01T15:30:00Z", "draft.update"),
+    e("2026-10-01T16:00:00Z", "reschedule", "effectiveDate=2026-11-09"), e("2026-10-01T17:00:00Z", "reschedule", "effectiveDate=2026-11-10"),
+  ]);
+  expect(lines.map((x) => [x.at.slice(11, 13), x.title])).toEqual([
+    ["17", eventTitle(e("", "reschedule", "effectiveDate=2026-11-10")).title], ["16", eventTitle(e("", "reschedule", "effectiveDate=2026-11-09")).title],
+    ["15", edited], ["03", t("orgChange.event.times", { what: edited, count: 3 })], ["00", eventTitle(e("", "create")).title],
+  ]);
+});
+
 test("history drops the server's system reasons except a cancellation's (D2)", () => {
   const e = { at: "2026-10-01T00:00:00Z", actor: "u", actorName: "김인사" };
   expect(eventTitle({ ...e, action: "create", reason: "Dissolve org unit" })).toEqual({ title: "김인사님이 조직 변경을 작성했습니다", detail: undefined });
   // decisions #26: a submit under approval.policy none records the change; nothing is 상신 (regression: org-03).
   expect(eventTitle({ ...e, action: "submit", fromStatus: "DRAFT", toStatus: "APPROVED", reason: "approval.policy=none" }).title).toBe("김인사님이 조직 변경을 기록했습니다");
+  expect(eventTitle({ ...e, action: "access.choose" }).title).toBe(t("orgChange.event.access", { actor: e.actorName }));
   expect(eventTitle({ ...e, action: "reschedule", reason: "effectiveDate=2026-11-09" }).title).toBe(t("orgChange.event.reschedule", { actor: e.actorName, date: fmtDate("2026-11-09") }));
   expect(eventTitle({ ...e, action: "date.passed", reason: "2026-10-26/2026-11-09" })).toEqual({ title: t("orgChange.event.datePassed", { was: fmtDate("2026-10-26"), date: fmtDate("2026-11-09") }) });
   expect(eventTitle({ ...e, action: "cancel", fromStatus: "APPROVED", reason: "일정 변경" })).toEqual({ title: "김인사님이 예약을 취소했습니다", detail: "일정 변경" });

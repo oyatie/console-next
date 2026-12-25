@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Lock, Network, UserX } from "lucide-react";
+import { Check, Network, UserX } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { get } from "../../../lib/query";
@@ -52,7 +52,6 @@ export function DeptDissolveSheet({ place: initialPlace, places: initialPlaces, 
     plan.grantsOpen > 0 && t("orgUnit.dissolve.grantsOpen", { count: plan.grantsOpen }),
     ...gov.missing,
   ].filter((x): x is string => Boolean(x));
-  const reasonId = "dept-dissolve-reason";
   const head = d.head;
   return (
     <Composer
@@ -63,19 +62,17 @@ export function DeptDissolveSheet({ place: initialPlace, places: initialPlaces, 
       pending={submit.isPending}
       error={submit.error} notice={<CommandError error={submit.error} />}
       consequence={
-        open.length ? (
-          <span id={reasonId} className={css.footReason}><Lock size={14} aria-hidden />{t("orgUnit.gov.missing", { list: open.join(", ") })}</span>
-        ) : (
+        open.length ? undefined : (
           <>
             <span>{t("orgUnit.dissolve.consequence", { name: d.name, date: fmtDate(gov.g.date), n: members.length, sub: sub.length })}</span>
-            <Muted>{[plan.sitesMoved ? t("orgUnit.dissolve.siteChange", { n: plan.sitesMoved }) : t("orgUnit.dissolve.noSiteChange"), plan.moves.length > 0 && t("orgChange.access.line", { list: accessSummary(plan.moves.map((m) => ({ state: m.to ? "MOVES" : "ENDS" }))) })].filter(Boolean).join(" · ")}</Muted>
+            <Muted>{[plan.sitesMoved ? t("orgUnit.dissolve.siteChange", { n: plan.sitesMoved }) : t("orgUnit.dissolve.noSiteChange"), plan.moves.length > 0 && t("orgChangeAccess.line", { list: accessSummary(plan.moves.map((m) => ({ state: m.to ? "MOVES" : "ENDS" }))) })].filter(Boolean).join(" · ")}</Muted>
           </>
         )
       }
       action={{ kind: "orgDissolve", mode: gov.routed ? "request" : gov.mode === "schedule" ? "schedule" : "apply", count: 1 }}
       sections={{ approvals: gov.routed ? t("orgPropose.route") : null }}
       onSubmit={() => { if (open.length === 0) submit.mutate(true); }}
-      blocked={open.length ? { reason: open.join(", ") } : undefined}
+      blocked={open.length ? { reason: t("orgUnit.gov.missing", { list: open.join(", ") }) } : undefined}
       onSaveDraft={open.length === 0 ? () => submit.mutate(false) : undefined}
       tone="danger"
     >

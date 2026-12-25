@@ -111,6 +111,7 @@ export function consoleRecordFooter(
   if (link?.kind === "org_change") {
     return (
       <OrgChangeWorklistDecisionFooter
+        key={link.id}
         id={link.id}
         canDecide={item.can_decide}
         cannotReason={item.cannot_reason}
@@ -122,6 +123,7 @@ export function consoleRecordFooter(
   if (link?.kind === "approval_run") {
     return (
       <ApprovalRunWorklistDecisionFooter
+        key={link.id}
         id={link.id}
         canDecide={item.can_decide}
         cannotReason={item.cannot_reason}

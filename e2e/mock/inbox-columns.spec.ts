@@ -129,7 +129,7 @@ for (const path of ["/", "/inbox"]) for (const width of [1440, 390]) test(`a dec
   await page.setViewportSize({ width: 1440, height: 900 });
   const approveName = t("uiWorklist.approve");
   const mock = await mockScreen(page, screens[0], "populated");
-  const detail = orgChange("approval");
+  const detail = { ...orgChange("approval"), version: "7" };
   const data = inbox(2);
   data.items[1] = { ...data.items[1]!, kind: "org_change_approve", links: [{ kind: "org_change", id: detail.id }], context: { command: "approve" } };
   let decisions = 0;
@@ -139,7 +139,7 @@ for (const path of ["/", "/inbox"]) for (const width of [1440, 390]) test(`a dec
   });
   await mockRoute(page, "get", "/api/v1/org-changes/{id}", { status: 200, json: detail });
   await mockRoute(page, "post", "/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", request => {
-    expect(request.postDataJSON()).toEqual({ decision: "APPROVED" });
+    expect(request.postDataJSON()).toEqual({ decision: "APPROVED", expected_version: "7" });
     decisions++;
     return { status: 200, json: detail };
   });

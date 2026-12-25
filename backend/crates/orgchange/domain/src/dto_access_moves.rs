@@ -85,6 +85,8 @@ pub struct AccessMoveView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AccessMoves {
+    /// The version of the change these belong to.
+    pub version: String,
     pub moves: Vec<AccessMoveView>,
 }
 
@@ -92,6 +94,8 @@ pub struct AccessMoves {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AccessMoveFact {
     pub state: AccessMoveState,
+    /// Why it was not moved, or ended by itself.
+    pub code: Option<String>,
     pub account_name: Option<String>,
     pub role_name: String,
     pub unit_name: String,

@@ -7,6 +7,7 @@ import { grantRefusal } from "../../../reference/authz/present";
 import { Button } from "../../../ui/button/button";
 import { commitLabel } from "../../../ui/composer/actions";
 import { Dialog } from "../../../ui/dialog";
+import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { AccessChoices } from "./access-choices";
 import { useAccessMoves } from "./use-access-moves";
 
@@ -14,12 +15,12 @@ import { useAccessMoves } from "./use-access-moves";
 export function AccessMoveTask({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const { q, rows, picked, pick, ready, keep } = useAccessMoves(id, close, open);
+  const { q, rows, picked, pick, ready, keep } = useAccessMoves(id, { onKept: close, enabled: open });
   const commit = commitLabel({ kind: "orgAccess", mode: "assign" });
   return <>
     <Button size="sm" onClick={() => setOpen(true)}>{commit}</Button>
-    <Dialog open={open} read title={t("orgChange.access")} onClose={close}>
-      <QueryState q={q}>{() => <AccessChoices rows={rows} choices={picked} onChoose={pick} />}</QueryState>
+    <Dialog open={open} title={t("orgChangeAccess.title")} onClose={close}>
+      <QueryState q={q} loading={<Skeleton bones={["row"]} label={t("common.loading")} />}>{() => <AccessChoices rows={rows} choices={picked} onChoose={pick} />}</QueryState>
       <CommandError error={keep.error} own={grantRefusal} />
       <div className="form__actions">
         <Button onClick={close}>{t("composer.dismiss")}</Button>

@@ -55,7 +55,7 @@ function Effectuate({ d, title, refetch, onNote }: { d: Detail; title: string; r
   const danger = d.kind === "DISSOLVE";
   const consequence = (id: string) => (
     <div id={id} className={css.consequence} role="note">
-      <EffectuateConsequence d={d} /> {t("orgChange.effectuate.final")}
+      <EffectuateConsequence d={d} />
     </div>
   );
   return (

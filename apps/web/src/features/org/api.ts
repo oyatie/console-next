@@ -80,8 +80,9 @@ export const changeCommands = (id: string) => ({
   effectuate: () => unwrap(api.POST("/api/v1/org-changes/{id}/effectuate", onChange(id))),
   archive: () => unwrap(api.POST("/api/v1/org-changes/{id}/archive", onChange(id))),
   edit: (body: { effectiveDate?: string; reason?: string; expected_version?: string }) => unwrap(api.PATCH("/api/v1/org-changes/{id}", { ...onChange(id), body })),
-  decide: (stepId: string, decision: "APPROVED" | "REJECTED", memo?: string) =>
-    unwrap(api.POST("/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", { params: { path: { id, stepId } }, body: { decision, memo } })),
+  /** `version`: the change as it was on screen; the server refuses a decision on any other. */
+  decide: (stepId: string, decision: "APPROVED" | "REJECTED", version: string | undefined, memo?: string) =>
+    unwrap(api.POST("/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", { params: { path: { id, stepId } }, body: { decision, memo, expected_version: version } })),
   settle: (itemId: string, memo?: string) =>
     unwrap(api.POST("/api/v1/org-changes/{id}/settlement-items/{itemId}/complete", { params: { path: { id, itemId } }, body: { memo } })),
 });

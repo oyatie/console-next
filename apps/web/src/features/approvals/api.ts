@@ -188,17 +188,19 @@ export const approvalPages = (query: Omit<ApprovalQuery, "cursor">) => ({
 });
 
 /** What happens to the access on the departments an organization change closes: how many in one line, then each. */
-const accessFacts = (rows: NonNullable<components["schemas"]["ApprovalDocumentDetail"]["access_moves"]>) =>
-  rows.length
+const accessFacts = (rows: NonNullable<components["schemas"]["ApprovalDocumentDetail"]["access_moves"]>) => {
+  const units = new Set(rows.map((r) => r.unit_name)).size;
+  return rows.length
     ? [
-        { key: "access", label: t("orgChange.access"), value: accessSummary(rows) },
+        { key: "access", label: t("orgChangeAccess.title"), value: accessSummary(rows) },
         ...rows.map((r, index) => ({
           key: `access-${index}`,
-          label: [r.account_name, r.role_name].filter(Boolean).join(" · "),
-          value: accessStateText({ state: r.state, to: r.to_name }),
+          label: [r.account_name, r.role_name, units > 1 && r.unit_name].filter(Boolean).join(" · "),
+          value: accessStateText({ state: r.state, code: r.code ?? undefined, to: r.to_name }),
         })),
       ]
     : [];
+};
 
 const fetchApprovalDocument = async (id: string, signal?: AbortSignal): Promise<ApprovalDocument> => {
   const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } }, signal }));

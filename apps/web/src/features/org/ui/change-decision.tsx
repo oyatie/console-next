@@ -11,6 +11,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useDirtyEscape } from "../../../lib/react/dirty-escape";
 import { landed, LANDED } from "../../../lib/react/landed";
+import { readFailureText } from "../../../lib/refusal";
 import { APPROVAL_ROLE, actor, label } from "../../../lib/labels";
 import { ORG_READS } from "../../../reference/org/api";
 import { Composer } from "../../../ui/composer/composer";
@@ -24,6 +25,7 @@ import { changeCommands, changeQuery, changesByStatusQuery, me, refusalOf } from
 import { approvedNote } from "../../../reference/org/domain/found";
 import type { NextStep } from "../present";
 import type { Note } from "./use-note";
+import { useShownChange } from "./use-shown-change";
 import css from "./org-change.module.css";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
@@ -51,11 +53,12 @@ export function ChangeDecision({ d, s, today, refetch, onNote, onReopen }: {
   const role = label(APPROVAL_ROLE, s.step.roleKey);
   const self = me();
   const qc = useQueryClient();
+  const shown = useShownChange(d);
   const decide = useCommand({
     run: async (decision: "APPROVED" | "REJECTED") => {
       const memo = (decision === "REJECTED" ? reason : comment).trim() || undefined;
       try {
-        const detail = await landed(() => changeCommands(d.id).decide(s.step.id, decision, memo), refetch, (x) => {
+        const detail = await landed(() => changeCommands(d.id).decide(s.step.id, decision, shown.version, memo), refetch, (x) => {
           // Landed only as this decision: the same person may have decided the step otherwise in another tab.
           const st = x.approvalSteps.find((y) => y.id === s.step.id);
           return st?.decidedBy === self && st?.decision === decision;
@@ -103,9 +106,10 @@ export function ChangeDecision({ d, s, today, refetch, onNote, onReopen }: {
         action={{ kind: "orgChange", mode: rejecting ? "reject" : "approve" }}
         tone={rejecting ? "danger" : "primary"}
         pending={decide.isPending}
+        loading={shown.reading}
         consequence={rejecting ? t("orgChange.decide.reject.consequence") : s.next ? t("orgChange.decide.approve.next", { role: label(APPROVAL_ROLE, s.next.roleKey) }) : t("orgChange.decide.approve.last", { date: fmtDate(d.effectiveDate < today ? today : d.effectiveDate) })}
-        blocked={rejecting && !reason.trim() ? { reason: t("orgChange.decide.reject.needReason") } : undefined}
-        onSubmit={() => { if (!rejecting || reason.trim()) decide.mutate(rejecting ? "REJECTED" : "APPROVED"); }}
+        blocked={!rejecting && shown.unread ? { reason: readFailureText(shown.unread) } : !shown.settled ? { reason: t("approvals.viewer.changed") } : rejecting && !reason.trim() ? { reason: t("orgChange.decide.reject.needReason") } : undefined}
+        onSubmit={() => { if (shown.settled && (rejecting ? reason.trim() : !shown.unread)) decide.mutate(rejecting ? "REJECTED" : "APPROVED"); }}
         onClose={rejecting ? () => setRejecting(false) : undefined}
         secondary={!rejecting && <Button onClick={() => setRejecting(true)}>{commitLabel({ kind: "orgChange", mode: "reject" })}</Button>}
         error={decide.error} notice={<DecisionRefusal error={decide.error} changeId={d.id} />}

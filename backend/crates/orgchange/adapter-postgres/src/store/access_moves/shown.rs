@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The access on closing departments as it is shown: to whoever chooses, and to the approver.
-use super::{GrantOn, When, entitled, grants_on, has_closed, suggested};
+use super::{GrantOn, Standing, grants_on, has_closed};
 use crate::*;
 use console_orgchange_domain::{
     AccessMoveFact, AccessMoveView, AccessPlace, AccessPlaceKind, AccessPlaceView,
@@ -40,6 +40,7 @@ pub async fn access_move_facts_in_tx(
         let unit = load_unit_head(tx, grant.unit).await?;
         facts.push(AccessMoveFact {
             state: grant.state(),
+            code: grant.stored.as_ref().and_then(|s| s.code.clone()),
             account_name: Some(grant.account_name),
             role_name: grant.role_name,
             unit_name: unit.map(|h| h.name).unwrap_or_default(),
@@ -93,19 +94,18 @@ async fn place_view(
 pub(super) async fn view(
     tx: Tx<'_, '_>,
     org: OrgId,
-    proposal: &[OrgProposalOp],
+    (proposal, closed): (&[OrgProposalOp], bool),
     grant: &GrantOn,
+    standing: &Standing,
     (chooser, drafts): (&Chooser, Option<bool>),
-    at: (bool, When),
 ) -> Result<AccessMoveView, PgOrgChangeError> {
     let state = grant.state();
-    let suggested = suggested(tx, org, proposal, grant.unit).await?;
+    let suggested = standing.suggested(proposal, grant.unit);
     let may_choose = match drafts {
         Some(drafts) => drafts,
-        None => state.is_open() && entitled(tx, chooser, grant.grant, suggested, at).await?,
+        None => state.is_open() && standing.entitled(chooser, proposal, grant, closed),
     };
     let to = grant.stored.as_ref().and_then(|s| s.chosen.to);
-    let unit = load_unit_head(tx, grant.unit).await?;
     Ok(AccessMoveView {
         grant_id: grant.grant,
         state,
@@ -114,7 +114,7 @@ pub(super) async fn view(
         account_name: Some(grant.account_name.clone()),
         role_name: grant.role_name.clone(),
         unit_id: grant.unit,
-        unit_name: unit.map(|h| h.name).unwrap_or_default(),
+        unit_name: standing.name(grant.unit),
         to: match to {
             Some(to) => place_view(tx, org, to).await?,
             None => None,
