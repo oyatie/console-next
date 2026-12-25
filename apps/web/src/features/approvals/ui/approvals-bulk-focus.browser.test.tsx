@@ -14,6 +14,8 @@ const item = (n: number): ApprovalItem => ({
   requester: null, requested_at: "2026-11-03T01:00:00Z", due_at: null, facts: [], route: [], viewer: { kind: "org_change", id: `change-${n}` },
 } as unknown as ApprovalItem);
 
+const payRun = { ...item(3), id: "payroll_run:run-3", source: { key: "payroll", label: "Payroll" } } as ApprovalItem;
+
 let server: ViteDevServer, browser: Browser, page: Page;
 beforeAll(async () => {
   await loadCatalog("en");
@@ -31,7 +33,9 @@ beforeAll(async () => {
         import { ConsoleApprovalsTable } from '/apps/web/src/features/approvals/ui/approvals-console.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('en'); i18n.set('en');
-        const start = ${JSON.stringify([item(1), item(2)])};
+        // With payrun, a payroll run is listed too, and a row leaves the list as its approval is answered.
+        const payrun = new URL(location.href).searchParams.has('payrun');
+        const start = payrun ? ${JSON.stringify([item(1), payRun])} : ${JSON.stringify([item(1), item(2)])};
         // With settle, the inbox reads its list again after an approval and the approved rows leave it.
         const settle = new URL(location.href).searchParams.has('settle');
         function Demo() {
@@ -41,6 +45,7 @@ beforeAll(async () => {
           // A bulk approval answers after a moment and clears the selection, as the inbox does.
           const approve = () => { setPending(true); setTimeout(() => {
             setPending(false); setChecked([]);
+            if (payrun) setItems(left => left.filter(i => !checked.includes(i.id)));
             if (settle) setTimeout(() => setItems(left => left.filter(i => !checked.includes(i.id))), 100);
           }, 200); };
           return h('div', null, h('input', { id: 'find', 'aria-label': 'Find' }), h(ConsoleApprovalsTable, { items, onSelect: () => {}, emptyTitle: 'None', selectable: true, checkedIds: checked,
@@ -116,4 +121,17 @@ test("when an approval empties the list, focus lands on the search box", { timeo
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "None", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Find", exact: true })).toBeFocused();
+});
+
+test("a payroll run has no box, and once only runs are left there is no box at all and focus lands on the first of them", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test?payrun=1`);
+  const boxes = page.getByRole("checkbox");
+  await page.getByRole("checkbox", { name: t("approvals.select.row", { title: "Change 1" }), exact: true }).focus();
+  await expect(boxes).toHaveCount(2);
+  await page.keyboard.press("Space");
+  await expect(page.getByText(t("approvals.bulk.selected", { count: 1 }), { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(boxes).toHaveCount(0);
+  await expect(page.locator('[data-id="payroll_run:run-3"]')).toBeFocused();
 });
