@@ -137,10 +137,17 @@ test("a sheet that was hidden while its page waited gives the focus back past a 
   const { page } = mounted;
   await page.getByLabel("sheet").press("Enter");
   await expect(page.getByLabel("Memo")).toBeVisible();
-  await page.evaluate(() => (window as unknown as { wait: (read: unknown) => void }).wait(new Promise(() => undefined)));
+  // React Aria may give the focus back as the sheet is hidden, and then nothing later can spoil it: here it never does.
+  await page.evaluate(() => {
+    const none = (event: Event) => event.stopImmediatePropagation();
+    window.addEventListener("react-aria-focus-scope-restore", none, true);
+    const own = Object.assign(window as unknown as { wait: (read: unknown) => void }, { heard: () => window.removeEventListener("react-aria-focus-scope-restore", none, true) });
+    own.wait(new Promise(() => undefined));
+  });
   await expect(page.getByLabel("Memo")).toBeHidden();
   await page.evaluate(() => (window as unknown as { wait: (read: unknown) => void }).wait(null));
   await expect(page.getByLabel("Memo")).toBeVisible();
+  await page.evaluate(() => (window as unknown as { heard: () => void }).heard());
   await page.getByLabel("Memo").dispatchEvent("react-aria-focus-scope-restore");
   await page.getByLabel("Memo").click();
   await page.evaluate(() => (window as unknown as { answer: (to: string) => void }).answer(""));
