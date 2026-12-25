@@ -189,8 +189,9 @@ async fn referenced_weekend_and_holiday_date_each_adjust_the_pay_date(pool: PgPo
     let (service, token, group, _, _) = setup(&pool).await;
     let initial = get(service.clone(), &uri(group, "REGULAR"), &token).await;
     let first = initial.json["pay_date"].as_str().unwrap();
+    // One more rest day, not another week: a month may end on a Saturday or a Sunday.
     // rls-arming: ok owner mutates reference rows; the request still reads as console_rt.
-    sqlx::query("UPDATE access_log_review_calendar SET weekend_isodays=ARRAY[extract(isodow FROM $1::text::date)::smallint]")
+    sqlx::query("UPDATE access_log_review_calendar SET weekend_isodays=weekend_isodays||extract(isodow FROM $1::text::date)::smallint")
         .bind(first).execute(&pool).await.unwrap();
     let weekend = get(service.clone(), &uri(group, "REGULAR"), &token).await;
     let second = weekend.json["pay_date"].as_str().unwrap();

@@ -162,7 +162,7 @@ test("HCM journey: org structure → staffing → transfer → promotion → lea
   await go(admin, "/org");
   await revealUnit(admin, "인사부");
   await c.click(admin.getByRole("complementary", { name: "인사부", exact: true }).getByRole("link", { name: "인사부에 직원 등록" }));
-  await fillRegister(admin, { name: "한가람", number: "HK-0101", hired: kstDate(), contractEnd: "2026-12-31", phone: "010-1234-0051" }, c);
+  await fillRegister(admin, { name: "한가람", number: "HK-0101", hired: kstDate(), contractEnd: kstDate(90), phone: "010-1234-0051" }, c);
   await pressRegister(admin, null, c);
   await expect(receiptOf(admin, "한가람")).toBeVisible();
   await openRegistered(admin, "한가람", "HK-0101");
@@ -173,7 +173,7 @@ test("HCM journey: org structure → staffing → transfer → promotion → lea
   await hrAct(admin, "계약 갱신", c.click);
   const renewal = sheet(admin, "한가람 계약 갱신");
   await c.click(todayPreset(renewal));
-  await fillDate(renewal, "2027-12-31", "새 계약 종료일");
+  await fillDate(renewal, kstDate(455), "새 계약 종료일");
   await reasonBox(renewal).fill("계약 1년 연장");
   await expect(renewal.getByRole("checkbox")).toHaveCount(0); // BW-11 A13: no statement to tick
   await c.click(renewal.getByRole("button", { name: commitLabel({ kind: "CONTRACT_RENEWAL", mode: "apply", count: 1 }), exact: true }));

@@ -11,6 +11,7 @@ mod cross_entity;
 mod filing_review;
 mod group;
 mod initial_placement;
+mod insurance_loss;
 #[path = "../support/lifecycle_grant.rs"]
 mod lifecycle_grant;
 mod payment_plan;

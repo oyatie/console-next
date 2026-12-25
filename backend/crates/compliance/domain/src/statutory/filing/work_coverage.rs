@@ -167,7 +167,11 @@ fn evaluate_inner(
                 match (threshold_won, f.monthly_income_won) {
                     (Some(t), Some(i)) if i >= *t => Some(false),
                     (Some(_), Some(_)) => except.map(|_| true),
-                    _ => {
+                    (Some(_), None) => {
+                        missing.push("monthly_income_won");
+                        None
+                    }
+                    (None, _) => {
                         missing.push("income_threshold_pending");
                         None
                     }

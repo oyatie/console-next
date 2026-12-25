@@ -19,16 +19,39 @@ macro_rules! followed_on {
     };
 }
 
+/// The openings `h` of the employment that `l` belongs to, the latest of which acquired its insurance.
+macro_rules! openings {
+    () => {
+        concat!(
+            " FROM employee_lifecycle_events h WHERE h.org_id=l.org_id AND h.employee_id=l.employee_id AND h.event_type IN ('ONBOARD','REHIRE','GROUP_TRANSFER') AND h.state='APPLIED' AND",
+            followed_on!("h"),
+            "::date<=l.placement_date::date AND (l.source_type<>'GROUP_TRANSFER' OR l.kind NOT IN ('LOSE','SEPARATION_CERTIFICATE') OR",
+            followed_on!("h"),
+            "::date<l.placement_date::date) AND NOT",
+            crate::event_voided!("h")
+        )
+    };
+}
+
 pub(super) const ACQUIRED_ON: &str = concat!(
     "(SELECT max(",
     followed_on!("h"),
-    "::date)::text FROM employee_lifecycle_events h WHERE h.org_id=l.org_id AND h.employee_id=l.employee_id AND h.event_type IN ('ONBOARD','REHIRE','GROUP_TRANSFER') AND h.state='APPLIED' AND",
-    followed_on!("h"),
-    "::date<=l.placement_date::date AND (l.source_type<>'GROUP_TRANSFER' OR l.kind NOT IN ('LOSE','SEPARATION_CERTIFICATE') OR",
-    followed_on!("h"),
-    "::date<l.placement_date::date) AND NOT",
-    crate::event_voided!("h"),
+    "::date)::text",
+    openings!(),
     ")"
+);
+/// Whether that acquisition was reported to the loss's insurer. The report to employment insurance also covers
+/// accident insurance. The exit case asks with a row `l` of its own, so both say the same of a loss.
+pub(crate) const ACQUISITION_FILED: &str = concat!(
+    "(l.kind='LOSE' AND l.insurer IN ('EI','IACI') AND (SELECT receipts FROM presence) AND COALESCE((SELECT \
+       EXISTS(SELECT 1 FROM insurance_filing_records r WHERE r.org_id=h.org_id AND r.event_id=h.id AND r.filing_kind='ACQUIRE' \
+         AND r.insurer IN ('EI',l.insurer) AND r.action='COMPLETE' AND NOT EXISTS(SELECT 1 FROM insurance_filing_records later \
+           WHERE later.org_id=r.org_id AND later.event_id=r.event_id AND later.filing_kind=r.filing_kind \
+             AND later.insurer=r.insurer AND later.version>r.version))",
+    openings!(),
+    " ORDER BY",
+    followed_on!("h"),
+    "::date DESC,h.created_at DESC LIMIT 1),false))"
 );
 /// The `hire_corrected`, `hire_follow` and `sources` CTEs: lifecycle events and filing requests. An
 /// unreported opening event files under the corrected hire date, placed where the employment first

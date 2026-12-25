@@ -38,6 +38,7 @@ pub(super) fn assessment(
             action: row.try_get("action")?,
             employment_filed: row.try_get::<Option<String>, _>("ei_action")?.as_deref()
                 == Some("COMPLETE"),
+            acquisition_filed: row.try_get("acquisition_filed")?,
             request: row
                 .try_get::<Option<uuid::Uuid>, _>("source_event_id")?
                 .is_some(),
