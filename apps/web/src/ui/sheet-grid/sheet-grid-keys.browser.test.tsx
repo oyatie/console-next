@@ -13,7 +13,7 @@ beforeAll(async () => {
   mounted = await mountBrowserModule({
     slug: "sheet-grid-keys-test",
     lang: "en",
-    readySelector: '[role="grid"]',
+    readySelector: '[aria-label="People"]',
     viewport: { width: 1280, height: 800 },
     moduleCode: "import '/apps/web/src/ui/sheet-grid/sheet-grid.browser-fixture.tsx';",
   });
@@ -27,7 +27,7 @@ const press = (...keys: string[]) => keys.reduce((done, key) => done.then(() => 
 const cell = (label: string) => mounted.page.getByRole("gridcell", { name: label, exact: true });
 /** Runs in the page, and lets it draw. */
 const inPage = async (run: (sheet: Sheet) => unknown) => {
-  await mounted.page.evaluate(`(async () => { await (${run.toString()})(window); await new Promise(requestAnimationFrame); })()`);
+  await mounted.page.evaluate(`(async () => { await window.now(() => (${run.toString()})(window)); await new Promise(requestAnimationFrame); })()`);
 };
 /** As a browser does when the person goes to another window: a blur, though the element stays the document's active one. */
 const away = () => inPage(() => ["blur", "focusout"].forEach((type) => document.activeElement!.dispatchEvent(new FocusEvent(type, { bubbles: type === "focusout" }))));
@@ -106,11 +106,13 @@ const HAPPENS = {
   "several rows leave within a frame": () => inPage(async (sheet) => {
     sheet.leave("r0");
     await new Promise(requestAnimationFrame);
-    sheet.leave("r1");
-    await Promise.resolve();
-    sheet.leave("r2");
-    sheet.leave("r3");
+    sheet.now(() => sheet.leave("r1"));
+    sheet.now(() => sheet.leave("r2", "r3"));
   }),
+  "the list is empty for a moment": async () => {
+    await inPage((sheet) => sheet.empty(true));
+    await inPage((sheet) => sheet.empty(false));
+  },
   "the rows change their order": () => inPage((sheet) => sheet.sort()),
   "the rows grow taller": () => inPage(async () => {
     document.querySelector<HTMLElement>('[role="grid"]')!.style.setProperty("--row-h", "60px");
@@ -148,6 +150,7 @@ const HAPPENS = {
   },
   // The bar and the space under a short list are the scroller's own.
   "a press on the scroll bar": () => mounted.page.locator("#scroller").click({ position: { x: 1270, y: 200 } }),
+  "a press on another sheet's scroll bar": () => mounted.page.locator("#other").click({ position: { x: 600, y: 90 } }),
   "a press on a heading": () => mounted.page.getByRole("columnheader", { name: "note" }).click(),
 } satisfies Record<string, () => Promise<unknown>>;
 /** The person or the caller asks for a cell, or works in one: it is in view after that. */
@@ -179,6 +182,10 @@ const ASKED = {
     await mounted.page.evaluate((id) => (window as unknown as Sheet).enter("new", id), `r${at + 6}`);
     await expect(mounted.page.locator('[aria-selected="true"]')).toHaveCount(1);
   },
+  "a press with Ctrl inside a range": async (at) => {
+    await range(at);
+    await cell(`r${at + 6}.unit`).click({ modifiers: ["Control"] });
+  },
 } satisfies Record<string, (at: number) => Promise<unknown>>;
 /** Keys go to the element that has them, and in a syllable to the keyboard that composes it. */
 const KEYS = {
@@ -205,15 +212,18 @@ const focus = () => mounted.page.evaluate(() => {
 });
 let n = 0;
 const fresh = () => mounted.page.evaluate((key) => (window as unknown as Sheet).fresh(key), ++n);
-for (const [at, view] of [[0, ""], [20, ", below the view"], [50, ", scrolled away"]] as const)
-  for (const [event, outcomes] of Object.entries(TABLE(at)) as [keyof typeof COPIED, Outcomes][])
+/** Where the list is, and on Windows once more what a person presses. */
+for (const [at, view, system = "MacIntel"] of [[0, ""], [0, ", on Windows", "Win32"], [20, ", below the view"], [50, ", scrolled away"]] as const)
+  for (const [event, outcomes] of Object.entries(TABLE(at, system === "Win32")) as [keyof typeof COPIED, Outcomes][])
     for (const state of Object.keys(STATES) as (keyof typeof STATES)[]) {
       const name = `${state}${view}: ${event}`, composed = state === "a syllable being composed";
       const outcome = at && process.env.E2E_BROWSER === "webkit" && event.includes(" change ") ? "WebKit brings an input that React moves into view" : composed && (event in KEYS || event.includes("another window")) ? "the syllable is finished first" : composed && process.env.E2E_BROWSER ? "the test runner composes in Chromium only" : outcomes[COLUMN[state]]!;
+      if (system === "Win32" && !(event in KEYS || /press|button/.test(event))) continue;
       if (typeof outcome === "string") test.skip(`${name} (${outcome})`);
       else test(name, async () => {
         const { page } = mounted, errors: string[] = [], note = (error: Error) => void errors.push(error.message);
         page.on("pageerror", note);
+        await page.evaluate((platform) => ["platform", "userAgentData"].forEach((key, i) => Object.defineProperty(navigator, key, { value: i ? undefined : platform, configurable: true })), system);
         await fresh();
         await expect(cell("r0.unit")).toBeVisible();
         if (event in COPIED) await copy(COPIED[event]);
@@ -236,10 +246,11 @@ for (const [at, view] of [[0, ""], [20, ", below the view"], [50, ", scrolled aw
         });
         page.off("pageerror", note);
         const [where, ...wrote] = outcome.map((text) => (composed ? text.replace("Ab", SYLLABLE) : text));
-        // What only happens leaves the view alone, and what the person does in a cell brings it into view. A key that does nothing brings it there in some browsers.
-        const stays = at && event in HAPPENS && where!.includes(".") ? " out of view" : "", idle = event in KEYS && outcome === REST[COLUMN[state]];
+        // What only happens leaves the view alone, and what the person does in a cell brings it into view. A key that does nothing brings it there in some browsers, and an empty list has nowhere to be scrolled to.
+        const empty = event.includes("empty"), anywhere = empty || (event in KEYS && outcome === REST[COLUMN[state]]);
+        const stays = at && event in HAPPENS && !empty && where!.includes(".") ? " out of view" : "";
         const then = where!.replace(", and it asks", "");
-        expect([errors, idle ? now.replace(" out of view", "") : now, typed, leads, ...said]).toEqual([[], where + stays, then, below(then, event), ...wrote]);
+        expect([errors, anywhere ? now.replace(" out of view", "") : now, typed, leads, ...said]).toEqual([[], where + stays, then, below(then, event), ...wrote]);
       });
     }
 
@@ -248,7 +259,7 @@ test("a press on any cell of somebody's row, with either button, takes the lette
   await fresh();
   await copy("1");
   const cells = await row.locator("> *").count();
-  expect(cells).toBe(Number(await page.getByRole("grid").getAttribute("aria-colcount")));
+  expect(cells).toBe(Number(await page.getByRole("grid", { name: "People" }).getAttribute("aria-colcount")));
   for (const button of ["left", "right"] as const) for (let i = 0; i < cells; i++) {
     await fresh();
     await cell("r3.note").click();

@@ -31,7 +31,8 @@ export function useActiveCell<R, C extends { key: string }>({ listed, offered, r
   const rows = left ? now.toSpliced(standsAt(rowKey(editing.row), last.rows, keys), 0, editing.row) : now;
   const axes = { rows: left ? rows.map(rowKey) : keys, cols: columns.map(({ key }) => key) };
   const active = cell && indexOf(cell, axes);
-  if (active && !(cell!.row === last.row && cell!.col === last.col && alike(axes.rows, last.rows) && alike(axes.cols, last.cols))) setLast({ ...cell!, ...axes });
+  // A row that has left tells nothing new: who comes and goes meanwhile was never beside it.
+  if (active && !left && !(cell!.row === last.row && cell!.col === last.col && alike(axes.rows, last.rows) && alike(axes.cols, last.cols))) setLast({ ...cell!, ...axes });
   /** Where the active cell is drawn, or where it stood. */
   const place = active ?? { r: standsAt(last.row, last.rows, axes.rows), c: standsAt(last.col, last.cols, axes.cols) };
 

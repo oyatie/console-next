@@ -3,6 +3,7 @@ import { Fragment, useEffectEvent, useImperativeHandle, useLayoutEffect, useRedu
 import { flushSync } from "react-dom";
 import { AlertTriangle } from "lucide-react";
 import { t } from "@console/i18n";
+import { isRightPress } from "../../lib/mod-hint";
 import { matches } from "../../lib/pure/keys";
 import { TextInput } from "../field/field";
 import { ChoiceList } from "./choice-list";
@@ -233,8 +234,8 @@ export function SheetGrid<R>({
     // The second press of two is for the cell of the first: a row that left between them has brought another one there.
     if (e.detail > 1 && !same(active, r, c)) return e.preventDefault();
     if (c < 0 || (same(active, r, c) && editing)) return;
-    // The menu is about the whole range.
-    if ((e.button || e.ctrlKey) && inRect(rect, r, c)) return (e.preventDefault(), keepFocus.take());
+    // The range stays chosen under the right button: the keys still copy it and paste into it.
+    if (isRightPress(e) && inRect(rect, r, c)) return (e.preventDefault(), keepFocus.take());
     // Before the press moves the input: the blur that follows would read the new cell's.
     if (editingNow.current) leave(true);
     const next = rangeAt(rowKey(rows[r]!), columns[c]!.key);

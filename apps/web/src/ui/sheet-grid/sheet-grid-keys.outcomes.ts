@@ -20,8 +20,8 @@ const was = (label: string, ...before: string[]) => [label, ...before, `${label}
 /** `gone`: the cell where the row that left counts no more. */
 const every = (label: string, gone = label): Outcomes => [next(label), next(label, SAVED), next(label, SAVED), next(gone), next(label), next(gone)];
 const never = (why: string): Outcomes => [why, why, why, why, why, why];
-/** `at`: how far down the list is scrolled. At 20 the cell is below the view, at 50 above it. */
-export const TABLE = (at: number) => ({
+/** `at`: how far down the list is scrolled. At 20 the cell is below the view, at 50 above it. `windows`: the system the page runs on, else a Mac. */
+export const TABLE = (at: number, windows: boolean) => ({
   "its row leaves": [NOBODY, OPEN, GONE, GONE, OUTSIDE, GONE],
   "its row and the one above leave": [NOBODY, OPEN, GONE, GONE, OUTSIDE, GONE],
   "the row below leaves": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
@@ -29,6 +29,7 @@ export const TABLE = (at: number) => ({
   "a row above leaves": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "a row above enters": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "several rows leave within a frame": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
+  "the list is empty for a moment": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "the rows change their order": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "the rows grow taller": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
   "the view gets lower": [R4, OPEN, OPEN, NOBODY, OUTSIDE, OUTSIDE],
@@ -42,6 +43,7 @@ export const TABLE = (at: number) => ({
   "its row leaves while in another window": [NOBODY, OPEN, GONE, GONE, OUTSIDE, GONE],
   "its row returns while in another window": [THERE, THERE, OPEN, R4, THERE, OUTSIDE],
   "a press on the scroll bar": [R4, OPEN, OPEN, NOBODY, ["scroller"], ["scroller"]],
+  "a press on another sheet's scroll bar": [R4, OPEN, OPEN, NOBODY, ["other"], ["other"]],
   "a press on a heading": [R4, next("r4.unit", SAVED), ["grid", SAVED, ASKS], NOBODY, R4, NOBODY],
   "the caller asks for another cell": every("r6.note"),
   "the caller gives the grid the keys": [R4, OPEN, OPEN, NOBODY, R4, NOBODY],
@@ -57,6 +59,8 @@ export const TABLE = (at: number) => ({
   "a double press on a cell": [was(`r${at + 6}.unit`), was(`r${at + 6}.unit`, SAVED), was(`r${at + 6}.unit`, SAVED), was(`r${at + 6}.unit`), was(`r${at + 6}.unit`), was(`r${at + 6}.unit`)],
   "a range whose first row then leaves": every(`r${at + 7}.unit`),
   "a range that someone enters": every(`r${at + 7}.unit`),
+  // On a Mac it is the right button, and the range stays with the cell that has the keys.
+  "a press with Ctrl inside a range": every(windows ? `r${at + 6}.unit` : `r${at + 7}.unit`),
   "a paste of a sheet that names its people": [next("r4.unit", "paste at r4.unit"), LINES, LINES, ["grid", "paste at no cell", ASKS], LINES, LINES],
   "a paste of a value": [next("r4.unit", "paste at r4.unit"), ["r4.unit", "r4.unit=Ab1xy"], ["r4.unit", "r4.unit=Ab1xy"], ["grid, and it asks", "paste at no cell", ASKS], ["outside", "outside=1xy"], ["outside", "outside=1xy"]],
   "a paste after which its row leaves": [["grid", "paste at r4.unit", ASKS], "a paste into an open cell is its text", GONE, GONE, NOT_MINE, GONE],

@@ -17,9 +17,13 @@ export type Sheet = {
   composing: Element | null;
   /** The sheet as it was at first, drawn when this returns. */
   fresh: (n: number) => void;
+  /** What it changes is drawn when this returns. */
+  now: <T>(run: () => T) => T;
   leave: (...ids: string[]) => void;
   enter: (id: string, before: string) => void;
   sort: () => void;
+  /** The list as a read that is empty for a moment leaves it, and then the same people again. */
+  empty: (now: boolean) => void;
   setKeys: (keys: Key[]) => void;
   setCell: (cell: At) => void;
   takeKeys: () => void;
@@ -32,9 +36,10 @@ function Sixty() {
   const [rows, setRows] = useState(() => Array.from({ length: 60 }, (_, i) => row(`r${i}`)));
   const [keys, setKeys] = useState<Key[]>(["unit", "note"]);
   const [cell, setCell] = useState<At>(null);
+  const [isEmpty, empty] = useState(false);
   const handleRef = useRef<SheetGridHandle>(null);
   useLayoutEffect(() => void Object.assign(sheet, {
-    setKeys, setCell,
+    setKeys, setCell, empty,
     takeKeys: () => handleRef.current!.focus(),
     leave: (...ids) => setRows((all) => all.filter((x) => !ids.includes(x.id))),
     enter: (id, before) => setRows((all) => all.toSpliced(all.findIndex((x) => x.id === before), 0, row(id))),
@@ -45,7 +50,7 @@ function Sixty() {
       {/* Its padding stands for a scroll bar: a press there is on the scroller itself. */}
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scroller that takes the focus, as on the people page. */}
       <div id="scroller" role="region" aria-label="scroller" tabIndex={0} ref={(el) => void (el && Object.assign(el.style, { height: "400px", overflow: "auto", paddingRight: "20px" }))}>
-        <SheetGrid<Row> handleRef={handleRef} rows={rows} rowKey={(x) => x.id} rowHeader="#" label="People" activeCell={cell} onActiveChange={setCell}
+        <SheetGrid<Row> handleRef={handleRef} rows={isEmpty ? [] : rows} rowKey={(x) => x.id} rowHeader="#" label="People" activeCell={cell} onActiveChange={setCell}
           columns={keys.map((key) => ({ key, header: key, cell: (x) => ({ label: `${x.id}.${key}`, value: x[key], invalid: x.id === "r8" && key === "unit" }) }))}
           leading={[{ key: "name", header: "Name", cell: (x) => x.id }]} tail={{ header: "Status", cell: () => ({ tone: "same", content: "" }) }}
           parsePaste={(text) => text.split("\n").map((line) => line.split("\t"))}
@@ -61,6 +66,11 @@ function Sixty() {
           }} />
       </div>
       <input id="outside" aria-label="outside" />
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Another scroller that takes the focus, as the lines under the people page's list. */}
+      <div id="other" role="region" aria-label="other" tabIndex={0} ref={(el) => void (el && Object.assign(el.style, { height: "100px", overflow: "auto" }))}>
+        <SheetGrid<Row> rows={[]} rowKey={(x) => x.id} rowHeader="No." label="Others" activeCell={null} columns={[]} leading={[]}
+          tail={{ header: "Kept", cell: () => ({ tone: "same", content: "" }) }} parsePaste={() => []} onCell={() => {}} onPaste={() => {}} />
+      </div>
     </main>
   );
 }
@@ -70,6 +80,7 @@ document.addEventListener("compositionstart", () => (sheet.composing = document.
 for (const end of ["compositionend", "focusin"]) document.addEventListener(end, () => (sheet.composing = null));
 await loadCatalog("en");
 const root = createRoot(document.getElementById("root")!);
+sheet.now = flushSync;
 sheet.fresh = (n) => {
   sheet.said = [];
   flushSync(() => root.render(<Sixty key={n} />));

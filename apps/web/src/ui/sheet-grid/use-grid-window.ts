@@ -90,10 +90,9 @@ export function useKeptFocus(gridRef: RefObject<HTMLElement | null>, input: RefO
     if (held.current && (document.activeElement === document.body || document.activeElement === gridRef.current)) take();
   });
   useEffect(() => {
-    // A press on what only holds the grid (its scroll bar, the space under a short list) takes the keys from nothing.
+    // A press on what only holds a grid, this one or another (its scroll bar, the space under a short list), leaves the keys here.
     const press = (e: MouseEvent) => {
-      const on = e.target as Node, grid = gridRef.current;
-      if (grid && on !== grid && on.contains(grid) && grid.contains(document.activeElement)) e.preventDefault();
+      if (gridRef.current?.contains(document.activeElement) && (e.target as Element).querySelector('[role="grid"]')) e.preventDefault();
     };
     window.addEventListener("mousedown", press);
     return () => window.removeEventListener("mousedown", press);
