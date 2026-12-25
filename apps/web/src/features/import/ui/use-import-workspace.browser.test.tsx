@@ -71,7 +71,7 @@ test("a reload of a followed job's address re-attaches to the job this browser k
 }, 60_000);
 
 test("a check stands only under the reading it was made for, whatever it was asked by", async () => {
-  type Harness = { ws: { startPreview: (p: object, s: object) => void; setDry: (d: object) => void; restart: () => void; toSheets: () => void; signal: AbortSignal } };
+  type Harness = { left: Harness["ws"]; ws: { startPreview: (p: object, s: object) => void; setDry: (d: object) => void; restart: () => void; toSheets: () => void; signal: AbortSignal } };
   const step = h.page.locator("#step");
   const act = (what: "read" | "check" | "restart", run_id = "") => h.page.evaluate(([to, run]) => {
     const { ws } = window as unknown as Harness;
@@ -93,7 +93,13 @@ test("a check stands only under the reading it was made for, whatever it was ask
   await expect(step).toHaveText("upload");
   await act("read", "run-2");
   await expect(step).toHaveText("preview");
-  await act("check", "run-2");
+  await h.page.evaluate(() => { const page = window as unknown as Harness; page.left = page.ws; });
+  await act("restart");
+  await act("read", "run-3");
+  await act("check", "run-3");
+  await expect(step).toHaveText("dryrun");
+  // One that was asked by the page of the file before does not take the place of this file's check either.
+  await h.page.evaluate(() => (window as unknown as Harness).left.setDry({ run_id: "run-2" }));
   await expect(step).toHaveText("dryrun");
   // Back to the columns: a check that still runs ends there too, so it does not bring the user forward again.
   expect(await h.page.evaluate(() => {
