@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { i18n, loadCatalog } from "@console/i18n";
+import { STALE_TIME_MS } from "../../../lib/freshness";
 import { changeQuery } from "../api";
 import { AccessMoves } from "./access-moves";
 import { ChangeNextStep } from "./change-next-step";
@@ -68,10 +69,18 @@ function DecideFixture() {
     </main>
   );
 }
-const row = search.get("inbox") === "row";
-/** The same change in the inbox: its row, or the pane beside it. */
-const InboxFixture = () => <main>{row ? <OrgChangeInlineRowActions id="closing-change" onSelectForReject={none} />
-  : <><OrgChangeWorklistBody id="closing-change" /><OrgChangeWorklistDecisionFooter id="closing-change" /></>}</main>;
-const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** The same change in the inbox: its row, whose "Reject" opens the pane, or the pane at once. */
+function InboxFixture() {
+  const row = search.get("inbox") === "row";
+  const [pane, setPane] = useState(!row);
+  return (
+    <main>
+      {row && <OrgChangeInlineRowActions id="closing-change" onSelectForReject={() => setPane(true)} />}
+      {pane && <><OrgChangeWorklistBody id="closing-change" /><OrgChangeWorklistDecisionFooter id="closing-change" /></>}
+    </main>
+  );
+}
+// In the inbox a read stays fresh as long as in the app; elsewhere coming back to the tab stands for a live change.
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: search.has("inbox") ? STALE_TIME_MS : 0 } } });
 const router = createRouter({ routeTree: createRootRoute({ component: search.has("inbox") ? InboxFixture : search.has("decide") ? DecideFixture : search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

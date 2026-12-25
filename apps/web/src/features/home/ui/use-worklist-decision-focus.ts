@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 
 type RowTarget = { id: string; index: number };
-type PendingDecision = { id: string; fallbackIndex: number };
+type PendingDecision = { id: string; fallbackIndex: number; dataUpdatedAt: number };
 
 /** Restores keyboard focus to the decided row or the row occupying its slot when an inbox item leaves the queue. */
 export function useWorklistDecisionFocus({
@@ -91,19 +91,22 @@ export function useWorklistDecisionFocus({
     }
   }, [focusWorklistRow, removed, sel, select]);
 
+  const decidedLeft = !visibleRows.some(row => row.id === pendingDecision?.id);
   useEffect(() => {
     if (!pendingDecision || sel) return;
     const index = domIndexByIdRef.current.get(pendingDecision.id) ?? Math.max(0, pendingDecision.fallbackIndex);
+    // The read that the decision caused may land after it is told of, or before: then its row is gone already.
+    const settled = !isFetching && (dataUpdatedAt !== pendingDecision.dataUpdatedAt || decidedLeft);
     const frame = requestAnimationFrame(() => {
       focusWorklistRow({ id: pendingDecision.id, index });
-      if (!isFetching) setPendingDecision(null);
+      if (settled) setPendingDecision(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [dataUpdatedAt, focusWorklistRow, isFetching, pendingDecision, sel]);
+  }, [dataUpdatedAt, focusWorklistRow, isFetching, decidedLeft, pendingDecision, sel]);
 
   const onItemDecided = (decidedId: string) => {
     const fallbackIndex = visibleRows.findIndex(row => row.id === decidedId);
-    setPendingDecision({ id: decidedId, fallbackIndex });
+    setPendingDecision({ id: decidedId, fallbackIndex, dataUpdatedAt });
     if (sel === decidedId) select(undefined);
   };
 

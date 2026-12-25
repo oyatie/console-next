@@ -43,3 +43,13 @@ test("a decision told of after the read that dropped its row focuses the row now
   await settle();
   expect(await focused()).toBe("a");
 });
+
+test("a decision told of before the read that drops its row focuses the row that takes its place", async () => {
+  await run("setRead({ ids: ['a', 'b', 'c'], at: 4 })");
+  await settle();
+  await run("decided('b')");
+  await expect.poll(focused).toBe("b");
+  await settle();
+  await run("setRead({ ids: ['a', 'c'], at: 5 })");
+  await expect.poll(focused).toBe("c");
+});

@@ -155,6 +155,13 @@ test("an inbox row, which does not say what becomes of the access, leads to the 
   element(sent).toEqual(["1"]);
 });
 
+test("a pane that opens beside a row that has just read the access can be decided", async () => {
+  await openDecision("row");
+  await page.getByRole("button", { name: t("uiWorklist.reject"), exact: true }).click();
+  await element(undecided()).toBeVisible();
+  await element(page.locator("[data-decision-pane]")).toBeVisible();
+});
+
 test.each(["page", "pane", "row", "sole"] as const)("a closing is not approved on the %s while what becomes of the access cannot be read", async (place) => {
   const { approve, sent, hold } = await openDecision(place, true);
   if (place === "page" || place === "sole") await element(approve).toBeDisabled();

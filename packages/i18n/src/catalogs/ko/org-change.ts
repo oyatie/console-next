@@ -213,6 +213,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.history.empty": "아직 기록된 변경이 없습니다",
   "orgChange.event.create": "{actor}님이 조직 변경을 작성했습니다",
   "orgChange.event.update": "{actor}님이 초안을 수정했습니다",
+  "orgChange.event.access": "{actor}님이 폐지 부서의 권한을 지정했습니다",
   "orgChange.event.submit": "{actor}님이 조직 변경을 상신했습니다",
   "orgChange.event.approved": "{actor}님이 {role} 결재를 승인했습니다",
   "orgChange.event.rejected": "{actor}님이 {role} 결재를 반려했습니다",

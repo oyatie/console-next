@@ -14,7 +14,8 @@ import { accessMovesQuery } from "../api";
  */
 export function useShownChange(d: components["schemas"]["OrgChangeDetail"] | undefined) {
   const closes = d?.proposal.some((op) => op.op === "DISSOLVE_ORG_UNIT") ?? false;
-  const q = freshOnOpen(useQuery({ ...accessMovesQuery(d?.id ?? ""), enabled: closes, refetchOnMount: "always" }));
+  // `closes` is known only after the mount: without `staleTime: 0` what a row read a moment ago is not read again, and `reading` never ends.
+  const q = freshOnOpen(useQuery({ ...accessMovesQuery(d?.id ?? ""), enabled: closes, refetchOnMount: "always", staleTime: 0 }));
   const version = q.data?.version ?? d?.version;
   return {
     version,

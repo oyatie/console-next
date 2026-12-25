@@ -202,6 +202,7 @@ export const enOrgChange = {
   "orgChange.history.empty": "No changes recorded yet",
   "orgChange.event.create": "{actor} wrote the org change",
   "orgChange.event.update": "{actor} edited the draft",
+  "orgChange.event.access": "{actor} decided on the access of the closing department",
   "orgChange.event.submit": "{actor} submitted the org change",
   "orgChange.event.approved": "{actor} approved the {role} step",
   "orgChange.event.rejected": "{actor} rejected the {role} step",

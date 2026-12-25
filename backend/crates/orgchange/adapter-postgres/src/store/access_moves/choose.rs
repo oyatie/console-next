@@ -2,6 +2,7 @@
 //! Reading and choosing what becomes of the access on closing departments.
 use super::settle::record;
 use super::{GrantOn, Standing, When, access_error, grants_on, has_closed, view};
+use crate::store::decision_admission as decision;
 use crate::*;
 use console_orgchange_domain::{AccessMoveChoice, AccessMoves, AccessPlace, AccessPlaceKind};
 use console_platform_access::closing::{self as access, Chooser, Judged, Move, Outcome};
@@ -71,7 +72,7 @@ async fn open(
         (request_row(&row)?, facts)
     };
     // Read before the choices: they are never older than the version they go by.
-    let version = crate::store::decision_admission::version_in_tx(tx, id).await?;
+    let version = decision::version_in_tx(tx, id).await?;
     let now = OffsetDateTime::now_utc();
     let when = (request.effective_date.max(today_kst()), now);
     let closed = has_closed(request.status);
@@ -191,7 +192,7 @@ impl PgOrgChangeStore {
                     told.push(json!({"grant": choice.grant_id, "to": choice.to, "decided": kept}));
                 }
                 if at.request.status == OrgChangeStatus::InApproval {
-                    changed_under_approval(tx, (org, actor), id, at.when.1).await?;
+                    decision::access_chosen(tx, (org, actor), id, at.when.1).await?;
                 }
                 let done = audit(
                     org,
@@ -208,21 +209,6 @@ impl PgOrgChangeStore {
         })
         .await
     }
-}
-
-/// Whoever read the change before the choice may not decide on it as it is now.
-async fn changed_under_approval(
-    tx: Tx<'_, '_>,
-    (org, actor): (OrgId, UserId),
-    id: Uuid,
-    now: OffsetDateTime,
-) -> Result<(), PgOrgChangeError> {
-    sqlx::query("UPDATE org_change_requests SET updated_at = $2 WHERE id = $1")
-        .bind(id)
-        .bind(now)
-        .execute(tx.as_mut())
-        .await?;
-    insert_event(tx, org, id, actor, "access.choose", None, None, None, now).await
 }
 
 /// Keeps one choice; answers whether it is decided or only asked for.

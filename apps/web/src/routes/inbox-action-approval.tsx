@@ -2,7 +2,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ApiError } from "@console/api";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import {
@@ -19,6 +18,7 @@ import { useCommand } from "../lib/react/command";
 import { CommandError } from "../lib/react/command-error";
 import { QueryState } from "../lib/react/query-state";
 import { useSettled } from "../lib/react/settled";
+import { ApiError } from "../reference/authz/api";
 import { buttonClass } from "../ui/button/button-class";
 import { TurnChip } from "../ui/chip";
 import { DecisionPane } from "../ui/decision-pane/decision-pane";

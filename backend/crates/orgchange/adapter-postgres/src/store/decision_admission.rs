@@ -13,6 +13,21 @@ pub(super) async fn version_in_tx(tx: Tx<'_, '_>, id: Uuid) -> Result<String, Pg
     Ok(decision_version(changed, None))
 }
 
+/// A choice about the access, made while the change is being approved: whoever read it before may not decide on it now.
+pub(super) async fn access_chosen(
+    tx: Tx<'_, '_>,
+    (org, actor): (OrgId, UserId),
+    id: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), PgOrgChangeError> {
+    sqlx::query("UPDATE org_change_requests SET updated_at = $2 WHERE id = $1")
+        .bind(id)
+        .bind(now)
+        .execute(tx.as_mut())
+        .await?;
+    insert_event(tx, org, id, actor, "access.choose", None, None, None, now).await
+}
+
 pub(super) async fn admit(
     tx: Tx<'_, '_>,
     org: OrgId,
