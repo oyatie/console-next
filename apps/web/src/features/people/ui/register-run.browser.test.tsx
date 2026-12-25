@@ -113,7 +113,9 @@ test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in c
       text.textContent = input.value;
       Object.assign(text.style, { position: "absolute", whiteSpace: "pre", font: css.font, fontVariantNumeric: css.fontVariantNumeric });
       document.body.append(text);
-      const lacks = text.getBoundingClientRect().width - (input.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight));
+      // From the box, not `clientWidth`: Chrome 160 leaves a text field's padding out of it, older ones count it.
+      const room = [css.borderLeftWidth, css.paddingLeft, css.paddingRight, css.borderRightWidth].reduce((left, edge) => left - parseFloat(edge), box.width);
+      const lacks = text.getBoundingClientRect().width - room;
       text.remove();
       return { value: input.value, cut: Math.max(0, lacks, input.scrollWidth - input.clientWidth), inFrame: box.right <= frame.right, covered: over.some(top => top !== input) };
     });
