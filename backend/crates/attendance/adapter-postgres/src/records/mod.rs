@@ -15,6 +15,7 @@ pub(crate) mod decisions;
 mod edits;
 pub(crate) mod entries;
 mod grid;
+mod grid_query;
 mod grid_summary;
 mod half_leave;
 mod late_clocks;
@@ -48,7 +49,7 @@ pub(crate) mod weekly_limit;
 
 pub(crate) use board::once_per_target;
 pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
-pub use grid::GridQuery;
+pub use grid_query::GridQuery;
 
 pub const RECORDS_PAGE_LIMIT: usize = 200;
 

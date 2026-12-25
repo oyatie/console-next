@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
-    AfterClose, AfterCloseFilter, GridCell, GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
+    GridCell, GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
 };
 use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
@@ -17,6 +17,7 @@ use super::clocks::clocks;
 use super::day::{add, as_shown, day_read, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
+use super::grid_query::GridQuery;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
 use super::late_clocks::{LateDay, LateDays, late_days, settle, show_clocks};
 use super::roster::{load_members, load_record_members, own_employee};
@@ -29,18 +30,6 @@ use crate::schedule::preview::branch_of;
 use crate::schedule::read::month_range;
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes};
-
-#[derive(Debug, Clone, Default)]
-pub struct GridQuery {
-    pub month: String,
-    pub legal_entity_id: Option<Uuid>,
-    pub workplace_id: Option<Uuid>,
-    pub unit_id: Option<Uuid>,
-    /// Only people with such a day clocked after a close.
-    pub after_close: Option<AfterCloseFilter>,
-    pub cursor: Option<Uuid>,
-    pub limit: usize,
-}
 
 impl PgAttendanceStore {
     pub async fn month_grid_with_access<F>(
@@ -75,18 +64,6 @@ impl PgAttendanceStore {
                         &access,
                     )?;
                     let own = own_employee(tx, caller.user_id).await?;
-                    // A person belongs to the page when placed in scope on some day of the month.
-                    let in_scope =
-                        |p: &crate::schedule::org::Person| -> Result<_, ScheduleStoreError> {
-                            Ok(q.legal_entity_id
-                                .is_none_or(|e| p.legal_entity_id == Some(e))
-                                && q.workplace_id.is_none_or(|w| p.workplace_id == Some(w))
-                                && q.unit_id.is_none_or(|x| {
-                                    p.unit.is_some_and(|unit| {
-                                        u.org.chain(unit).iter().any(|(c, _)| *c == x)
-                                    })
-                                }))
-                        };
                     let days: Vec<Date> = (0..=(last - first).whole_days())
                         .map(|i| first + Duration::days(i))
                         .collect();
@@ -101,7 +78,7 @@ impl PgAttendanceStore {
                         let mut visible = false;
                         for day in &days {
                             if let Some(person) = member.on(*day)
-                                && in_scope(&person)?
+                                && q.takes(&u, &person)
                             {
                                 visible = true;
                                 break;
@@ -113,13 +90,7 @@ impl PgAttendanceStore {
                     }
                     let shown: Vec<_> = members.iter().collect();
                     let late = late_days(tx, caller.org_id, &u, &shown, (first, last)).await?;
-                    if let Some(filter) = q.after_close {
-                        let asked = |late: AfterClose| filter.takes(late);
-                        members.retain(|m| {
-                            let mut days = late.get(&m.id).into_iter().flat_map(LateDays::values);
-                            days.any(|day| day.waiting().is_some_and(asked))
-                        });
-                    }
+                    members.retain(|m| q.asks(late.get(&m.id)));
                     let total = i64::try_from(members.len()).unwrap_or(i64::MAX);
                     let start = q
                         .cursor
