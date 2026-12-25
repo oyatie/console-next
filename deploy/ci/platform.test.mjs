@@ -184,7 +184,7 @@ test('every step that runs a script of this repository on Node follows the setup
 });
 
 test('every upload goes through the shared action, which offers it once more and fails when the second try fails too', () => {
-  const direct = step => step.uses?.startsWith('actions/upload-artifact@') ?? false;
+  const direct = step => /^actions\/upload-artifact@/i.test(step.uses ?? '');
   const retried = (steps, where) => {
     assert.deepEqual(steps.map(direct), [true, false, true], where);
     const [first, wait, second] = steps;
@@ -207,9 +207,11 @@ test('every upload goes through the shared action, which offers it once more and
       const where = `${file} ${name}`;
       const checkout = steps.findIndex(step => step.uses?.startsWith('actions/checkout@'));
       steps.forEach((step, index) => {
-        if (step.uses !== './.github/actions/upload') return;
+        if (!step.uses?.startsWith('./')) return;
+        assert.equal(step.uses, './.github/actions/upload', `${where}: this test reads no other local action`);
         calls += 1;
         assert.ok(checkout >= 0 && checkout < index, `${where}: a local action needs the checkout first`);
+        assert.equal(steps[checkout].if, undefined, `${where}: a checkout without a condition`);
         for (const key of ['path', 'sparse-checkout', 'repository']) assert.equal(steps[checkout].with?.[key], undefined, `${where}: checkout ${key}`);
         for (const input of Object.keys(step.with)) assert.ok(input in shared.inputs, `${where}: ${input}`);
       });
