@@ -9018,7 +9018,7 @@ export interface paths {
         };
         /**
          * Tenant- and branch-scoped people data-health overview
-         * @description Returns batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded zero-PII drilldown items, and EmployeeDirectoryManage-gated latest import status.
+         * @description Returns the missing details by the step they block and the day that step is due, batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded drilldown items, and EmployeeDirectoryManage-gated latest import status. A person is named as the directory list names them to the same reader; no other personal value is returned.
          */
         get: operations["getPeopleDataHealth"];
         put?: never;
@@ -18497,7 +18497,10 @@ export interface components {
              * @description When the current step is due. In the approvals list it is omitted until the returns release is on.
              */
             due_at?: string | null;
+            /** @description Changes with every submission and every decided step; sent back with a bulk decision. */
             revision?: number;
+            /** @description How many times the document has been submitted. */
+            submission?: number;
             step_up_required?: boolean;
             /** @description The delegator whose authority the viewer decides under. In the approvals list it is omitted until the returns release is on. */
             delegated_from?: {
@@ -22865,7 +22868,7 @@ export interface components {
             reason?: string;
             /** @description Optional optimistic concurrency step identifier. */
             expected_step_id?: components["schemas"]["Uuid"];
-            /** @description Optional optimistic concurrency version token. */
+            /** @description The decision_version of the run detail the decider read. A missing one, or one of a run that changed since, is refused with 409 stale_version. */
             expected_version?: string;
             /** @description Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent). */
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
@@ -30703,6 +30706,8 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
         };
         PayrollExceptionPage: {
+            /** @description Opaque version of the run these exceptions belong to, sent back as expected_version with a resolution. */
+            decision_version?: string | null;
             items: components["schemas"]["PayrollException"][];
             /** Format: int64 */
             total: number;
@@ -31272,6 +31277,8 @@ export interface components {
             /** @description True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable. */
             scope_limited?: boolean;
             run: components["schemas"]["PayrollRunSummary"];
+            /** @description Opaque version of the run these figures state, sent back as expected_version with a decision. null when scope_limited. */
+            decision_version?: string | null;
             legal_basis: Record<string, never>;
             source_summary: Record<string, never>;
             lines: components["schemas"]["PayrollLineSummary"][];
@@ -31676,7 +31683,8 @@ export interface components {
                     career: number;
                 };
             };
-            id_summary: {
+            /** @description Kinds of registration number on record; only for a manager of every record. */
+            id_summary?: {
                 /** Format: int64 */
                 rrn_recorded: number;
                 /** Format: int64 */
@@ -31737,6 +31745,80 @@ export interface components {
                 employment_status: "PRE_HIRE" | "ACTIVE" | "ON_LEAVE";
                 missing_categories: string[];
             }[];
+            /** @description Missing details by the step they block, for the steps asked for. Each figure counts every row of its window and the people in them, each once. */
+            work?: {
+                overdue: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                week: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                dated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                undated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                /** @description Dated rows, soonest first and at most 100 of each window, then the undated ones. */
+                rows: {
+                    step: string;
+                    /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`. */
+                    field: string;
+                    /**
+                     * Format: date
+                     * @description Absent when no step with a day of its own waits for the detail.
+                     */
+                    due_on?: string;
+                    /** Format: int64 */
+                    due_in_days?: number;
+                    /** @description How close the day is. WEEK is today and the seven days after it. */
+                    window: string;
+                    statutory: boolean;
+                    /** @description The insurer whose acquisition report is due first. */
+                    insurer?: string;
+                    pay_group?: string;
+                    /** @description The month the payroll is for, YYYY-MM. */
+                    pay_month?: string;
+                    /** Format: int64 */
+                    people_count: number;
+                    first: {
+                        employee_id: components["schemas"]["Uuid"];
+                        employee_number?: string;
+                        name: string;
+                    };
+                    /** @description The first 50 of the people counted. */
+                    employee_ids: components["schemas"]["Uuid"][];
+                    /** @description Those of `employee_ids` whose detail the caller may record. */
+                    recordable_ids: components["schemas"]["Uuid"][];
+                }[];
+                /** @description People by step, whichever steps are asked for. */
+                steps: {
+                    step: string;
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description People with work by place, whichever place is chosen. */
+                places: {
+                    legal_entity_id?: components["schemas"]["Uuid"];
+                    workplace_id?: components["schemas"]["Uuid"];
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description Details nobody is missing. */
+                complete: string[];
+            };
             latest_import?: {
                 run_id: components["schemas"]["Uuid"];
                 status: string;
@@ -34065,12 +34147,16 @@ export interface components {
             action: "CONFIRM" | "HOLD";
             /** @description Required for HOLD (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description The decision_version of the exceptions the reader saw. A missing one, or one of a run that was calculated again since, is refused with 409 stale_version. */
+            expected_version?: string;
         };
         ResolvePayrollExceptionsRequest: {
             /** @enum {string} */
             action: "CONFIRM" | "HOLD";
             /** @description Stored with each exception. Required for HOLD (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description The decision_version of the exceptions the reader saw. With a missing one, or one of a run that was calculated again since, nobody is answered (409 stale_version). */
+            expected_version?: string;
             exception_ids: components["schemas"]["Uuid"][];
         };
         ResolvedInstance: {
@@ -56430,6 +56516,14 @@ export interface operations {
                 category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing" | "emergency_contact_pending";
                 /** @description Maximum number of drilldown items returned (1..=50). */
                 limit?: number;
+                /** @description One employment status or a comma-separated list (PRE_HIRE, ACTIVE, ON_LEAVE). */
+                status?: string;
+                legal_entity_id?: components["schemas"]["Uuid"];
+                workplace_id?: components["schemas"]["Uuid"];
+                /** @description The steps whose work is wanted, comma-separated (ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD); every step without it. */
+                steps?: string;
+                /** @description One person of the cohort alone. */
+                employee_id?: components["schemas"]["Uuid"];
             };
             header?: never;
             path?: never;
@@ -56437,7 +56531,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description People data-health metrics and bounded zero-PII drilldown items. */
+            /** @description People data-health metrics, dated work and bounded drilldown items. */
             200: {
                 headers: {
                     [name: string]: unknown;

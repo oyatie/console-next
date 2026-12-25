@@ -124,7 +124,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.error.exceptions_open": "미확인 급여 예외를 모두 처리한 뒤 상신하십시오.",
   "payrollRun.error.nothing_calculated": "계산된 급여가 없어 상신할 수 없습니다.",
   "payrollRun.error.no_deliverable_payslips": "임금명세서를 받을 계정이 연결된 직원이 없어 아직 교부할 수 없습니다.",
-  "payrollRun.error.stale_version": "결정하는 사이 급여가 바뀌었습니다. 다시 열어 최신 내용으로 결정하십시오.",
+  "payrollRun.error.stale_version": "급여가 변경되었습니다. 현재 금액을 확인한 뒤 결정하십시오.",
   "payrollRun.error.preflight_blocked": "사전 점검의 마감 불가 항목을 해소한 뒤 근태 마감을 진행하십시오.",
   "payrollRun.error.payroll_register_deductions_mismatch": "급여대장의 공제 내역과 계산 결과가 다릅니다. 보험료, 세금, 정산액, 기타 공제액과 환급액 부호를 확인한 뒤 다시 계산하십시오.",
   "payrollRun.error.payroll_register_mismatch": "급여대장의 지급액, 공제액 또는 차인지급액이 계산 결과와 다릅니다. 저장되지 않았습니다. 소급분, 정산액과 공제 내역을 확인한 뒤 다시 계산하십시오.",

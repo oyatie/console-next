@@ -20,7 +20,7 @@ import { retirementDate } from "../domain/employment";
 import { EndActions } from "./end-actions";
 import { useCardRegister } from "./use-card-register";
 import { ExitPeek } from "./exit-peek";
-import { StatusChip } from "./roster-table";
+import { StatusChip } from "./status-chip";
 import { useCard } from "./use-card";
 import { Avatar } from "../../../ui/avatar/avatar";
 import { leaveDaysText } from "../../../lib/pure/leave-days";

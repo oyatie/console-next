@@ -193,7 +193,7 @@ pub fn router(state: PayrollRestState) -> Router {
         )
         .route(
             PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE,
-            post(lifecycle::resolve_exception),
+            post(lifecycle_exceptions::resolve_exception),
         )
         .route(
             PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,

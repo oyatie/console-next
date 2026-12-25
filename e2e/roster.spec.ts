@@ -5,6 +5,7 @@ import { ko } from "../packages/i18n/src/catalogs/ko";
 import { go } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { importRows } from "./helpers/roster-import";
+import { holdRead } from "./helpers/read";
 import { expectStat, recordPane, rosterFind, rosterStat } from "./helpers/roster";
 import { SINGLE_KEYS_KEY } from "../apps/web/src/lib/prefs";
 
@@ -93,13 +94,18 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
   await (await grid)!.evaluate((el) => (el.scrollTop = 0));
 
   // A search narrows it: select-all is offered for the narrower filter, and a filter change drops that saved query.
+  // The list reads on by itself, so its next page is held: in a slow browser every match is loaded before the tick,
+  // which then takes them all and leaves nothing more to offer.
   const find = rosterFind(admin);
+  const nextPage = await holdRead(admin, /\/api\/v1\/employees\?.*\bcursor=/);
   await find.fill("김");
   const kims = Math.ceil(N / FAMILIES.length);
   await expect(count(kims)).toBeVisible();
+  await nextPage.requested;
   await pageBox.click();
   await admin.getByRole("button", { name: `필터와 일치하는 ${fmt(kims)}명 모두 선택` }).click();
   await expect(admin.getByRole("status").filter({ hasText: `필터와 일치하는 ${fmt(kims)}명 선택됨` })).toBeVisible();
+  await nextPage.release();
   await rosterStat(admin, ko["people.stat.preHire"]).button.click();
   await expect(admin.getByRole("status").filter({ hasText: "선택됨" })).toHaveCount(0);
   await rosterStat(admin, ko["people.stat.preHire"]).button.click();

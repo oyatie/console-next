@@ -61,7 +61,7 @@ async function mockViewer(page: Page, options: { actions?: boolean; route?: bool
     const body = route.request().postDataJSON();
     decisions.push({ body, key: route.request().headers()["idempotency-key"] ?? null });
     if (options.stale && decisions.length === 1) {
-      current = { ...current, revision: 2, fingerprint: "sha256:approval-1-r2", body: [{ key: "change", label: "변경 내용", value: "수정된 조직 개편안" }] };
+      current = { ...current, revision: 2, submission: 2, fingerprint: "sha256:approval-1-r2", body: [{ key: "change", label: "변경 내용", value: "수정된 조직 개편안" }] };
       return route.fulfill({ status: 409, json: { error: { code: "approval_document_changed", message: "Document changed" } } });
     }
     decided = true;

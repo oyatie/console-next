@@ -23,7 +23,7 @@ export function AnswerSelected({ open, selected, onSelect, pending, onAnswer }: 
         <Check checked={count === open.length} onChange={on => onSelect(on ? open : [])}>{label}</Check>
         {count > 0 && (
           <>
-            <Field label={t("payrollRun.exceptions.reason")}>
+            <Field label={t("payrollRun.exceptions.reason")} required={null}>
               {props => <TextInput {...props} value={reason} onChange={event => setReason(event.target.value)} />}
             </Field>
             <div className={s.headActions}>

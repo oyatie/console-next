@@ -33,7 +33,7 @@ export function ExceptionAbout({ exc }: { exc: PayrollException }) {
   );
 }
 
-function exceptionSummary(exc: PayrollException): string {
+export function exceptionSummary(exc: PayrollException): string {
   const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
   const { unlisted_days = [], awaited_days = [], uncounted_days = [] } = exc.detail;
   if (unlisted_days.length || awaited_days.length || uncounted_days.length) {

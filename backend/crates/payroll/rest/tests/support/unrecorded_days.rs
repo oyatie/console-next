@@ -127,13 +127,30 @@ async fn one_reason_answers_the_questions_about_several_people(pool: PgPool) {
     };
     let mut ids = shop.asks(run, everyone("OPEN")).await;
 
-    let answer = |ids: &[String]| {
-        Some(json!({"action": "CONFIRM", "reason": "Nobody worked", "exception_ids": ids}))
-    };
-    // One question that is not the run's: nobody is answered.
+    let old = shop.version(run).await;
     let known = ids.clone();
-    ids.push(Uuid::new_v4().to_string());
+    let answer_of = |version: &Value, ids: &[String]| {
+        Some(
+            json!({"action": "CONFIRM", "reason": "Nobody worked", "exception_ids": ids, "expected_version": version}),
+        )
+    };
     let path = "exceptions/resolve";
+    // Somebody calculates the run again: a screen of before, or one that names none, answers nobody.
+    shop.calculate(run, 1).await;
+    for version in [old, Value::Null] {
+        let (status, refused) = shop
+            .call(&shop.token, "POST", run, path, answer_of(&version, &known))
+            .await;
+        assert_eq!(
+            (status, &refused["error"]["code"]),
+            (StatusCode::CONFLICT, &json!("stale_version"))
+        );
+        shop.asks(run, everyone("OPEN")).await;
+    }
+    let version = shop.version(run).await;
+    let answer = |ids: &[String]| answer_of(&version, ids);
+    // The last question is not the run's: the ones before it are not answered either.
+    ids.push(Uuid::max().to_string());
     let (status, refused) = shop
         .call(&shop.token, "POST", run, path, answer(&ids))
         .await;
@@ -141,7 +158,7 @@ async fn one_reason_answers_the_questions_about_several_people(pool: PgPool) {
     shop.asks(run, everyone("OPEN")).await;
     for bad in [
         answer(&[]),
-        Some(json!({"action": "HOLD", "exception_ids": known})),
+        Some(json!({"action": "HOLD", "exception_ids": known, "expected_version": version})),
     ] {
         let (status, refused) = shop.call(&shop.token, "POST", run, path, bad).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
@@ -176,7 +193,8 @@ async fn the_next_run_asks_about_days_that_were_still_to_come(pool: PgPool) {
     let passed = shop.work_days(month, cut).await;
     let to_come = shop.work_days(tomorrow, last_of(month)).await;
     let confirm = async |run: Uuid, question: &String| {
-        let confirm = Some(json!({"action": "CONFIRM"}));
+        let confirm =
+            Some(json!({"action": "CONFIRM", "expected_version": shop.version(run).await}));
         shop.done(run, &format!("exceptions/{question}/resolve"), confirm)
             .await;
     };
@@ -217,7 +235,8 @@ async fn the_next_run_asks_about_days_that_were_still_to_come(pool: PgPool) {
 
     // Approving it once the days have passed is not refused: it said they were to come.
     shop.on(next).await;
-    let approve = Some(json!({"decision": "APPROVE"}));
+    let approve =
+        Some(json!({"decision": "APPROVE", "expected_version": shop.version(first).await}));
     let (status, read) = shop
         .call(&shop.decider, "POST", first, "decision", approve)
         .await;

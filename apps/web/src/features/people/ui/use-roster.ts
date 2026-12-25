@@ -81,6 +81,8 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
     rows: replacing ? NONE : rows,
     total: replacing ? undefined : total,
     changed,
+    /** The filter without its sort: a count drawn for it is another count once this changes. */
+    filterKey,
     status: { totals: statusTotals(statusCounts(windowSettled ? probe.data?.status : undefined)), failed: statusCounts().map(() => windowSettled && probe.isError) },
     review: { totals: reviewTotals(reviewCounts(windowSettled ? review.data?.review : undefined)), failed: reviewCounts().map(() => windowSettled && review.isError) },
     railCounts: windowSettled ? railReviewCounts(review.data?.review) : { inProbation: undefined, addressMissing: undefined },

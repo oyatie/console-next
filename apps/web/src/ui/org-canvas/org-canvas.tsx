@@ -6,7 +6,7 @@ import { place } from "./place";
 import { barInsets, unzoomOf, useView, ZOOM, type Insets, type Rect, type View } from "./use-view";
 import s from "./org-canvas.module.css";
 
-export type CanvasHandle = { fit: () => void; reveal: (r: Rect, also?: Rect) => void };
+export type CanvasHandle = { fit: () => void; reveal: (r: Rect, also?: Rect, unzoomed?: boolean) => void };
 /** Before the bars are measured: their single-row height plus the space kept clear of them. */
 const BARS: Insets = { top: 56, bottom: 64 };
 

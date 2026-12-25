@@ -23,7 +23,6 @@ mod lifecycle_refusal;
 #[path = "payslip_payload.rs"]
 mod payslip_payload;
 
-use crate::lifecycle_exceptions::resolve;
 use crate::lifecycle_step_up::{DecisionBody, IssuePayslipsBody, require_run_and_optional_step_up};
 use crate::run_detail::run_detail_in_tx;
 use axum::Json;
@@ -184,22 +183,6 @@ pub(crate) async fn list_exceptions(
     Ok(Json(page).into_response())
 }
 
-#[derive(Debug, Deserialize)]
-pub(crate) struct ResolveExceptionBody {
-    pub(crate) action: String,
-    pub(crate) reason: Option<String>,
-}
-
-pub(crate) async fn resolve_exception(
-    State(state): State<PayrollRestState>,
-    headers: HeaderMap,
-    Path((run_id, exception_id)): Path<(Uuid, Uuid)>,
-    Json(body): Json<ResolveExceptionBody>,
-) -> Result<Response, RestError> {
-    let mut resolved = resolve(&state, &headers, run_id, [exception_id].into(), body).await?;
-    Ok(Json(resolved.pop()).into_response())
-}
-
 // ---------------------------------------------------------------------------
 // Submission / decision / withdrawal
 // ---------------------------------------------------------------------------
@@ -276,7 +259,8 @@ pub(crate) async fn decide_run(
                 reason_code: None,
                 comment: body.reason.as_deref(),
                 expected_step_id: body.expected_step_id,
-                expected_version: body.expected_version.as_deref(),
+                // A screen that names no version is an old one: refused as a changed run is.
+                expected_version: Some(body.expected_version.as_deref().unwrap_or_default()),
                 verify: Some(crate::OVERTIME_CHECKS),
                 step_up_verified,
             };

@@ -22,7 +22,7 @@ import { useCan } from "../../../reference/authz/ui/use-can";
 import { caseQuery, exitCasesQuery } from "../api";
 import { whoLine } from "../present";
 import { isClosed, isForward, type BackKey, type ForwardKey } from "../domain/exits";
-import { RelDay } from "./exit-facts";
+import { RelDay } from "./rel-day";
 import { useCaseActions, useOwnRecord } from "./use-case-actions";
 import s from "./exit.module.css";
 import { Muted } from "../../../ui/muted/muted";

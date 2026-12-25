@@ -266,6 +266,9 @@ export function payrollLifecycleError(code: string) {
   return key && isMessageId(key) ? t(key) : undefined;
 }
 
+/** The run changed since the version a decision named. */
+export const isStaleVersion = (error: unknown) => error instanceof ApiError && error.code === "stale_version";
+
 /** Whose pay source an upload refused, and which earning item in it. */
 export function refusedSource(error: unknown) {
   const { employee_display_name: name, earning_code: code } = error instanceof ApiError ? error.details : {};

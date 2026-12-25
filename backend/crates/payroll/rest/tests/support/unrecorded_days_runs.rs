@@ -86,6 +86,13 @@ impl Shop {
             .await;
     }
 
+    /// The run as a reader of its questions sees it, sent back with an answer or a decision.
+    pub(super) async fn version(&self, run: Uuid) -> Value {
+        let (status, read) = self.call(&self.token, "GET", run, "exceptions", None).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        read["decision_version"].clone()
+    }
+
     /// The questions of a run: their ids, who they are about, their status and detail.
     pub(super) async fn asked(&self, run: Uuid) -> Vec<(String, Uuid, String, Value)> {
         let (status, read) = self.call(&self.token, "GET", run, "exceptions", None).await;

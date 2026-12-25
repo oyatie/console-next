@@ -13,11 +13,18 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::access::require_run_in_tx;
-use crate::lifecycle::{ResolveExceptionBody, audit_event};
+use crate::lifecycle::audit_event;
 use crate::{PayrollRestState, RestError, principal_from_headers};
 
 /// One answer for the most exceptions a page lists.
 const RESOLVED_TOGETHER: usize = 500;
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct ResolveExceptionBody {
+    pub(crate) action: String,
+    pub(crate) reason: Option<String>,
+    pub(crate) expected_version: Option<String>,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -32,6 +39,17 @@ pub(crate) struct ResolveExceptionsBody {
     exception_ids: BTreeSet<Uuid>,
     action: Action,
     reason: Option<String>,
+    expected_version: Option<String>,
+}
+
+pub(crate) async fn resolve_exception(
+    State(state): State<PayrollRestState>,
+    headers: HeaderMap,
+    Path((run_id, exception_id)): Path<(Uuid, Uuid)>,
+    Json(body): Json<ResolveExceptionBody>,
+) -> Result<Response, RestError> {
+    let mut resolved = resolve(&state, &headers, run_id, [exception_id].into(), body).await?;
+    Ok(Json(resolved.pop()).into_response())
 }
 
 /// Gives several exceptions one answer: all of them, or none.
@@ -53,12 +71,13 @@ pub(crate) async fn resolve_exceptions(
         }
         .to_owned(),
         reason: body.reason,
+        expected_version: body.expected_version,
     };
     let resolved = resolve(&state, &headers, run_id, body.exception_ids, answer).await?;
     Ok(Json(json!({ "resolved": resolved.len() })).into_response())
 }
 
-pub(crate) async fn resolve(
+async fn resolve(
     state: &PayrollRestState,
     headers: &HeaderMap,
     run_id: Uuid,
@@ -76,8 +95,7 @@ pub(crate) async fn resolve(
                 run_id,
                 exceptions,
                 *actor.as_uuid(),
-                &answer.action,
-                answer.reason.as_deref(),
+                &answer,
             )
             .await
             .map_err(RestError::from_lifecycle)?;
