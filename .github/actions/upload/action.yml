@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 # actions/upload-artifact repeats a request that GitHub refuses, but gives up on the first one the network loses, also in
 # its newest version (https://github.com/actions/toolkit/issues/2579). Each upload is offered once more after half a
-# minute. A second failure fails the step. `overwrite` replaces a finished upload; a half-made one still holds the name,
-# and the step fails.
+# minute. A second failure fails the step. `overwrite` replaces what the first attempt may have finished; an upload that
+# was only begun does not hold the name.
 name: Upload an artifact
 description: actions/upload-artifact with a second attempt. The inputs mean what they mean there, and have the same defaults.
 inputs:
