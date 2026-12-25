@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Read the employee's issued withholding by payroll attribution year. A
-//! statement is useful evidence, not a determination of annual tax liability.
+//! Read the employee's issued withholding by the year the wages were earned in: the year the
+//! base period ends in, whichever year they are paid in. A statement is useful evidence, not
+//! a determination of annual tax liability.
+// shortcut: a period over New Year counts whole in the year it ends in, split by the days worked
+// when a line keeps what each day earned.
 use crate::{PgPayrollError, exports::itemize_ledger_deductions};
 use console_kernel_core::{KernelError, OrgId, UserId};
 use console_payroll_domain::earnings::StatementItem;
@@ -94,16 +97,16 @@ pub async fn annual_withholding_in_tx(
     year: i32,
 ) -> Result<AnnualWithholding, PgPayrollError> {
     if !(1000..=9998).contains(&year) {
-        return Err(KernelError::validation("a four-digit attribution year is required").into());
+        return Err(KernelError::validation("a four-digit year is required").into());
     }
     let start = |y| {
         Date::from_calendar_date(y, Month::January, 1)
-            .map_err(|_| KernelError::validation("invalid attribution year"))
+            .map_err(|_| KernelError::validation("invalid year"))
     };
     let rows = sqlx::query(
         r#"SELECT i.id, l.legal_entity_id,
                   NULLIF(NULLIF(btrim(i.payload->>'employee_company'),''),'UNKNOWN_COMPANY') AS company,
-                  to_char(r.attribution_month, 'YYYY-MM') AS month,
+                  to_char(r.period_end, 'YYYY-MM') AS month,
                   c.version, c.gross_won, c.net_won, c.total_deductions_won, c.deductions,
                   c.earning_items, c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won,
                   c.retro_adjustment_won,
@@ -132,9 +135,8 @@ pub async fn annual_withholding_in_tx(
                 AND to_jsonb(c.version)=i.payload->'calculation_version'
            WHERE d.org_id=$1 AND d.employee_id=$2 AND i.recipient_user_id=$3
              AND i.kind='payslip' AND r.status='ISSUED'
-             AND COALESCE(r.attribution_month,r.period_end)>=$4
-             AND COALESCE(r.attribution_month,r.period_end)<$5
-           ORDER BY r.attribution_month,d.issued_at,d.inbox_doc_id"#,
+             AND r.period_end>=$4 AND r.period_end<$5
+           ORDER BY r.period_end,d.issued_at,d.inbox_doc_id"#,
     )
     .bind(org.as_uuid())
     .bind(employee)

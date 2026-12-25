@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtKrw } from "@console/i18n/format";
+import { fmtDate, fmtKrw } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordHighlightBand, RecordPaneSection, RecordSummaryList } from "../../../ui/patterns/list-record-parts";
@@ -114,7 +114,7 @@ export function RosterPanelTabBody({
             density="dense"
             items={certsItems.map(cert => ({
               key: cert.id,
-              label: <bdi className="num">{cert.issued_at.slice(0, 10)}</bdi>,
+              label: <bdi className="num">{fmtDate(cert.issued_at)}</bdi>,
               value: cert.kind,
             }))}
           />

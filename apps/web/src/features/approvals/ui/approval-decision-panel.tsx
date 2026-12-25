@@ -151,7 +151,7 @@ export function ApprovalDecisionPanel({
     : d.revision > 1
       ? t("approvals.viewer.revision", { revision: d.revision })
       : undefined;
-  const dueDate = d.due_at ? fmtDate(d.due_at.slice(0, 10)) : d.facts.find(fact => fact.key === "due")?.value;
+  const dueDate = d.due_at ? fmtDate(d.due_at) : d.facts.find(fact => fact.key === "due")?.value;
   const relatedLinks = docked && showRelated ? relatedApprovalLinks(d) : [];
 
   return (

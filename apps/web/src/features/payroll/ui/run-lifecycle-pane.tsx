@@ -281,8 +281,18 @@ export function RunLifecyclePane({
   );
 }
 
+const span = ({ from, to }: { from: string; to: string }) => ({ from: fmtDate(from), to: fmtDate(to) });
+
 function exceptionSummary(exc: PayrollException): string {
   const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
+  const { unlisted_days = [], awaited_days = [] } = exc.detail;
+  if (unlisted_days.length || awaited_days.length) {
+    return [
+      ...unlisted_days.map((days) => t("payrollRun.exceptions.unlistedDays", span(days))),
+      ...awaited_days.map((days) =>
+        t("payrollRun.exceptions.awaitedDays", { ...span(days), group: days.pay_group ?? t("payrollRun.exceptions.anotherGroup") })),
+    ].join(" · ");
+  }
   const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
   if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {
     return t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });

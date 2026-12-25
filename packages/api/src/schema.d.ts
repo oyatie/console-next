@@ -12871,8 +12871,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Review my issued payroll withholding by employer and attribution year
-         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and final settlements, which issue no payslip, and does not determine annual tax liability. A missing attribution month is counted as unresolved for the period-end year. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
+         * Review my issued payroll withholding by employer and year earned
+         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and final settlements, which issue no payslip, and does not determine annual tax liability. Wages count in the year their base period ends in, whichever year they are paid in. A missing attribution month is counted as unresolved. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
          */
         get: operations["reviewMyAnnualWithholding"];
         put?: never;
@@ -12989,7 +12989,7 @@ export interface paths {
         put?: never;
         /**
          * Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. A line whose pay differs from its reviewed register stays blocked with REGISTER_MISMATCH or REGISTER_DEDUCTIONS_MISMATCH, and one whose stored earning items no longer hold with EARNING_ITEMS_INVALID; the other lines are calculated. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
+         * @description A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. A line whose pay differs from its reviewed register stays blocked with REGISTER_MISMATCH or REGISTER_DEDUCTIONS_MISMATCH, and one whose stored earning items no longer hold with EARNING_ITEMS_INVALID; the other lines are calculated. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
          */
         post: operations["calculatePayrollRun"];
         delete?: never;
@@ -13043,7 +13043,7 @@ export interface paths {
         put?: never;
         /**
          * APPROVE or REJECT a SUBMITTED run under maker-checker separation of duties (the decider must not be the submitter)
-         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate.
+         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. It answers 409 days_not_listed when days that no run lists came up since the calculation; withdraw the run and calculate it again, which asks about them.
          */
         post: operations["decidePayrollRun"];
         delete?: never;
@@ -13235,7 +13235,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a CALCULATED run for approval; fail-closed while any exception is still OPEN (409 carries the open count in error.details.open)
-         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate.
+         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. Refused with 409 days_not_listed when days that no run lists came up since the calculation; calculate again, which asks about them.
          */
         post: operations["submitPayrollRun"];
         delete?: never;
@@ -13276,7 +13276,7 @@ export interface paths {
         put?: never;
         /**
          * Verify run members’ wage sources and calculate draft payroll in one transaction.
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
+         * @description Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
          */
         post: operations["verifyPayrollWageSources"];
         delete?: never;
@@ -13294,7 +13294,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw a REJECTED run, or a SUBMITTED run whose closed attendance changed since, back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible */
+        /** Withdraw a REJECTED run, or a SUBMITTED run whose closed attendance changed since or that leaves out days no run lists, back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible */
         post: operations["withdrawPayrollRun"];
         delete?: never;
         options?: never;
@@ -30639,6 +30639,22 @@ export interface components {
                 } & {
                     [key: string]: unknown;
                 })[];
+                /** @description On PRORATION, days that no payroll run lists someone of this pay group for, in the run's period or that of an earlier approved run of the group. Another run that asks about a day asks alone. */
+                unlisted_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                }[];
+                /** @description On PRORATION, such days while the run of the person's earlier pay group that decides them has not closed. */
+                awaited_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                    /** @description The group's name; absent when it is restricted. */
+                    pay_group?: string;
+                }[];
             } & {
                 [key: string]: unknown;
             };
@@ -31115,7 +31131,7 @@ export interface components {
             source_period: string;
             /** @description True when no line of this run would carry a provisional mark. */
             rates_confirmed: boolean;
-            /** @description Deduction codes the run's lines carry as provisional, premiums read on the period end and employment insurance on the pay date. */
+            /** @description Deduction codes the run's lines carry as provisional, every premium read on the period end. */
             pending_provisional_rate_codes: string[];
             /** Format: int64 */
             total_provisional_won: number;
@@ -31256,7 +31272,7 @@ export interface components {
             can_record_retro?: boolean;
             /** @description The run's status admits the wage ledger and bank transfer exports. Always sent; optional for older servers. */
             can_export?: boolean;
-            /** @description The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers. */
+            /** @description The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since or while days that no run lists came up, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers. */
             can_withdraw?: boolean;
         };
         /** @enum {string} */
@@ -65650,6 +65666,7 @@ export interface operations {
                             receipts: {
                                 /** Format: uuid */
                                 document_id: string;
+                                /** @description The month worked, which the run's base period ends in. */
                                 month: string;
                                 calculation_version: number;
                                 amounts: components["schemas"]["IssuedWithholdingAmounts"];

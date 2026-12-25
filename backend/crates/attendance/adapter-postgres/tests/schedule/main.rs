@@ -5,6 +5,8 @@ mod break_floor;
 mod calendar;
 mod calendar_refusals;
 mod layers;
+mod levels;
+mod moves;
 mod refusals;
 mod stored_order;
 mod support;

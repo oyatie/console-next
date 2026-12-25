@@ -8,7 +8,7 @@ macro_rules! roster_ctes {
 WITH scope AS (
     -- Single-group entities cover the whole legal entity; multi-group entities require
     -- every active entity employee overlapping the period to carry a pay-group assignment.
-    SELECT r.pay_group_id, g.legal_entity_id, r.attribution_month,
+    SELECT r.pay_group_id, g.legal_entity_id,
            EXISTS (
                SELECT 1 FROM pay_groups o
                WHERE o.org_id = r.org_id AND o.legal_entity_id = g.legal_entity_id AND o.id <> g.id
@@ -66,14 +66,14 @@ WITH scope AS (
             AND a.legal_entity_id = s.legal_entity_id
             AND a.valid_from <= $4 AND (a.valid_to IS NULL OR a.valid_to > $3)
       )
-      -- A close freezes its roster. A subsequent assignment cannot move an already
-      -- closed full-month wage into a second group of the same legal entity.
+      -- A close freezes its roster. A subsequent assignment cannot move the wage of days
+      -- already closed into a second group of the same legal entity, whatever its run is named.
       AND NOT EXISTS (
           SELECT 1 FROM payroll_draft_runs paid
           JOIN pay_groups pg ON pg.org_id = paid.org_id AND pg.id = paid.pay_group_id
           JOIN payroll_draft_lines line ON line.org_id = paid.org_id AND line.run_id = paid.id
           WHERE paid.org_id = m.org_id AND pg.legal_entity_id = s.legal_entity_id
-            AND paid.attribution_month = s.attribution_month AND paid.kind = 'REGULAR'
+            AND paid.period_start <= $4 AND paid.period_end >= $3 AND paid.kind = 'REGULAR'
             AND paid.pay_group_id <> s.pay_group_id
             AND paid.status NOT IN ('STAGED','BLOCKED_LEGAL_GATE','READY_FOR_REVIEW','VOID')
             AND line.employee_id = m.id AND line.calculation_status <> 'VOID'

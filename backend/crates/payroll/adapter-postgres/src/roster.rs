@@ -13,6 +13,7 @@ mod placement;
 #[macro_use]
 mod sql;
 mod projection;
+mod unlisted;
 use closed_sql::{
     ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, NO_ATTENDANCE_DAYS_SQL,
     REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,
@@ -20,6 +21,7 @@ use closed_sql::{
 pub(crate) use placement::place_lines_in_tx;
 pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
 use sql::MATERIALISE_ROSTER_SQL;
+use unlisted::{ASK_ABOUT_UNLISTED_DAYS_SQL, UNLISTED_DAYS_CAME_UP_SQL};
 
 /// Whether a line of the run reads closed attendance that was replaced, or reopened, since, or
 /// someone it took out belongs on the run again.
@@ -179,6 +181,16 @@ pub(crate) async fn review_withdrawn_exits_in_tx(
     Ok(added.execute(tx.as_mut()).await?.rows_affected())
 }
 
+/// Shows on the run the days of its pay group's people that neither it nor another run lists.
+/// Returns how many people it adds.
+pub(crate) async fn ask_about_unlisted_days_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    let added = sqlx::query(ASK_ABOUT_UNLISTED_DAYS_SQL).bind(run_id);
+    Ok(added.execute(tx.as_mut()).await?.rows_affected())
+}
+
 /// The refusal while a run reads closed attendance that changed: calculate again once the
 /// month is closed again.
 pub(crate) fn attendance_changed() -> crate::lifecycle::LifecycleError {
@@ -188,6 +200,37 @@ pub(crate) fn attendance_changed() -> crate::lifecycle::LifecycleError {
         )
         .with_code("attendance_changed"),
     )
+}
+
+/// Refuses while days that no run lists came up since the calculation: calculating again stores
+/// the question, which this refusal undoes.
+pub(crate) async fn refuse_days_not_listed_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<(), crate::lifecycle::LifecycleError> {
+    ask_about_unlisted_days_in_tx(tx, run_id).await?;
+    let (open, _) = crate::lifecycle::exception_counts_in_tx(tx, run_id).await?;
+    if open == 0 {
+        return Ok(());
+    }
+    Err(crate::lifecycle::LifecycleError::Refused(
+        console_kernel_core::KernelError::conflict(
+            "days that no run lists came up since the calculation; calculate the run again",
+        )
+        .with_code("days_not_listed"),
+    ))
+}
+
+/// Whether the run must be calculated again before anyone can approve it.
+pub(crate) async fn outdated_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(attendance_changed_in_tx(tx, run_id).await?
+        || sqlx::query_scalar(UNLISTED_DAYS_CAME_UP_SQL)
+            .bind(run_id)
+            .fetch_one(tx.as_mut())
+            .await?)
 }
 
 /// Statuses a run may be closed from, and so the only ones whose lines may be
