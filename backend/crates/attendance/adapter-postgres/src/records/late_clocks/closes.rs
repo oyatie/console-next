@@ -4,10 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use console_platform_db::payroll_locks_by_day;
+use console_attendance_application::records_read::PayrollLock;
+use console_platform_db::{DayLock, payroll_locks_by_day};
 use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
+
+use super::LateDays;
 
 /// Everyone's clocked days of `$2..=$3` that a close may have left out: with a clock event stored
 /// after the first close or lock of the day, a night's clock-out on the date after included, or
@@ -86,13 +89,13 @@ pub(super) async fn left_by_month(
     Ok(months.into_values().collect())
 }
 
-/// Those of the days that were closed or locked before the time given with each, and whether it was
-/// by a payroll lock in force alone.
+/// Those of the days that were closed or locked before the time given with each, with the payroll
+/// lock in force where it was by one alone.
 pub(super) async fn closed(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     mut days: Vec<DayAt>,
-) -> Result<HashMap<(Uuid, Date), bool>, sqlx::Error> {
+) -> Result<HashMap<(Uuid, Date), Option<Uuid>>, sqlx::Error> {
     let closed: Vec<(Uuid, Date)> = sqlx::query_as(WORKPLACE_CLOSED_SQL)
         .bind(org)
         .bind(days.iter().map(|d| d.0).collect::<Vec<_>>())
@@ -100,12 +103,48 @@ pub(super) async fn closed(
         .bind(days.iter().map(|d| d.2).collect::<Vec<_>>())
         .fetch_all(tx.as_mut())
         .await?;
-    let mut closed: HashMap<_, _> = closed.into_iter().map(|day| (day, false)).collect();
+    let mut closed: HashMap<_, _> = closed.into_iter().map(|day| (day, None)).collect();
     // The look-up of a lock goes through the pay groups of each day: only for the days still open.
     days.retain(|(person, day, _)| !closed.contains_key(&(*person, *day)));
     if !days.is_empty() {
         let locks = payroll_locks_by_day(tx, org, &days).await?;
-        closed.extend(locks.into_iter().map(|l| ((l.employee, l.day), l.in_force)));
+        let in_force = |l: &DayLock| l.in_force.then_some(l.lock);
+        closed.extend(locks.iter().map(|l| ((l.employee, l.day), in_force(l))));
     }
     Ok(closed)
+}
+
+/// What the payroll locks that alone leave some of these days out are for. A pay group kept from
+/// those without access to its pay is not named.
+pub(in crate::records) async fn payroll_lock(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    late: &HashMap<Uuid, LateDays>,
+    (first, last): (Date, Date),
+) -> Result<Option<PayrollLock>, sqlx::Error> {
+    let days = late.values().flat_map(LateDays::values);
+    let locks = days
+        .filter(|day| day.kept.is_none())
+        .filter_map(|day| day.payroll_lock);
+    let locks: BTreeSet<Uuid> = locks.collect();
+    if locks.is_empty() {
+        return Ok(None);
+    }
+    let scopes: Vec<(bool, Option<String>)> = sqlx::query_as(
+        "SELECT DISTINCT l.pay_group_id IS NULL AND l.period_start <= $3 AND l.period_end >= $4, \
+           CASE WHEN g.sensitive = false THEN g.name END \
+         FROM period_locks l LEFT JOIN pay_groups g ON g.org_id = l.org_id AND g.id = l.pay_group_id \
+         WHERE l.org_id = $1 AND l.id = ANY($2) ORDER BY 2",
+    )
+    .bind(org)
+    .bind(locks.into_iter().collect::<Vec<_>>())
+    .bind(first)
+    .bind(last)
+    .fetch_all(tx.as_mut())
+    .await?;
+    let names: Option<Vec<String>> = scopes.iter().map(|(_, name)| name.clone()).collect();
+    Ok(Some(PayrollLock {
+        whole_month: scopes.iter().all(|(whole, _)| *whole),
+        pay_groups: names.unwrap_or_default(),
+    }))
 }

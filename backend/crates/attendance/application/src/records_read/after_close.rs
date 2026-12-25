@@ -8,9 +8,10 @@ use uuid::Uuid;
 /// A day clocked after a close that no record has taken in: it has none, or the clock runs past it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct AfterClose {
-    /// Money may be due: the record says something else, or there is none and fixed monthly pay
-    /// does not hold the day. It holds only a day without leave that was clocked as scheduled, by
-    /// no more than the minutes the company takes notice of and with no night or holiday minutes.
+    /// Pay may change: the record says something else, or there is none and fixed monthly pay does
+    /// not hold the day. It holds only a day without leave that was clocked as scheduled: neither
+    /// past the schedule nor short of it by more than the minutes the company takes notice of, and
+    /// with no night or holiday minutes.
     pub owed: bool,
     /// When the last of its clock events was stored: what a decision about the day was made on.
     #[serde(with = "time::serde::rfc3339")]
@@ -22,6 +23,10 @@ pub struct AfterClose {
     /// or a clock-out is missing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_out_minutes: Option<u32>,
+    /// Planned and not clocked, away in between included, where no record can stay. None within the
+    /// minutes the company takes notice of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short_minutes: Option<u32>,
 }
 
 /// Which of these days a list is asked for.
@@ -36,6 +41,15 @@ impl AfterCloseFilter {
     pub fn takes(self, late: AfterClose) -> bool {
         late.owed == (self == Self::Owed)
     }
+}
+
+/// What the payroll locks are for that alone leave days of a month out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PayrollLock {
+    /// The whole company's payroll of the whole month.
+    pub whole_month: bool,
+    /// The pay groups they are for; none where one is not named to everybody.
+    pub pay_groups: Vec<String>,
 }
 
 /// HR's decision that the record of a day stays as it is beside what was clocked after the close.

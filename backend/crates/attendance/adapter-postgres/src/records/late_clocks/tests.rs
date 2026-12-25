@@ -94,6 +94,34 @@ fn what_is_outside_the_schedule_is_what_the_recognition_of_the_day_says() {
     }
 }
 
+/// Whoever clocked out before the planned end may come back until then.
+#[test]
+fn a_day_is_short_only_once_its_planned_end_has_passed() {
+    let settings = Thresholds {
+        notice_minutes: 10,
+        grace_minutes: 0,
+        long_span_minutes: 960,
+    };
+    let office = plan(DayKind::Work, Some([540, 1080, 720, 780]));
+    let stored = StoredClock {
+        clock: OwnClock {
+            in_minutes: Some(540),
+            out_minutes: Some(720),
+            ..OwnClock::default()
+        },
+        stretches: vec![(540, 720)],
+        stored_at: OffsetDateTime::UNIX_EPOCH,
+    };
+    let (today, _) = kst(OffsetDateTime::now_utc());
+    let on = |days| {
+        let day = today + Duration::days(days);
+        left_outside(day, &stored, None, &office, settings)
+    };
+    assert_eq!(on(1), None);
+    let late = on(-1).unwrap();
+    assert_eq!((late.owed, late.short_minutes), (true, Some(300)));
+}
+
 /// What was clocked, what the record holds, and the minutes between.
 type Outside<'a> = (&'a str, &'a [(u16, u16)], (u32, u32), u32);
 

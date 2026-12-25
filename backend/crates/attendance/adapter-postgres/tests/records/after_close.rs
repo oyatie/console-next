@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Clock events that came once their day was closed: HR sees them until a record holds the day, and
-//! the person where pay may be due for them.
+//! the person where pay may change by them.
 use console_attendance_adapter_postgres::{GridQuery, waits_for_hr};
 use console_attendance_application::records_read::{AfterClose, MonthGrid};
 use console_attendance_domain::records::Mark;
@@ -97,6 +97,7 @@ pub(super) fn after_close(
         clocked_at: at(day, minute) + Duration::seconds(30),
         entry_id: None,
         left_out_minutes,
+        short_minutes: None,
     }
 }
 
@@ -116,7 +117,7 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
     };
     assert_eq!((counted(grid), marked), ((0, 0, 0), vec![]));
 
-    // Pay may be due where the clock runs past the schedule by more than the company takes notice
+    // Pay may change where the clock runs past the schedule by more than the company takes notice
     // of, and where nobody knows.
     seed_override(&w, "attendance.excess.notice_minutes", None, 10, false).await;
     let lock = locked_on_monday(&w).await;
@@ -156,6 +157,42 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
     assert!(!on(&read(&w, me, "2026-09").await, later(1)).after_close);
 }
 
+/// Fixed monthly pay takes off for time not worked, so a day clocked short of its plan is asked
+/// about like one past it: gone at noon, or away in between.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_day_clocked_short_of_its_plan_is_not_as_scheduled(owner: PgPool) {
+    let (w, me) = linked(owner).await;
+    paid_monthly(&w).await;
+    seed_override(&w, "attendance.excess.notice_minutes", None, 10, false).await;
+    locked_on_monday(&w).await;
+    let away = [
+        ("CLOCK_IN", 540),
+        ("CLOCK_OUT", 720),
+        ("CLOCK_IN", 1020),
+        ("CLOCK_OUT", 1080),
+    ];
+    clocks(&w, 0, MONDAY, &[("CLOCK_IN", 540), ("CLOCK_OUT", 720)]).await;
+    clocks(&w, 0, later(1), &away).await;
+    clocks(&w, 0, later(2), &[("CLOCK_IN", 550), ("CLOCK_OUT", 1080)]).await;
+    let (grid, marked) = board(&w).await;
+    let short = [(720, Some(300)), (1080, Some(240)), (1080, None)].into_iter();
+    let days = short.zip(0..).map(|((last, short_minutes), n)| {
+        let late = AfterClose {
+            short_minutes,
+            ..after_close(later(n), last, short_minutes.is_some(), None)
+        };
+        (w.people[0], later(n), late)
+    });
+    assert_eq!(marked, days.collect::<Vec<_>>());
+    let row = grid.rows.iter().find(|r| r.employee_id == w.people[0]);
+    let open = row.unwrap().cells.iter().filter(|c| c.date >= MONDAY);
+    let open = open.map(|c| c.marks.contains(&Mark::NoRecord));
+    assert_eq!(open.collect::<Vec<_>>(), [true, true, false]);
+    let own = read(&w, me, "2026-09").await;
+    let own = [0, 1, 2].map(|n| on(&own, later(n)).after_close);
+    assert_eq!(own, [true, true, false]);
+}
+
 /// A close took in what was stored by then, whenever it happened.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_press_from_before_the_lock_that_was_stored_after_it_waits(owner: PgPool) {
@@ -175,7 +212,7 @@ async fn a_press_from_before_the_lock_that_was_stored_after_it_waits(owner: PgPo
 }
 
 /// One day of the first person's: its clock events, what was recorded for it and when, when the
-/// month was locked, all in minutes after its midnight, and, if it waits for HR, whether pay may be due
+/// month was locked, all in minutes after its midnight, and, if it waits for HR, whether pay may change
 /// and how many minutes the record leaves out.
 type Late = Option<(bool, Option<u32>)>;
 type Case<'a> = (&'a str, Date, [i64; 2], Option<(&'a str, i64)>, i64, Late);
@@ -223,7 +260,12 @@ async fn a_day_waits_when_its_last_press_is_in_no_closed_record(owner: PgPool) {
         );
         seed(&w.owner, times).await;
         let (waits, owed) = (expected.is_some(), expected.is_some_and(|x| x.0));
-        let expected = expected.map(|(owed, out)| after_close(day, left, owed, out));
+        // Work at night in place of the day leaves all of the day's plan open.
+        let short_minutes = (came == 1320).then_some(480);
+        let expected = expected.map(|(owed, out)| AfterClose {
+            short_minutes,
+            ..after_close(day, left, owed, out)
+        });
         let marked = board(&w).await.1;
         let marked = marked.iter().find(|x| (x.0, x.1) == (w.people[0], day));
         assert_eq!(marked.map(|x| x.2), expected, "HR's mark: {name}");

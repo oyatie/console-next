@@ -2,7 +2,7 @@
 //! Whether a day clocked as scheduled after a close owes anything: only monthly pay already holds
 //! it, and only on a day without leave.
 use console_attendance_adapter_postgres::{GridQuery, waits_for_hr};
-use console_attendance_application::records_read::AfterCloseFilter;
+use console_attendance_application::records_read::{AfterCloseFilter, PayrollLock};
 use console_attendance_domain::records::Mark;
 use sqlx::PgPool;
 use time::macros::date;
@@ -199,10 +199,49 @@ async fn the_people_behind_each_count_are_found_beside_everybody(owner: PgPool) 
                 (1, 1)
             );
             assert_eq!(summary.after_close_as_scheduled_days, 1);
-            assert_eq!(summary.after_close_payroll_locked, in_force);
+            let lock = summary.after_close_payroll_lock;
+            assert_eq!(lock.is_some_and(|lock| lock.whole_month), in_force);
         }
         if in_force {
             unlock(&w, lock, OffsetDateTime::now_utc() + Duration::hours(1)).await;
         }
+    }
+}
+
+/// The month's payroll may be locked for a part of the company or of the month only, and a pay
+/// group with its own access is not named to whoever reads attendance.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_payroll_lock_says_whose_payroll_it_locks(owner: PgPool) {
+    let (w, _) = linked(owner).await;
+    clocks(&w, 0, MONDAY, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1080)]).await;
+    let lock = locked(&w).await;
+    let group = "INSERT INTO pay_groups (org_id, id, legal_entity_id, name, pay_date_rule, base_period, \
+           variable_period, proration, channel, sensitive) \
+         SELECT a.org_id, gen_random_uuid(), a.legal_entity_id, 'Office', \
+           '{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}', \
+           '{\"start_day\":\"FIRST\",\"month_offset\":0}', '{\"start_day\":\"FIRST\",\"month_offset\":0}', \
+           'CALENDAR_DAYS', 'ATTESTATION_ONLY', false \
+         FROM employment_assignments a WHERE a.superseded_at IS NULL LIMIT 1";
+    let of_the_group = format!(
+        "{group}; UPDATE period_locks SET pay_group_id = (SELECT id FROM pay_groups) WHERE id = '{lock}'"
+    );
+    let steps = [
+        ("SELECT 1", true, vec![]),
+        (
+            "UPDATE period_locks SET period_end = '2026-09-20'",
+            false,
+            vec![],
+        ),
+        (&of_the_group, false, vec!["Office".to_owned()]),
+        ("UPDATE pay_groups SET sensitive = true", false, vec![]),
+    ];
+    for (step, whole_month, pay_groups) in steps {
+        seed(&w.owner, step.to_owned()).await;
+        let found = board(&w).await.0.summary.unwrap().after_close_payroll_lock;
+        let expected = PayrollLock {
+            whole_month,
+            pay_groups,
+        };
+        assert_eq!(found, Some(expected), "after {step}");
     }
 }

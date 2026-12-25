@@ -26,7 +26,7 @@ pub(in crate::hr) struct ClockedResponse {
 }
 
 impl ClockedResponse {
-    /// `after_close` while HR's marks show the day as one that pay may be due for.
+    /// `after_close` while HR's marks show the day as one that pay may change by.
     pub(super) async fn of(
         tx: &mut sqlx::Transaction<'_, Postgres>,
         org: Uuid,

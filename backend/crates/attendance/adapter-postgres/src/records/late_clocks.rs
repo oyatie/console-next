@@ -28,6 +28,7 @@ mod closes;
 mod keep;
 mod preview;
 mod same_pay;
+pub(super) use closes::payroll_lock;
 use closes::{closed, left_by_month};
 pub(super) use keep::keep_written;
 use keep::kept_records;
@@ -43,8 +44,8 @@ pub(super) struct LateDay {
     pub after_close: AfterClose,
     /// HR's decision that the record stays, made on this clock event or a later one.
     pub kept: Option<KeptRecord>,
-    /// Left out by a payroll lock in force alone: its attendance month has no close.
-    pub payroll_locked: bool,
+    /// The payroll lock in force that alone leaves it out: its attendance month has no close.
+    pub payroll_lock: Option<Uuid>,
 }
 
 impl LateDay {
@@ -53,7 +54,7 @@ impl LateDay {
         self.kept.is_none().then_some(self.after_close)
     }
 
-    /// Whether money may be due for it and nobody has decided yet.
+    /// Whether pay may change by it and nobody has decided yet.
     pub fn owed(&self) -> bool {
         self.waiting().is_some_and(|late| late.owed)
     }
@@ -101,8 +102,9 @@ fn last_minute(clock: &OwnClock) -> u16 {
 
 /// Whether the clock alone leaves money due to someone with fixed monthly pay ([`same_pay`]).
 ///
-/// shortcut: a week planned past 40 hours has overtime inside its schedule, which is not looked for
-/// here; add it before anyone is told that nothing is due.
+/// shortcut: overtime inside the schedule is not looked for here: a week planned past 40 hours, and
+/// a part-time contract with fewer hours than the plan. Add both before a clock event in a locked
+/// month is taken.
 fn owed(plan: &DayPlan, clock: &OwnClock, notice: u32) -> bool {
     let window = clock.in_minutes.zip(clock.out_minutes);
     let Some((start, end)) = window.filter(|(start, end)| start < end) else {
@@ -179,19 +181,29 @@ fn left_out(stored: &StoredClock, (from, until): (u32, u32)) -> Option<u32> {
 ///
 /// shortcut: overtime approved after the shift is not looked at; read the decisions here if a shift
 /// approved for over four hours longer is marked while it goes on.
-fn at_work(clock: &OwnClock, plan: &DayPlan, day: Date, long_span: u32) -> bool {
+fn at_work(clock: &OwnClock, plan: &DayPlan, now: i64, long_span: u32) -> bool {
     let open = clock.again_minutes.or(clock.in_minutes);
     let Some(clock_in) = open.filter(|_| clock.out_minutes.is_none()) else {
         return false;
     };
-    let (today, minute) = kst(OffsetDateTime::now_utc());
-    let now = (today - day).whole_minutes() + minute;
     let end = plan.shift.as_ref().map(|s| s.end);
     open_clock_in(clock_in, end, long_span, now) == OpenClockIn::AtWork
 }
 
+/// The minutes of a planned day of work that were not clocked, away in between included; none while
+/// a clock-out or a clock-in is missing.
+fn short(plan: &DayPlan, stored: &StoredClock) -> Option<u32> {
+    let shift = plan.shift.as_ref().filter(|_| plan.kind == DayKind::Work)?;
+    stored.clock.in_minutes.and(stored.clock.out_minutes)?;
+    let clocked = stored.stretches.iter();
+    let clocked = clocked.map(|&(start, end)| Minutes::window(Window { start, end }));
+    let clocked = clocked.fold(Minutes::default(), Minutes::or);
+    Some(scheduled(shift).minus(clocked).count())
+}
+
 /// What a day clocked like `stored` leaves outside `entry`, its record if it has one. None where
-/// the record covers the clock events, and while the person is still at work.
+/// the record covers the clock events, while the person is still at work, and while whoever left
+/// early may come back before the planned end.
 fn left_outside(
     day: Date,
     stored: &StoredClock,
@@ -202,16 +214,24 @@ fn left_outside(
     let clock = &stored.clock;
     let held = entry.map(|e| held(e, clock, plan.shift.as_ref()));
     let covers = |(_, until)| u32::from(last_minute(clock)) <= until + settings.notice_minutes;
-    if held.is_some_and(covers) || at_work(clock, plan, day, settings.long_span_minutes) {
+    let (today, minute) = kst(OffsetDateTime::now_utc());
+    let now = (today - day).whole_minutes() + minute;
+    if held.is_some_and(covers) || at_work(clock, plan, now, settings.long_span_minutes) {
         return None;
     }
     // A clock-in alone holds no minutes, like no record.
     let entry = entry.filter(|e| e.kind != EntryKind::ClockInOnly);
+    let short = short(plan, stored).filter(|m| entry.is_none() && *m > settings.notice_minutes);
+    let end = plan.shift.as_ref().map_or(0, |s| s.end);
+    if short.is_some() && now < end.into() {
+        return None;
+    }
     Some(AfterClose {
-        owed: entry.is_some() || owed(plan, clock, settings.notice_minutes),
+        owed: entry.is_some() || short.is_some() || owed(plan, clock, settings.notice_minutes),
         clocked_at: stored.stored_at,
         entry_id: entry.map(|e| e.id),
         left_out_minutes: entry.and(held).and_then(|held| left_out(stored, held)),
+        short_minutes: short,
     })
 }
 
@@ -264,7 +284,7 @@ pub(super) async fn late_days(
                     clock: stored.clock,
                     after_close,
                     kept: None,
-                    payroll_locked: false,
+                    payroll_lock: None,
                 };
                 late.entry(m.id).or_default().insert(*day, found);
             }
@@ -274,7 +294,7 @@ pub(super) async fn late_days(
     late.retain(|person, days| {
         days.retain(|day, late| {
             let closed = closed.get(&(*person, *day));
-            late.payroll_locked = closed == Some(&true);
+            late.payroll_lock = closed.copied().flatten();
             closed.is_some()
         });
         !days.is_empty()

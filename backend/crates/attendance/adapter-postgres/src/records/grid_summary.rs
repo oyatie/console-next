@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use std::collections::{BTreeSet, HashMap};
 
-use console_attendance_application::records_read::{GridRow, MonthGridSummary};
+use console_attendance_application::records_read::{GridRow, MonthGridSummary, PayrollLock};
 use console_attendance_domain::schedule::{DayKind, winner};
 use sqlx::{Postgres, Row, Transaction};
 use time::{Date, Weekday};
@@ -73,6 +73,7 @@ pub(super) fn summarize_month_grid(
     days: &[Date],
     rows: &[GridRow],
     late: &HashMap<Uuid, LateDays>,
+    payroll_lock: Option<PayrollLock>,
 ) -> MonthGridSummary {
     let scheduled_days = rows
         .iter()
@@ -160,6 +161,6 @@ pub(super) fn summarize_month_grid(
         ),
         after_close_days: late_count(waiting().filter(|day| day.owed)),
         after_close_as_scheduled_days: late_count(waiting().filter(|day| !day.owed)),
-        after_close_payroll_locked: days().any(|day| day.payroll_locked && day.kept.is_none()),
+        after_close_payroll_lock: payroll_lock,
     }
 }

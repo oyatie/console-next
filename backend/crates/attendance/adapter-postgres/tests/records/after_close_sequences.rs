@@ -219,9 +219,7 @@ async fn every_minute_past_a_record_is_named_or_was_left_out_by_somebody(owner: 
             10 => run.void(day).await,
             _ => run.close().await,
         }
-        if step % 4 == 3 {
-            run.check(&format!("step {step}, {what} on {day:?}")).await;
-        }
+        run.check(&format!("step {step}, {what} on {day:?}")).await;
     }
     assert!(done.iter().all(|n| *n > 5), "{done:?}");
 }

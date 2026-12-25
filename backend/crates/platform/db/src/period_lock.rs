@@ -187,7 +187,8 @@ pub struct DayLock {
 }
 
 /// For the days `(employee, day, before)` that a payroll lock made before `before` covers, of the
-/// company or of the pay group the employee was in then: one such lock each, one in force first.
+/// company or of the pay group the employee was in then: one such lock each, one in force first and
+/// then the company's.
 ///
 /// A look-up, not a gate: it takes no period key, so a lock made at the same moment may not show.
 pub async fn payroll_locks_by_day(
@@ -201,7 +202,7 @@ pub async fn payroll_locks_by_day(
          JOIN period_locks l ON l.org_id = $1 AND l.domain = 'payroll' \
            AND d.day BETWEEN l.period_start AND l.period_end AND l.locked_at < d.before \
          WHERE l.pay_group_id IS NULL OR l.pay_group_id IN (", pay_groups_on!("d.employee_id", "d.day"), ") \
-         ORDER BY d.employee_id, d.day, period_lock_effective(l) DESC, l.locked_at DESC"
+         ORDER BY d.employee_id, d.day, period_lock_effective(l) DESC, l.pay_group_id IS NULL DESC, l.locked_at DESC"
     ))
     .bind(org)
     .bind(days.iter().map(|d| d.0).collect::<Vec<_>>())

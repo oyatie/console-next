@@ -21,7 +21,7 @@ properties:
             out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight. Absent while the person is clocked in.' }
             clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed.' }
         missing_out: { type: boolean, description: 'Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise.' }
-        after_close: { type: boolean, description: 'Clocked after a close that no record has taken in, and pay may be due: HR takes it over. Absent otherwise.' }
+        after_close: { type: boolean, description: 'Clocked after a close that no record has taken in, and pay may change: HR takes it over. Absent otherwise.' }
         kept:
           type: object
           description: HR kept the record of the day beside these clock times. Absent otherwise.

@@ -19,7 +19,7 @@ use super::decisions::DayRecords;
 use super::entries::history;
 use super::grid_query::GridQuery;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
-use super::late_clocks::{LateDay, LateDays, late_days, settle, show_clocks};
+use super::late_clocks::{LateDay, LateDays, late_days, payroll_lock, settle, show_clocks};
 use super::roster::{load_members, load_record_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
@@ -162,7 +162,8 @@ impl PgAttendanceStore {
                             })
                         })
                         .collect::<Result<Vec<_>, ScheduleStoreError>>()?;
-                    let summary = summarize_month_grid(&u, &days, &rows, &late);
+                    let lock = payroll_lock(tx, caller.org_id, &late, (first, last)).await?;
+                    let summary = summarize_month_grid(&u, &days, &rows, &late, lock);
                     Ok(MonthGrid {
                         month: q.month,
                         rows,

@@ -77,7 +77,7 @@ pub struct OwnMonthDay {
     /// Clocked in and not out, and more than four hours past the planned end of the shift.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub missing_out: bool,
-    /// Clocked after a close that no record has taken in, and money may be due for it: HR takes it over.
+    /// Clocked after a close that no record has taken in, and pay may change by it: HR takes it over.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub after_close: bool,
     /// HR kept the record of the day beside these clock times.
