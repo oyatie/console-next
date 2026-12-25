@@ -255,17 +255,25 @@ test.each([["drafted", null], ["drafted", "mine"], ["without wages", "theirs"]] 
   ]);
 });
 
-test("a settlement read again shows the wages somebody else saved, and who", async () => {
+// Untouched, or with the same amount typed another way, it takes them. Text that reads as no number equals none and is not sent.
+test.each([[null, 0], ["9,200,000.00", 0], ["011,000,000", 0], ["11,000,000.00", 0], ["9,200,000 9,100,000", 1]] as const)("a settlement read again shows what somebody else saved, and who; with %s typed there are %i choices to make", async (typed, choices) => {
   let current: object = drafted();
-  await serve(() => current, () => ({ json: current }));
+  const sent = await serve(() => current, () => ({ json: current }));
   const labels = await showSettlement();
-  await page.getByText("4,567,890").first().waitFor();
-  current = corrected;
+  const total = page.getByRole("textbox", { name: labels.fields.totalWage });
+  await (typed ? total.fill(typed) : total.waitFor());
+  current = drafted({ ...later, average_wage_total_won: 11_000_000, severance_pay_won: 5_678_901 });
   await page.evaluate(() => (window as unknown as { reread: () => Promise<void> }).reread());
   await page.getByText(/^Colleague/).waitFor();
-  expect(await page.getByRole("textbox", { name: labels.fields.totalWage }).inputValue()).toBe("11,000,000");
-  await page.getByText("5,678,901").first().waitFor();
-  expect(await page.getByText(labels.whyChanged).count()).toBe(0);
+  const keepMine = page.getByRole("button", { name: labels.keepMine, exact: true });
+  expect(await keepMine.count()).toBe(choices);
+  await page.getByText("5,678,901").first().waitFor({ state: choices ? "detached" : "visible" });
+  if (!choices) return expect([await total.inputValue(), await page.getByText(labels.whyChanged).count()]).toEqual(["11,000,000", 0]);
+  await page.getByText(`${labels.fields.totalWage} · ${labels.mine} ${typed} · ${labels.current} 11,000,000`).waitFor();
+  await keepMine.click();
+  await page.getByRole("button", { name: labels.calculate, exact: true }).click();
+  await page.locator('[aria-invalid="true"]').waitFor();
+  expect(sent).toHaveLength(0);
 });
 
 test("an amount pasted from a sheet with zero decimals is the figure that was calculated, so it can be submitted", async () => {
