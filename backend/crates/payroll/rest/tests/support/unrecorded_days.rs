@@ -78,7 +78,7 @@ async fn a_run_asks_about_planned_days_its_early_close_left_without_a_record(poo
     let said = [
         (true, note("days_asked", 1, &days)),
         (false, note("days_in_monthly_pay", 1, &days)),
-        (false, note("wage_unit_missing", 1, &third)),
+        (true, note("wage_unit_missing", 1, &third)),
     ];
     assert_eq!(shop.stated(run).await, said);
     shop.calculate(run, 0).await;
@@ -150,7 +150,7 @@ async fn one_reason_answers_the_questions_about_several_people(pool: PgPool) {
     let done = shop.done(run, path, answer(&known)).await;
     assert_eq!(done, json!({"resolved": 3}));
     shop.asks(run, everyone("CONFIRMED")).await;
-    let answered: i64 = sqlx::query_scalar("SELECT count(*) FROM payroll_run_exceptions x JOIN audit_events a ON a.target_id = x.id::text AND a.action = 'payroll_run.exception_resolve' WHERE x.run_id = $1 AND x.resolved_reason = 'Nobody worked'")
+    let answered: i64 = sqlx::query_scalar("SELECT count(*) FROM payroll_run_exceptions x JOIN audit_events a ON a.target_id = x.id::text AND a.action = 'payroll_run.exception_resolve' AND a.after_snap->'detail' = x.detail WHERE x.run_id = $1 AND x.resolved_reason = 'Nobody worked'")
         .bind(run)
         .fetch_one(&shop.pool)
         .await
@@ -202,6 +202,12 @@ async fn the_next_run_asks_about_days_that_were_still_to_come(pool: PgPool) {
     let new = shop.about(0, "OPEN", &[(None, &since)]);
     let ids = shop.asks(first, vec![kept.clone(), new]).await;
     confirm(first, &ids[1]).await;
+    // An answer keeps the hours it was given for.
+    let longer = format!(
+        "UPDATE attendance_close_snapshot_days SET planned_minutes = 600 WHERE work_date = '{}'",
+        since[0]
+    );
+    attendance::seed(&shop.pool, longer).await;
     shop.calculate(first, 2).await;
     let answered = shop.about(0, "CONFIRMED", &[(None, &since)]);
     let both = shop.asked(first).await.into_iter().map(|q| (q.1, q.2, q.3));

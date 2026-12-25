@@ -148,8 +148,12 @@ macro_rules! days_not_listed {
                                    CASE WHEN x.detail ? 'uncounted_days' AND x.status <> 'OPEN' THEN x.id END AS answer) own
         LEFT JOIN found ON found.employee_id = x.employee_id AND found.uncounted = own.uncounted
          AND found.answer IS NOT DISTINCT FROM own.answer
-        CROSS JOIN LATERAL (SELECT COALESCE(found.detail, CASE WHEN own.uncounted THEN '{"unlisted_days": [], "uncounted_days": []}'
-                                                               ELSE '{"unlisted_days": []}' END::jsonb) AS detail) fresh
+        -- An answer about the same days keeps the hours it was given for.
+        CROSS JOIN LATERAL (SELECT CASE WHEN own.answer IS NOT NULL
+            AND jsonb_path_query_array(x.detail, '$.uncounted_days[*].keyvalue() ? (@.key != "scheduled_minutes").value')
+              = jsonb_path_query_array(found.detail, '$.uncounted_days[*].keyvalue() ? (@.key != "scheduled_minutes").value')
+            THEN x.detail ELSE COALESCE(found.detail, CASE WHEN own.uncounted THEN '{"unlisted_days": [], "uncounted_days": []}'
+                                                               ELSE '{"unlisted_days": []}' END::jsonb) END AS detail) fresh
         WHERE x.run_id = $1 AND x.carried_from_run_id IS NULL AND x.detail ?| '{unlisted_days,awaited_days,uncounted_days}'
     )"#,
     $then

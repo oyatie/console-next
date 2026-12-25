@@ -271,7 +271,7 @@ async fn preflight_for(
         key: "unrecorded_days",
         label_ko: "unrecorded_days",
         ok: true,
-        warn: matches!(found.code.as_str(), "days_asked" | "days_to_come"),
+        warn: found.code != "days_in_monthly_pay",
         note: Some(format!(
             "{}:{}:{}:{}:{}",
             found.code, found.people, found.days, found.first, found.last

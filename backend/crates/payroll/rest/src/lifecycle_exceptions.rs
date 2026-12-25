@@ -93,6 +93,7 @@ pub(crate) async fn resolve(
                         "action": answer.action,
                         "reason": answer.reason,
                         "status": exception.status,
+                        "detail": exception.detail,
                     })),
                 )
             });

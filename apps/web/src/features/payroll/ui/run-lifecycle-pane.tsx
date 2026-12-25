@@ -191,7 +191,7 @@ export function RunLifecyclePane({
       <CommandError error={resolveCmd.error ?? resolveSelected.error} own={payrollLifecycleError} />
       <QueryState q={exceptions} compact>
         {(page) => {
-          const open = page.items.filter(exc => exc.status === "OPEN" && !awaitsCorrection(exc)).map(exc => exc.id);
+          const open = page.items.filter(exc => exc.status === "OPEN" && exc.detail.uncounted_days?.length).map(exc => exc.id);
           const selected = open.filter(id => checked.includes(id));
           return (
             <div className={s.sectionStack}>

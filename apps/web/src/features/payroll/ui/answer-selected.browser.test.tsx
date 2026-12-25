@@ -30,10 +30,11 @@ let h: Awaited<ReturnType<typeof startHarness>>;
 beforeAll(async () => { await loadCatalog("ko"); h = await startHarness("answer-selected", code); }, 60_000);
 afterAll(async () => { await h?.close(); });
 
-test("one reason and one press answer the sixty people picked, and the rest stay open", async () => {
+test("one press answers the sixty people picked, and no other question of the run", async () => {
   const { page } = h;
   const people = Array.from({ length: 61 }, (_, n) => `Person ${n + 1}`);
   const rows = [...people.map(name => question(name, days)),
+    { ...question("Bank account", {}), kind: "ACCOUNT_VERIFICATION" }, { ...question("Overtime", {}), kind: "OVERTIME_ALLOWANCE" },
     question("Corrected first", { attendance_holds: [{ entry_id: "e", work_date: "2027-01-21", from_minutes: 0, to_minutes: 60 }] })];
   const sent: unknown[] = [];
   await page.route("**/api/v1/payroll/runs/run/exceptions?*", route => {
@@ -47,14 +48,15 @@ test("one reason and one press answer the sixty people picked, and the rest stay
     return route.fulfill({ json: { resolved: answer.exception_ids.length } });
   });
   await page.goto(h.url);
-  // Someone whose overtime a correction has to settle first is not offered.
-  const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectAll", { count: 61 }), exact: true });
+  // Only days without a record share an answer: every other question keeps its own.
+  const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUnrecorded", { count: 61 }), exact: true });
   await everyone.check({ timeout: 15_000 });
   await expect(page.getByRole("checkbox")).toHaveCount(62);
   await page.getByRole("checkbox", { name: "Person 2", exact: true }).uncheck();
   await expect(everyone).not.toBeChecked();
   const confirm = page.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 60 }), exact: true });
-  await expect(confirm).toBeDisabled();
+  await expect(confirm).toBeEnabled();
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.holdSelected", { count: 60 }), exact: true })).toBeDisabled();
   await page.getByLabel(t("payrollRun.exceptions.reason")).fill(" Did not work ");
   await confirm.click();
   await expect(page.getByText("Did not work", { exact: true })).toHaveCount(60);
