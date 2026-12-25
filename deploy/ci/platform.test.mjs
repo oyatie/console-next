@@ -511,7 +511,8 @@ for (const environment of ['exit-test','template']) test(`${environment}: render
 
 // Resolve the locked images before creating the fixture. A retry must never
 // start a second container or replay an archive, restore or integrity check.
-// The registry limits pulls by the minute, so the waits are those of the publish jobs and outlast one.
+// GitHub's registry shares one limit among many users and refuses at busy moments. The tries are spread over
+// about two minutes, as in the publish jobs, so one busy moment does not fail the check.
 function prepareArchiveImage(image, run, pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)) {
   assert.match(image, /@sha256:[a-f0-9]{64}$/);
   const cached = run(['image', 'inspect', '--format', '{{.Id}}', image], 5000);
@@ -523,6 +524,7 @@ function prepareArchiveImage(image, run, pause = ms => Atomics.wait(new Int32Arr
     if (status === 0) return;
     const again = error ? error.code === 'ETIMEDOUT' : outage.test(stderr);
     if (!again || attempt === backoff.length) throw error ?? new Error(`backup fixture image pull failed for ${image}: ${stderr}`);
+    console.error(`backup fixture image pull ${attempt + 1} of ${backoff.length + 1} failed, trying again in ${backoff[attempt]}s: ${error?.code ?? stderr.trim()}`);
     pause(backoff[attempt] * 1000);
   }
 }
@@ -541,7 +543,7 @@ test('backup fixture outlasts a slow or stalled registry and retries only regist
   const everyWait = backoff.map(seconds => seconds * 1000);
   assert.deepEqual(calls, ['image', ...Array(backoff.length + 1).fill('pull')]);
   assert.deepEqual(waits, everyWait);
-  assert.ok(everyWait.reduce((sum, ms) => sum + ms) > 60_000, 'the waits outlast a limit that is counted by the minute');
+  assert.ok(everyWait.reduce((sum, ms) => sum + ms) > 60_000, 'the tries are spread over more than a minute, so one busy moment does not fail the check');
   prepareArchiveImage(image, run);
   assert.equal(calls.at(-1), 'image');
   assert.throws(() => prepareArchiveImage('example.invalid/backup:latest', run));
