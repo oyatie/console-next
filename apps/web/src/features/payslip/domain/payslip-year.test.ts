@@ -55,6 +55,15 @@ test("a step passes over years without a payslip and stops at the ends", () => {
   expect(payslipYearSteps(items, "2020")).toMatchObject({ earlier: null, later: { id: "mid" } });
 });
 
+test("December's work paid in January is counted in the year it was done, as the yearly withholding counts it", () => {
+  const paidInJanuary = slip("arrears", "2027-01", { period_start: "2026-12-01", period_end: "2026-12-31" });
+  const items = [slip("next", "2027-02", { period_start: "2027-01-01", period_end: "2027-01-31" }), paidInJanuary, slip("before", "2026-12")];
+  expect(payslipYearRows(items, "2026").map(row => row.doc.id)).toEqual(["arrears", "before"]);
+  expect(payslipYearRows(items, "2027").map(row => row.doc.id)).toEqual(["next"]);
+  expect(payslipYearSteps(items, "2026")).toMatchObject({ earlier: null, later: { id: "next" } });
+  expect(payslipYearSteps(items, "2027")).toMatchObject({ earlier: { id: "arrears" }, later: null });
+});
+
 test("a payslip issued after midnight in Korea is dated that day", () => {
   expect(issuedOn({ ...slip("a", "2026-12"), created_at: "2026-12-31T15:30:00Z" })).toBe("2027-01-01");
 });

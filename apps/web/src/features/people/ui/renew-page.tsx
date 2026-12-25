@@ -17,6 +17,7 @@ import { Banner } from "../../../ui/banner/banner";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import type { BulkRequest } from "../api";
 import { appointInChunks, previewInChunks, remainingOf } from "../api/bulk-chunks";
+import { DETAIL_READS } from "../api/data-health";
 import { renewBatches, tallyChoices, type RenewBatch, type RenewChoice } from "../domain/renew";
 import { ChunksLeft } from "./chunks-left";
 import { RenewTable } from "./renew-table";
@@ -77,7 +78,7 @@ function RenewWorkspace() {
       if (!check && out.sent.length === 0 && out.failed && (!outcomeUnknown(out.failed.error) || out.unsent.length === 0)) throw out.failed.error;
       return { refused: no, out, bodies };
     },
-    invalidates: ["/api/v1/employees", ...ORG_READS],
+    invalidates: [...DETAIL_READS, ...ORG_READS],
     onSuccess: ({ refused: no, out, bodies }) => {
       setRefused(no);
       if (!out) return;

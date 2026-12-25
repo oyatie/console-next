@@ -36,4 +36,5 @@ test("a typed date takes the forms people type, and only real days", () => {
   expect(normalizeDate("2026/1/5")).toBe("2026-01-05");
   expect(normalizeDate("2026-13-01")).toBeNull();
   expect(normalizeDate("abc")).toBeNull();
+  for (const digits of ["251224", "202512", "2025111"]) expect(normalizeDate(digits), digits).toBeNull();
 });

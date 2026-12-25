@@ -7,6 +7,7 @@ export const koAttendanceSchedule: Record<keyof typeof enAttendanceSchedule, str
   "attendanceSchedule.tree.inherited": "{pattern} · {from} 기준",
   "attendanceSchedule.tree.noSchedule": "일정 없음",
   "attendanceSchedule.tree.missing": "일정 없음 {count, number}명",
+  "attendanceSchedule.notOnSheet": "{date}에는 이 근무표에 없는 직원입니다",
   "attendanceSchedule.unscheduled.banner": "근무 일정이 지정되지 않은 {count, number}명은 소정근로를 알 수 없어 미기록과 연장을 판정하지 않습니다 · 전체 {total, number}명",
   "attendanceSchedule.receipt.cancel": "적용 전 취소",
   // Scope tree

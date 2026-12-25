@@ -6,8 +6,7 @@ import { reasonLabel } from "../../../lib/reason-codes";
 import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { DerivedValue } from "../../../ui/field/derived-value";
 import { actor } from "../../../lib/labels";
-import { todayKst } from "../../../lib/pure/today";
-import { daysBetween, isDate } from "../../../ui/date/days";
+import { isDate } from "../../../ui/date/days";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { employeeQuery, eventsQuery } from "../api";
 import { byEffective, tenure } from "../domain/lifecycle";
@@ -16,18 +15,12 @@ import { ineligibleSeverance, settlementOutcome } from "../domain/severance";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { ExitDeadlines } from "./exit-deadlines";
 import { NoticePayFact } from "./exit-notice-pay";
+import { RelDay } from "./rel-day";
 import { useCaseActions } from "./use-case-actions";
 import s from "./exit.module.css";
-import { Muted } from "../../../ui/muted/muted";
 
 type Case = components["schemas"]["EmployeeExitCase"];
 type Package = components["schemas"]["EmployeeExitSettlementPackage"];
-
-/** How far the exit date is from today, in the date field's words (D-30, today, 3 days ago). */
-export function RelDay({ date }: { date: string }) {
-  const days = daysBetween(todayKst(), date);
-  return <bdi className={s.noWrap}><Muted>{days === 0 ? t("uiDate.today") : days > 0 ? t("uiDate.ahead", { days }) : t("uiDate.ago", { days: -days })}</Muted></bdi>;
-}
 
 /**
  * What a decision on the case rests on: who reported it, why, and who confirmed it as HR (Home's exit queue

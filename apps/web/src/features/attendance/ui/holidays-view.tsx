@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -17,9 +18,9 @@ import { Table } from "../../../ui/table";
 import { ScheduleSection } from "./schedule-section";
 import { holidaysQuery, retireHoliday, type ContractualHoliday, type ScheduleTree } from "../api";
 import { refusalText, ruleText } from "../present";
-import { HolidaySheet } from "./holiday-sheet";
 import { PeriodStepper } from "./period-stepper";
 
+const HolidaySheet = lazy(() => chunk(import("./holiday-sheet")).then((m) => ({ default: m.HolidaySheet })));
 
 /**
  * company holiday (A2-holidays, +add): the company's own rest days from the work rules or a collective agreement. Unlike public holiday they are this
@@ -67,7 +68,11 @@ export function HolidaysView({ tree, onDone, consoleMode = false }: { tree: Sche
           {body}
         </Card>
       )}
-      <HolidaySheet open={adding} tree={tree} onClose={() => setAdding(false)} onAdded={(message) => (setAdding(false), onDone(message))} />
+      {adding && (
+        <Suspense fallback={null}>
+          <HolidaySheet open tree={tree} onClose={() => setAdding(false)} onAdded={(message) => (setAdding(false), onDone(message))} />
+        </Suspense>
+      )}
       <RetireSheet holiday={retiring} onClose={() => setRetiring(null)} onRetired={(message) => (setRetiring(null), onDone(message))} />
     </>
   );

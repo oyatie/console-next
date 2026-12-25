@@ -5,3 +5,4 @@
 .widest > :last-child { visibility: hidden; }
 .widest > :last-child > i { font-style: normal; }
 .widest > :last-child > i::before { content: "0"; }
+.widest > [data-room]::before { content: attr(data-room); }

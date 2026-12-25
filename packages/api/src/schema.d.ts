@@ -9018,7 +9018,7 @@ export interface paths {
         };
         /**
          * Tenant- and branch-scoped people data-health overview
-         * @description Returns batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded zero-PII drilldown items, and EmployeeDirectoryManage-gated latest import status.
+         * @description Returns the missing details by the step they block and the day that step is due, batched statutory register completeness, identity document coverage, workplace and department placement counts, boolean-only bank account readiness, identity review counts, failed lifecycle action counts, bounded drilldown items, and EmployeeDirectoryManage-gated latest import status. A person is named as the directory list names them to the same reader; no other personal value is returned.
          */
         get: operations["getPeopleDataHealth"];
         put?: never;
@@ -12895,8 +12895,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Review my issued payroll withholding by employer and attribution year
-         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and final settlements, which issue no payslip, and does not determine annual tax liability. A missing attribution month is counted as unresolved for the period-end year. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
+         * Review my issued payroll withholding by employer and year earned
+         * @description Only the original recipient with a current employee link and Cedar self-read can read this summary. It covers reconciled issued receipts in Console. It excludes drafts and final settlements, which issue no payslip, and does not determine annual tax liability. Wages count in the year their base period ends in, whichever year they are paid in. A missing attribution month is counted as unresolved. When unresolved_count is positive, employers is empty and all annual amounts are withheld. Ask payroll to check the issued records.
          */
         get: operations["reviewMyAnnualWithholding"];
         put?: never;
@@ -13013,7 +13013,7 @@ export interface paths {
         put?: never;
         /**
          * Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. A line whose pay differs from its reviewed register stays blocked with REGISTER_MISMATCH or REGISTER_DEDUCTIONS_MISMATCH, and one whose stored earning items no longer hold with EARNING_ITEMS_INVALID; the other lines are calculated. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
+         * @description A run on closed attendance takes the snapshots of a month reopened and locked again; it answers 409 attendance_changed while a month it reads is open again. Someone the new snapshot no longer holds leaves the run when they are no longer employed in the attendance period; anyone else's line stays blocked with ATTENDANCE_NOT_CLOSED until a close holds them. A line whose pay differs from its reviewed register stays blocked with REGISTER_MISMATCH or REGISTER_DEDUCTIONS_MISMATCH, and one whose stored earning items no longer hold with EARNING_ITEMS_INVALID; the other lines are calculated. Someone who left that way returns once they belong on the run again, unless another run already pays them for the period.
          */
         post: operations["calculatePayrollRun"];
         delete?: never;
@@ -13067,7 +13067,7 @@ export interface paths {
         put?: never;
         /**
          * APPROVE or REJECT a SUBMITTED run under maker-checker separation of duties (the decider must not be the submitter)
-         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate.
+         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. It answers 409 days_not_listed when days that no run lists came up since the calculation; withdraw the run and calculate it again, which asks about them.
          */
         post: operations["decidePayrollRun"];
         delete?: never;
@@ -13259,7 +13259,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a CALCULATED run for approval; fail-closed while any exception is still OPEN (409 carries the open count in error.details.open)
-         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate.
+         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. Refused with 409 days_not_listed when days that no run lists came up since the calculation; calculate again, which asks about them.
          */
         post: operations["submitPayrollRun"];
         delete?: never;
@@ -13300,7 +13300,7 @@ export interface paths {
         put?: never;
         /**
          * Verify run members’ wage sources and calculate draft payroll in one transaction.
-         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month). Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
+         * @description Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
          */
         post: operations["verifyPayrollWageSources"];
         delete?: never;
@@ -13318,7 +13318,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw a REJECTED run, or a SUBMITTED run whose closed attendance changed since, back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible */
+        /** Withdraw a REJECTED run, or a SUBMITTED run whose closed attendance changed since or that leaves out days no run lists, back to CALCULATED, clearing the submit/decide columns so a fresh maker-checker pair is admissible */
         post: operations["withdrawPayrollRun"];
         delete?: never;
         options?: never;
@@ -18523,7 +18523,10 @@ export interface components {
              * @description When the current step is due. In the approvals list it is omitted until the returns release is on.
              */
             due_at?: string | null;
+            /** @description Changes with every submission and every decided step; sent back with a bulk decision. */
             revision?: number;
+            /** @description How many times the document has been submitted. */
+            submission?: number;
             step_up_required?: boolean;
             /** @description The delegator whose authority the viewer decides under. In the approvals list it is omitted until the returns release is on. */
             delegated_from?: {
@@ -22909,7 +22912,7 @@ export interface components {
             reason?: string;
             /** @description Optional optimistic concurrency step identifier. */
             expected_step_id?: components["schemas"]["Uuid"];
-            /** @description Optional optimistic concurrency version token. */
+            /** @description The decision_version of the run detail the decider read. A missing one, or one of a run that changed since, is refused with 409 stale_version. */
             expected_version?: string;
             /** @description Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent). */
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
@@ -30744,6 +30747,22 @@ export interface components {
                 } & {
                     [key: string]: unknown;
                 })[];
+                /** @description On PRORATION, days that no payroll run lists someone of this pay group for, in the run's period or that of an earlier approved run of the group. Another run that asks about a day asks alone. */
+                unlisted_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                }[];
+                /** @description On PRORATION, such days while the run of the person's earlier pay group that decides them has not closed. */
+                awaited_days?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                    /** @description The group's name; absent when it is restricted. */
+                    pay_group?: string;
+                }[];
             } & {
                 [key: string]: unknown;
             };
@@ -30764,6 +30783,8 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
         };
         PayrollExceptionPage: {
+            /** @description Opaque version of the run these exceptions belong to, sent back as expected_version with a resolution. */
+            decision_version?: string | null;
             items: components["schemas"]["PayrollException"][];
             /** Format: int64 */
             total: number;
@@ -31220,7 +31241,7 @@ export interface components {
             source_period: string;
             /** @description True when no line of this run would carry a provisional mark. */
             rates_confirmed: boolean;
-            /** @description Deduction codes the run's lines carry as provisional, premiums read on the period end and employment insurance on the pay date. */
+            /** @description Deduction codes the run's lines carry as provisional, every premium read on the period end. */
             pending_provisional_rate_codes: string[];
             /** Format: int64 */
             total_provisional_won: number;
@@ -31333,6 +31354,8 @@ export interface components {
             /** @description True when the caller sees only authorized lines and their subtotals. Whole-run actions are unavailable. */
             scope_limited?: boolean;
             run: components["schemas"]["PayrollRunSummary"];
+            /** @description Opaque version of the run these figures state, sent back as expected_version with a decision. null when scope_limited. */
+            decision_version?: string | null;
             legal_basis: Record<string, never>;
             source_summary: Record<string, never>;
             lines: components["schemas"]["PayrollLineSummary"][];
@@ -31361,7 +31384,7 @@ export interface components {
             can_record_retro?: boolean;
             /** @description The run's status admits the wage ledger and bank transfer exports. Always sent; optional for older servers. */
             can_export?: boolean;
-            /** @description The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers. */
+            /** @description The run goes back to calculation (withdrawPayrollRun) - REJECTED, or SUBMITTED on closed attendance that changed since or while days that no run lists came up, which nobody can approve; never a settlement statement's run. Always sent; optional for older servers. */
             can_withdraw?: boolean;
         };
         /** @enum {string} */
@@ -31737,7 +31760,8 @@ export interface components {
                     career: number;
                 };
             };
-            id_summary: {
+            /** @description Kinds of registration number on record; only for a manager of every record. */
+            id_summary?: {
                 /** Format: int64 */
                 rrn_recorded: number;
                 /** Format: int64 */
@@ -31798,6 +31822,80 @@ export interface components {
                 employment_status: "PRE_HIRE" | "ACTIVE" | "ON_LEAVE";
                 missing_categories: string[];
             }[];
+            /** @description Missing details by the step they block, for the steps asked for. Each figure counts every row of its window and the people in them, each once. */
+            work?: {
+                overdue: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                week: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                dated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                undated: {
+                    /** Format: int64 */
+                    people: number;
+                    /** Format: int64 */
+                    rows: number;
+                };
+                /** @description Dated rows, soonest first and at most 100 of each window, then the undated ones. */
+                rows: {
+                    step: string;
+                    /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`. */
+                    field: string;
+                    /**
+                     * Format: date
+                     * @description Absent when no step with a day of its own waits for the detail.
+                     */
+                    due_on?: string;
+                    /** Format: int64 */
+                    due_in_days?: number;
+                    /** @description How close the day is. WEEK is today and the seven days after it. */
+                    window: string;
+                    statutory: boolean;
+                    /** @description The insurer whose acquisition report is due first. */
+                    insurer?: string;
+                    pay_group?: string;
+                    /** @description The month the payroll is for, YYYY-MM. */
+                    pay_month?: string;
+                    /** Format: int64 */
+                    people_count: number;
+                    first: {
+                        employee_id: components["schemas"]["Uuid"];
+                        employee_number?: string;
+                        name: string;
+                    };
+                    /** @description The first 50 of the people counted. */
+                    employee_ids: components["schemas"]["Uuid"][];
+                    /** @description Those of `employee_ids` whose detail the caller may record. */
+                    recordable_ids: components["schemas"]["Uuid"][];
+                }[];
+                /** @description People by step, whichever steps are asked for. */
+                steps: {
+                    step: string;
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description People with work by place, whichever place is chosen. */
+                places: {
+                    legal_entity_id?: components["schemas"]["Uuid"];
+                    workplace_id?: components["schemas"]["Uuid"];
+                    /** Format: int64 */
+                    people: number;
+                }[];
+                /** @description Details nobody is missing. */
+                complete: string[];
+            };
             latest_import?: {
                 run_id: components["schemas"]["Uuid"];
                 status: string;
@@ -34126,6 +34224,8 @@ export interface components {
             action: "CONFIRM" | "HOLD";
             /** @description Required for HOLD (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description The decision_version of the exceptions the reader saw. A missing one, or one of a run that was calculated again since, is refused with 409 stale_version. */
+            expected_version?: string;
         };
         ResolvedInstance: {
             /** Format: uuid */
@@ -56484,6 +56584,14 @@ export interface operations {
                 category?: "birth" | "job" | "hire" | "contractEnd" | "sex" | "address" | "career" | "rrn_missing" | "unplaced" | "department_missing" | "bank_account_missing" | "identity_review" | "failed_action" | "register_incomplete" | "nationality_missing" | "residence_missing" | "emergency_contact_pending";
                 /** @description Maximum number of drilldown items returned (1..=50). */
                 limit?: number;
+                /** @description One employment status or a comma-separated list (PRE_HIRE, ACTIVE, ON_LEAVE). */
+                status?: string;
+                legal_entity_id?: components["schemas"]["Uuid"];
+                workplace_id?: components["schemas"]["Uuid"];
+                /** @description The steps whose work is wanted, comma-separated (ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD); every step without it. */
+                steps?: string;
+                /** @description One person of the cohort alone. */
+                employee_id?: components["schemas"]["Uuid"];
             };
             header?: never;
             path?: never;
@@ -56491,7 +56599,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description People data-health metrics and bounded zero-PII drilldown items. */
+            /** @description People data-health metrics, dated work and bounded drilldown items. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -65731,6 +65839,7 @@ export interface operations {
                             receipts: {
                                 /** Format: uuid */
                                 document_id: string;
+                                /** @description The month worked, which the run's base period ends in. */
                                 month: string;
                                 calculation_version: number;
                                 amounts: components["schemas"]["IssuedWithholdingAmounts"];

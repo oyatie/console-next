@@ -2,14 +2,12 @@
 use super::FilingQuery;
 use sqlx::{Postgres, QueryBuilder};
 
-pub(super) fn push_employee_join(q: &mut QueryBuilder<Postgres>, lightweight: bool) {
-    q.push(" FROM sources l ").push(if lightweight {
-        // The whole-cohort rank can join the canonical roster once.
-        "JOIN person_employees_current x ON x.org_id=l.org_id AND x.id=l.employee_id"
-    } else {
-        // Page hydration must probe only the selected employees, even before ANALYZE.
-        "JOIN LATERAL (SELECT * FROM person_employees_current WHERE org_id=l.org_id AND id=l.employee_id OFFSET 0) x ON true"
-    });
+pub(super) fn push_employee_join(q: &mut QueryBuilder<Postgres>) {
+    // Each event looks up its own person. Joined as a set before ANALYZE, every event was re-read for each person.
+    q.push(
+        " FROM sources l JOIN LATERAL (SELECT * FROM person_employees_current \
+        WHERE org_id=l.org_id AND id=l.employee_id OFFSET 0) x ON true",
+    );
 }
 
 pub(super) fn push_page_order(q: &mut QueryBuilder<Postgres>, query: &FilingQuery) -> &'static str {

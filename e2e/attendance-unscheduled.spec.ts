@@ -41,7 +41,8 @@ test("일정 없음: warning → filtered people → assign one person; month sa
   await chooseRadio(assign, /기본 일정/);
   await assign.getByRole("button", { name: /^1명에게 .+부터 적용$/ }).click();
   await expect(admin.getByRole("button", { name: "일정 지정", exact: true })).toHaveCount(2);
-  await expect(admin.getByText(/3명 · 정상 1 · 일정 없음 2/)).toBeVisible();
+  // The person assigned counts as working, or as off when the test runs on a weekend or public holiday.
+  await expect(admin.getByText(/3명 · 정상 1 · 일정 없음 2|3명 · 일정 없음 2 · .*휴일·휴무 1/)).toBeVisible();
   // The filter survives a reload; the server, rather than loaded browser rows, owns the counts.
   await admin.reload();
   await expect(admin.getByRole("button", { name: "일정 지정", exact: true })).toHaveCount(2);
@@ -53,7 +54,7 @@ test("일정 없음: warning → filtered people → assign one person; month sa
   await go(admin, `/attendance?tab=day&date=${date}`);
   await admin.getByRole("button", { name: "소정대로 기록", exact: true }).click();
   await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).toContainText("일정 없음 2");
-  await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).toContainText("본인·마감 0");
+  await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).toContainText("잠긴 0");
 
   // Once the scheduled record is saved, compact folds it; detail must restore the ledger population.
   await admin.getByRole("button", { name: "저장", exact: true }).click();

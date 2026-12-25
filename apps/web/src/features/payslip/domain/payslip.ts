@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { kstDayIso } from "../../../lib/pure/kst-day";
 import { readEarningItems, type IssuedEarning } from "./earning-items";
 import type { components } from "@console/api/schema";
 
@@ -90,13 +91,19 @@ export function formatShortMonthDay(isoDate: string | null | undefined): string 
   return isoDate.slice(5, 10);
 }
 
+/** The month worked, which the base period ends in, whichever month the run is named after or paid in. */
 export function payslipMonth(doc: Pick<InboxDocSummary, "title" | "payslip_meta">): string | null {
   const meta = doc.payslip_meta;
-  if (isValidMonth(meta?.attribution_month)) return meta.attribution_month;
   const endMonth = meta?.period_end?.slice(0, 7);
   if (isValidMonth(endMonth)) return endMonth;
+  if (isValidMonth(meta?.attribution_month)) return meta.attribution_month;
   const match = /\d{4}-(?:0[1-9]|1[0-2])/.exec(doc.title);
   return match ? match[0] : null;
+}
+
+/** The year the wages were earned in. */
+export function payslipYear(doc: Pick<InboxDocSummary, "title" | "payslip_meta">): string | null {
+  return payslipMonth(doc)?.slice(0, 4) ?? null;
 }
 
 export function selectPayslipDoc(
@@ -118,7 +125,7 @@ export function selectPayslipDoc(
     return byMonth ? { active: byMonth, month: requestedMonth } : { active: null, month: requestedMonth };
   }
   const latest = items[0]!;
-  const latestMonth = payslipMonth(latest) ?? (isValidMonth(latest.created_at.slice(0, 7)) ? latest.created_at.slice(0, 7) : null);
+  const latestMonth = payslipMonth(latest) ?? kstDayIso(latest.created_at)?.slice(0, 7) ?? null;
   return { active: latest, month: latestMonth };
 }
 

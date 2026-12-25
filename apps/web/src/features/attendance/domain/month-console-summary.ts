@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
 import { markTone } from "./day";
+import { cellOn } from "./grid";
 
 type GridRow = components["schemas"]["AttendanceGridRow"];
 type Mark = components["schemas"]["AttendanceMark"];
@@ -162,9 +163,9 @@ export function extractOpenIssues(rows: readonly GridRow[]): OpenIssueRow[] {
   return items;
 }
 
-export function summarizeDailyFooter(rows: readonly GridRow[], dayCount: number) {
-  const workedCount = Array.from({ length: dayCount }, () => 0);
-  const approvedOtMinutes = Array.from({ length: dayCount }, () => 0);
+export function summarizeDailyFooter(rows: readonly GridRow[], days: readonly string[]) {
+  const workedCount = days.map(() => 0);
+  const approvedOtMinutes = days.map(() => 0);
   let recognisedMinutes = 0;
   let outsideMinutes = 0;
   let unapprovedMinutes = 0;
@@ -174,8 +175,8 @@ export function summarizeDailyFooter(rows: readonly GridRow[], dayCount: number)
     recognisedMinutes += row.totals.recognised;
     outsideMinutes += row.totals.outside_scheduled ?? row.totals.approved + row.totals.unrecognised;
     unapprovedMinutes += row.totals.unrecognised;
-    for (let c = 0; c < dayCount; c += 1) {
-      const cell = row.cells[c];
+    for (const [c, date] of days.entries()) {
+      const cell = cellOn(row, date);
       if (!cell) continue;
       if (cell.recognised > 0) workedCount[c]! += 1;
       if ((cell.marks?.length ?? 0) > 0) issueCount += 1;
