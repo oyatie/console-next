@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
@@ -7,6 +7,7 @@ import { t } from "@console/i18n";
 import { HeartPulse, SlidersHorizontal, Upload } from "lucide-react";
 import { chunk } from "../../../lib/chunk-guard";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
+import { focusIfLost } from "../../../lib/react/announce";
 import { QueryState } from "../../../lib/react/query-state";
 import { isImeKey } from "../../../lib/pure/ime";
 import { myAccessQuery } from "../../../reference/authz/api";
@@ -84,6 +85,10 @@ export function RosterConsole({
     find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord, scroller, scrollRef, onRowFocus, filtered, customFilters, sameName, onRowAction,
   } = screen;
 
+  // A receipt here from the first draw came with the reader from another tab, where the control they pressed is gone: the
+  // heading takes focus from here, once it is drawn, however long that took, unless they already went on elsewhere.
+  const [arrived] = useState(recorded);
+  useEffect(() => { if (arrived) focusIfLost("people-title"); }, [arrived]);
   const isPhone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, getPhoneServerSnapshot);
   const asOfEnabled = useReleaseToggle("hr-as-of-roster");
   const [colsOpen, setColsOpen] = useState(false);

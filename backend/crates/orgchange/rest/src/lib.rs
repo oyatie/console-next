@@ -26,6 +26,7 @@ pub use error::RestError as OrgChangeRefusal;
 use error::*;
 use legacy::*;
 pub use openapi::OPENAPI_FRAGMENT;
+pub use org_units::unit_path;
 use org_units::*;
 use requests::*;
 pub use step_decision::decide_step_as;

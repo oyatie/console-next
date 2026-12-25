@@ -5,7 +5,7 @@
 export type Cell = { row: string; col: string };
 export type Range = { anchor: Cell; focus: Cell };
 type Rect = { top: number; left: number; bottom: number; right: number };
-type Axes = { rows: readonly string[]; cols: readonly string[] };
+export type Axes = { rows: readonly string[]; cols: readonly string[] };
 
 export const at = (row: string, col: string): Range => ({ anchor: { row, col }, focus: { row, col } });
 /** Where a cell is drawn today, or null when its row or column is not shown (filtered out, removed, not loaded). */
@@ -13,6 +13,12 @@ export const indexOf = (cell: Cell, a: Axes) => {
   const r = a.rows.indexOf(cell.row);
   const c = a.cols.indexOf(cell.col);
   return r < 0 || c < 0 ? null : { r, c };
+};
+/** Where a key stands among those shown `now`, or would: under the nearest one above it in the order it was last shown in, else over the nearest below. */
+export const standsAt = (key: string, was: readonly string[], now: readonly string[]) => {
+  if (now.includes(key)) return now.indexOf(key);
+  const shown = new Set(now), at = was.indexOf(key), above = was.slice(0, Math.max(0, at)).findLast((x) => shown.has(x));
+  return above === undefined ? Math.max(0, now.indexOf(was.slice(at + 1).find((x) => shown.has(x)) ?? "")) : now.indexOf(above) + 1;
 };
 /** The range's rectangle in today's order, or null when a corner is not shown. */
 export const rectIn = (range: Range | null, a: Axes): Rect | null => {

@@ -6,10 +6,10 @@ import { t } from "@console/i18n";
 import { isFounding, registrationGaps, stepsFor, type CreateField, type WizardStep } from "../domain/create";
 import { useCreate, WIZARD_DRAFT, type Then } from "./use-create";
 
-const FIELD_ORDER: CreateField[] = ["brn", "crn", "openedOn", "businessAddress", "headOfficeAddress", "incorporatedOn", "eInvoiceEmail", "mainPhone", "certIssuedOn"];
+const FIELD_ORDER: CreateField[] = ["brn", "crn", "openedOn", "businessAddress", "headOfficeAddress", "incorporatedOn", "capitalWon", "eInvoiceEmail", "mainPhone", "certIssuedOn"];
 /** The step that shows a field (company-04: the foot sends the user to it); a founding entity asks its head office with the registry. */
 const stepIn = (founding: boolean) => (f: CreateField): WizardStep =>
-  f === "incorporatedOn" || f === "mainPhone" || (founding && f === "headOfficeAddress") ? "registry" : "certificate";
+  f === "incorporatedOn" || f === "capitalWon" || f === "mainPhone" || (founding && f === "headOfficeAddress") ? "registry" : "certificate";
 /** After the step renders, the first flagged input takes focus. */
 const focusFlagged = () => requestAnimationFrame(() => document.querySelector<HTMLElement>("main [aria-invalid='true']")?.focus());
 

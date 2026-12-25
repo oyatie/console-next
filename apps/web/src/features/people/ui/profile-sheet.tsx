@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDate, fmtKrw, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtKrw } from "@console/i18n/format";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
-import { FORMATS } from "../../../lib/pure/formats";
+import { FORMATS, phoneE164 } from "../../../lib/pure/formats";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -16,6 +16,8 @@ import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { correctEmployee, fileRequest, type ChangeRequest, type Correction, type CorrectionChanges } from "../api";
 import { changes, EMPTY, secondPersonFields, type Current, type Draft, type Field as Key } from "../domain/corrections";
 import { Composer } from "../../../ui/composer/composer";
+import { wholeProblem } from "../../../ui/number-field/whole-amount";
+import { WholeInput } from "../../../ui/number-field/whole-input";
 import s from "./lifecycle.module.css";
 
 type Detail = components["schemas"]["EmployeeDetail"];
@@ -40,10 +42,17 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
   const current: Current = { name: e.name, phone: (m?.phone_e164 ?? d.phone_e164) ?? undefined, hire_date: e.hire_date ?? undefined, employment_type: m?.employment_type ?? undefined, base_pay: m?.base_pay != null ? String(m.base_pay) : undefined };
-  const diff = changes(current, v);
+  // A branch reader is not shown phone or pay (the server omits them): said, not shown as empty.
+  const hidden = (k: Key) => (k === "phone" || k === "base_pay") && Boolean(m) && m?.base_pay === undefined;
+  // The first employment type makes the employment record a pay is kept on; a pay typed into a box that is gone counts for nothing.
+  const payShown = kind === "PROFILE_CORRECTION" && Boolean(m || v.employment_type) && !hidden("base_pay");
+  const shown = payShown ? v : { ...v, base_pay: "" };
+  const diff = changes(current, shown);
   const second = secondPersonFields(diff, current);
   const other = mode === "request" && kind === "OTHER";
-  const missing = { kind: !kind, fields: kind === "PROFILE_CORRECTION" && Object.keys(diff).length === 0, reason: !reason.trim(), note: other && !note.trim() };
+  const pay = wholeProblem(shown.base_pay);
+  const phone = Boolean(kind === "PROFILE_CORRECTION" && diff.phone && !phoneE164(diff.phone));
+  const missing = { kind: !kind, pay: pay !== undefined, phone, fields: kind === "PROFILE_CORRECTION" && Object.keys(diff).length === 0 && !pay, reason: !reason.trim(), note: other && !note.trim() };
   const count = Object.values(missing).filter(Boolean).length;
   const run = useCommand({
     run: async (): Promise<ProfileDone> =>
@@ -57,8 +66,6 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
     run.reset();
     setV((x) => ({ ...x, ...patch }));
   };
-  // A branch reader is not shown phone or pay (the server omits them): said, not shown as empty.
-  const hidden = (k: Key) => (k === "phone" || k === "base_pay") && Boolean(m) && m?.base_pay === undefined;
   const was = (k: Key) => {
     const c = current[k];
     if (hidden(k)) return t("people.field.restricted");
@@ -111,8 +118,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
           <DateField label={t("profile.field.hire_date")} required={false} value={v.hire_date} onChange={(hire_date) => set({ hire_date })} today={todayKst()} max={todayKst()} basis={hint("hire_date")} />
           {/* A field the requester may not read is not offered (no pay change proposed unseen). HR
               corrects a phone kept on the person too, when there is no employment profile. */}
-          {(m || mode === "correct") && !hidden("phone") && <MaskedField label={t("profile.field.phone")} required={false} format={FORMATS.phone} value={v.phone} onChange={(phone) => set({ phone })} hint={hint("phone")} />}
-          {/* The first employment type makes the employment record a pay is kept on. */}
+          {(m || mode === "correct") && !hidden("phone") && <MaskedField label={t("profile.field.phone")} required={false} format={FORMATS.phone} value={v.phone} onChange={(phone) => set({ phone })} hint={hint("phone")} error={tried && phone ? t("register.err.phone") : undefined} />}
           <ChoiceField
             label={t("profile.field.employment_type")}
             required={false}
@@ -122,9 +128,9 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
             onChange={(employment_type) => set({ employment_type })}
             footer={v.employment_type && <Button variant="ghost" onClick={() => set({ employment_type: "" })}>{t("profile.clear")}</Button>}
           />
-          {(m || v.employment_type) && !hidden("base_pay") && (
-          <Field label={t("profile.field.base_pay")} required={false} unit={t("profile.won")} hint={hint("base_pay")}>
-            {(p) => <TextInput {...p} className="num" inputMode="numeric" value={v.base_pay ? fmtNumber(Number(v.base_pay)) : ""} onChange={(x) => set({ base_pay: x.target.value.replace(/\D/g, "") })} />}
+          {payShown && (
+          <Field label={t("profile.field.base_pay")} required={false} unit={t("profile.won")} hint={hint("base_pay")} error={tried ? pay : undefined}>
+            {(p) => <WholeInput {...p} value={v.base_pay} onValue={(base_pay) => set({ base_pay })} />}
           </Field>
           )}
           {mode === "correct" && second.length > 0 && <p className={s.note}>{t("profile.correct.secondNote", { fields: second.map((f) => t(`profile.field.${f}`)).join(", ") })}</p>}
