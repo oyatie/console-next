@@ -60,12 +60,25 @@ pub(crate) async fn off_work(
             OffWork::AnnualLeave,
         );
     }
+    // A leave of absence names the day over any annual leave taken within it.
+    days.extend(leaves_of_absence(tx, org, first, last, people).await?);
+    Ok(days)
+}
+
+/// Those of [`off_work`] that are on a leave of absence.
+pub(crate) async fn leaves_of_absence(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    first: Date,
+    last: Date,
+    people: &[Uuid],
+) -> Result<HashMap<(Uuid, Date), OffWork>, ScheduleStoreError> {
     let events = sqlx::query_as::<_, (Uuid, String, Date)>(ABSENCE_SQL)
         .bind(org)
         .bind(people)
         .fetch_all(tx.as_mut())
         .await?;
-    // A leave of absence names the day over any annual leave taken within it.
+    let mut days = HashMap::new();
     absences(&mut days, &events, first, last);
     Ok(days)
 }

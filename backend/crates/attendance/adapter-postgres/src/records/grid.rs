@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
-    GridCell, GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
+    AfterClose, AfterCloseFilter, GridCell, GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
 };
 use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
@@ -36,6 +36,8 @@ pub struct GridQuery {
     pub legal_entity_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
     pub unit_id: Option<Uuid>,
+    /// Only people with such a day clocked after a close.
+    pub after_close: Option<AfterCloseFilter>,
     pub cursor: Option<Uuid>,
     pub limit: usize,
 }
@@ -109,9 +111,16 @@ impl PgAttendanceStore {
                             members.push(member);
                         }
                     }
-                    let total = i64::try_from(members.len()).unwrap_or(i64::MAX);
                     let shown: Vec<_> = members.iter().collect();
                     let late = late_days(tx, caller.org_id, &u, &shown, (first, last)).await?;
+                    if let Some(filter) = q.after_close {
+                        let asked = |late: AfterClose| filter.takes(late);
+                        members.retain(|m| {
+                            let mut days = late.get(&m.id).into_iter().flat_map(LateDays::values);
+                            days.any(|day| day.waiting().is_some_and(asked))
+                        });
+                    }
+                    let total = i64::try_from(members.len()).unwrap_or(i64::MAX);
                     let start = q
                         .cursor
                         .and_then(|c| members.iter().position(|m| m.id == c).map(|i| i + 1))

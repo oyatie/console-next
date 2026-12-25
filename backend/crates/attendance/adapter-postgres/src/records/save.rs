@@ -3,7 +3,7 @@
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{
-    CellInput, Evidence, MAX_CELLS, PreviewInput, SaveInput,
+    CellInput, Evidence, KeepDay, MAX_CELLS, PreviewInput, SaveInput,
 };
 use console_attendance_application::records_read::{SavePreview, SaveReceipt};
 use console_attendance_domain::schedule::Window;
@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use super::BoardAccessFuture;
 use super::cells::{Judged, Judging, Outcome, judge, refusal_of};
+use super::late_clocks::keep_written;
 use super::next_month::retire_next_month;
 use super::save_rules::{approve_as_shown, deltas, show_approvals};
 use crate::PgAttendanceStore;
@@ -100,6 +101,7 @@ pub(crate) async fn write_batch(
     .bind(print)
     .execute(tx.as_mut())
     .await?;
+    let mut seen = Vec::new();
     for (j, kind, segments, declared, break_minutes) in &writes {
         let segments =
             serde_json::to_value(segments).map_err(|_| ScheduleStoreError::Corrupt("segments"))?;
@@ -107,9 +109,9 @@ pub(crate) async fn write_batch(
             .map(serde_json::to_value)
             .transpose()
             .map_err(|_| ScheduleStoreError::Corrupt("declared"))?;
-        sqlx::query(
+        let entry_id = sqlx::query_scalar(
             "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by, declared, break_minutes) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
         )
         .bind(caller.org_id)
         .bind(batch)
@@ -122,9 +124,14 @@ pub(crate) async fn write_batch(
         .bind(caller.user_id)
         .bind(declared)
         .bind(break_minutes.map(i16::try_from).transpose().map_err(|_| ScheduleStoreError::Corrupt("break_minutes"))?)
-        .execute(tx.as_mut())
+        .fetch_one(tx.as_mut())
         .await
         .map_err(month_closed)?;
+        let clocked_at = j.cell.clocked_at;
+        seen.extend(clocked_at.map(|clocked_at| KeepDay {
+            entry_id,
+            clocked_at,
+        }));
     }
     let days: Vec<_> = writes
         .iter()
@@ -160,7 +167,9 @@ pub(crate) async fn write_batch(
         id,
         json!({"batch_id": batch, "cells": writes.len(), "long_span_confirmations": confirmed_long_spans}),
     )?;
-    Ok((batch, vec![event]))
+    let mut events = vec![event];
+    events.extend(keep_written(tx, caller, seen).await?);
+    Ok((batch, events))
 }
 
 fn is_confirmed_long_span(j: &Judged, segments: &[Window]) -> bool {

@@ -10,7 +10,7 @@ use console_kernel_core::OrgId;
 use console_platform_db::with_audits;
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
@@ -60,6 +60,7 @@ impl PgAttendanceStore {
         key: &str,
         id: Uuid,
         value: Option<(String, bool, Option<Declared>, u32)>,
+        clocked_at: Option<OffsetDateTime>,
         reason: String,
         evidence: Evidence,
         approve: F,
@@ -90,6 +91,12 @@ impl PgAttendanceStore {
                 .ok_or(ScheduleStoreError::Corrupt("amend intent"))?
                 .push(json!(true));
         }
+        if let Some(at) = clocked_at {
+            intent
+                .as_array_mut()
+                .ok_or(ScheduleStoreError::Corrupt("amend intent"))?
+                .push(json!({ "clocked_at": at.unix_timestamp_nanos().to_string() }));
+        }
         let print = fingerprint(&intent);
         let (caller, key) = (caller.clone(), key.to_owned());
         let hours = self.declared_hours;
@@ -109,7 +116,7 @@ impl PgAttendanceStore {
                 }
                 sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
                 let (employee, date) = current_entry(tx, id).await?;
-                let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2), approves_minutes: value.as_ref().map_or(0, |v| v.3) };
+                let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2), approves_minutes: value.as_ref().map_or(0, |v| v.3), clocked_at };
                 let judged = judge(tx, &caller, vec![cell], if value.is_none() { Judging::Void } else { Judging::Save }, hours).await?;
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);
@@ -164,6 +171,7 @@ impl PgAttendanceStore {
                 input.hours,
                 input.approves_minutes,
             )),
+            input.clocked_at,
             input.reason,
             input.evidence,
             approve,
@@ -178,9 +186,16 @@ impl PgAttendanceStore {
         id: Uuid,
         input: VoidInput,
     ) -> Result<(SaveReceipt, bool), ScheduleStoreError> {
-        self.amend(caller, key, id, None, input.reason, input.evidence, |_| {
-            Box::pin(async { Err(ScheduleStoreError::Forbidden) })
-        })
+        self.amend(
+            caller,
+            key,
+            id,
+            None,
+            None,
+            input.reason,
+            input.evidence,
+            |_| Box::pin(async { Err(ScheduleStoreError::Forbidden) }),
+        )
         .await
     }
 

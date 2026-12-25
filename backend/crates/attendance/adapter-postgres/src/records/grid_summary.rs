@@ -112,11 +112,8 @@ pub(super) fn summarize_month_grid(
             .map(|c| c.date)
             .collect()
     };
-    let waiting = || {
-        late.values()
-            .flat_map(LateDays::values)
-            .filter_map(LateDay::waiting)
-    };
+    let days = || late.values().flat_map(LateDays::values);
+    let waiting = || days().filter_map(LateDay::waiting);
     MonthGridSummary {
         scheduled_days,
         weekday_holidays: i64::try_from(weekday_holiday_dates.len()).unwrap_or(0),
@@ -163,5 +160,6 @@ pub(super) fn summarize_month_grid(
         ),
         after_close_days: late_count(waiting().filter(|day| day.owed)),
         after_close_as_scheduled_days: late_count(waiting().filter(|day| !day.owed)),
+        after_close_payroll_locked: days().any(|day| day.payroll_locked && day.kept.is_none()),
     }
 }

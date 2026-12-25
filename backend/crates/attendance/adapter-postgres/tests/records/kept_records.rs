@@ -2,6 +2,7 @@
 //! HR keeps the record of a day that the person clocked past after the close: no hours change, the
 //! month stays closed, and the decision holds for the clock events it was made on and no later one.
 use console_attendance_adapter_postgres::ScheduleStoreError;
+use console_attendance_application::own_month::OwnKept;
 use console_attendance_application::records::{KeepDay, KeepInput};
 use console_attendance_application::records_read::DayRead;
 use sqlx::PgPool;
@@ -14,7 +15,7 @@ use super::own_uncounted::clocks;
 use super::save::cell;
 use super::support::{TestReads, World, seed};
 
-async fn day(w: &World, date: Date) -> DayRead {
+pub(super) async fn day(w: &World, date: Date) -> DayRead {
     let hr = w.hr();
     let month = w.store.person_month(&hr, w.people[0], "2026-09".into());
     let mut days = month.await.unwrap().days.into_iter();
@@ -47,10 +48,10 @@ fn code(result: Result<usize, ScheduleStoreError>) -> &'static str {
 }
 
 /// Two days recorded as planned before the month was locked, and clocked until 21:00 after it.
-async fn left_late(w: &World) {
+pub(super) async fn left_late(w: &World) -> Uuid {
     let days = [MONDAY, later(1)];
     record(w, days.map(|day| cell(w, 0, day, "=")).to_vec()).await;
-    locked_on_monday(w).await;
+    let lock = locked_on_monday(w).await;
     seed(
         &w.owner,
         "UPDATE attendance_entries SET created_at='2026-09-28 07:00+09'".into(),
@@ -59,6 +60,7 @@ async fn left_late(w: &World) {
     for day in days {
         clocks(w, 0, day, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1260)]).await;
     }
+    lock
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -89,7 +91,13 @@ async fn a_kept_record_answers_the_day_until_the_person_clocks_again(owner: PgPo
     let own = on(&own, MONDAY);
     assert_eq!(
         (own.after_close, own.kept, own.clock.is_some()),
-        (false, true, true)
+        (
+            false,
+            Some(OwnKept {
+                left_out_minutes: Some(180)
+            }),
+            true
+        )
     );
     let entries: i64 = sqlx::query_scalar("SELECT count(*) FROM attendance_entries")
         .fetch_one(&w.owner)

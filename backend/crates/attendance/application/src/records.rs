@@ -37,6 +37,14 @@ pub struct CellInput {
     /// save is refused if it would approve another amount.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub approves_minutes: u32,
+    /// When the last clock event on screen was stored. The value was decided on it, so the record
+    /// stays beside what it leaves out, as `KeepDay` does.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "time::serde::rfc3339::option"
+    )]
+    pub clocked_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -124,6 +132,9 @@ pub struct CorrectInput {
     /// the correction is refused if it would approve another amount.
     #[serde(default)]
     pub approves_minutes: u32,
+    /// As on a [`CellInput`].
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub clocked_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

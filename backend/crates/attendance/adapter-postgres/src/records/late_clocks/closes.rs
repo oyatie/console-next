@@ -2,7 +2,7 @@
 //! What the closes and payroll locks of a range of days left out or took in. A range may span years
 //! of closed months, so the clock events are found by day and by when they were stored.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use console_platform_db::payroll_locks_by_day;
 use sqlx::{Postgres, Transaction};
@@ -86,12 +86,13 @@ pub(super) async fn left_by_month(
     Ok(months.into_values().collect())
 }
 
-/// Those of the days that were closed or locked before the time given with each.
+/// Those of the days that were closed or locked before the time given with each, and whether it was
+/// by a payroll lock in force alone.
 pub(super) async fn closed(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     mut days: Vec<DayAt>,
-) -> Result<HashSet<(Uuid, Date)>, sqlx::Error> {
+) -> Result<HashMap<(Uuid, Date), bool>, sqlx::Error> {
     let closed: Vec<(Uuid, Date)> = sqlx::query_as(WORKPLACE_CLOSED_SQL)
         .bind(org)
         .bind(days.iter().map(|d| d.0).collect::<Vec<_>>())
@@ -99,12 +100,12 @@ pub(super) async fn closed(
         .bind(days.iter().map(|d| d.2).collect::<Vec<_>>())
         .fetch_all(tx.as_mut())
         .await?;
-    let mut closed: HashSet<_> = closed.into_iter().collect();
+    let mut closed: HashMap<_, _> = closed.into_iter().map(|day| (day, false)).collect();
     // The look-up of a lock goes through the pay groups of each day: only for the days still open.
-    days.retain(|(person, day, _)| !closed.contains(&(*person, *day)));
+    days.retain(|(person, day, _)| !closed.contains_key(&(*person, *day)));
     if !days.is_empty() {
         let locks = payroll_locks_by_day(tx, org, &days).await?;
-        closed.extend(locks.into_iter().map(|l| (l.employee, l.day)));
+        closed.extend(locks.into_iter().map(|l| ((l.employee, l.day), l.in_force)));
     }
     Ok(closed)
 }

@@ -3,7 +3,7 @@ type: object
 description: The day was clocked after a close, and no record has taken it in.
 required: [owed, clocked_at]
 properties:
-  owed: { type: boolean, description: 'Pay may be due even to someone with fixed monthly pay: the clock runs past the schedule by more than the minutes the company takes notice of, has night or holiday minutes, has no clock-out, or runs past the record. False: clocked as scheduled.' }
+  owed: { type: boolean, description: 'Pay may be due: the clock runs past the record, or there is none and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no leave of any kind on it, and the clock within the schedule: past it by no more than the minutes the company takes notice of, with no night or holiday minutes, a clock-in and a clock-out. False: clocked as scheduled, and nothing is owed.' }
   clocked_at: { type: string, format: date-time, description: When the last of its clock events was stored. }
   entry_id: { $ref: '#/components/schemas/Uuid' }
-  left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in.' }
+  left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-in or a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in.' }

@@ -283,6 +283,7 @@ async fn typed_overtime_is_approved_only_within_the_approvers_scope_in_batches_a
         evidence: paper(),
         hours: None,
         approves_minutes,
+        clocked_at: None,
     };
     let tue = day(&w, 0, TUE).await.3;
     let mut again = cell(&w, 0, TUE, "8h+3");

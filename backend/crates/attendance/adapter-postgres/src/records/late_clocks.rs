@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Clock events that the close of their month, or a payroll lock, did not take in. They are kept
-//! like any other, and their days wait for HR until a record holds them or HR keeps the one there is.
+//! like any other, and their days wait for HR until a record holds them or HR keeps the one there
+//! is: on its own, or by a save that names the clock events it was decided on.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -8,7 +9,7 @@ use console_attendance_application::own_month::OwnClock;
 use console_attendance_application::records_read::{AfterClose, DayRead, EntryRead, KeptRecord};
 use console_attendance_domain::close::MonthState;
 use console_attendance_domain::records::{
-    EntryKind, Mark, Minutes, OpenClockIn, night_work_mask, open_clock_in, scheduled,
+    EntryKind, Mark, Minutes, OpenClockIn, Thresholds, night_work_mask, open_clock_in, scheduled,
 };
 use console_attendance_domain::schedule::{DayKind, DayPlan, Shift, Window};
 use sqlx::{Postgres, Transaction};
@@ -25,8 +26,13 @@ use crate::schedule::{ScheduleStoreError, org::load_org};
 
 mod closes;
 mod keep;
+mod preview;
+mod same_pay;
 use closes::{closed, left_by_month};
+pub(super) use keep::keep_written;
 use keep::kept_records;
+pub(super) use preview::show_left_out;
+use same_pay::same_pay;
 
 pub(super) type LateDays = BTreeMap<Date, LateDay>;
 
@@ -37,6 +43,8 @@ pub(super) struct LateDay {
     pub after_close: AfterClose,
     /// HR's decision that the record stays, made on this clock event or a later one.
     pub kept: Option<KeptRecord>,
+    /// Left out by a payroll lock in force alone: its attendance month has no close.
+    pub payroll_locked: bool,
 }
 
 impl LateDay {
@@ -91,7 +99,7 @@ fn last_minute(clock: &OwnClock) -> u16 {
     minutes.into_iter().flatten().max().unwrap_or(0)
 }
 
-/// Whether the clock alone leaves money due to someone with fixed monthly pay.
+/// Whether the clock alone leaves money due to someone with fixed monthly pay ([`same_pay`]).
 ///
 /// shortcut: a week planned past 40 hours has overtime inside its schedule, which is not looked for
 /// here; add it before anyone is told that nothing is due.
@@ -182,14 +190,40 @@ fn at_work(clock: &OwnClock, plan: &DayPlan, day: Date, long_span: u32) -> bool 
     open_clock_in(clock_in, end, long_span, now) == OpenClockIn::AtWork
 }
 
+/// What a day clocked like `stored` leaves outside `entry`, its record if it has one. None where
+/// the record covers the clock events, and while the person is still at work.
+fn left_outside(
+    day: Date,
+    stored: &StoredClock,
+    entry: Option<&EntryRead>,
+    plan: &DayPlan,
+    settings: Thresholds,
+) -> Option<AfterClose> {
+    let clock = &stored.clock;
+    let held = entry.map(|e| held(e, clock, plan.shift.as_ref()));
+    let covers = |(_, until)| u32::from(last_minute(clock)) <= until + settings.notice_minutes;
+    if held.is_some_and(covers) || at_work(clock, plan, day, settings.long_span_minutes) {
+        return None;
+    }
+    // A clock-in alone holds no minutes, like no record.
+    let entry = entry.filter(|e| e.kind != EntryKind::ClockInOnly);
+    Some(AfterClose {
+        owed: entry.is_some() || owed(plan, clock, settings.notice_minutes),
+        clocked_at: stored.stored_at,
+        entry_id: entry.map(|e| e.id),
+        left_out_minutes: entry.and(held).and_then(|held| left_out(stored, held)),
+    })
+}
+
 /// The days of `members` clocked after a close. The person's own page, HR's marks and the answer to
 /// a clock event all follow this one rule.
 ///
 /// A day without a record is one when its month was closed or locked before the day had ended or
 /// before its last clock event was stored. A recorded day is one when that event was stored after
-/// both the close and the record, and runs past the record by more than the minutes the company
-/// takes notice of. Closing the month again changes neither, nor does opening it: what is clocked
-/// meanwhile is in no record either, and the month locks again by itself.
+/// the close, and runs past the record by more than the minutes the company takes notice of: a
+/// record typed later does not show that anyone saw the clock events. Closing the month again
+/// changes neither, nor does opening it: what is clocked meanwhile is in no record either, and the
+/// month locks again by itself.
 pub(super) async fn late_days(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -213,39 +247,24 @@ pub(super) async fn late_days(
         let entries = current(tx, month.first, month.last, Some(&ids)).await?;
         for m in members {
             for (day, stored) in clocked.get(&m.id).into_iter().flatten() {
-                let StoredClock {
-                    clock, stored_at, ..
-                } = stored;
                 let Some(placed) = m.on(*day) else { continue };
                 let (_, plan) = u.day(&placed, &u.layers_for(&placed), *day);
                 let settings = settings.for_entity(placed.legal_entity_id)?;
                 let entry = entries.get(&(m.id, *day));
                 let entry = entry.filter(|e| e.kind != EntryKind::Void);
-                let held = entry.map(|e| held(e, clock, plan.shift.as_ref()));
-                let within =
-                    |(_, until)| u32::from(last_minute(clock)) <= until + settings.notice_minutes;
-                if entry.is_some_and(|e| e.created_at >= *stored_at)
-                    || held.is_some_and(within)
-                    || at_work(clock, &plan, *day, settings.long_span_minutes)
-                {
+                let Some(after_close) = left_outside(*day, stored, entry, &plan, settings) else {
                     continue;
-                }
+                };
                 let tomorrow = (*day + Duration::days(1)).midnight();
                 let ended = tomorrow.assume_offset(offset!(+9));
-                let left_by = entry.map_or(ended.max(*stored_at), |_| *stored_at);
+                let stored_at = stored.stored_at;
+                let left_by = entry.map_or(ended.max(stored_at), |_| stored_at);
                 before.push((m.id, *day, left_by));
-                // A clock-in alone holds no minutes, like no record.
-                let entry = entry.filter(|e| e.kind != EntryKind::ClockInOnly);
-                let after_close = AfterClose {
-                    owed: entry.is_some() || owed(&plan, clock, settings.notice_minutes),
-                    clocked_at: *stored_at,
-                    entry_id: entry.map(|e| e.id),
-                    left_out_minutes: entry.and(held).and_then(|held| left_out(stored, held)),
-                };
                 let found = LateDay {
-                    clock: *clock,
+                    clock: stored.clock,
                     after_close,
                     kept: None,
+                    payroll_locked: false,
                 };
                 late.entry(m.id).or_default().insert(*day, found);
             }
@@ -253,9 +272,23 @@ pub(super) async fn late_days(
     }
     let closed = closed(tx, org, before).await?;
     late.retain(|person, days| {
-        days.retain(|day, _| closed.contains(&(*person, *day)));
+        days.retain(|day, late| {
+            let closed = closed.get(&(*person, *day));
+            late.payroll_locked = closed == Some(&true);
+            closed.is_some()
+        });
         !days.is_empty()
     });
+    let as_scheduled = late.iter().flat_map(|(person, days)| {
+        let days = days.iter().filter(|(_, late)| !late.after_close.owed);
+        days.map(|(day, _)| (*person, *day))
+    });
+    let same = same_pay(tx, org, as_scheduled.collect()).await?;
+    for (person, days) in &mut late {
+        for (day, late) in days {
+            late.after_close.owed |= !same.contains(&(*person, *day));
+        }
+    }
     let days = || late.values().flat_map(BTreeMap::values);
     let entries: Vec<Uuid> = days().filter_map(|day| day.after_close.entry_id).collect();
     let mut kept = kept_records(tx, org, &entries).await?;

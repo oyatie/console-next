@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What a day shows that was clocked after the close of its month.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// A day clocked after a close that no record has taken in: it has none, or the clock runs past it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct AfterClose {
-    /// Money may be due even to someone with fixed monthly pay: the clock runs past the schedule by
-    /// more than the minutes the company takes notice of, or has night or holiday minutes inside
-    /// it, or it is not known what was worked, or the record says something else.
+    /// Money may be due: the record says something else, or there is none and fixed monthly pay
+    /// does not hold the day. It holds only a day without leave that was clocked as scheduled, by
+    /// no more than the minutes the company takes notice of and with no night or holiday minutes.
     pub owed: bool,
     /// When the last of its clock events was stored: what a decision about the day was made on.
     #[serde(with = "time::serde::rfc3339")]
@@ -18,10 +18,24 @@ pub struct AfterClose {
     /// The record it runs past, if that can stay: a clock-in alone holds no hours.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entry_id: Option<Uuid>,
-    /// Clocked outside that record, so not counted while it stays as it is. None while a clock-out
-    /// is missing.
+    /// Clocked outside that record, so not counted while it stays as it is. None while a clock-in
+    /// or a clock-out is missing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_out_minutes: Option<u32>,
+}
+
+/// Which of these days a list is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AfterCloseFilter {
+    Owed,
+    AsScheduled,
+}
+
+impl AfterCloseFilter {
+    pub fn takes(self, late: AfterClose) -> bool {
+        late.owed == (self == Self::Owed)
+    }
 }
 
 /// HR's decision that the record of a day stays as it is beside what was clocked after the close.

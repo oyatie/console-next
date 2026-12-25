@@ -18,7 +18,7 @@ time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
 
 mod after_close;
 mod save;
-pub use after_close::{AfterClose, KeptRecord};
+pub use after_close::{AfterClose, AfterCloseFilter, KeptRecord};
 pub use save::{AdjustmentKind, CellPreview, Conflict, SaveAdjustment, SavePreview, SaveReceipt};
 
 #[derive(Debug, Clone, Serialize)]
@@ -311,6 +311,8 @@ pub struct MonthGridSummary {
     pub after_close_days: i64,
     /// The other days clocked after a close: as scheduled.
     pub after_close_as_scheduled_days: i64,
+    /// Some of them are left out by a payroll lock in force alone: no close of their attendance.
+    pub after_close_payroll_locked: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

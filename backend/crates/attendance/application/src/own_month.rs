@@ -58,6 +58,13 @@ pub struct OpenShift {
     pub over: bool,
 }
 
+/// What HR's decision to keep a record left out of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct OwnKept {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_out_minutes: Option<u32>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct OwnMonthDay {
     #[serde(with = "iso_date")]
@@ -74,8 +81,8 @@ pub struct OwnMonthDay {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub after_close: bool,
     /// HR kept the record of the day beside these clock times.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub kept: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<OwnKept>,
     /// Recognised minutes; absent without a record, and while a record cannot be counted yet
     /// (no clock-out, or clock times on a day with no schedule).
     #[serde(skip_serializing_if = "Option::is_none")]

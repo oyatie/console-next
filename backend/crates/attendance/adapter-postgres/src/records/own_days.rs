@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::UncountedDay;
-use console_attendance_application::own_month::{OwnClock, OwnEntry, OwnMonthDay};
+use console_attendance_application::own_month::{OwnClock, OwnEntry, OwnKept, OwnMonthDay};
 use console_attendance_application::records_read::EntryRead;
 use console_attendance_domain::records::{
     EntryKind, Mark, OpenClockIn, evaluate_with_decisions, open_clock_in,
@@ -181,7 +181,9 @@ impl DaySource {
             OwnMonthDay {
                 missing_out,
                 after_close: late.is_some_and(LateDay::owed),
-                kept: late.is_some_and(|l| l.kept.is_some()),
+                kept: late.and_then(|l| l.kept.as_ref()).map(|kept| OwnKept {
+                    left_out_minutes: kept.left_out_minutes,
+                }),
                 ..own_day(*date, day, entry.clone(), clock, decisions, today)
             }
         });
@@ -275,7 +277,7 @@ fn own_day(
         marks: day.marks.clone(),
         missing_out: false,
         after_close: false,
-        kept: false,
+        kept: None,
         off_work: day.off_work,
         half_leave: day.half_leave.clone(),
     }

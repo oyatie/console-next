@@ -9,6 +9,7 @@ use time::macros::{date, offset};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use super::after_close_pay::paid_monthly;
 use super::closed_month::{lock_september, unlock};
 use super::own_month::{linked, on, read, record, unlink_hr};
 use super::own_uncounted::{clocks, clocks_stored};
@@ -49,7 +50,7 @@ fn unnamed(late: AfterClose, entry: Option<Uuid>) -> AfterClose {
     }
 }
 
-async fn org_tx(w: &World) -> sqlx::Transaction<'static, sqlx::Postgres> {
+pub(super) async fn org_tx(w: &World) -> sqlx::Transaction<'static, sqlx::Postgres> {
     let mut tx = w.owner.begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org', $1, true)")
         .bind(w.org.to_string())
@@ -60,7 +61,7 @@ async fn org_tx(w: &World) -> sqlx::Transaction<'static, sqlx::Postgres> {
 }
 
 /// September closed for the whole company, with the payroll lock that comes with it.
-async fn close_september(w: &World) -> Uuid {
+pub(super) async fn close_september(w: &World) -> Uuid {
     let lock = lock_september(w).await;
     let close = format!(
         "INSERT INTO attendance_month_closes (org_id, month, checks, attested_by, period_lock_id) \
@@ -102,6 +103,7 @@ pub(super) fn after_close(
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: PgPool) {
     let (w, me) = linked(owner).await;
+    paid_monthly(&w).await;
     clocks(&w, 0, FRIDAY, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1080)]).await;
     clocks(&w, 0, MONDAY, &[("CLOCK_IN", 535), ("CLOCK_OUT", 1082)]).await;
     clocks(&w, 0, later(1), &[("CLOCK_IN", 540), ("CLOCK_OUT", 1200)]).await;
@@ -158,6 +160,7 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_press_from_before_the_lock_that_was_stored_after_it_waits(owner: PgPool) {
     let (w, me) = linked(owner).await;
+    paid_monthly(&w).await;
     let wednesday = later(-5);
     clocks(&w, 0, wednesday, &[("CLOCK_IN", 540)]).await;
     clocks_stored(&w, 0, wednesday, &[("CLOCK_OUT", 1080)], 5 * 1440).await;
@@ -180,13 +183,14 @@ type Case<'a> = (&'a str, Date, [i64; 2], Option<(&'a str, i64)>, i64, Late);
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_day_waits_when_its_last_press_is_in_no_closed_record(owner: PgPool) {
     let (mut w, me) = linked(owner).await;
+    paid_monthly(&w).await;
     unlink_hr(&w).await;
     w.store = w.store.clone().with_declared_hours(true);
     seed_override(&w, "attendance.excess.notice_minutes", None, 10, false).await;
     let day = |n| date!(2026 - 08 - 31) + Duration::days(n);
     let (planned, late) = ([540, 1080], [540, 1260]);
     #[rustfmt::skip]
-    let cases: [Case; 15] = [
+    let cases: [Case; 16] = [
         ("as planned, left late", day(1), late, Some(("=", 570)), 600, Some((true, Some(180)))),
         ("as planned, left on time", day(2), planned, Some(("=", 570)), 600, None),
         ("as planned, within the notice", day(3), [540, 1088], Some(("=", 570)), 600, None),
@@ -199,7 +203,8 @@ async fn a_day_waits_when_its_last_press_is_in_no_closed_record(owner: PgPool) {
         ("at work elsewhere, left on time", day(14), planned, Some(("o", 570)), 600, None),
         ("at work elsewhere, left late", day(15), late, Some(("o", 570)), 600, Some((true, Some(180)))),
         ("no record, locked that evening", day(16), planned, None, 1140, Some((false, None))),
-        ("recorded since", day(17), late, Some(("=", 1300)), 600, None),
+        ("recorded since", day(17), late, Some(("=", 1300)), 600, Some((true, Some(180)))),
+        ("recorded since with all of it", day(21), late, Some(("9-21", 1300)), 600, None),
         ("left late before the lock", day(18), late, Some(("=", 570)), 1300, None),
         ("a night across the month's end", day(30), [1320, 1860], None, 1740, Some((true, None))),
     ];

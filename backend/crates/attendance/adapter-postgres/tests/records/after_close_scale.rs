@@ -102,8 +102,10 @@ pub(super) async fn october_closed_on_the_20th(w: &World) {
          FROM employees e, generate_series(timestamptz '2026-10-21 00:00+09', '2026-10-30 00:00+09', '1 day') d, \
               (VALUES ('CLOCK_IN', interval '9 hours', 'CLOCKED_IN'), ('CLOCK_OUT', interval '18 hours', 'OFF_DUTY')) k(kind, at, state) \
          WHERE e.org_id = '{}'; \
+         INSERT INTO employee_contract_wages (org_id, employee_id, effective_from, wage_kind, amount_won, monthly_standard_hours, created_by) \
+         SELECT org_id, id, '2026-01-01', 'MONTHLY', 3000000, 209, '{}' FROM employees WHERE org_id = '{}'; \
          ANALYZE employee_attendance_records",
-        w.admin, w.org
+        w.admin, w.org, w.admin, w.org
     );
     seed(&w.owner, clocked).await;
     let open = october(w).await;

@@ -2,7 +2,7 @@
 //! HR keeps the record of a day as it is beside what the person clocked after the close, or takes
 //! that back. No hours and no record change, so a closed month takes the decision.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{KeepDay, KeepInput, MAX_CELLS};
@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{late_days, load};
+use super::{LateDay, late_days, load};
 use crate::PgAttendanceStore;
 use crate::records::roster::own_employee;
 use crate::schedule::preview::visible;
@@ -62,13 +62,13 @@ pub(super) async fn kept_records(
     Ok(kept.collect())
 }
 
-/// What the decision about each day leaves out of its record.
-async fn decided(
+/// The days of these records that a close left out, by record.
+async fn left_out_days(
     tx: &mut Transaction<'_, Postgres>,
     caller: &CallerScope,
-    input: &KeepInput,
-) -> Result<Vec<(KeepDay, Option<i32>)>, ScheduleStoreError> {
-    let entries: HashSet<Uuid> = input.days.iter().map(|d| d.entry_id).collect();
+    days: &[KeepDay],
+) -> Result<HashMap<Uuid, LateDay>, ScheduleStoreError> {
+    let entries: HashSet<Uuid> = days.iter().map(|d| d.entry_id).collect();
     let found: Vec<(Uuid, Uuid, Date)> = sqlx::query_as(
         "SELECT id, employee_id, work_date FROM attendance_entries WHERE org_id = $1 AND id = ANY($2)",
     )
@@ -97,11 +97,18 @@ async fn decided(
     }
     let members: Vec<_> = members.iter().collect();
     let late = late_days(tx, caller.org_id, &u, &members, range).await?;
-    let late: HashMap<_, _> = late
-        .values()
-        .flat_map(|days| days.values())
-        .filter_map(|day| Some((day.after_close.entry_id?, day)))
-        .collect();
+    let days = late.into_values().flat_map(BTreeMap::into_values);
+    let days = days.filter_map(|day| Some((day.after_close.entry_id?, day)));
+    Ok(days.collect())
+}
+
+/// What the decision about each day leaves out of its record.
+async fn decided(
+    tx: &mut Transaction<'_, Postgres>,
+    caller: &CallerScope,
+    input: &KeepInput,
+) -> Result<Vec<(KeepDay, Option<i32>)>, ScheduleStoreError> {
+    let late = left_out_days(tx, caller, &input.days).await?;
     let mut out = Vec::new();
     for day in input.days.iter().copied().collect::<HashSet<_>>() {
         // The record was changed, or the person clocked again, since the caller read the day.
@@ -109,11 +116,56 @@ async fn decided(
         let now = now.filter(|now| now.after_close.clocked_at == day.clocked_at);
         let now = now.ok_or(ScheduleStoreError::Conflict(codes::LATE_CLOCK_CHANGED))?;
         if now.kept.is_some() != input.keep {
-            let left_out = now.after_close.left_out_minutes;
-            out.push((day, left_out.and_then(|m| i32::try_from(m).ok())));
+            out.push((day, minutes_left_out(now)));
         }
     }
     Ok(out)
+}
+
+fn minutes_left_out(day: &LateDay) -> Option<i32> {
+    let minutes = day.after_close.left_out_minutes?;
+    i32::try_from(minutes).ok()
+}
+
+/// Keeps the records just written on days whose clock events were on screen: the save was the
+/// decision. One that the person has clocked past since waits for the next.
+pub(in crate::records) async fn keep_written(
+    tx: &mut Transaction<'_, Postgres>,
+    caller: &CallerScope,
+    written: Vec<KeepDay>,
+) -> Result<Vec<AuditEvent>, ScheduleStoreError> {
+    if written.is_empty() {
+        return Ok(Vec::new());
+    }
+    let late = left_out_days(tx, caller, &written).await?;
+    let days = written.into_iter().filter_map(|day| {
+        let now = late.get(&day.entry_id)?;
+        let seen = now.after_close.clocked_at == day.clocked_at;
+        seen.then(|| (day, minutes_left_out(now)))
+    });
+    store(tx, caller, true, &days.collect::<Vec<_>>()).await
+}
+
+async fn store(
+    tx: &mut Transaction<'_, Postgres>,
+    caller: &CallerScope,
+    keep: bool,
+    days: &[(KeepDay, Option<i32>)],
+) -> Result<Vec<AuditEvent>, ScheduleStoreError> {
+    sqlx::query(
+        "INSERT INTO attendance_kept_records (org_id, entry_id, clocked_at, left_out_minutes, keep, decided_by) \
+         SELECT $1, d.entry_id, d.clocked_at, d.left_out, $5, $6 \
+         FROM unnest($2::uuid[], $3::timestamptz[], $4::int[]) d(entry_id, clocked_at, left_out)",
+    )
+    .bind(caller.org_id)
+    .bind(days.iter().map(|d| d.0.entry_id).collect::<Vec<_>>())
+    .bind(days.iter().map(|d| d.0.clocked_at).collect::<Vec<_>>())
+    .bind(days.iter().map(|d| d.1).collect::<Vec<_>>())
+    .bind(keep)
+    .bind(caller.user_id)
+    .execute(tx.as_mut())
+    .await?;
+    events(caller, keep, days)
 }
 
 fn events(
@@ -154,20 +206,8 @@ impl PgAttendanceStore {
             move |tx| {
                 Box::pin(async move {
                     let days = decided(tx, &caller, &input).await?;
-                    sqlx::query(
-                        "INSERT INTO attendance_kept_records (org_id, entry_id, clocked_at, left_out_minutes, keep, decided_by) \
-                         SELECT $1, d.entry_id, d.clocked_at, d.left_out, $5, $6 \
-                         FROM unnest($2::uuid[], $3::timestamptz[], $4::int[]) d(entry_id, clocked_at, left_out)",
-                    )
-                    .bind(caller.org_id)
-                    .bind(days.iter().map(|d| d.0.entry_id).collect::<Vec<_>>())
-                    .bind(days.iter().map(|d| d.0.clocked_at).collect::<Vec<_>>())
-                    .bind(days.iter().map(|d| d.1).collect::<Vec<_>>())
-                    .bind(input.keep)
-                    .bind(caller.user_id)
-                    .execute(tx.as_mut())
-                    .await?;
-                    Ok((days.len(), events(&caller, input.keep, &days)?))
+                    let events = store(tx, &caller, input.keep, &days).await?;
+                    Ok((days.len(), events))
                 })
             },
         )

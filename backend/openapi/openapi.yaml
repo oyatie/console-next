@@ -5376,6 +5376,7 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/entries/keep:
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags: [attendance]
       operationId: keepAttendanceRecords
       summary: Keep the records of days clocked after the close as they are, or take that back; no hours and no record change, so a closed month takes it
@@ -5625,6 +5626,7 @@ paths:
         - { name: legal_entity_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: unit_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: after_close, in: query, required: false, description: 'Only people with a day clocked after a close that waits for a decision: owed, pay may be due; as_scheduled, clocked as scheduled. The summary still counts everyone.', schema: { type: string, enum: [owed, as_scheduled] } }
         - { name: cursor, in: query, required: false, schema: { type: string } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
       responses:
@@ -44087,14 +44089,15 @@ components:
       - REPORT
       - OUTSOURCE_RESULT
     AttendanceAfterClose:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       description: The day was clocked after a close, and no record has taken it in.
       required: [owed, clocked_at]
       properties:
-        owed: { type: boolean, description: 'Pay may be due even to someone with fixed monthly pay: the clock runs past the schedule by more than the minutes the company takes notice of, has night or holiday minutes, has no clock-out, or runs past the record. False: clocked as scheduled.' }
+        owed: { type: boolean, description: 'Pay may be due: the clock runs past the record, or there is none and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no leave of any kind on it, and the clock within the schedule: past it by no more than the minutes the company takes notice of, with no night or holiday minutes, a clock-in and a clock-out. False: clocked as scheduled, and nothing is owed.' }
         clocked_at: { type: string, format: date-time, description: When the last of its clock events was stored. }
         entry_id: { $ref: '#/components/schemas/Uuid' }
-        left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in.' }
+        left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-in or a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in.' }
     AttendanceBoardGroup:
       type: object
       required: [name, people, normal, no_schedule, marks, rows, hidden]
@@ -44106,7 +44109,7 @@ components:
     AttendanceCellInput:
       type: object
       required: [employee_id, work_date, value]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller''s name.' } }
+      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller''s name.' }, clocked_at: { type: string, format: date-time, description: 'Optional. after_close.clocked_at, or kept.clocked_at, of the day as the caller read it: the save then also keeps the record beside the clock times it leaves out. Without it, or once the person has clocked again, the day still waits for a decision.' } }
     AttendanceCellPreview:
       type: object
       required: [employee_id, work_date, status]
@@ -44153,7 +44156,7 @@ components:
     AttendanceCorrectInput:
       type: object
       required: [value, reason, evidence]
-      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller''s name.' } }
+      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller''s name.' }, clocked_at: { type: string, format: date-time, description: 'Optional. after_close.clocked_at, or kept.clocked_at, of the day as the caller read it: the correction then also keeps the corrected record beside the clock times it leaves out. Without it, or once the person has clocked again, the day still waits for a decision.' } }
     AttendanceCrew:
       type: object
       required: [id, workplace_id, workplace_name, name, status, members]
@@ -44602,6 +44605,7 @@ components:
         reason_code: { type: string, enum: [SCHEDULED_WORK, SCHEDULED_BREAK, PRIOR_APPROVED_OVERTIME, POST_APPROVED_OVERTIME, OPEN_OVERTIME, HOLIDAY_WORK, CONFIRMED_NOT_WORK, SCHEDULE_MISSING] }
         rule_version: { type: string, minLength: 1 }
     AttendanceKeepInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required: [days, keep]
@@ -44619,11 +44623,13 @@ components:
               entry_id: { $ref: '#/components/schemas/Uuid' }
               clocked_at: { type: string, format: date-time, description: 'As read with the day. Refused with late_clock_changed once the person has clocked again or the record has changed.' }
     AttendanceKeepReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [days]
       properties:
         days: { type: integer, minimum: 0, description: The days this request decided. }
     AttendanceKeptRecord:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       description: The record stays as it is beside what was clocked after the close.
       required: [by_name, at, clocked_at]
@@ -44631,7 +44637,7 @@ components:
         by_name: { type: string, description: Who decided it. Empty when the reader may not see operators. }
         at: { type: string, format: date-time }
         clocked_at: { type: string, format: date-time, description: The clock event it was decided on. }
-        left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record. Absent while a clock-out was missing.' }
+        left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record. Absent while a clock-in or a clock-out was missing.' }
     AttendanceLayerSummary:
       type: object
       required: [layer_id, pattern_id, pattern_name, effective_from, version]
@@ -44751,6 +44757,9 @@ components:
           type: integer
           format: int64
           description: The other days clocked after a close, as scheduled.
+        after_close_payroll_locked:
+          type: boolean
+          description: Some of these days are left out by a payroll lock that is in force alone, their attendance month having no close.
     AttendanceMonthState:
       type: object
       description: Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box).
@@ -65177,7 +65186,11 @@ components:
                   clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed.' }
               missing_out: { type: boolean, description: 'Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise.' }
               after_close: { type: boolean, description: 'Clocked after a close that no record has taken in, and pay may be due: HR takes it over. Absent otherwise.' }
-              kept: { type: boolean, description: 'HR kept the record of the day beside these clock times. Absent otherwise.' }
+              kept:
+                type: object
+                description: HR kept the record of the day beside these clock times. Absent otherwise.
+                properties:
+                  left_out_minutes: { type: integer, description: 'Clocked and left out of the record. Absent while a clock-in or a clock-out is missing.' }
               worked_minutes: { type: integer, description: 'Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule.' }
               expected_minutes: { type: integer, description: 'Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day.' }
               approved_minutes: { type: integer, description: Worked outside the schedule and approved. }

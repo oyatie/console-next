@@ -189,6 +189,7 @@ pub(super) fn build_cells(
                     long_span_confirmed: confirmed_long_spans.contains(&(employee_id, work_date)),
                     hours: None,
                     approves_minutes: 0,
+                    clocked_at: None,
                 },
                 employee_number: group.employee_number,
                 source_rows,

@@ -49,6 +49,7 @@ pub mod tenant_keys;
 mod tenant_keys_rotation;
 mod tenant_keys_sql;
 pub mod versioning;
+mod wage_unit;
 
 pub use audit_tx::{
     SubjectAuthzFreshness, insert_audit_event, read_subject_authz_freshness, with_audit,

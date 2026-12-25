@@ -169,6 +169,7 @@ async fn month(
         legal_entity_id: q.legal_entity_id,
         workplace_id: q.workplace_id,
         unit_id: q.unit_id,
+        after_close: q.after_close,
         cursor: q.cursor,
         limit: read_limit(q.limit)?.unwrap_or(100),
     };

@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::break_prefill::floor_break;
 use super::day::{as_shown, count, day_read, evaluate_day};
 use super::decisions::DayRecords;
+use super::late_clocks::show_left_out;
 use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
@@ -282,6 +283,7 @@ pub(crate) async fn judge(
     }
     if mode == Judging::Preview {
         show_weekly(tx, &u, &members, records, &settings, &mut out).await?;
+        show_left_out(tx, &u, &members, &settings, &mut out).await?;
     }
     closes.report();
     Ok(out)

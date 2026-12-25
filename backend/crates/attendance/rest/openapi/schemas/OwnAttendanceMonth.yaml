@@ -22,7 +22,11 @@ properties:
             clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed.' }
         missing_out: { type: boolean, description: 'Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise.' }
         after_close: { type: boolean, description: 'Clocked after a close that no record has taken in, and pay may be due: HR takes it over. Absent otherwise.' }
-        kept: { type: boolean, description: 'HR kept the record of the day beside these clock times. Absent otherwise.' }
+        kept:
+          type: object
+          description: HR kept the record of the day beside these clock times. Absent otherwise.
+          properties:
+            left_out_minutes: { type: integer, description: 'Clocked and left out of the record. Absent while a clock-in or a clock-out is missing.' }
         worked_minutes: { type: integer, description: 'Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule.' }
         expected_minutes: { type: integer, description: 'Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day.' }
         approved_minutes: { type: integer, description: Worked outside the schedule and approved. }
