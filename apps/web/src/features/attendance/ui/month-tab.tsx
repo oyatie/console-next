@@ -90,7 +90,8 @@ export function MonthTab() {
   // One read of the person says whether they are here at all, before the pages are gone through for their row.
   // shortcut: 100 people a page; let the month read start at a person once companies of thousands come here often.
   const theirs = useQuery({ ...personMonthQuery(asked?.focus.row ?? "", month), enabled: waiting && grid.hasNextPage, retry: false });
-  const absent = waiting && (!grid.hasNextPage || ["denied", "not-found"].includes(queryView(theirs)));
+  // A refusal is no answer to that: the read refuses a month of which only some days may be seen, and the grid shows those.
+  const absent = waiting && (!grid.hasNextPage || queryView(theirs) === "not-found");
   const looking = waiting && !absent && theirs.isFetched && !grid.isFetchingNextPage && !grid.isFetchNextPageError;
   const { fetchNextPage } = grid;
   useEffect(() => {
