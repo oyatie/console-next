@@ -87,6 +87,8 @@ test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in c
   await cell(1, "type").selectOption("CONTRACT");
   const end = page.getByLabel(t("register.run.cell", { n: 1, field: t("register.contractEnd") }), { exact: true });
   await end.fill("2029-08-28");
+  await place(1).fill("Assembly 1");
+  await place(1).press("Tab");
   await name.focus();
   expect(await columns()).toEqual(before);
   for (const field of [name, cell(1, "birth"), cell(1, "number"), cell(1, "hire"), end, cell(1, "phone"), cell(1, "pay")]) {
@@ -103,6 +105,17 @@ test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in c
     });
     expect(shown).toEqual({ value: shown.value, cut: 0, inFrame: true, covered: false });
   }
+  // The place is drawn like the name beside it. A path without room ends in "…" after its unit, and is whole on hover.
+  const nameBox = await name.evaluate(input => ({ top: input.getBoundingClientRect().top, height: input.getBoundingClientRect().height, font: getComputedStyle(input).font }));
+  expect(await place(1).evaluate((input: HTMLInputElement) => {
+    const box = input.parentElement!, { top, height } = box.getBoundingClientRect(), css = getComputedStyle(input), unit = document.createElement("span");
+    Object.assign(unit.style, { position: "absolute", whiteSpace: "pre", font: css.font });
+    unit.textContent = "Assembly 1 …";
+    document.body.append(unit);
+    const room = unit.getBoundingClientRect().width <= input.clientWidth;
+    unit.remove();
+    return { top, height, font: css.font, unit: room, end: css.textOverflow, hover: box.title };
+  })).toEqual({ ...nameBox, unit: true, end: "ellipsis", hover: "Assembly 1 · Seoul office" });
   await send();
   // In the finished row the name, the number the server gives and the undo each stand on one line.
   const row = page.locator("tbody tr").first();
