@@ -41,8 +41,8 @@ pub(super) const ACQUIRED_ON: &str = concat!(
     ")"
 );
 /// Whether that acquisition was reported to the loss's insurer. The report to employment insurance also covers
-/// accident insurance.
-pub(super) const ACQUISITION_FILED: &str = concat!(
+/// accident insurance. The exit case asks with a row `l` of its own, so both say the same of a loss.
+pub(crate) const ACQUISITION_FILED: &str = concat!(
     "(l.kind='LOSE' AND l.insurer IN ('EI','IACI') AND (SELECT receipts FROM presence) AND COALESCE((SELECT \
        EXISTS(SELECT 1 FROM insurance_filing_records r WHERE r.org_id=h.org_id AND r.event_id=h.id AND r.filing_kind='ACQUIRE' \
          AND r.insurer IN ('EI',l.insurer) AND r.action='COMPLETE' AND NOT EXISTS(SELECT 1 FROM insurance_filing_records later \

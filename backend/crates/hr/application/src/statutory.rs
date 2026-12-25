@@ -118,6 +118,8 @@ pub fn assess(
         .cloned();
     // Whoever was reported as insured is reported as left, whatever their hours or income are by then:
     // Employment Insurance Act, articles 14(1)3 and 15(1); Collection Act, article 16-10(4).
+    // The loss counts from the day after leaving. Insurance that ended while the person kept working, such as a
+    // director's without worker status, was lost on that earlier day (article 14(1)1): nothing asks for that day yet.
     if input.kind == "LOSE"
         && matches!(input.insurer, "EI" | "IACI")
         && input.acquisition_filed
