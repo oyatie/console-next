@@ -263,6 +263,11 @@ async fn a_run_the_statistics_do_not_know_costs_no_more_for_each_person_as_it_gr
     sql(&h, "ANALYZE".into()).await;
     let many = pay(&h, &tokens, large, false).await;
     assert_in_step(&few, &many, as_many_more_as_people);
+    // The read before the close asks for each person which days nobody recorded: it goes over everyone's closed days
+    // about once and a half. Judging who belongs to the run anew for each line would make that four times.
+    let days = ((FEW + MANY) * DAYS_CLOSED) as f64;
+    let read = many.iter().find(|step| step.0 == "read the close").unwrap();
+    assert!(read.2 < 2.5 * days, "{days} days closed, {read:?}");
 }
 
 /// Two employers of as many people, the second with two years behind it. A step of the first run may read everyone's
@@ -284,7 +289,7 @@ async fn years_behind_cost_no_more(pool: PgPool, sizes_known: bool) {
     });
 }
 
-/// No statistics at all, as after a restore.
+/// No statistics at all, as after a first import.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_run_costs_no_more_for_the_years_behind_it(pool: PgPool) {
     years_behind_cost_no_more(pool, false).await;
