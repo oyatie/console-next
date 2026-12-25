@@ -47,12 +47,15 @@ pub async fn open_access_moves_in_tx(
     let today = now.to_offset(offset!(+9)).date();
     let mut changes = Vec::new();
     for row in &rows {
+        let id: Uuid = row.try_get("id")?;
+        let unread = |e: &PgOrgChangeError| tracing::error!(request = %id, error = %e, "org-change request cannot be read");
         let status: String = row.try_get("status")?;
-        let Some(closed) = has_closed(OrgChangeStatus::from_db(&status)?) else {
+        let status = OrgChangeStatus::from_db(&status).map_err(PgOrgChangeError::from);
+        let Some(closed) = has_closed(status.inspect_err(unread)?) else {
             continue;
         };
         let change = OpenAccessMoves {
-            id: row.try_get("id")?,
+            id,
             code: row.try_get("code")?,
             label: row.try_get("target_label")?,
             effective_date: row.try_get("effective_date")?,
@@ -60,7 +63,8 @@ pub async fn open_access_moves_in_tx(
             closed,
             count: 0,
         };
-        changes.push((change, parse_proposal(&row.try_get("proposal")?)?));
+        let proposal = parse_proposal(&row.try_get("proposal")?).inspect_err(unread)?;
+        changes.push((change, proposal));
     }
     let asked: Vec<Asked<'_>> = changes
         .iter()

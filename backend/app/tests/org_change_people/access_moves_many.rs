@@ -126,5 +126,6 @@ async fn a_change_that_cannot_be_read_is_said_to_be_missing(pool: PgPool) {
     let (status, page) = manager.caller.send("GET", inbox, None, false).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     assert_eq!(page["unavailable"][0]["source"], "access_moves", "{page}");
+    assert_eq!(page["unavailable"].as_array().unwrap().len(), 1, "{page}");
     assert_eq!(page["total_is_exact"], false, "{page}");
 }
