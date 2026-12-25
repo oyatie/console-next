@@ -24219,7 +24219,7 @@ export interface components {
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading `legal entity > place`. placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note is named without its value. employment_type — the person has no employment type yet, which a contract or probation end needs first. started — the file has a pending hire who has already started: no order undoes a start. pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the heading it stands under in the file, with its column letter if another has the same, and `to` its text. */
+                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading `legal entity > place`. placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people. former — the record of someone who left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note is named without its value. employment_type — only in a run checked by an earlier release, where a contract or probation end needed the employment type first. started — the file has a pending hire who has already started: no order undoes a start. pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the heading it stands under in the file, with its column letter if another has the same, and `to` its text. */
                 route: string;
             }[];
             /** @description update — where a person on file whom nobody had placed is placed, as a new person is; undone by the import's rollback. A legal entity, workplace or department already recorded is never replaced. */
@@ -24240,6 +24240,9 @@ export interface components {
                 unplaced_reason?: "unit_unknown" | "unit_ambiguous" | "unit_left_unplaced";
                 /** @description Nobody had decided their legal entity; it becomes the workplace's. */
                 first_entity: boolean;
+                org_unit_id_before?: components["schemas"]["Uuid"];
+                /** @description The department text an earlier file left for the unplaced list, which the rollback puts back. */
+                unresolved_before?: string;
             };
             /** @description The filled exit cells of a row that is not excluded, for a person to answer each through the run's cell repairs. */
             exit_cells?: {
@@ -24567,6 +24570,7 @@ export interface components {
                 employee_number: string | null;
                 /** @enum {string} */
                 kind: "work_record" | "changed_since" | "later_run" | "account_linked";
+                /** @description changed_since — the field that changed, where one is known. work_record — the kind of record that came later: order, exit, attendance, payroll or leave. */
                 field: string | null;
                 record: string;
                 since: string;
