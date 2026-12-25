@@ -31,6 +31,7 @@ export function useWorklistDecisionFocus({
   const lastSelectedRef = useRef<RowTarget | null>(null);
   const restoreListRef = useRef<RowTarget | null>(null);
   const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
+  const placedRef = useRef<PendingDecision | null>(null);
 
   const focusWorklistRow = useCallback((target: RowTarget | null) => {
     const surface = surfaceRef.current;
@@ -98,7 +99,9 @@ export function useWorklistDecisionFocus({
     // The read that the decision caused may land after it is told of, or before: then its row is gone already.
     const settled = !isFetching && (dataUpdatedAt !== pendingDecision.dataUpdatedAt || decidedLeft);
     const frame = requestAnimationFrame(() => {
-      focusWorklistRow({ id: pendingDecision.id, index });
+      // After the first time only a focus that went with its row is brought back: the person may be elsewhere by now.
+      if (placedRef.current !== pendingDecision || document.activeElement === document.body) focusWorklistRow({ id: pendingDecision.id, index });
+      placedRef.current = pendingDecision;
       if (settled) setPendingDecision(null);
     });
     return () => cancelAnimationFrame(frame);

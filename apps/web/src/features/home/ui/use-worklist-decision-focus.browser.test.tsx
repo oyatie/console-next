@@ -53,3 +53,14 @@ test("a decision told of before the read that drops its row focuses the row that
   await run("setRead({ ids: ['a', 'c'], at: 5 })");
   await expect.poll(focused).toBe("c");
 });
+
+test("a decision whose row stays does not take the focus back from where the person has gone", async () => {
+  await run("setRead({ ids: ['a', 'b', 'c'], at: 6 })");
+  await settle();
+  await run("decided('b')");
+  await expect.poll(focused).toBe("b");
+  await run("document.querySelector('[data-id=a]').focus()");
+  await run("setRead({ ids: ['a', 'b', 'c'], at: 7 })");
+  await settle();
+  expect(await focused()).toBe("a");
+});
