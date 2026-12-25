@@ -2224,6 +2224,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/entries/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep the records of days clocked after the close as they are, or take that back; no hours and no record change, so a closed month takes it */
+        post: operations["keepAttendanceRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/entries/preview": {
         parameters: {
             query?: never;
@@ -18887,6 +18904,19 @@ export interface components {
         };
         /** @enum {string} */
         AttachmentStage: "REQUEST" | "BEFORE" | "DURING" | "AFTER" | "REPORT" | "OUTSOURCE_RESULT";
+        /** @description The day was clocked after a close, and no record has taken it in. */
+        AttendanceAfterClose: {
+            /** @description Pay may be due even to someone with fixed monthly pay: the clock runs past the schedule by more than the minutes the company takes notice of, has night or holiday minutes, has no clock-out, or runs past the record. False: clocked as scheduled. */
+            owed: boolean;
+            /**
+             * Format: date-time
+             * @description When the last of its clock events was stored.
+             */
+            clocked_at: string;
+            entry_id?: components["schemas"]["Uuid"];
+            /** @description Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in. */
+            left_out_minutes?: number;
+        };
         AttendanceBoardGroup: {
             workplace_id?: components["schemas"]["Uuid"];
             unit_id?: components["schemas"]["Uuid"];
@@ -19077,7 +19107,7 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
-            /** @description On a person's month: clock events no record of the day has taken in. Absent otherwise. */
+            /** @description On a person's month: clock events no record of the day has taken in, or that the record was kept beside. Absent otherwise. */
             clock?: {
                 /** @description The first clock-in, in minutes of the date. */
                 in_minutes?: number;
@@ -19086,6 +19116,8 @@ export interface components {
                 /** @description Each clock-in to its clock-out, breaks included. */
                 clocked_minutes?: number;
             };
+            after_close?: components["schemas"]["AttendanceAfterClose"];
+            kept?: components["schemas"]["AttendanceKeptRecord"];
         };
         AttendanceDayBoard: {
             /** @description Requested-day issue counts before row filters or pagination; earliest_date is the oldest matching issue in the authorized scope within that calendar month, through the requested day, including people who left earlier in the month. */
@@ -19247,8 +19279,7 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
-            /** @description Clocked after the month was closed, and no record holds it yet: the day has none, or the clock runs past the one made before. Absent otherwise. */
-            after_close?: boolean;
+            after_close?: components["schemas"]["AttendanceAfterClose"];
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -19434,6 +19465,36 @@ export interface components {
             reason_code: "SCHEDULED_WORK" | "SCHEDULED_BREAK" | "PRIOR_APPROVED_OVERTIME" | "POST_APPROVED_OVERTIME" | "OPEN_OVERTIME" | "HOLIDAY_WORK" | "CONFIRMED_NOT_WORK" | "SCHEDULE_MISSING";
             rule_version: string;
         };
+        AttendanceKeepInput: {
+            /** @description True keeps the records; false takes that back, and the days are asked about again. */
+            keep: boolean;
+            days: {
+                entry_id: components["schemas"]["Uuid"];
+                /**
+                 * Format: date-time
+                 * @description As read with the day. Refused with late_clock_changed once the person has clocked again or the record has changed.
+                 */
+                clocked_at: string;
+            }[];
+        };
+        AttendanceKeepReceipt: {
+            /** @description The days this request decided. */
+            days: number;
+        };
+        /** @description The record stays as it is beside what was clocked after the close. */
+        AttendanceKeptRecord: {
+            /** @description Who decided it. Empty when the reader may not see operators. */
+            by_name: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: date-time
+             * @description The clock event it was decided on.
+             */
+            clocked_at: string;
+            /** @description Clocked outside the record. Absent while a clock-out was missing. */
+            left_out_minutes?: number;
+        };
         AttendanceLayerSummary: {
             layer_id: components["schemas"]["Uuid"];
             pattern_id: components["schemas"]["Uuid"];
@@ -19557,7 +19618,7 @@ export interface components {
             overtime_people_count: number;
             /**
              * Format: int64
-             * @description Everyone the filters reach, not this page alone, with days marked after_close.
+             * @description Everyone the filters reach, not this page alone, clocked after a close with pay that may be due.
              */
             after_close_people?: number;
             /**
@@ -19565,6 +19626,11 @@ export interface components {
              * @description The days of after_close_people.
              */
             after_close_days?: number;
+            /**
+             * Format: int64
+             * @description The other days clocked after a close, as scheduled.
+             */
+            after_close_as_scheduled_days?: number;
         };
         /** @description Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box). */
         AttendanceMonthState: {
@@ -30231,8 +30297,10 @@ export interface components {
                 };
                 /** @description Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise. */
                 missing_out?: boolean;
-                /** @description The clock times came after the month was closed, and no record holds them yet: they show beside a record that they run past. Absent otherwise. */
+                /** @description Clocked after a close that no record has taken in, and pay may be due: HR takes it over. Absent otherwise. */
                 after_close?: boolean;
+                /** @description HR kept the record of the day beside these clock times. Absent otherwise. */
+                kept?: boolean;
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;
                 /** @description Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day. */
@@ -42443,6 +42511,35 @@ export interface operations {
                     "application/json": components["schemas"]["AttendanceEntryConflictBody"];
                 };
             };
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    keepAttendanceRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceKeepInput"];
+            };
+        };
+        responses: {
+            /** @description Decided. Days already as asked are left alone, so a repeated request changes nothing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceKeepReceipt"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
         };
     };

@@ -92,7 +92,7 @@ export function patternShape(p: Pick<Pattern, "kind" | "days" | "slots" | "start
 
 /** The words for a server refusal this screen knows, else undefined (the generic failure text follows). */
 export const refusalText = (code: string) => {
-  const id = [`attendance.refusal.${code}`, `attendanceRecords.refusal.${code}`, `crud.refused.${code}`].find(isMessageId);
+  const id = [`attendance.refusal.${code}`, `attendanceRecords.refusal.${code}`, `attendanceClose.refusal.${code}`, `crud.refused.${code}`].find(isMessageId);
   return id ? t(id) : undefined;
 };
 

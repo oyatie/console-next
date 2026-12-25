@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
+import { fmtDateTime, fmtMinutes } from "@console/i18n/format";
 import { ATTENDANCE_EVIDENCE, label } from "../../../lib/labels";
 import { useLiveHold } from "../../../lib/live/hold";
 import { QueryState } from "../../../lib/react/query-state";
@@ -17,12 +17,14 @@ import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { Tabs } from "../../../ui/tabs/tabs";
 import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } from "../api";
 import { duration } from "../domain/minutes";
+import { toKeep } from "../domain/month-console-summary";
 import { closed } from "../domain/month-state";
 import { bucketsText, clockedText, clockText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
 import { DeclaredOvertimeApproval } from "./declared-overtime-approval";
+import { KeepRecords } from "./keep-records";
 import { MarkChip } from "./mark-chip";
 import s from "./records.module.css";
 
@@ -77,7 +79,9 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
         {entry && entry.kind !== "VOID" && verb(t("attendanceRecords.day.void"), () => setMode("void"))}
         {month.data && empty && verb(t("attendanceRecords.day.rewrite"), onRewrite)}
         {month.data && declaredHours && verb(t("attendance.hours.open"), () => setMode("hours"))}
-        {/* A closed month still takes approvals: they settle what payroll carried. */}
+        {/* A closed month still takes both: keeping a record changes no hours, and approvals settle what payroll carried. */}
+        {!own && <KeepRecords days={toKeep(day?.after_close)} />}
+        {!own && entry && day?.kept && <KeepRecords undo days={[{ entry_id: entry.id, clocked_at: day.kept.clocked_at }]} />}
         {!own && entry?.kind === "DECLARED" && (day?.recognition.excess_open ?? 0) > 0 && (
           <DeclaredOvertimeApproval employee={employeeId} date={date} entryId={entry.id} open={day?.recognition.excess_open ?? 0} />
         )}
@@ -128,6 +132,12 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   );
 }
 
+/** Whether the clocked times wait for a record, or came after the close and need HR or not. */
+function clockState({ after_close: late, kept }: Day) {
+  if (late) return t(late.owed ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");
+  return t(kept ? "attendanceClose.after.kind" : "me.attendance.desk.state.UNCOUNTED");
+}
+
 function DayPanel({ day }: { day: Day }) {
   const r = day.recognition;
   const pva = (day as DayWithPlannedVsActual).planned_vs_actual;
@@ -138,7 +148,8 @@ function DayPanel({ day }: { day: Day }) {
         items={[
           { key: "plan", label: t("attendanceRecords.day.plan"), value: day.plan.shift ? shiftText(day.plan.shift) : t(`attendance.dayKind.${day.plan.kind}`) },
           { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry.kind, day.entry.segments, day.entry.declared, day.entry.break_minutes) : t("attendanceRecords.day.none") },
-          ...(day.clock ? [{ key: "clock", label: t("me.attendance.records.title"), value: `${clockedText(day.clock)} · ${t(`me.attendance.desk.state.${day.entry && day.entry.kind !== "VOID" ? "AFTER_CLOSE" : "UNCOUNTED"}`)}` }] : []),
+          ...(day.clock ? [{ key: "clock", label: t("me.attendance.records.title"), value: `${clockedText(day.clock)} · ${clockState(day)}` }] : []),
+          ...(day.kept ? [{ key: "kept", label: t("attendanceClose.keep.label"), value: [day.kept.by_name, fmtDateTime(day.kept.at), day.kept.left_out_minutes && t("attendanceClose.keep.notCounted", { time: fmtMinutes(day.kept.left_out_minutes) })].filter(Boolean).join(" · ") }] : []),
           ...(pva ? [{ key: "pva", label: t("attendance.pva.label"), value: plannedVsActualSummaryText(pva) }] : []),
           ...(pva?.buckets && bucketsText(pva.buckets) ? [{ key: "classified", label: t("attendance.hours.classified"), value: bucketsText(pva.buckets) }] : []),
           { key: "recognised", label: t("attendanceRecords.day.recognised"), value: day.entry ? t("attendanceOverview.day.sourceBasis", { source: t(`attendanceRecords.source.${day.entry.source}`), recognised: duration(r.recognised), regular: duration(r.regular) }) : t("attendanceRecords.day.recognisedValue", { recognised: duration(r.recognised), regular: duration(r.regular) }) },

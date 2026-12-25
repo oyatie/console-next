@@ -147,6 +147,9 @@ export const correctEntry = (entry_id: string, body: S["AttendanceCorrectInput"]
 export const voidEntry = (entry_id: string, body: S["AttendanceVoidInput"], key: string) =>
   unwrap(api.POST("/api/v1/attendance/entries/{entry_id}/void", { params: { path: { entry_id }, ...idem(key) }, body }));
 
+/** Keeps the records of days clocked after the close as they are, or (`keep: false`) takes that back. */
+export const keepRecords = (body: S["AttendanceKeepInput"]) => unwrap(api.POST("/api/v1/attendance/entries/keep", { body }));
+
 /** The conflicts of a 409 entry_conflict (error.details.conflicts), or none. */
 export const conflictsOf = (e: unknown): Conflict[] =>
   e instanceof ApiError && e.code === "entry_conflict" ? ((e.details.conflicts as Conflict[] | undefined) ?? []) : [];

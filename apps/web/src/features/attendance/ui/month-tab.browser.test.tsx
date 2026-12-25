@@ -1,79 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { realpathSync } from "node:fs";
-import { dirname } from "node:path";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { expect as browserExpect, type Locator, type Page, type Route } from "@playwright/test";
-import { loadCatalog, t } from "@console/i18n";
+import { t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
-import { createServer, type ViteDevServer } from "vite";
-import type { components } from "@console/api/schema";
-import { browserEngine, browserTestOptimizeDeps, type Browser, dropRoutes } from "../../../lib/browser-test";
+import { days, serveMonthTab, weekday, type Month } from "./month-tab.browser-harness";
 
-const [fixtureUrl] = Object.values(import.meta.glob<string>("./month-tab.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
-
-type Month = components["schemas"]["AttendanceMonthGrid"];
 type Cell = Month["rows"][number]["cells"][number];
-const days = (m: string) => Array.from({ length: new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate() }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`);
-const weekday = (date: string) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
-const person = (m: string, n: number, name: string, number: string, scheduled: boolean): Month["rows"][number] => ({
-  employee_id: `00000000-0000-4000-8000-00000000000${n}`, employee_number: number, name, own: false, month_state: { state: "OPEN" },
-  cells: days(m).map((date) => scheduled
-    ? { date, plan_kind: weekday(date) ? "WORK" : "WEEKLY_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0 }
-    : { date, plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0, marks: ["NO_SCHEDULE"] }),
-  totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: scheduled ? 0 : days(m).length, decision: 0 },
-});
-// A month read before Kim's schedule was assigned, and after. Kim sorts first by number, so their exceptions lead the
-// list only in the old read.
-const month = (m: string, assigned: boolean): Month => ({
-  month: m, people_total: 2, work_pattern_summary: assigned ? "Office 09-18" : null,
-  rows: [person(m, 1, "Kim", "E-000001", assigned), person(m, 2, "Lee", "GN-0101", false)],
-});
-
-let server: ViteDevServer;
-let browser: Browser;
+const tab = serveMonthTab(".cache/vite-month-tab-test");
+const { open } = tab;
 let page: Page;
-beforeAll(async () => {
-  await loadCatalog("ko");
-  server = await createServer({
-    configFile: false, cacheDir: ".cache/vite-month-tab-test", logLevel: "error",
-    define: { "process.env.VIRT_ON": "true" },
-    optimizeDeps: browserTestOptimizeDeps,
-    resolve: { dedupe: ["react", "react-dom"] },
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
-  });
-  await server.listen();
-  browser = await browserEngine().launch();
-  page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-}, 60_000);
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-});
-
-/** The tab over a held server whose answers `read` draws: each month's first read answers at once; later ones, and the first of `heldMonth`, wait for `release`. */
-async function open(search: string, width = 1280, heldMonth?: string, read = month) {
-  await dropRoutes(page);
-  await page.setViewportSize({ width, height: 720 });
-  const reads: string[] = [];
-  const held: (() => void)[] = [];
-  const release = () => held.splice(0).forEach((go) => go());
-  await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
-  await page.route("**/api/v1/attendance/month?*", async (route: Route) => {
-    const m = new URL(route.request().url()).searchParams.get("month")!;
-    reads.push(m);
-    const again = reads.filter((r) => r === m).length > 1;
-    if (again || m === heldMonth) await new Promise<void>((go) => held.push(go));
-    // November's old read says it has a second page, which a kept December must not offer to load.
-    await route.fulfill({ json: { ...read(m, again), next_cursor: m === "2026-11" && !again ? "page-2" : null } });
-  });
-  await page.route("**/month-tab-test*", (route) => route.fulfill({
-    contentType: "text/html",
-    body: `<html lang="ko"><div id="root"></div><script type="module" src="${fixtureUrl}"></script></html>`,
-  }));
-  await page.goto(`${server.resolvedUrls!.local[0]}month-tab-test?${search}`);
-  const readsOf = (m: string) => reads.filter((r) => r === m).length;
-  return { readsOf, release };
-}
+beforeAll(() => { page = tab.page(); });
 
 const grid = () => page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
 const issues = () => page.getByRole("grid", { name: t("attendance.monthConsole.bottom.issuesTitle"), exact: true });
@@ -335,17 +271,4 @@ test("while a month is held, Delete, fill-down and a paste change no draft", asy
   await browserExpect(page.getByRole("dialog", { name: t("attendanceRecords.paste.preview.title") })).toHaveCount(0);
   release();
   await browserExpect(day("Kim", "2026-11-30")).toBeVisible();
-});
-
-test("a closed month says who clocked after the close, and on which days", async () => {
-  const late = (m: string): Month => {
-    const [kim, lee] = month(m, true).rows as [Month["rows"][number], Month["rows"][number]];
-    const closed = { state: "CLOSED", lock_id: "00000000-0000-4000-8000-0000000000b1" } as const;
-    kim.cells[27] = { ...kim.cells[27]!, after_close: true, marks: ["NO_RECORD"] };
-    const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, after_close_people: 2, after_close_days: 3 };
-    return { ...month(m, true), rows: [{ ...kim, month_state: closed }, { ...lee, month_state: closed }], summary };
-  };
-  await open("", 1280, undefined, late);
-  await browserExpect(page.getByText(t("attendanceClose.after.count", { people: 2, days: 3 }))).toBeVisible();
-  await browserExpect(page.getByRole("gridcell", { name: t("me.attendance.desk.state.AFTER_CLOSE") })).toHaveText(t("attendanceClose.after.cell"));
 });

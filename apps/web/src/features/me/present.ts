@@ -44,7 +44,7 @@ export const uncountedText = (week: { uncounted_days?: number } | undefined) =>
 export function stateText(state: string): string {
   if (state === "WORKING") return t("me.attendance.recordState.CLOCKED_IN");
   if (state === "DONE") return t("me.attendance.recordState.OFF_DUTY");
-  if (state === "PLANNED" || state === "UNCOUNTED" || state === "AFTER_CLOSE") return t(`me.attendance.desk.state.${state}`);
+  if (state === "PLANNED" || state === "UNCOUNTED" || state === "AFTER_CLOSE" || state === "KEPT") return t(`me.attendance.desk.state.${state}`);
   if (state === "ANNUAL_LEAVE" || state === "LEAVE_OF_ABSENCE") return offWorkText(state);
   const mark = labeled(ATTENDANCE_MARK, state);
   return mark.label === state ? codeText(`attendanceRecords.entry.${state}`, state) : mark.label;

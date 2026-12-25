@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { GridCellBadge } from "../../../ui/person-day-grid/person-day-grid";
+import { GridCellBadge, GridCellCorner } from "../../../ui/person-day-grid/person-day-grid";
 import type { GridRow } from "../api";
 import { GLYPH, declaredText, hours } from "../domain/day";
 import { totals } from "../domain/buckets";
 
+/** What is recorded for the day, with a marked corner while hours clocked after the close wait for a decision. */
+export const consoleCellContent = (cell: GridRow["cells"][number]) =>
+  cell.after_close?.owed ? <>{recordedContent(cell)}<GridCellCorner /></> : recordedContent(cell);
+
 /** A day cell drawn from what the grid sends; a work day of approved annual leave shows the leave badge. */
-export function consoleCellContent(cell: GridRow["cells"][number]) {
+function recordedContent(cell: GridRow["cells"][number]) {
   const marks = cell.marks ?? [];
-  if (cell.after_close) return <GridCellBadge tone="late">{t("attendanceClose.after.cell")}</GridCellBadge>;
   // Hours without clock times show as typed ("8h", "8h+2"); a missing schedule does not block them.
   const declared = cell.entry_kind === "DECLARED" ? cell.declared : undefined;
   if (marks.length > 0) {

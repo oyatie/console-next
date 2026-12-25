@@ -26,6 +26,9 @@ export function GridCellBadge({ tone, children }: {
   return <bdi className={tone === "dot" ? s.cellDot : s.cellBadge} data-badge={tone}>{children}</bdi>;
 }
 
+/** A marked corner, as a spreadsheet marks a cell with a note: something about the day waits beside what the cell shows. */
+export const GridCellCorner = () => <span className={s.cellCorner} data-corner />;
+
 type Props<R> = {
   label: string;
   /** Rows matching the scope on the server (aria-rowcount), loaded or not. */

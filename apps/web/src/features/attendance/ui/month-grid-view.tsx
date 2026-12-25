@@ -303,7 +303,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       describe={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];
         const cell = cellOn(r, days[c]!);
-        const marks = [cell?.after_close && t("me.attendance.desk.state.AFTER_CLOSE"), ...(cell?.marks ?? []).map((m) => t(`attendanceRecords.mark.${m}`))].filter(Boolean).join(", ");
+        const marks = [cell?.after_close?.owed && t("attendanceClose.after.owed"), ...(cell?.marks ?? []).map((m) => t(`attendanceRecords.mark.${m}`))].filter(Boolean).join(", ");
         const counts = toneCounts(cell?.marks ?? [], cell?.entry_kind === "DECLARED");
         return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : [...(cell?.half_leave ?? []).map(halfLeaveText), cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : ""].filter(Boolean).join(" "), marks, blocking: counts.blocking });
       }}

@@ -163,7 +163,7 @@ test.each([
   expect(sent).toHaveLength(minutes < 10 ? 1 : 2);
 });
 
-test("a press in a closed month is kept, and its receipt says that HR sees it", async () => {
+test("a press in a closed month is kept, and its receipt says that HR takes it over", async () => {
   const { sent, button } = await desk({ closed: true });
   await button("CLOCK_IN").click();
   await expectElement(page.getByText(t("me.attendance.records.recordedAfterClose", { kind: t("me.attendance.recordKind.CLOCK_IN") }))).toBeVisible();

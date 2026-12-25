@@ -20,8 +20,9 @@ import { pageState } from "../domain/month-state";
 import { adjustedText, dayPaneHead, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { FirstSchedule } from "./first-schedule";
+import { KeepRecords, type KeepDay } from "./keep-records";
 import { MonthConsoleView } from "./month-console-view";
-import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
+import { extractOpenIssues, filterMonthRows, recordsToKeep, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
 import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
 import { SaveDock } from "./save-dock";
@@ -79,12 +80,16 @@ export function MonthTab() {
   const [assign, setAssign] = useState<AssignTarget | null>(null);
   const [filter, setFilter] = useState<MonthFilter>("all");
   const [dayMode, setDayMode] = useState<DayDockMode>("view");
+  const [kept, setKept] = useState<readonly KeepDay[] | null>(null);
   const go = (patch: Record<string, unknown>) => void navigate({ search: (x) => ({ ...x, ...patch }) });
 
   const drafts = Object.entries(store.drafts);
   const kindOf = usePlanKinds(rows);
   const bad = drafts.filter(([k, d]) => !draftState(d, kindOf(k), declaredHours).ok);
-  const size = rectSize(rectIn(range, { rows: rows.map((r) => r.employee_id), cols: days }));
+  const filteredRows = useMemo(() => filterMonthRows(rows, filter), [rows, filter]);
+  const rect = rectIn(range, { rows: filteredRows.map((r) => r.employee_id), cols: days });
+  const size = rectSize(rect);
+  const toKeep = rect && !held ? recordsToKeep(filteredRows.slice(rect.top, rect.bottom + 1), days.slice(rect.left, rect.right + 1)) : [];
   const focusKey = range ? cellKey(range.focus.row, range.focus.col) : null;
   const focusDraft = focusKey ? store.drafts[focusKey] : undefined;
   const focusState = focusDraft ? draftState(focusDraft, kindOf(focusKey!), declaredHours) : null;
@@ -141,7 +146,6 @@ export function MonthTab() {
       issuePeopleCount: Math.max(serverSummary.issue_people_count, local.issuePeopleCount),
     };
   }, [rows, total, days, serverSummary]);
-  const filteredRows = useMemo(() => filterMonthRows(rows, filter), [rows, filter]);
   const openIssues = useMemo(() => extractOpenIssues(rows), [rows]);
   const openIssue = (item: OpenIssueRow) => {
     setRange(at(item.employeeId, item.date));
@@ -152,7 +156,7 @@ export function MonthTab() {
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
       {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
-      <MonthStateBanner state={monthState} month={shown} summary={serverSummary} />
+      <KeepRecords days={toKeep} onDone={setKept} within={(keep) => <MonthStateBanner state={monthState} month={shown} summary={serverSummary} keep={keep} />} />
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}
@@ -163,6 +167,9 @@ export function MonthTab() {
         <p className={s.selection} role="status">
           {t(size.cells > CAP ? "attendanceRecords.selection.over" : "attendanceRecords.selection.count", { people: size.people, days: size.days, cells: size.cells })}
         </p>
+      )}
+      {kept && toKeep.length === 0 && (
+        <Receipt state="recorded" message={t("attendanceClose.keep.done", { count: kept.length })} actions={<KeepRecords undo days={kept} onDone={() => setKept(null)} />} />
       )}
       {receipt && (
         <Receipt
