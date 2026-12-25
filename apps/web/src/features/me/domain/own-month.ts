@@ -67,7 +67,8 @@ const OVERTIME_MARKS: ReadonlySet<string> = new Set(["UNAPPROVED_EXCESS", "WORK_
 /** One word for a day: at work or never clocked out, clocked but not counted or only after the close, what is wrong with it, what was recorded, why no record was owed, or planned. */
 export function dayState(day: OwnDay) {
   const kind = day.entry?.kind;
-  const open = kind === "CLOCK_IN_ONLY" || (day.clock?.in_minutes !== undefined && day.clock.out_minutes === undefined);
+  // Clock times shown beside a record came after it.
+  const open = day.clock ? day.clock.in_minutes !== undefined && day.clock.out_minutes === undefined : kind === "CLOCK_IN_ONLY";
   if (open) return day.missing_out ? "MISSING_OUT" : "WORKING";
   if (day.clock) return day.after_close ? "AFTER_CLOSE" : "UNCOUNTED";
   // Hours typed in need no schedule to be counted.

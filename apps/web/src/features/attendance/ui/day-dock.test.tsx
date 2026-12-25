@@ -32,7 +32,7 @@ vi.mock("@tanstack/react-router", async original => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; day.marks = []; });
+beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.clock; delete day.intervals; day.marks = []; });
 const render = (own = false) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
 /** The reason a verb itself carries: the text its button's aria-describedby names; undefined while it can be pressed. */
 function reasonOf(html: string, label: string) {
@@ -41,6 +41,15 @@ function reasonOf(html: string, label: string) {
   const id = button![1]!.match(/aria-describedby="([^"]+)"/)?.[1];
   return id === undefined ? undefined : html.match(new RegExp(`id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}">([^<]*)<`))?.[1];
 }
+
+test("clock times beside a record say that they came after the close", () => {
+  day.clock = { in_minutes: 540, out_minutes: 1260 };
+  const [waiting, late] = [t("me.attendance.desk.state.UNCOUNTED"), t("me.attendance.desk.state.AFTER_CLOSE")];
+  expect(render()).toContain(waiting);
+  day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1080 }], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T00:30:00Z", created_by_name: "Clerk" };
+  expect(render()).toContain(late);
+  expect(render()).not.toContain(waiting);
+});
 
 test("open overtime on a day of typed hours is offered for approval only to an approver of someone else's row", () => {
   day.entry = { id: "entry", batch_id: "batch", kind: "DECLARED", segments: [], declared: { plain: 600 }, source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };

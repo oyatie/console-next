@@ -98,8 +98,8 @@ export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind
   );
   const body = (
     <>
-      {recording ? clock && <KeyValue items={[{ key: "clock", label: t("me.attendance.records.title"), value: clockedText(clock) }]} />
-        : <p>{t("attendanceRecords.correct.before", { value: before! })}</p>}
+      {clock && <KeyValue items={[{ key: "clock", label: t("me.attendance.records.title"), value: clockedText(clock) }]} />}
+      {!recording && <p>{t("attendanceRecords.correct.before", { value: before! })}</p>}
       {!voiding && (
         <Field label={t(recording ? "attendanceRecords.day.recorded" : "attendanceRecords.correct.after")} required hint={declaredHours ? `${t("attendanceRecords.grammar.hint")} · ${t("attendanceRecords.grammar.hoursHint")}` : t("attendanceRecords.grammar.hint")} error={parsed && !parsed.ok ? refusalText(parsed.code) : undefined}>
           {(p) => <TextInput {...p} value={value} maxLength={40} onChange={(e) => { setValue(e.target.value); setConfirmed(false); }} />}

@@ -9,7 +9,7 @@ import { monthStateText } from "../present";
 /**
  * A closed or reopened attendance month above the grid or the board. Closed is read-only and names the one way to
  * change it: the period unlock of the lock behind the close, opened on the period locks page. Reopened takes writes
- * until its unlock locks again, at the time shown. Either names who clocked after the close and is in no record yet.
+ * until its unlock locks again, at the time shown. Either names who clocked after the close, until a record holds those days.
  */
 export function MonthStateBanner({ state, month, summary }: { state: PageState; month: string; summary?: components["schemas"]["AttendanceMonthGridSummary"] }) {
   if (state.state === "OPEN") return null;
