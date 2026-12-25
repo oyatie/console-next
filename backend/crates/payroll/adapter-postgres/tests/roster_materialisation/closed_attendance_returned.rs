@@ -163,8 +163,8 @@ async fn a_line_voided_for_another_reason_stays_off(pool: PgPool) {
 
 /// Never paid twice: another frozen run of the legal entity over the same days, a settlement of the remaining pay,
 /// or a second line on this run keeps the line off, and the run does not wait for it. A run of
-/// another month or legal entity, one not closed yet, a voided or rejected settlement and a severance
-/// settlement pay none of these wages.
+/// another month or legal entity, a voided or rejected settlement and a severance settlement pay
+/// none of these wages.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn someone_paid_elsewhere_for_the_period_stays_off(pool: PgPool) {
     let last = (date!(2026 - 06 - 10), date!(2026 - 06 - 10));
@@ -209,7 +209,6 @@ async fn someone_paid_elsewhere_for_the_period_stays_off(pool: PgPool) {
     let elsewhere = entity(&pool, d.f.org).await;
     other_run(&pool, &d, elsewhere, ("REGULAR", "PAID", JUNE)).await;
     other_run(&pool, &d, le, ("REGULAR", "PAID", july)).await;
-    other_run(&pool, &d, le, ("REGULAR", "READY_FOR_REVIEW", JUNE)).await;
     other_run(&pool, &d, le, ("EXIT_SETTLEMENT", "REJECTED", last)).await;
     other_run(&pool, &d, elsewhere, ("EXIT_SETTLEMENT", "PAID", last)).await;
     let severance = other_run(&pool, &d, le, ("EXIT_SETTLEMENT", "PAID", last)).await;
@@ -232,6 +231,38 @@ async fn someone_paid_elsewhere_for_the_period_stays_off(pool: PgPool) {
     tx.commit().await.unwrap();
     assert_eq!(calculate(&pool, d.f.run).await, Ok(()));
     assert_ne!(line(&pool, d.f.run, d.dropped).await.0, "VOID");
+}
+
+/// Only a settlement pays someone before it is closed: another group's regular run of the same
+/// month still being prepared does not keep the line off.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn another_groups_run_not_closed_yet_does_not_keep_the_line_off(pool: PgPool) {
+    let d = left_and_corrected(&pool).await;
+    let (le, _) = run_group(&pool, d.f.run).await;
+    for status in ["STAGED", "BLOCKED_LEGAL_GATE", "READY_FOR_REVIEW"] {
+        other_run(&pool, &d, le, ("REGULAR", status, JUNE)).await;
+    }
+    assert!(submit(&pool, &d).await.contains("attendance_changed"));
+    assert_eq!(calculate(&pool, d.f.run).await, Ok(()));
+    assert_ne!(line(&pool, d.f.run, d.dropped).await.0, "VOID");
+}
+
+/// A line that is on the run is not put back, whatever reason it still carries: that would set
+/// its calculated pay aside and make the run wait for a close.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_line_still_on_the_run_is_not_put_back(pool: PgPool) {
+    let d = left_and_corrected(&pool).await;
+    sqlx::query(
+        "UPDATE payroll_draft_lines SET calculation_status = 'READY_FOR_REVIEW', time_source = 'IMPORT' \
+         WHERE run_id = $1 AND employee_id = $2 AND blockers ? 'LEFT_ROSTER_AFTER_CLOSE'",
+    )
+    .bind(d.f.run)
+    .bind(d.dropped)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let submitted = submit(&pool, &d).await;
+    assert!(!submitted.contains("attendance_changed"), "{submitted}");
 }
 
 /// Of two pay groups, the one a person belongs to first in the period pays them: a line taken
