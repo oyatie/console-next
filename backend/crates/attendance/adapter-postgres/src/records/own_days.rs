@@ -18,7 +18,7 @@ use super::clocks::{Clocks, clocks, kst};
 use super::day::{Evaluated, as_shown, counted, plan_read};
 use super::decisions::{DayDecisions, DayRecords};
 use super::half_leave::covered;
-use super::late_clocks::late_clocks;
+use super::late_clocks::{LateDays, late_days};
 use super::own_decisions::waiting;
 use super::roster::Member;
 use super::thresholds::RecordSettings;
@@ -37,8 +37,8 @@ pub(crate) struct DaySource {
     pub(crate) part_time: PartTime,
     /// Clock events by the date they belong to.
     clocks: HashMap<Uuid, Clocks>,
-    /// Those that came after the close.
-    late: HashMap<Uuid, Clocks>,
+    /// Those of the days that wait for HR: no closed record holds them.
+    late: HashMap<Uuid, LateDays>,
     range: (Date, Date),
     pub(crate) today: Date,
     /// The minute of today it is now.
@@ -70,19 +70,19 @@ impl DaySource {
     ) -> Result<Self, AttendanceStoreError> {
         let lead = lead(from);
         // The company's own settings too, for a day the person was placed nowhere.
-        let entities: Vec<_> = members
-            .flat_map(Member::setting_entities)
-            .chain([None])
-            .collect();
+        let members: Vec<_> = members.collect();
+        let entities = members.iter().flat_map(|m| m.setting_entities());
+        let entities: Vec<_> = entities.chain([None]).collect();
         let (today, minute) = kst(OffsetDateTime::now_utc());
+        let universe = Universe::load(tx, model, (lead.year(), to.year())).await?;
         Ok(Self {
-            universe: Universe::load(tx, model, (lead.year(), to.year())).await?,
+            late: late_days(tx, org, &universe, &members, (from, to)).await?,
+            universe,
             records: DayRecords::load(tx, org, lead, to, ids).await?,
             settings: RecordSettings::load(tx, org, entities).await?,
             rules: FirstRuleMonths::load(tx).await?,
             part_time: PartTime::load(tx, ids, lead, to).await?,
             clocks: clocks(tx, ids, from, to).await?,
-            late: late_clocks(tx, org, ids, from, to).await?,
             range: (from, to),
             today,
             minute,
@@ -112,6 +112,7 @@ impl DaySource {
             own.evaluated.retain(|(date, ..)| *date >= from);
         }
         let mut clocks = self.clocks.remove(&id).unwrap_or_default();
+        let late = self.late.remove(&id).unwrap_or_default();
         let live = |e: &&EntryRead| e.kind != EntryKind::Void;
         let mut overtime = None;
         for (date, person, day, entry) in &own.evaluated {
@@ -119,11 +120,15 @@ impl DaySource {
                 continue;
             };
             clocks.remove(date);
+            let left = late.get(date).map(|l| l.clock);
+            let left = left.filter(|c| c.out_minutes.is_some());
             let mark = if entry.kind == EntryKind::Absent || counted(day, entry) {
                 *overtime.get_or_insert(0) += day.planned_vs_actual.overtime_minutes;
                 continue;
             } else if entry.kind != EntryKind::ClockInOnly {
                 Mark::NoSchedule
+            } else if left.is_some() {
+                Mark::NoRecord
             } else {
                 let clock_in = entry.segments.first().map_or(0, |s| s.start);
                 match self.stands(id, *date, Some((person, day)), clock_in)? {
@@ -133,8 +138,8 @@ impl DaySource {
                     _ => Mark::MissingOut,
                 }
             };
-            own.uncounted
-                .insert(*date, uncounted(*date, mark, recorded_clock(entry)));
+            let clock = left.unwrap_or_else(|| recorded_clock(entry));
+            own.uncounted.insert(*date, uncounted(*date, mark, clock));
         }
         // What is left was recorded on a day the person was placed nowhere.
         for date in from.to_julian_day()..=to.to_julian_day() {
@@ -170,12 +175,12 @@ impl DaySource {
         let none = DayDecisions::default();
         let shown = own.evaluated.iter().map(|(date, _, day, entry)| {
             let decisions = self.records.decisions.get(&(id, *date)).unwrap_or(&none);
-            let clock = clocks.get(date).copied();
+            let late = late.get(date).map(|l| l.clock);
+            let clock = clocks.get(date).copied().or(late);
             let missing_out = own.uncounted.get(date).map(|d| d.mark) == Some(Mark::MissingOut);
-            let late = self.late.get(&id).is_some_and(|d| d.contains_key(date));
             OwnMonthDay {
                 missing_out,
-                after_close: late && clock.is_some(),
+                after_close: late.is_some(),
                 ..own_day(*date, day, entry.clone(), clock, decisions, today)
             }
         });

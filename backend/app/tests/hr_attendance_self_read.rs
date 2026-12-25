@@ -322,7 +322,16 @@ async fn runtime_role_pool(owner_pool: &PgPool) -> PgPool {
 }
 
 fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_app::AppError> {
+    app_state_released(pool, public_key_pem, "")
+}
+
+fn app_state_released(
+    pool: PgPool,
+    public_key_pem: String,
+    toggles: &str,
+) -> Result<AppState, console_app::AppError> {
     let config = AppConfig::from_pairs([
+        ("CONSOLE_RELEASE_TOGGLES", toggles.to_owned()),
         ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
         ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
         ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),

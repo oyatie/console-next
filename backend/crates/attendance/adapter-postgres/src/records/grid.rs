@@ -19,7 +19,7 @@ use super::day::{add, as_shown, day_read, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
-use super::late_clocks::unrecorded;
+use super::late_clocks::late_days;
 use super::roster::{load_members, load_record_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
@@ -111,7 +111,8 @@ impl PgAttendanceStore {
                         }
                     }
                     let total = i64::try_from(members.len()).unwrap_or(i64::MAX);
-                    let late = unrecorded(tx, caller.org_id, &members, first, last).await?;
+                    let shown: Vec<_> = members.iter().collect();
+                    let late = late_days(tx, caller.org_id, &u, &shown, (first, last)).await?;
                     let start = q
                         .cursor
                         .and_then(|c| members.iter().position(|m| m.id == c).map(|i| i + 1))
@@ -137,6 +138,7 @@ impl PgAttendanceStore {
                         .iter()
                         .map(|m| {
                             let mut totals = GridTotals::default();
+                            let late = late.get(&m.id);
                             let branches: Vec<_> = days
                                 .iter()
                                 .filter_map(|d| m.on(*d).map(|p| branch_of(&u, &p)))
@@ -157,7 +159,7 @@ impl PgAttendanceStore {
                             .map(|(d, _, e, entry)| {
                                 add(&mut totals, &e);
                                 GridCell {
-                                    after_close: late.get(&m.id).is_some_and(|x| x.contains(&d)),
+                                    after_close: late.is_some_and(|x| x.contains_key(&d)),
                                     ..grid_cell(d, &e, entry.as_ref())
                                 }
                             })
@@ -264,11 +266,12 @@ impl PgAttendanceStore {
                     }
                     let mut clocks = clocks(tx, &[employee], first, last).await?;
                     let mut clocks = clocks.remove(&employee).unwrap_or_default();
+                    let mut late = late_days(tx, caller.org_id, &u, &[&m], (first, last)).await?;
+                    let late = late.remove(&employee).unwrap_or_default();
                     for day in &mut days {
                         let clock = clocks.remove(&day.date);
-                        let entry = day.entry.as_ref();
-                        day.clock =
-                            clock.filter(|_| entry.is_none_or(|e| e.kind == EntryKind::Void));
+                        let free = day.entry.as_ref().is_none_or(|e| e.kind == EntryKind::Void);
+                        day.clock = clock.filter(|_| free || late.contains_key(&day.date));
                     }
                     let month_state = Closes::load(tx).await?.state(first, &branches);
                     // Each version shows as the day does: a filled break only while unscheduled.

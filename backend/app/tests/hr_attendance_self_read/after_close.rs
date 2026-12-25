@@ -1,54 +1,58 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A press after the payroll lock is kept, says so, and its audit entry names the lock.
+//! A press under a payroll lock: kept while its release is on, with an answer that promises HR's
+//! mark only where there is one and an audit entry that names the lock; refused while it is off.
 use super::write_access::grants;
 use super::*;
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_press_under_a_payroll_lock_is_kept_and_names_the_lock(pool: PgPool) {
+/// Somebody who clocks in before their month is locked, with the lock and what presses for them.
+async fn locked_month(pool: &PgPool, toggles: &str) -> (Uuid, Uuid, axum::Router, String) {
     let keys = keys();
     let actor = UserId::new();
-    let employee = seed_linked_employee(&pool, actor, "MEMBER", "Late").await;
-    grants::grant(&pool, OrgId::one(), actor, None).await;
-    let app =
-        build_router(app_state(runtime_role_pool(&pool).await, keys.public_pem.clone()).unwrap());
-    let token = bearer(&pool, &keys, actor, "MEMBER").await;
-    let press = |kind: &str, key: &str| json!({"kind":kind,"idempotency_key":key});
-    let open = post(
-        app.clone(),
-        ME_PATH,
-        &token,
-        press("CLOCK_IN", "open-month"),
-    )
-    .await;
+    let employee = seed_linked_employee(pool, actor, "MEMBER", "Late").await;
+    grants::grant(pool, OrgId::one(), actor, None).await;
+    let rt = runtime_role_pool(pool).await;
+    let app = build_router(app_state_released(rt, keys.public_pem.clone(), toggles).unwrap());
+    let token = bearer(pool, &keys, actor, "MEMBER").await;
+    let open = press(&app, &token, "CLOCK_IN", "open-month").await;
     assert_eq!(open.status, StatusCode::OK, "{}", open.json);
     assert_eq!(open.json.get("after_close"), None, "{}", open.json);
-
-    let today = (OffsetDateTime::now_utc() + Duration::hours(9)).date();
-    let lock: Uuid = sqlx::query_scalar(
+    let lock = sqlx::query_scalar(
         "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason, locked_by) \
-         VALUES ($1, 'payroll', $2::date - 40, $2::date + 40, 'month close', $3) RETURNING id",
+         VALUES ($1, 'payroll', CURRENT_DATE - 40, CURRENT_DATE + 40, 'month close', $2) RETURNING id",
     )
     .bind(*OrgId::one().as_uuid())
-    .bind(today)
     .bind(*actor.as_uuid())
-    .fetch_one(&pool)
+    .fetch_one(pool)
     .await
     .unwrap();
-    // The second is the same press sent again.
-    for duplicate in [false, true] {
-        let kept = post(
-            app.clone(),
-            ME_PATH,
-            &token,
-            press("BUSINESS_TRIP", "locked-month"),
-        )
-        .await;
-        assert_eq!(kept.status, StatusCode::OK, "{}", kept.json);
-        assert_eq!(
-            (&kept.json["after_close"], &kept.json["duplicate"]),
-            (&json!(true), &json!(duplicate))
-        );
-    }
+    (employee, lock, app, token)
+}
+
+async fn press(app: &axum::Router, token: &str, kind: &str, key: &str) -> JsonResponse {
+    let body = json!({"kind":kind,"idempotency_key":key});
+    post(app.clone(), ME_PATH, token, body).await
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_press_under_a_payroll_lock_is_kept_and_names_the_lock(pool: PgPool) {
+    let (employee, lock, app, token) = locked_month(&pool, "attendance-self-clock").await;
+    // Placed nowhere, they are on no month of HR's.
+    let unseen = press(&app, &token, "BUSINESS_TRIP", "locked-month").await;
+    assert_eq!(unseen.status, StatusCode::OK, "{}", unseen.json);
+    assert_eq!(unseen.json.get("after_close"), None, "{}", unseen.json);
+    sqlx::query("INSERT INTO employment_assignments (org_id,employee_id,valid_from,cause,command_id) VALUES ($1,$2,'2020-01-01','MIGRATION_UNMAPPED',gen_random_uuid())")
+        .bind(*OrgId::one().as_uuid())
+        .bind(employee)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let again = press(&app, &token, "BUSINESS_TRIP", "locked-month").await;
+    assert_eq!(
+        (&again.json["after_close"], &again.json["duplicate"]),
+        (&json!(true), &json!(true)),
+        "{}",
+        again.json
+    );
     let stored: Vec<(String, Option<String>)> = sqlx::query_as(
         "SELECT r.kind, a.after_snap->>'period_lock_id' FROM employee_attendance_records r \
          JOIN payroll_attendance_material_refs m ON m.attendance_record_id = r.id \
@@ -66,4 +70,19 @@ async fn a_press_under_a_payroll_lock_is_kept_and_names_the_lock(pool: PgPool) {
             ("BUSINESS_TRIP".to_owned(), Some(lock.to_string()))
         ]
     );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn without_its_release_a_press_under_a_payroll_lock_is_refused(pool: PgPool) {
+    let (employee, _, app, token) = locked_month(&pool, "").await;
+    let refused = press(&app, &token, "BUSINESS_TRIP", "locked-month").await;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.json);
+    assert_eq!(refused.json["error"]["code"], "period_locked");
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM employee_attendance_records WHERE employee_id=$1")
+            .bind(employee)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 1);
 }

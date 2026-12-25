@@ -36,6 +36,8 @@ is excluded from `default`, `mvp` and `full`.
 
 `CONSOLE_RELEASE_TOGGLES` lists the screens released on a deployment; an unlisted or misspelt name stays off. While a toggle is off, the server also refuses the routes its release gate lists under that toggle with `403 feature_not_released`, after authentication, so an anonymous request still gets `401`. Routes the gate does not list answer as usual.
 
+`attendance-self-clock` also decides what happens to a clock event of a month that payroll has locked. While it is off, the server refuses the event with `409 period_locked`. With it on, the server keeps the event, answers that HR sees it, and marks the day for the person and for HR until a record holds it. Payroll does not ask about such a day yet, so turn the toggle on only once each payroll run asks about the days that no pay line holds.
+
 Two toggles also hold role-line domains: `integrity-findings` (the integrity domain) and `leave-approval-grants` (the leave domain). Until a toggle is on, no role can be granted its domain. Turn either toggle on only once the release that came before these domains is no longer a rollback target: that release fails the whole role list when a role holds a line in a domain it does not know.
 
 ## Tenant activation for additional modules

@@ -15,24 +15,26 @@ use console_platform_crypto::{BlindIndexContext, BlindIndexKeyring, LEGACY_HMAC_
 use sqlx::PgPool;
 use uuid::Uuid;
 
-pub(super) fn new_hr_state(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> super::HrState {
-    let rrn_vault = crate::rrn_vault_tenant::from_env_logged_for_pool(pool.clone());
-    super::HrState {
-        hr: HrService::new(pool.clone())
-            .with_rrn_vault(rrn_vault.clone())
-            .with_org_units(crate::entity_wiring::org_unit_port())
-            .with_bank_sole_holder(std::sync::Arc::new(
-                crate::wiring::bank_sole_holder::PgBankSoleHolderPort,
-            )),
-        pool,
-        leave_command_store: None,
-        jwt_verifier,
-        passkey_step_up: None,
-        rrn_vault,
-    }
-}
-
 impl super::HrState {
+    #[must_use]
+    pub fn new(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> Self {
+        let rrn_vault = crate::rrn_vault_tenant::from_env_logged_for_pool(pool.clone());
+        Self {
+            hr: HrService::new(pool.clone())
+                .with_rrn_vault(rrn_vault.clone())
+                .with_org_units(crate::entity_wiring::org_unit_port())
+                .with_bank_sole_holder(std::sync::Arc::new(
+                    crate::wiring::bank_sole_holder::PgBankSoleHolderPort,
+                )),
+            pool,
+            leave_command_store: None,
+            jwt_verifier,
+            passkey_step_up: None,
+            rrn_vault,
+            self_clock: false,
+        }
+    }
+
     #[must_use]
     pub fn with_rrn_vault(mut self, rrn_vault: Option<std::sync::Arc<dyn RrnVault>>) -> Self {
         self.hr = self.hr.with_rrn_vault(rrn_vault.clone());

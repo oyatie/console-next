@@ -7,6 +7,7 @@ use sqlx::{Postgres, Row, Transaction};
 use time::{Date, Weekday};
 use uuid::Uuid;
 
+use super::late_clocks::LateDays;
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::universe::Universe;
 
@@ -67,7 +68,7 @@ pub(super) fn summarize_month_grid(
     u: &Universe,
     days: &[Date],
     rows: &[GridRow],
-    late: &HashMap<Uuid, BTreeSet<Date>>,
+    late: &HashMap<Uuid, LateDays>,
 ) -> MonthGridSummary {
     let scheduled_days = rows
         .iter()
@@ -148,7 +149,7 @@ pub(super) fn summarize_month_grid(
         )
         .unwrap_or(0),
         after_close_people: i64::try_from(late.len()).unwrap_or(0),
-        after_close_days: i64::try_from(late.values().map(BTreeSet::len).sum::<usize>())
+        after_close_days: i64::try_from(late.values().map(LateDays::len).sum::<usize>())
             .unwrap_or(0),
     }
 }

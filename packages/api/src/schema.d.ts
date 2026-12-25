@@ -19247,7 +19247,7 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
-            /** @description Clocked after the month was closed, and in no record yet. Absent otherwise. */
+            /** @description Clocked after the month was closed, and no record holds it yet: the day has none, or the clock runs past the one made before. Absent otherwise. */
             after_close?: boolean;
         };
         AttendanceGridRow: {
@@ -19557,7 +19557,7 @@ export interface components {
             overtime_people_count: number;
             /**
              * Format: int64
-             * @description Everyone the filters reach, not this page alone, who clocked after the month was closed on days that no record holds yet.
+             * @description Everyone the filters reach, not this page alone, with days marked after_close.
              */
             after_close_people?: number;
             /**
@@ -23281,7 +23281,7 @@ export interface components {
             /** @enum {string} */
             payroll_link_status: "LINKED";
             duplicate: boolean;
-            /** @description The day was already closed, so the record is kept and counts in no pay yet. On the answer to a clock event alone; absent otherwise. */
+            /** @description The day was already closed and no closed record holds this time, so HR sees the day as clocked after the close until a record does. On the answer to a clock event alone; absent otherwise. */
             after_close?: boolean;
         };
         EmployeeAttendanceRecordPage: {
@@ -30231,7 +30231,7 @@ export interface components {
                 };
                 /** @description Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise. */
                 missing_out?: boolean;
-                /** @description The clock times came after the month was closed. Absent otherwise. */
+                /** @description The clock times came after the month was closed, and no record holds them yet: they show beside a record that they run past. Absent otherwise. */
                 after_close?: boolean;
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;

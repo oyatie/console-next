@@ -13,6 +13,17 @@ use super::support::{World, seed, today};
 
 /// Clock events of `who` at minutes after midnight of `day`, each on the date it happened.
 pub(super) async fn clocks(w: &World, who: usize, day: Date, events: &[(&str, i64)]) {
+    clocks_stored(w, who, day, events, 0).await;
+}
+
+/// The same, each stored `after` minutes after it happened.
+pub(super) async fn clocks_stored(
+    w: &World,
+    who: usize,
+    day: Date,
+    events: &[(&str, i64)],
+    after: i64,
+) {
     for (kind, minute) in events {
         let date = day + Duration::days(minute / 1440);
         let (hour, minute) = (minute % 1440 / 60, minute % 60);
@@ -22,8 +33,9 @@ pub(super) async fn clocks(w: &World, who: usize, day: Date, events: &[(&str, i6
             _ => "CLOCKED_IN",
         };
         let sql = format!(
-            "INSERT INTO employee_attendance_records (org_id, employee_id, actor_user_id, kind, occurred_at, work_date, state_after, idempotency_key) \
-             VALUES ('{}', '{}', '{}', '{kind}', '{date} {hour:02}:{minute:02}:30+09', '{date}', '{state}', gen_random_uuid()::text)",
+            "INSERT INTO employee_attendance_records (org_id, employee_id, actor_user_id, kind, occurred_at, work_date, state_after, idempotency_key, created_at) \
+             SELECT '{}', '{}', '{}', '{kind}', at, '{date}', '{state}', gen_random_uuid()::text, at + interval '{after} minutes' \
+             FROM (SELECT timestamptz '{date} {hour:02}:{minute:02}:30+09' AS at) e",
             w.org, w.people[who], w.admin
         );
         seed(&w.owner, sql).await;

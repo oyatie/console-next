@@ -9,6 +9,8 @@ use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
 pub(super) type Clocks = BTreeMap<Date, OwnClock>;
+/// With when the last event of each date was stored.
+pub(super) type StoredClocks = BTreeMap<Date, (OwnClock, OffsetDateTime)>;
 
 /// The date and the minute of it in Korea.
 pub(super) fn kst(at: OffsetDateTime) -> (Date, i64) {
@@ -27,9 +29,23 @@ pub(super) async fn clocks(
     from: Date,
     to: Date,
 ) -> Result<HashMap<Uuid, Clocks>, sqlx::Error> {
+    let stored = stored_clocks(tx, people, from, to).await?;
+    let clocks = |days: StoredClocks| days.into_iter().map(|(day, (clock, _))| (day, clock));
+    let people = stored.into_iter();
+    Ok(people
+        .map(|(id, days)| (id, clocks(days).collect()))
+        .collect())
+}
+
+pub(super) async fn stored_clocks(
+    tx: &mut Transaction<'_, Postgres>,
+    people: &[Uuid],
+    from: Date,
+    to: Date,
+) -> Result<HashMap<Uuid, StoredClocks>, sqlx::Error> {
     let day = Duration::days(1);
-    let events: Vec<(Uuid, String, OffsetDateTime, Date)> = sqlx::query_as(
-        "SELECT employee_id, kind, occurred_at, work_date FROM employee_attendance_records \
+    let events: Vec<(Uuid, String, OffsetDateTime, Date, OffsetDateTime)> = sqlx::query_as(
+        "SELECT employee_id, kind, occurred_at, work_date, created_at FROM employee_attendance_records \
          WHERE employee_id = ANY($1) AND work_date BETWEEN $2 AND $3 \
          ORDER BY employee_id, occurred_at, id",
     )
@@ -38,9 +54,9 @@ pub(super) async fn clocks(
     .bind(to + day)
     .fetch_all(tx.as_mut())
     .await?;
-    let mut people = HashMap::<Uuid, Clocks>::new();
+    let mut people = HashMap::<Uuid, StoredClocks>::new();
     let mut open: Option<(Uuid, Date, Option<u16>)> = None;
-    for (person, kind, at, work_date) in events {
+    for (person, kind, at, work_date, stored_at) in events {
         // An open clock-in older than the day before was never clocked out.
         let since = open.filter(|(who, date, _)| {
             *who == person && kind != "CLOCK_IN" && work_date - *date <= day
@@ -49,7 +65,9 @@ pub(super) async fn clocks(
         let (on, minute) = kst(at);
         let minutes = u16::try_from((on - date).whole_minutes() + minute).ok();
         let clocks = people.entry(person).or_default();
-        let clock = clocks.entry(date).or_default();
+        let first = || (OwnClock::default(), stored_at);
+        let (clock, last_stored) = clocks.entry(date).or_insert_with(first);
+        *last_stored = stored_at.max(*last_stored);
         match kind.as_str() {
             "CLOCK_IN" => {
                 // In twice: the stretch began with the first.

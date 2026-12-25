@@ -205,6 +205,8 @@ pub struct HrState {
     passkey_step_up: Option<PasskeyService>,
     /// IMPORT-2: the resident registration number vault (keys from the environment), if set.
     rrn_vault: Option<std::sync::Arc<dyn RrnVault>>,
+    /// Whether clock events of a closed day are kept: a release toggle.
+    self_clock: bool,
 }
 
 // --- lane: PEOPLE-B --- the hr-rest directory handlers take the HrService.
@@ -215,11 +217,6 @@ impl axum::extract::FromRef<HrState> for HrService {
 }
 
 impl HrState {
-    #[must_use]
-    pub fn new(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> Self {
-        rrn_vault::new_hr_state(pool, jwt_verifier)
-    }
-
     #[must_use]
     pub fn with_leave_command_store(mut self, store: PgLeaveStore) -> Self {
         self.leave_command_store = Some(store);

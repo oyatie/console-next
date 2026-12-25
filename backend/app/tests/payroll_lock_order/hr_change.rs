@@ -201,8 +201,8 @@ async fn staging_a_draft_and_an_hr_change_both_finish(pool: PgPool) {
     assert_eq!(lines, 1);
 }
 
-/// The clock-in's record refers to the person, whom the routing that the transfer's new assignment
-/// triggers locks. It asks for no payroll key, so it does not wait for the transfer.
+/// The clock-in's record refers to the person before it asks for the key. The transfer has the
+/// key by then, and the routing its new assignment triggers locks the person again.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_transfer_and_a_clock_in_both_finish(pool: PgPool) {
     let w = world(pool).await;
@@ -214,7 +214,7 @@ async fn a_transfer_and_a_clock_in_both_finish(pool: PgPool) {
     let uri = "/api/v1/hr/attendance-records/me";
     let clock_in = w.t.checker.call("POST", uri, Some(punch));
     let beside = overlap(&w.t.pool, assignments, w.transfer(), clock_in).await;
-    assert!(beside.overlapped && beside.meanwhile);
+    assert!(beside.overlapped && !beside.meanwhile);
     ok(beside.first);
     ok(beside.second);
     assert_eq!(w.home_branch().await, Some(w.branches[1]));

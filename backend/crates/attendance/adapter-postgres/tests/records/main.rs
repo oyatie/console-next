@@ -2,6 +2,7 @@
 //! Attendance records (ATT S2) against Postgres with RLS, one test binary.
 
 mod after_close;
+mod after_close_payroll;
 mod both_halves;
 mod close_marks;
 mod close_snapshot;

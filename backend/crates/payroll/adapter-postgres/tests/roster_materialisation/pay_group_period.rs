@@ -3,14 +3,17 @@ use super::pay_group::{JUNE, member, single_group_run};
 use super::places::{pay_group, user};
 use console_payroll_adapter_postgres::lifecycle::calculate_run_in_tx;
 use sqlx::PgPool;
-use time::Date;
 use time::macros::date;
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn clock_events_follow_the_pay_group_on_the_work_date(pool: PgPool) {
     use console_kernel_core::OrgId;
-    use console_platform_db::{DbError, payroll_locks_by_day, with_org_conn};
+    use console_platform_db::{
+        DbError, PERIOD_LOCKED, assert_employee_payroll_period_open, payroll_locks_by_day,
+        with_org_conn,
+    };
     use console_platform_test_support::runtime_role_pool;
     let (f, le, site) = single_group_run(&pool, "REGULAR").await;
     let employee = member(&pool, &f, "clocked", (le, site)).await;
@@ -19,35 +22,39 @@ async fn clock_events_follow_the_pay_group_on_the_work_date(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    let lock: Uuid = sqlx::query_scalar(
-        "INSERT INTO period_locks (org_id,domain,pay_group_id,period_start,period_end,reason,locked_at)
-                 VALUES ($1,'payroll',$2,$3,$4,'Payroll freeze','2026-05-31T12:00:00Z') RETURNING id",
+    sqlx::query(
+        "INSERT INTO period_locks (org_id,domain,pay_group_id,period_start,period_end,reason)
+                 VALUES ($1,'payroll',$2,$3,$4,'Payroll freeze')",
     )
     .bind(f.org)
     .bind(group)
     .bind(JUNE.0)
     .bind(JUNE.1)
-    .fetch_one(&pool)
+    .execute(&pool)
     .await
     .unwrap();
     let rt = runtime_role_pool(&pool).await;
-    let locked = || {
-        let days = [JUNE.0, JUNE.1];
+    let now = OffsetDateTime::now_utc();
+    // The number of locks over the day made up to these hours from now, and what the gate says.
+    let check = |day, hours| {
         with_org_conn::<_, _, DbError>(&rt, OrgId::from_uuid(f.org), move |tx| {
             Box::pin(async move {
-                let locks = payroll_locks_by_day(tx, f.org, &[employee, employee], &days).await?;
-                Ok(locks.iter().map(|l| (l.day, l.lock, l.in_force)).collect())
+                let day_by = (employee, day, now + Duration::hours(hours));
+                let locks = payroll_locks_by_day(tx, f.org, &[day_by]).await?;
+                let gate = assert_employee_payroll_period_open(tx, f.org, employee, day).await;
+                Ok((locks.len(), gate.err().and_then(|e| e.code)))
             })
         })
     };
-    let first: Vec<_> = locked().await.unwrap();
-    assert_eq!(first, [(JUNE.0, lock, true), (JUNE.1, lock, true)]);
+    let locked = Some(PERIOD_LOCKED);
+    assert_eq!(check(JUNE.0, 1).await.unwrap(), (1, locked));
+    assert_eq!(check(JUNE.0, -1).await.unwrap(), (0, locked));
     let next = pay_group(&pool, f.org, le, super::pay_group::MONTHLY).await;
     sqlx::query("INSERT INTO employee_pay_group_assignments(org_id,employee_id,pay_group_id,effective_from,effective_to_exclusive)
                  VALUES ($1,$2,$3,'2026-06-01','2026-06-15'),($1,$2,$4,'2026-06-15',NULL)")
         .bind(f.org).bind(employee).bind(group).bind(next).execute(&pool).await.unwrap();
-    let first: Vec<_> = locked().await.unwrap();
-    assert_eq!(first, [(JUNE.0, lock, true)]);
+    assert_eq!(check(JUNE.0, 1).await.unwrap(), (1, locked));
+    assert_eq!(check(JUNE.1, 1).await.unwrap(), (0, None));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
