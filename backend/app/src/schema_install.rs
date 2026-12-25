@@ -16,7 +16,8 @@ use crate::{AppError, MIGRATOR};
 static BASELINE: Migrator = sqlx::migrate!("../crates/platform/db/baseline");
 const BASELINE_THROUGH: i64 = 225;
 
-/// How often one install waits for tables in use, over all of its migrations.
+/// How often one install waits for tables in use, over all of its migrations. Each try may hold up
+/// other requests on those tables for as long as it asks for the lock.
 const LOCK_WAITS: u32 = 10;
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 
@@ -71,8 +72,9 @@ pub(super) async fn run(connection: &mut PgConnection) -> Result<(), AppError> {
 }
 
 /// The release in use keeps serving during an upgrade, so a migration asks for each table's lock for
-/// a few seconds only, and a longer request or autovacuum may refuse it. A caller takes a failed
-/// install as final. So after a refused lock it waits and goes on from the first missing migration.
+/// a few seconds only. A longer request may refuse it, and so may one that takes the same tables in
+/// another order. A caller takes a failed install as final. So after a refused lock it waits and
+/// goes on from the first missing migration.
 async fn apply(
     migrator: &Migrator,
     connection: &mut PgConnection,
@@ -102,14 +104,15 @@ async fn apply(
     }
 }
 
-/// The migration that ran out of time waiting for a lock, if its transaction took back all it had
-/// done. One without a transaction may leave something behind, such as an INVALID index.
+/// The migration that was refused a lock, by its time limit (55P03) or to end a deadlock (40P01), if
+/// its transaction took back all it had done. One without a transaction may leave something behind,
+/// such as an INVALID index.
 fn refused_a_lock(migrator: &Migrator, error: &MigrateError) -> Option<i64> {
     let MigrateError::ExecuteMigration(sqlx::Error::Database(refusal), version) = error else {
         return None;
     };
     let is_whole = |migration: &Migration| migration.version == *version && !migration.no_tx;
-    (refusal.code().as_deref() == Some("55P03") && migrator.iter().any(is_whole))
+    (matches!(refusal.code().as_deref(), Some("55P03" | "40P01")) && migrator.iter().any(is_whole))
         .then_some(*version)
 }
 

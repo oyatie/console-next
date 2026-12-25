@@ -130,6 +130,51 @@ async fn a_table_that_stays_in_use_ends_the_upgrade_before_its_migration(pool: P
     assert_eq!(ledger(&mut owner).await, [1, 2, 3]);
 }
 
+/// A request that takes the tables in the other order. Postgres ends a deadlock by refusing whoever
+/// looks for one first, and that is a migration that waited first.
+#[sqlx::test(migrations = false)]
+async fn a_deadlock_with_a_request_delays_the_upgrade(pool: PgPool) {
+    let mut owner = installed(&pool).await;
+    sqlx::raw_sql(
+        "CREATE FUNCTION locks(of_table regclass) RETURNS SETOF pg_locks LANGUAGE sql AS $$
+             SELECT * FROM pg_locks WHERE relation = of_table AND pid <> pg_backend_pid()
+                AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) $$",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Asks for the second table once the request waits for the first, or is done.
+    let both = "SET LOCAL deadlock_timeout = '10ms'; ALTER TABLE first ADD a int;
+        DO $$ BEGIN
+            WHILE EXISTS (SELECT FROM locks('second'))
+              AND NOT EXISTS (SELECT FROM locks('first') WHERE NOT granted)
+            LOOP PERFORM pg_sleep(0.01); END LOOP;
+        END $$;
+        ALTER TABLE second ADD a int";
+    let mut other = request(&pool, "SELECT FROM second").await;
+    let other = async {
+        sqlx::raw_sql(
+            "SET LOCAL deadlock_timeout = '1min';
+             DO $$ BEGIN
+                 WHILE NOT EXISTS (SELECT FROM locks('first')) LOOP PERFORM pg_sleep(0.01); END LOOP;
+             END $$;
+             SELECT FROM first",
+        )
+        .execute(&mut *other)
+        .await
+        .expect("the request is served");
+        other.commit().await.unwrap();
+    };
+    let install = install_migrator(vec![
+        upgrade().remove(0),
+        migration(2, both, IN_TRANSACTION),
+    ]);
+    let mut waits = 0;
+    let (upgraded, ()) = tokio::join!(apply(&install, &mut owner, async || waits += 1), other);
+    upgraded.unwrap();
+    assert_eq!((waits, ledger(&mut owner).await), (1, vec![1, 2]));
+}
+
 /// Built without a transaction, an index stays behind INVALID, and a second try would refuse its name.
 #[sqlx::test(migrations = false)]
 async fn an_index_that_was_refused_a_lock_is_left_to_a_person(pool: PgPool) {
@@ -163,9 +208,9 @@ async fn an_index_that_was_refused_a_lock_is_left_to_a_person(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn any_other_failure_ends_the_upgrade_at_once(pool: PgPool) {
     let mut owner = installed(&pool).await;
-    // A deadlock, a statement that ran too long, and a migration that is wrong.
+    // A conflict with another transaction, a statement that ran too long, and a wrong migration.
     for sql in [
-        "DO $$ BEGIN RAISE EXCEPTION 'x' USING ERRCODE = '40P01'; END $$",
+        "DO $$ BEGIN RAISE EXCEPTION 'x' USING ERRCODE = '40001'; END $$",
         "SET LOCAL statement_timeout = '50ms'; SELECT pg_sleep(5)",
         "SELECT 1 / 0",
     ] {
