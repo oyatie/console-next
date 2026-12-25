@@ -39,16 +39,12 @@ const dayEarlier = (v: string | number | boolean | Date) => {
 };
 /**
  * The form's column holds the last working day: the first of the file's exit columns with a value is the one the import
- * read, a day earlier when it holds the day after. Two that disagree go together, for a person to say which is right. One
- * that may mean no exit goes with its heading: as a date alone under the form's, it would say the person left.
+ * read, a day earlier when it holds the day after. Two that disagree go together, for a person to say which is right.
  */
-function exitDate(columns: { label: string; open?: boolean; day: "last_day" | "day_after" | null; value: ReturnType<typeof plain> }[], { reason_code }: Skipped) {
-  const filled = columns.flatMap((column) => (column.value === null || column.value === "" ? [] : [{ ...column, value: column.value }]));
-  const text = (v: string | number | boolean | Date) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
-  if (reason_code === "exit_dates_differ") return filled.map(({ value }) => text(value)).join(", ");
+function exitDate(columns: { day: "last_day" | "day_after" | null; value: ReturnType<typeof plain> }[], { reason_code }: Skipped) {
+  const filled = columns.flatMap(({ day, value }) => (value === null || value === "" ? [] : [{ day, value }]));
+  if (reason_code === "exit_dates_differ") return filled.map(({ value }) => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value))).join(", ");
   const first = filled[0];
-  const dates = filled.filter(({ value }) => /\d/.test(text(value)));
-  if (first?.open && dates.length < columns.length) return filled.map(({ label, value }) => `${label} ${text(value)}`).join(", ");
   return !first ? null : first.day === "day_after" ? dayEarlier(first.value) : first.value;
 }
 /** The cell a correction is needed in, as spreadsheets mark one. */
@@ -82,7 +78,7 @@ export async function skippedWorkbook({ file, preview }: Uploaded, rows: readonl
       const source = sheet?.getCell(`${column}${skipped.row}`);
       return source ? plain(source.formula ? source.result : source.value) : null;
     };
-    const exit = exitDate((read?.exit_columns ?? []).map((c) => ({ ...c, value: typed(c.column) })), skipped);
+    const exit = exitDate((read?.exit_columns ?? []).map(({ column, day }) => ({ day, value: typed(column) })), skipped);
     if (exit !== null) out.getCell(at("exit_date")).value = exit;
     for (const { column, target } of read?.columns ?? []) {
       if (!target || target === "exit_date") continue;

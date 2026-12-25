@@ -88,9 +88,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   const selectRow = (key: string) => {
     setSelectedRowKey(key);
     const row = dry.rows.find((r) => r.source_key === key);
-    const own = asked.filter((i) => row && i.sheet === row.sheet && i.row === row.row);
-    // What is still to answer goes before an answer that can be changed.
-    const match = own.find((i) => i.reason !== "exit_answered") ?? own[0];
+    const match = row ? asked.find((i) => i.sheet === row.sheet && i.row === row.row) : undefined;
     if (match) setChosen(match.id);
   };
   const block = applyBlockers(dry, picks);

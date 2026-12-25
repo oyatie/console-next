@@ -18,7 +18,7 @@ export const changedCells = (rows: readonly ImportRow[]): ChangedCell[] =>
 export const heldChanges = (rows: readonly ImportRow[]): { key: string; person?: string | null; name: string; change: ImportDeferred }[] =>
   rows
     .filter((r) => r.outcome === "insert" || r.outcome === "update" || r.outcome === "unchanged")
-    .flatMap((r) => (r.deferred ?? []).map((change, at) => ({ key: `${r.source_key}:${at}`, person: r.employee_id, name: r.name, change })));
+    .flatMap((r) => (r.deferred ?? []).map((change) => ({ key: `${r.source_key}:${change.field}`, person: r.employee_id, name: r.name, change })));
 
 /**
  * New people still employed who come in with no department: what go-live asks about. Counted apart from the unplaced

@@ -22,8 +22,7 @@ pub(super) struct ExitQuestion {
 
 impl ExitQuestion {
     /// The first person under the header whose date comes from an open exit column nobody spoke
-    /// for yet, else from one somebody did. A column no person's date comes from is not asked about,
-    /// nor is a date that may mean no exit: the dry run asks about it, its day included.
+    /// for yet, else from one somebody did. A column no person's date comes from is not asked about.
     pub(super) fn of(
         sheet: &GridSheet,
         header_row: u32,
@@ -65,13 +64,6 @@ impl ExitQuestion {
 
 /// The exit columns in the order a row is read, for the run's readers after this one.
 pub(super) fn exit_columns(exits: &ExitColumns) -> Value {
-    let column = |exit: &ExitColumn| {
-        json!({
-            "column": column_letter(exit.column),
-            "label": exit.label,
-            "day": exit.day,
-            "open": !says_last_day(&exit.label),
-        })
-    };
+    let column = |exit: &ExitColumn| json!({ "column": column_letter(exit.column), "label": exit.label, "day": exit.day });
     exits.0.iter().map(column).collect()
 }

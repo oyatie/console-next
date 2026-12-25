@@ -5,7 +5,6 @@
 use std::collections::BTreeMap;
 
 use console_hr_domain::import::detect::known_target;
-use console_hr_domain::import::exit_alone;
 use console_hr_domain::import::facts::read_facts;
 use console_hr_domain::import::names::answer_key;
 use console_hr_domain::import::plan::{Decisions, Deferred, ImportRow, PlanFacts, PlannedRow};
@@ -62,7 +61,6 @@ pub async fn plan_run(
     let staged = crate::import::staged_facts::run_facts(tx, org_uuid, run_id).await?;
     for (row, source) in rows.iter_mut().zip(&stored) {
         (row.facts, row.facts_unread) = read_facts(&source.canonical.facts, &catalogs);
-        exit_alone::settle(row, decisions);
         // The staged facts by name: their values never enter the plan.
         row.staged_facts = (staged.get(&source.source_key).into_iter())
             .flat_map(|values| values.keys().cloned())

@@ -6,9 +6,9 @@ import { answerOf, type Picks } from "./steps";
 /**
  * The control an item needs: served `choices` to click, a person to pick (namesakes), a reason to leave a row out,
  * inline cell repair (`cells`), a unit / workplace / employment type to pick, an employee number to type,
- * the sheet's columns to map, what an exit date means (`exit`), or nothing (said, not asked).
+ * the sheet's columns to map, or nothing (said, not asked).
  */
-export type ResolveKind = "choices" | "identity" | "exclude" | "cells" | "company" | "unit" | "workplace" | "type" | "number" | "mapping" | "exit" | "info";
+export type ResolveKind = "choices" | "identity" | "exclude" | "cells" | "company" | "unit" | "workplace" | "type" | "number" | "mapping" | "info";
 
 export function resolveKind(i: ReviewItem): ResolveKind {
   const r = i.resolution;
@@ -24,7 +24,6 @@ export function resolveKind(i: ReviewItem): ResolveKind {
     case "employee_numbers": return "number";
     case "mapping": return "mapping";
     case "status_map": case "leave_type_map": return "choices";
-    case "exit_map": return "exit";
     // Group answers are listed apart (review.groups), never as one item.
     case "group_exclusions": return "info";
   }

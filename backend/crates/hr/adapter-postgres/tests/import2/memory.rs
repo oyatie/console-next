@@ -135,6 +135,7 @@ async fn apply_swapped(i: &crate::harness::Importer) -> uuid::Uuid {
     answer.status_map = map(&[("Seconded", "ACTIVE".to_owned())]);
     let plan = i.dry_run(run, answer).await;
     i.apply(run, &plan.dry_run_digest).await.unwrap();
+    assert_eq!(i.count(VALUES).await, 1, "the status answer is remembered");
     run
 }
 
@@ -142,7 +143,6 @@ async fn apply_swapped(i: &crate::harness::Importer) -> uuid::Uuid {
 async fn a_rolled_back_run_forgets_what_it_mapped(pool: PgPool) {
     let i = importer(pool).await;
     let run = apply_swapped(&i).await;
-    assert_eq!(i.count(VALUES).await, 1, "the status answer is remembered");
     let (file, _) = swapped_file();
     let read = |sheets: &[serde_json::Value]| {
         let column = |n: usize| {
@@ -186,32 +186,6 @@ async fn a_rolled_back_run_forgets_what_it_mapped(pool: PgPool) {
             .iter()
             .any(|item| item.reason == "status_unmapped")
     );
-}
-
-/// After going back a release, the memory holds answers of a kind that release does not know: a
-/// file is read, applied and rolled back as if they were not there, and they are kept.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_answer_of_a_later_release_is_skipped_and_kept(pool: PgPool) {
-    let i = importer(pool).await;
-    sqlx::query("ALTER TABLE import_value_memory DROP CONSTRAINT import_value_memory_field_check")
-        .execute(&i.owner)
-        .await
-        .unwrap();
-    sqlx::query(
-        "INSERT INTO import_value_memory (org_id, field, source_value, mapped, updated_by) \
-         VALUES ($1, 'of_a_later_release', 'Seconded', NULL, $2), \
-                ($1, 'of_a_later_release', 'Left on', 'day_after', $2)",
-    )
-    .bind(i.org())
-    .bind(*i.f.principal.user_id.as_uuid())
-    .execute(&i.owner)
-    .await
-    .unwrap();
-    let run = apply_swapped(&i).await;
-    assert_eq!(i.count(VALUES).await, 3);
-    crate::setup_org::roll_back(&i, run).await;
-    let later = format!("{VALUES} AND field = 'of_a_later_release'");
-    assert_eq!((i.count(VALUES).await, i.count(&later).await), (2, 2));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

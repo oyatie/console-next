@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used)]
-//! The value memory gains the company field, and later the exit date, without touching what it
-//! held: the schema a binary one release older reads still holds every row it wrote, and that
-//! binary reads a row of either as a field it does not know, which its reader skips.
+//! The value memory gains the company field without touching what it held: the schema a
+//! binary one release older reads still holds every row it wrote, and that binary reads a
+//! company row as a field it does not know, which its reader skips.
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// The migration before the first of them, and the fields they admit.
+/// The migration before the one that admits the company field.
 const BEFORE: i64 = 20261215162200000;
-const GAINED: [&str; 2] = ["company", "exit_date"];
 
 async fn remember(pool: &PgPool, org: Uuid, user: Uuid, field: &str) -> Result<(), sqlx::Error> {
     sqlx::query(
@@ -26,7 +25,7 @@ async fn remember(pool: &PgPool, org: Uuid, user: Uuid, field: &str) -> Result<(
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_new_field_is_admitted_and_older_rows_stay(pool: PgPool) {
+async fn the_company_field_is_admitted_and_older_rows_stay(pool: PgPool) {
     let migrator = sqlx::migrate!("./migrations");
     migrator.run_to(BEFORE, &pool).await.unwrap();
     let (org, user) = (Uuid::new_v4(), Uuid::new_v4());
@@ -52,20 +51,16 @@ async fn a_new_field_is_admitted_and_older_rows_stay(pool: PgPool) {
     for field in older {
         remember(&pool, org, user, field).await.unwrap();
     }
-    for field in GAINED {
-        let refused = remember(&pool, org, user, field).await.unwrap_err();
-        assert!(
-            refused
-                .to_string()
-                .contains("import_value_memory_field_check"),
-            "{refused}"
-        );
-    }
+    let refused = remember(&pool, org, user, "company").await.unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("import_value_memory_field_check"),
+        "{refused}"
+    );
 
     migrator.run(&pool).await.unwrap();
-    for field in GAINED {
-        remember(&pool, org, user, field).await.unwrap();
-    }
+    remember(&pool, org, user, "company").await.unwrap();
     let fields: Vec<String> = sqlx::query_scalar(
         "SELECT field FROM import_value_memory WHERE org_id = $1 ORDER BY field",
     )
@@ -73,7 +68,7 @@ async fn a_new_field_is_admitted_and_older_rows_stay(pool: PgPool) {
     .fetch_all(&pool)
     .await
     .unwrap();
-    let mut expected: Vec<&str> = older.into_iter().chain(GAINED).collect();
+    let mut expected: Vec<&str> = older.into_iter().chain(["company"]).collect();
     expected.sort_unstable();
     assert_eq!(fields, expected);
     // A field nobody declared is still refused.

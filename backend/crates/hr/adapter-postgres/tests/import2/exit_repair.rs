@@ -37,7 +37,7 @@ async fn a_typed_exit_date_is_read_as_the_column_it_corrects(pool: PgPool) {
                 "Synthetic Left",
                 "2024-01-02",
                 "2026-03-01",
-                "2026-02-28",
+                "",
                 &numbers[2],
             ],
         ],

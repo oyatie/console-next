@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
 import { routeLabel } from "../present";
 import { heldChanges } from "../domain/changes";
@@ -31,14 +30,6 @@ test("the done step names every held change of an applied row and the flow that 
   expect(out).toContain("Sales → Finance");
   expect(out).toContain('<span data-to="/people/id-a">Synthetic a</span>');
   expect(renderToStaticMarkup(<HeldChanges rows={[row("d", "insert", [])]} />)).toBe("");
-});
-
-test("each date that was answered to be no exit is listed with its person, its own heading and the date", () => {
-  const date = (from: string, to: string) => ({ field: "exit_date", from, to, route: "not_exit" as const });
-  const out = renderToStaticMarkup(<HeldChanges rows={[row("a", "insert", [date("Insurance ended", "2026-03-31"), date("Contract end", "2026-12-31")])]} />);
-  const cells = [...out.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].slice(1).map((line) => [...line[1]!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((cell) => cell[1]!.replace(/<[^>]*>/g, "")));
-  const listed = (heading: string, day: string) => ["Synthetic a", heading, `${t("import.rows.blank")} → ${fmtDate(day)}`, routeLabel("not_exit")];
-  expect(cells).toEqual([listed("Insurance ended", "2026-03-31"), listed("Contract end", "2026-12-31")]);
 });
 
 test("a held value that is never sent here is a dash, not a blank", () => {

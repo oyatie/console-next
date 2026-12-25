@@ -5,9 +5,7 @@
 //!
 //! [`ExitColumns`] is the one place that says which columns of a sheet hold the exit date and how
 //! each is read. Every exit column is read, so none is set aside for another: a person's date
-//! comes from the first of theirs that is filled, and dates that disagree are asked about. A date
-//! whose heading does not say the last working day counts by itself only where every other exit
-//! column has one too ([`LoneExit`]).
+//! comes from the first of theirs that is filled, and dates that disagree are asked about.
 
 use std::collections::BTreeMap;
 
@@ -16,8 +14,7 @@ use time::Date;
 
 use super::cells::parse_import_date_checked;
 use super::classification::employee_import_target_for_header;
-use super::detect::{ColumnPlan, MappingSource, memory_key};
-use super::exit_alone::LoneExit;
+use super::detect::{ColumnPlan, MappingSource, known_target, memory_key};
 use super::form::form_spec;
 use super::grid::parse_column_letter;
 use super::pii::normalize_header_label;
@@ -60,16 +57,17 @@ impl ExitDay {
     }
 }
 
-/// Whether the heading says the last working day: it is the one of the form we give out. Every
-/// other heading, however plain, is asked about once and remembered.
+/// Whether the heading says the last working day: the form's own words, or the field's own key,
+/// which the directory's export heads the same day with.
 #[must_use]
 pub fn says_last_day(label: &str) -> bool {
     let mut form = form_spec().columns.iter().filter(|c| c.key == EXIT_DATE);
-    form.any(|c| {
-        [&c.label.en, &c.label.ko]
-            .iter()
-            .any(|own| memory_key(own) == memory_key(label))
-    })
+    known_target(&normalize_header_label(label)) == Some(EXIT_DATE)
+        || form.any(|c| {
+            [&c.label.en, &c.label.ko]
+                .iter()
+                .any(|own| memory_key(own) == memory_key(label))
+        })
 }
 
 /// One column that holds an exit date. `day`: which day, `None` until somebody says.
@@ -95,8 +93,6 @@ pub struct ExitRead {
     /// The heading of the column when it holds the day after: a date typed over the cell is read
     /// the same way.
     pub day_after: Option<String>,
-    /// In place of the date: the dates that may mean no exit, as another exit column is blank.
-    pub alone: Vec<LoneExit>,
 }
 
 impl ExitColumns {
@@ -125,59 +121,22 @@ impl ExitColumns {
     }
 
     /// The column a person's date is taken from, with its text: the first that is not blank.
-    /// `cell`: the text under a column. None where the dates stand alone.
+    /// `cell`: the text under a column.
     pub fn taken(&self, cell: impl Fn(u32) -> Option<String>) -> Option<(&ExitColumn, String)> {
-        let first = self.first(&cell);
-        first.filter(|_| self.alone(&cell).is_empty())
-    }
-
-    fn first(&self, cell: impl Fn(u32) -> Option<String>) -> Option<(&ExitColumn, String)> {
         self.0
             .iter()
             .find_map(|exit| Some((exit, cell(exit.column)?)))
     }
 
-    /// The dates of a row whose first one has a heading that leaves its day open, while another
-    /// exit column holds none.
-    fn alone(&self, cell: impl Fn(u32) -> Option<String>) -> Vec<LoneExit> {
-        let is_date = |text: &String| parse_import_date_checked(text).is_ok();
-        let open = (self.first(&cell))
-            .is_some_and(|(exit, text)| !says_last_day(&exit.label) && is_date(&text));
-        let dates: Vec<_> = (self.0.iter())
-            .filter_map(|exit| {
-                Some(LoneExit {
-                    label: exit.label.clone(),
-                    date: cell(exit.column).filter(is_date)?,
-                    day: exit.day,
-                    stays: false,
-                })
-            })
-            .collect();
-        if open && dates.len() < self.0.len() {
-            dates
-        } else {
-            Vec::new()
-        }
-    }
-
     #[must_use]
     pub fn read(&self, cell: impl Fn(u32) -> Option<String>) -> ExitRead {
-        let taken = self.first(&cell);
+        let taken = self.taken(&cell);
         let from = taken.as_ref().map(|(exit, _)| *exit).or(self.0.first());
-        let alone = self.alone(&cell);
-        if !alone.is_empty() {
-            return ExitRead {
-                column: from.map(|exit| exit.column),
-                alone,
-                ..ExitRead::default()
-            };
-        }
         let day = from.and_then(|exit| exit.day).unwrap_or_default();
         let mut read = ExitRead {
             column: from.map(|exit| exit.column),
             date: None,
             day_after: (from.filter(|_| day == ExitDay::DayAfter)).map(|exit| exit.label.clone()),
-            alone,
         };
         let Some((from, text)) = taken else {
             return read;

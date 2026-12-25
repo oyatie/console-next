@@ -6,11 +6,11 @@ import type { Decision, ImportDecisions, ImportDryRun, ImportOutcome, ImportRow 
 export type Picks = Required<ImportDecisions>;
 export type Exclusion = Picks["exclusions"][string];
 /** A value-map decision: one answer per distinct text in the file. */
-export type ValueDecision = "company_map" | "unit_map" | "workplace_map" | "employment_type_map" | "status_map" | "leave_type_map" | "exit_map" | "exit_rows";
+export type ValueDecision = "company_map" | "unit_map" | "workplace_map" | "employment_type_map" | "status_map" | "leave_type_map";
 
 export const initialPicks = (): Picks => ({
   company_map: {}, unit_map: {}, workplace_map: {}, employment_type_map: {}, identity: {}, exclusions: {}, status_map: {}, leave_type_map: {}, employee_numbers: {}, group_exclusions: {},
-  group_answers: {}, exit_map: {}, exit_rows: {},
+  group_answers: {},
 });
 
 /** One JSON form for comparing answers: keys sorted at every level, an empty note dropped. */

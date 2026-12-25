@@ -105,7 +105,7 @@ test("a file's day after the last working day is written as the last working day
   expect(await days("last_day")).toEqual(written);
 });
 
-test("of two exit columns the one the import read is written, two dates that disagree together, and one that may mean no exit with its heading", async () => {
+test("of two exit columns the one the import read is written, and two dates that disagree together", async () => {
   blank.read = () => book({ Roster: [["Why", "Name", "Last day"]], console_form: ["import_reason", "name", "exit_date"].map((key) => ["column", key]) });
   const day = (text: string) => new Date(`${text}T00:00:00Z`);
   const file = await book({ Ours: [
@@ -114,8 +114,8 @@ test("of two exit columns the one the import read is written, two dates that dis
     ["Synthetic Three", day("2026-03-31"), "2026-02-28"],
   ] });
   const preview = mapped(["name", "exit_date", "exit_date"]);
-  Object.assign(preview.sheets[0]!, { exit_columns: [{ column: "C", label: "Last day", day: "last_day", open: false }, { column: "B", label: "Left on", day: "day_after", open: true }] });
+  Object.assign(preview.sheets[0]!, { exit_columns: [{ column: "C", label: "Last day", day: "last_day" }, { column: "B", label: "Left on", day: "day_after" }] });
   const rows = [1, 2, 3].map((row) => ({ sheet: "Ours", row, source_key: `k${row}`, outcome: "skipped", ...(row === 3 ? { reason_code: "exit_dates_differ" } : {}) }));
   const sheet = await open(await skippedWorkbook({ file, preview }, rows));
-  expect([2, 3, 4].map((row) => sheet.getRow(row).getCell(3).value)).toEqual(["2026-02-28", "Left on 2026-03-01", "2026-02-28, 2026-03-31"]);
+  expect([2, 3, 4].map((row) => sheet.getRow(row).getCell(3).value)).toEqual(["2026-02-28", day("2026-02-28"), "2026-02-28, 2026-03-31"]);
 });

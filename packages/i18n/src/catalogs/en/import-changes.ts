@@ -17,5 +17,4 @@ export const enImportChanges = {
   "importChanges.route.started": "already started: cancel the registration if they never did, or leave it if the file is wrong",
   "importChanges.route.pre_hire": "becomes active on the hire date",
   "importChanges.route.own_record": "your own record is corrected by someone else",
-  "importChanges.route.not_exit": "not used as an exit date",
 } as const;

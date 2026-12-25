@@ -8,7 +8,7 @@ import { initialPicks } from "../domain/steps";
 import { valueGroups } from "../domain/values";
 import { DryRunStep } from "./dryrun-step";
 import { candidateBasisLabel } from "../present";
-import { CellRepairControl, ExitAnswer, ValuePick } from "./resolve-controls";
+import { CellRepairControl, ValuePick } from "./resolve-controls";
 
 const read = vi.hoisted(() => ({ entities: undefined as object | undefined }));
 vi.mock("@tanstack/react-query", async (original) => ({
@@ -80,16 +80,4 @@ test("an exit date is typed under the heading of the column it is read as, and t
   const differ = box({ reason: "exit_dates_differ", value: "2026-02-28, 2026-03-31" });
   expect(differ).toContain(t("import.target.exit_date"));
   expect(differ).not.toContain("2026-02-28");
-});
-
-test("an answered exit date shows its answer, for everybody under the heading and for the one person", () => {
-  const exit = (row: number): ReviewItem => ({
-    id: `S1:${row}#exit`, reason: "exit_answered", blocking: false, sheet: "S1", row, field: "exit_date", value: "2026-03-31", rows: 1,
-    source_column: "Insurance ended", resolution: { decision: "exit_map", key: "Insurance ended", choices: ["last_day"] },
-  });
-  const answered = { ...dry, decisions: { exit_map: { "Insurance ended": null }, exit_rows: { "S1:3": "last_day" } }, review: { ...dry.review, items: [exit(2), exit(3)] } } as ImportDryRun;
-  const html = renderToStaticMarkup(<ExitAnswer item={exit(3)} row={dry.rows[1]!} dry={answered} picks={initialPicks()} busy={false} onResolve={noop} />);
-  const pressed = [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>(.*?)<\/button>/g)].map((button) => button[1]!.replace(/<[^>]*>/g, ""));
-  expect(pressed).toEqual([t("importValues.exit.stays"), t("importValues.exit.last_day")]);
-  expect(html.match(/<button/g)).toHaveLength(4);
 });

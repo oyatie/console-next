@@ -100,7 +100,7 @@ properties:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
             employee_number_change, entity_transfer, placement, former, own_record, employment_type,
-            started, pre_hire, not_exit]
+            started, pre_hire]
           description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
             personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
             On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading
@@ -109,8 +109,7 @@ properties:
             left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note
             is named without its value. employment_type — the person has no employment type yet, which a contract or probation
             end needs first. started — the file has a pending hire who has already started: no order undoes a start.
-            pre_hire — a pending hire becomes active on the hire date. not_exit — an exit date the operator answered is no exit
-            (exit_map or exit_rows): it is not kept, and `from` is the heading it stands under in the file.'
+            pre_hire — a pending hire becomes active on the hire date.'
   new_person:
     type: object
     required: [status, hire_date, migrated_former]
@@ -208,7 +207,7 @@ properties:
     type: string
     x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
       workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
-      exit_date_required, exit_dates_differ, exit_unconfirmed, leave_start_required, leave_type_unmapped, leave_return_required,
+      exit_date_required, exit_dates_differ, leave_start_required, leave_type_unmapped, leave_return_required,
       not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
       id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
   refusal_field:

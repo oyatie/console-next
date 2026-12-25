@@ -53,10 +53,7 @@ pub(super) fn apply_cell_overrides(rows: &[ImportRow], decisions: &Decisions) ->
                         next.employee_number = opt.as_deref().and_then(employee_number);
                     }
                     "hire_date" => next.hire_date = opt,
-                    "exit_date" => {
-                        next.exit_date = opt.map(|text| row.exit_day.last_day(text));
-                        next.exit_alone.clear();
-                    }
+                    "exit_date" => next.exit_date = opt.map(|text| row.exit_day.last_day(text)),
                     "birth_date" => next.birth_date = opt,
                     "org_unit" => next.org_unit = opt,
                     "job" => next.job = opt,

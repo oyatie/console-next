@@ -72,7 +72,7 @@ fn an_open_exit_column_is_asked_about_by_the_first_person_with_a_date() {
     // Nobody is read before the answer, and the person shown is never stored with the run.
     assert!(asked.rows.is_empty());
     assert!(asked.sheets[0].get("exit_day").is_none());
-    let columns = json!([{ "column": "C", "label": "Left on", "day": null, "open": true }]);
+    let columns = json!([{ "column": "C", "label": "Left on", "day": null }]);
     assert_eq!(asked.sheets[0]["exit_columns"], columns);
     for (day, read_as) in [
         ("last_day", [None, Some("2026-03-01"), Some("2026-02-01")]),
@@ -115,6 +115,7 @@ fn the_answer_is_given_once_and_remembered_with_the_mapping() {
 #[test]
 fn nothing_is_asked_where_the_heading_says_the_day_or_nobody_left() {
     for (heading, dates) in [
+        ("exit_date", ["2026-03-01"; 3]),
         ("Last working day", ["2026-03-01"; 3]),
         ("Left on", [""; 3]),
         ("Left on", ["still here"; 3]),
@@ -240,22 +241,10 @@ fn saving_one_file_never_loses_the_next_ones_exit_dates() {
             let answer = json!({ "B": "day_after" });
             let read = confirm(person(&[open]), answer, &mut memory);
             assert_eq!(read.as_deref(), Some("2026-02-28"), "{first:?}");
+            let read = confirm(person(&[(SAYS, ""), open]), json!({}), &mut memory);
+            assert_eq!(read.as_deref(), Some("2026-02-28"), "{first:?}");
         }
     }
-    // Beside a blank heading that says the day, the date is kept with its heading to be asked about.
-    let beside = [person(&[(SAYS, ""), open])];
-    let seen = read(&beside, &Memory::new(), json!({}));
-    let parsed = read(
-        &beside,
-        &Memory::new(),
-        confirmed(&seen, &[("Staff", json!({}))]),
-    );
-    assert_eq!(
-        (exits(&parsed), &parsed.shown[0]["exit_day"]),
-        (vec![None], &Value::Null)
-    );
-    let lone = json!([{ "label": OPEN, "date": "2026-03-01", "day": null }]);
-    assert_eq!(parsed.rows[0].source_metadata["exit_alone"], lone);
     // Two dates that disagree are both kept for the dry run to ask about.
     let differ = person(&[(OPEN, "2026-03-31"), says]);
     let read = confirm(differ, json!({}), &mut Memory::new());

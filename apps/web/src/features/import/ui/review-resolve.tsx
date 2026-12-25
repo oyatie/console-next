@@ -26,7 +26,6 @@ const ExcludeRow = lazy(() => chunk(import("./resolve-controls")).then(m => ({ d
 const NumberAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.NumberAnswer })));
 const ValuePick = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ValuePick })));
 const CellRepairControl = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.CellRepairControl })));
-const ExitAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ExitAnswer })));
 const RowIdentifierControl = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.RowIdentifierControl })));
 
 /**
@@ -96,7 +95,6 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         {(kind === "company" || kind === "unit" || kind === "workplace" || kind === "type") && res && (
           <ValuePick kind={kind} text={res.key} item={item} picks={picks} busy={busy} onResolve={onResolve} />
         )}
-        {kind === "exit" && res && row && <ExitAnswer item={item} row={row} dry={dry} picks={picks} busy={busy} onResolve={onResolve} />}
         {kind === "number" && res && row && <NumberAnswer sourceKey={res.key} name={row.name} picks={picks} busy={busy} onResolve={onResolve} />}
       </Suspense>
       {/* After go-live a different name or date is the person's correction: open it beside this run. A refused row names

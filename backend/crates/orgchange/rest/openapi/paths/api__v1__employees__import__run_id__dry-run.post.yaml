@@ -25,8 +25,7 @@ description: 'BW-10 6: one planned row per candidate row — insert, update (fie
   missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file''s
   hire date is deferred to a correction. A stated employment status is a
   setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date);
-  unknown texts map through status_map / leave_type_map. An exit date beside a blank exit column makes nobody a former
-  employee before exit_map or exit_rows says so (exit_unconfirmed). New people without an employee number get the tenant rule''s next
+  unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule''s next
   number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned,
   employee_numbers answers). Unanswered value maps are filled from the tenant''s memory (remembered); review is
   the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than

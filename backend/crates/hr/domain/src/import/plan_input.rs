@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use super::OnFile;
-use crate::import::exit_alone::LoneExit;
 use crate::import::exit_day::ExitDay;
 
 /// One candidate row as the workbook gave it (cells trimmed, empty = None).
@@ -23,8 +22,6 @@ pub struct ImportRow {
     pub exit_date: Option<String>,
     /// Which day the column of the exit date holds, for a date typed over the cell.
     pub exit_day: ExitDay,
-    /// Exit dates that may mean no exit (`exit_alone`).
-    pub exit_alone: Vec<LoneExit>,
     pub birth_date: Option<String>,
     pub org_unit: Option<String>,
     pub job: Option<String>,
@@ -201,13 +198,6 @@ pub struct Decisions {
     /// IMPORT-2: leave type text (`""` when the cell is empty) → leave type.
     #[serde(default)]
     pub leave_type_map: BTreeMap<String, String>,
-    /// The heading of an exit date that stands while another exit column is blank → the day it
-    /// holds, or `null`: the person stays (`exit_alone`).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub exit_map: BTreeMap<String, Option<ExitDay>>,
-    /// The same for one row by `source_key`, before its heading's answer. Never remembered.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub exit_rows: BTreeMap<String, Option<ExitDay>>,
     /// IMPORT-2: `source_key` → the employee number the operator gives a row
     /// without one.
     #[serde(default)]

@@ -60,8 +60,7 @@ properties:
     type: array
     description: The columns read as the exit date, in the order a person's row is read — the heading that says the
       last working day first, then the others as they stand. A person's date comes from the first of theirs that is
-      filled, unless its heading leaves the day open and another of them is blank (exit_unconfirmed in the dry run).
-      Absent when the sheet has none.
+      filled. Absent when the sheet has none.
     items:
       type: object
       required: [column, label, day]
@@ -75,9 +74,6 @@ properties:
           type: [string, 'null']
           enum: [last_day, day_after, null]
           description: Which day the column holds, as in `exit_day`. null — nobody said yet.
-        open:
-          type: boolean
-          description: The heading leaves the day open; one that says the last working day does not.
   header_row:
     type: integer
     minimum: 1
