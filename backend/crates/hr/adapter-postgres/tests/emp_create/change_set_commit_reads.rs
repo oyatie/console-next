@@ -173,6 +173,16 @@ async fn zz_bulk_exit_report_time_per_person(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    let analysed: bool = sqlx::query_scalar(
+        "SELECT reltuples>=0 FROM pg_class WHERE oid='insurance_filing_records'::regclass",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !analysed,
+        "the first request needs a table without statistics"
+    );
     let mut took = Vec::new();
     for people in ids[..1_000].chunks(200) {
         let body = crate::bulk_job_exit::exits(people);
