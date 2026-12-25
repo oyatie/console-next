@@ -274,7 +274,7 @@ async fn a_department_a_payroll_line_names_is_not_erased(owner: PgPool) {
 }
 
 /// Access given on a department would stay behind on a closed one, and nobody would be asked
-/// what becomes of it: after go-live only an org change closes such a department.
+/// what becomes of it: after go-live the direct route leaves such a department to an org change.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn after_go_live_a_department_with_access_on_it_ends_by_an_org_change(owner: PgPool) {
     let (store, actor) = tenant(&owner, ORG, "A").await;

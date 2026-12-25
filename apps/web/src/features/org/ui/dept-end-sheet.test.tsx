@@ -124,5 +124,6 @@ test("a department with access on it says so to a reader who may not close it, a
   state.end = { ...crowded("OPERATING"), can_manage: false, members: 0, dissolve: { allowed: false, refusal: "org_unit_has_access" } };
   const html = render(false);
   expect(html).toContain(t("crud.refused.org_unit_has_access"));
-  expect(html).toContain(t("crud.unit.propose"));
+  // The refusal holds the button's words too, so the button is found by its id.
+  expect(html).toContain('id="crud-unit-propose"');
 });
