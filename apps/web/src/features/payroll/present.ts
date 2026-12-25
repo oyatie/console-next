@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { isMessageId, t } from "@console/i18n";
+import { isMessageId, t, type MessageId } from "@console/i18n";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
 import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { ApiError } from "@console/api";
@@ -219,7 +219,7 @@ export const preflightLabel = ({ key, label_ko }: { key: string; label_ko?: stri
 
 /** A close check's coded note in words; a note with no code of its own stays unshown. */
 export function preflightNote(note: string | null | undefined) {
-  const [code, first = "", second = ""] = (note ?? "").split(":");
+  const [code, first = "", second = "", from = "", to = ""] = (note ?? "").split(":");
   const months = (list: string) => list.split(",").join(", ");
   if (code === "snapshot_pending") return t("payrollRun.preflight.snapshotPending", { months: months(first) });
   if (code === "pay_group_lock_at_close") return t("payrollRun.preflight.payGroupLock");
@@ -227,19 +227,30 @@ export function preflightNote(note: string | null | undefined) {
   if (code === "period_uncovered") return t("payrollRun.preflight.periodUncovered", { ranges: dayRanges(note ?? "") });
   if (code === "attendance_missing") return t("payrollRun.preflight.attendanceMissing", { count: Number(first) });
   if (code === "leave_pending") return t("payrollRun.preflight.leavePending", { count: Number(first) });
-  if (code === "days_asked") return t("payrollRun.preflight.daysAsked", { count: Number(first), days: Number(second) });
-  if (code === "days_to_come") return t("payrollRun.preflight.daysToCome", { count: Number(first), days: Number(second) });
-  if (code === "days_in_monthly_pay") return t("payrollRun.preflight.daysInMonthlyPay", { count: Number(first), days: Number(second) });
+  const planned = PLANNED_DAYS[code ?? ""];
+  if (planned) return t(planned, { count: Number(first), days: Number(second), span: daySpan({ from, to }) });
   if (code === "roster_empty") return t("payrollRun.preflight.rosterEmpty");
   if (code === "pay_group_roster_ambiguous") return t("common.failed.code.pay_group_roster_ambiguous");
   return undefined;
 }
 
+/** `{code}:{people}:{days}:{first day}:{last day}`: planned days without a record, by what the run does about them. */
+const PLANNED_DAYS: Record<string, MessageId> = {
+  days_asked: "payrollRun.preflight.daysAsked",
+  days_to_come: "payrollRun.preflight.daysToCome",
+  days_in_monthly_pay: "payrollRun.preflight.daysInMonthlyPay",
+  wage_unit_missing: "payrollRun.preflight.wageUnitMissing",
+};
+
+/** A run of days, a single day by itself. */
+export const daySpan = ({ from, to }: { from: string; to: string }) =>
+  from === to ? fmtDate(from) : t("payrollRun.preflight.periodRange", { from: fmtDate(from), to: fmtDate(to) });
+
 /** `period_uncovered:{start}:{end}[:{start}:{end}…]`'s runs of days, in words. */
 function dayRanges(note: string) {
   const days = note.split(":").slice(1);
   const ranges = [];
-  for (let i = 0; i + 1 < days.length; i += 2) ranges.push(t("payrollRun.preflight.periodRange", { from: fmtDate(days[i]!), to: fmtDate(days[i + 1]!) }));
+  for (let i = 0; i + 1 < days.length; i += 2) ranges.push(daySpan({ from: days[i]!, to: days[i + 1]! }));
   return ranges.join(", ");
 }
 

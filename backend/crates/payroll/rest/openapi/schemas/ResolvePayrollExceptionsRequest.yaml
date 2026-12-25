@@ -1,0 +1,17 @@
+type: object
+additionalProperties: false
+required: [action, exception_ids]
+properties:
+  action:
+    type: string
+    enum: [CONFIRM, HOLD]
+  reason:
+    type: string
+    description: Stored with each exception. Required for HOLD (a blank reason is rejected with 422).
+  exception_ids:
+    type: array
+    minItems: 1
+    maxItems: 500
+    uniqueItems: true
+    items:
+      $ref: '#/components/schemas/Uuid'

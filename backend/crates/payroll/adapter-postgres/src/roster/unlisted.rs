@@ -3,15 +3,6 @@
 //! month holds no record of a planned day. A move between groups whose months end on different days
 //! leaves the first and a close before the month ends the second, and nobody would notice them unpaid.
 
-/// The runs whose days run `c` asks about: itself and its group's approved ones before it.
-macro_rules! asked_runs {
-    () => {
-        "r.org_id = c.org_id AND r.pay_group_id = c.pay_group_id AND r.kind = c.kind \
-         AND (r.id = c.id OR r.period_end < c.period_start \
-              AND r.status IN ('APPROVED', 'DISBURSEMENT_SCHEDULED', 'PAID', 'ISSUED'))"
-    };
-}
-
 /// Asks about each person in the pay group of run `$1`, everyone where the legal entity has no
 /// other group, who has no line on it and worked for the entity on days that no other regular run
 /// lists and no final pay settles, and names those days. A line on an open run counts only while
@@ -26,9 +17,7 @@ macro_rules! asked_runs {
 /// it, as nobody joins a group within a month it has closed. A day that another run names is
 /// asked about there alone.
 ///
-/// The lines of this run and of the last approved one give the days without a record, each asked
-/// about by the run it had passed for when that run was calculated, else by the next. Fixed
-/// monthly pay does not depend on them.
+/// The days its lines hold without a record are a question of their own, see `uncounted_days`.
 ///
 /// Nobody is asked about before the day they are hired, as no roster lists them until then: the
 /// run is approved without them, and the next one asks.
@@ -87,47 +76,9 @@ macro_rules! days_not_listed {
         CROSS JOIN LATERAL jsonb_to_recordset(
             COALESCE(q.detail->'unlisted_days', '[]') || COALESCE(q.detail->'uncounted_days', '[]')) days("from" date, "to" date)
         WHERE c.id = $1
-    ), latest AS MATERIALIZED (
-        SELECT DISTINCT ON (r.id = c.id) r.id, r.org_id, r.pay_group_id, r.period_start, r.period_end,
-               COALESCE(r.variable_period_start, r.period_start) AS first, COALESCE(r.variable_period_end, r.period_end) AS last, "#,
-    calculated_on!("c"),
-    " AS calculated_on
-        FROM payroll_draft_runs c JOIN payroll_draft_runs r ON ",
-    asked_runs!(),
-    " WHERE c.id = $1 AND c.kind = 'REGULAR' ORDER BY r.id = c.id, r.period_end DESC
-    ), uncounted AS (
-        SELECT DISTINCT l.org_id, l.employee_id, d.work_date AS day, d.scheduled_minutes AS minutes
-        FROM latest r
-        JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
-        JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID'
-        JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id AND e.merged_into_employee_id IS NULL
-        CROSS JOIN LATERAL (
-            SELECT d.* FROM attendance_close_snapshot_days d
-            WHERE d.org_id = l.org_id AND d.snapshot_id = ANY(l.attendance_snapshot_ids) AND d.employee_id = l.employee_id
-              AND d.work_date BETWEEN r.first AND LEAST(r.last, e.exit_on, r.calculated_on - 1) AND ",
-    unrecorded!(),
-    // Without the fence the planner may start from everybody's days.
-    " OFFSET 0) d
-        WHERE NOT EXISTS (
-            SELECT 1 FROM attendance_close_snapshot_days n
-            JOIN attendance_close_snapshots o ON o.org_id = n.org_id AND o.id = n.snapshot_id
-            JOIN attendance_close_snapshots t ON t.org_id = d.org_id AND t.id = d.snapshot_id
-            WHERE n.org_id = d.org_id AND n.snapshot_id = ANY(l.attendance_snapshot_ids) AND n.employee_id = d.employee_id
-              AND n.work_date = d.work_date AND o.taken_at > t.taken_at)
-          AND NOT ",
-    paid_by_the_month!(),
-    " AND NOT ",
-    final_pay_settled!(
-        "r.org_id",
-        "e.id",
-        "g.legal_entity_id",
-        "r.period_start",
-        "r.period_end"
-    ),
-    r#" AND NOT EXISTS (
-            SELECT 1 FROM named n WHERE n.employee_id = l.employee_id AND n.legal_entity_id = g.legal_entity_id
-              AND d.work_date BETWEEN n."from" AND n."to")
-    ), missing AS (
+    ), "#,
+    uncounted_days!(),
+    r#", missing AS (
         SELECT x.org_id, x.employee_id, d.day, before.id AS awaited, before.name AS group_name
         FROM absent x
         CROSS JOIN LATERAL (SELECT x.first + n AS day FROM generate_series(0, x.last - x.first) n) d
@@ -175,27 +126,30 @@ macro_rules! days_not_listed {
                   AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > GREATEST(p.period_start, x.hire_on)))))
     ), spans AS (
         SELECT org_id, employee_id, CASE WHEN awaited IS NULL THEN 'unlisted' ELSE 'awaited' END AS why, group_name,
-               NULL::bigint AS minutes, unnest(range_agg(daterange(day, day, '[]'))) AS days
+               NULL::bigint AS minutes, NULL AS counted_in, NULL::uuid AS answer, unnest(range_agg(daterange(day, day, '[]'))) AS days
         FROM missing GROUP BY org_id, employee_id, awaited, group_name
         UNION ALL
-        SELECT org_id, employee_id, 'uncounted', NULL, sum(minutes), daterange(min(day), max(day), '[]')
-        FROM (SELECT *, day - row_number() OVER (PARTITION BY org_id, employee_id ORDER BY day)::int AS run FROM uncounted) u
-        GROUP BY org_id, employee_id, run
+        SELECT org_id, employee_id, 'uncounted', NULL, minutes, counted_in, answer, days FROM uncounted
     ), found AS (
-        SELECT org_id, employee_id, jsonb_strip_nulls(jsonb_build_object(
+        SELECT org_id, employee_id, why = 'uncounted' AS uncounted, answer, jsonb_strip_nulls(jsonb_build_object(
             'unlisted_days', jsonb_agg(span ORDER BY days) FILTER (WHERE why = 'unlisted'),
             'awaited_days', jsonb_agg(span ORDER BY days) FILTER (WHERE why = 'awaited'),
             'uncounted_days', jsonb_agg(span ORDER BY days) FILTER (WHERE why = 'uncounted'))) AS detail
         FROM spans CROSS JOIN LATERAL jsonb_build_object(
-            'from', lower(days), 'to', upper(days) - 1, 'pay_group', group_name, 'scheduled_minutes', minutes) span
-        GROUP BY org_id, employee_id
+            'from', lower(days), 'to', upper(days) - 1, 'pay_group', group_name, 'scheduled_minutes', minutes, 'counted_in', counted_in) span
+        GROUP BY org_id, employee_id, why = 'uncounted', answer
     ), asked AS (
-        SELECT x.id, x.employee_id, fresh.detail,
+        SELECT x.id, x.employee_id, own.*, fresh.detail,
                -- A group's name is no part of the answer: only other days open the question again.
-               (x.detail - 'awaited_days', jsonb_path_query_array(x.detail, '$.awaited_days[*].keyvalue() ? (@.key != "pay_group").value'))
+               own.answer IS NULL AND (x.detail - 'awaited_days', jsonb_path_query_array(x.detail, '$.awaited_days[*].keyvalue() ? (@.key != "pay_group").value'))
                <> (fresh.detail - 'awaited_days', jsonb_path_query_array(fresh.detail, '$.awaited_days[*].keyvalue() ? (@.key != "pay_group").value')) AS other_days
-        FROM payroll_run_exceptions x LEFT JOIN found ON found.employee_id = x.employee_id
-        CROSS JOIN LATERAL (SELECT COALESCE(found.detail, jsonb_build_object('unlisted_days', '[]'::jsonb)) AS detail) fresh
+        FROM payroll_run_exceptions x
+        CROSS JOIN LATERAL (SELECT x.detail ? 'uncounted_days' AS uncounted,
+                                   CASE WHEN x.detail ? 'uncounted_days' AND x.status <> 'OPEN' THEN x.id END AS answer) own
+        LEFT JOIN found ON found.employee_id = x.employee_id AND found.uncounted = own.uncounted
+         AND found.answer IS NOT DISTINCT FROM own.answer
+        CROSS JOIN LATERAL (SELECT COALESCE(found.detail, CASE WHEN own.uncounted THEN '{"unlisted_days": [], "uncounted_days": []}'
+                                                               ELSE '{"unlisted_days": []}' END::jsonb) AS detail) fresh
         WHERE x.run_id = $1 AND x.carried_from_run_id IS NULL AND x.detail ?| '{unlisted_days,awaited_days,uncounted_days}'
     )"#,
     $then
@@ -216,11 +170,13 @@ pub(in crate::roster) const ASK_ABOUT_UNLISTED_DAYS_SQL: &str = days_not_listed!
         (org_id, run_id, employee_id, employee_display_name, kind, severity, summary_ko, detail)
     SELECT found.org_id, $1, found.employee_id, n.name, 'PRORATION', 'warn', 'days_not_listed', found.detail
     FROM found JOIN person_employees_current n ON n.org_id = found.org_id AND n.id = found.employee_id
-    WHERE NOT EXISTS (SELECT 1 FROM asked WHERE asked.employee_id = found.employee_id)"
+    WHERE found.answer IS NULL AND NOT EXISTS (SELECT 1 FROM asked
+        WHERE asked.employee_id = found.employee_id AND asked.uncounted = found.uncounted AND asked.answer IS NULL)"
 );
 
 /// Whether asking now would open a question, for a read: it writes nothing and waits for nobody.
 pub(in crate::roster) const UNLISTED_DAYS_CAME_UP_SQL: &str = days_not_listed!(
-    " SELECT EXISTS (SELECT 1 FROM found WHERE NOT EXISTS (
-            SELECT 1 FROM asked WHERE asked.employee_id = found.employee_id AND NOT asked.other_days))"
+    " SELECT EXISTS (SELECT 1 FROM found WHERE found.answer IS NULL AND NOT EXISTS (
+            SELECT 1 FROM asked WHERE asked.employee_id = found.employee_id AND asked.uncounted = found.uncounted
+              AND asked.answer IS NULL AND NOT asked.other_days))"
 );

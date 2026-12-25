@@ -88,9 +88,11 @@ test("close check notes read in words, and a note with no code stays unshown", (
   expect(preflightNote("snapshot_pending:2026-05,2026-06")).toBe(t("payrollRun.preflight.snapshotPending", { months: "2026-05, 2026-06" }));
   expect(preflightNote("pay_group_lock_at_close")).toBe(t("payrollRun.preflight.payGroupLock"));
   expect(preflightNote("unclosed_workplaces:2:2026-06")).toBe(t("payrollRun.preflight.unclosedWorkplaces", { count: 2, months: "2026-06" }));
-  expect(preflightNote("days_asked:2:9")).toBe(t("payrollRun.preflight.daysAsked", { count: 2, days: 9 }));
-  expect(preflightNote("days_to_come:1:4")).toBe(t("payrollRun.preflight.daysToCome", { count: 1, days: 4 }));
-  expect(preflightNote("days_in_monthly_pay:300:4")).toBe(t("payrollRun.preflight.daysInMonthlyPay", { count: 300, days: 4 }));
+  const span = t("payrollRun.preflight.periodRange", { from: fmtDate("2027-01-21"), to: fmtDate("2027-01-29") });
+  expect(preflightNote("days_asked:2:7:2027-01-21:2027-01-29")).toBe(t("payrollRun.preflight.daysAsked", { count: 2, days: 7, span }));
+  expect(preflightNote("days_to_come:1:1:2027-01-29:2027-01-29")).toBe(t("payrollRun.preflight.daysToCome", { count: 1, days: 1, span: fmtDate("2027-01-29") }));
+  expect(preflightNote("days_in_monthly_pay:300:7:2027-01-21:2027-01-29")).toBe(t("payrollRun.preflight.daysInMonthlyPay", { count: 300, days: 7, span }));
+  expect(preflightNote("wage_unit_missing:3:7:2027-01-21:2027-01-29")).toBe(t("payrollRun.preflight.wageUnitMissing", { count: 3, days: 7, span }));
   expect(preflightLabel({ key: "unrecorded_days", label_ko: "unrecorded_days" })).toBe(t("payrollRun.preflight.unrecordedDays"));
   expect(preflightLabel({ key: "pending_leave", label_ko: "As sent" })).toBe("As sent");
   expect(preflightNote(null)).toBeUndefined();

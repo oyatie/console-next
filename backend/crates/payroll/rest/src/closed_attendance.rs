@@ -58,7 +58,22 @@ pub(crate) async fn ensure_in_tx(
         *actor.as_uuid(),
     )
     .await
-    .map_err(closed_attendance_error)
+    .map_err(closed_attendance_error)?;
+    // The run also asks about the days of its group's last approved one.
+    let since: Option<Date> = sqlx::query_scalar(
+        "SELECT COALESCE(p.variable_period_start, p.period_start) FROM payroll_draft_runs r \
+         JOIN payroll_draft_runs p ON p.org_id = r.org_id AND p.pay_group_id = r.pay_group_id AND p.kind = r.kind \
+          AND p.period_end < r.period_start AND p.status IN ('APPROVED', 'DISBURSEMENT_SCHEDULED', 'PAID', 'ISSUED') \
+         WHERE r.id = $1 ORDER BY p.period_end DESC LIMIT 1",
+    )
+    .bind(run_id)
+    .fetch_optional(tx.as_mut())
+    .await
+    .map_err(|e| RestError::from_lifecycle(e.into()))?;
+    let first = since.map_or(first, |since| since.min(first));
+    console_attendance_adapter_postgres::fill_planned_minutes(tx, first, last)
+        .await
+        .map_err(closed_attendance_error)
 }
 
 /// What the close would change in the snapshots of the run's attendance period, read without

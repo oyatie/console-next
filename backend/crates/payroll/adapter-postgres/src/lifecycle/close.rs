@@ -262,23 +262,21 @@ async fn preflight_for(
     }
 
     // 5. Planned days the close holds without a record: the calculation asks about those that
-    //    have passed, and the next run about those still to come. Fixed monthly pay needs neither.
+    //    have passed, and the next run about those still to come. Neither asks about fixed
+    //    monthly pay, nor about someone whose wage unit nothing says.
+    let everyone: Vec<Option<Uuid>> = roster.iter().map(|line| line.employee_id).collect();
     let unrecorded =
-        crate::roster::unrecorded_days_in_tx(tx, run.id, &people, &pending.retired).await?;
-    checks.extend(unrecorded.into_iter().map(|found| {
-        let code = match (found.monthly, found.to_come) {
-            (true, _) => "days_in_monthly_pay",
-            (false, true) => "days_to_come",
-            (false, false) => "days_asked",
-        };
-        PreflightCheck {
-            key: "unrecorded_days",
-            label_ko: "unrecorded_days",
-            ok: true,
-            warn: !found.monthly,
-            note: Some(format!("{code}:{}:{}", found.people, found.days)),
-            blocking_refs: Vec::new(),
-        }
+        crate::roster::unrecorded_days_in_tx(tx, run.id, &everyone, &pending.retired).await?;
+    checks.extend(unrecorded.into_iter().map(|found| PreflightCheck {
+        key: "unrecorded_days",
+        label_ko: "unrecorded_days",
+        ok: true,
+        warn: matches!(found.code.as_str(), "days_asked" | "days_to_come"),
+        note: Some(format!(
+            "{}:{}:{}:{}:{}",
+            found.code, found.people, found.days, found.first, found.last
+        )),
+        blocking_refs: found.unsaid,
     }));
 
     let can_close = checks[0].ok && checks[1].ok;

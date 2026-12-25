@@ -175,6 +175,7 @@ Partially exposed operations keep their current route and component; their refus
 | `POST /api/v1/payroll/runs/{id}/decision` | exposed | expose | `/payroll/runs/$id` · `RunConsole` records approve or return decisions on submitted runs. |
 | `POST /api/v1/payroll/runs/{id}/disbursement/attest` | exposed | expose | `/payroll/runs/$id` · `RunConsole` attests payroll disbursement completion. |
 | `GET /api/v1/payroll/runs/{id}/exceptions` | exposed | expose | `/payroll/runs/$id` · `RunConsole` lists open and carried payroll exceptions. |
+| `POST /api/v1/payroll/runs/{id}/exceptions/resolve` | exposed | expose | `/payroll/runs/$id` · `RunConsole` gives several payroll exceptions one answer. |
 | `POST /api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve` | exposed | expose | `/payroll/runs/$id` · `RunConsole` resolves or acknowledges payroll exceptions. |
 | `POST /api/v1/payroll/runs/{id}/issue-payslips` | exposed | expose | `/payroll/runs/$id` · `RunConsole` issues employee payslips for approved runs. |
 | `GET /api/v1/payroll/runs/{id}/payslip-delivery` | exposed | expose | `/payroll/runs/$id` · `RunConsole` tracks payslip issuance and delivery status. |
