@@ -11,7 +11,7 @@ use crate::profile::identity::{
 };
 
 use super::cells::{DateParseError, parse_import_date_checked};
-use super::exit_day::{EXIT_DATE, dates_differ};
+use super::exit_day::settle;
 use super::normalize::employee_number;
 use super::plan::{Decisions, ImportRow, PlanFacts};
 use super::sex::sex_of_text;
@@ -24,9 +24,6 @@ pub(super) fn parse_plan_date(
     match parse_import_date_checked(raw) {
         Ok(date) => Ok(date),
         Err(DateParseError::TwoDigitYear) => Err(("two_digit_year", field)),
-        Err(DateParseError::InvalidFormat) if field == EXIT_DATE && dates_differ(raw) => {
-            Err(("exit_dates_differ", field))
-        }
         Err(DateParseError::InvalidFormat) => Err(("invalid_date", field)),
     }
 }
@@ -34,18 +31,19 @@ pub(super) fn parse_plan_date(
 /// Fields that are never eligible for inline dry-run cell repair.
 pub const FORBIDDEN_CELL_REPAIR_TARGETS: [&str; 3] = ["rrn", "phone", "name"];
 
-/// Apply in-memory inline cell repairs from `decisions.cells` onto candidate rows.
-pub(super) fn apply_cell_overrides(rows: &[ImportRow], decisions: &Decisions) -> Vec<ImportRow> {
-    if decisions.cells.is_empty() {
-        return rows.to_vec();
-    }
+/// Apply in-memory inline cell repairs from `decisions.cells` onto candidate rows, and read each
+/// row's exit date.
+pub(super) fn apply_cell_overrides(
+    rows: &[ImportRow],
+    decisions: &Decisions,
+    today: Date,
+) -> Vec<ImportRow> {
     rows.iter()
         .map(|row| {
-            let Some(repairs) = decisions.cells.get(&row.source_key) else {
-                return row.clone();
-            };
             let mut next = row.clone();
-            for (field, raw) in repairs {
+            let repairs = decisions.cells.get(&row.source_key);
+            settle(&mut next, repairs, today);
+            for (field, raw) in repairs.into_iter().flatten() {
                 let value = raw.trim();
                 let opt = (!value.is_empty()).then(|| value.to_owned());
                 match field.as_str() {
@@ -53,7 +51,6 @@ pub(super) fn apply_cell_overrides(rows: &[ImportRow], decisions: &Decisions) ->
                         next.employee_number = opt.as_deref().and_then(employee_number);
                     }
                     "hire_date" => next.hire_date = opt,
-                    "exit_date" => next.exit_date = opt.map(|text| row.exit_day.last_day(text)),
                     "birth_date" => next.birth_date = opt,
                     "org_unit" => next.org_unit = opt,
                     "job" => next.job = opt,
@@ -84,6 +81,16 @@ pub(super) fn apply_cell_overrides(rows: &[ImportRow], decisions: &Decisions) ->
             next
         })
         .collect()
+}
+
+/// The rows of people who work here, by the answers given: what the row limit counts. One whose
+/// exit cells still wait for an answer is not among them, so the limit never stops the question.
+#[must_use]
+pub fn current_people(rows: &[ImportRow], decisions: &Decisions, today: Date) -> usize {
+    let rows = apply_cell_overrides(rows, decisions, today);
+    rows.iter()
+        .filter(|row| row.exit_date.is_none() && row.exit_unread.is_none())
+        .count()
 }
 
 /// Why a new person's row is refused for its number, if it is: a new person is a name and a
@@ -180,7 +187,7 @@ pub(super) fn is_pre_hire_not_issued_candidate(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> bool {
-    if !declares_not_issued(row) || row_has_rrn(row) {
+    if !declares_not_issued(row) || row_has_rrn(row) || row.exit_unread.is_some() {
         return false;
     }
     let hire = match row.hire_date.as_deref() {

@@ -285,22 +285,19 @@ pub async fn review_of(
     let confirmed = console_entity_adapter_postgres::name_evidence::company_candidates(tx, org)
         .await
         .map_err(|e| HrError::internal(e.to_string()))?;
-    for item in &mut queue.items {
-        let company = item.reason == "company_unconfirmed";
-        let heading = match item.field {
-            _ if company => "company_column",
-            // A date typed for the person is read as this column's are, so the box names it.
-            Some("exit_date") if item.resolution.is_some() => "exit_day_after",
-            _ => continue,
-        };
+    for item in queue
+        .items
+        .iter_mut()
+        .filter(|i| i.reason == "company_unconfirmed")
+    {
         let row = rows
             .iter()
             .find(|r| r.sheet == item.sheet && Some(r.row) == item.row);
         item.source_column = row
             .and_then(|r| stored.iter().find(|s| s.source_key == r.source_key))
-            .and_then(|s| s.source_metadata[heading].as_str())
+            .and_then(|s| s.source_metadata["company_column"].as_str())
             .map(str::to_owned);
-        if let Some(row) = row.filter(|_| company) {
+        if let Some(row) = row {
             item.candidates = super::company::proposals(row, &confirmed);
         }
     }

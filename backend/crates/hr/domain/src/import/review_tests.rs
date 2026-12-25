@@ -35,6 +35,7 @@ fn plan(
         facts_unread: Vec::new(),
         staged_facts: Vec::new(),
         staged_kept: Vec::new(),
+        exit_cells: Vec::new(),
     }
 }
 

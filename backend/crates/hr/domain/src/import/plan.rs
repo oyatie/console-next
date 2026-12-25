@@ -276,6 +276,9 @@ pub struct PlannedRow {
     /// named in the review, never compared.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staged_kept: Vec<String>,
+    /// The file's exit cells of a row that is held, or of which one is not taken over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exit_cells: Vec<super::exit_day::ExitCell>,
 }
 
 impl PlannedRow {

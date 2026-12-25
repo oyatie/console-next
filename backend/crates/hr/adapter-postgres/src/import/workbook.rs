@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use console_hr_domain::import::detect::{
     MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
 };
-use console_hr_domain::import::exit_day::{self, ExitColumns, ExitDay};
+use console_hr_domain::import::exit_day::ExitColumns;
 use console_hr_domain::import::form::{Unread, own_sheet, read_marker, without_own_lines};
 use console_hr_domain::import::grid::GridSheet;
 use console_hr_domain::import::review::Note;
@@ -17,7 +17,7 @@ use console_hr_domain::import::roster_cells::{SHEET_CONFIRMED, sheet_memory_key}
 use serde_json::Value;
 
 use crate::HrError;
-use crate::import::exit_question::{ExitQuestion, exit_columns};
+use crate::import::exit_question::ExitQuestions;
 use crate::import::header::{allowed_column_target, reject_rrn_label};
 use crate::import::parsed::ParsedEmployeeImportWorkbook;
 use crate::import::sheet::{SheetContext, sheet_rows};
@@ -154,7 +154,7 @@ pub fn parse_workbook(
         let mut rows = 0;
         let mut place = Value::Null;
         let mut unconfirmed = false;
-        let (mut exits, mut asked) = (ExitColumns::default(), None);
+        let mut asked = ExitQuestions::default();
         match &detection {
             SheetDetection::Mapped {
                 header_row,
@@ -166,22 +166,11 @@ pub fn parse_workbook(
                     c.target.is_some()
                         && !matches!(c.source, MappingSource::Operator | MappingSource::Form)
                 });
-                // Which day an exit column holds is asked once, and remembered under its heading.
+                // What each exit column holds is asked for this file and sheet alone.
                 let given = operator.map(|m| m.exit_day.clone()).unwrap_or_default();
-                exits = ExitColumns::of(plans, &given, |label| {
-                    let key = exit_day::exit_day_memory_key(label);
-                    let above = parsed
-                        .remembered
-                        .iter()
-                        .rev()
-                        .find(|(kept, _)| *kept == key);
-                    let kept = above
-                        .map(|(_, answer)| answer)
-                        .or_else(|| memory.get(&key))?;
-                    ExitDay::from_code(kept.as_deref()?)
-                });
-                asked = ExitQuestion::of(sheet, *header_row, plans, &exits, two_digit_year_base);
-                unconfirmed |= asked.as_ref().is_some_and(|q| q.answer.is_none());
+                let exits = ExitColumns::of(plans, &given);
+                asked = ExitQuestions::of(sheet, *header_row, plans, &exits, two_digit_year_base);
+                unconfirmed |= asked.open();
                 if unconfirmed {
                     rows = sheet
                         .rows
@@ -208,7 +197,6 @@ pub fn parse_workbook(
                     };
                     let dates = (two_digit_year_base, &exits);
                     let out = sheet_rows(ctx, sheet, *header_row, plans, source, dates);
-                    (parsed.remembered).extend(exit_day::answers(plans, &given));
                     rows = out.rows.len();
                     place = out.place;
                     for column in out.columns {
@@ -265,12 +253,9 @@ pub fn parse_workbook(
             shown["status"] = "needs_mapping".into();
             shown["needs_confirmation"] = true.into();
         }
-        if !exits.0.is_empty() {
-            stored["exit_columns"] = exit_columns(&exits);
-            shown["exit_columns"] = exit_columns(&exits);
-        }
-        if let Some(question) = asked {
-            shown["exit_day"] = question.report();
+        if !asked.0.is_empty() {
+            stored["exit_columns"] = asked.report(false);
+            shown["exit_columns"] = asked.report(true);
         }
         if remembered_skip {
             stored["source"] = "remembered".into();

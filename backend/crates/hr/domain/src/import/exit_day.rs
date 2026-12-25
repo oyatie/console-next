@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Which day a roster's exit column holds. The console records the last working day; a column
-//! headed "exit date" holds that day in one company's files and the day after it in another's, so
-//! the file is asked once, by one person's date, unless its heading says the last working day.
-//!
-//! [`ExitColumns`] is the one place that says which columns of a sheet hold the exit date and how
-//! each is read. Every exit column is read, so none is set aside for another: a person's date
-//! comes from the first of theirs that is filled, and dates that disagree are asked about.
+//! What a roster's exit columns hold. The console records the last working day. A column headed
+//! "exit date" holds that day in one company's files and the day after it in another's, and a
+//! column with the end of an insurance or a contract holds no exit at all, so each column is asked
+//! about for its own sheet and file, unless its heading is the one our form gives it. Nothing is
+//! remembered and no column goes before another: what is not the date of a person's exit is listed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use time::Date;
 
-use super::cells::parse_import_date_checked;
+use super::cells::{DateParseError, parse_import_date_checked, years_from};
 use super::classification::employee_import_target_for_header;
-use super::detect::{ColumnPlan, MappingSource, known_target, memory_key};
+use super::detect::{ColumnPlan, memory_key};
 use super::form::form_spec;
-use super::grid::parse_column_letter;
+use super::grid::{column_letter, parse_column_letter};
 use super::pii::normalize_header_label;
+use super::plan::{Deferred, ImportRow, PlannedRow};
 
-/// The field the exit column fills.
+/// The field the exit columns fill.
 pub const EXIT_DATE: &str = "exit_date";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -30,191 +29,248 @@ pub enum ExitDay {
     LastDay,
     /// The day after it.
     DayAfter,
+    /// Another date: a person with one still works here.
+    NotExit,
 }
 
-impl ExitDay {
-    /// The answer as mapping memory keeps it.
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::LastDay => "last_day",
-            Self::DayAfter => "day_after",
-        }
-    }
+/// What a person answers for one cell that says no exit: whoever it belongs to still works here.
+pub const NOT_EXIT: &str = "not_exit";
 
-    #[must_use]
-    pub fn from_code(code: &str) -> Option<Self> {
-        ([Self::LastDay, Self::DayAfter].into_iter()).find(|day| day.code() == code)
-    }
+/// A day further ahead than this stands for "no end" (9999-12-31), so it is no date.
+const LATEST_YEARS: i32 = 50;
 
-    /// The last working day a cell means; text that is no date stays, for the dry run to refuse.
-    #[must_use]
-    pub fn last_day(self, written: String) -> String {
-        let day = (self == Self::DayAfter)
-            .then(|| parse_import_date_checked(&written).ok()?.previous_day())
-            .flatten();
-        day.map_or(written, |day: Date| day.to_string())
-    }
-}
-
-/// Whether the heading says the last working day: the form's own words, or the field's own key,
-/// which the directory's export heads the same day with.
+/// Whether the heading is the one our form gives its exit column.
 #[must_use]
 pub fn says_last_day(label: &str) -> bool {
     let mut form = form_spec().columns.iter().filter(|c| c.key == EXIT_DATE);
-    known_target(&normalize_header_label(label)) == Some(EXIT_DATE)
-        || form.any(|c| {
-            [&c.label.en, &c.label.ko]
-                .iter()
-                .any(|own| memory_key(own) == memory_key(label))
-        })
+    form.any(|c| {
+        [&c.label.en, &c.label.ko]
+            .iter()
+            .any(|own| memory_key(own) == memory_key(label))
+    })
 }
 
-/// One column that holds an exit date. `day`: which day, `None` until somebody says.
+/// Whether the catalog reads a column of this heading as an exit date. A person's "left out" of an
+/// earlier file never hides one.
+#[must_use]
+pub fn exit_heading(label: &str) -> bool {
+    employee_import_target_for_header(&normalize_header_label(label)) == Some(EXIT_DATE)
+}
+
+/// One column that may hold an exit date. `day`: what it holds, `None` until somebody says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExitColumn {
     pub column: u32,
     pub label: String,
+    /// The heading a person can find it by: its letter if it has none, and with it if another exit
+    /// column of the sheet has the same.
+    pub name: String,
     pub day: Option<ExitDay>,
 }
 
-/// The exit columns of a sheet in the order a person's cells are read: the heading that says the
-/// last working day first, then the others as they stand.
+/// The exit columns of a sheet, as they stand.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExitColumns(pub Vec<ExitColumn>);
 
-/// A person's exit date as their row gives it.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct ExitRead {
-    /// The column the date comes from; with no date, the one a correction belongs to.
-    pub column: Option<u32>,
-    /// Their last working day; text that is no date as written, and two that disagree together.
-    pub date: Option<String>,
-    /// The heading of the column when it holds the day after: a date typed over the cell is read
-    /// the same way.
-    pub day_after: Option<String>,
+/// A filled cell of an exit column.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ExitCell {
+    /// Its column's letter; empty for a last working day given for the person beside the file.
+    pub column: String,
+    /// Its column's name.
+    pub label: String,
+    pub text: String,
+    /// What its column holds.
+    pub day: ExitDay,
+    /// What a person put in its place: a date, or [`NOT_EXIT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    /// The last working day it means; `None` for no exit and for text that is no date.
+    pub last: Option<String>,
+}
+
+impl ExitCell {
+    fn is_exit(&self) -> bool {
+        self.day != ExitDay::NotExit && self.answer.as_deref() != Some(NOT_EXIT)
+    }
+
+    /// The text that counts: the answer, else the file's.
+    fn read(&self) -> &str {
+        self.answer.as_deref().unwrap_or(&self.text)
+    }
+
+    /// Reads `text`, the cell's own as its day is known by now.
+    fn dated(mut self, text: &str, today: Date) -> Self {
+        let date = parse_import_date_checked(text).ok();
+        let date = date.filter(|date| self.is_exit() && *date <= years_from(today, LATEST_YEARS));
+        let last = match self.day {
+            ExitDay::DayAfter => date.and_then(Date::previous_day),
+            _ => date,
+        };
+        self.last = last.map(|day| day.to_string());
+        self
+    }
 }
 
 impl ExitColumns {
-    /// `given`: the answers for this sheet, by column letter. `before`: the answer an earlier sheet
-    /// or file gave for the same heading; another heading's is never used.
+    /// `given`: the answers for this sheet, by column letter.
     #[must_use]
-    pub fn of(
-        plans: &[ColumnPlan],
-        given: &BTreeMap<String, ExitDay>,
-        before: impl Fn(&str) -> Option<ExitDay>,
-    ) -> Self {
-        let exits = plans.iter().filter(|c| c.target == Some(EXIT_DATE));
-        let (mut said, open): (Vec<_>, Vec<_>) = exits
-            .map(|plan| ExitColumn {
+    pub fn of(plans: &[ColumnPlan], given: &BTreeMap<String, ExitDay>) -> Self {
+        let exits: Vec<_> = (plans.iter())
+            .filter(|c| c.target == Some(EXIT_DATE))
+            .map(|plan| (plan, normalize_header_label(&plan.label)))
+            .collect();
+        let column = |(plan, heading): &(&ColumnPlan, String)| {
+            let letter = column_letter(plan.column);
+            let mut answers = given.iter();
+            let answer = answers.find(|(at, _)| parse_column_letter(at) == Some(plan.column));
+            ExitColumn {
                 column: plan.column,
                 label: plan.label.clone(),
+                name: match exits.iter().filter(|(_, other)| other == heading).count() {
+                    _ if heading.is_empty() => letter,
+                    1 => plan.label.clone(),
+                    _ => format!("{} ({letter})", plan.label),
+                },
                 day: if says_last_day(&plan.label) {
                     Some(ExitDay::LastDay)
                 } else {
-                    given_for(plan, given).or_else(|| before(&plan.label))
+                    answer.map(|(_, day)| *day)
                 },
-            })
-            .partition(|exit| says_last_day(&exit.label));
-        said.extend(open);
-        Self(said)
+            }
+        };
+        Self(exits.iter().map(column).collect())
     }
 
-    /// The column a person's date is taken from, with its text: the first that is not blank.
-    /// `cell`: the text under a column.
-    pub fn taken(&self, cell: impl Fn(u32) -> Option<String>) -> Option<(&ExitColumn, String)> {
-        self.0
-            .iter()
-            .find_map(|exit| Some((exit, cell(exit.column)?)))
-    }
-
+    /// A row's filled exit cells. `cell`: the text under a column, and the date it is read as.
     #[must_use]
-    pub fn read(&self, cell: impl Fn(u32) -> Option<String>) -> ExitRead {
-        let taken = self.taken(&cell);
-        let from = taken.as_ref().map(|(exit, _)| *exit).or(self.0.first());
-        let day = from.and_then(|exit| exit.day).unwrap_or_default();
-        let mut read = ExitRead {
-            column: from.map(|exit| exit.column),
-            date: None,
-            day_after: (from.filter(|_| day == ExitDay::DayAfter)).map(|exit| exit.label.clone()),
+    pub fn cells(
+        &self,
+        cell: impl Fn(u32) -> Option<(String, String)>,
+        today: Date,
+    ) -> Vec<ExitCell> {
+        let filled = |exit: &ExitColumn| {
+            let (text, read) = cell(exit.column)?;
+            let cell = ExitCell {
+                column: column_letter(exit.column),
+                label: exit.name.clone(),
+                text,
+                day: exit.day.unwrap_or_default(),
+                ..ExitCell::default()
+            };
+            Some(cell.dated(&read, today))
         };
-        let Some((from, text)) = taken else {
-            return read;
-        };
-        let date = |text: &str| parse_import_date_checked(text).ok();
-        let written = date(&text);
-        let last = day.last_day(text);
-        let mut others = (self.0.iter())
-            .filter(|exit| exit.column != from.column)
-            .filter_map(|exit| Some((exit, date(&cell(exit.column)?)?)));
-        // A heading that leaves the day open may mean the day before the one it holds.
-        let differs = date(&last).and_then(|last| {
-            others.find(|(exit, other)| {
-                *other != last && (says_last_day(&exit.label) || other.previous_day() != Some(last))
-            })
-        });
-        read.date = Some(last);
-        if let (Some(written), Some((_, other))) = (written, differs) {
-            read.date = Some(format!("{written}, {other}"));
-            read.day_after = None;
-        }
-        read
+        self.0.iter().filter_map(filled).collect()
     }
 }
 
-/// Whether an exit date's text is two dates that disagree, as [`ExitColumns::read`] puts them.
+/// A person's last working day by their exit cells, or why it cannot be said: text that is no date
+/// is corrected first, then all of them have to mean one day. No column goes before another.
+///
+/// # Errors
+/// `invalid_date`, `two_digit_year` or `exit_dates_differ`.
+pub fn last_day(cells: &[ExitCell]) -> Result<Option<String>, &'static str> {
+    let exits: Vec<_> = cells.iter().filter(|cell| cell.is_exit()).collect();
+    let mut unread = exits.iter().filter(|cell| cell.last.is_none()).peekable();
+    if unread.peek().is_some() {
+        let short = |cell: &&ExitCell| {
+            parse_import_date_checked(cell.read()) == Err(DateParseError::TwoDigitYear)
+        };
+        return Err(if unread.all(short) {
+            "two_digit_year"
+        } else {
+            "invalid_date"
+        });
+    }
+    let days: BTreeSet<_> = exits.iter().filter_map(|cell| cell.last.clone()).collect();
+    if days.len() > 1 {
+        return Err("exit_dates_differ");
+    }
+    Ok(days.into_iter().next())
+}
+
+/// The exit date a row is staged with: the last working day, or the texts that do not say one.
 #[must_use]
-pub fn dates_differ(text: &str) -> bool {
-    let date = |text: &str| parse_import_date_checked(text).is_ok();
-    text.split_once(", ")
-        .is_some_and(|(one, other)| date(one) && date(other))
+pub fn staged(cells: &[ExitCell]) -> Option<String> {
+    last_day(cells).unwrap_or_else(|_| Some(texts(cells, |cell| cell.read().to_owned())))
 }
 
-fn given_for(plan: &ColumnPlan, given: &BTreeMap<String, ExitDay>) -> Option<ExitDay> {
-    (given.iter())
-        .find(|(letter, _)| parse_column_letter(letter) == Some(plan.column))
-        .map(|(_, day)| *day)
-}
-
-fn exit_heading(label: &str) -> bool {
-    employee_import_target_for_header(&normalize_header_label(label)) == Some(EXIT_DATE)
-}
-
-/// What a confirmed sheet's answers add to the mapping memory, each under its own heading: the day
-/// a column holds, or that a person left the heading out.
+/// The cell to look at for a row's exit date: one that is no date before the others.
 #[must_use]
-pub fn answers(
-    plans: &[ColumnPlan],
-    given: &BTreeMap<String, ExitDay>,
-) -> Vec<(String, Option<String>)> {
-    (plans.iter().filter(|plan| !plan.label.trim().is_empty()))
-        .filter_map(|plan| {
-            let answer = match plan.target {
-                Some(EXIT_DATE) => Some(given_for(plan, given)?.code().to_owned()),
-                None if plan.source == MappingSource::Operator && exit_heading(&plan.label) => None,
-                _ => return None,
-            };
-            Some((exit_day_memory_key(&plan.label), answer))
+pub fn shown(cells: &[ExitCell]) -> Option<&ExitCell> {
+    let exits = cells.iter().filter(|cell| cell.is_exit());
+    exits.min_by_key(|cell| cell.last.is_some())
+}
+
+fn texts(cells: &[ExitCell], text: impl Fn(&ExitCell) -> String) -> String {
+    let exits = cells.iter().filter(|cell| cell.is_exit());
+    exits.map(text).collect::<Vec<_>>().join(", ")
+}
+
+/// The exit cells of a row that is held, each with its heading, for a person to say which is right.
+pub(super) fn asked(cells: &[ExitCell]) -> String {
+    texts(cells, |cell| {
+        format!("{} {}", cell.label, cell.read()).trim().to_owned()
+    })
+}
+
+/// The answer key of one exit cell among a row's corrections.
+#[must_use]
+pub fn answer_key(column: &str) -> String {
+    format!("{EXIT_DATE}:{column}")
+}
+
+/// Reads the row's exit date with what a person answered for it. An answer for a cell means what
+/// the same text in the file would; [`NOT_EXIT`] is that column's "not an exit date" for this
+/// person alone. A last working day given for the person is one more cell beside the file's.
+pub(super) fn settle(row: &mut ImportRow, answers: Option<&BTreeMap<String, String>>, today: Date) {
+    let answer = |key: &str| {
+        let text = answers?.get(key)?.trim();
+        (!text.is_empty()).then(|| text.to_owned())
+    };
+    for cell in &mut row.exit_cells {
+        if let Some(text) = answer(&answer_key(&cell.column)) {
+            cell.answer = Some(text.clone());
+            *cell = std::mem::take(cell).dated(&text, today);
+        }
+    }
+    if let Some(text) = answer(EXIT_DATE) {
+        let given = ExitCell {
+            text: text.clone(),
+            ..ExitCell::default()
+        };
+        row.exit_cells.push(given.dated(&text, today));
+    }
+    // A run staged by the release before has its exit date alone.
+    if !row.exit_cells.is_empty() {
+        let read = last_day(&row.exit_cells);
+        row.exit_unread = read.as_ref().err().copied();
+        row.exit_date = read.unwrap_or_default();
+    }
+}
+
+/// Names each exit cell of the row that does not mean the day recorded among what the import did
+/// not take over, as no field of ours holds it; a row that waits or names one keeps its cells.
+pub(super) fn name_unused(row: &ImportRow, planned: &mut PlannedRow) {
+    let exit = (row.exit_date.as_deref())
+        .and_then(|text| Some(parse_import_date_checked(text).ok()?.to_string()));
+    let unused: Vec<_> = (row.exit_cells.iter())
+        .filter(|cell| cell.last.is_none() || cell.last != exit)
+        .map(|cell| Deferred {
+            field: EXIT_DATE,
+            from: Some(cell.label.clone()),
+            to: Some(cell.text.clone()),
+            route: "not_exit",
         })
-        .collect()
-}
-
-/// Whether the memory leaves an exit heading out for another column's sake only. A sheet was once
-/// read from one exit column, and saving it left out the others' headings; a person's own "left
-/// out" is kept beside the heading's answer.
-#[must_use]
-pub fn left_out_for_another(label: &str, memory: &BTreeMap<String, Option<String>>) -> bool {
-    exit_heading(label) && memory.get(&exit_day_memory_key(label)) != Some(&None)
-}
-
-/// The mapping-memory key of the answer for an exit column of this heading. Header keys never
-/// hold `:`, so the two never collide; the memory keeps 100 characters of a key.
-#[must_use]
-pub fn exit_day_memory_key(label: &str) -> String {
-    let key = format!("exit_day:{}", memory_key(label));
-    key.chars().take(100).collect()
+        .collect();
+    if matches!(planned.outcome, "refused" | "unresolved_identity") {
+        planned.exit_cells.clone_from(&row.exit_cells);
+    } else if planned.outcome != "excluded" && !unused.is_empty() {
+        planned.exit_cells.clone_from(&row.exit_cells);
+        planned.deferred.extend(unused);
+    }
 }
 
 #[cfg(test)]
 #[path = "exit_day_tests.rs"]
-mod tests;
+pub(super) mod tests;

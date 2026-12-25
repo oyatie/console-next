@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use super::OnFile;
-use crate::import::exit_day::ExitDay;
+use crate::import::exit_day::ExitCell;
 
 /// One candidate row as the workbook gave it (cells trimmed, empty = None).
 #[derive(Clone, Default)]
@@ -20,8 +20,10 @@ pub struct ImportRow {
     pub employee_number: Option<String>,
     pub hire_date: Option<String>,
     pub exit_date: Option<String>,
-    /// Which day the column of the exit date holds, for a date typed over the cell.
-    pub exit_day: ExitDay,
+    /// The row's filled exit cells, which the exit date is read from.
+    pub exit_cells: Vec<ExitCell>,
+    /// Why they do not say one day.
+    pub exit_unread: Option<&'static str>,
     pub birth_date: Option<String>,
     pub org_unit: Option<String>,
     pub job: Option<String>,
@@ -214,6 +216,7 @@ pub struct Decisions {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_answers: BTreeMap<String, String>,
     /// `source_key` -> inline cell repairs (`field` -> repaired value) applied on dry run.
+    /// `exit_date:<column>` answers one exit cell of the row: a date, or `not_exit`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cells: BTreeMap<String, BTreeMap<String, String>>,
 }

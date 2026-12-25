@@ -256,6 +256,18 @@ pub async fn require_row_limit(
     .bind(run)
     .fetch_one(tx.as_mut())
     .await?;
+    within_row_limit(tx, org, rows).await
+}
+
+/// The same limit on `rows` current people, as a run's answers leave them.
+///
+/// # Errors
+/// `import_row_limit` with `{max, rows}`.
+pub async fn within_row_limit(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+    rows: i64,
+) -> Result<(), HrError> {
     let max = current_people_limit(tx, org).await?;
     if rows > max {
         return Err(HrError {

@@ -8,7 +8,7 @@ use console_hr_domain::import::classification::{
     employee_import_field_for_header, is_dropped_employee_import_header,
 };
 use console_hr_domain::import::detect::known_target;
-use console_hr_domain::import::exit_day::ExitDay;
+use console_hr_domain::import::exit_day::{ExitCell, NOT_EXIT, answer_key};
 use console_hr_domain::import::normalize::employee_number;
 use console_hr_domain::import::plan_cells_id::FORBIDDEN_CELL_REPAIR_TARGETS;
 use console_hr_domain::import::sex::sex_of_text;
@@ -70,7 +70,12 @@ pub fn validate_cell_date_repairs(
     for (source_key, repairs) in cells {
         for (field, raw) in repairs {
             let trimmed = raw.trim();
-            if trimmed.is_empty() || !DATE_REPAIR_TARGETS.contains(&field.as_str()) {
+            // An answer for one exit cell: a date, or that it is no exit.
+            let exit_cell = field.split_once(':').map(|(target, _)| target);
+            if trimmed.is_empty()
+                || exit_cell.is_some() && trimmed == NOT_EXIT
+                || !DATE_REPAIR_TARGETS.contains(&exit_cell.unwrap_or(field))
+            {
                 continue;
             }
             match parse_import_date_checked(trimmed) {
@@ -112,12 +117,16 @@ pub fn validate_cell_repairs(
     cells: &BTreeMap<String, BTreeMap<String, String>>,
 ) -> Result<(), HrError> {
     for (key, repairs) in cells {
-        if !stored.iter().any(|row| &row.source_key == key) {
+        let Some(row) = stored.iter().find(|row| &row.source_key == key) else {
             return Err(HrError::validation(format!(
                 "decision names a row that is not in this run: {key}"
             )));
-        }
+        };
+        let exits = exit_cells(row);
         for field in repairs.keys() {
+            if exits.iter().any(|cell| answer_key(&cell.column) == *field) {
+                continue;
+            }
             if is_restricted_cell_repair_field(field) {
                 return Err(unprocessable(
                     "mapping_restricted_column",
@@ -134,13 +143,9 @@ pub fn validate_cell_repairs(
     Ok(())
 }
 
-/// Which day the column of a row's exit date holds: a date typed over the cell is read as it is.
-pub(crate) fn exit_day(row: &StoredEmployeeImportRow) -> ExitDay {
-    if row.source_metadata["exit_day_after"].is_string() {
-        ExitDay::DayAfter
-    } else {
-        ExitDay::LastDay
-    }
+/// The row's filled exit cells, which the plan reads its exit date from.
+pub(crate) fn exit_cells(row: &StoredEmployeeImportRow) -> Vec<ExitCell> {
+    Deserialize::deserialize(&row.source_metadata["exit_cells"]).unwrap_or_default()
 }
 
 /// Apply validated inline repairs in-memory onto stored rows for deterministic planning and batch
@@ -156,7 +161,6 @@ pub fn apply_cell_repairs_to_stored(
         let Some(repairs) = cells.get(&row.source_key) else {
             continue;
         };
-        let exit_day = exit_day(row);
         for (field, raw) in repairs {
             let trimmed = raw.trim();
             let opt = (!trimmed.is_empty()).then(|| trimmed.to_owned());
@@ -165,7 +169,6 @@ pub fn apply_cell_repairs_to_stored(
                     row.canonical.employee_number = opt.as_deref().and_then(employee_number);
                 }
                 "hire_date" => row.canonical.hire_date = opt,
-                "exit_date" => row.canonical.exit_date = opt.map(|text| exit_day.last_day(text)),
                 "birth_date" => row.canonical.birth_date = opt,
                 "org_unit" => row.canonical.org_unit = opt,
                 "job" => row.canonical.job = opt,
@@ -196,6 +199,7 @@ pub fn apply_cell_repairs_to_stored(
                 }
                 "company" => row.company = opt.unwrap_or_default(),
                 "company_brn" => row.canonical.company_brn = opt,
+                // The plan reads the exit date, by the row's exit cells and what was answered.
                 _ => {}
             }
         }

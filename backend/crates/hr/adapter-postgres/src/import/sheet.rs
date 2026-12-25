@@ -13,7 +13,7 @@ use console_hr_domain::import::classification::{
     normalize_header_label,
 };
 use console_hr_domain::import::detect::ColumnPlan;
-use console_hr_domain::import::exit_day::EXIT_DATE;
+use console_hr_domain::import::exit_day::{self, EXIT_DATE};
 use console_hr_domain::import::facts::STAGED_FACTS;
 use console_hr_domain::import::grid::{Cell, GridSheet, cell_ref, column_letter};
 use console_hr_domain::import::review::Note;
@@ -139,6 +139,7 @@ pub fn sheet_rows(
         .map(|c| c.normalized_header.as_str())
         .collect();
     let targets = Targets(&plans);
+    let today = crate::clock::today_kst();
     let mut out = SheetRows {
         columns: columns.clone(),
         ..SheetRows::default()
@@ -240,10 +241,10 @@ pub fn sheet_rows(
             .map(|(t, c)| (t, cell_ref(c, row.index)))
             .collect();
         place.cells(&mut cells);
-        let exit = exits.read(|column| targets.exit(row, column, base));
-        if let Some(column) = exit.column {
-            cells.insert(EXIT_DATE, cell_ref(column, row.index));
-        }
+        let exits = exits.cells(|column| targets.exit(row, column, base), today);
+        let shown = exit_day::shown(&exits).map(|cell| format!("{}{source_row}", cell.column));
+        cells.retain(|target, _| *target != EXIT_DATE);
+        cells.extend(shown.map(|cell| (EXIT_DATE, cell)));
         let formal = crate::import::sheet_company::formal(row, &plans, targets.column("company"));
         let extracted = extract_row_identity(
             ctx,
@@ -283,7 +284,7 @@ pub fn sheet_rows(
         out.rows.push(ParsedEmployeeImportRow {
             company,
             canonical: name.as_ref().map(|_| {
-                let mut fields = canonical(row, &targets, extracted, (base, exit.date));
+                let mut fields = canonical(row, &targets, extracted, (base, exit_day::staged(&exits)));
                 if let Some((text, _)) = &place.workplace {
                     fields.workplace = Some(text.clone());
                 }
@@ -317,8 +318,8 @@ pub fn sheet_rows(
                 })),
                 "dropped_restricted_columns": dropped,
                 "cells": cells,
-                // A date typed over this row's exit date is read as its own column's are.
-                "exit_day_after": exit.day_after,
+                // The dry run reads the exit date from these.
+                "exit_cells": exits,
             }),
         });
     }

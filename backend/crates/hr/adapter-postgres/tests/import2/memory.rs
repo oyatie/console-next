@@ -226,10 +226,10 @@ async fn a_label_a_later_file_mapped_again_stays_after_the_rollback(pool: PgPool
     );
 }
 
-/// The day an exit column holds is answered once: the last working day is recorded, the next file
-/// with the heading is not asked, and a rolled-back run takes its answer along.
+/// What an exit column holds is answered for one file: the last working day is recorded, and the
+/// next file with the heading is asked again.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_day_an_exit_column_holds_is_remembered_until_the_run_is_rolled_back(pool: PgPool) {
+async fn what_an_exit_column_holds_is_asked_in_every_file(pool: PgPool) {
     let i = importer(pool).await;
     let rrn = synthetic_rrn("left");
     let header = ["name", "hire_date", "Left on", HEADER];
@@ -246,14 +246,9 @@ async fn the_day_an_exit_column_holds_is_remembered_until_the_run_is_rolled_back
         .await
         .unwrap();
     assert_eq!(left, "2026-02-28");
-    let known = async |name: &str| {
-        let unanswered = WorkbookMappingRequest::default();
-        let seen = i.preview_unconfirmed(name, &file, &unanswered).await;
-        seen.unwrap().sheets[0]["exit_day"]["answer"].clone()
-    };
-    assert_eq!(known("b.xlsx").await, "day_after");
-    crate::setup_org::roll_back(&i, run).await;
-    // Nothing maps the heading any more either.
-    assert_eq!(known("c.xlsx").await, serde_json::Value::Null);
-    assert_eq!(i.count(COLUMNS).await, 0);
+    let unanswered = WorkbookMappingRequest::default();
+    let next = i.preview_unconfirmed("b.xlsx", &file, &unanswered).await;
+    let column = &next.unwrap().sheets[0]["exit_columns"][0];
+    assert_eq!(column["day"], serde_json::Value::Null);
+    assert_eq!(column["asked"]["day_before"], "2026-02-28");
 }

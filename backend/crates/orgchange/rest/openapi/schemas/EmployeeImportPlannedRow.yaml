@@ -100,7 +100,7 @@ properties:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
             employee_number_change, entity_transfer, placement, former, own_record, employment_type,
-            started, pre_hire]
+            started, pre_hire, not_exit]
           description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
             personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
             On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading
@@ -109,7 +109,38 @@ properties:
             left stays as it is. own_record — a roster fact of the uploader, which someone else corrects; an address, email or note
             is named without its value. employment_type — the person has no employment type yet, which a contract or probation
             end needs first. started — the file has a pending hire who has already started: no order undoes a start.
-            pre_hire — a pending hire becomes active on the hire date.'
+            pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the
+            exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the
+            heading it stands under in the file, with its column letter if another has the same, and `to` its text.'
+  exit_cells:
+    type: array
+    description: The filled exit cells of a row that is refused, or of which one is not taken over (`deferred`,
+      not_exit), for a person to answer each through the run's cell repairs.
+    items:
+      type: object
+      required: [column, label, text, day, last]
+      properties:
+        column:
+          type: string
+          description: Column letter; empty for a last working day given for the person beside the file.
+        label:
+          type: string
+          description: The heading, with the letter if another exit column has the same; the letter without one.
+        text:
+          type: string
+          description: The cell's text as the file has it.
+        day:
+          type: string
+          enum: [last_day, day_after, not_exit]
+          description: What its column holds.
+        answer:
+          type: string
+          description: What a person put in the cell's place, a date or `not_exit`; absent while the file's text stands.
+        last:
+          type: [string, 'null']
+          format: date
+          description: The last working day it means. null — no exit, or text that is no date, which a day more than 50
+            years ahead is too (9999-12-31).
   new_person:
     type: object
     required: [status, hire_date, migrated_former]

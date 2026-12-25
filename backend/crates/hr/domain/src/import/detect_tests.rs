@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::import::detect_candidates::{CANDIDATES, label_like};
-use crate::import::exit_day::exit_day_memory_key;
 use crate::import::grid::Cell;
 use crate::import::grid::column_letter;
 
@@ -60,15 +59,14 @@ fn exact_column_key_wins_over_remembered_mapping() {
 #[test]
 fn remembered_exclusion_wins_over_every_suggestion_until_changed() {
     for field in EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter() {
-        // An exit heading's exclusion is kept beside its answer too, as saving one does.
-        let memory = BTreeMap::from([
-            (memory_key(field.target), None),
-            (exit_day_memory_key(field.target), None),
-        ]);
-        assert_eq!(
-            target_of(field.target, &memory),
+        let memory = BTreeMap::from([(memory_key(field.target), None)]);
+        // An exit column is asked about in every file, so leaving one out of a file hides no other.
+        let expected = if field.target == "exit_date" {
+            (Some("exit_date"), MappingSource::Catalog)
+        } else {
             (None, MappingSource::Remembered)
-        );
+        };
+        assert_eq!(target_of(field.target, &memory), expected);
     }
     let s = sheet("Synthetic", &[&["name", "rrn"]]);
     let memory = BTreeMap::from([(memory_key("rrn"), None)]);

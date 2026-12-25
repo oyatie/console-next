@@ -180,7 +180,7 @@ pub fn review_queue(
                 if code == "exit_dates_differ"
                     && let Some(last) = b.items.last_mut()
                 {
-                    last.value.clone_from(&row.exit_date);
+                    last.value = Some(super::exit_day::asked(&plan.exit_cells));
                 }
             }
             _ => {}

@@ -1,206 +1,108 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used)]
+use time::macros::date;
+
+use super::ExitDay::{DayAfter, LastDay, NotExit};
 use super::*;
-use crate::import::detect::tests::sheet;
-use crate::import::detect::{SheetDetection, detect};
+use crate::import::detect::MappingSource;
+use crate::import::form::form_spec;
+
+pub(in crate::import) const TODAY: Date = date!(2026 - 10 - 05);
+
+/// A row's exit cells as `(heading, text, answer about the column)`, read as the import reads them.
+pub(in crate::import) fn cells(cells: &[(&str, &str, Option<ExitDay>)]) -> Vec<ExitCell> {
+    let plans: Vec<_> = (1..)
+        .zip(cells)
+        .map(|(column, (label, ..))| ColumnPlan {
+            column,
+            label: (*label).to_owned(),
+            target: Some(EXIT_DATE),
+            source: MappingSource::Operator,
+        })
+        .collect();
+    let given = (1..).zip(cells);
+    let given = given
+        .filter_map(|(column, (.., day))| Some((column_letter(column), (*day)?)))
+        .collect();
+    let text = |column: u32| {
+        let text = cells[column as usize - 1].1;
+        (!text.is_empty()).then(|| (text.to_owned(), text.to_owned()))
+    };
+    ExitColumns::of(&plans, &given).cells(text, TODAY)
+}
 
 #[test]
 fn a_day_after_is_read_as_the_day_before_it() {
-    let read = |day: ExitDay, text: &str| day.last_day(text.to_owned());
+    let read = |day, text| last_day(&cells(&[("Left on", text, Some(day))]));
     for written in ["2026-03-01", "2026. 3. 1.", "20260301", "46082"] {
-        assert_eq!(read(ExitDay::DayAfter, written), "2026-02-28", "{written}");
-        assert_eq!(read(ExitDay::LastDay, written), written);
-    }
-    for unread in ["26.03.01", "soon"] {
-        assert_eq!(read(ExitDay::DayAfter, unread), unread);
-    }
-    for day in [ExitDay::LastDay, ExitDay::DayAfter] {
-        assert_eq!(ExitDay::from_code(day.code()), Some(day));
-        assert_eq!(serde_json::to_value(day).unwrap(), day.code());
+        assert_eq!(read(DayAfter, written), Ok(Some("2026-02-28".into())));
+        assert_eq!(read(LastDay, written), Ok(Some("2026-03-01".into())));
+        assert_eq!(read(NotExit, written), Ok(None));
     }
 }
 
-/// The form's words and the directory export's key say the day; the form's earlier words and a
-/// client's do not.
+/// A day that stands for "no end" is text, as a word is; a coming exit is a date.
 #[test]
-fn only_a_heading_that_says_the_last_working_day_is_not_asked_about() {
+fn text_and_a_day_for_no_end_say_no_date() {
+    for (text, read) in [
+        ("26.12.31", Err("two_digit_year")),
+        ("still here", Err("invalid_date")),
+        ("-", Err("invalid_date")),
+        ("#N/A", Err("invalid_date")),
+        ("9999-12-31", Err("invalid_date")),
+        ("2076-10-06", Err("invalid_date")),
+        ("2076-10-05", Ok(Some("2076-10-05".into()))),
+        ("2027-01-31", Ok(Some("2027-01-31".into()))),
+    ] {
+        let cells = cells(&[("Left on", text, Some(LastDay))]);
+        assert_eq!(last_day(&cells), read, "{text}");
+        assert_eq!(staged(&cells).as_deref(), Some(text));
+    }
+}
+
+/// The form's own words alone say the day: its earlier words, the plain export's field name, a
+/// client's heading and a column without one do not.
+#[test]
+fn only_the_forms_own_heading_is_not_asked_about() {
     let column = form_spec().columns.iter().find(|c| c.key == EXIT_DATE);
     let column = column.unwrap();
-    for says in [&column.label.en, &column.label.ko, "exit_date"] {
-        assert!(says_last_day(says), "{says}");
+    for own in [&column.label.en, &column.label.ko] {
+        assert!(says_last_day(own), "{own}");
+        // Nor can an answer change what it holds.
+        let read = last_day(&cells(&[(own, "2026-03-01", Some(DayAfter))]));
+        assert_eq!(read, Ok(Some("2026-03-01".into())));
     }
-    for open in (column.formerly.iter().map(String::as_str)).chain(["end_date", "Left on", ""]) {
+    let others = ["exit_date", "end_date", "Left on", ""];
+    for open in (column.formerly.iter().map(String::as_str)).chain(others) {
         assert!(!says_last_day(open), "{open}");
     }
 }
 
-type Memory = BTreeMap<String, Option<String>>;
-
-/// `Kim One`'s row under a last-working-day heading, an open one, and either's neighbour.
-fn read(cells: &[(&str, &str)], given: &[(&str, ExitDay)], memory: &Memory) -> (ExitRead, bool) {
-    let header: Vec<&str> = [
-        &["name"],
-        &cells.iter().map(|c| c.0).collect::<Vec<_>>()[..],
-    ]
-    .concat();
-    let row: Vec<&str> = [
-        &["Kim One"],
-        &cells.iter().map(|c| c.1).collect::<Vec<_>>()[..],
-    ]
-    .concat();
-    let sheet = sheet("Staff", &[&header, &row]);
-    let SheetDetection::Mapped { columns, .. } = detect(&sheet, memory, None).unwrap() else {
-        panic!("the header was not read");
-    };
-    let given = given
-        .iter()
-        .map(|(at, day)| ((*at).to_owned(), *day))
-        .collect();
-    let exits = ExitColumns::of(&columns, &given, |label| {
-        ExitDay::from_code(memory.get(&exit_day_memory_key(label))?.as_deref()?)
-    });
-    let text = |column| Some(sheet.rows[1].text(column)).filter(|text| !text.is_empty());
-    let asked = exits
-        .taken(text)
-        .is_some_and(|(exit, _)| exit.day.is_none());
-    (exits.read(text), asked)
-}
-
-fn memory(kept: &[(&str, Option<&str>)]) -> Memory {
-    (kept.iter())
-        .map(|(key, answer)| ((*key).to_owned(), answer.map(str::to_owned)))
-        .collect()
-}
-
-/// Both headings or one, filled or empty, with nothing remembered, "left out" or an answer: no
-/// date is lost, and none is a day off, without a question.
+/// A column that its heading alone does not find is named with its letter.
 #[test]
-fn the_exit_date_is_found_whichever_column_holds_it() {
-    const SAYS: &str = "Last working day";
-    const OPEN: &str = "termination date";
-    let open_key = exit_day_memory_key(OPEN);
-    let (says_key, open_label) = (memory_key(SAYS), memory_key(OPEN));
-    // What is remembered, and what each row then reads: the date, or a question.
-    let nothing = memory(&[]);
-    // As saving a file with both headings once left the second out, whichever it was.
-    let once_left_out = memory(&[(&says_key, None), (&open_label, Some(EXIT_DATE))]);
-    let other_left_out = memory(&[(&says_key, Some(EXIT_DATE)), (&open_label, None)]);
-    let after = memory(&[
-        (&open_label, Some(EXIT_DATE)),
-        (&open_key, Some("day_after")),
+fn a_repeated_or_missing_heading_is_named_with_its_letter() {
+    let day = "2026-03-01";
+    let cells = cells(&[
+        ("Left on", day, Some(LastDay)),
+        ("Left  on", day, Some(DayAfter)),
+        ("Insured", day, Some(NotExit)),
+        ("", day, Some(NotExit)),
     ]);
-    let last = memory(&[
-        (&open_label, Some(EXIT_DATE)),
-        (&open_key, Some("last_day")),
-    ]);
-    let neighbours = memory(&[("exit_day:leftcompanyon", Some("day_after"))]);
-    let (says, open) = ("2026-02-28", "2026-03-01");
-    let table: [(&[(&str, &str)], [Option<&str>; 6]); 9] = [
-        // One heading: the day it says, or the day somebody said.
-        (&[(SAYS, says)], [Some(says); 6]),
-        (
-            &[(OPEN, open)],
-            [None, None, None, Some(says), Some(open), None],
-        ),
-        // Both, filled: the heading that says the last working day, whichever stands first.
-        (&[(SAYS, says), (OPEN, open)], [Some(says); 6]),
-        (&[(OPEN, open), (SAYS, says)], [Some(says); 6]),
-        (&[(OPEN, says), (SAYS, says)], [Some(says); 6]),
-        // Both, one empty: the filled one.
-        (&[(SAYS, says), (OPEN, "")], [Some(says); 6]),
-        (
-            &[(SAYS, ""), (OPEN, open)],
-            [None, None, None, Some(says), Some(open), None],
-        ),
-        // Two that disagree by more than the one day are both named.
-        (
-            &[(OPEN, "2026-03-31"), (SAYS, says)],
-            [Some("2026-02-28, 2026-03-31"); 6],
-        ),
-        (
-            &[(OPEN, "2026-02-27"), (SAYS, says)],
-            [Some("2026-02-28, 2026-02-27"); 6],
-        ),
-    ];
-    let kept = [
-        &nothing,
-        &once_left_out,
-        &other_left_out,
-        &after,
-        &last,
-        &neighbours,
-    ];
-    for (cells, expected) in table {
-        for (at, (memory, expected)) in kept.into_iter().zip(expected).enumerate() {
-            let (read, asked) = read(cells, &[], memory);
-            assert_eq!(asked, expected.is_none(), "{cells:?} {at}");
-            if let Some(date) = expected {
-                assert_eq!(read.date.as_deref(), Some(date), "{cells:?} {at}");
-                assert_eq!(dates_differ(date), date.contains(','), "{date}");
-            }
-        }
-    }
+    let names: Vec<_> = cells.iter().map(|cell| cell.label.as_str()).collect();
+    assert_eq!(names, ["Left on (B)", "Left  on (C)", "Insured", "E"]);
 }
 
-/// An answer for this sheet goes before the remembered one, and only to the column it names.
+/// The cell pointed at is the one to correct first.
 #[test]
-fn an_answer_belongs_to_its_column() {
-    let kept = memory(&[(&exit_day_memory_key("exit date"), Some("last_day"))]);
-    let cells = [("exit date", ""), ("termination date", "2026-03-01")];
-    let day = |given: &[(&str, ExitDay)]| {
-        let (read, asked) = read(&cells, given, &kept);
-        (!asked).then(|| read.date.unwrap())
+fn text_that_is_no_date_is_shown_before_a_date() {
+    let column = |rows: &[(&str, &str, Option<ExitDay>)]| {
+        let cells = cells(rows);
+        shown(&cells).map(|cell| cell.column.clone())
     };
-    assert_eq!(day(&[]), None);
-    assert_eq!(day(&[("B", ExitDay::DayAfter)]), None);
-    assert_eq!(day(&[("C", ExitDay::DayAfter)]).unwrap(), "2026-02-28");
-    let both = [("B", ExitDay::DayAfter), ("C", ExitDay::LastDay)];
-    assert_eq!(day(&both).unwrap(), "2026-03-01");
-}
-
-/// A person's own "left out" stands: it is kept beside the heading's answer.
-#[test]
-fn a_heading_a_person_left_out_is_not_read() {
-    let key = memory_key("exit date");
-    let kept = memory(&[(&key, None), (&exit_day_memory_key("exit date"), None)]);
-    let (read, _) = read(&[("exit date", "2026-03-01")], &[], &kept);
-    assert_eq!(read, ExitRead::default());
-}
-
-/// A date typed over a person's cell is read as the column it corrects; over two dates that
-/// disagree it is the last working day itself.
-#[test]
-fn a_correction_belongs_to_the_column_the_date_comes_from() {
-    let kept = memory(&[(&exit_day_memory_key("exit date"), Some("day_after"))]);
-    for (cells, column, day_after) in [
-        ([("exit date", "soon"), ("Last working day", "")], 1, true),
-        (
-            [("exit date", "2026-03-01"), ("Last working day", "")],
-            1,
-            true,
-        ),
-        ([("exit date", ""), ("Last working day", "")], 2, false),
-        (
-            [("exit date", "2026-03-01"), ("Last working day", "soon")],
-            2,
-            false,
-        ),
-        (
-            [
-                ("exit date", "2026-03-31"),
-                ("Last working day", "2026-02-28"),
-            ],
-            2,
-            false,
-        ),
-    ] {
-        let (read, _) = read(&cells, &[], &kept);
-        assert_eq!(read.column, Some(column), "{cells:?}");
-        assert_eq!(read.day_after.is_some(), day_after, "{cells:?}");
-    }
-    let (read, _) = read(&[("exit date", "")], &[], &kept);
-    assert_eq!(
-        (read.date, read.day_after.as_deref()),
-        (None, Some("exit date"))
-    );
+    let date = ("Left on", "2026-03-01", Some(LastDay));
+    let text = ("Insured", "soon", Some(DayAfter));
+    let other = ("Insured", "soon", Some(NotExit));
+    assert_eq!(column(&[date, text]).as_deref(), Some("C"));
+    assert_eq!(column(&[other, date]).as_deref(), Some("C"));
+    assert_eq!(column(&[other]), None);
 }
