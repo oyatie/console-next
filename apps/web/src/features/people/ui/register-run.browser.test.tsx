@@ -63,19 +63,22 @@ test.each([1440, 1024])("at %i px an employee number typed by hand stands beside
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
-// Whoever registers twenty people checks these values, so the columns are as wide as the values and stay so. At 1000 px the
-// table has its least width. A value needs all of its room: how much of one too wide is hidden differs by system.
-const WIDTHS = [1440, 1280, 1000].flatMap(width => ["ko", "en"].map(lang => ({ width, lang })));
+// Whoever registers twenty people checks these values, so every field has room for a long one, and nothing moves as they are
+// typed. 1250 px is the narrowest screen with one line for a person, 768 px the narrowest with two.
+const WIDTHS = [1440, 1250, 1000, 768].flatMap(width => ["ko", "en"].map(lang => ({ width, lang })));
 test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in columns that stay put ($lang)", async ({ width, lang }) => {
+  const long = "Nguyen Thi Phuong Thao";
   await loadCatalog(lang as "ko");
   i18n.set(lang as "ko");
   await page.setViewportSize({ width, height: 900 });
   api.phase = "SETUP";
   const name = await open("run", lang);
+  // Linux rounds each letter to whole pixels, so a text there is wider than on a Mac: every letter takes half a pixel more here.
+  await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
   await page.evaluate(() => document.fonts.ready);
   const columns = () => page.locator("thead th").evaluateAll(heads => heads.map(head => head.getBoundingClientRect().width));
   const before = await columns();
-  await name.fill("Nguyen Van An");
+  await name.fill(long);
   await cell(1, "birth").fill("1988-08-28");
   await cell(1, "hire").fill("2028-08-28");
   await cell(1, "number").fill("2027-0001");
@@ -101,9 +104,10 @@ test.each(WIDTHS)("at $width px the row shows a name and its dates in full, in c
     expect(shown).toEqual({ value: shown.value, cut: 0, inFrame: true, covered: false });
   }
   await send();
-  // The number the server gives stands on one line of the finished row.
-  expect(await page.getByText("E-000001", { exact: true }).evaluate(number => number.getClientRects().length)).toBe(1);
-  expect(await page.getByRole("button", { name: t("register.run.undoOf", { name: "Nguyen Van An" }) }).evaluate(undo => undo.scrollWidth - undo.clientWidth)).toBe(0);
+  // In the finished row the name, the number the server gives and the undo each stand on one line.
+  const row = page.locator("tbody tr").first();
+  for (const text of [long, "E-000001"]) expect(await row.getByText(text, { exact: true }).evaluate(shown => { const drawn = document.createRange(); drawn.selectNodeContents(shown); return new Set([...drawn.getClientRects()].map(line => line.top)).size; }), text).toBe(1);
+  expect(await page.getByRole("button", { name: t("register.run.undoOf", { name: long }) }).evaluate(undo => undo.scrollWidth - undo.clientWidth)).toBe(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
