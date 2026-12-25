@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::LifecycleError;
-use console_attendance_application::overtime::{OvertimeEvidenceKind, OvertimeWorkSource};
+use console_attendance_application::overtime::OvertimeWorkSource;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
+use std::collections::BTreeSet;
 use time::Date;
 use uuid::Uuid;
 
@@ -29,79 +30,165 @@ fn conflict(reason: &str) -> LifecycleError {
     LifecycleError::InvalidState(reason.to_owned())
 }
 
-async fn lock_employee(
+/// Takes the people's locks in the order of their ids, so two requests never wait for each other.
+async fn lock_employees(
     tx: &mut Transaction<'_, Postgres>,
-    employee: Uuid,
+    employees: BTreeSet<Uuid>,
 ) -> Result<(), LifecycleError> {
     sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('payroll-overtime:' || $1::uuid::text,0))",
+        "SELECT pg_advisory_xact_lock(hashtextextended('payroll-overtime:' || employee::text,0)) \
+         FROM UNNEST($1::uuid[]) employee",
     )
-    .bind(employee)
+    .bind(employees.into_iter().collect::<Vec<_>>())
     .execute(tx.as_mut())
     .await?;
     Ok(())
 }
 
-impl OvertimeItem {
-    async fn prior(
-        &self,
-        tx: &mut Transaction<'_, Postgres>,
-        run: Uuid,
-    ) -> Result<(Option<Uuid>, i64), LifecycleError> {
-        let w = &self.work;
-        // A due amount belongs to its current source revision. Locked runs reserve
-        // it until disbursement is confirmed. Overlapping partial imports need itemization.
-        let rows: Vec<(Uuid,i64,i32,i32,String)> = sqlx::query_as(
-            "SELECT o.id,o.entitlement_won,(o.work_date-$3::date)*1440+o.from_minutes,
-             (o.work_date-$3::date)*1440+o.to_minutes,r.status
-             FROM payroll_overtime_settlements o JOIN payroll_draft_runs r ON (r.org_id,r.id)=(o.org_id,o.run_id)
-             WHERE o.employee_id=$1 AND o.run_id<>$2 AND o.pay_component=$6 AND r.status<>'REJECTED'
-             AND o.work_date BETWEEN $3::date-2 AND $3::date+2
-             AND (o.work_date-$3::date)*1440+o.from_minutes < $5 AND (o.work_date-$3::date)*1440+o.to_minutes > $4
+/// What an interval was paid already, and the settlement that says so.
+type Prior = (Option<Uuid>, i64);
+
+/// Each item's [`Prior`], in the items' order.
+async fn priors(
+    tx: &mut Transaction<'_, Postgres>,
+    run: Uuid,
+    items: &[&OvertimeItem],
+) -> Result<Vec<Prior>, LifecycleError> {
+    // A due amount belongs to its current source revision. Locked runs reserve
+    // it until disbursement is confirmed. Overlapping partial imports need itemization.
+    // An item's settlements are looked up by person and day, never read together with the others'.
+    let rows: Vec<(i64, Uuid, i64, i32, i32, String)> = sqlx::query_as(
+        "SELECT n.at,o.id,o.entitlement_won,o.from_minutes,o.to_minutes,o.status
+         FROM UNNEST($2::uuid[],$3::date[],$4::int[],$5::int[],$6::text[]) WITH ORDINALITY
+           n(employee_id,work_date,from_minutes,to_minutes,pay_component,at)
+         CROSS JOIN LATERAL (
+           SELECT o.id,o.entitlement_won,(o.work_date-n.work_date)*1440+o.from_minutes AS from_minutes,
+             (o.work_date-n.work_date)*1440+o.to_minutes AS to_minutes,r.status,r.created_at
+           FROM payroll_overtime_settlements o JOIN payroll_draft_runs r ON (r.org_id,r.id)=(o.org_id,o.run_id)
+           WHERE o.employee_id=n.employee_id AND o.run_id<>$1 AND o.pay_component=n.pay_component AND r.status<>'REJECTED'
+             AND o.work_date BETWEEN n.work_date-2 AND n.work_date+2
+             AND (o.work_date-n.work_date)*1440+o.from_minutes < n.to_minutes
+             AND (o.work_date-n.work_date)*1440+o.to_minutes > n.from_minutes
              AND o.revision=(SELECT max(s.revision) FROM payroll_wage_sources s WHERE
-             (s.org_id,s.run_id,s.employee_id)=(o.org_id,o.run_id,o.employee_id))
-             ORDER BY o.entitlement_won DESC,r.created_at DESC,o.id DESC"
-        ).bind(w.employee_id).bind(run).bind(w.work_date).bind(w.from_minutes).bind(w.to_minutes)
-            .bind(&self.pay_component).fetch_all(tx.as_mut()).await?;
-        for (_, _, start, end, status) in &rows {
-            if (*start, *end) != (w.from_minutes, w.to_minutes) {
-                return Err(conflict(
-                    "overlapping payroll evidence must identify the same work interval",
-                ));
-            }
-            if !matches!(status.as_str(), "PAID" | "ISSUED") {
-                return Err(conflict(
-                    "another unpaid run already contains this overtime component",
-                ));
-            }
+               (s.org_id,s.run_id,s.employee_id)=(o.org_id,o.run_id,o.employee_id)) OFFSET 0) o
+         ORDER BY n.at,o.entitlement_won DESC,o.created_at DESC,o.id DESC",
+    )
+    .bind(run)
+    .bind(items.iter().map(|i| i.work.employee_id).collect::<Vec<_>>())
+    .bind(items.iter().map(|i| i.work.work_date).collect::<Vec<_>>())
+    .bind(items.iter().map(|i| i.work.from_minutes).collect::<Vec<_>>())
+    .bind(items.iter().map(|i| i.work.to_minutes).collect::<Vec<_>>())
+    .bind(items.iter().map(|i| i.pay_component.as_str()).collect::<Vec<_>>())
+    .fetch_all(tx.as_mut())
+    .await?;
+    let mut found = vec![(None, 0); items.len()];
+    for (at, id, entitled, start, end, status) in rows {
+        let at = usize::try_from(at - 1).map_err(|_| invalid("invalid overtime item"))?;
+        let work = &items[at].work;
+        if (start, end) != (work.from_minutes, work.to_minutes) {
+            return Err(conflict(
+                "overlapping payroll evidence must identify the same work interval",
+            ));
         }
-        Ok(rows.first().map_or((None, 0), |r| (Some(r.0), r.1)))
+        if !matches!(status.as_str(), "PAID" | "ISSUED") {
+            return Err(conflict(
+                "another unpaid run already contains this overtime component",
+            ));
+        }
+        if found[at].0.is_none() {
+            found[at] = (Some(id), entitled);
+        }
     }
+    Ok(found)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// One person's itemized overtime, with the source it was stored with.
+pub(super) struct Itemized<'a> {
+    pub employee: Uuid,
+    pub revision: i32,
+    pub gross: i64,
+    pub overtime: Option<i64>,
+    pub input: &'a Reconciliation,
+}
+
+/// Checks each person's intervals alone and then stores them all at once.
 pub(super) async fn write(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
-    employee: Uuid,
-    revision: i32,
     cutoff: Date,
-    gross: i64,
-    overtime: Option<i64>,
-    input: &Reconciliation,
+    people: &[Itemized<'_>],
 ) -> Result<(), LifecycleError> {
+    if people.is_empty() {
+        return Ok(());
+    }
+    for person in people {
+        check_intervals(person, cutoff)?;
+    }
+    lock_employees(tx, people.iter().map(|person| person.employee).collect()).await?;
+    let items: Vec<_> = people
+        .iter()
+        .flat_map(|person| &person.input.items)
+        .collect();
+    let found = priors(tx, run, &items).await?;
+    let mut priors = found.iter();
+    let mut rows = Vec::with_capacity(items.len());
+    for person in people {
+        let mut imported = 0_i128;
+        let mut payable = 0_i128;
+        for (item, &(prior_id, prior_won)) in person.input.items.iter().zip(priors.by_ref()) {
+            if item.entitlement_won < prior_won {
+                return Err(conflict("entitlement is below previously settled pay"));
+            }
+            imported += i128::from(item.imported_won);
+            payable += i128::from(item.entitlement_won - prior_won);
+            let mut row =
+                serde_json::to_value(&item.work).map_err(|_| invalid("invalid work interval"))?;
+            row["revision"] = person.revision.into();
+            row["pay_component"] = item.pay_component.as_str().into();
+            row["imported_won"] = item.imported_won.into();
+            row["entitlement_won"] = item.entitlement_won.into();
+            row["prior_won"] = prior_won.into();
+            row["prior_id"] = serde_json::json!(prior_id);
+            rows.push(row);
+        }
+        let gross = i128::from(person.input.imported_gross_won);
+        if imported > gross
+            || person.overtime.map(i128::from) != Some(payable)
+            || gross - imported + payable != i128::from(person.gross)
+        {
+            return Err(invalid(
+                "verified gross and overtime must reconcile to itemized amounts and prior settlements",
+            ));
+        }
+    }
+    sqlx::query(
+        "INSERT INTO payroll_overtime_settlements (org_id,run_id,employee_id,revision,work_date,
+           from_minutes,to_minutes,pay_component,entry_id,evidence_kind,evidence_id,imported_won,entitlement_won,prior_won,prior_id)
+         SELECT r.org_id,r.id,n.employee_id,n.revision,n.work_date,n.from_minutes,n.to_minutes,n.pay_component,n.entry_id,
+           n.evidence_kind,n.evidence_id,n.imported_won,n.entitlement_won,n.prior_won,n.prior_id
+         FROM payroll_draft_runs r CROSS JOIN jsonb_to_recordset($2) n(employee_id uuid,revision int,work_date date,from_minutes int,
+           to_minutes int,pay_component text,entry_id uuid,evidence_kind text,evidence_id uuid,imported_won bigint,
+           entitlement_won bigint,prior_won bigint,prior_id uuid)
+         WHERE r.id=$1",
+    )
+    .bind(run)
+    .bind(serde_json::Value::Array(rows))
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
+}
+
+fn check_intervals(person: &Itemized<'_>, cutoff: Date) -> Result<(), LifecycleError> {
+    let input = person.input;
     if input.imported_gross_won < 0 || input.items.len() > 1000 {
         return Err(invalid(
             "invalid original payroll gross or overtime item count",
         ));
     }
-    lock_employee(tx, employee).await?;
-    let mut imported = 0_i128;
-    let mut payable = 0_i128;
     let mut ranges = Vec::new();
     for item in &input.items {
         let w = &item.work;
-        if w.employee_id != employee
+        if w.employee_id != person.employee
             || w.work_date > cutoff
             || !(0..2880).contains(&w.from_minutes)
             || !(w.from_minutes + 1..=2880).contains(&w.to_minutes)
@@ -125,39 +212,15 @@ pub(super) async fn write(
             ));
         }
         ranges.push((item.pay_component.as_str(), start, end));
-        let (prior_id, prior_won) = item.prior(tx, run).await?;
-        if item.entitlement_won < prior_won {
-            return Err(conflict("entitlement is below previously settled pay"));
-        }
-        imported += i128::from(item.imported_won);
-        payable += i128::from(item.entitlement_won - prior_won);
-        let kind = match w.evidence_kind {
-            OvertimeEvidenceKind::Decision => "DECISION",
-            OvertimeEvidenceKind::ExceptionResolution => "EXCEPTION_RESOLUTION",
-        };
-        sqlx::query("INSERT INTO payroll_overtime_settlements (org_id,run_id,employee_id,revision,work_date,
-            from_minutes,to_minutes,pay_component,entry_id,evidence_kind,evidence_id,imported_won,entitlement_won,prior_won,prior_id)
-            SELECT org_id,id,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 FROM payroll_draft_runs WHERE id=$1")
-            .bind(run).bind(employee).bind(revision).bind(w.work_date).bind(w.from_minutes).bind(w.to_minutes).bind(&item.pay_component)
-            .bind(w.entry_id).bind(kind).bind(w.evidence_id).bind(item.imported_won).bind(item.entitlement_won)
-            .bind(prior_won).bind(prior_id).execute(tx.as_mut()).await?;
-    }
-    if imported > i128::from(input.imported_gross_won)
-        || overtime.map(i128::from) != Some(payable)
-        || i128::from(input.imported_gross_won) - imported + payable != i128::from(gross)
-    {
-        return Err(invalid(
-            "verified gross and overtime must reconcile to itemized amounts and prior settlements",
-        ));
     }
     Ok(())
 }
 
+/// Whether attendance still holds every claim with its pay component.
 pub type VerifyWork = for<'a, 'c> fn(
     &'a mut Transaction<'c, Postgres>,
     Uuid,
-    &'a OvertimeWorkSource,
-    &'a str,
+    &'a [(&'a OvertimeWorkSource, &'a str)],
 ) -> std::pin::Pin<
     Box<dyn std::future::Future<Output = Result<bool, LifecycleError>> + Send + 'a>,
 >;
@@ -198,23 +261,26 @@ pub(super) async fn validate_for_approval(
             o.revision=(SELECT max(s.revision) FROM payroll_wage_sources s WHERE
             (s.org_id,s.run_id,s.employee_id)=(o.org_id,o.run_id,o.employee_id)) ORDER BY o.work_date,o.employee_id,o.from_minutes,o.id"
     ).bind(run).fetch_all(tx.as_mut()).await?;
-    let mut claims = Vec::with_capacity(rows.len());
-    let mut employees = std::collections::BTreeSet::new();
-    for (org, data, prior, prior_id) in rows {
+    let mut items = Vec::with_capacity(rows.len());
+    let mut paid = Vec::with_capacity(rows.len());
+    let mut org = None;
+    for (of, data, prior, prior_id) in rows {
         let item: OvertimeItem = serde_json::from_value(data)
             .map_err(|_| invalid("stored overtime evidence cannot be read"))?;
-        employees.insert(item.work.employee_id);
-        claims.push((org, item, prior, prior_id));
+        org = Some(of);
+        items.push(item);
+        paid.push((prior_id, prior));
     }
-    for employee in employees {
-        lock_employee(tx, employee).await?;
-    }
-    for (org, item, prior, prior_id) in claims {
+    if let Some(org) = org {
+        lock_employees(tx, items.iter().map(|item| item.work.employee_id).collect()).await?;
         let verifier = verify.ok_or_else(|| {
             conflict("attendance verification unavailable for this overtime settlement")
         })?;
-        if !(verifier.source)(tx, org, &item.work, &item.pay_component).await?
-            || item.prior(tx, run).await? != (prior_id, prior)
+        let claims: Vec<_> = (items.iter())
+            .map(|item| (&item.work, item.pay_component.as_str()))
+            .collect();
+        if !(verifier.source)(tx, org, &claims).await?
+            || priors(tx, run, &items.iter().collect::<Vec<_>>()).await? != paid
         {
             return Err(conflict(
                 "attendance or prior payment changed; revise the wage source before approval",

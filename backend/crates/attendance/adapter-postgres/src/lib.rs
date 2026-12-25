@@ -43,7 +43,7 @@ pub use records::{
 };
 pub use records::{
     PayrollHolds, lock_payroll_months, payroll_holds_for_employees, payroll_overtime_holds,
-    payroll_overtime_holds_for_employees, verify_overtime_component, verify_overtime_source,
+    payroll_overtime_holds_for_employees, verify_overtime_components, verify_overtime_source,
 };
 pub use schedule::{DayKind, EmployeeScheduleSpan, ScheduleDaySummary, ScheduleStoreError};
 
