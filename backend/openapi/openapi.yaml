@@ -52853,7 +52853,7 @@ components:
           type: array
           description: Values the import does not write, with the flow that does them. For a person on file every difference
             it leaves as it is; for a new person the cells that need another one (leave dates and type without the status on
-            leave, contract and probation ends without an employment type).
+            leave).
           items:
             type: object
             required: [field, route]

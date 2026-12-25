@@ -24020,7 +24020,7 @@ export interface components {
             staged_kept?: string[];
             /** @description Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
-            /** @description Values the import does not write, with the flow that does them. For a person on file every difference it leaves as it is; for a new person the cells that need another one (leave dates and type without the status on leave, contract and probation ends without an employment type). */
+            /** @description Values the import does not write, with the flow that does them. For a person on file every difference it leaves as it is; for a new person the cells that need another one (leave dates and type without the status on leave). */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
                 field: string;

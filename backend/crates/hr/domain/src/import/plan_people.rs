@@ -245,7 +245,7 @@ pub(super) fn existing(
         .and_then(|ends| Ok((ends, leave_changes(row, person, decisions)?)));
     match dates {
         Ok((mut ends, leave)) => {
-            // The employment profile holds the two dates, and only an employment type makes one.
+            // For someone on file without an employment type, the card takes the two dates once it is given.
             if person.employment_type.is_none()
                 && !diff.iter().any(|d| d.field == "employment_type")
             {

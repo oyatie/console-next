@@ -253,7 +253,6 @@ async fn a_new_persons_cells_that_are_left_out_are_named(pool: PgPool) {
         console_hr_domain::import::grid::cell_ref(u32::try_from(at).unwrap(), 2)
     };
     let mut expected = vec![
-        "2 deferred_change:contract_end_date".to_owned(),
         "2 deferred_change:leave_start_date".to_owned(),
         "3 fact_invalid:nationality".to_owned(),
         format!("3 fact_invalid:{}", cell("personal_email")),

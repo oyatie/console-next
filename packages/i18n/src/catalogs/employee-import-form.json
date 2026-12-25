@@ -336,8 +336,8 @@
         "ko": "계약 기간이 있는 사람"
       },
       "prompt": {
-        "en": "YYYY-MM-DD. Fill in the Employment type too: without it this date is not saved.",
-        "ko": "YYYY-MM-DD. 고용형태도 함께 입력합니다. 고용형태가 비어 있으면 이 날짜는 저장하지 않습니다."
+        "en": "YYYY-MM-DD",
+        "ko": "YYYY-MM-DD"
       }
     },
     {
@@ -352,8 +352,8 @@
         "ko": "수습 중인 사람"
       },
       "prompt": {
-        "en": "YYYY-MM-DD. Fill in the Employment type too: without it this date is not saved.",
-        "ko": "YYYY-MM-DD. 고용형태도 함께 입력합니다. 고용형태가 비어 있으면 이 날짜는 저장하지 않습니다."
+        "en": "YYYY-MM-DD",
+        "ko": "YYYY-MM-DD"
       }
     },
     {

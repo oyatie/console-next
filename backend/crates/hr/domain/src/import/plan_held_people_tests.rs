@@ -98,7 +98,7 @@ fn a_registration_number_nobody_recorded_is_named_as_written() {
 }
 
 /// A new person's cells that need another cell: the leave columns count with the status on
-/// leave, the two end dates with an employment type.
+/// leave. The two end dates need none: without an employment type they are kept all the same.
 #[test]
 fn a_new_persons_cells_that_need_another_one_are_held() {
     let mut new = row("f|r2", Some("E-2"), "Lee Two");
@@ -113,14 +113,16 @@ fn a_new_persons_cells_that_need_another_one_are_held() {
     assert_eq!(
         held(&alone),
         [
-            ("contract_end_date", None, "2027-03-03", "employment_type"),
-            ("probation_end_date", None, "2024-06-03", "employment_type"),
             ("leave_start_date", None, "2026-09-01", "leave"),
             ("leave_type", None, "CHILDCARE", "leave"),
             ("leave_return_date", None, "someday", "leave"),
         ]
     );
-    new.employment_type = Some("CONTRACT".into());
+    let kept = alone.new_person.unwrap();
+    assert_eq!(
+        (kept.contract_end_date, kept.probation_end_date),
+        (Some("2027-03-03".into()), Some("2024-06-03".into()))
+    );
     new.status = Some("ON_LEAVE".into());
     new.leave_return_date = Some("2027-08-31".into());
     assert_eq!(held(&planned(&world, new.clone())), []);

@@ -3,7 +3,7 @@
 
 use super::plan_place;
 use super::plan_status;
-use crate::import::plan::{Decisions, Deferred, ImportRow, NewPerson, PlanFacts, PlannedRow};
+use crate::import::plan::{Decisions, ImportRow, NewPerson, PlanFacts, PlannedRow};
 use crate::import::plan_cells_id::resolve_new_person_id_type;
 use crate::import::plan_dates::{ends, leave_without_status};
 use crate::import::plan_people::refused;
@@ -81,23 +81,8 @@ pub(super) fn new_person(
     };
     // Read within the employer once it is confirmed: not unknown yet, so not asked about.
     let waiting = plan_place::awaits_employer(row, decisions);
-    // The employment profile holds the end dates and only an employment type makes one: without
-    // it they are held, and so is a leave the status does not say the person is on.
+    // Held: a leave the status does not say the person is on.
     let mut deferred = Vec::from_iter(unmapped.clone());
-    if kind.is_none() {
-        let ends = [
-            ("contract_end_date", &contract_end_date),
-            ("probation_end_date", &probation_end_date),
-        ];
-        deferred.extend(ends.into_iter().filter_map(|(field, end)| {
-            Some(Deferred {
-                field,
-                from: None,
-                to: Some(end.clone()?),
-                route: "employment_type",
-            })
-        }));
-    }
     deferred.extend(leave_without_status(row, status, decisions));
     let (first, held) = crate::import::facts::first_records(row, hire);
     PlannedRow {
