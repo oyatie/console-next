@@ -118,6 +118,8 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.error.payroll_register_mismatch": "급여대장의 지급액, 공제액 또는 차인지급액이 계산 결과와 다릅니다. 저장되지 않았습니다. 소급분, 정산액과 공제 내역을 확인한 뒤 다시 계산하십시오.",
   "payrollRun.error.payroll_earnings_mismatch": "급여 항목의 합계가 입력한 금액과 다릅니다. 기본급, 가산수당, 식대, 수량과 반올림 기준을 확인하십시오.",
   "payrollRun.error.payroll_time_rate_mismatch": "시간 차감 항목의 단가가 차감 대상 급여 항목과 다릅니다. 단가, 월정액과 기준시간을 같게 입력하십시오. 저장되지 않았습니다.",
+  "payrollRun.error.payroll_upload_in_progress": "다른 담당자가 일부 같은 직원의 급여 원천자료를 등록하고 있습니다. 저장되지 않았습니다. 등록이 끝난 뒤 다시 시도하십시오.",
+  "payrollRun.error.payroll_assessment_claimed": "다른 급여에 같은 직원의 사업주 보험료가 이미 등록되어 있습니다. 저장되지 않았습니다.",
   "payrollRun.error.employer_insurance_year_unsupported": "이 급여월이 속한 연도의 사업주 보험료 요율이 아직 반영되지 않았습니다. 해당 연도 요율이 고시된 뒤 사업주 보험료를 입력할 수 있습니다.",
   "payrollRun.error.payroll.refuse.identity_unbound": "급여 정산 처리를 위해 계정에 직원 정보가 연결되어 있어야 합니다.",
 };

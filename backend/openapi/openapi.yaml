@@ -30747,7 +30747,7 @@ paths:
       - payroll
       operationId: verifyPayrollWageSources
       summary: Verify run members’ wage sources and calculate draft payroll in one transaction.
-      description: Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
+      description: Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch. Refused with 409 payroll_upload_in_progress while another upload records some of the same people, and with 409 payroll_assessment_claimed once another run carries their employer insurance for the month; nothing is stored either.
       security:
       - bearerAuth: []
       parameters:
