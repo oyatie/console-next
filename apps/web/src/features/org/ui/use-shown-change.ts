@@ -19,7 +19,8 @@ export function useShownChange(d: components["schemas"]["OrgChangeDetail"] | und
   return {
     version,
     settled: useSettled(version),
-    reading: closes && q.isPending,
+    // A failed read that is made again forgets its error, and counts as fetched all the while.
+    reading: closes && (q.isPending || (!q.data && !q.error)),
     unread: closes && !q.isPending && !q.data ? q.error : null,
     access: accessSummary(q.data?.moves ?? []),
   };

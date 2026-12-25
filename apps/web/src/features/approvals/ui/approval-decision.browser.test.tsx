@@ -355,3 +355,22 @@ test("a document that waits for this person's next step after a bulk approval is
   await element(page.getByText(t("approvals.bulk.receipt", { decided: 2, refused: 0 }), { exact: true })).toBeVisible();
   await element(changed).toHaveCount(0);
 });
+
+test("a document that changed as the documents were approved together stays in the list, is named, and is not approved by pressing again", async () => {
+  const { change } = await open({ host: "console", others: true });
+  const sent: unknown[] = [];
+  await page.route(url => url.pathname === "/api/v1/approvals/bulk-decision", route => {
+    const { items } = route.request().postDataJSON() as { items: { id: string }[] };
+    sent.push(items.map(({ id }) => id));
+    change();
+    return route.fulfill({ json: { results: [{ id: "approval-1", status: "REFUSED", error_code: "approval_document_changed" }, { id: "approval-2", status: "DECIDED" }] } });
+  });
+  await page.getByRole("checkbox", { name: t("approvals.select.all"), exact: true }).click();
+  const press = page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true });
+  await press.click();
+  await element(page.getByText(t("approvals.bulk.refusedItem", { name: served.document_no, reason: t("approvals.viewer.changed") }), { exact: true })).toBeVisible();
+  // Nothing is ticked any more, so there is nothing to press again.
+  await element(press).toHaveCount(0);
+  await element(page.getByRole("checkbox", { name: t("approvals.select.row", { title: served.title }), exact: true })).not.toBeChecked();
+  expect(sent).toEqual([["approval-1", "approval-2"]]);
+});

@@ -83,7 +83,7 @@ const PLACES = {
 
 /**
  * The closing waits for an approval, on its page or in the inbox. `choose`: somebody else decides where the access
- * goes, which makes it version 2. `lose`: the choices cannot be read from the start.
+ * goes, which makes it version 2. `lose`: the choices cannot be read from the start. `hold`: their next read waits.
  */
 async function openDecision(place: keyof typeof PLACES, lose = false) {
   let version = 1;
@@ -155,16 +155,20 @@ test("an inbox row, which does not say what becomes of the access, leads to the 
   element(sent).toEqual(["1"]);
 });
 
-test.each(["page", "pane", "row"] as const)("a closing is not approved on the %s while what becomes of the access cannot be read", async (place) => {
-  const { approve, sent } = await openDecision(place, true);
-  if (place === "page") {
-    await element(approve).toBeDisabled();
-    await approve.dispatchEvent("click");
-  } else {
-    await element(toChange()).toHaveAttribute("href", "/org/changes/closing-change");
-    await element(approve).toHaveCount(0);
-  }
+test.each(["page", "pane", "row", "sole"] as const)("a closing is not approved on the %s while what becomes of the access cannot be read", async (place) => {
+  const { approve, sent, hold } = await openDecision(place, true);
+  if (place === "page" || place === "sole") await element(approve).toBeDisabled();
+  else await element(toChange()).toHaveAttribute("href", "/org/changes/closing-change");
+  // The same while that read is made again.
+  const release = hold();
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await element(page.getByRole("alert")).toHaveCount(0);
+  for (const button of await approve.all()) await button.dispatchEvent("click");
+  await page.waitForTimeout(100);
   element(sent).toEqual([]);
+  await element(page.getByRole("dialog")).toHaveCount(0);
+  release();
+  await element(page.getByRole("alert").first()).toBeVisible();
 });
 
 test("while only the change has been read again, an approval still names the choices that are drawn", async () => {
@@ -191,6 +195,8 @@ test("a sole holder confirms nothing while the change was read again and what be
   await sheet.getByText(t("orgChange.sole.acknowledge", { count: 1 }), { exact: true }).click();
   const confirm = sheet.getByRole("button", { name: t("orgChange.sole.approve") });
   await element(confirm).toBeDisabled();
+  await element(sheet.getByText(t("approvals.viewer.changed"), { exact: true })).toBeVisible();
+  await element(sheet.getByRole("button", { name: t("uiOverrideSheet.back"), exact: true })).toBeEnabled();
   release();
   await element(sheet.getByText(t("orgChangeAccess.move", { count: 1 }), { exact: true })).toBeVisible();
   await element(confirm).toBeEnabled();

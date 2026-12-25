@@ -44,6 +44,7 @@ export function SoleHolderDecisionCard({ d, offer, n, onNote, onReopen }: {
     },
   });
   const shown = useShownChange(d);
+  const apart = Boolean(shown.access) && shown.version !== offer.expected_version;
   const cancelled = run.error instanceof Error && run.error.message === "passkey_cancelled";
   return <Card label={t("orgChange.next.title")}>
     <Button variant="primary" disabled={shown.reading || Boolean(shown.unread)} onClick={() => { setAcknowledgedFor(undefined); setOpen(true); }}>{t("orgChange.sole.open")}</Button>
@@ -64,7 +65,7 @@ export function SoleHolderDecisionCard({ d, offer, n, onNote, onReopen }: {
             : code === "lifecycle.refuse.stale_version" ? t("orgChange.sole.offerChanged")
             : code === "acknowledge_sole_holder" ? t("orgChange.sole.acknowledgeRequired") : undefined} />}
       </>}
-      reasonComplete={acknowledged} reasonMissing={t("orgChange.sole.acknowledgeMissing")} commitLabel={t("orgChange.sole.approve")} pending={run.isPending || (Boolean(shown.access) && shown.version !== offer.expected_version)} error={run.error}
+      reasonComplete={acknowledged && !apart} reasonMissing={t(apart ? "approvals.viewer.changed" : "orgChange.sole.acknowledgeMissing")} commitLabel={t("orgChange.sole.approve")} pending={run.isPending} error={run.error}
       onCommit={() => run.mutate(undefined)} onClose={() => setOpen(false)} />
   </Card>;
 }

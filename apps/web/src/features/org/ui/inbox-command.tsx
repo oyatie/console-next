@@ -52,7 +52,7 @@ export function InboxCommand({
     announce: command === "approve" ? () => t("org.change.decided.APPROVED", { role }) : undefined,
   });
   if (command === "approve" && canDecide === false) return null;
-  const disabled = !detail.isSuccess || detail.isPending || detail.isFetching || action.isPending;
+  const disabled = !detail.isSuccess || detail.isPending || detail.isFetching || shown.reading || action.isPending;
   if (command === "approve") return <div className="row">
     {step && <TurnChip>{t("orgChange.turn", { role })}</TurnChip>}
     <Button size="sm" disabled={disabled || !step || mustOpen(shown, action.error)} onClick={() => action.mutate(undefined)}>{commitLabel({ kind: "orgChange", mode: "approve" })}</Button>

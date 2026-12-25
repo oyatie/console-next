@@ -29,6 +29,7 @@ vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof
   if (query.enabled === false) return { data: undefined, isPending: true };
   const path = String(JSON.parse(readIdentity(query))[0]);
   state.reads.push(path);
+  if (path === "/api/v1/org-changes/{id}/access-moves") return { data: undefined, error: null, isError: false, isPending: true, isFetching: true, isFetchedAfterMount: false };
   if (path === "/api/v1/org-units") return { data: state.units, isSuccess: !!state.units && !state.unitsFailed, isFetchedAfterMount: state.unitsFresh, isFetching: state.unitsFetching, error: state.unitsFailed ? new Error("headcount unavailable") : null };
   return { data: state.detail, isSuccess: !!state.detail && !state.detailFailed, isPending: !state.detail, isFetchedAfterMount: state.detailFresh, isError: state.detailFailed, isFetching: state.fetching, error: null, refetch: vi.fn() };
 } }));
@@ -115,6 +116,12 @@ test.each([
 
 test("a change that is not the one read any more is not approved from the row by pressing again", () => {
   state.error = new ApiError(409, "lifecycle.refuse.stale_version", "raw");
+  render("approve");
+  expect(state.buttons[0]!.disabled).toBe(true);
+});
+
+test("a closing is not approved from the row before what becomes of the access was read", () => {
+  state.detail!.proposal = [{ op: "DISSOLVE_ORG_UNIT", orgUnitId: "unit" }];
   render("approve");
   expect(state.buttons[0]!.disabled).toBe(true);
 });

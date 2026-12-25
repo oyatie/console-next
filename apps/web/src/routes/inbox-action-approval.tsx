@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ApiError } from "@console/api";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import {
@@ -17,6 +19,7 @@ import { useCommand } from "../lib/react/command";
 import { CommandError } from "../lib/react/command-error";
 import { QueryState } from "../lib/react/query-state";
 import { useSettled } from "../lib/react/settled";
+import { buttonClass } from "../ui/button/button-class";
 import { TurnChip } from "../ui/chip";
 import { DecisionPane } from "../ui/decision-pane/decision-pane";
 import { KeyValue } from "../ui/key-value/key-value";
@@ -42,7 +45,6 @@ export function ApprovalRunInlineRowActions({
 }) {
   const detail = freshOnOpen(useQuery({ ...approvalDocumentQuery(id), refetchOnMount: "always" }));
   const doc = detail.data;
-  const settled = useSettled(doc?.fingerprint);
   const canApprove = Boolean(doc && doc.my_actions.kind === "approve" && !doc.decision_refusal);
   const approve = useCommand({
     run: (_input: undefined, key: string) =>
@@ -61,7 +63,7 @@ export function ApprovalRunInlineRowActions({
           : "approvals.receipt.recorded",
       ),
   });
-  const disabled = !detail.isSuccess || detail.isPending || detail.isFetching || !settled || approve.isPending || !canApprove;
+  const disabled = !detail.isSuccess || detail.isPending || detail.isFetching || approve.isPending || !canApprove;
   return (
     <InlineApprovalButtons
       disabled={disabled}
@@ -69,6 +71,10 @@ export function ApprovalRunInlineRowActions({
       error={approve.error}
       onReject={onSelectForReject}
       onApprove={() => approve.mutate(undefined)}
+      // The row does not show what changed: the document does.
+      instead={approve.error instanceof ApiError && approve.error.code === "approval_document_changed"
+        ? <Link to="/approvals/$approvalId" params={{ approvalId: id }} className={buttonClass("secondary", { size: "sm" })}>{t("home.decide.review")}</Link>
+        : undefined}
     />
   );
 }
