@@ -178,6 +178,26 @@ test("the naming field reads the server limit and invalid names never start regi
   expect(starts).toBe(0);
 });
 
+test("the naming dialog's buttons stay where they are when the naming rule arrives", async () => {
+  let answer = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  await page.route("**/api/v1/auth/passkeys", route => route.fulfill({ json: [key] }));
+  await page.route("**/api/v1/auth/passkeys/policy", async route => {
+    await held;
+    await route.fulfill({ json: { label_max_length: 12 } });
+  });
+  await page.goto(`${server.resolvedUrls!.local[0]}passkeys-test`);
+  await page.getByRole("button", { name: t("account.passkey.add"), exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const dismiss = dialog.getByRole("button", { name: t("composer.dismiss"), exact: true });
+  await dismiss.waitFor();
+  expect(await dialog.getByLabel(t("account.passkey.label")).count()).toBe(0);
+  const before = await dismiss.boundingBox();
+  answer();
+  await dialog.getByLabel(t("account.passkey.label")).waitFor();
+  expect(await dismiss.boundingBox()).toEqual(before);
+}, 30_000);
+
 test("a failed cached policy keeps naming visible and blocks registration until retry succeeds", async () => {
   let failing = false;
   await page.route("**/api/v1/auth/passkeys", route => route.fulfill({ json: [key] }));
