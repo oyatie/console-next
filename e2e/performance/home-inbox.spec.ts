@@ -32,6 +32,8 @@ test("served 2,000-person Home and its inbox stay within 2 seconds under burst",
     expect(permits).toBeGreaterThan(0);
     await admin.setViewportSize({ width: 1440, height: 900 });
     await admin.addInitScript(() => {
+      // A browser keeps 250 resource timings and drops the rest without a word; this page has more, the inbox read among the last.
+      performance.setResourceTimingBufferSize(1000);
       const observer = new MutationObserver(() => {
         const row = document.querySelector('[aria-labelledby="inbox-title"] [data-id], [data-pattern="worklist"] table tbody tr[data-id]');
         if (!row?.textContent?.trim()) return;

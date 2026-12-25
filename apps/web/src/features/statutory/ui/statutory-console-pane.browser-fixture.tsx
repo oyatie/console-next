@@ -22,7 +22,8 @@ const other = { ...task, event_id: "00000000-0000-4000-8000-000000008200", filin
 await client.fetchQuery({ ...filingsQuery({ filing_id: other.filing_obligation_id, search: "" }), queryFn: async () => ({ items: [other], pending: 1 }) });
 /** Follows a filing's link on the open page, as a person's trail does. */
 const link = (filing: string) => router.navigate({ to: "/statutory", search: { filing } });
-Object.assign(window, { answer, link, other: other.filing_obligation_id });
+const openRegister = (site: string) => router.navigate({ to: "/statutory", search: { tab: "register", site } });
+Object.assign(window, { answer, link, openRegister, other: other.filing_obligation_id });
 await answer(true);
 
 const root = createRootRoute();

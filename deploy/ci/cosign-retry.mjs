@@ -9,7 +9,7 @@ const signatureRefusal = /no (matching )?signatures?|none of the expected identi
 // word a failed request in their own ways, and GitHub's registry names throttling by its error code alone.
 export const outage = /\b(status( code)?|returned) (5\d\d|429)\b|unexpected (http )?status\b.*: (5\d\d|429)\b|\bHTTP (5\d\d|429)\b|toomanyrequests|429 too many requests|connection (refused|reset)|timeout|timed out|deadline exceeded/i;
 const answer = /\b(status( code)?|returned) 4(?!29)\d\d\b/i;
-const backoff = [5, 15, 30, 60];
+export const backoff = [5, 15, 30, 60];
 // cosign ends with its whole error, which may span lines; the command line and progress notes before it are not read.
 const reasonOf = error => String(error.message).replace(/^Command failed: .*(\n|$)/, '').split('error during command execution: ').at(-1).trim();
 // For assert.throws where a verification has to fail: true for the one refusal it expects, else cosign's error. An outage
