@@ -260,6 +260,7 @@ export function SheetGrid<R>({
       gridRef.current = element;
       element?.style.setProperty("--sheet-cols", String(columns.length));
       element?.style.setProperty("--sheet-rows", String(rows.length + 1));
+      element?.style.setProperty("--sheet-digits", String(String(rows.length).length));
       if (leading.length) element?.style.setProperty("--sheet-lead", `repeat(${leading.length}, calc(var(--space-6) * 2.5))`);
       else element?.style.removeProperty("--sheet-lead");
     }} className={`${s.grid} ${m.grid}`} role="grid" tabIndex={active ? -1 : 0} onKeyDown={onGridKeyDown} onCopy={copy}

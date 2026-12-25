@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-// A sheet of sixty rows in a low view, for its browser tests, which drive the list from the window.
+// A sheet of sixty rows, or of as many as asked for, in a low view, for its browser tests, which drive the list from the window.
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -16,7 +16,7 @@ export type Sheet = {
   /** Where a syllable is being composed, if anywhere. */
   composing: Element | null;
   /** The sheet as it was at first, drawn when this returns. */
-  fresh: (n: number) => void;
+  fresh: (n: number, rows?: number) => void;
   /** What it changes is drawn when this returns. */
   now: <T>(run: () => T) => T;
   leave: (...ids: string[]) => void;
@@ -32,8 +32,8 @@ const sheet = window as unknown as Sheet;
 const row = (id: string): Row => ({ id, unit: "Was", note: "" });
 
 // oxlint-disable-next-line react/only-export-components -- Browser-only fixture: its test knows it by the names on the window.
-function Sixty() {
-  const [rows, setRows] = useState(() => Array.from({ length: 60 }, (_, i) => row(`r${i}`)));
+function People({ count }: { count: number }) {
+  const [rows, setRows] = useState(() => Array.from({ length: count }, (_, i) => row(`r${i}`)));
   const [keys, setKeys] = useState<Key[]>(["unit", "note"]);
   const [cell, setCell] = useState<At>(null);
   const [isEmpty, empty] = useState(false);
@@ -81,8 +81,8 @@ for (const end of ["compositionend", "focusin"]) document.addEventListener(end, 
 await loadCatalog("en");
 const root = createRoot(document.getElementById("root")!);
 sheet.now = flushSync;
-sheet.fresh = (n) => {
+sheet.fresh = (n, rows = 60) => {
   sheet.said = [];
-  flushSync(() => root.render(<Sixty key={n} />));
+  flushSync(() => root.render(<People key={n} count={rows} />));
 };
 sheet.fresh(0);

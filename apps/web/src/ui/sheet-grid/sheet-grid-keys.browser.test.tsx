@@ -3,64 +3,18 @@
 // in and everything that can happen to it. A pair that cannot happen says why. Undo, redo, Remove row and Add row are the
 // caller's: to the grid they are a row that leaves or returns and a cell that is asked for.
 import { expect } from "@playwright/test";
-import { afterAll, beforeAll, test } from "vitest";
+import { test } from "vitest";
 import { e2eBrowser } from "../../../../../e2e/browser";
-import { mountBrowserModule, type MountedGallery } from "../../lib/gallery-browser-test";
 import type { Sheet } from "./sheet-grid.browser-fixture";
 import { ASKS, COLUMN, REST, TABLE, below, type Outcomes } from "./sheet-grid-keys.outcomes";
+import { SYLLABLE, cell, compose, copy, far, focus, fresh, inPage, mounted, paste, press, settled } from "./sheet-grid-keys.page";
 
-let mounted: MountedGallery;
-beforeAll(async () => {
-  mounted = await mountBrowserModule({
-    slug: "sheet-grid-keys-test",
-    lang: "en",
-    readySelector: '[aria-label="People"]',
-    viewport: { width: 1280, height: 800 },
-    moduleCode: "import '/apps/web/src/ui/sheet-grid/sheet-grid.browser-fixture.tsx';",
-  });
-  mounted.page.setDefaultTimeout(4_000);
-}, 60_000);
-afterAll(async () => {
-  await mounted?.close();
-});
-
-const press = (...keys: string[]) => keys.reduce((done, key) => done.then(() => mounted.page.keyboard.press(key)), Promise.resolve());
-const cell = (label: string) => mounted.page.getByRole("gridcell", { name: label, exact: true });
-/** Runs in the page, and lets it draw. */
-const inPage = async (run: (sheet: Sheet) => unknown) => {
-  await mounted.page.evaluate(`(async () => { await window.now(() => (${run.toString()})(window)); await new Promise(requestAnimationFrame); })()`);
-};
 /** As a browser does when the person goes to another window: a blur, though the element stays the document's active one. */
 const away = () => inPage(() => ["blur", "focusout"].forEach((type) => document.activeElement!.dispatchEvent(new FocusEvent(type, { bubbles: type === "focusout" }))));
 const back = () => inPage(() => ["focus", "focusin"].forEach((type) => document.activeElement!.dispatchEvent(new FocusEvent(type, { bubbles: type === "focusin" }))));
 /** What each paste brings. Copied and pasted from the keyboard: the browser says where a paste goes, and lets the page draw between two of its listeners. */
 const COPIED = { "a paste of a sheet that names its people": "1\n2", "a paste of a value": "1", "a paste after which its row leaves": "and leaves" };
-const copy = async (text: string) => {
-  await mounted.page.evaluate((value) => {
-    const from = document.body.appendChild(document.createElement("textarea"));
-    from.value = value;
-    from.select();
-  }, text);
-  await press("ControlOrMeta+c");
-  await mounted.page.evaluate(() => document.querySelector("body > textarea")!.remove());
-};
-const paste = () => press("ControlOrMeta+v");
-const far = (to = 9_999) => mounted.page.locator("#scroller").evaluate((el, top) => new Promise((drawn) => {
-  // Firefox shows the caret a frame after a letter, and would scroll back.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    el.addEventListener("scroll", () => requestAnimationFrame(drawn), { once: true });
-    el.scrollTop = top;
-  }));
-}), to);
 const leaves = () => inPage((sheet) => sheet.leave("r4"));
-/** As a Korean or a Japanese keyboard does: the syllable is in the cell, and not yet its text. */
-const SYLLABLE = "\u3042";
-const compose = async (method: "Input.imeSetComposition" | "Input.insertText") => {
-  const cdp = await mounted.page.context().newCDPSession(mounted.page);
-  await cdp.send(method as "Input.imeSetComposition", { text: SYLLABLE, selectionStart: 1, selectionEnd: 1 });
-  await cdp.detach();
-};
-
 /** What the grid can be in: which cell takes the letters, and whether the grid has the keys. Each is tried again with the list scrolled away from that cell. */
 const STATES = {
   "a cell chosen": () => cell("r4.unit").click(),
@@ -201,31 +155,49 @@ const KEYS = {
   "Escape": () => press("Escape"),
   "Space": () => press("Space"),
   "Delete": () => press("Delete"),
+  "Page Down past row 100": async () => {
+    await press(...Array.from({ length: 5 }, () => "PageDown"));
+    await settled();
+  },
 } satisfies Record<string, () => Promise<unknown>>;
-const EVENTS: Record<string, (at: number) => Promise<unknown>> = { ...HAPPENS, ...ASKED, ...KEYS };
+/** The person looks further down a list of two thousand, past where a row number takes a third and a fourth digit: the view stays where they left it. */
+const SCROLLS = {
+  "the wheel": async () => {
+    await mounted.page.locator("#scroller").hover({ position: { x: 600, y: 200 } });
+    for (let turn = 1; turn <= 12; turn++) {
+      await mounted.page.mouse.wheel(0, 300);
+      await settled();
+      expect(await mounted.page.locator("#scroller").evaluate((list) => list.scrollTop)).toBe(turn * 300);
+    }
+  },
+  // No runner draws a bar to drag: what a drag does to the list is many places in a row.
+  "a drag of the scroll bar": async () => {
+    await inPage(async () => {
+      for (let top = 0; top <= 30_000; top += 1_500) {
+        document.querySelector("#scroller")!.scrollTop = top;
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    await settled();
+  },
+} satisfies Record<string, () => Promise<unknown>>;
+const EVENTS: Record<string, (at: number) => Promise<unknown>> = { ...HAPPENS, ...ASKED, ...KEYS, ...SCROLLS };
 
 const says = () => mounted.page.getByRole("status").filter({ hasText: ASKS });
-/** The element that has the keys, and whether the person sees it. */
-const focus = () => mounted.page.evaluate(() => {
-  const at = document.activeElement!, box = at.getBoundingClientRect(), view = document.querySelector("#scroller")!.getBoundingClientRect();
-  if (at.getAttribute("role") === "grid") return "grid";
-  return `${at.getAttribute("aria-label") ?? at.tagName}${at.closest("#scroller") && (box.top < view.top || box.bottom > view.bottom) ? " out of view" : ""}`;
-});
-let n = 0;
-const fresh = () => mounted.page.evaluate((key) => (window as unknown as Sheet).fresh(key), ++n);
 /** Where the list is, and on Windows once more what a person presses. */
 for (const [at, view, system = "MacIntel"] of [[0, ""], [0, ", on Windows", "Win32"], [20, ", below the view"], [50, ", scrolled away"]] as const)
   for (const [event, outcomes] of Object.entries(TABLE(at, system === "Win32")) as [keyof typeof COPIED, Outcomes][])
     for (const state of Object.keys(STATES) as (keyof typeof STATES)[]) {
       const name = `${state}${view}: ${event}`, composed = state === "a syllable being composed";
       const outcome = at && e2eBrowser() === "webkit" && event.includes(" change ") ? "WebKit brings an input that React moves into view" : composed && (event in KEYS || event.includes("another window")) ? "the syllable is finished first" : composed && e2eBrowser() !== "chromium" ? "the test runner composes in Chromium only" : outcomes[COLUMN[state]]!;
+      if (at && (event in SCROLLS || event.includes("100"))) continue;
       if (system === "Win32" && !(event in KEYS || /press|button/.test(event))) continue;
       if (typeof outcome === "string") test.skip(`${name} (${outcome})`);
       else test(name, async () => {
         const { page } = mounted, errors: string[] = [], note = (error: Error) => void errors.push(error.message);
         page.on("pageerror", note);
         await page.evaluate((platform) => ["platform", "userAgentData"].forEach((key, i) => Object.defineProperty(navigator, key, { value: i ? undefined : platform, configurable: true })), system);
-        await fresh();
+        await fresh(event in SCROLLS || event.includes("100") ? 2_000 : undefined);
         await expect(cell("r0.unit")).toBeVisible();
         if (event in COPIED) await copy(COPIED[event]);
         // In the other order the cell stands far down, and the view goes back to the top.
@@ -249,7 +221,7 @@ for (const [at, view, system = "MacIntel"] of [[0, ""], [0, ", on Windows", "Win
         const [where, ...wrote] = outcome.map((text) => (composed ? text.replace("Ab", SYLLABLE) : text));
         // What only happens leaves the view alone, and what the person does in a cell brings it into view. A key that does nothing brings it there in some browsers, and an empty list has nowhere to be scrolled to.
         const empty = event.includes("empty"), anywhere = empty || (event in KEYS && outcome === REST[COLUMN[state]]);
-        const stays = at && event in HAPPENS && !empty && where!.includes(".") ? " out of view" : "";
+        const stays = ((at && event in HAPPENS && !empty) || event in SCROLLS) && where!.includes(".") ? " out of view" : "";
         const then = where!.replace(", and it asks", "");
         expect([errors, anywhere ? now.replace(" out of view", "") : now, typed, leads, ...said]).toEqual([[], where + stays, then, below(then, event), ...wrote]);
       });
@@ -275,6 +247,20 @@ test("a press on any cell of somebody's row, with either button, takes the lette
     await paste();
     expect(await page.evaluate(() => (window as unknown as Sheet).said.at(-1))).toBe(`paste at ${own ?? "r9.note"}`);
   }
+});
+
+test("the columns keep their places however far a list of two thousand is scrolled", async () => {
+  await fresh(2_000);
+  const places = await mounted.page.getByRole("grid", { name: "People" }).evaluate(async (grid) => {
+    const found = new Set<string>();
+    for (const top of [0, 1_500, 3_000, 9_000, 30_000, 99_999]) {
+      grid.parentElement!.scrollTop = top;
+      await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+      found.add(getComputedStyle(grid).gridTemplateColumns);
+    }
+    return [...found];
+  });
+  expect(places).toHaveLength(1);
 });
 
 test("the right button inside a chosen range keeps the range, and outside it chooses the cell", async () => {
