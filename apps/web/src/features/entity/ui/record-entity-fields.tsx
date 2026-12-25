@@ -7,6 +7,8 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
+import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
+import { WholeInput } from "../../../ui/number-field/whole-input";
 import { todayKst } from "../../../lib/pure/today";
 import type { DirectorDraft } from "../domain/draft";
 import { addressLine } from "../domain/view";
@@ -62,8 +64,8 @@ export function entityFields(e: LegalEntity) {
     } satisfies FieldSpec<Addr | null>,
     capital: {
       label: t("entityRecord.field.capital"), group: registry, owner: { kind: "entity" }, current: won(c?.capital_won), initial: c?.capital_won != null ? String(c.capital_won) : "",
-      edit: (v, set) => <Field label={t("entityRecord.field.capital")} required={false} unit={t("entity.unit.won")}>{(f) => <TextInput {...f} className="num" inputMode="numeric" value={v ? fmtNumber(Number(v)) : ""} onChange={(x) => set(x.target.value.replace(/\D/g, ""))} />}</Field>,
-      show: (v) => won(v ? Number(v) : null), patch: (v) => ({ capital_won: v ? Number(v) : null }), ready: (v) => (v ? Number(v) : null) !== (c?.capital_won ?? null),
+      edit: (v, set) => <Field label={t("entityRecord.field.capital")} required={false} unit={t("entity.unit.won")} error={wholeProblem(v)}>{(f) => <WholeInput {...f} value={v} onValue={set} />}</Field>,
+      show: (v) => won(wholeOf(v)), patch: (v) => ({ capital_won: wholeOf(v) }), ready: (v) => (v === "" || wholeOf(v) !== null) && wholeOf(v) !== (c?.capital_won ?? null),
     } satisfies FieldSpec<string>,
     fiscalMonth: {
       label: t("entityRecord.field.fiscalMonth"), group: registry, owner: { kind: "entity" }, current: c?.fiscal_year_end_month ? t("entity.month", { m: c.fiscal_year_end_month }) : empty(), initial: c?.fiscal_year_end_month ? String(c.fiscal_year_end_month) : null,

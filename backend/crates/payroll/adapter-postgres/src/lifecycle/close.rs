@@ -105,9 +105,10 @@ async fn preflight_for(
     //    period the person was employed. Lines without any are the blocking refs
     //    (fix-links). A VOID line is someone no longer on the roster.
     let bare: Vec<&RosterLine> = roster.iter().filter(|line| !line.material).collect();
+    let people: Vec<Option<Uuid>> = bare.iter().map(|l| l.employee_id).collect();
     let missing: Vec<Option<Uuid>> = sqlx::query_scalar(MISSING_ATTENDANCE_SQL)
         .bind(run.id)
-        .bind(bare.iter().map(|l| l.employee_id).collect::<Vec<_>>())
+        .bind(&people)
         .bind(bare.iter().map(|l| l.id).collect::<Vec<_>>())
         .bind(bare.iter().map(|l| l.company.as_str()).collect::<Vec<_>>())
         .bind(bare.iter().map(|l| l.name.as_str()).collect::<Vec<_>>())
@@ -259,6 +260,24 @@ async fn preflight_for(
             blocking_refs: unclosed_branches,
         });
     }
+
+    // 5. Planned days the close holds without a record: the calculation asks about those that
+    //    have passed, and the next run about those still to come. Neither asks about fixed
+    //    monthly pay, nor about someone whose wage unit nothing says.
+    let everyone: Vec<Option<Uuid>> = roster.iter().map(|line| line.employee_id).collect();
+    let unrecorded =
+        crate::roster::unrecorded_days_in_tx(tx, run.id, &everyone, &pending.retired).await?;
+    checks.extend(unrecorded.into_iter().map(|found| PreflightCheck {
+        key: "unrecorded_days",
+        label_ko: "unrecorded_days",
+        ok: true,
+        warn: found.code != "days_in_monthly_pay",
+        note: Some(format!(
+            "{}:{}:{}:{}:{}",
+            found.code, found.people, found.days, found.first, found.last
+        )),
+        blocking_refs: found.unsaid,
+    }));
 
     let can_close = checks[0].ok && checks[1].ok;
     Ok(ClosePreflight { checks, can_close })

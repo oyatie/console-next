@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { test } from 'node:test';
 import yaml from 'js-yaml';
-import { outage } from './cosign-retry.mjs';
+import { backoff, outage } from './cosign-retry.mjs';
 import { pod, refusals } from './fixtures.mjs';
 import { rolloutProgressDeadlineSeconds } from './rollout-deadline.mjs';
 
@@ -28,7 +28,8 @@ test('native builds cannot publish or sign a PR; only dev pushes publish', () =>
     assert.equal(build({event_name:event}), ['merge_group', 'push'].includes(event), event);
   for (const [name, job] of Object.entries(wf.jobs)) {
     for (const step of job.steps ?? []) {
-      if (step.uses) assert.match(step.uses, /^(actions\/[^@]+|step-security\/harden-runner)@[a-f0-9]{40}$/);
+      // The one local action has its own test below.
+      if (step.uses && step.uses !== './.github/actions/upload') assert.match(step.uses, /^(actions\/[^@]+|step-security\/harden-runner)@[a-f0-9]{40}$/);
       assert.doesNotMatch(step.run ?? '', /qemu|curl[^\n]+\|\s*(sh|bash)/i);
     }
     if (job.permissions?.['id-token'] === 'write' || job.permissions?.packages === 'write') {
@@ -180,6 +181,49 @@ test('every step that runs a script of this repository on Node follows the setup
   }
   assert.ok(scripts > 0);
   assert.deepEqual(missing, []);
+});
+
+test('every upload goes through the shared action, which offers it once more and fails when the second try fails too', () => {
+  const direct = step => /^actions\/upload-artifact@/i.test(step.uses ?? '');
+  const retried = (steps, where) => {
+    assert.deepEqual(steps.map(direct), [true, false, true], where);
+    const [first, wait, second] = steps;
+    const failed = `steps.${first.id}.outcome == 'failure'`;
+    assert.match(first.uses, /@[0-9a-f]{40}$/, where);
+    assert.equal(first['continue-on-error'], true, `${where}: a first failure must reach the second try`);
+    assert.deepEqual([wait.if, wait.run, second.if, second.uses], [failed, 'sleep 30', failed, first.uses], where);
+    assert.equal(second['continue-on-error'], undefined, `${where}: a second failure must fail the job`);
+    assert.deepEqual(second.with, {...first.with, overwrite:true}, where);
+    return first;
+  };
+  const shared = yaml.load(read('.github/actions/upload/action.yml'));
+  const {if:condition, with:passed} = retried(shared.runs.steps, 'shared action');
+  assert.equal(condition, undefined, 'the condition of the calling step decides alone');
+  assert.deepEqual(passed, Object.fromEntries(Object.keys(shared.inputs).map(input => [input, `\${{ inputs.${input} }}`])));
+
+  let calls = 0;
+  for (const file of readdirSync(join(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))) {
+    for (const [name, {steps = []}] of Object.entries(yaml.load(read(`.github/workflows/${file}`)).jobs)) {
+      const where = `${file} ${name}`;
+      const checkout = steps.findIndex(step => step.uses?.startsWith('actions/checkout@'));
+      steps.forEach((step, index) => {
+        if (!step.uses?.startsWith('./')) return;
+        assert.equal(step.uses, './.github/actions/upload', `${where}: this test reads no other local action`);
+        calls += 1;
+        assert.ok(checkout >= 0 && checkout < index, `${where}: a local action needs the checkout first`);
+        assert.equal(steps[checkout].if, undefined, `${where}: a checkout without a condition`);
+        for (const key of ['path', 'sparse-checkout', 'repository']) assert.equal(steps[checkout].with?.[key], undefined, `${where}: checkout ${key}`);
+        for (const input of Object.keys(step.with)) assert.ok(input in shared.inputs, `${where}: ${input}`);
+      });
+      // Only a job without a checkout may call the action itself, with the same two tries.
+      const own = steps.findIndex(direct);
+      if (own < 0) continue;
+      assert.equal(checkout, -1, `${where}: use ./.github/actions/upload`);
+      assert.equal(steps.filter(direct).length, 2, where);
+      retried(steps.slice(own, own + 3), where);
+    }
+  }
+  assert.ok(calls > 0, 'no upload found');
 });
 
 test('every GitHub attestation retries through a transparency-log outage and its last try fails the job', () => {
@@ -511,19 +555,21 @@ for (const environment of ['exit-test','template']) test(`${environment}: render
 
 // Resolve the locked images before creating the fixture. A retry must never
 // start a second container or replay an archive, restore or integrity check.
+// GitHub's registry shares one limit among many users and refuses at busy moments. The tries are spread over
+// about two minutes, as in the publish jobs, so one busy moment does not fail the check.
 function prepareArchiveImage(image, run, pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)) {
   assert.match(image, /@sha256:[a-f0-9]{64}$/);
   const cached = run(['image', 'inspect', '--format', '{{.Id}}', image], 5000);
   if (cached.error) throw cached.error;
   if (cached.status === 0) return;
-  const delays = [1000, 4000];
   for (let attempt = 0; ; attempt++) {
     // The runner's Docker keeps nothing of a stopped pull, so each try is long enough to finish at a slow registry.
     const {error, status, stderr} = run(['pull', '--quiet', image], 120_000);
     if (status === 0) return;
     const again = error ? error.code === 'ETIMEDOUT' : outage.test(stderr);
-    if (!again || attempt === delays.length) throw error ?? new Error(`backup fixture image pull failed for ${image}: ${stderr}`);
-    pause(delays[attempt]);
+    if (!again || attempt === backoff.length) throw error ?? new Error(`backup fixture image pull failed for ${image}: ${stderr}`);
+    console.error(`backup fixture image pull ${attempt + 1} of ${backoff.length + 1} failed, trying again in ${backoff[attempt]}s: ${error?.code ?? stderr.trim()}`);
+    pause(backoff[attempt] * 1000);
   }
 }
 
@@ -535,11 +581,13 @@ test('backup fixture outlasts a slow or stalled registry and retries only regist
     assert.ok(timeout > 0 && timeout <= 120_000);
     assert.equal(args.at(-1), image);
     calls.push(args[0]);
-    return calls.length < 4 ? limited : {status: 0};
+    return calls.length < backoff.length + 2 ? limited : {status: 0};
   };
   prepareArchiveImage(image, run, ms => waits.push(ms));
-  assert.deepEqual(calls, ['image','pull','pull','pull']);
-  assert.deepEqual(waits, [1000,4000]);
+  const everyWait = backoff.map(seconds => seconds * 1000);
+  assert.deepEqual(calls, ['image', ...Array(backoff.length + 1).fill('pull')]);
+  assert.deepEqual(waits, everyWait);
+  assert.ok(everyWait.reduce((sum, ms) => sum + ms) > 60_000, 'the tries are spread over more than a minute, so one busy moment does not fail the check');
   prepareArchiveImage(image, run);
   assert.equal(calls.at(-1), 'image');
   assert.throws(() => prepareArchiveImage('example.invalid/backup:latest', run));
@@ -556,10 +604,10 @@ test('backup fixture outlasts a slow or stalled registry and retries only regist
     assert.equal(answers.length, 0, `a stalled pull and an outage are tried again: ${stderr}`);
   }
   assert.throws(() => prepareArchiveImage(image, pull(() => { pulls++; return timedOut; }), () => {}), /ETIMEDOUT/);
-  assert.equal(pulls, 4, 'a registry that never delivers fails after three tries');
+  assert.equal(pulls, 1 + backoff.length + 1, 'a registry that never delivers fails after its last try');
   const failures = [];
   assert.throws(() => prepareArchiveImage(image, () => limited, ms => failures.push(ms)), /toomanyrequests/);
-  assert.deepEqual(failures, [1000,4000]);
+  assert.deepEqual(failures, everyWait);
   assert.throws(() => prepareArchiveImage(image, () => ({status: 1, stderr: 'authentication required'}), assert.fail), /authentication required/);
   assert.throws(() => prepareArchiveImage(image, () => ({error: new Error('Docker unavailable')}), assert.fail), /Docker unavailable/);
 });

@@ -4,7 +4,7 @@ import s from "./meter-legend.module.css";
 
 export type MeterLegendItem = {
   key: string;
-  swatch: "used" | "pending" | "rest";
+  swatch: "used" | "pending" | "over" | "rest";
   label: ReactNode;
   strong?: boolean;
 };

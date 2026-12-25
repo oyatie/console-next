@@ -73,7 +73,7 @@ fn has_closed(status: OrgChangeStatus) -> Option<bool> {
 /// A change and the day its access is judged by; `closed` once its departments are.
 struct Asked<'a> {
     id: Uuid,
-    request: &'a RequestRow,
+    proposal: &'a [OrgProposalOp],
     closed: bool,
     on: Date,
 }
@@ -89,7 +89,7 @@ async fn grants_on(
 ) -> Result<Vec<GrantOn>, PgOrgChangeError> {
     let asked = Asked {
         id,
-        request,
+        proposal: &request.proposal,
         closed,
         on,
     };
@@ -105,7 +105,7 @@ async fn grants_of_all(
 ) -> Result<BTreeMap<Uuid, Vec<GrantOn>>, PgOrgChangeError> {
     let (mut requests, mut units, mut closed, mut days) = (vec![], vec![], vec![], vec![]);
     for a in asked {
-        for unit in dissolved(&a.request.proposal) {
+        for unit in dissolved(a.proposal) {
             requests.push(a.id);
             units.push(unit);
             closed.push(a.closed);

@@ -12,6 +12,7 @@ import {
   registerQuery,
   workplacesQuery,
   type FilingTask,
+  type RegisterPage,
 } from "../../../reference/statutory/api";
 import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
@@ -151,18 +152,22 @@ export function StatutoryConsole() {
     placeholderData: keepPreviousData,
   });
 
+  // The former register stays on screen while the next one is read; only the one asked for here can be exported.
+  const register = registerRead.isPlaceholderData ? undefined : registerRead.data;
+  // A file is named after what was asked for: another workplace may be open by the time it arrives.
   const exportCmd = useCommand({
-    run: (format: "xlsx" | "pdf") => exportRegister(search.site!, date, format, purpose!),
-    onSuccess: async (file) => {
-      if (file instanceof Blob) saveFile(file, t("statutory.file", { site: registerRead.data?.workplace_name ?? "", date }));
+    run: (asked: { register: RegisterPage; format: "xlsx" | "pdf"; purpose: string }) =>
+      exportRegister(asked.register.workplace_id, asked.register.as_of, asked.format, asked.purpose),
+    onSuccess: (file, { register: { workplace_name: site, as_of, total } }) => {
+      if (file instanceof Blob) saveFile(file, t("statutory.file", { site, date: as_of }));
       else printRegisterConsole(file);
-      setExportedCount(registerRead.data?.total ?? 0);
+      setExportedCount(total);
     },
   });
 
   const runExport = (format: "xlsx" | "pdf") => {
     setTriedExport(true);
-    if (purpose && search.site) exportCmd.mutate(format);
+    if (purpose && register) exportCmd.mutate({ register, format, purpose });
   };
 
   const handleEdiExport = () => {
@@ -253,7 +258,7 @@ export function StatutoryConsole() {
             purpose={purpose}
             onPurposeChange={setPurpose}
             triedExport={triedExport}
-            pending={exportCmd.isPending}
+            pending={exportCmd.isPending || !register}
             onExport={runExport}
           />
         ) : undefined

@@ -8,3 +8,17 @@ properties:
     items: { type: integer, minimum: 1 }
   code: { type: string }
   message: { type: string }
+  employee_number:
+    description: The employee number as the file writes it. Absent when the row has none.
+    type: string
+  employee_name:
+    description: The name as the file writes it. Absent when the row has none.
+    type: string
+  person:
+    description: The employee found for the row, given with `employee_number_mismatch` and
+      `employee_name_mismatch` when the number or the name in the row is somebody else's.
+    type: object
+    required: [name]
+    properties:
+      name: { type: string }
+      employee_number: { type: string }

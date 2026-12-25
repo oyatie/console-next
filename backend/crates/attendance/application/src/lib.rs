@@ -11,12 +11,16 @@ use uuid::Uuid;
 
 pub mod self_service;
 pub mod week52;
-pub use week52::{Week52Limits, Week52Read, Week52Tone, validate_week52_start, week52_tone};
+pub use week52::{
+    AcknowledgeWeek52, UncountedDay, Week52AcknowledgementRead, Week52Input, Week52Limits,
+    Week52Read, Week52Tone, validate_week52_start, week52_tone,
+};
 // --- lane: ATT-BUILD ---
 pub mod calendar;
 mod close_checks;
 mod inputs;
 pub mod overtime;
+pub mod own_month;
 pub mod punch_import;
 pub mod records;
 pub mod records_read;
@@ -191,19 +195,6 @@ pub struct AmendClose {
     pub idempotency_key: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AcknowledgeWeek52 {
-    pub employee_id: Uuid,
-    pub week_start: Date,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Week52Input {
-    pub employee_id: Uuid,
-    pub week_start: Date,
-    pub current_seconds: i64,
-    pub projected_seconds: i64,
-    pub acknowledged_at: Option<OffsetDateTime>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloseAmendmentRead {
     pub id: Uuid,
     pub reason: String,
@@ -228,13 +219,6 @@ pub struct ClosePreflightRead {
     pub branch_id: Option<Uuid>,
     pub checks: Vec<CloseCheckRead>,
     pub can_close: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Week52AcknowledgementRead {
-    pub employee_id: Uuid,
-    pub week_start: Date,
-    pub acknowledged_at: OffsetDateTime,
 }
 
 /// Transport-neutral attendance read models. REST owns the snake_case wire mapping.

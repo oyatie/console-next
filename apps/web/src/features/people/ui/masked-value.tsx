@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useCallback, useEffect, useId, useState } from "react";
+import { Suspense, useCallback, useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
 import { isMessageId, t } from "@console/i18n";
@@ -7,8 +7,8 @@ import { isImeKey } from "../../../lib/pure/ime";
 import { announce, focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { fetched } from "../../../lib/react/fetched";
 import { reasonCodesQuery, reasonOptions } from "../../../lib/reason-codes";
-import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { Button } from "../../../ui/button/button";
 import { TextInput } from "../../../ui/field/field";
 import { PopoverButton } from "../../../ui/popover/popover-button";
@@ -17,6 +17,9 @@ import { Masked } from "../../../ui/record/masked";
 import { Widest } from "../../../ui/widest/widest";
 import { maskedDigits } from "../domain/card";
 import s from "./card.module.css";
+
+/** Asked for with the reasons it shows, once the page is drawn: a page of masked values does not wait for it. */
+const ReasonCodeField = fetched(() => import("../../../reference/reason/ui/reason-code-field").then((m) => m.ReasonCodeField));
 
 type Props = { masked: string; field: string; who: string; wrapMask?: boolean; reveal?: (reason: string, note: string) => Promise<{ value: string; displaySeconds: number }> };
 
@@ -38,6 +41,7 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
     if (ownsFocus) focusSoon(scope);
   }, [field, scope]);
   const reasons = useQuery(reasonCodesQuery("rrn_reveal"));
+  useEffect(() => void ReasonCodeField.fetch(), []);
   const options = reasonOptions("rrn_reveal", reasons.data?.items);
   const picked = options.find((o) => o.value === why);
   const command = useCommand({
@@ -71,6 +75,7 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
   // A number's mask has the number's shape: its slot is also sized for the digits, so in a face where a bullet and a
   // digit differ the value takes the mask's place moving nothing.
   const digits = maskedDigits(masked);
+  const loading = <Skeleton bones={["line", "line"]} label={t("common.loading")} />;
   const value = shown ? <code className={s.revealValue}>{shown.value}</code> : <Masked>{masked}</Masked>;
   // Both buttons carry both labels, one unseen: the show and hide buttons are one width, so the swap moves nothing.
   const label = (hiding: boolean) => <bdi className={s.revealLabel}>
@@ -86,7 +91,7 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
       {shown ? <Button variant="ghost" onClick={hide}>{label(true)}</Button> : (
       <PopoverButton wide label={t("empCard.reveal.open", { field })} trigger={label(false)} title={<><Eye size={14} aria-hidden />{t("empCard.reveal.title", { field, who })}</>}>
         {/* The reasons and the actions draw together: drawn before the codes answer, the chips would push the reveal button down under the pointer. */}
-        {(close) => reasons.isPending ? <Skeleton bones={["line", "line"]} label={t("common.loading")} /> : <>
+        {(close) => reasons.isPending ? loading : <Suspense fallback={loading}>
           <ReasonCodeField domain="rrn_reveal" label={t("empCard.rrn.why")} value={why} onChange={setWhy} look="chips" />
           {picked?.requiresNote && <TextInput aria-label={t("empCard.rrn.note")} placeholder={t("empCard.rrn.note")} value={note} onChange={(e) => setNote(e.target.value)} />}
           <p className={s.note}>{t("empCard.rrn.logLine", { person: who, field, reason: picked?.label ?? t("empCard.rrn.logPending") })}</p>
@@ -95,7 +100,7 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
             <Button variant="ghost" onClick={close}>{t("empCard.reveal.cancel")}</Button>
             <Button variant="primary" disabled={!ready || command.isPending} onClick={() => command.mutate(undefined, { onSuccess: close })}>{t("empCard.reveal.primary")}</Button>
           </div>
-        </>}
+        </Suspense>}
       </PopoverButton>
       )}
       </bdi>

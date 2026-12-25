@@ -46,6 +46,8 @@ mod org_change_home;
 mod org_change_nodes;
 #[path = "scope_ax5/org_units.rs"]
 mod org_units;
+#[path = "scope_ax5/place_names.rs"]
+mod place_names;
 #[path = "support/places.rs"]
 mod places;
 #[path = "support/refusals.rs"]

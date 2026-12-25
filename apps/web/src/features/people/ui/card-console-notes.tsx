@@ -103,9 +103,12 @@ export function CardConsoleNotes({
         {e.status !== "EXITED" && (c.readable || c.users) ? (
           <div className="row" role="group" aria-label={t("person.record.actions")}>
             {c.readable ? <EndActions id={e.id} onAct={open} onOpenCase={() => (onTab("card"), focusSoon("exit"))} /> : null}
-            {c.users && eligibleInvite ? (
+            {/* Its place is held: shown late or taken away, it would wrap this line and push the record down. */}
+            {c.users ? (
               <Button
                 size="sm"
+                className={eligibleInvite ? undefined : s.hidden}
+                disabled={!eligibleInvite}
                 onClick={() => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: e.id } })}
               >
                 <UserPlus size={14} aria-hidden="true" /> {t("people.account.invite")}

@@ -102,6 +102,54 @@ impl PgOrgChangeStore {
         .await
     }
 
+    /// The names from the unit below the workplace down to `id`, as far up as the list above shows
+    /// this reader each unit; empty for a workplace's own unit.
+    pub async fn org_unit_path(
+        &self,
+        actor: UserId,
+        confined: bool,
+        id: Uuid,
+    ) -> Result<Vec<String>, PgOrgChangeError> {
+        let org = current_org().map_err(KernelError::from)?;
+        with_org_conn(&self.pool, org, |tx| {
+            Box::pin(async move {
+                let access = if confined {
+                    Some(
+                        console_platform_authz::cedar_pbac::visible::load_facts(
+                            tx,
+                            org,
+                            *actor.as_uuid(),
+                        )
+                        .await?,
+                    )
+                } else {
+                    None
+                };
+                let mut names = Vec::new();
+                let mut next = Some(id);
+                // Units never form a circle; the limit only keeps bad data from holding the connection.
+                while let Some(id) = next.filter(|_| names.len() < 32) {
+                    if let Some(access) = &access
+                        && !sees_unit(access, org, id)?
+                    {
+                        break;
+                    }
+                    let Some(head) = load_unit_head(tx, id).await? else {
+                        break;
+                    };
+                    if head.kind != OrgUnitKind::Department {
+                        break;
+                    }
+                    names.push(head.name);
+                    next = head.parent_id;
+                }
+                names.reverse();
+                Ok(names)
+            })
+        })
+        .await
+    }
+
     /// One node: head + revision history (newest first) + active members.
     /// The Company root id is accepted; anything else not visible is 404. A unit
     /// outside the grants of `confined_to` is 404 too, and for that reader the

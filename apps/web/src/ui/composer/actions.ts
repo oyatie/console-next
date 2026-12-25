@@ -75,7 +75,7 @@ const ACTION_KINDS = {
   registration: ["composer.action.registration", "people"],
   settingPolicy: ["settingsHub.policy.noun", "units"],
   attendanceClose: ["attendance.close.noun", "units"],
-  attendancePunchImport: ["attendance.punchImport.title", "units"],
+  attendancePunchImport: ["attendance.punchImport.noun", "units"],
   attendanceOvertimeDecision: ["attendance.overtime.decision.title", "units"],
   attendanceException: ["attendance.issues.noun", "units"],
   attendanceSubstitution: ["attendance.sub.noun", "units"],
