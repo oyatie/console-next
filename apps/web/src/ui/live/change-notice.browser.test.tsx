@@ -47,15 +47,17 @@ beforeAll(async () => {
         });
         function Fixture() {
           const [extras, setExtras] = useState(false);
+          const [page, setPage] = useState({});
           useEffect(() => {
             const toggle = () => setExtras(x => !x);
             window.addEventListener('toggle-extras', toggle);
+            window.addEventListener('page', e => setPage(e.detail));
             return () => window.removeEventListener('toggle-extras', toggle);
           }, []);
           useEffect(() => { document.documentElement.dataset.ready = 'true'; }, []);
           return React.createElement(React.Fragment, null,
             React.createElement('main', { style: { height: '2000px' } }, React.createElement('h1', null, '인사카드')),
-            React.createElement(ChangeNotice),
+            React.createElement(ChangeNotice, page),
             extras && React.createElement(React.Fragment, null,
               React.createElement(Toast, { state: 'done' }, '수정했습니다'),
               React.createElement(Receipt, { placement: 'docked', state: 'recorded', message: '기록했습니다' }),
@@ -80,9 +82,10 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await Promise.all(browsers.map(browser => browser.close())); await server?.close(); });
 
+const noticeOn = (page: Page) => page.getByRole("status").filter({ has: page.getByRole("button", { name: "알림 닫기", exact: true }) });
 for (const engine of engines) test(`${engine.name()}: notices stay fixed and share the dock above sticky actions`, async () => {
   const page = pages.get(engine.name())!;
-  const notice = page.getByRole("status").filter({ has: page.getByRole("button", { name: "알림 닫기", exact: true }) });
+  const notice = noticeOn(page);
   for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; window.scrollTo(0, 0); }, theme);
@@ -117,4 +120,33 @@ for (const engine of engines) test(`${engine.name()}: notices stay fixed and sha
     await page.getByRole("button", { name: "알림 닫기", exact: true }).click();
     await element(notice).toHaveCount(0);
   }
+});
+
+test("a record's notice stays while the address names the record; one the address does not name goes and returns with its tab", async () => {
+  const page = pages.get(engines[0]!.name())!;
+  const notice = noticeOn(page);
+  const at = (href: string, tab?: string) => page.evaluate(detail => void window.dispatchEvent(new CustomEvent("page", { detail })), { href, tab });
+  const change = () => page.evaluate(() => window.dispatchEvent(new Event("record-change")));
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.ready === "true");
+  await at("/people/person");
+  await change();
+  await element(notice).toBeVisible();
+  await at("/people/person?tab=events", "events");
+  await element(notice).toBeVisible();
+  // In the pane beside a list: the list without the pane shows no record that could have changed.
+  await at("/people?sel=person");
+  await change();
+  await element(notice).toBeVisible();
+  await at("/people");
+  await element(notice).toHaveCount(0);
+  await at("/people?tab=appointments", "appointments");
+  await at("/people");
+  await element(notice).toHaveCount(0);
+  await change();
+  await element(notice).toBeVisible();
+  await at("/people?tab=appointments", "appointments");
+  await element(notice).toHaveCount(0);
+  await at("/people");
+  await element(notice).toBeVisible();
 });

@@ -6,6 +6,8 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { components } from "@console/api/schema";
 import { i18n, loadCatalog } from "@console/i18n";
 import { ChangeNextStep } from "./change-next-step";
+import { ChangeSettlement } from "./change-settlement";
+import { useNote } from "./use-note";
 import "../../../app.css";
 
 await loadCatalog("en");
@@ -51,6 +53,19 @@ function DraftFixture() {
     </main>
   );
 }
+const item = (id: string, label: string, done: boolean) => ({ id, itemKey: id, label, done }) as Detail["settlementItems"][number];
+
+/** A dissolution being settled: two items, each recorded with a note of what was done. */
+function SettleFixture() {
+  const { note, show } = useNote();
+  const d: Detail = { ...rejected, status: "SETTLING", settlementItems: [item("keys", "Keys", !!note), item("lease", "Lease", false)] };
+  return (
+    <main>
+      {note && <p id="change-receipt" role="status" tabIndex={-1}>{note.message}</p>}
+      <ChangeSettlement d={d} refetch={async () => ({ data: d })} onNote={show} />
+    </main>
+  );
+}
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-const router = createRouter({ routeTree: createRootRoute({ component: search.has("draft") ? DraftFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
+const router = createRouter({ routeTree: createRootRoute({ component: search.has("draft") ? DraftFixture : search.has("settle") ? SettleFixture : Fixture }), history: createMemoryHistory({ initialEntries: ["/"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

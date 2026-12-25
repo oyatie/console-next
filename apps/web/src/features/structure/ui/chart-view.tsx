@@ -84,14 +84,15 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
   const cursorBox = c.shown.get(c.cursor) ?? c.shown.get(drawnAt(s, c.shown, c.cursor) ?? "");
   // An open editor comes into view clear of the floating bars (its field must not sit under the zoom bar).
   const editing = c.L.boxes.find((b) => b.ghost) ?? (c.renaming ? c.shown.get(c.renaming) : undefined);
-  const editor = editing && { ...editing, w: Math.max(editing.w, EDITOR_SIZE.w), h: Math.max(editing.h, EDITOR_SIZE.h) };
+  const [editorHeight, setEditorHeight] = useState(0);
+  const editor = editing && { ...editing, w: Math.max(editing.w, EDITOR_SIZE.w), h: Math.max(editing.h, EDITOR_SIZE.h, editorHeight), unzoomed: true };
   // A new box's editor brings the keyboard's box (the chart's one tab stop: the box added under, or the last box added
   // there) with it: centred alone, that box was left under the top band's controls (a covered target).
   const besideEditor = editing?.ghost ? cursorBox : undefined;
   useLayoutEffect(() => {
     if (editor) canvas.current?.reveal(editor, besideEditor);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor?.x, editor?.y, c.renaming]);
+  }, [editor?.x, editor?.y, editor?.h, c.renaming]);
 
   // The keyboard cursor follows into view, and DOM focus moves with it while it is on a box (never out of a field).
   const hitId = c.q.trim() ? c.hits.ids[c.hit] : undefined;
@@ -186,7 +187,7 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
         gutter={gutter}
         layer={(zoom, visible, view) => (
           <>
-            <ChartEditors s={s} c={c} zoom={zoom} visible={visible} pending={cmd.pending} batch={cmd.last?.batchId} onAdd={g.create} onRename={g.saveName} />
+            <ChartEditors s={s} c={c} zoom={zoom} visible={visible} pending={cmd.pending} batch={cmd.last?.batchId} onHeight={setEditorHeight} onAdd={g.create} onRename={g.saveName} />
             {hitTile && hitId ? <HitPreview s={s} L={c.L} box={hitTile} hit={s.byId.get(hitId)!} at={c.hit + 1} total={c.hits.ids.length} />
               : hoverBox && (hoverBox.lod === "tile" || hoverBox.lod === "xs") && hoverBox.node.kind === "site" && <SitePreview L={c.L} box={hoverBox} />}
             {toolsBoxes.map((b) => <NodeTools key={b.node.id} box={b} layout={c.L} scale={unzoomOf(zoom)} view={view} visible={visible} g={gestures} canEdit={g.canEdit} />)}

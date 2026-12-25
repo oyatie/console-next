@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { unfocused } from "../../../lib/react/announce";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 
 type RowTarget = { id: string; index: number };
 type PendingDecision = { id: string; fallbackIndex: number; dataUpdatedAt: number };
 
-/** Restores keyboard focus to the decided row or the row occupying its slot when an inbox item leaves the queue. */
+/** Restores keyboard focus, where nothing else has it by then, to the decided row or the row occupying its slot when an inbox item leaves the queue. */
 export function useWorklistDecisionFocus({
   surfaceRef,
   visibleRows,
@@ -34,7 +35,7 @@ export function useWorklistDecisionFocus({
 
   const focusWorklistRow = useCallback((target: RowTarget | null) => {
     const surface = surfaceRef.current;
-    if (!surface) return;
+    if (!surface || !unfocused()) return;
     if (target) {
       const exact = surface.querySelector<HTMLElement>(`tbody tr[data-id="${CSS.escape(target.id)}"]`);
       if (exact) {

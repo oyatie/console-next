@@ -1,6 +1,9 @@
+@property --trigger-width { syntax: "*"; inherits: true; }
 /* ui/path-picker: a search box that reads as the chosen path, with its count and the list opener. Tokens only. */
 .picker { display: flex; flex-direction: column; }
 .box { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--target) + var(--space-2)); padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--surface); }
+/* In a table's cell: the row's own spacing, or the box's would take the path's room. */
+.picker[data-dense] .box { gap: 0; min-height: 0; padding: 0 0 0 var(--cell-px); }
 .picker[data-chosen] .box { border-color: var(--ok-solid); }
 .picker[data-invalid] .box { border-color: var(--danger-solid); }
 .box:focus-within { box-shadow: var(--focus); }
@@ -9,3 +12,5 @@
 .count { flex: none; font-size: var(--text-xs); color: var(--steel); font-variant-numeric: tabular-nums; }
 .button { display: inline-grid; place-items: center; width: var(--target); height: var(--target); border: 0; background: transparent; color: var(--steel); cursor: pointer; }
 .empty { margin: 0; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--steel); }
+/* As wide as its longest path, each on one line, however narrow the field (a table's cell). */
+:global(.popover).pop { width: max-content; min-width: max(var(--trigger-width), min(calc(var(--panel-w) / 1.2), calc(100vw - var(--space-4)))); max-width: calc(100vw - var(--space-4)); }

@@ -44444,6 +44444,7 @@ components:
       - run_id
       - inserted
       - skipped
+      - already_applied_rows
       - error_rows
       properties:
         run_id:
@@ -44454,6 +44455,10 @@ components:
         skipped:
           type: integer
           minimum: 0
+        already_applied_rows:
+          type: integer
+          minimum: 0
+          description: Rows whose day was booked before this run, with the same times.
         error_rows:
           type: integer
           minimum: 0
@@ -44505,6 +44510,7 @@ components:
       - preserved_rows
       - ready_rows
       - error_rows
+      - already_applied_rows
       - duplicate_rows
       - missing_employee_rows
       - ambiguous_employee_rows
@@ -44527,6 +44533,10 @@ components:
         error_rows:
           type: integer
           minimum: 0
+        already_applied_rows:
+          type: integer
+          minimum: 0
+          description: Rows whose day is booked already, with the same times. Neither ready nor an error.
         duplicate_rows:
           type: integer
           minimum: 0
@@ -44550,6 +44560,7 @@ components:
       - input_rows
       - candidate_rows
       - preserved_rows
+      - unnamed_rows
       - columns
       - sample_rows
       - mapping_profile
@@ -44574,6 +44585,10 @@ components:
         preserved_rows:
           type: integer
           minimum: 0
+        unnamed_rows:
+          type: integer
+          minimum: 0
+          description: Rows with an employee number and no name, whose number nothing can check.
         columns:
           type: array
           items:
@@ -44633,6 +44648,23 @@ components:
           type: string
         message:
           type: string
+        employee_number:
+          type: string
+          description: The employee number as the file writes it. Absent when the row has none and in stored run summaries.
+        employee_name:
+          type: string
+          description: The name as the file writes it. Absent when the row has none and in stored run summaries.
+        person:
+          type: object
+          description: The employee the number belongs to, given with `employee_name_mismatch`. Absent in stored run summaries.
+          required:
+          - name
+          properties:
+            name:
+              type: string
+            employee_number:
+              type: string
+              nullable: true
     AttendanceImportSummaryItem:
       type: object
       required:
@@ -44976,7 +45008,7 @@ components:
     AttendancePunchBatchImportReceipt:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, closes, opens]
+      required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, unnamed_rows, closes, opens]
       properties:
         dry_run: { type: boolean }
         committed: { type: boolean }
@@ -44984,7 +45016,9 @@ components:
         filename: { type: string }
         source: { type: string }
         evidence_kind: { type: string }
-        parsed_rows: { type: integer }
+        parsed_rows:
+          description: The file's rows below its headings, those that could not be read among them.
+          type: integer
         imported_cells: { type: integer }
         unchanged_cells: { type: integer }
         error_count: { type: integer }
@@ -44993,10 +45027,11 @@ components:
           type: array
           items:
             type: object
-            required: [employee_id, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
+            required: [employee_id, employee_name, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
             properties:
               employee_id: { $ref: '#/components/schemas/Uuid' }
               employee_number: { type: string, nullable: true }
+              employee_name: { type: string }
               work_date: { type: string, format: date }
               value: { type: string }
               span_minutes: { type: integer, minimum: 0 }
@@ -45011,15 +45046,24 @@ components:
           type: array
           items:
             type: object
-            required: [employee_id, work_date, value, source_rows]
+            required: [employee_id, employee_name, work_date, value, source_rows]
             properties:
               employee_id: { $ref: '#/components/schemas/Uuid' }
               employee_number: { type: string, nullable: true }
+              employee_name: { type: string }
               work_date: { type: string, format: date }
               value: { type: string }
               source_rows:
                 type: array
                 items: { type: integer, minimum: 1 }
+        unread_columns:
+          description: The file's column headings the import does not read. Absent when there are none.
+          type: array
+          items: { type: string }
+        unnamed_rows:
+          description: Rows with an employee number, no employee_id and no name, whose number nothing can check.
+          type: integer
+          minimum: 0
         closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
         opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }
     AttendancePunchBatchImportRequest:
@@ -45054,6 +45098,20 @@ components:
           items: { type: integer, minimum: 1 }
         code: { type: string }
         message: { type: string }
+        employee_number:
+          description: The employee number as the file writes it. Absent when the row has none.
+          type: string
+        employee_name:
+          description: The name as the file writes it. Absent when the row has none.
+          type: string
+        person:
+          description: The employee found for the row, given with `employee_number_mismatch` and
+            `employee_name_mismatch` when the number or the name in the row is somebody else's.
+          type: object
+          required: [name]
+          properties:
+            name: { type: string }
+            employee_number: { type: string }
     AttendanceReasonInput:
       type: object
       required: [reason]
@@ -50931,10 +50989,11 @@ components:
     DuplicateOverride:
       type: object
       additionalProperties: false
-      description: 'BW-19: confirms a different person after 409 duplicate_candidate. Names every candidate; the reason
-        is a BW-07 code of domain exception (OTHER needs note). Recorded as the governed exception
+      description: 'BW-19: confirms a different person after 409 duplicate_candidate. Names every candidate; the answer
+        itself is the reason, recorded as DIFFERENT_PERSON. A BW-07 reason_code of domain exception (OTHER needs note)
+        is recorded instead when sent; a note needs one. Recorded as the governed exception
         DUPLICATE_NAME_CONFIRMED (low risk, no second person).'
-      required: [candidate_ids, reason_code]
+      required: [candidate_ids]
       properties:
         candidate_ids:
           type: array
@@ -51556,6 +51615,13 @@ components:
       properties:
         employee:
           $ref: '#/components/schemas/Employee'
+        org_unit_path:
+          type: array
+          description: GET /api/v1/employees/{id} only. The names from the department below the workplace down to the
+            person's own, as far as the caller's own list of units shows them; empty when they sit on the workplace's own
+            unit. Absent without a department and for callers who may not read the units.
+          items:
+            type: string
         employment:
           description: Null when the employee has no employment profile yet (roster-import rows).
           oneOf:
@@ -54777,6 +54843,25 @@ components:
           - SETUP_BIND
           - MIGRATION
           - MIGRATION_UNMAPPED
+        legal_entity_names:
+          type: object
+          description: The legal entity's names today, on reads, where the caller's own list of legal entities shows it. Absent otherwise.
+          required:
+          - name
+          properties:
+            name:
+              type: string
+            display_name:
+              type:
+              - string
+              - 'null'
+            english_name:
+              type:
+              - string
+              - 'null'
+        workplace_name:
+          type: string
+          description: The workplace's name today, on reads, where the caller's own list of legal entities shows it. Absent otherwise.
     EmploymentAssignmentList:
       type: object
       required:

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, type Page } from "@playwright/test";
-import { loadCatalog, t } from "@console/i18n";
+import { expect, type Page } from "@playwright/test";
+import { i18n, loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
+import { test } from "../locale-fixture";
 import { box } from "../structure-flows";
 import { orgPanelReads, orgWorkReads } from "./org-work";
 import { authz } from "./fixtures";
@@ -77,6 +78,48 @@ for (const width of [1280, 390]) for (const theme of ["light", "dark"]) {
       await expectAxe(page, "inline department editor");
       await fits(page, `inline department editor ${width} ${theme}`);
       await page.screenshot({ path: info.outputPath("inline-editor.png") });
+      expect(fixture.unexpected).toEqual([]);
+    } finally { await page.close(); fixture.release(); }
+  });
+}
+
+for (const width of [1440, 390]) for (const locale of ["ko", "en"] as const) {
+  test(`the department editor holds its controls and stays in reach at every zoom, ${width}px in ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.addInitScript(value => localStorage.setItem("console.locale", value), locale);
+    const { fixture, tree } = await openChart(page);
+    await loadCatalog(locale); i18n.set(locale);
+    const name = tree.entities[0]!.children[0]!.name;
+    const parent = page.getByRole("tree").getByRole("treeitem", { name: new RegExp(`^${name},`) });
+    try {
+      await page.goto("/org");
+      await parent.click();
+      await page.keyboard.press("a");
+      const editor = page.locator("[data-s=edit]");
+      await expect(editor.getByRole("textbox")).toBeFocused();
+      await page.evaluate(() => Promise.allSettled([...document.fonts].map(face => face.load())));
+      const whole = () => editor.evaluate(el => {
+        const outer = el.getBoundingClientRect(), hint = el.querySelector("#name-box-hint")!.getBoundingClientRect();
+        const canvas = el.closest("section")!.getBoundingClientRect();
+        const bars = [...el.closest("section")!.querySelectorAll("[role=group]")].map(bar => bar.getBoundingClientRect());
+        return {
+          outside: [...el.querySelectorAll("input, button")].filter(control => {
+            const r = control.getBoundingClientRect();
+            return r.right > outer.right || r.bottom > outer.bottom || (r.bottom > hint.top && r.top < hint.bottom && r.right > hint.left && r.left < hint.right);
+          }).map(control => control.textContent),
+          cut: outer.left < canvas.left || outer.right > canvas.right || outer.top < canvas.top || hint.bottom > canvas.bottom,
+          covered: bars.some(bar => outer.left < bar.right && outer.right > bar.left && outer.top < bar.bottom && hint.bottom > bar.top),
+        };
+      });
+      await expect.poll(whole).toEqual({ outside: [], cut: false, covered: false });
+      for (let i = 0; i < 6; i++) {
+        await page.getByRole("button", { name: t("uiOrgCanvas.zoomOut"), exact: true }).click();
+        await expect.poll(whole).toEqual({ outside: [], cut: false, covered: false });
+      }
+      await editor.getByRole("textbox").focus();
+      await page.keyboard.press("Escape");
+      await expect(editor).toHaveCount(0);
+      await expect(parent).toBeFocused();
       expect(fixture.unexpected).toEqual([]);
     } finally { await page.close(); fixture.release(); }
   });

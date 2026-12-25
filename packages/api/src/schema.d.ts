@@ -19299,6 +19299,8 @@ export interface components {
             run_id: components["schemas"]["Uuid"];
             inserted: number;
             skipped: number;
+            /** @description Rows whose day was booked before this run, with the same times. */
+            already_applied_rows: number;
             error_rows: number;
             /** @description Rows left out during partial apply because of unresolved or invalid values. */
             skipped_rows?: components["schemas"]["AttendanceImportRowError"][];
@@ -19322,6 +19324,8 @@ export interface components {
             preserved_rows: number;
             ready_rows: number;
             error_rows: number;
+            /** @description Rows whose day is booked already, with the same times. Neither ready nor an error. */
+            already_applied_rows: number;
             duplicate_rows: number;
             missing_employee_rows: number;
             ambiguous_employee_rows: number;
@@ -19336,6 +19340,8 @@ export interface components {
             input_rows: number;
             candidate_rows: number;
             preserved_rows: number;
+            /** @description Rows with an employee number and no name, whose number nothing can check. */
+            unnamed_rows: number;
             columns: components["schemas"]["AttendanceImportColumn"][];
             sample_rows: components["schemas"]["AttendanceImportPreviewRow"][];
             mapping_profile: {
@@ -19362,6 +19368,15 @@ export interface components {
             source_key: string;
             code: string;
             message: string;
+            /** @description The employee number as the file writes it. Absent when the row has none and in stored run summaries. */
+            employee_number?: string;
+            /** @description The name as the file writes it. Absent when the row has none and in stored run summaries. */
+            employee_name?: string;
+            /** @description The employee the number belongs to, given with `employee_name_mismatch`. Absent in stored run summaries. */
+            person?: {
+                name: string;
+                employee_number?: string | null;
+            };
         };
         AttendanceImportSummaryItem: {
             run_id: components["schemas"]["Uuid"];
@@ -19716,6 +19731,7 @@ export interface components {
             filename: string;
             source: string;
             evidence_kind: string;
+            /** @description The file's rows below its headings, those that could not be read among them. */
             parsed_rows: number;
             imported_cells: number;
             unchanged_cells: number;
@@ -19724,6 +19740,7 @@ export interface components {
             long_spans: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string | null;
+                employee_name: string;
                 /** Format: date */
                 work_date: string;
                 value: string;
@@ -19736,11 +19753,16 @@ export interface components {
             declared_kept?: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number?: string | null;
+                employee_name: string;
                 /** Format: date */
                 work_date: string;
                 value: string;
                 source_rows: number[];
             }[];
+            /** @description The file's column headings the import does not read. Absent when there are none. */
+            unread_columns?: string[];
+            /** @description Rows with an employee number, no employee_id and no name, whose number nothing can check. */
+            unnamed_rows: number;
             closes: components["schemas"]["AttendanceMarkCounts"];
             opens: components["schemas"]["AttendanceMarkCounts"];
         };
@@ -19762,6 +19784,15 @@ export interface components {
             source_rows: number[];
             code: string;
             message: string;
+            /** @description The employee number as the file writes it. Absent when the row has none. */
+            employee_number?: string;
+            /** @description The name as the file writes it. Absent when the row has none. */
+            employee_name?: string;
+            /** @description The employee found for the row, given with `employee_number_mismatch` and `employee_name_mismatch` when the number or the name in the row is somebody else's. */
+            person?: {
+                name: string;
+                employee_number?: string;
+            };
         };
         AttendanceReasonInput: {
             reason: string;
@@ -23088,10 +23119,10 @@ export interface components {
             /** @description Required unless a complete settlement package already exists for the case. */
             settlement_input?: components["schemas"]["ExitSettlementInput"] | null;
         };
-        /** @description BW-19: confirms a different person after 409 duplicate_candidate. Names every candidate; the reason is a BW-07 code of domain exception (OTHER needs note). Recorded as the governed exception DUPLICATE_NAME_CONFIRMED (low risk, no second person). */
+        /** @description BW-19: confirms a different person after 409 duplicate_candidate. Names every candidate; the answer itself is the reason, recorded as DIFFERENT_PERSON. A BW-07 reason_code of domain exception (OTHER needs note) is recorded instead when sent; a note needs one. Recorded as the governed exception DUPLICATE_NAME_CONFIRMED (low risk, no second person). */
         DuplicateOverride: {
             candidate_ids: components["schemas"]["Uuid"][];
-            reason_code: string;
+            reason_code?: string;
             note?: string;
         };
         EmergencyContact: {
@@ -23394,6 +23425,8 @@ export interface components {
         };
         EmployeeDetail: {
             employee: components["schemas"]["Employee"];
+            /** @description GET /api/v1/employees/{id} only. The names from the department below the workplace down to the person's own, as far as the caller's own list of units shows them; empty when they sit on the workplace's own unit. Absent without a department and for callers who may not read the units. */
+            org_unit_path?: string[];
             /** @description Null when the employee has no employment profile yet (roster-import rows). */
             employment: components["schemas"]["EmployeeEmploymentDetail"] | null;
             /** @description Facts recorded before employment classification; absent once classified. */
@@ -24908,6 +24941,14 @@ export interface components {
             valid_to?: string | null;
             /** @enum {string} */
             cause: "HIRE" | "TRANSFER" | "GROUP_TRANSFER" | "CORRECTION" | "SETUP_BIND" | "MIGRATION" | "MIGRATION_UNMAPPED";
+            /** @description The legal entity's names today, on reads, where the caller's own list of legal entities shows it. Absent otherwise. */
+            legal_entity_names?: {
+                name: string;
+                display_name?: string | null;
+                english_name?: string | null;
+            };
+            /** @description The workplace's name today, on reads, where the caller's own list of legal entities shows it. Absent otherwise. */
+            workplace_name?: string;
         };
         EmploymentAssignmentList: {
             items: components["schemas"]["EmploymentAssignment"][];

@@ -169,3 +169,22 @@ test("GridPage applies nothing over what a colleague recorded since the check, t
   await expect(apply).toHaveCount(0);
   await expect(page.getByRole("grid")).toHaveCount(0);
 });
+
+test("GridPage leaves the keys in the cell somebody went on to while a check that is refused was out", async ({ page }) => {
+  await mount(page, true, "page");
+  let answer = () => {};
+  await page.route(PREVIEW, async (route) => {
+    await new Promise<void>((done) => (answer = done));
+    await route.fulfill({ status: 403, json: { code: "forbidden", message: "" } });
+  });
+  await type(page, 1, "Cook");
+  await page.getByRole("button", { name: /^Check/ }).click();
+  await job(page, 3).click();
+  await page.keyboard.type("Ch");
+  answer();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.keyboard.type("ef");
+  await page.keyboard.press("Enter");
+  await expect(job(page, 3)).toHaveText(/Chef$/);
+  await expect(page.locator("#grid-4-2 input")).toBeFocused();
+});

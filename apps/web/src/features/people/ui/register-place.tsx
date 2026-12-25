@@ -53,13 +53,15 @@ export function RegisterPlace({ d, set, units, options, workplaces, shown, hireL
         value={d.where ?? (chosen ? (chosen.unit.kind === "SITE" ? "site" : "unit") : null)}
         onChange={(v) => {
           set("where", v as Where);
-          if (v !== d.where) set("unitId", "");
+          if (v === d.where) return;
+          set("unitId", "");
+          set("placeTyped", "");
         }}
         error={shown.has("where") ? t("register.err.where") : undefined}
       />
       {d.where !== "none" && (
         <PathPicker
-          options={options.map((o) => ({ id: o.unit.id, text: placeText(units, o), content: <PlacePath option={o} units={units} />, count: t("register.place.count", { n: o.unit.headcount }) }))}
+          options={options.map((o) => ({ id: o.unit.id, text: placeText(units, o), name: o.unit.name, content: <PlacePath option={o} units={units} />, count: t("register.place.count", { n: o.unit.headcount }) }))}
           icon={<Building2 size={16} aria-hidden />}
           openLabel={t("register.place.open")}
           value={d.unitId}
@@ -69,6 +71,7 @@ export function RegisterPlace({ d, set, units, options, workplaces, shown, hireL
             const kind = options.find((o) => o.unit.id === v)?.unit.kind;
             if (v && !d.where) set("where", kind === "SITE" ? "site" : "unit");
           }}
+          onUnknown={(text) => set("placeTyped", text)}
           placeholder={t(d.where === "site" ? "register.place.sitePlaceholder" : "register.place.unitPlaceholder")}
           label={t("register.place.label")}
           invalid={shown.has("unit")}
