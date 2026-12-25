@@ -63,6 +63,20 @@ test.each([1440, 1024])("at %i px an employee number typed by hand stands beside
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
+test("a start date that cannot be read says why inside its own column", async () => {
+  await page.setViewportSize({ width: 1250, height: 720 });
+  await open();
+  await cell(1, "hire").fill("next Monday");
+  await cell(1, "hire").press("Tab");
+  const beyond = await cell(1, "hire").evaluate(input => {
+    const said = document.createRange();
+    said.selectNodeContents(document.getElementById(input.getAttribute("aria-describedby")!)!);
+    return Math.max(0, said.getBoundingClientRect().right - input.closest("td")!.getBoundingClientRect().right);
+  });
+  expect(beyond).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
 // Whoever registers twenty people checks these values, so a long name, a date, a number and a wage show in full, and nothing
 // moves as they are typed. 1250 px is the narrowest screen with one line for a person, 768 px the narrowest with two.
 const WIDTHS = [1440, 1250, 1000, 768].flatMap(width => ["ko", "en"].map(lang => ({ width, lang })));
