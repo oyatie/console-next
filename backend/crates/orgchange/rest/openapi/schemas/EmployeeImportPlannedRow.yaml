@@ -239,7 +239,7 @@ properties:
         type: [string, 'null']
         enum: [REGULAR, CONTRACT, PART_TIME, INTERN, DAILY, EXECUTIVE, DISPATCHED_IN, OUTSOURCED_ON_SITE,
           FREELANCE, null]
-        description: 'MR-7: the employment profile is created with it; null: no profile (information not entered).'
+        description: 'MR-7: the employment profile is created with it; null: information not entered, and a profile only where the row gives a contract or probation end.'
       unresolved_org_unit:
         type: [string, 'null']
         description: 'MR-7: the unit name that bound no unit, kept on the person (source_metadata).'

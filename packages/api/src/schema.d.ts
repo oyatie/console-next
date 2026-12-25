@@ -24106,7 +24106,7 @@ export interface components {
                 /** @description MR-7: the workplace placed at from hire_date (its legal entity follows); null: unplaced. Never for a former employee. */
                 workplace_id?: components["schemas"]["Uuid"] | null;
                 /**
-                 * @description MR-7: the employment profile is created with it; null: no profile (information not entered).
+                 * @description MR-7: the employment profile is created with it; null: information not entered, and a profile only where the row gives a contract or probation end.
                  * @enum {string|null}
                  */
                 employment_type?: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE" | null;

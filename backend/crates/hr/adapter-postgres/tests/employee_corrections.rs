@@ -283,3 +283,31 @@ async fn a_hand_filed_merge_without_the_requesters_step_up_never_applies(pool: P
     );
     assert!(head(&pool, w.in_a).await.3);
 }
+
+/// An employment type is changed, never taken away: only the undo of an import empties one.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn nobody_empties_an_employment_type(pool: PgPool) {
+    let w = world(&pool).await;
+    (correct(&w, &pool, json!({"employment_type": "REGULAR"}), SECOND).await).unwrap();
+    for empty in [Value::Null, json!(""), json!("  ")] {
+        let changes = json!({"employment_type": empty});
+        let direct = correct(&w, &pool, changes.clone(), SECOND).await;
+        let filed = json!({"changes": changes});
+        let filed = create("PROFILE_CORRECTION", "EMPLOYEE", w.in_a, filed);
+        let filed = (w
+            .hr
+            .create_change_request(w.admin(w.admin_a, w.branch_a), filed))
+        .await;
+        for status in [direct.unwrap_err().status, filed.unwrap_err().status] {
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{empty:?}");
+        }
+    }
+    let kept: Option<String> = sqlx::query_scalar(
+        "SELECT employment_type FROM employee_employment_profiles WHERE employee_id = $1",
+    )
+    .bind(w.in_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept.as_deref(), Some("REGULAR"));
+}
