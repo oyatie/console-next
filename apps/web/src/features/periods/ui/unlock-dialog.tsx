@@ -33,7 +33,7 @@ const LATE_DAYS = { reason: "RETRO_CORRECTION", days: 3 };
 export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock: PeriodLock | null; /** Opened to enter days a close left without a record: the reason and the days are filled in. */ lateDays?: boolean; onClose: () => void; onDone: (l: PeriodLock, out: UnlockOutcome) => void }) {
   const [picked, setCode] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const [day, setUntil] = useState("");
+  const [day, setUntil] = useState<string | null>(null);
   const [pressed, setPressed] = useState(false);
   const today = todayKst();
   const settings = useQuery({ ...settingsQuery, enabled: joinLate(lock !== null) });
@@ -41,13 +41,13 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
   const last = lastUnlockDay(today, max);
   const reasons = reasonOptions("period_unlock", useQuery(reasonCodesQuery("period_unlock")).data?.items);
   const code = picked ?? (lateDays && reasons.some((o) => o.value === LATE_DAYS.reason) ? LATE_DAYS.reason : null);
-  const until = day || (lateDays ? lastUnlockDay(today, Math.min(LATE_DAYS.days, max)) : "");
+  const until = day ?? (lateDays ? lastUnlockDay(today, Math.min(LATE_DAYS.days, max)) : "");
   const needsNote = useNeedsNote("period_unlock", code);
   const missing = { code: !code, note: needsNote && !note.trim(), until: !until || until < today || until > last };
   const reset = () => {
     setCode(null);
     setNote("");
-    setUntil("");
+    setUntil(null);
     setPressed(false);
   };
   const unlock = useCommand({
@@ -63,9 +63,9 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
     unlock.reset();
     onClose();
   };
-  const dirty = Boolean(picked || note.trim() || day);
+  const dirty = Boolean(picked || note.trim() || day !== null);
   const title = lock ? t("periodLocks.unlockOne", { domain: domainText(lock.domain), period: periodText(lock) }) : "";
-  // Decision #8b: 1 / 3 / 7 days, nothing preselected, never past the setting's maximum.
+  // 1, 3 or 7 days, never past the setting's maximum.
   const presets = [...new Set([1, 3, 7].map((n) => Math.min(n, max)))].map((n) => ({ label: t("periodLocks.unlock.days", { days: n }), date: addDays(today, n - 1) }));
   const cancelled = unlock.error instanceof Error && unlock.error.message === "passkey_cancelled";
   return (
@@ -94,7 +94,7 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
             max={last}
             basis={t("periodLocks.unlock.untilBasis", { days: max })}
             presets={presets}
-            error={pressed && !until ? t("periodLocks.unlock.untilMissing") : undefined}
+            error={(pressed || day === "") && !until ? t("periodLocks.unlock.untilMissing") : undefined}
           />
           <ActionBar
             notice={cancelled ? <p className={s.reason} role="alert">{t("periodLocks.unlock.passkeyCancelled")}</p> : <CommandError error={unlock.error} />}
@@ -107,7 +107,9 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
             actions={
               <>
                 <Button onClick={close} disabled={unlock.isPending}>{t("common.back")}</Button>
-                <Button type="submit" variant="danger" aria-disabled={unlock.isPending || undefined}>{t("periodLocks.unlock.commit")}</Button>
+                {day === ""
+                  ? <Button variant="danger" aria-disabled>{t("periodLocks.unlock.commit")}</Button>
+                  : <Button type="submit" variant="danger" aria-disabled={unlock.isPending || undefined}>{t("periodLocks.unlock.commit")}</Button>}
               </>
             }
           />

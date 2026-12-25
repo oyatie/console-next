@@ -2,14 +2,10 @@
 // for this person as their second person.
 import { api, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
-import { get } from "../../lib/query";
 import type { Window } from "./domain/window";
 
 export type PeriodLock = components["schemas"]["PeriodLock"];
 export type UnlockRequest = NonNullable<PeriodLock["unlockRequest"]>;
-
-/** Every lock, newest first; `active` (BW-15) says whether it is in force now (never unlocked, or its unlock window passed). */
-export const locksQuery = get("/api/v1/period-locks", { params: { query: { limit: 200 } } });
 
 /** What a lock, unlock or re-lock makes stale: the locks, and whether a closed attendance month takes writes. */
 export const LOCK_READS = ["/api/v1/period-locks", "/api/v1/attendance"] as const;

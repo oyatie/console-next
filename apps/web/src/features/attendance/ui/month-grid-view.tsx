@@ -8,7 +8,7 @@ import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
 import { toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, fillSchedule, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
@@ -28,6 +28,7 @@ export type GridAct =
   | { kind: "void"; row: GridRow; day: number }
   | { kind: "assign"; row: GridRow }
   | { kind: "save" }
+  | { kind: "fill" }
   | { kind: "month"; step: -1 | 1 }
   | { kind: "note"; message: string };
 
@@ -194,11 +195,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       const d = drafts[keyAt(f.r, f.c)];
       if (d) store.set(fill(selected(), d.value, drafts).drafts);
     });
-    if (e.key === "=" && !mod) return run(() => {
-      const r = fillSchedule(selected(), drafts);
-      store.set(r.drafts);
-      act({ kind: "note", message: t("attendanceRecords.fill.done", { filled: r.filled, ...r.skipped }) });
-    });
+    if (e.key === "=" && !mod) return run(() => act({ kind: "fill" }));
     if (e.key === "Delete" || e.key === "Backspace") return run(() => {
       const cells = selected();
       if (cells.some((c) => drafts[c.key])) store.set(Object.fromEntries(Object.entries(drafts).filter(([k]) => !cells.some((c) => c.key === k))));
@@ -213,7 +210,8 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   const drawn = f !== null;
   useEffect(() => {
     if (!onArrived || !drawn) return;
-    table.current?.focus({ preventScroll: true });
+    // A row that a later page brings leaves the focus where the person has it by then.
+    if (!document.activeElement?.matches("button, a, input, select, textarea")) table.current?.focus({ preventScroll: true });
     onArrived();
   }, [drawn, onArrived]);
   const box = useRef({ rows, focus: f, held, heldNote });

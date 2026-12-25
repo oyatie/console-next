@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { fmtMonth } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -27,9 +28,9 @@ import {
   type PayrollException,
 } from "../api";
 import { isStaleVersion, payrollLifecycleError, preflightLabel } from "../present";
+import { daysByMonth } from "../domain/days-by-month";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { AnswerSelected } from "./answer-selected";
-import { EnterDays } from "./enter-days";
 import { ExceptionAbout, ExceptionSummary } from "./exception-about";
 import { PreflightFinding } from "./preflight-finding";
 import { RunDeliveryPane } from "./run-delivery-pane";
@@ -183,7 +184,13 @@ export function RunLifecyclePane({
                       )}
                       {exc.status === "OPEN" && (
                         <>
-                          <EnterDays exc={exc} payGroup={detail.run.pay_group_id} />
+                          {/* The timesheet knows whether the person's month is closed there, and by which lock. */}
+                          {exc.employee_id && daysByMonth(exc.detail.uncounted_days ?? []).map(({ month, from, to }) => (
+                            <Link key={month} to="/attendance" search={{ tab: "month", month, row: exc.employee_id!, from, to }} preload={false}
+                              className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
+                              {t("payrollRun.exceptions.enterDays", { month: fmtMonth(month) })}
+                            </Link>
+                          ))}
                           <Button
                             size="sm"
                             variant="primary"

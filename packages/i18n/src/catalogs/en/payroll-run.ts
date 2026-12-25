@@ -111,7 +111,6 @@ export const enPayrollRun = {
   "payrollRun.exceptions.uncountedEarlier": "{span}: {hours} planned, no record, counted as 0 in the {month} payroll",
   "payrollRun.exceptions.awaitedDays": "{span}: waiting for the payroll run of {group}",
   "payrollRun.exceptions.enterDays": "Enter days in {month}",
-  "payrollRun.exceptions.unlockDays": "Unlock {month} to enter days",
   "payrollRun.exceptions.anotherGroup": "another pay group",
   "payrollRun.exceptions.overtimeSummary": "{summary} ({hours}h)",
   "payrollRun.delivery.title": "Payment and payslip issue status",

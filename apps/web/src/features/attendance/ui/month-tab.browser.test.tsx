@@ -67,6 +67,7 @@ async function open(search: string, width = 1280, heldMonth?: string, read = mon
     // November's old read says it has a second page, which a kept December must not offer to load.
     await route.fulfill({ json: { ...read(m, again), next_cursor: second || (m === "2026-11" && !again) ? "page-2" : null } });
   });
+  if (second) await page.route("**/api/v1/attendance/people/*/month?*", (route) => heldMonth === "person" ? void held.push(() => void route.fulfill({ json: {} })) : route.fulfill({ json: {} }));
   await page.route("**/month-tab-test*", (route) => route.fulfill({
     contentType: "text/html",
     body: `<html lang="ko"><div id="root"></div><script type="module" src="${fixtureUrl}"></script></html>`,
@@ -237,13 +238,16 @@ test("a save and its batch undo answer only once the month re-read is drawn, and
 });
 
 // A payroll question leads here by a link: the person may be on a later page, and the next key acts on their days.
-test("a link to a person's days opens on them, from a later page too, with the grid ready for a key", async () => {
+// Whoever has gone on to a control before the row arrives keeps it.
+test.each([false, true])("a link to a person's days opens on them, from a later page too, with the grid ready for a key (person at a control: %s)", async (busy) => {
   const choi = { ...person("2026-12", 9, "Choi", "ZZ-0009", true) };
-  await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, undefined, unrecorded, { ...unrecorded("2026-12"), people_total: 3, rows: [choi] });
-  await browserExpect(day("Choi", "2026-12-31")).toBeVisible();
+  const control = page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true });
+  const { release } = await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, busy ? "person" : undefined, unrecorded, { ...unrecorded("2026-12"), people_total: 3, rows: [choi] });
+  if (busy) await control.focus();
+  await browserExpect(async () => (release(), browserExpect(day("Choi", "2026-12-31")).toBeVisible({ timeout: 500 }))).toPass();
   await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(4);
-  await browserExpect(grid()).toBeFocused();
-  await page.keyboard.press("=");
+  await browserExpect(busy ? control : grid()).toBeFocused();
+  await (busy ? page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true }).click() : page.keyboard.press("="));
   await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
 });
 

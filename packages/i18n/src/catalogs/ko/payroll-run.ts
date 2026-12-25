@@ -112,7 +112,6 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.exceptions.uncountedEarlier": "{span}: 예정 {hours}, 기록이 없어 {month} 급여에 0시간으로 계산",
   "payrollRun.exceptions.awaitedDays": "{span}: {group} 급여 마감 전",
   "payrollRun.exceptions.enterDays": "{month} 근태 입력",
-  "payrollRun.exceptions.unlockDays": "{month} 잠금 해제 후 근태 입력",
   "payrollRun.exceptions.anotherGroup": "다른 급여 그룹",
   "payrollRun.exceptions.overtimeSummary": "{summary} ({hours}시간)",
   "payrollRun.delivery.title": "지급 · 명세서 교부 현황",
