@@ -192,6 +192,7 @@ test("the naming dialog's buttons stay where they are when the naming rule arriv
   const dismiss = dialog.getByRole("button", { name: t("composer.dismiss"), exact: true });
   await dismiss.waitFor();
   expect(await dialog.getByLabel(t("account.passkey.label")).count()).toBe(0);
+  await page.evaluate(async () => { await document.fonts.ready; });
   const before = await dismiss.boundingBox();
   answer();
   await dialog.getByLabel(t("account.passkey.label")).waitFor();
