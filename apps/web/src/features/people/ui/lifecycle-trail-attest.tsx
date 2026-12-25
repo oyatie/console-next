@@ -10,6 +10,7 @@ import { OverrideSheet } from "../../../ui/override-sheet/override-sheet";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { useNeedsNote } from "../../../lib/reason-codes";
 import { todayKst } from "../../../lib/pure/today";
+import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { completeCaseItem, trailPayloadHash, LIFECYCLE_CASE_READS, type CaseItem, type CompleteItem } from "../api/lifecycle-trail";
@@ -25,7 +26,9 @@ export function AttestSheet({ caseId, item, onClose }: { caseId: string; item: C
   const command = useCommand({
     run: (body: CompleteItem) => completeCaseItem(caseId, item.id, body),
     invalidates: LIFECYCLE_CASE_READS,
-    onSuccess: onClose,
+    settle: true,
+    // The button that opened this is gone by then: the focus goes to the item it recorded.
+    onSuccess: () => { onClose(); focusSoon(`trail-${item.id}`); },
   });
   const ready = isDate(date) && name.trim() && URL.canParse(url) && new URL(url).protocol === "https:" && code && (!needsNote || note.trim());
   const [hash, setHash] = useState("");

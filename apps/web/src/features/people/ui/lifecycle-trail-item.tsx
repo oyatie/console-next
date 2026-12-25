@@ -23,7 +23,7 @@ export function TrailCaseEnd({ value }: { value: LifecycleCase }) {
 
 export function TrailItem({ item, value, onRecord, deadline }: { item: CaseItem; value: LifecycleCase; onRecord?: (target: string) => void; deadline?: ReactNode }) {
   return <>
-    <div className="row"><b>{item.filing_kind && item.insurer ? `${filingLabel(item.insurer)} ${filingLabel(item.filing_kind)}` : trailItemLabel(item.label_key, item.label)}</b><Chip>{item.status_code === "PRE_CONSOLE" ? t("lifecycle.trail.preConsole") : trailText(`lifecycle.trail.status.${item.status}`)}</Chip></div>
+    <div className="row" id={`trail-${item.id}`} tabIndex={-1}><b>{item.filing_kind && item.insurer ? `${filingLabel(item.insurer)} ${filingLabel(item.filing_kind)}` : trailItemLabel(item.label_key, item.label)}</b><Chip>{item.status_code === "PRE_CONSOLE" ? t("lifecycle.trail.preConsole") : trailText(`lifecycle.trail.status.${item.status}`)}</Chip></div>
     {item.status_code !== "PRE_CONSOLE" && (item.due_rule_ref || item.opens_rule_ref || deadline) && <ItemWindow item={item} deadline={deadline} />}
     {item.owner_line && <p>{t("lifecycle.trail.owner", { line: ownerLabel(item.owner_line) })}</p>}
     <ItemEvidence item={item} employeeId={value.employee_id} />
