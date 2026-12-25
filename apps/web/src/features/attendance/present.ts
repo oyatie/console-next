@@ -96,6 +96,13 @@ export const refusalText = (code: string) => {
   return id ? t(id) : undefined;
 };
 
+type RowFound = { code: string; message: string; employee_number?: string; person?: { name: string; employee_number?: string | null } };
+/** Why an imported row is held; a row whose number or name is somebody else's says who was found for it. */
+export const heldRowText = ({ code, message, employee_number, person }: RowFound) =>
+  !person ? refusalText(code) ?? message
+    : code === "employee_name_mismatch" && employee_number ? t("attendance.import.numberOf", { name: person.name })
+      : t("attendance.import.idOf", { name: [person.name, person.employee_number].filter(Boolean).join(" ") });
+
 /** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", "8h+2 · no clock times", or its kind (absent …). */
 export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[], declared?: DeclaredHours, breakMinutes?: number): string {
   if (kind === "TIMES") {

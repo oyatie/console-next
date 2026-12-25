@@ -18,6 +18,7 @@ import { InboxRead } from "../features/home/ui/inbox-read";
 import { isInboxRow, useInboxRead } from "../features/home/ui/use-inbox-read";
 import { entitiesRef } from "../reference/entity/api";
 import { unitsQuery } from "../reference/org/api";
+import { ChangeReceipt } from "../reference/org/ui/change-receipt";
 import { readRequirement } from "./route-reads";
 
 const RECEIPT_NEED = readRequirement("/setup/go-live");
@@ -26,7 +27,7 @@ const ORG_NEED = readRequirement("/org");
 
 /** Setup and operating work share the same server queue. */
 export function HomeScreen() {
-  return <InboxRead preview><HomeContent /></InboxRead>;
+  return <InboxRead preview><HomeContent /><ChangeReceipt on="inbox" /></InboxRead>;
 }
 
 function HomeContent() {

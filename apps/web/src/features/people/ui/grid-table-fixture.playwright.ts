@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
+import { e2eBrowser } from "../../../../../../e2e/browser";
 
 export { expect };
 
@@ -12,6 +13,9 @@ export const test = base.extend({
     expect(errors).toEqual([]);
   },
 });
+
+/** Safari passes over buttons on Tab alone, on every page. */
+export const TAB = e2eBrowser() === "webkit" ? "Alt+Tab" : "Tab";
 
 export async function mount(page: Page, bounded = false, variant = "table", readOnly = false) {
   if (variant === "page") await page.route("**/api/v1/access/me", (route) => route.fulfill({ json: {
@@ -61,7 +65,11 @@ export async function expectWindowAt(page: Page, row: number) {
   expect(coverage).toEqual({ coversTop: true, coversBottom: true, visible: true });
 }
 
+/** Onto the chosen cells where the cell is one of them, and otherwise with that cell chosen first: a paste goes where the keys are. */
 export async function pasteClipboard(cell: Locator, values: Record<string, string>) {
+  await cell.evaluate((element) => {
+    if (element.ariaSelected !== "true" || !element.closest('[role="grid"]')!.contains(document.activeElement)) (element as HTMLElement).focus();
+  });
   await cell.evaluate((element, contents) => {
     const data = new DataTransfer();
     for (const [type, value] of Object.entries(contents)) data.setData(type, value);
@@ -70,3 +78,7 @@ export async function pasteClipboard(cell: Locator, values: Record<string, strin
     element.dispatchEvent(event);
   }, values);
 }
+
+/** The list is read again after a colleague recorded something else of one person, or took them out of it. */
+export const readAgain = (page: Page, detail: { id: string; job: string | null } | { id: string; gone: true }) =>
+  page.evaluate((changed) => { window.dispatchEvent(new CustomEvent("grid-fixture-read", { detail: changed })); }, detail);

@@ -42,6 +42,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await mount(page, true);
     await page.locator("html").evaluate((element, theme) => { element.dataset.theme = theme; }, width === 390 ? "dark" : "light");
+    await page.locator("#grid-0-2").click();
     await page.locator("#grid-0-2").evaluate((cell) => {
       const clipboardData = new DataTransfer();
       clipboardData.setData("text/plain", '"HR\tlead\nPM"\r\n"HR, payroll"\r\n');

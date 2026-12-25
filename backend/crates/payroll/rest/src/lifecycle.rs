@@ -34,9 +34,7 @@ use console_inbox_application::EmitInboxDocCommand;
 use console_inbox_domain::{InboxDocKind, NewInboxDoc};
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext, UserId};
 use console_payroll_adapter_postgres::PayrollRunDetail;
-use console_payroll_adapter_postgres::lifecycle::{
-    self, ExceptionPage, PayrollException, PayslipDeliverySummary,
-};
+use console_payroll_adapter_postgres::lifecycle::{self, ExceptionPage, PayslipDeliverySummary};
 use console_platform_authz::Feature;
 use console_platform_db::{with_audit, with_audits};
 use serde::Deserialize;
@@ -185,54 +183,6 @@ pub(crate) async fn list_exceptions(
     Ok(Json(page).into_response())
 }
 
-#[derive(Debug, Deserialize)]
-pub(crate) struct ResolveExceptionBody {
-    action: String,
-    reason: Option<String>,
-}
-
-pub(crate) async fn resolve_exception(
-    State(state): State<PayrollRestState>,
-    headers: HeaderMap,
-    Path((run_id, exception_id)): Path<(Uuid, Uuid)>,
-    Json(body): Json<ResolveExceptionBody>,
-) -> Result<Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    let (org, actor) = (principal.org_id, principal.user_id);
-    let pool = state.store.pool().clone();
-    let exception = with_audits::<_, PayrollException, RestError>(&pool, org, move |tx| {
-        Box::pin(async move {
-            require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let exception = crate::run_calculation::resolve_exception_in_tx(
-                tx,
-                run_id,
-                exception_id,
-                *actor.as_uuid(),
-                &body.action,
-                body.reason.as_deref(),
-            )
-            .await
-            .map_err(RestError::from_lifecycle)?;
-            let event = audit_event(
-                actor,
-                org,
-                "payroll_run.exception_resolve",
-                "payroll_run_exception",
-                exception_id,
-                Some(json!({
-                    "run_id": run_id,
-                    "action": body.action,
-                    "reason": body.reason,
-                    "status": exception.status,
-                })),
-            )?;
-            Ok((exception, vec![event]))
-        })
-    })
-    .await?;
-    Ok(Json(exception).into_response())
-}
-
 // ---------------------------------------------------------------------------
 // Submission / decision / withdrawal
 // ---------------------------------------------------------------------------
@@ -309,7 +259,8 @@ pub(crate) async fn decide_run(
                 reason_code: None,
                 comment: body.reason.as_deref(),
                 expected_step_id: body.expected_step_id,
-                expected_version: body.expected_version.as_deref(),
+                // A screen that names no version is an old one: refused as a changed run is.
+                expected_version: Some(body.expected_version.as_deref().unwrap_or_default()),
                 verify: Some(crate::OVERTIME_CHECKS),
                 step_up_verified,
             };

@@ -54,7 +54,7 @@ Components:
 | Marker | `<span data-marker>` inside the label | The word for required or optional. |
 | Row | `<div>` | The options, then `add`. `data-columns` carries `columns`. |
 | Option | `<label>` | A visually hidden `<input type="radio">`, then the parts below. |
-| Dot | `<span aria-hidden>` | Cards only. The radio mark. |
+| Dot | `<span aria-hidden>` | Cards only. The radio mark, a circle. |
 | Tick | `<svg aria-hidden>` | Pills only. A check, hidden until the pill is chosen. Its space is always kept, so choosing a pill moves nothing. |
 | Option label | `<span>` | The option's `content`, or its `label`. |
 | Description | `<span>` | The option's `description`. |
@@ -95,7 +95,7 @@ Every radio group and the checkbox group share three things: the group label is 
 | Control | Look |
 |---|---|
 | Segmented control | One box with a 1 px `--control-border` border, a 6 px radius and a `--surface` fill, as wide as its segments. Each segment is at least 32 px high (`--target`), with 16 px side padding, medium weight and a 1 px line between segments. Text inherits the body size, 14 px. Segments wrap inside the box when the row is too narrow. |
-| Radio cards | A grid with an 8 px gap. Each card has 12 px padding, a 1 px `--border` border, a 6 px radius and a `--surface` fill. The dot is 16 px with a 2 px `--control-border` border. The label is medium; the description is 12 px `--steel`; the reason is 12 px `--warn-tx`. `columns={2}` or `columns={3}` makes the grid that many equal columns; without it the cards stack. |
+| Radio cards | A grid with an 8 px gap. Each card has 12 px padding, a 1 px `--border` border, a 6 px radius and a `--surface` fill. The dot is a 16 px circle with a 2 px `--control-border` border. The label is medium; the description is 12 px `--steel`; the reason is 12 px `--warn-tx`. `columns={2}` or `columns={3}` makes the grid that many equal columns; without it the cards stack. |
 | Pills | A wrapping row with an 8 px gap. Each pill is at least 32 px high, with 12 px side padding, a 1 px `--control-border` border, a 16 px radius (`calc(var(--target) / 2)`), and 13 px text on one line with a medium label. |
 | `ChoiceAdd` | A pill with a dashed border and `--steel` text. |
 | Select | The control box of [`Field`](field.md): 40 px high (`--field-h`). |
@@ -355,7 +355,7 @@ it on screen in a segment, a card or a pill. `disabled` is the reason the option
 | `--primary` | `border`, `border-color`, `color`, `outline` |
 | `--primary-soft` | `background` |
 | `--radius` | `border-radius` |
-| `--radius-lg` | `border-radius` |
+| `--radius-full` | `border-radius` |
 | `--space-1` | `gap`, `margin-top` |
 | `--space-2` | `gap` |
 | `--space-3` | `gap`, `padding` |

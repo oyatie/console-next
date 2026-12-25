@@ -20,6 +20,8 @@ beforeAll(async () => {
         await loadCatalog('ko');
         function App() {
           const [value, onChange] = useState(null);
+          if (location.search) return createElement(ChoiceField, { label: 'Placement', required: false, value, onChange,
+            options: [{ value: 'unit', label: 'Unit', description: 'Under a workplace' }, { value: 'none', label: 'Later' }] });
           return createElement(ChoiceField, { label: '배치', required: false, look: 'chips', value, onChange,
             options: [{ value: 'unit', label: '부서' }, { value: 'site', label: '사업장 직속 · 부서 없이' }, { value: 'none', label: '나중에 배치' }] });
         }
@@ -27,7 +29,7 @@ beforeAll(async () => {
       ` : undefined }],
   });
   await server.listen(); browser = await chromium.launch(); page = await browser.newPage();
-  await page.route("**/choice-test", route => route.fulfill({ contentType: "text/html", body: '<html lang="ko"><title>배치</title><div id="root"></div><script type="module" src="/choice-test.js"></script></html>' }));
+  await page.route(/\/choice-test(\?cards)?$/, route => route.fulfill({ contentType: "text/html", body: '<html lang="ko"><title>배치</title><div id="root"></div><script type="module" src="/choice-test.js"></script></html>' }));
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
@@ -54,4 +56,17 @@ test("chip selection reserves the checkmark without moving any option", async ()
     }
     expect(await geometry()).toEqual(before);
   }
+});
+
+test("a described choice is marked by a circle, before and after it is chosen", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}choice-test?cards`);
+  const card = page.locator("label").filter({ has: page.getByRole("radio") }).first();
+  const mark = () => card.locator("span[aria-hidden]").evaluate(el => {
+    const { width, height } = el.getBoundingClientRect();
+    return { square: width === height, round: parseFloat(getComputedStyle(el).borderRadius) >= width / 2 };
+  });
+  expect(await mark()).toEqual({ square: true, round: true });
+  await card.click();
+  expect(await card.getByRole("radio").isChecked()).toBe(true);
+  expect(await mark()).toEqual({ square: true, round: true });
 });

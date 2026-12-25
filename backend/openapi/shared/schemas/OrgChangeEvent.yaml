@@ -23,3 +23,7 @@ properties:
     description: An OrgChangeStatus wire value.
   reason:
     type: string
+    description: The two dates, old and new, joined by a slash where the action is date.passed.
+  reasonCode:
+    type: string
+    description: The stable code of a returned step's reason, or of what refused the change on its date (an error code in capitals).

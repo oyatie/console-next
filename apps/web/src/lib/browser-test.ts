@@ -56,6 +56,20 @@ export async function pressEscapeIn(page: Page, dialog: Locator) {
   await page.keyboard.press("Escape");
 }
 
+/**
+ * Presses the button in the frame that first draws every one of these texts, as the second press of a double click may:
+ * a press sent from the test would come too late on a busy machine. Ask for it before the first press, await it after.
+ */
+export const pressOnceDrawn = (button: Locator, ...texts: string[]) => button.evaluate((node, wanted) => new Promise<void>(done => {
+  const observer = new MutationObserver(() => {
+    if (!wanted.every(text => document.body.textContent.includes(text))) return;
+    observer.disconnect();
+    (node as HTMLElement).click();
+    done();
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+}), texts);
+
 /** The trigger of the `SelectField` with this label: its name is the shown value, a space, then the label. */
 export const selectTrigger = (page: Page, label: string) =>
   page.getByRole("button", { name: new RegExp(` ${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });

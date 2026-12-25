@@ -23,6 +23,7 @@ import {
   attendanceImportSummaryQuery,
   dryRunAttendanceImport,
   previewAttendanceImport,
+  type AttendanceImportApplied,
   type AttendanceImportDryRun,
   type AttendanceImportPreview,
 } from "../api";
@@ -36,7 +37,13 @@ const ACCEPT: readonly Accept[] = [
   { mime: "text/csv", ext: ".csv" },
 ];
 const MAX_BYTES = 16 * 1024 * 1024;
+type Asked = { file: File; start: string; end: string };
 type KpiFilter = "all" | "error" | "duplicate" | "missing" | "ambiguous";
+
+/** The rows whose day was there already, those another import booked in between among them. */
+const alreadyApplied = (res: AttendanceImportApplied) => res.already_applied_rows + res.skipped;
+const receiptText = (res: AttendanceImportApplied) =>
+  t("attendance.import.appliedReceipt", { inserted: res.inserted, held: res.error_rows, there: alreadyApplied(res) });
 
 export function ImportConsoleView() {
   const punchImportEnabled = useReleaseToggle("attendance-punch-import");
@@ -45,36 +52,33 @@ export function ImportConsoleView() {
   const [file, setFile] = useState<File | null>(null);
   const [periodStart, setPeriodStart] = useState(`${today.slice(0, 7)}-01`);
   const [periodEnd, setPeriodEnd] = useState(today);
-  const [preview, setPreview] = useState<AttendanceImportPreview | null>(null);
-  const [dryRun, setDryRun] = useState<AttendanceImportDryRun | null>(null);
   const [kpiFilter, setKpiFilter] = useState<KpiFilter>("all");
-  const [ack, setAck] = useState<string[]>([]);
   const [punchOpen, setPunchOpen] = useState(false);
-  const [applied, setApplied] = useState<{
-    inserted: number;
-    skipped: number;
-    errorRows: number;
-    skippedRows: AttendanceImportDryRun["row_errors"];
-  } | null>(null);
+  // Each answer is kept with what it was made for and counts only for that: a reading for the file and dates on screen,
+  // a check for that reading, the tick and the receipt for that check. One that comes in after a change is not shown.
+  const [read, setRead] = useState<(Asked & { res: AttendanceImportPreview }) | null>(null);
+  const [checked, setChecked] = useState<AttendanceImportDryRun | null>(null);
+  const [acked, setAcked] = useState<AttendanceImportDryRun | null>(null);
+  const [imported, setImported] = useState<AttendanceImportApplied | null>(null);
+  const onScreen = (asked: Asked | null | undefined) => asked != null && asked.file === file && asked.start === periodStart && asked.end === periodEnd;
+  const preview = read && onScreen(read) ? read.res : null;
+  const dryRun = preview && checked?.run_id === preview.run_id ? checked : null;
+  const ack = dryRun && acked === dryRun ? ["ack"] : [];
+  const applied = dryRun && imported?.run_id === dryRun.run_id ? imported : null;
 
   const previewCmd = useCommand({
-    run: async () => {
-      if (!file) throw new Error("missing_file");
-      const res = await previewAttendanceImport(file, periodStart, periodEnd);
-      setPreview(res);
-      setDryRun(null);
-      setAck([]);
-      setApplied(null);
+    run: async (asked: Asked) => {
+      const res = await previewAttendanceImport(asked.file, asked.start, asked.end);
+      setRead({ ...asked, res });
       return res;
     },
     invalidates: ["/api/v1/hr/attendance-import/summary"],
   });
 
   const dryRunCmd = useCommand({
-    run: async () => {
-      if (!preview) throw new Error("missing_preview");
-      const res = await dryRunAttendanceImport(preview.run_id);
-      setDryRun(res);
+    run: async (runId: string) => {
+      const res = await dryRunAttendanceImport(runId);
+      setChecked(res);
       setKpiFilter("all");
       return res;
     },
@@ -82,31 +86,19 @@ export function ImportConsoleView() {
   });
 
   const applyCmd = useCommand({
-    run: async () => {
-      if (!preview) throw new Error("missing_preview");
-      const res = await applyAttendanceImport(preview.run_id, ack.includes("ack"));
-      setApplied({
-        inserted: res.inserted,
-        skipped: res.skipped,
-        errorRows: res.error_rows ?? 0,
-        skippedRows: res.skipped_rows ?? [],
-      });
+    run: async (check: AttendanceImportDryRun) => {
+      const res = await applyAttendanceImport(check.run_id, acked === check);
+      setImported(res);
+      // Applying checks every row again: what it held is what the page shows from here on.
+      const after = { ...check, ready_rows: res.inserted, error_rows: res.error_rows, already_applied_rows: alreadyApplied(res), row_errors: res.skipped_rows ?? [] };
+      setChecked(after);
+      setAcked((ticked) => (ticked === check ? after : ticked));
       return res;
     },
     invalidates: ["/api/v1/hr/attendance-import/summary", "/api/v1/attendance"],
     awaitFirstRead: true,
-    announce: (res) => t("attendance.import.appliedReceipt", { inserted: res.inserted, skipped: res.skipped }),
+    announce: receiptText,
   });
-
-  const startUpload = () => {
-    previewCmd.mutate(undefined);
-  };
-  const startDryRun = () => {
-    dryRunCmd.mutate(undefined);
-  };
-  const startApply = () => {
-    applyCmd.mutate(undefined);
-  };
 
   const denied = summary.error instanceof ApiError && summary.error.status === 403;
   const filteredErrors = (dryRun?.row_errors ?? []).filter((row) => {
@@ -124,7 +116,7 @@ export function ImportConsoleView() {
     : t("attendance.import.invalidDateRange");
   const canApply = Boolean(dryRun && dryRun.ready_rows > 0 && ack.includes("ack") && !applied);
   const applyBlockReason = applied
-    ? t("attendance.import.appliedReceipt", { inserted: applied.inserted, skipped: applied.skipped })
+    ? receiptText(applied)
     : !dryRun
       ? t("attendance.import.step.dryRun")
       : dryRun.ready_rows === 0
@@ -133,7 +125,10 @@ export function ImportConsoleView() {
           ? t("attendance.import.blockedAck")
           : null;
 
-  const commandError = previewCmd.error ?? dryRunCmd.error ?? applyCmd.error;
+  // A failure is said for what is on screen; one whose outcome is not known yet stays until it is checked.
+  const failure = (cmd: { error: unknown; isChecking: boolean }, theirs: boolean) => (theirs || cmd.isChecking ? cmd.error : null);
+  const commandError =
+    failure(previewCmd, onScreen(previewCmd.variables)) ?? failure(dryRunCmd, dryRunCmd.variables === preview?.run_id) ?? failure(applyCmd, applyCmd.variables === dryRun);
 
   return (
     <ListRecord
@@ -157,7 +152,7 @@ export function ImportConsoleView() {
       }
       notes={
         applied ? (
-          <Receipt state="recorded" message={t("attendance.import.appliedReceipt", { inserted: applied.inserted, skipped: applied.skipped })} />
+          <Receipt state="recorded" message={receiptText(applied)} />
         ) : commandError ? (
           <CommandError error={commandError} />
         ) : undefined
@@ -170,6 +165,7 @@ export function ImportConsoleView() {
               { key: "all", label: t("attendance.import.kpi.all"), value: dryRun.input_rows, active: kpiFilter === "all", onPress: () => setKpiFilter("all") },
               { key: "ready", label: t("attendance.import.kpi.ready"), value: dryRun.ready_rows },
               { key: "errors", label: t("attendance.import.kpi.errors"), value: dryRun.error_rows, tone: dryRun.error_rows > 0 ? "danger" : undefined, active: kpiFilter === "error", onPress: () => setKpiFilter("error") },
+              ...(dryRun.already_applied_rows > 0 ? [{ key: "applied", label: t("attendance.import.kpi.applied"), value: dryRun.already_applied_rows }] : []),
               { key: "duplicates", label: t("attendance.import.kpi.duplicates"), value: dryRun.duplicate_rows, tone: dryRun.duplicate_rows > 0 ? "warn" : undefined, active: kpiFilter === "duplicate", onPress: () => setKpiFilter("duplicate") },
               { key: "missing", label: t("attendance.import.kpi.missing"), value: dryRun.missing_employee_rows, tone: dryRun.missing_employee_rows > 0 ? "warn" : undefined, active: kpiFilter === "missing", onPress: () => setKpiFilter("missing") },
               { key: "ambiguous", label: t("attendance.import.kpi.ambiguous"), value: dryRun.ambiguous_employee_rows, tone: dryRun.ambiguous_employee_rows > 0 ? "warn" : undefined, active: kpiFilter === "ambiguous", onPress: () => setKpiFilter("ambiguous") },
@@ -183,12 +179,13 @@ export function ImportConsoleView() {
         ) : (
           <div className={s.paneBody}>
             <RecordPaneSection title={t("attendance.import.step.upload")}>
-              <div className={s.paneBody}>
+              {/* An import that was sent keeps its file and dates on screen until its outcome is known. */}
+              <fieldset className={`form__group ${s.paneBody}`} disabled={applyCmd.isPending}>
                 <FileDrop
                   label={t("attendance.import.fileLabel")}
                   accept={ACCEPT}
                   maxBytes={MAX_BYTES}
-                  onFiles={(files) => setFile(files[0] ?? null)}
+                  onFiles={(files) => applyCmd.isPending || setFile(files[0] ?? null)}
                 >
                   {file ? <span className="muted">{file.name}</span> : undefined}
                 </FileDrop>
@@ -215,7 +212,7 @@ export function ImportConsoleView() {
                       variant="primary"
                       className={s.nowrap}
                       disabled={previewCmd.isPending}
-                      onClick={startUpload}
+                      onClick={() => file && previewCmd.mutate({ file, start: periodStart, end: periodEnd })}
                     >
                       {t("attendance.import.uploadAction")}
                     </Button>
@@ -231,7 +228,7 @@ export function ImportConsoleView() {
                     />
                   )}
                 </div>
-              </div>
+              </fieldset>
             </RecordPaneSection>
 
             {preview && (
@@ -252,6 +249,7 @@ export function ImportConsoleView() {
                         </Chip>
                       );
                     })}
+                    {preview.unnamed_rows > 0 && <Chip tone="warn">{t("attendance.import.unnamedRows", { rows: preview.unnamed_rows })}</Chip>}
                   </div>
                   <div className={s.paneActions}>
                     <Button
@@ -259,7 +257,7 @@ export function ImportConsoleView() {
                       variant="primary"
                       className={s.nowrap}
                       disabled={dryRunCmd.isPending}
-                      onClick={startDryRun}
+                      onClick={() => dryRunCmd.mutate(preview.run_id)}
                     >
                       {t("attendance.import.dryRunAction")}
                     </Button>
@@ -272,14 +270,14 @@ export function ImportConsoleView() {
               <ImportApplySection
                 readyRows={dryRun.ready_rows}
                 errorRows={dryRun.error_rows}
-                allErrors={applied?.skippedRows.length ? applied.skippedRows : dryRun.row_errors}
+                allErrors={dryRun.row_errors}
                 filteredErrors={filteredErrors}
                 ack={ack}
-                onAckChange={setAck}
+                onAckChange={(ids) => setAcked(ids.includes("ack") ? dryRun : null)}
                 canApply={canApply}
                 applyBlockReason={applyBlockReason}
                 pending={applyCmd.isPending}
-                onApply={startApply}
+                onApply={() => applyCmd.mutate(dryRun)}
               />
             )}
 

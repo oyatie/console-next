@@ -183,6 +183,18 @@ pub async fn approve_in_inbox(ctx: &http::Ctx, run: Uuid) -> (StatusCode, Value)
         .await
 }
 
+/// The version a run's own screen shows, and names when it decides.
+#[allow(dead_code)]
+pub async fn run_version(pool: &PgPool, org: Uuid, run: Uuid) -> String {
+    let mut tx = pool.begin().await.unwrap();
+    console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx(
+        &mut tx, org, run,
+    )
+    .await
+    .unwrap()
+    .unwrap()
+}
+
 /// The payroll documents in the reader's pending box.
 #[allow(dead_code)]
 pub async fn pending_payroll(ctx: &http::Ctx) -> Vec<String> {

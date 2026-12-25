@@ -7,8 +7,11 @@ const SEX = { MALE: "남", FEMALE: "여" };
 test("a typed cell reads as a value, a keep, or why it is not one", () => {
   expect(readCell(f("sex"), "여", SEX)).toEqual({ send: "FEMALE" });
   expect(readCell(f("sex"), "M?", SEX)).toEqual({ bad: "choice", suggest: undefined });
-  expect(readCell(f("job"), "  ", SEX)).toEqual({ keep: true });
-  expect(readCell(f("job"), "∅", SEX)).toEqual({ send: null });
+  // Emptied, a cell clears what is recorded; what everyone must have stays.
+  for (const blank of ["  ", "∅"]) {
+    for (const key of ["job", "sex", "address", "leave_base_date", "qualifications"]) expect(readCell(f(key), blank, SEX), key).toEqual({ send: null });
+    for (const key of ["name", "hire_date", "birth_date", "employee_number", "employment_type"]) expect(readCell(f(key), blank, SEX), key).toEqual({ keep: true });
+  }
   expect(readCell(f("hire_date"), "2026.10.12", SEX)).toEqual({ send: "2026-10-12" });
   expect(readCell(f("hire_date"), "2026-13-01", SEX)).toEqual({ bad: "date" });
   for (const day of ["2024. 3. 4.", "20240304"]) expect(readCell(f("hire_date"), day, SEX), day).toEqual({ send: "2024-03-04" });
@@ -20,9 +23,10 @@ test("a typed cell reads as a value, a keep, or why it is not one", () => {
   expect(readCell(f("address"), "••••경기 평택시 고덕동 31", SEX)).toEqual({ bad: "address" });
 });
 
-test("a spreadsheet copy splits into rows and cells; a row counts its changes and errors", () => {
+test("a spreadsheet copy splits into rows and cells; a row counts its changes, the cells it empties and its errors", () => {
   expect(parseTsv("a\tb\nc\td\n")).toEqual([["a", "b"], ["c", "d"]]);
-  expect(rowState([{ send: "FEMALE" }, { keep: true }, { bad: "date" }], ["남", "x", ""], ["여", "", "2026-13-01"])).toEqual({ changed: 1, errors: 1 });
+  expect(rowState([{ send: "FEMALE" }, { keep: true }, { bad: "date" }], ["남", "x", ""], ["여", "", "2026-13-01"])).toEqual({ changed: 1, errors: 1, emptied: 0 });
+  expect(rowState([{ send: null }, { send: "a" }, { send: null }], ["x", "", ""], ["", "a", ""])).toEqual({ changed: 2, errors: 0, emptied: 1 });
 });
 
 test("a quoted spreadsheet cell keeps embedded tabs, newlines and commas", () => {

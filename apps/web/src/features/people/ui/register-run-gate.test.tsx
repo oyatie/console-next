@@ -10,7 +10,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({
   data: { is_ops: false, entries: [{ domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: "LEGAL_ENTITY" } }] },
 }) }));
 vi.mock("../../../lib/react/denied", () => ({ Denied: () => <section aria-label="Access refused" /> }));
-vi.mock("./use-register", () => ({ useRegister: () => ({ mutate: vi.fn() }), useUndoRegister: () => ({ mutate: vi.fn() }) }));
+vi.mock("./use-register", () => ({ useRegister: () => ({ mutate: vi.fn() }), useUndoRegister: () => ({ mutate: vi.fn() }), useUndoAll: () => ({ mutate: vi.fn() }) }));
 beforeAll(() => loadCatalog("ko"));
 
 // Registering in a row is the sheet's registration repeated: a grant over one legal entity registers into it.

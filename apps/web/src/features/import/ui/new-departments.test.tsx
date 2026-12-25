@@ -9,6 +9,8 @@ import { ApiError } from "../api";
 import { NewDepartments } from "./new-departments";
 
 const command = vi.hoisted(() => ({ options: {} as { run?: (input: undefined, key: string) => unknown; onSuccess?: () => void }, error: null as unknown }));
+const moved = vi.hoisted(() => ({ focus: vi.fn() }));
+vi.mock("../../../lib/react/announce", async (actual) => ({ ...(await actual<object>()), focusSoon: moved.focus }));
 const batches = vi.hoisted(() => ({ calls: [] as unknown[][] }));
 const read = vi.hoisted(() => ({ entities: {} }));
 vi.mock("../../../lib/react/command", async (actual) => ({ ...(await actual<object>()), useCommand: (options: typeof command.options) => {
@@ -50,11 +52,8 @@ test("the departments are created at each row's own workplace in one batch, then
     { op: "CREATE", name: "Synthetic Crew Team", workplace_id: SITE },
     { op: "CREATE", name: "Synthetic Team", workplace_id: PLANT },
   ]]]);
-  const heading = { focus: vi.fn() };
-  vi.stubGlobal("document", { getElementById: (id: string) => (id === "import-dry" ? heading : null) });
   command.options.onSuccess!();
-  vi.unstubAllGlobals();
-  expect(heading.focus).toHaveBeenCalled();
+  expect(moved.focus).toHaveBeenCalledWith("import-dry");
   expect(answered).toEqual([initialPicks()]);
 });
 

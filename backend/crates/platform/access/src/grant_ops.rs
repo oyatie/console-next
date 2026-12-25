@@ -105,7 +105,7 @@ async fn role_lines(
     lines_of(tx, actor.org(), role, version).await
 }
 
-fn require_scope_edit(actor: &Actor, at: &NodePath) -> AccessResult<()> {
+pub(crate) fn require_scope_edit(actor: &Actor, at: &NodePath) -> AccessResult<()> {
     if actor.may(
         console_platform_authz::access::Domain::Access,
         Level::Edit,
@@ -117,7 +117,7 @@ fn require_scope_edit(actor: &Actor, at: &NodePath) -> AccessResult<()> {
     }
 }
 
-async fn check_inner(
+pub(crate) async fn check_inner(
     tx: &mut Transaction<'_, Postgres>,
     actor: &Actor,
     phase: TenantPhase,
@@ -222,7 +222,13 @@ async fn check_inner(
                     "the grant is already revoked or ended",
                 ));
             }
-            let path = node_path(tx, org, row.kind, row.node_id).await?;
+            let path = match (op, node_path(tx, org, row.kind, row.node_id).await) {
+                // The grant of a closed department stays on record: whoever manages the whole company's access ends it.
+                (Op::Revoke { .. }, Err(gone)) if gone.code == "scope_node_not_found" => {
+                    actor.tenant()
+                }
+                (_, path) => path?,
+            };
             require_scope_edit(actor, &path)?;
             let (_, version) = store::role_head(tx, org, row.role_id)
                 .await?
