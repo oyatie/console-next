@@ -62,5 +62,5 @@
 .wrap td :global(.field__input) { box-sizing: border-box; width: 100%; min-width: 0; padding-inline: var(--cell-px); }
 .wrap td [aria-invalid="true"] { border-color: var(--danger-solid); }
 .wrap td :is(input, select) { text-overflow: ellipsis; }
-/* A field that takes the focus stands clear of the sticky bar, with the tag or the error under it. */
-.wrap tbody tr:last-child :is(input, select, button) { scroll-margin-block-end: calc(var(--space-6) * 3 + var(--space-5)); }
+/* A field that takes the focus stands clear of the sticky bar, with the tag or the two lines of an error under it. */
+.wrap tbody tr:last-child :is(input, select, button) { scroll-margin-block-end: calc(var(--space-6) * 4); }
