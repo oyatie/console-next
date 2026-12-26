@@ -22,6 +22,10 @@ export const movedLeaveText = (leave: Leave & { other_days?: LeaveQuestion | nul
   return suggested ? `${leaveText(leave)} → ${suggested}` : leaveText(leave);
 };
 
+/** Who asked for another day, in their own words where they wrote any. */
+export const askedText = ({ asked_by, message }: LeaveQuestion) =>
+  message ? [asked_by, message].filter(Boolean).join(": ") : asked_by && t("leave.otherDays.by", { name: asked_by });
+
 export const suggestedDaysText = (asked: LeaveQuestion | null | undefined) =>
   asked?.start_date && asked.end_date ? leavePeriodText({ start_date: asked.start_date, end_date: asked.end_date }) : undefined;
 

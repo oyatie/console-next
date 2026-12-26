@@ -2,6 +2,7 @@
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, label } from "../../../lib/labels";
+import { askedText } from "../../../lib/leave-text";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
@@ -12,6 +13,7 @@ import type { AttentionInboxItem } from "../domain/inbox-filter";
 import { InboxActivity } from "./inbox-activity";
 import { InboxComments } from "./inbox-comments";
 import { Subject, reasonLines, recordAction, taskTitleKey, type RowAction } from "./grouped-queue";
+import s from "./worklist-console.module.css";
 
 /** Item facts come from the loaded queue; opening a column reads only the item's own activity. */
 export function InboxRecord({ item, action, extra, focusAfter, onBack }: { item?: AttentionInboxItem; action?: RowAction; extra?: RowAction; focusAfter?: string; onBack: () => void }) {
@@ -27,12 +29,15 @@ export function InboxRecord({ item, action, extra, focusAfter, onBack }: { item?
   </> });
   else if (item.age_days != null) facts.push({ key: "age", label: t("home.inbox.column.due"), value: t("home.inbox.aging", { days: item.age_days }) });
   const reason = reasonLines(item).join(" · ");
-  if (reason) facts.push({ key: "reason", label: t("home.inbox.record.reason"), value: reason });
+  const asked = item.context?.leave?.other_days;
+  if (reason) facts.push({ key: "reason", label: t("home.inbox.record.reason"), value: <>{reason}{asked?.message && <div><bdi>{askedText(asked)}</bdi></div>}</> });
   return <>
     <h3>{t(taskTitleKey(item))}</h3>
-    <div><Chip tone={item.dueTone}>{t(`home.inbox.filter.${item.lane}`)}</Chip></div>
-    <KeyValue items={facts} />
-    <div className="row">{action?.(item, focusAfter)}{recordAction(item, undefined, "home.inbox.record.original", focusAfter)}{extra?.(item)}</div>
+    <div className={s.recordFacts}>
+      <div><Chip tone={item.dueTone}>{t(`home.inbox.filter.${item.lane}`)}</Chip></div>
+      <KeyValue items={facts} />
+      <div className="row">{action?.(item, focusAfter)}{recordAction(item, undefined, "home.inbox.record.original", focusAfter)}{extra?.(item)}</div>
+    </div>
     <InboxActivity id={item.id} />
     {commentsEnabled ? <InboxComments id={item.id} /> : null}
   </>;

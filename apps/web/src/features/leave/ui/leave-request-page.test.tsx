@@ -289,6 +289,8 @@ test("each request nobody has decided can be taken back once that is released, h
   releasedToggles.add("leave-approval-grants");
   const html = renderWithState({ data });
   expect(html.match(new RegExp(`>${withdraw}<`, "g"))).toHaveLength(1);
+  // The row says which request that button takes back, before anything else.
+  expect(html).toContain(`>${fmtDateShortWeekday("2026-12-07")} · ${t("leave.type.annual")} · ${t("leave.balance.days", { days: "1" })}<`);
   expect(html).toContain(`aria-label="${withdraw}: ${t("leave.type.annual")} · ${fmtDateShortWeekday("2026-12-07")}"`);
   expect(html).toContain(t("leave.status.returned"));
 });

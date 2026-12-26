@@ -121,14 +121,14 @@ export function LeaveHistorySection({ items, onWithdraw }: { items: readonly Lea
           return (
             <FormRow
               key={item.id}
-              primary={`${leaveKindText(item)} · ${daysLabel}`}
+              primary={`${leavePeriodText(item)} · ${leaveKindText(item)} · ${daysLabel}`}
               end={<div className={s.historyEnd}>
                 <Chip tone={meta.tone}>{meta.label}</Chip>
                 {onWithdraw && item.status === "pending" && (
                   <Button size="sm" aria-label={`${t("composer.verb.withdraw")}: ${leaveText(item)}`} onClick={() => onWithdraw(item)}>{t("composer.verb.withdraw")}</Button>
                 )}
               </div>}
-              secondary={item.decision_comment ? `${leavePeriodText(item)} · ${item.decision_comment}` : leavePeriodText(item)}
+              secondary={item.decision_comment}
             />
           );
         })}

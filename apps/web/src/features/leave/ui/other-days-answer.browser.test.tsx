@@ -41,7 +41,8 @@ async function open(asked: object, refuse?: string) {
   await button("leave.otherDays.keep").waitFor();
   return sent;
 }
-const button = (id: "leave.otherDays.keep" | "leave.otherDays.move") => page.getByRole("button", { name: t(id), exact: true });
+const OWN = fmtDateShortWeekday("2098-12-30");
+const button = (id: "leave.otherDays.keep" | "leave.otherDays.move") => page.getByRole("button", { name: id === "leave.otherDays.keep" ? t(id, { days: OWN }) : t(id), exact: true });
 const day = () => page.getByRole("textbox", { name: t("leave.otherDays.day") });
 const said = async (text: string) => {
   await element(page.getByText(text, { exact: true })).toBeVisible();
@@ -74,7 +75,7 @@ test("without a suggestion a day has to be chosen before the request moves, and 
   await element(button("leave.otherDays.move")).toBeEnabled();
   expect(await page.locator("body").getAttribute("data-filed")).toBeNull();
   await button("leave.otherDays.keep").click();
-  await said(t("leave.otherDays.kept"));
+  await said(t("leave.otherDays.kept", { days: OWN }));
   expect(sent).toEqual([{ path: "keep-days", body: null }]);
   await page.setViewportSize({ width: 1280, height: 800 });
 }, 60_000);

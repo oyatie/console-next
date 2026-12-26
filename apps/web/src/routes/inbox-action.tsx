@@ -38,8 +38,8 @@ export const inboxAction: RowAction = (item, focusAfter = "inbox-title") => {
     return <InboxCommand id={link.id} command={item.context.command} canDecide={item.can_decide} focusAfter={focusAfter} />;
   }
   if (link?.kind === "period_lock" && item.context?.unlock?.exceptionId) return <UnlockReview lockId={link.id} exceptionId={item.context.unlock.exceptionId} />;
-  const asked = item.context?.leave?.other_days;
-  if (link?.kind === "my_leave" && asked) return <Suspense fallback={null}><OtherDaysAnswer id={link.id} asked={asked} onAnswered={() => focusSoon(focusAfter)} /></Suspense>;
+  const leave = item.context?.leave;
+  if (link?.kind === "my_leave" && leave?.other_days) return <Suspense fallback={null}><OtherDaysAnswer id={link.id} own={leave} asked={leave.other_days} onAnswered={() => focusSoon(focusAfter)} /></Suspense>;
   if (item.kind === "payroll_sole_holder_review" && item.id.startsWith("sole_holder_review:")) return <SoleHolderReview id={item.id} />;
   // Its own link names the decision taken alone; the first one opens the record.
   const taken = soleHolderLink(item);
