@@ -44,14 +44,15 @@ const LEFT_SQL: &str = "WITH closed AS ( \
             AND s.entry_kind IS NOT NULL AND t.superseded_at IS NULL) \
    ) found ORDER BY d.day";
 
-/// The days that a workplace's close covered before the time given with each. A company-wide close
-/// has a payroll lock instead.
-const WORKPLACE_CLOSED_SQL: &str = "SELECT DISTINCT d.employee_id, d.day \
+/// The days that a workplace's close covered before the time given with each, and when the last such
+/// close was. A company-wide close has a payroll lock instead.
+const WORKPLACE_CLOSED_SQL: &str = "SELECT d.employee_id, d.day, max(c.closed_at) \
    FROM unnest($2::uuid[], $3::date[], $4::timestamptz[]) d(employee_id, day, before) \
    JOIN attendance_month_closes c ON c.org_id = $1 AND c.month = date_trunc('month', d.day)::date AND c.closed_at < d.before \
    JOIN employment_assignments a ON a.org_id = $1 AND a.employee_id = d.employee_id AND a.superseded_at IS NULL \
      AND a.valid_from <= d.day AND (a.valid_to IS NULL OR a.valid_to > d.day) \
-   JOIN workplaces w ON w.org_id = $1 AND w.id = a.workplace_id AND w.default_branch_id = c.branch_id";
+   JOIN workplaces w ON w.org_id = $1 AND w.id = a.workplace_id AND w.default_branch_id = c.branch_id \
+   GROUP BY d.employee_id, d.day";
 
 /// A person's day with a time that its close is compared with.
 pub(super) type DayAt = (Uuid, Date, OffsetDateTime);
@@ -89,27 +90,44 @@ pub(super) async fn left_by_month(
     Ok(months.into_values().collect())
 }
 
-/// Those of the days that were closed or locked before the time given with each, with the payroll
-/// lock in force where it was by one alone.
+/// The close or payroll lock that left a day out.
+#[derive(Clone, Copy)]
+pub(super) struct LeftBy {
+    pub(super) at: OffsetDateTime,
+    /// The payroll lock in force, where it was by one alone.
+    pub(super) payroll_lock: Option<Uuid>,
+}
+
+/// Those of the days that were closed or locked before the time given with each.
 pub(super) async fn closed(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     mut days: Vec<DayAt>,
-) -> Result<HashMap<(Uuid, Date), Option<Uuid>>, sqlx::Error> {
-    let closed: Vec<(Uuid, Date)> = sqlx::query_as(WORKPLACE_CLOSED_SQL)
+) -> Result<HashMap<(Uuid, Date), LeftBy>, sqlx::Error> {
+    let closed: Vec<(Uuid, Date, OffsetDateTime)> = sqlx::query_as(WORKPLACE_CLOSED_SQL)
         .bind(org)
         .bind(days.iter().map(|d| d.0).collect::<Vec<_>>())
         .bind(days.iter().map(|d| d.1).collect::<Vec<_>>())
         .bind(days.iter().map(|d| d.2).collect::<Vec<_>>())
         .fetch_all(tx.as_mut())
         .await?;
-    let mut closed: HashMap<_, _> = closed.into_iter().map(|day| (day, None)).collect();
+    let by_workplace = |at| LeftBy {
+        at,
+        payroll_lock: None,
+    };
+    let closed = closed.into_iter();
+    let mut closed: HashMap<_, _> = closed
+        .map(|(person, day, at)| ((person, day), by_workplace(at)))
+        .collect();
     // The look-up of a lock goes through the pay groups of each day: only for the days still open.
     days.retain(|(person, day, _)| !closed.contains_key(&(*person, *day)));
     if !days.is_empty() {
         let locks = payroll_locks_by_day(tx, org, &days).await?;
-        let in_force = |l: &DayLock| l.in_force.then_some(l.lock);
-        closed.extend(locks.iter().map(|l| ((l.employee, l.day), in_force(l))));
+        let by_lock = |l: &DayLock| LeftBy {
+            at: l.locked_at,
+            payroll_lock: l.in_force.then_some(l.lock),
+        };
+        closed.extend(locks.iter().map(|l| ((l.employee, l.day), by_lock(l))));
     }
     Ok(closed)
 }

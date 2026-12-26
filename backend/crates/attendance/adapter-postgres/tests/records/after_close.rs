@@ -15,7 +15,7 @@ use super::own_month::{linked, on, read, record, unlink_hr};
 use super::own_uncounted::{clocks, clocks_stored};
 use super::save::cell;
 use super::support::{TestReads, World, seed};
-use super::thresholds::seed_override;
+use super::thresholds::{seed_override, seed_override_from};
 
 const FRIDAY: Date = date!(2026 - 09 - 25);
 pub(super) const MONDAY: Date = date!(2026 - 09 - 28);
@@ -114,7 +114,7 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
         let (people, days) = (summary.after_close_people, summary.after_close_days);
         let as_scheduled = (
             summary.after_close_as_scheduled_days,
-            summary.after_close_as_scheduled_minutes,
+            summary.after_close_unpaid_minutes,
         );
         (people, days, as_scheduled)
     };
@@ -151,13 +151,16 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
         [false, true],
         "nothing is left to record for one as scheduled"
     );
-    assert_eq!((counted(grid), marked), ((1, 2, (1, 7)), days.clone()));
+    assert_eq!((counted(grid), marked), ((1, 2, (1, 127)), days.clone()));
 
     // Reopened, they still wait for a record; the one recorded is a day like any other.
+    // A number that the company sets later is for the closes after it.
+    let notice = "attendance.excess.notice_minutes";
+    seed_override_from(&w, notice, None, 0, "'2026-10-01'").await;
     unlock(&w, lock, OffsetDateTime::now_utc() + Duration::hours(1)).await;
     let (grid, marked) = board(&w).await;
     assert_eq!(marks(&grid), [true, true], "each can be recorded now");
-    assert_eq!((counted(grid), marked), ((1, 2, (1, 7)), days.clone()));
+    assert_eq!((counted(grid), marked), ((1, 2, (1, 127)), days.clone()));
     unlink_hr(&w).await;
     record(&w, vec![cell(&w, 0, later(1), "9:00-20:00")]).await;
     let (grid, marked) = board(&w).await;
@@ -299,6 +302,9 @@ async fn a_day_waits_when_a_closed_record_leaves_minutes_out(owner: PgPool) {
         let own = on(&own, day);
         let shown = (own.after_close, own.clock.is_some(), own.missing_out);
         assert_eq!(shown, (owed, waits, false), "the person's page: {name}");
+        let stands = entry.is_some() && !owed && name != "clocked in only, left later";
+        let left_out = expected.filter(|_| stands).and_then(|x| x.left_out_minutes);
+        assert_eq!(own.left_out_minutes, left_out, "left out of it: {name}");
         let mut tx = org_tx(&w).await;
         let pressed = at(day, left) + Duration::seconds(30);
         let receipt = waits_for_hr(&mut tx, w.org, w.people[0], pressed).await;

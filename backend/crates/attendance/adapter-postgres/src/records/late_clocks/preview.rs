@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::left_outside;
+use super::{closed, left_outside};
 use crate::records::cells::Judged;
 use crate::records::clocks::stored_clocks;
 use crate::records::roster::Member;
@@ -17,6 +17,7 @@ use crate::schedule::universe::Universe;
 /// Puts it on each previewed day that names the clock event it was decided on.
 pub(in crate::records) async fn show_left_out(
     tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
     u: &Universe,
     members: &HashMap<Uuid, Member>,
     settings: &RecordSettings,
@@ -34,15 +35,27 @@ pub(in crate::records) async fn show_left_out(
     };
     let people: Vec<Uuid> = seen().map(|c| c.employee_id).collect();
     let clocks = stored_clocks(tx, &people, first, last).await?;
+    let stored = clocks.iter().flat_map(|(person, days)| {
+        let days = days.iter();
+        days.map(|(day, stored)| (*person, *day, stored.stored_at))
+    });
+    let closed = closed(tx, org, stored.collect()).await?;
     for j in judged.iter_mut().filter(|j| j.cell.clocked_at.is_some()) {
         let (person, date) = (j.cell.employee_id, j.cell.work_date);
         let stored = clocks.get(&person).and_then(|days| days.get(&date));
         let placed = members.get(&person).and_then(|m| m.on(date));
         if let (Some(after), Some(stored), Some(placed)) = (&mut j.preview.after, stored, placed) {
             let (_, plan) = u.day(&placed, &u.layers_for(&placed), date);
-            let settings = settings.for_entity(placed.legal_entity_id)?;
-            let left = left_outside(date, stored, after.entry.as_ref(), &plan, settings);
-            after.after_close = left.map(|(late, _)| late);
+            let entity = placed.legal_entity_id;
+            let current = settings.for_entity(entity)?;
+            let close = closed.get(&(person, date));
+            let then = close
+                .map(|close| settings.at(entity, close.at))
+                .transpose()?;
+            let notice = then.unwrap_or(current).notice_minutes;
+            let entry = after.entry.as_ref();
+            let left = left_outside(date, stored, entry, &plan, current.long_span_minutes);
+            after.after_close = left.map(|left| left.past(notice));
         }
     }
     Ok(())

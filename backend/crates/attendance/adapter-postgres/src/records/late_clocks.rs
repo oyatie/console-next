@@ -110,9 +110,9 @@ pub(super) fn show_clocks(
 /// the clock events. Closing the month again changes neither, nor does opening it: what is clocked
 /// meanwhile is in no record either, and the month locks again by itself.
 ///
-/// Pay may change by minutes past the end of the plan or the record, more than the company takes
-/// notice of. The days with less, and with minutes before the start, are listed with them too:
-/// nothing is left out of pay unseen.
+/// Pay may change by what the record or the schedule leaves out, if it is more than the company took
+/// notice of when that close was made. The days with less, and with an early arrival, are listed with
+/// them too: nothing is left out of pay unseen.
 ///
 /// `members` and `u` cover the [`weeks`] of `days`, and the members are not cut down to what the
 /// reader may see: whoever reads, the same days wait. A reader shows only the days it may.
@@ -132,7 +132,7 @@ pub(super) async fn late_days(
     let entities = members.iter().flat_map(|m| m.setting_entities());
     settings.add(tx, org, entities).await?;
     let mut before = Vec::new();
-    let mut outside = Vec::new();
+    let mut found = Vec::new();
     for month in months {
         let members = members.iter().filter(|m| month.people.contains(&m.id));
         let members: Vec<_> = members.collect();
@@ -143,40 +143,40 @@ pub(super) async fn late_days(
             for (day, stored) in clocked.get(&m.id).into_iter().flatten() {
                 let Some(placed) = m.on(*day) else { continue };
                 let (_, plan) = u.day(&placed, &u.layers_for(&placed), *day);
-                let settings = settings.for_entity(placed.legal_entity_id)?;
+                let entity = placed.legal_entity_id;
+                let long_span = settings.for_entity(entity)?.long_span_minutes;
                 let entry = entries.get(&(m.id, *day));
                 let entry = entry.filter(|e| e.kind != EntryKind::Void);
-                let left = left_outside(*day, stored, entry, &plan, settings);
-                let Some((after_close, minutes)) = left else {
+                let Some(left) = left_outside(*day, stored, entry, &plan, long_span) else {
                     continue;
                 };
-                if !after_close.owed && minutes.count() > 0 {
-                    outside.push(((m.id, *day), minutes));
-                }
                 let tomorrow = (*day + Duration::days(1)).midnight();
                 let ended = tomorrow.assume_offset(offset!(+9));
                 let stored_at = stored.stored_at;
                 let left_by = entry.map_or(ended.max(stored_at), |_| stored_at);
                 before.push((m.id, *day, left_by));
-                let found = LateDay {
-                    clock: stored.clock,
-                    after_close,
-                    kept: None,
-                    payroll_lock: None,
-                };
-                late.entry(m.id).or_default().insert(*day, found);
+                found.push((m.id, *day, stored.clock, left, entity));
             }
         }
     }
     let closed = closed(tx, org, before).await?;
-    late.retain(|person, days| {
-        days.retain(|day, late| {
-            let closed = closed.get(&(*person, *day));
-            late.payroll_lock = closed.copied().flatten();
-            closed.is_some()
-        });
-        !days.is_empty()
-    });
+    let mut outside = Vec::new();
+    for (person, day, clock, left, entity) in found {
+        let Some(close) = closed.get(&(person, day)) else {
+            continue;
+        };
+        let after_close = left.past(settings.at(entity, close.at)?.notice_minutes);
+        if !after_close.owed && left.minutes.count() > 0 {
+            outside.push(((person, day), left.minutes));
+        }
+        let late_day = LateDay {
+            clock,
+            after_close,
+            kept: None,
+            payroll_lock: close.payroll_lock,
+        };
+        late.entry(person).or_default().insert(day, late_day);
+    }
     let as_scheduled = late.iter().flat_map(|(person, days)| {
         let days = days
             .iter()

@@ -161,9 +161,8 @@ pub(super) fn summarize_month_grid(
         ),
         after_close_days: late_count(waiting().filter(|day| day.owed)),
         after_close_as_scheduled_days: late_count(waiting().filter(|day| !day.owed)),
-        after_close_as_scheduled_minutes: waiting()
-            .filter(|day| !day.owed)
-            .map(|day| i64::from(day.left_out_minutes.unwrap_or(0)))
+        after_close_unpaid_minutes: days()
+            .map(|day| i64::from(day.after_close.left_out_minutes.unwrap_or(0)))
             .sum(),
         after_close_payroll_lock: payroll_lock,
     }

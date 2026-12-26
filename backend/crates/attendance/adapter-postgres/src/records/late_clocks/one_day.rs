@@ -1,87 +1,86 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What one clocked day leaves outside its record, or outside its schedule where it has none, and
-//! whether money may be due for it.
+//! whether money may be due for it. All of it follows from the stretches that were clocked.
 
 use console_attendance_application::own_month::OwnClock;
 use console_attendance_application::records_read::{AfterClose, EntryRead};
 use console_attendance_domain::records::{
-    EntryKind, Minutes, OpenClockIn, Thresholds, night_work_mask, open_clock_in, scheduled,
+    EntryKind, Minutes, OpenClockIn, night_work_mask, open_clock_in, scheduled,
 };
-use console_attendance_domain::schedule::{DayKind, DayPlan, Shift, Window};
+use console_attendance_domain::schedule::{DayKind, DayPlan, Window};
 use time::{Date, OffsetDateTime};
 
 use crate::records::clocks::{StoredClock, kst};
 
-/// The minute of its date on which a day was last clocked.
-fn last_minute(clock: &OwnClock) -> u16 {
-    let minutes = [clock.in_minutes, clock.again_minutes, clock.out_minutes];
-    minutes.into_iter().flatten().max().unwrap_or(0)
-}
-
-/// The minutes of its date that were clocked, away in between left out; none while a clock-out or a
-/// clock-in is missing.
-fn clocked(stored: &StoredClock) -> Option<Minutes> {
-    stored.clock.in_minutes.and(stored.clock.out_minutes)?;
-    let stretches = stored.stretches.iter();
-    let stretches = stretches.map(|&(start, end)| Minutes::window(Window { start, end }));
-    Some(stretches.fold(Minutes::default(), Minutes::or))
-}
-
-/// Whether the clock alone leaves money due to someone with fixed monthly pay (`same_pay`). Minutes
-/// before the planned start count only where they were `approved`, and overtime inside the schedule
-/// is looked for by `over_limit`.
-fn owed(plan: &DayPlan, clocked: Option<Minutes>, notice: u32) -> bool {
-    let Some(clocked) = clocked.filter(|clocked| clocked.count() > 0) else {
-        return true;
+/// The stretches worked that day, and whether nobody knows how long the last one was. Where its
+/// clock-in or clock-out is missing, the time that the record holds beside it (`held`) stands in.
+fn stretches(stored: &StoredClock, held: &[Window]) -> (Vec<Window>, bool) {
+    let complete = stored.stretches.iter();
+    let mut worked: Vec<_> = complete
+        .map(|&(start, end)| Window { start, end })
+        .collect();
+    let last = worked.last().map_or(0, |w| w.end);
+    let clock = &stored.clock;
+    let beside = match (clock.again_minutes.or(clock.in_minutes), clock.out_minutes) {
+        (_, Some(end)) if end == last => return (worked, false),
+        (_, Some(end)) => {
+            let record = held.iter().rfind(|w| w.start < end);
+            record.map(|w| (w.start.max(last), end))
+        }
+        (Some(start), None) => {
+            let record = held.iter().find(|w| w.end > start);
+            record.map(|w| (start, w.end))
+        }
+        (None, None) => None,
     };
+    let open = beside.is_none();
+    worked.extend(beside.map(|(start, end)| Window { start, end }));
+    (worked, open)
+}
+
+/// The minutes before the planned start of a stretch that runs into the shift. Work that ended
+/// before the shift began is no early arrival.
+fn early(plan: &DayPlan, worked: &[Window]) -> Minutes {
+    let shift = plan.shift.as_ref().filter(|_| plan.kind == DayKind::Work);
+    let Some(start) = shift.map(|shift| shift.start) else {
+        return Minutes::default();
+    };
+    let into_it = worked.iter().filter(|w| w.end >= start).copied();
+    Minutes::of(&into_it.collect::<Vec<_>>()).before(start)
+}
+
+/// The planned breaks that hold on the day.
+fn breaks(plan: &DayPlan) -> Minutes {
     let shift = plan.shift.as_ref();
-    let night = shift.map(scheduled).unwrap_or_default();
-    let night = night.and(night_work_mask()).and(clocked);
-    let start = shift.filter(|_| plan.kind == DayKind::Work);
-    let start = start.map_or(0, |shift| shift.start);
-    let outside = outside_schedule(plan, clocked).after(start);
-    plan.kind == DayKind::NoSchedule || outside.count() > notice || night.count() > 0
+    let shift = shift.filter(|_| plan.kind == DayKind::Work || plan.holiday_work);
+    shift.map_or_else(Minutes::default, |s| Minutes::of(&s.breaks))
 }
 
 /// `Recognition::outside_scheduled` of a day clocked like this, without the list of its intervals:
 /// a month of a large company asks for thousands of days.
 fn outside_schedule(plan: &DayPlan, clocked: Minutes) -> Minutes {
-    let regular_day = plan.kind == DayKind::Work;
-    let shift = plan
-        .shift
-        .as_ref()
-        .filter(|_| regular_day || plan.holiday_work);
-    let breaks = shift.map_or_else(Minutes::default, |s| Minutes::of(&s.breaks));
     // On a day off or a holiday all of it is outside the schedule, planned or not.
-    let planned = shift
-        .filter(|_| regular_day)
-        .map(scheduled)
-        .unwrap_or_default();
-    clocked.minus(breaks).minus(planned)
+    let planned = plan.shift.as_ref().filter(|_| plan.kind == DayKind::Work);
+    let planned = planned.map(scheduled).unwrap_or_default();
+    clocked.minus(breaks(plan)).minus(planned)
 }
 
-/// The minutes of its date that a record holds: hours without clock times count from the clock-in,
-/// breaks included, and work done elsewhere is held as planned.
-fn held(entry: &EntryRead, clock: &OwnClock, shift: Option<&Shift>) -> Window {
-    let (start, end) = match entry.kind {
-        EntryKind::Times | EntryKind::ClockInOnly => {
-            let (first, last) = (entry.segments.first(), entry.segments.last());
-            (first.map_or(0, |s| s.start), last.map_or(0, |s| s.end))
-        }
+/// The times that a record holds: work done elsewhere is held as planned, and hours without clock
+/// times have none.
+fn held(entry: &EntryRead, plan: &DayPlan) -> Vec<Window> {
+    match entry.kind {
+        EntryKind::Times => entry.segments.clone(),
         EntryKind::OutsideWork | EntryKind::BusinessTrip => {
-            shift.map_or((0, 0), |s| (s.start, s.end))
+            let shift = plan.shift.iter();
+            shift
+                .map(|s| Window {
+                    start: s.start,
+                    end: s.end,
+                })
+                .collect()
         }
-        EntryKind::Declared => {
-            let hours = entry.declared.unwrap_or_default();
-            let breaks = shift.map_or(0, |s| s.end - s.start - s.minutes());
-            let from = clock.in_minutes.max(shift.map(|s| s.start)).unwrap_or(0);
-            let hours = hours.total() + u32::from(hours.rest.max(breaks));
-            let hours = u16::try_from(hours).unwrap_or(u16::MAX);
-            (from, from.saturating_add(hours))
-        }
-        EntryKind::Absent | EntryKind::Void => (0, 0),
-    };
-    Window { start, end }
+        _ => Vec::new(),
+    }
 }
 
 /// Whether the person is still at work: a clock-in of today or last night that nobody missed the
@@ -98,56 +97,107 @@ fn at_work(clock: &OwnClock, plan: &DayPlan, now: i64, long_span: u32) -> bool {
     open_clock_in(clock_in, end, long_span, now) == OpenClockIn::AtWork
 }
 
-/// The minutes of a planned day of work that were not clocked, away in between included.
-fn short(plan: &DayPlan, clocked: Option<Minutes>) -> Option<u32> {
-    let shift = plan.shift.as_ref().filter(|_| plan.kind == DayKind::Work)?;
-    Some(scheduled(shift).minus(clocked?).count())
+/// What one clocked day leaves out of its record, or out of its schedule where it has none.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct LeftOut {
+    /// Where an approval may lie that makes pay due for the minutes.
+    pub minutes: Minutes,
+    /// But for what the company's notice decides.
+    after_close: AfterClose,
+    /// Pay may change by these: neither held by the record nor an early arrival.
+    due: u32,
+    /// Planned and not clocked, away in between included, where there is no record.
+    short: u32,
+    /// Pay may change whatever the minutes are.
+    always: bool,
 }
 
-/// What a day clocked like `stored` leaves outside `entry`, its record if it has one, and those
-/// minutes. None where the record covers them all, while the person is still at work, and while
-/// whoever left early may come back before the planned end.
+impl LeftOut {
+    /// What waits for HR in a company that takes notice of more than `notice` minutes.
+    pub fn past(&self, notice: u32) -> AfterClose {
+        let short_minutes = Some(self.short).filter(|minutes| *minutes > notice);
+        AfterClose {
+            owed: self.always || short_minutes.is_some() || self.due > notice,
+            short_minutes,
+            ..self.after_close
+        }
+    }
+}
+
+/// The stretches clocked like `stored`, less what `entry` counts and less the breaks: `entry` is the
+/// day's record if it has one, and the schedule stands in for it where there is none. None where
+/// nothing is left, while the person is still at work, and while whoever left early may come back
+/// before the planned end.
 pub(super) fn left_outside(
     day: Date,
     stored: &StoredClock,
     entry: Option<&EntryRead>,
     plan: &DayPlan,
-    settings: Thresholds,
-) -> Option<(AfterClose, Minutes)> {
-    let (clock, clocked) = (&stored.clock, clocked(stored));
-    let held = entry.map(|e| held(e, clock, plan.shift.as_ref()));
-    // A clock-in alone holds no minutes, like no record.
-    let entry = entry.filter(|e| e.kind != EntryKind::ClockInOnly);
-    let outside = clocked.map(|clocked| match held.filter(|_| entry.is_some()) {
-        Some(held) => clocked.minus(Minutes::window(held)),
-        None => outside_schedule(plan, clocked),
-    });
-    let past = |held: Window| {
-        u32::from(last_minute(clock)) > u32::from(held.end) + settings.notice_minutes
-    };
-    let past = held.is_none_or(past);
+    long_span: u32,
+) -> Option<LeftOut> {
+    let clock = &stored.clock;
     let (today, minute) = kst(OffsetDateTime::now_utc());
     let now = (today - day).whole_minutes() + minute;
-    let covered = !past && outside.is_none_or(|minutes| minutes.count() == 0);
-    if covered || at_work(clock, plan, now, settings.long_span_minutes) {
+    // A clock-in alone holds no minutes, like no record. It is all there is where nothing else was
+    // clocked.
+    let clock_in_only = |e: &&EntryRead| e.kind == EntryKind::ClockInOnly;
+    let nothing_else = clock.out_minutes.is_none() && stored.stretches.is_empty();
+    if at_work(clock, plan, now, long_span) || entry.filter(clock_in_only).is_some() && nothing_else
+    {
         return None;
     }
-    let short = short(plan, clocked).filter(|m| entry.is_none() && *m > settings.notice_minutes);
-    let end = plan.shift.as_ref().map_or(0, |s| s.end);
-    if short.is_some() && now < end.into() {
-        return None;
-    }
-    let late = AfterClose {
-        owed: match entry {
-            Some(_) => past,
-            None => short.is_some() || owed(plan, clocked, settings.notice_minutes),
-        },
-        clocked_at: stored.stored_at,
-        entry_id: entry.map(|e| e.id),
-        left_out_minutes: outside.map(Minutes::count),
-        short_minutes: short,
+    let entry = entry.filter(|e| !clock_in_only(e));
+    let held = entry.map_or_else(Vec::new, |e| held(e, plan));
+    let (worked, mut open) = stretches(stored, &held);
+    let (clocked, early) = (Minutes::of(&worked), early(plan, &worked));
+    let mut minutes = match entry {
+        Some(_) => clocked.minus(breaks(plan)).minus(Minutes::of(&held)),
+        None => outside_schedule(plan, clocked),
     };
-    Some((late, outside.unwrap_or_default()))
+    let mut count = minutes.count();
+    let mut due = minutes.minus(early).count();
+    if let Some(hours) = entry.and_then(|e| e.declared) {
+        // Typed hours have no times, so only the totals can be compared.
+        let rest = clocked.and(breaks(plan)).count().max(hours.rest.into());
+        let worked = clocked.count().saturating_sub(rest);
+        count = worked.saturating_sub(hours.total());
+        due = count.saturating_sub(early.count());
+        // While fewer hours were clocked than typed, the stretch without an end is in them.
+        open &= worked >= hours.total();
+        minutes = Some(outside_schedule(plan, clocked))
+            .filter(|_| count > 0)
+            .unwrap_or_default();
+    }
+    if entry.is_some() && count == 0 && !open {
+        return None;
+    }
+    let shift = plan
+        .shift
+        .as_ref()
+        .filter(|_| plan.kind == DayKind::Work && entry.is_none());
+    let shift = shift.map(|shift| (scheduled(shift), i64::from(shift.end)));
+    let short = shift
+        .filter(|_| !open)
+        .map_or(0, |(planned, _)| planned.minus(clocked).count());
+    if short > 0 && shift.is_some_and(|(_, end)| now < end) {
+        return None;
+    }
+    let night = shift.map(|(planned, _)| planned.and(night_work_mask()).and(clocked));
+    let night = night.is_some_and(|minutes| minutes.count() > 0);
+    let unplanned = entry.is_none() && (plan.kind == DayKind::NoSchedule || clocked.count() == 0);
+    Some(LeftOut {
+        minutes,
+        after_close: AfterClose {
+            owed: false,
+            clocked_at: stored.stored_at,
+            entry_id: entry.map(|e| e.id),
+            left_out_minutes: Some(count).filter(|count| !open || *count > 0),
+            short_minutes: None,
+        },
+        due,
+        short,
+        always: open || unplanned || night,
+    })
 }
 
 #[cfg(test)]

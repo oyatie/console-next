@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
-use console_attendance_domain::records::evaluate_with_decisions;
+use console_attendance_domain::records::{Declared, evaluate_with_decisions};
+use console_attendance_domain::schedule::Shift;
 use time::Duration;
+use uuid::Uuid;
 
 fn plan(kind: DayKind, shift: Option<[u16; 4]>) -> DayPlan {
     let shift = shift.map(|[start, end, from, to]| Shift {
@@ -18,38 +20,6 @@ fn plan(kind: DayKind, shift: Option<[u16; 4]>) -> DayPlan {
         shift,
         slot_code: None,
         holiday_name: None,
-    }
-}
-
-#[test]
-fn money_may_be_due_past_the_schedule_and_for_night_and_holiday_minutes_inside_it() {
-    let office = Some([540, 1080, 720, 780]);
-    let evening = plan(DayKind::Work, Some([780, 1320, 1080, 1140]));
-    let night = plan(DayKind::Work, Some([1320, 1860, 1560, 1620]));
-    let holiday = plan(DayKind::PublicHoliday, office);
-    let office = plan(DayKind::Work, office);
-    let (off, unplanned) = (DayKind::WeeklyHoliday, DayKind::NoSchedule);
-    let cases = [
-        ("as planned", &office, 540, Some(1080), false),
-        ("within the notice", &office, 535, Some(1085), false),
-        ("past the notice", &office, 540, Some(1091), true),
-        ("an hour before the start", &office, 480, Some(1085), false),
-        ("a night as planned", &night, 1320, Some(1860), true),
-        (
-            "minutes of the night, within the notice",
-            &evening,
-            780,
-            Some(1325),
-            false,
-        ),
-        ("a holiday as planned", &holiday, 540, Some(1080), true),
-        ("a day off", &plan(off, None), 540, Some(1080), true),
-        ("no schedule", &plan(unplanned, None), 540, Some(1080), true),
-        ("no clock-out", &office, 540, None, true),
-    ];
-    for (name, plan, came, left, due) in cases {
-        let clocked = left.map(|end| Minutes::window(Window { start: came, end }));
-        assert_eq!(owed(plan, clocked, 10), due, "{name}");
     }
 }
 
@@ -92,70 +62,175 @@ fn what_is_outside_the_schedule_is_what_the_recognition_of_the_day_says() {
     }
 }
 
+/// Minutes of the date: "9" or "18:05".
+fn minute(text: &str) -> Option<u16> {
+    let (hours, minutes) = text.split_once(':').unwrap_or((text, "0"));
+    Some(hours.parse::<u16>().ok()? * 60 + minutes.parse::<u16>().ok()?)
+}
+
+fn pairs(text: &str) -> Vec<(Option<u16>, Option<u16>)> {
+    let pairs = text.split(' ').filter_map(|pair| pair.split_once('-'));
+    pairs.map(|(a, b)| (minute(a), minute(b))).collect()
+}
+
+/// "9-12 13-" is in at 9, out at 12, in again at 13 and never out.
+fn clock(text: &str) -> StoredClock {
+    let pairs = pairs(text);
+    let stretches: Vec<_> = pairs.iter().filter_map(|&(a, b)| a.zip(b)).collect();
+    let in_minutes = pairs.iter().find_map(|(came, _)| *came);
+    let &(again, out_minutes) = pairs.last().unwrap();
+    StoredClock {
+        clock: OwnClock {
+            in_minutes,
+            out_minutes,
+            again_minutes: again.filter(|at| out_minutes.is_none() && Some(*at) != in_minutes),
+            ..OwnClock::default()
+        },
+        stretches,
+        stored_at: OffsetDateTime::UNIX_EPOCH,
+    }
+}
+
+/// "9-12 13-18" as clock times, "8h" as hours without them, "in" as a clock-in alone.
+fn record(text: &str) -> Option<EntryRead> {
+    let hours = text
+        .strip_suffix('h')
+        .and_then(|hours| hours.parse::<u16>().ok());
+    let kind = match text {
+        "" => return None,
+        "in" => EntryKind::ClockInOnly,
+        "elsewhere" => EntryKind::OutsideWork,
+        "absent" => EntryKind::Absent,
+        _ if hours.is_some() => EntryKind::Declared,
+        _ => EntryKind::Times,
+    };
+    let segments = pairs(text).into_iter().filter_map(|(a, b)| a.zip(b));
+    Some(EntryRead {
+        id: Uuid::from_u128(1),
+        batch_id: Uuid::nil(),
+        kind,
+        segments: segments.map(|(start, end)| Window { start, end }).collect(),
+        declared: hours.map(|hours| Declared {
+            work: [hours * 60, 0, 0, 0, 0, 0, 0, 0],
+            ..Declared::default()
+        }),
+        break_minutes: None,
+        source: String::new(),
+        evidence_kind: String::new(),
+        reason: None,
+        supersedes_id: None,
+        undone: false,
+        created_at: OffsetDateTime::UNIX_EPOCH,
+        created_by_name: String::new(),
+    })
+}
+
+/// What a day `days` from today leaves out, and what waits for HR at a notice of `notice` minutes.
+fn left(days: i64, plan: &DayPlan, held: &str, clocked: &str, notice: u32) -> Option<AfterClose> {
+    let day = kst(OffsetDateTime::now_utc()).0 + Duration::days(days);
+    let left = left_outside(day, &clock(clocked), record(held).as_ref(), plan, 960);
+    left.map(|left| left.past(notice))
+}
+
+/// The record, the clock, and what they leave: whether pay may change, the minutes left out where
+/// they are known, and the minutes short of the plan.
+type Case<'a> = (&'a str, &'a str, Option<(bool, Option<u32>, Option<u32>)>);
+
+/// Every kind of record beside every way to clock a day, with the rest inside the planned hours,
+/// after them, before them, or apart from them.
+#[test]
+fn what_a_day_leaves_out_follows_from_its_stretches() {
+    let office = plan(DayKind::Work, Some([540, 1080, 720, 780]));
+    let late = plan(DayKind::Work, Some([840, 1320, 1080, 1140]));
+    let night = plan(DayKind::Work, Some([1320, 1860, 1560, 1620]));
+    let holiday = plan(DayKind::PublicHoliday, Some([540, 1080, 720, 780]));
+    let off = plan(DayKind::WeeklyHoliday, None);
+    let unplanned = plan(DayKind::NoSchedule, None);
+    let nothing = Some((false, Some(0), None));
+    let asked = |minutes| Some((true, Some(minutes), None));
+    let listed = |minutes| Some((false, Some(minutes), None));
+    let unknown = Some((true, None, None));
+    let plans: [(&DayPlan, &[Case]); 6] = [
+        (
+            &office,
+            &[
+                ("", "9-18", nothing),
+                ("", "8:55-18:05", listed(10)),
+                ("", "9-18:11", asked(11)),
+                ("", "8-18", listed(60)),
+                ("", "9-12", Some((true, Some(0), Some(300)))),
+                ("", "9-", unknown),
+                ("", "8-12 13-", asked(60)),
+                ("9-18", "9-18", None),
+                ("9-18", "8:55-18", listed(5)),
+                ("9-18", "9-19", asked(60)),
+                ("9-18", "9-12 13-19", asked(60)),
+                // Planned hours missing from the record are asked; only 08:00 to 09:00 came early.
+                ("14-18", "9-18", asked(240)),
+                ("14-18", "9-18:05", asked(245)),
+                ("9-12 15-18", "9-18", asked(120)),
+                ("9-18", "6-8 9-18", asked(120)),
+                // Without the last clock-out the stretches before it count all the same.
+                ("9-18", "6-8 9-", asked(120)),
+                ("9-18", "9-", None),
+                ("9-18", "9-18 18:05-", unknown),
+                ("9-18", "-19", asked(60)),
+                ("9-12 13-18", "9-12 -18", None),
+                // Hours without clock times: only the totals are compared.
+                ("8h", "9-18", None),
+                ("8h", "8-17", None),
+                ("8h", "8-18", listed(60)),
+                ("8h", "9-19", asked(60)),
+                ("8h", "9-", None),
+                ("8h", "8-17 18-", unknown),
+                ("elsewhere", "9-18", None),
+                ("elsewhere", "9-20", asked(120)),
+                ("absent", "13-18", asked(300)),
+                ("in", "9-", None),
+                ("in", "9-18", nothing),
+            ],
+        ),
+        (
+            &late,
+            &[
+                // Work that ended before the shift is work of its own, with a record or without.
+                ("", "8-12 14-22", asked(240)),
+                ("14-22", "8-12 14-22", asked(240)),
+                ("14-22", "13-22", listed(60)),
+            ],
+        ),
+        (&night, &[("", "22-31", Some((true, Some(0), None)))]),
+        (
+            &holiday,
+            &[("", "9-18", asked(480)), ("9-18", "9-18", None)],
+        ),
+        (
+            &off,
+            &[("", "9-18", asked(540)), ("9-18", "7-18", asked(120))],
+        ),
+        (&unplanned, &[("", "9-18", asked(540))]),
+    ];
+    for (plan, cases) in plans {
+        for (held, clocked, expected) in cases {
+            let left = left(-2, plan, held, clocked, 10);
+            let shown = left.map(|l| (l.owed, l.left_out_minutes, l.short_minutes));
+            assert_eq!(shown, *expected, "{held:?} beside {clocked:?} of {plan:?}");
+            let stands = !matches!(*held, "" | "in");
+            assert!(left.is_none_or(|l| l.entry_id.is_some() == stands));
+        }
+    }
+    // The company's number holds alike with a record and without.
+    for held in ["", "9-18"] {
+        let back = |notice| left(-2, &office, held, "9-18 19-19:30", notice).unwrap();
+        assert_eq!((back(30).owed, back(29).owed), (false, true), "{held:?}");
+        assert_eq!(back(30).left_out_minutes, Some(30));
+    }
+}
+
 /// Whoever clocked out before the planned end may come back until then.
 #[test]
 fn a_day_is_short_only_once_its_planned_end_has_passed() {
-    let settings = Thresholds {
-        notice_minutes: 10,
-        grace_minutes: 0,
-        long_span_minutes: 960,
-    };
     let office = plan(DayKind::Work, Some([540, 1080, 720, 780]));
-    let stored = StoredClock {
-        clock: OwnClock {
-            in_minutes: Some(540),
-            out_minutes: Some(720),
-            ..OwnClock::default()
-        },
-        stretches: vec![(540, 720)],
-        stored_at: OffsetDateTime::UNIX_EPOCH,
-    };
-    let (today, _) = kst(OffsetDateTime::now_utc());
-    let on = |days| {
-        let day = today + Duration::days(days);
-        left_outside(day, &stored, None, &office, settings).map(|x| x.0)
-    };
-    assert_eq!(on(1), None);
-    let late = on(-1).unwrap();
-    assert_eq!((late.owed, late.short_minutes), (true, Some(300)));
-}
-
-/// What was clocked, what the record holds, and the minutes between.
-type Outside<'a> = (&'a str, &'a [(u16, u16)], (u16, u16), u32);
-
-#[test]
-fn a_record_leaves_out_only_what_was_clocked_outside_it() {
-    let nine_to_six = (540, 1080);
-    let cases: [Outside; 6] = [
-        ("within it", &[(540, 1080)], nine_to_six, 0),
-        ("before and after", &[(510, 1260)], nine_to_six, 210),
-        (
-            "away between, then back",
-            &[(540, 1260), (1290, 1320)],
-            nine_to_six,
-            210,
-        ),
-        (
-            "away inside it",
-            &[(540, 720), (780, 1140)],
-            nine_to_six,
-            60,
-        ),
-        ("only after it", &[(1100, 1160)], nine_to_six, 60),
-        ("an absence", &[(780, 1080)], (0, 0), 300),
-    ];
-    for (name, stretches, (start, end), minutes) in cases {
-        let stored = StoredClock {
-            clock: OwnClock {
-                in_minutes: Some(stretches[0].0),
-                out_minutes: stretches.last().map(|s| s.1),
-                ..OwnClock::default()
-            },
-            stretches: stretches.to_vec(),
-            stored_at: OffsetDateTime::UNIX_EPOCH,
-        };
-        let clocked = clocked(&stored).unwrap();
-        let left_out = clocked.minus(Minutes::window(Window { start, end }));
-        assert_eq!(left_out.count(), minutes, "{name}");
-    }
+    assert_eq!(left(1, &office, "", "9-12", 10), None);
+    assert!(left(-1, &office, "", "9-12", 10).is_some());
 }

@@ -62,9 +62,9 @@ async fn an_early_start_is_listed_and_due_only_where_it_was_approved(owner: PgPo
         assert_eq!(
             (
                 summary.after_close_as_scheduled_days,
-                summary.after_close_as_scheduled_minutes
+                summary.after_close_unpaid_minutes
             ),
-            (as_scheduled, as_scheduled * 58),
+            (as_scheduled, 2 * 58),
             "{name}"
         );
         let own = read(&w, me, "2026-09").await;

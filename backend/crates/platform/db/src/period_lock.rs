@@ -183,6 +183,7 @@ pub struct DayLock {
     pub employee: Uuid,
     pub day: Date,
     pub lock: Uuid,
+    pub locked_at: OffsetDateTime,
     pub in_force: bool,
 }
 
@@ -196,8 +197,8 @@ pub async fn payroll_locks_by_day(
     org: Uuid,
     days: &[(Uuid, Date, OffsetDateTime)],
 ) -> Result<Vec<DayLock>, sqlx::Error> {
-    let rows: Vec<(Uuid, Date, Uuid, bool)> = sqlx::query_as(concat!(
-        "SELECT DISTINCT ON (d.employee_id, d.day) d.employee_id, d.day, l.id, period_lock_effective(l) \
+    let rows: Vec<(Uuid, Date, Uuid, OffsetDateTime, bool)> = sqlx::query_as(concat!(
+        "SELECT DISTINCT ON (d.employee_id, d.day) d.employee_id, d.day, l.id, l.locked_at, period_lock_effective(l) \
          FROM unnest($2::uuid[], $3::date[], $4::timestamptz[]) d(employee_id, day, before) \
          JOIN period_locks l ON l.org_id = $1 AND l.domain = 'payroll' \
            AND d.day BETWEEN l.period_start AND l.period_end AND l.locked_at < d.before \
@@ -210,10 +211,11 @@ pub async fn payroll_locks_by_day(
     .bind(days.iter().map(|d| d.2).collect::<Vec<_>>())
     .fetch_all(tx.as_mut())
     .await?;
-    let lock = |(employee, day, lock, in_force)| DayLock {
+    let lock = |(employee, day, lock, locked_at, in_force)| DayLock {
         employee,
         day,
         lock,
+        locked_at,
         in_force,
     };
     Ok(rows.into_iter().map(lock).collect())
