@@ -111,12 +111,13 @@ impl PgAttendanceStore {
                 .bind(branch_id).fetch_all(tx.as_mut()).await?;
             let ids: Vec<_> = active_employees.iter().map(|(id, _, _)| *id).collect();
             let last = end - Duration::days(1);
-            let members: BTreeMap<_, _> = records::roster::load_members(tx, records::weekly_limit::lead(week_start), last, Some(&ids)).await?.into_iter().map(|m| (m.id, m)).collect();
+            let (from, to) = records::weekly_limit::weeks(week_start, last);
+            let members: BTreeMap<_, _> = records::roster::load_members(tx, from, to, Some(&ids)).await?.into_iter().map(|m| (m.id, m)).collect();
             let mut visible = Vec::new();
             for employee in active_employees {
                 let member = members.get(&employee.0);
                 let mut workplaces: BTreeSet<_> = (0..7).filter_map(|offset| member.and_then(|m| m.on(week_start + Duration::days(offset)))).map(|p| p.workplace_id).collect();
-                // Loaded for the days before the week too: someone placed on none of its days is nowhere.
+                // Loaded for the days around the week too: someone placed on none of its days is nowhere.
                 workplaces.insert(member.filter(|_| !workplaces.is_empty()).and_then(|m| m.current_workplace));
                 let mut allowed = true;
                 for workplace in workplaces {
