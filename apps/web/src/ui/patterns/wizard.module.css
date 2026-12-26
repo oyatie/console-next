@@ -65,7 +65,7 @@
 .asideCol {
   position: sticky;
   top: 0;
-  max-height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
+  max-height: calc(100dvh - var(--frame-top) - var(--frame-bottom) - var(--wizard-foot, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   min-width: 0;
@@ -95,6 +95,11 @@
   position: sticky;
   bottom: 0;
   z-index: 5;
+}
+
+/* A control focused from the keyboard stops above the docked bar (WCAG 2.4.11), and above the status dock while one is up. */
+:global(#main):has(.actionWrap > [data-sticky]) {
+  scroll-padding-bottom: calc(var(--status-dock-space, 0px) + var(--space-4) + var(--wizard-foot, 0px));
 }
 
 .body {

@@ -59,6 +59,48 @@ test("a sticky action bar stays docked at the viewport foot while the body runs 
   await page.evaluate(() => document.querySelector("[data-filler]")?.remove());
 }, 45_000);
 
+// Tab down a body, then a side column, that runs past the docked bar: each focused control stops above it, never behind
+// it. A bar that grows over the control in use (a refusal's line) scrolls it clear.
+test.each(["section", "aside"])("keyboard focus in a wizard's %s stays clear of the docked action bar", async host => {
+  const { page } = mounted;
+  await setConsoleViewport(page, 1440, 420);
+  await page.evaluate(host => {
+    const wizard = document.querySelector("[data-pattern=wizard]")!;
+    const main = Object.assign(wizard.parentElement!, { id: "main" });
+    main.style.cssText = "height: calc(100dvh - var(--frame-top) - var(--frame-bottom)); overflow: auto";
+    const line = (text: string) => {
+      const p = Object.assign(document.createElement("p"), { className: "focus-line" });
+      p.append(Object.assign(document.createElement("button"), { textContent: text }));
+      return p;
+    };
+    for (let n = 1; n <= 20; n++) wizard.querySelector(host)!.append(line(`focus ${n}`));
+    if (host === "aside") for (let n = 1; n <= 30; n++) wizard.querySelector("section")!.append(line(`body ${n}`));
+  }, host);
+  const stop = () => page.evaluate(() => {
+    const focus = document.activeElement!;
+    return { name: focus.textContent, behind: Math.round(focus.getBoundingClientRect().bottom - document.querySelector("[data-pinned-bar]")!.getBoundingClientRect().top) };
+  });
+  await page.getByRole("button", { name: "focus 1", exact: true }).focus();
+  const covered: string[] = [];
+  for (let n = 2; n <= 20; n++) {
+    await page.keyboard.press("Tab");
+    const at = await stop();
+    expect(at.name).toBe(`focus ${n}`);
+    if (at.behind > 0) covered.push(`${at.name} by ${at.behind}`);
+  }
+  expect(covered).toEqual([]);
+  await page.evaluate(() => {
+    const refusal = Object.assign(document.createElement("div"), { className: "focus-line" });
+    refusal.style.height = "60px";
+    document.querySelector("[data-pinned-bar]")!.append(refusal);
+  });
+  await expect.poll(async () => (await stop()).behind).toBeLessThanOrEqual(0);
+  await page.evaluate(() => {
+    document.querySelectorAll(".focus-line").forEach(line => line.remove());
+    document.getElementById("main")!.removeAttribute("style");
+  });
+}, 45_000);
+
 // At phone width the Console draws a wizard's actions in the flow after its body: docked, the wrapped full-width
 // buttons would cover the small viewport's content.
 test("at phone width a wizard's actions stay in the flow after a body that runs past the viewport", async () => {
