@@ -51,6 +51,8 @@ ALTER TABLE leave_requests
     ALTER COLUMN days TYPE NUMERIC(4,1),
     ALTER COLUMN days SET NOT NULL;
 
+-- Roles belong to the whole server: tests in other databases that change them wait here, until this commits.
+LOCK TABLE pg_catalog.pg_authid IN SHARE ROW EXCLUSIVE MODE;
 ALTER ROLE console_app LOGIN INHERIT NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE
     NOREPLICATION PASSWORD 'leave-migration-owner-a166';
 ALTER ROLE console_leave_definer NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT
