@@ -175,9 +175,11 @@ pub(super) fn left_outside(
         let rest = clocked.and(breaks(plan)).count().max(hours.rest.into());
         count = (clocked.count().saturating_sub(rest)).saturating_sub(hours.total());
         due = count.saturating_sub(early.count());
-        minutes = Some(outside_schedule(plan, clocked))
-            .filter(|_| count > 0)
-            .unwrap_or_default();
+        minutes = if count > 0 {
+            outside_schedule(plan, clocked)
+        } else {
+            Minutes::default()
+        };
     }
     if entry.is_some() && count == 0 && !open {
         return None;

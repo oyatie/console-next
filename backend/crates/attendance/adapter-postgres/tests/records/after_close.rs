@@ -113,11 +113,9 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
     let counted = |grid: MonthGrid| {
         let summary = grid.summary.unwrap();
         let (people, days) = (summary.after_close_people, summary.after_close_days);
-        let as_scheduled = (
-            summary.after_close_as_scheduled_days,
-            summary.after_close_unpaid_minutes,
-        );
-        (people, days, as_scheduled)
+        let as_scheduled = summary.after_close_as_scheduled_days;
+        let unpaid = summary.after_close_unpaid_minutes;
+        (people, days, (as_scheduled, unpaid))
     };
     assert_eq!((counted(grid), marked), ((0, 0, (0, 0)), vec![]));
 
