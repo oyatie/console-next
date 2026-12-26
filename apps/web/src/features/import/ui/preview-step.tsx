@@ -110,7 +110,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, reading = rere
     <Card titleId="import-period" title={t("importReview.reason.work_period_missing")}>
       <div className={s.periodRow}>
         <PeriodStepper unit="month" variant="boxed" label={t("import.period.label")} value={period.start.slice(0, 7)} onChange={(month) => setPeriod(monthPeriod(month))} />
-        <ReadButton busy={rereading} onClick={() => onPeriod({ start: period.start, end: period.end })}>{t("import.period.reread")}</ReadButton>
+        <ReadButton busy={busy} onClick={() => onPeriod({ start: period.start, end: period.end })}>{t("import.period.reread")}</ReadButton>
       </div>
     </Card>
   );
@@ -166,10 +166,11 @@ export function PreviewStep({ preview, picks, mapping, rereading, reading = rere
     </Card>
   ) : null;
   // Beside the check, whichever sheet's button was pressed.
-  const notice = remapError != null || (dry.error != null && !runExpired(dry.error)) ? (
-    <div ref={intoView}>
-      <CommandError error={remapError} own={importError} />
-      <CommandError error={dry.error} own={(code) => (rowLimitOf(dry.error) ? t("import.error.rowLimit", rowLimitOf(dry.error)!) : importError(code))} />
+  const refused = dry.error != null && !runExpired(dry.error);
+  const notice = remapError != null || refused ? (
+    <div>
+      {remapError != null && <div ref={intoView}><CommandError error={remapError} own={importError} /></div>}
+      {refused && <div ref={intoView}><CommandError error={dry.error} own={(code) => (rowLimitOf(dry.error) ? t("import.error.rowLimit", rowLimitOf(dry.error)!) : importError(code))} /></div>}
     </div>
   ) : null;
   const actionButtons = (

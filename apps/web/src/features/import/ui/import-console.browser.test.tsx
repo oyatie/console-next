@@ -44,6 +44,12 @@ const read = (n: number, days: Days) => ({
 });
 
 let h: Awaited<ReturnType<typeof startHarness>>;
+/** What the check of a reading answers. */
+const rowsOf = (run_id: string) => ({
+  run_id, input_rows: 2, candidate_rows: 2, preserved_rows: 0, insert_candidates: 2, update_candidates: 0, unchanged_rows: 0, excluded_rows: 0, unsettled_rows: 0,
+  companies: [], org_unit_bound_rows: 2, org_unit_unbound_rows: 0, unresolved_org_units: [], dry_run_digest: "a".repeat(64), decisions: {}, remembered: [], auto_mapped: [],
+  employment_type_empty_rows: 0, unplaced: { rows: 0, by_reason: {} }, phone_unstored_rows: 0, review: { count: 0, blocking: 0, groups: [], items: [] }, rows: [],
+});
 const button = (name: string) => h.page.getByRole("button", { name, exact: true });
 const pick = () => button(t("uiFileDrop.pick"));
 const upload = async () => {
@@ -185,7 +191,7 @@ const run = () => button(t("import.dryRun"));
 
 /** The page with that file read once. `reads`: what every further reading was sent; `lose` takes the answer of the next ones. */
 async function staffFile(at: string, viewport = { width: 1200, height: 700 }) {
-  const server = { reads: [] as Sent[], checked: [] as string[], lose: undefined as undefined | "connection" | 500, dry: { status: 409, json: { code: "conflict", message: "conflict" } } as object };
+  const server = { reads: [] as Sent[], checked: [] as string[], lose: undefined as undefined | "connection" | 500 | 422, dry: { status: 409, json: { code: "conflict", message: "conflict" } } as object };
   h.page.setDefaultTimeout(10_000);
   await dropRoutes(h.page);
   await h.page.setViewportSize(viewport);
@@ -265,15 +271,29 @@ test("what was answered in a sheet that is closed since is read before the check
   await mobile().selectOption("phone");
   await staff.click();
   await expect(h.page.getByText(t("importSheet.status.changed"))).toBeVisible();
-  server.dry = { json: {
-    run_id: "run-3", input_rows: 2, candidate_rows: 2, preserved_rows: 0, insert_candidates: 2, update_candidates: 0, unchanged_rows: 0, excluded_rows: 0, unsettled_rows: 0,
-    companies: [], org_unit_bound_rows: 2, org_unit_unbound_rows: 0, unresolved_org_units: [], dry_run_digest: "a".repeat(64), decisions: {}, remembered: [], auto_mapped: [],
-    employment_type_empty_rows: 0, unplaced: { rows: 0, by_reason: {} }, phone_unstored_rows: 0, review: { count: 0, blocking: 0, groups: [], items: [] }, rows: [],
-  } };
+  server.dry = { json: rowsOf("run-3") };
   const applied = h.page.waitForRequest("**/api/v1/employees/import/*/apply");
   await run().click();
   await button(t("import.apply", { insert: 2, update: 0 })).click();
   expect(new URL((await applied).url()).pathname).toContain("/run-3/");
   expect(server.checked).toEqual(["run-3"]);
   expect(server.reads[2]!.Staff).toEqual({ header_row: 1, columns: { A: "name", B: "phone", C: "exit_date" }, exit_day: { C: "last_day" } });
+}, 60_000);
+
+test.each([
+  ["refused", { status: 409, json: { error: { code: "conflict", message: "conflict" } } }],
+  ["expired", { status: 409, json: { error: { code: "import_run_expired", message: "expired" } } }],
+])("a reading that is lost after a check that was %s comes into view on a phone, and nothing is said twice", async (was, dry) => {
+  const server = await staffFile(`after-${was}`, { width: 390, height: 700 });
+  server.dry = dry;
+  await button(t("importSheet.map.save", { name: "Staff" })).click();
+  await run().click();
+  const before = h.page.getByRole("alert");
+  await expect(before).toHaveCount(1);
+  await button(t("importSheet.remap", { name: "Staff" })).click();
+  await mobile().selectOption("phone");
+  server.lose = "connection";
+  await button(t("importSheet.map.save", { name: "Staff" })).click();
+  await expect(button(t("requestOutcome.check"))).toBeInViewport({ ratio: 1 });
+  expect(await before.allTextContents()).toHaveLength(1);
 }, 60_000);
