@@ -10,7 +10,7 @@ import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { type DayBoard } from "../api";
 import { cellKey, fillSchedule, shortOfSchedule } from "../domain/grid";
 import { closed } from "../domain/month-state";
-import { boardGroupMeta, subjectsLabel, type DayDockMode } from "../present";
+import { boardGroupMeta, fillText, subjectsLabel, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { DayRow } from "./day-row";
 import { SaveDock } from "./save-dock";
@@ -167,11 +167,12 @@ export function DayConsoleRail({
                       closed: closed(r.month_state),
                       offWork: Boolean(r.day.off_work),
                       unscheduled: shortOfSchedule(r.day.marks),
+                      clocked: !!r.day.clock,
                     })),
                     drafts,
                   );
                   onSetDrafts(result.drafts);
-                  onSetNote(t("attendanceRecords.fill.done", { filled: result.filled, ...result.skipped }));
+                  onSetNote(fillText(result));
                 }}
               >
                 {t("attendanceRecords.rail.asScheduled")}

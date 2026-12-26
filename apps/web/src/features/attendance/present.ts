@@ -5,6 +5,7 @@ import { useReleaseToggle } from "../../lib/release-toggles";
 import { fmtDate, fmtDateTime, fmtMinutes, fmtMonth, fmtWeekday } from "@console/i18n/format";
 import { commitLabel } from "../../ui/composer/actions";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
+import type { fillSchedule } from "./domain/grid";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
 import { closeBlockedOf, type AfterCloseFilter, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
@@ -232,6 +233,11 @@ export const closeRefusal = (error: unknown) => (code: string): string | undefin
   const checks = code === "close_blocked" ? closeBlockedOf(error) : [];
   return checks.length > 0 ? t("attendanceClose.refused", { checks: checks.map(closeCheckLabel).join(", ") }) : undefined;
 };
+
+/** What was put on many days at once, and how many of them were left for HR because the person clocked. */
+export const withClocked = (done: string, count: number) => (count ? `${done} · ${t("attendance.fill.clocked", { count })}` : done);
+export const fillText = ({ filled, skipped: { clocked, ...skipped } }: ReturnType<typeof fillSchedule>) =>
+  withClocked(t("attendanceRecords.fill.done", { filled, ...skipped }), clocked);
 
 /** What an after-close filter asks about. */
 export const afterCloseText = (filter: AfterCloseFilter) => t(filter === "owed" ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");

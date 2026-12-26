@@ -185,6 +185,37 @@ test.each([false, true])("a link to a person's days opens on them, from a later 
   await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
 });
 
+// Somebody clocked from 9 to 12 on a day planned from 9 to 18: recorded as scheduled it is paid whole, and nobody looks at
+// it any more. Left out, the day keeps its question.
+test("no way of recording many days as scheduled takes a day with clock times and no record", async () => {
+  const clocked: Partial<Cell> = { ...noRecord, clocked: true, after_close: { owed: true, clocked_at: "2026-12-02T09:00:00Z", short_minutes: 300 } };
+  await open("arrival=clean", 1280, undefined, december({ Kim: noRecord, Lee: clocked }));
+  const left = t("attendance.fill.clocked", { count: 1 });
+  const only = async (note: string) => {
+    await browserExpect(page.getByRole("status").filter({ hasText: new RegExp(`^${note}`) })).toBeVisible();
+    await browserExpect(grid().getByRole("gridcell", { name: t("attendanceRecords.grid.draftOf", { value: "=" }) })).toHaveCount(1);
+    await browserExpect(day("Kim", "2026-12-01")).toHaveAccessibleName(new RegExp(t("attendanceRecords.grid.draftOf", { value: "=" })));
+  };
+  await day("Kim", "2026-12-01").click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("=");
+  await only(`${t("attendanceRecords.fill.done", { filled: 1, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 })} · ${left}`);
+  await page.keyboard.press("ControlOrMeta+d");
+  await only(left);
+  await day("Lee", "2026-12-01").click();
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await only(left);
+  await day("Kim", "2026-12-01").click();
+  await page.evaluate(() => {
+    const e = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "clipboardData", { value: { getData: (type: string) => (type === "text/plain" ? "E-000001\t=\nGN-0101\t=" : "") } });
+    document.activeElement?.dispatchEvent(e);
+  });
+  await page.getByRole("button", { name: t("attendanceRecords.paste.preview.accept", { cells: 2 }), exact: true }).click();
+  await only(`${t("attendanceRecords.paste.matched", { rows: 2, matched: 2, missing: 0, locked: 0 })} · ${left}`);
+});
+
 // The list of days clocked after the close, read before the unlock, still has the person in a closed month.
 test("a link finds its person on a later page, and their month as it is now, beside an older list of days clocked after the close", async () => {
   const lock_id = "00000000-0000-4000-8000-0000000000b1", relock_at = "2027-01-08T09:00:00Z";

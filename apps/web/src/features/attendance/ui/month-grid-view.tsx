@@ -8,12 +8,12 @@ import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
 import { toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, shortOfSchedule, splitKey, type CellFacts, type Drafts } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
 import { consoleCellContent } from "./month-console-cells";
-import { PastePreviewSheet, type PastePerson } from "./paste-preview";
+import { MonthPaste } from "./month-paste";
 import type { useDrafts } from "./use-drafts";
 import { codeText, halfLeaveText } from "../../../lib/labels";
 
@@ -31,8 +31,6 @@ export type GridAct =
   | { kind: "fill" }
   | { kind: "month"; step: -1 | 1 }
   | { kind: "note"; message: string };
-
-type PendingPaste = { scope: string; month: string; people: PastePerson[]; plan: PasteResult; bases: (string | null)[] };
 
 /**
  * The month grid's cells and keys (A3-grid, spec §3): type to edit in the entry grammar, ⌘V paste by employee number and day,
@@ -61,7 +59,6 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   // a re-sort, filter or live insert while typing never commits it into another row or against a newer record.
   const [editing, setEditing] = useState<Editing | null>(null);
   const declaredHours = useDeclaredHours();
-  const [pasting, setPasting] = useState<PendingPaste | null>(null);
   const drafts: Drafts = store.drafts;
   const axes = { rows: rows.map((r) => r.employee_id), cols: days };
   const rect = rectIn(range, axes);
@@ -72,6 +69,11 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     const out: CellFacts[] = [];
     if (rect) for (let r = rect.top; r <= rect.bottom; r += 1) for (let c = rect.left; c <= rect.right; c += 1) out.push(facts(r, c));
     return out;
+  };
+  /** One value put on many days at once, with the days it left for HR. */
+  const put = (done: { drafts: Drafts; clocked: number }) => {
+    store.set(done.drafts);
+    if (done.clocked) act({ kind: "note", message: t("attendance.fill.clocked", { count: done.clocked }) });
   };
   const heldNote = () => act({ kind: "note", message: t("attendanceRecords.grid.held") });
   const start = (value: string): Editing | null => {
@@ -137,40 +139,6 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     });
     return () => { active = false; };
   }, [gone]);
-  const acceptPaste = () => {
-    if (!pasting) return;
-    if (pasting.scope !== store.scope || pasting.month !== days[0]?.slice(0, 7)) {
-      setPasting(null);
-      act({ kind: "note", message: t("attendanceRecords.paste.preview.stale") });
-      return;
-    }
-    const currentRows = new Map(rows.map((row) => [row.employee_id, row] as const));
-    if (pasting.plan.cells.some((cell) => {
-      const person = pasting.people[cell.r];
-      const row = person && currentRows.get(person.employee_id);
-      return !days.includes(cell.date) || !row || row.own !== person.own || closed(row.month_state) !== person.closed;
-    })) {
-      setPasting(null);
-      act({ kind: "note", message: t("attendanceRecords.paste.preview.stale") });
-      return;
-    }
-    const next = { ...store.drafts };
-    let locked = 0;
-    for (const [i, cell] of pasting.plan.cells.entries()) {
-      const person = pasting.people[cell.r]!;
-      const row = currentRows.get(person.employee_id)!;
-      const now = cellOn(row, cell.date);
-      if (row.own || closed(row.month_state) || !now) {
-        locked += 1;
-        continue;
-      }
-      const key = cellKey(person.employee_id, cell.date);
-      next[key] = { value: cell.value, base: baseOf(store.drafts, key, pasting.bases[i] === undefined ? now.entry_id ?? null : pasting.bases[i]!) };
-    }
-    store.set(next);
-    setPasting(null);
-    act({ kind: "note", message: t("attendanceRecords.paste.matched", { rows: pasting.plan.matched + pasting.plan.missing.length, matched: pasting.plan.matched, missing: pasting.plan.missing.length, locked }) });
-  };
   const onKey = (e: KeyboardEvent): boolean => {
     const mod = e.metaKey || e.ctrlKey;
     const run = (fn: () => void) => (e.preventDefault(), fn(), true);
@@ -183,17 +151,19 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     if (!f || !rect) return false;
     if (held && (mod ? e.key.toLowerCase() === "d" || e.key === "Enter" : e.key === "=" || e.key === "Delete" || e.key === "Backspace")) return run(heldNote);
     if (mod && e.key.toLowerCase() === "d") return run(() => {
-      const x = rect;
-      const next = { ...drafts };
-      for (let c = x.left; c <= x.right; c += 1) {
-        const top = drafts[keyAt(x.top, c)];
-        if (top) for (let r = x.top + 1; r <= x.bottom; r += 1) if (!facts(r, c).own && !facts(r, c).closed) next[keyAt(r, c)] = { value: top.value, base: baseOf(drafts, keyAt(r, c), facts(r, c).entryId) };
+      const done = { drafts, clocked: 0 };
+      for (let c = rect.left; c <= rect.right; c += 1) {
+        const top = drafts[keyAt(rect.top, c)];
+        if (!top) continue;
+        const below = fill(rows.slice(rect.top + 1, rect.bottom + 1).map((_, i) => facts(rect.top + 1 + i, c)), top.value, done.drafts);
+        done.drafts = below.drafts;
+        done.clocked += below.clocked;
       }
-      store.set(next);
+      put(done);
     });
     if (mod && e.key === "Enter") return run(() => {
       const d = drafts[keyAt(f.r, f.c)];
-      if (d) store.set(fill(selected(), d.value, drafts).drafts);
+      if (d) put(fill(selected(), d.value, drafts));
     });
     if (e.key === "=" && !mod) return run(() => act({ kind: "fill" }));
     if (e.key === "Delete" || e.key === "Backspace") return run(() => {
@@ -205,7 +175,6 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     return false;
   };
 
-  // ⌘V while the grid has focus: rows by employee number, one row across from the focused cell.
   const table = useRef<HTMLTableElement>(null);
   const drawn = f !== null;
   useEffect(() => {
@@ -214,33 +183,6 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     if (!document.activeElement?.matches("button, a, input, select, textarea")) table.current?.focus({ preventScroll: true });
     onArrived();
   }, [drawn, onArrived]);
-  const box = useRef({ rows, focus: f, held, heldNote });
-  useEffect(() => {
-    box.current = { rows, focus: f, held, heldNote };
-  });
-  useEffect(() => {
-    const paste = (e: ClipboardEvent) => {
-      // A paste goes to the text selection, so the focus says whose it is: this grid itself, not a control in it or another grid.
-      if (document.activeElement !== table.current) return;
-      const text = e.clipboardData?.getData("text/plain");
-      if (!text) return;
-      e.preventDefault();
-      const { rows: rs, focus, held: shownOnly, heldNote: refuse } = box.current;
-      if (!focus) return;
-      if (shownOnly) return refuse();
-      const plan = readPaste(text, rs.map((r) => r.employee_number ?? null), days, focus);
-      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), on: (date: string) => Boolean(cellOn(row, date)) }));
-      const bases = plan.cells.map((cell) => {
-        const row = rs[cell.r]!;
-        const key = cellKey(row.employee_id, cell.date);
-        return baseOf(store.drafts, key, cellOn(row, cell.date)?.entry_id ?? null);
-      });
-      setPasting({ scope: store.scope, month: days[0]!.slice(0, 7), people, plan, bases });
-    };
-    window.addEventListener("paste", paste);
-    return () => window.removeEventListener("paste", paste);
-  }, [days, store]);
-
   const codeLead = { key: "no", header: t("attendanceRecords.grid.number"), cell: (r: GridRow) => r.employee_number ?? "", width: "code" as const };
   const nameLead = { key: "name", header: t("attendanceRecords.grid.name"), width: "name" as const, cell: (r: GridRow) => (
     <>
@@ -322,7 +264,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       tableRef={table}
       groupOf={(r) => r.unit_name ?? ""}
     />
-      {pasting && <PastePreviewSheet plan={pasting.plan} people={pasting.people} month={pasting.month} onClose={() => setPasting(null)} onAccept={acceptPaste} />}
+      <MonthPaste table={table} rows={rows} days={days} focus={f} held={held} heldNote={heldNote} store={store} onNote={(message) => act({ kind: "note", message })} />
     </>
   );
 }

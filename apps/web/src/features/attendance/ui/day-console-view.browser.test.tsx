@@ -92,6 +92,22 @@ test("the save chord pressed inside a correction leaves the correction and its t
   await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toBeVisible();
 }, 60_000);
 
+// Whoever clocked and has no record is somebody's question, not a day as scheduled.
+test("the press that records a group as scheduled leaves out a person with clock times and no record", async () => {
+  const [group] = board.groups;
+  const choi = { ...group!.rows[0]!, employee_id: "00000000-0000-4000-8000-000000000003", employee_number: "E-3", name: "Choi" };
+  const clocked = { ...choi, day: { ...choi.day, clock: { in_minutes: 540, out_minutes: 720, clocked_minutes: 180 } } };
+  await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: { ...board, groups: [{ ...group, people: 3, rows: [group!.rows[0], clocked, group!.rows[1]] }] } }));
+  const field = (name: string) => page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field("Kim"));
+  await page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true }).click();
+  const done = t("attendanceRecords.fill.done", { filled: 1, unscheduled: 0, rest: 0, leave: 0, recorded: 1, locked: 0 });
+  await element(page.getByRole("status").filter({ hasText: `${done} · ${t("attendance.fill.clocked", { count: 1 })}` })).toBeVisible();
+  await element(field("Kim")).toHaveValue("=");
+  await element(field("Choi")).toHaveValue("");
+  await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: board }));
+}, 60_000);
+
 // With nothing typed there is nothing to save, so the chord opens no save pane.
 test("the save chord pressed before any day is typed opens no save pane", async () => {
   const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });

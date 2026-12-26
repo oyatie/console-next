@@ -30,8 +30,8 @@ export function useClock(records: OwnClockRecords) {
   const [receipt, setReceipt] = useState<string | null>(null);
   // When this page last made a record, on a clock the computer's own time cannot move.
   const made = useRef(-Infinity);
-  // Web clock-in waits for mobile check-in, and for payroll to ask about the days that no pay line holds: with it on,
-  // the server keeps what is clocked after a close, where it refuses it otherwise.
+  // Web clock-in waits for mobile check-in, and for payroll to ask about what is clocked after a close: with it on, the
+  // server keeps that, where it refuses it otherwise. Payroll asks only about planned days without a record by now.
   const togglesReady = useReleaseTogglesReady();
   const selfClock = useReleaseToggle("attendance-self-clock");
   const canClock = selfClock && (access.data?.is_ops || access.data?.entries.some(entry =>

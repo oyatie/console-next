@@ -18,7 +18,7 @@ import { shiftMonth } from "../domain/month";
 import { cellFacts, cellKey, draftState, fillSchedule, splitKey } from "../domain/grid";
 import { suggestFix } from "../domain/grammar";
 import { closed, pageState } from "../domain/month-state";
-import { adjustedText, afterCloseText, dayPaneHead, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
+import { adjustedText, afterCloseText, dayPaneHead, fillText, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { FirstSchedule } from "./first-schedule";
 import { KeepRecords, type KeepDay } from "./keep-records";
@@ -125,7 +125,7 @@ export function MonthTab() {
     if (held) return setNote(t("attendanceRecords.grid.held"));
     const done = fillSchedule(picked.flatMap((r) => pickedDays.map((d) => cellFacts(cellKey(r.employee_id, d), r, closed(r.month_state)))), store.drafts);
     store.set(done.drafts);
-    setNote(t("attendanceRecords.fill.done", { filled: done.filled, ...done.skipped }));
+    setNote(fillText(done));
   };
   const focusKey = range ? cellKey(range.focus.row, range.focus.col) : null;
   const focusDraft = focusKey ? store.drafts[focusKey] : undefined;

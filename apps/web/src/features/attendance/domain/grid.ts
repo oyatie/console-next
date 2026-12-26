@@ -27,8 +27,8 @@ export const draftState = (d: Draft, planKind: string | undefined, hours = false
  */
 export const baseOf = (drafts: Drafts, key: string, current: string | null) => (key in drafts ? drafts[key]!.base : current);
 
-/** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). */
-export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean };
+/** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). `clocked`: it has clock times and no record. */
+export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; clocked?: boolean };
 
 /** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
 export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
@@ -43,27 +43,38 @@ export const cellOn = (row: GridRow, date: string) => {
 /** A month-grid cell as the selection's actions read it: short of a schedule by its mark, never its plan. A day the person was not on the sheet takes nothing, like a closed one. */
 export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], closed: boolean): CellFacts {
   const cell = cellOn(row, splitKey(key).work_date);
-  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks) };
+  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks), clocked: cell?.clocked };
 }
 
-/** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted. */
+/** A value that records the planned hours, alone or with overtime on top. */
+const plannedHours = (value: string) => {
+  const p = parseDraft(value, undefined, false, { hours: true });
+  return p.ok && (p.entry.kind === "AS_SCHEDULED" || (p.entry.kind === "DECLARED" && p.entry.work === null));
+};
+/** Whether `value`, put on many days at once, leaves this one for HR: what the person clocked may differ from the plan, and nobody has looked. */
+export const leftForHr = (value: string, day: { clocked?: boolean }) => !!day.clocked && plannedHours(value);
+
+/** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted, and so are the days left for HR. */
 export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts) {
   const next: Record<string, Draft> = { ...drafts };
   let skipped = 0;
+  let clocked = 0;
   for (const c of cells) {
     if (c.own || c.closed) skipped += 1;
+    else if (leftForHr(value, c)) clocked += drafts[c.key]?.value === value ? 0 : 1;
     else next[c.key] = { value, base: baseOf(drafts, c.key, c.entryId) };
   }
-  return { drafts: next, skipped };
+  return { drafts: next, skipped, clocked };
 }
 
-/** Fill as scheduled (A3-fill): only empty work days; rest days, holidays, days off by right, saved days, own and closed cells are skipped. */
+/** Fill as scheduled (A3-fill): only empty work days; days with clock times, rest days, holidays, days off by right, saved days, own and closed cells are skipped. */
 export function fillSchedule(cells: readonly CellFacts[], drafts: Drafts) {
   const next: Record<string, Draft> = { ...drafts };
-  const skipped = { rest: 0, leave: 0, recorded: 0, locked: 0, unscheduled: 0 };
+  const skipped = { rest: 0, leave: 0, recorded: 0, locked: 0, unscheduled: 0, clocked: 0 };
   let filled = 0;
   for (const c of cells) {
     if (c.own || c.closed) skipped.locked += 1;
+    else if (leftForHr("=", c)) skipped.clocked += 1;
     else if (c.unscheduled) skipped.unscheduled += 1;
     else if (c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE") skipped.rest += 1;
     else if (c.entryId) skipped.recorded += 1;

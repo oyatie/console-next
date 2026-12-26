@@ -7,6 +7,7 @@ import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import type { Button } from "../../../ui/button/button";
 import type { IssueGroup, Mark } from "../api";
 import { fillSchedule, type Drafts } from "../domain/grid";
+import { fillText } from "../present";
 import { DayTab } from "./day-tab";
 
 const stateQuery = vi.hoisted(() => vi.fn());
@@ -150,7 +151,7 @@ test("the rail offers recording for a group with a missing record", () => {
 
 test("the fill receipt names unscheduled skips without claiming a locked row", () => {
   const r = fillSchedule([{ key: "person|2026-10-06", planKind: "NO_SCHEDULE", entryId: null, own: false, closed: false, unscheduled: true }], {});
-  const note = t("attendanceRecords.fill.done", { filled: r.filled, ...r.skipped });
+  const note = fillText(r);
   expect(note).toContain("일정 없음 1");
   expect(note).toContain("잠긴 0");
 });

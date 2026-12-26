@@ -36,7 +36,11 @@ is excluded from `default`, `mvp` and `full`.
 
 `CONSOLE_RELEASE_TOGGLES` lists the screens released on a deployment; an unlisted or misspelt name stays off. While a toggle is off, the server also refuses the routes its release gate lists under that toggle with `403 feature_not_released`, after authentication, so an anonymous request still gets `401`. Routes the gate does not list answer as usual.
 
-`attendance-self-clock` also decides what happens to a clock event of a month that payroll has locked. While it is off, the server refuses the event with `409 period_locked`. With it on, the server keeps the event. Where pay may be due for the day, it answers that HR takes it over and marks the day for the person and for HR, until a record holds it or HR keeps the record there is. Payroll does not ask about such a day yet, so turn the toggle on only once each payroll run asks about the days that no pay line holds.
+`attendance-self-clock` also decides what happens to a clock event of a month that payroll has locked. While it is off, the server refuses the event with `409 period_locked`. With it on, the server keeps the event. Where pay may be due for the day, it answers that HR takes it over and marks the day for the person and for HR, until a record holds it or HR keeps the record there is. Turn the toggle on only on a release where all of these hold:
+
+- Each payroll run asks about every day clocked after its lock for which pay may be due. A run asks today only about planned days without any record, and only for people paid by the hour or the day.
+- Overtime inside the schedule marks the day for fixed monthly pay too: a week past 40 hours, and a part-time contract with fewer hours than the schedule. It does not yet.
+- No press that records many days as scheduled takes a day that has clock times and no record. The month timesheet and the day board skip such days, name their number and leave them to HR.
 
 Two toggles also hold role-line domains: `integrity-findings` (the integrity domain) and `leave-approval-grants` (the leave domain). Until a toggle is on, no role can be granted its domain. Turn either toggle on only once the release that came before these domains is no longer a rollback target: that release fails the whole role list when a role holds a line in a domain it does not know.
 
