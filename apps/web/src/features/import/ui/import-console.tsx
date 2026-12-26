@@ -83,10 +83,10 @@ export function ImportConsole() {
         picks={picks}
         mapping={mapping}
         rereading={reread.isPending || reperiod.isPending}
+        reading={reread.isSending || reperiod.isSending}
         remapError={reread.error ?? reperiod.error}
-        onRemap={(m) => reread.mutate(m)}
         onAnswer={setMapping}
-        onReread={() => reread.mutateAsync(mapping)}
+        onReread={(m) => reread.mutateAsync(m)}
         onPeriod={(period) => reperiod.mutate(period)}
         signal={signal}
         onDryRun={setDry}

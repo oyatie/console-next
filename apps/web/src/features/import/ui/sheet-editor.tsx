@@ -16,6 +16,7 @@ import { todayKst } from "../../../lib/pure/today";
 import { ColumnLabel } from "./column-label";
 import { ReadButton } from "./read-button";
 import { SheetProblem } from "./sheet-problem";
+import { saveId } from "./use-sheet-answers";
 
 /** The select's value for "not imported" (a column the operator leaves out), sent as null. */
 const SKIP_COLUMN = "";
@@ -91,7 +92,7 @@ export function SheetEditor({ sheet, draft: d, targets, busy, onAnswer, onSave }
       </fieldset>
       <div className="form__actions">
         {problem ? (
-          <DisabledReason control={(p) => <Button {...p} variant="primary">{save}</Button>} reason={<SheetProblem s={sheet} d={d} problem={problem} />} />
+          <DisabledReason control={(p) => <Button {...p} id={saveId(sheet.name)} variant="primary">{save}</Button>} reason={<SheetProblem s={sheet} d={d} problem={problem} />} />
         ) : (
           <ReadButton variant="primary" busy={busy} onClick={onSave}>{save}</ReadButton>
         )}

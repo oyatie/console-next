@@ -175,6 +175,19 @@ test("while the file is read the pressed button says so in its own place, and no
   }
 }, 60_000);
 
+test("a reading that no answer asked for moves nothing", async () => {
+  const heading = mounted.page.getByRole("heading", { name: t("importSheet.sheet", { name: "Staff" }) });
+  await button(t("importSheet.map.save", { name: "Staff" })).click();
+  await browserExpect(heading).toBeFocused();
+  const focused = await mounted.page.evaluate(async () => {
+    (document.activeElement as HTMLElement).blur();
+    (window as unknown as { again: () => void }).again();
+    for (let i = 0; i < 20; i++) await new Promise((next) => requestAnimationFrame(next));
+    return document.activeElement?.tagName;
+  });
+  expect(focused).toBe("BODY");
+}, 60_000);
+
 test("the list reads in both themes, on a phone and a desktop", async () => {
   await field("Staff", "D", "Size").selectOption("name");
   await browserExpect(item("Staff").locator('[data-tone="warn"]')).toBeVisible();
@@ -182,9 +195,13 @@ test("the list reads in both themes, on a phone and a desktop", async () => {
 }, 60_000);
 
 test("whatever is answered, in whatever order the readings come, the list, the columns and the click say the same", async () => {
-  const wrong = await mounted.page.evaluate(() => {
-    const { machine } = window as unknown as { machine: (seed: number, steps: number) => string | null };
-    return Array.from({ length: 150 }, (_, i) => machine(i * 7_919 + 1, 40)).filter(Boolean).slice(0, 3);
+  const { wrong, checks } = await mounted.page.evaluate(async () => {
+    const { machine, checks } = window as unknown as { machine: (seed: number, steps: number) => Promise<string | null>; checks: Record<string, number> };
+    const wrong: (string | null)[] = [];
+    for (let i = 0; i < 200 && wrong.length < 3; i++) wrong.push(...[await machine(i * 7_919 + 1, 40)].filter(Boolean));
+    return { wrong, checks };
   });
   expect(wrong).toEqual([]);
+  // The rows were checked as read, after a reading of their own, not at all where that asked something, and where a sheet could not be sent.
+  expect(Object.values(checks).every((n) => n > 5), JSON.stringify(checks)).toBe(true);
 }, 60_000);
