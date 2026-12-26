@@ -4,6 +4,7 @@ import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { CHANGE_SET_MAX } from "../../apps/web/src/features/people/api/bulk-chunks";
 import { LIFECYCLE_EVENT, label } from "../../apps/web/src/lib/labels";
+import { todayKst } from "../../apps/web/src/lib/pure/today";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
@@ -229,7 +230,7 @@ test(`a bulk transfer of the whole filter commits one change set per ${CHANGE_SE
     await expect(main.getByRole("region", { name: t("bulk.page.people", { n: total }), exact: true })).toBeVisible({ timeout: 30_000 });
     await main.getByRole("button", { name: label(LIFECYCLE_EVENT, "TRANSFER"), exact: true }).click();
     await main.getByRole("listbox", { name: t("bulk.page.where") }).getByRole("option", { disabled: false }).first().click();
-    await main.getByRole("textbox", { name: t("bulk.page.date") }).fill("2027-01-04");
+    await main.getByRole("textbox", { name: t("bulk.page.date") }).fill(todayKst(new Date(Date.now() + 7 * 86_400_000)));
     // The fixture's tenant lists no transfer reasons, so none is asked.
     await main.getByRole("textbox", { name: t("bulk.page.memo") }).fill("Reorganisation");
     await main.getByRole("button", { name: commitLabel({ kind: "TRANSFER", mode: "schedule", count: total }), exact: true }).click();
