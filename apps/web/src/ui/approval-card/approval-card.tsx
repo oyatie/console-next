@@ -6,7 +6,7 @@ import { PaneHead } from "../pane-grid/pane-grid";
 import { useUnderPointer, type LastPointer } from "./use-under-pointer";
 import css from "./approval-card.module.css";
 
-type Form = "reject" | "return" | "timeChange";
+type Form = "reject" | "return" | "timeChange" | "otherDays";
 /**
  * Which command is in flight; every control is inert while one is (the card is aria-busy), and nothing shows as
  * done until the server's receipt. Not React Aria's isPending: its announcement points at the button by id, and
@@ -25,8 +25,8 @@ type RejectProps =
 type ReturnProps =
   | { returnLabel: string; returnConsequence: ReactNode; onReturn: () => void }
   | { returnLabel?: never; returnConsequence?: never; onReturn?: never };
-/** Asking for other dates (leave): the button that opens its form, and what sends it. */
-type TimeChange = { trigger: string; label: string; consequence: ReactNode; onSend: () => void };
+/** Asking for other dates (leave): the button that opens its form, the form's own title if not its label, and what sends it. */
+type TimeChange = { trigger: string; title?: string; label: string; consequence: ReactNode; onSend: () => void };
 
 /**
  * Desktop executive approval card: one item, only the step this person holds. The consequence sentence sits
@@ -53,10 +53,14 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
   /** The reason field is complete (a code; "other" with a memo). */
   reasonComplete: boolean | ((form: Form) => boolean);
   /** What is missing while it is not, beside the commit (defaults to choosing a reason code). */
-  reasonMissing?: ReactNode;
+  reasonMissing?: (form: Form) => ReactNode;
   onApprove: () => void;
   /** Asks the applicant for other dates, with a message; leave alone offers it. */
   timeChange?: TimeChange;
+  /** Asks whether other dates would do and decides nothing. */
+  otherDays?: TimeChange;
+  /** What came of that question; stands where its button was. */
+  otherDaysSaid?: string;
   pending?: ApprovalPending;
   /** Why approve cannot be pressed now (e.g. the content changed while reviewing); shown next to it. */
   approveBlocked?: ReactNode;
@@ -81,7 +85,9 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
   /** The open-next-approval link, placed away from where approve was. */
   next?: ReactNode;
 }) {
-  const [form, setForm] = useState<Form>();
+  const [chosen, setForm] = useState<Form>();
+  // Its form closes once the question is asked; the card stays, because nothing is decided.
+  const form = chosen === "otherDays" && !p.otherDays ? undefined : chosen;
   const triggers = useRef<Partial<Record<Form, HTMLButtonElement | null>>>({});
   const lastForm = useRef<Form>(undefined);
   const cardBox = useRef<HTMLElement>(null);
@@ -105,7 +111,7 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
     if (form) {
       lastForm.current = form;
       formHead.current?.focus();
-    } else if (lastForm.current) triggers.current[lastForm.current]?.focus();
+    } else if (lastForm.current) (triggers.current[lastForm.current] ?? head.current)?.focus();
   }, [form]);
   const busy = p.pending !== undefined;
   const blocked = p.staleBlocked ?? p.approveBlocked;
@@ -139,6 +145,7 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
     reject: { label: p.rejectLabel, effect: p.rejectConsequence, run: p.onReject },
     return: { label: p.returnLabel, effect: p.returnConsequence, run: p.onReturn },
     timeChange: { label: p.timeChange?.label, effect: p.timeChange?.consequence, run: p.timeChange?.onSend },
+    otherDays: { title: p.otherDays?.title, label: p.otherDays?.label, effect: p.otherDays?.consequence, run: p.otherDays?.onSend },
   }[form];
 
   if (p.receipt) {
@@ -182,7 +189,7 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
       {form && open ? (
         <section className={css.form} aria-labelledby={`${id}-form`}>
           <h3 id={`${id}-form`} ref={formHead} tabIndex={-1} className={css.formHead}>
-            {open.label}
+            {"title" in open ? open.title : open.label}
           </h3>
           {p.reason(form)}
           <div id={`${id}-then`} className={css.consequence} role="note">{open.effect}</div>
@@ -192,7 +199,7 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
             {p.staleBlocked ? (
               <bdi id={`${id}-blocked`} className={`${css.why} ${css.whyLine}`}>{p.staleBlocked}</bdi>
             ) : (
-              !complete && <span id={`${id}-why`} className={css.why}>{p.reasonMissing ?? t("uiApprovalCard.reasonMissing")}</span>
+              !complete && <span id={`${id}-why`} className={css.why}>{p.reasonMissing?.(form) ?? t("uiApprovalCard.reasonMissing")}</span>
             )}
             <Button
               className={`btn ${form === "reject" ? "btn--danger" : "btn--primary"}`}
@@ -219,6 +226,11 @@ export function ApprovalCard(p: RejectProps & ReturnProps & {
                 {p.timeChange.trigger}
               </Button>
             )}
+            {p.otherDays ? (
+              <Button ref={button => { triggers.current.otherDays = button; }} className="btn" isDisabled={busy || underPointer} onPress={() => setForm("otherDays")}>
+                {p.otherDays.trigger}
+              </Button>
+            ) : p.otherDaysSaid && <bdi className={css.meta}>{p.otherDaysSaid}</bdi>}
             <Button
               className="btn btn--primary"
               isDisabled={Boolean(blocked) || busy || underPointer}

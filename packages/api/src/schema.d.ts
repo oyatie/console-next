@@ -17320,6 +17320,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/leave/requests/{id}/keep-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer that the days of one's own request stay
+         * @description Self-service only, while an approver's question is open. The request keeps waiting and nobody asks again.
+         */
+        post: operations["keepLeaveDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/leave/requests/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move one's own request to other days
+         * @description Self-service only, while an approver's question is open. The request is withdrawn and the new days are filed as a request that waits for a decision, both or neither. A repeat with the same idempotency key returns that request.
+         */
+        post: operations["moveLeaveRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/leave/requests/{id}/other-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The last day of the leave if it began on another day
+         * @description For the applicant and whoever may decide the request. Longer leave keeps its number of workdays, half a day stays the half it is; the days are checked as filing them would be. Reading them asks and changes nothing.
+         */
+        get: operations["getLeaveOtherDays"];
+        put?: never;
+        /**
+         * Ask the applicant whether another day would do
+         * @description For whoever may decide the request, once, while it waits and its first day has not passed. It decides nothing and refuses nothing; the applicant answers with keep-days or move. Suggested days are checked as filing them would be.
+         */
+        post: operations["askLeaveOtherDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/leave/requests/{id}/withdraw": {
         parameters: {
             query?: never;
@@ -18189,6 +18253,8 @@ export interface components {
                     partial_day_period?: string | null;
                     start_date: string;
                     end_date: string;
+                    /** @description On leave_other_days, what an approver asks of the caller's own request. */
+                    other_days?: components["schemas"]["LeaveOtherDays"];
                 };
                 request?: {
                     kind: string;
@@ -18682,6 +18748,8 @@ export interface components {
                     available: boolean;
                     on_duty: number;
                 };
+                /** @description Leave only: the caller may ask the applicant, once, whether another day would do. It decides nothing. */
+                ask_other_days?: boolean;
                 /** @description Leave only, while the request cannot be approved and would otherwise stay open: the caller may RETURN it, and with reject also REJECT it. That is for more days than are left and for days that cost nothing any more. One that meets a closed attendance month or payroll period, on days without a work schedule or of a person whose balance nobody entered, is only returned. Neither decision takes a reason code; a message to the applicant goes in opinion. */
                 send_back?: {
                     reject: boolean;
@@ -18786,6 +18854,25 @@ export interface components {
             unit_headcount?: number | null;
             /** @description How many of the others there have leave requested or approved on any of these days. */
             others_away?: number | null;
+            /** @description Null until an approver asks for another day. */
+            other_days?: components["schemas"]["LeaveOtherDays"] | null;
+            /** @description The request these days replace, and who had asked for another day. */
+            moved_from?: {
+                /** Format: date */
+                start_date: string;
+                /** Format: date */
+                end_date: string;
+                asked_by?: string | null;
+            } | null;
+            /** @description The request that replaced this one. */
+            moved_to?: {
+                /** @description Its approval id. */
+                id: string;
+                /** Format: date */
+                start_date: string;
+                /** Format: date */
+                end_date: string;
+            } | null;
             days?: {
                 /** Format: date */
                 date: string;
@@ -27761,6 +27848,24 @@ export interface components {
             approver_name?: string | null;
             approver_position?: string | null;
         };
+        LeaveAskOtherDaysRequest: {
+            /**
+             * Format: int64
+             * @description The revision of the request as it was shown.
+             */
+            expected_version: number;
+            /**
+             * Format: date
+             * @description The suggested first day, together with end_date.
+             */
+            start_date?: string;
+            /**
+             * Format: date
+             * @description The last day the other-days read gives for it.
+             */
+            end_date?: string;
+            message?: string;
+        };
         /**
          * @description Exact signed fixed-scale ledger days; historical imports may legitimately be negative.
          * @example 13.000000
@@ -27890,6 +27995,31 @@ export interface components {
             decision: "approve" | "time_change";
             /** @description Mandatory for time_change; optional for approve. */
             comment?: string;
+        };
+        LeaveMoveRequest: {
+            /** Format: uuid */
+            idempotency_key: string;
+            /** Format: date */
+            start_date: string;
+            /**
+             * Format: date
+             * @description The last day the other-days read gives for it.
+             */
+            end_date: string;
+        };
+        /** @description Whether another day would do, as an approver asked it of a request that waits. It decides nothing: the request keeps waiting until it is decided, withdrawn or moved. */
+        LeaveOtherDays: {
+            asked_by?: string | null;
+            /**
+             * Format: date
+             * @description The first day the approver suggested; null when they named none.
+             */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            message?: string | null;
+            /** @description The applicant answered that their days stay. */
+            kept: boolean;
         };
         LeavePromotion: {
             /** Format: uuid */
@@ -28077,6 +28207,7 @@ export interface components {
              * @description When the requester proposed alternate dates; omitted until then.
              */
             alternate_proposed_at?: string;
+            other_days?: components["schemas"]["LeaveOtherDays"];
             /**
              * Format: uuid
              * @description The engine AP- run, when the submittable definition exists.
@@ -76255,6 +76386,214 @@ export interface operations {
                 };
             };
             /** @description Missing mandatory comment, unknown decision, or `time_change` without automatic coverage-shortfall eligibility (`leave_decide.time_change_ineligible`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    keepLeaveDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The days stay. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Nothing is asked of this request any more (`leave_other_days_ended`): it was decided, withdrawn, moved or already kept. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    moveLeaveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description The request filed for the new days. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveRequestV2View"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Nothing is asked of this request any more (`leave_other_days_ended`), its workdays changed since the last day was shown (`leave_concurrent_modification`), or the days cannot be filed: `leave_overlapping_request`, `leave_period_closed`, `leave_other_days_same`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left (`leave_balance_insufficient`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getLeaveOtherDays: {
+        parameters: {
+            query: {
+                start_date: string;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        end_date: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The days cannot be filed: `leave_overlapping_request`, `leave_period_closed`, or `leave_other_days_same` when they are those of the request itself. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left (`leave_balance_insufficient`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    askLeaveOtherDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveAskOtherDaysRequest"];
+            };
+        };
+        responses: {
+            /** @description The applicant is asked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request changed since it was shown (`leave_concurrent_modification`), was asked about before (`leave_other_days_already_asked`), has begun (`leave_other_days_first_day_passed`), or its applicant has no account that could answer (`leave_other_days_nobody_to_answer`). The suggested days are over (`leave_other_days_past`) or cannot be filed: `leave_overlapping_request`, `leave_period_closed`, `leave_other_days_same`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left (`leave_balance_insufficient`). */
             422: {
                 headers: {
                     [name: string]: unknown;

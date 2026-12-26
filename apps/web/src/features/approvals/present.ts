@@ -230,3 +230,7 @@ export function relatedApprovalLinks(d: Pick<ApprovalDocument, "source" | "viewe
   }
   return links;
 }
+
+/** Where the question for another day stands, while the request waits. */
+export const otherDaysState = ({ other_days }: NonNullable<ApprovalDocument["leave"]>) =>
+  other_days ? t(other_days.kept ? "approvals.leave.otherDaysKept" : "approvals.leave.otherDaysAsked") : undefined;

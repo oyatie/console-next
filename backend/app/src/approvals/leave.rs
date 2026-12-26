@@ -124,6 +124,9 @@ impl LeaveRow {
                 "remaining_after_units": self.remaining_after(charge),
                 "unit_headcount": self.unit_headcount.filter(|_| self.current()),
                 "others_away": self.others_away.filter(|_| self.current()),
+                "other_days": self.other_days,
+                "moved_from": self.moved_from,
+                "moved_to": self.moved_to.as_ref().filter(|_| self.current()),
             },
         })
     }

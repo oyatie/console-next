@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Suspense } from "react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { isInlineApprovalDecidable, shortMonthDay, soleHolderLink } from "../features/home/domain/inline-decide";
@@ -21,7 +22,11 @@ import {
 import { SelfBindingReview } from "../features/people/ui/self-binding-review";
 import { SoleHolderReview } from "../features/approvals/ui/sole-holder-review";
 import { UnlockReview } from "../features/periods/ui/unlock-review";
+import { focusSoon } from "../lib/react/announce";
+import { fetched } from "../lib/react/fetched";
 import { DueCell } from "../ui/due-cell/due-cell";
+
+const OtherDaysAnswer = fetched(() => import("../features/leave/ui/other-days-answer").then(m => m.OtherDaysAnswer));
 
 export const inboxAction: RowAction = (item, focusAfter = "inbox-title") => {
   if (item.kind === "account_binding_review" && item.context?.command_id) return <SelfBindingReview id={item.context.command_id} />;
@@ -33,6 +38,8 @@ export const inboxAction: RowAction = (item, focusAfter = "inbox-title") => {
     return <InboxCommand id={link.id} command={item.context.command} canDecide={item.can_decide} focusAfter={focusAfter} />;
   }
   if (link?.kind === "period_lock" && item.context?.unlock?.exceptionId) return <UnlockReview lockId={link.id} exceptionId={item.context.unlock.exceptionId} />;
+  const asked = item.context?.leave?.other_days;
+  if (link?.kind === "my_leave" && asked) return <Suspense fallback={null}><OtherDaysAnswer id={link.id} asked={asked} onAnswered={() => focusSoon(focusAfter)} /></Suspense>;
   if (item.kind === "payroll_sole_holder_review" && item.id.startsWith("sole_holder_review:")) return <SoleHolderReview id={item.id} />;
   // Its own link names the decision taken alone; the first one opens the record.
   const taken = soleHolderLink(item);

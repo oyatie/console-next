@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - leave
+operationId: keepLeaveDays
+summary: Answer that the days of one's own request stay
+description: >-
+  Self-service only, while an approver's question is open. The request keeps waiting and nobody asks again.
+security:
+  - bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+responses:
+  '204':
+    description: The days stay.
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    description: >-
+      Nothing is asked of this request any more (`leave_other_days_ended`): it was decided, withdrawn, moved or
+      already kept.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '503':
+    description: The separately credentialed leave command database is not configured or unavailable.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

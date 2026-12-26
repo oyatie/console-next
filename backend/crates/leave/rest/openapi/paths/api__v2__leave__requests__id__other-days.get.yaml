@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - leave
+operationId: getLeaveOtherDays
+summary: The last day of the leave if it began on another day
+description: >-
+  For the applicant and whoever may decide the request. Longer leave keeps its number of workdays, half a day
+  stays the half it is; the days are checked as filing them would be. Reading them asks and changes nothing.
+security:
+  - bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: start_date
+  in: query
+  required: true
+  schema:
+    type: string
+    format: date
+responses:
+  '200':
+    description: The last day.
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [end_date]
+          properties:
+            end_date: {type: string, format: date}
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    description: >-
+      The days cannot be filed: `leave_overlapping_request`, `leave_period_closed`, or
+      `leave_other_days_same` when they are those of the request itself.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: >-
+      The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left
+      (`leave_balance_insufficient`).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '503':
+    description: The separately credentialed leave command database is not configured or unavailable.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

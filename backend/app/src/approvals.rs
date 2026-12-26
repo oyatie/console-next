@@ -24,6 +24,7 @@ mod document;
 mod leave;
 mod leave_decision;
 mod leave_document;
+pub(crate) mod leave_other_days;
 pub(crate) mod leave_query;
 mod leave_sole_holder;
 mod leave_sole_review;

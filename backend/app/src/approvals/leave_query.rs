@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Which leave requests a viewer meets, in which box, and who else in the unit is away.
+use super::leave_other_days::MOVED_SQL;
 use super::*;
-use console_leave_adapter_postgres::decisions::DecisionScope;
+use console_leave_adapter_postgres::decisions::{DecisionScope, other_days::OTHER_DAYS_SQL};
 use serde_json::json;
 use sqlx::{Postgres, QueryBuilder, Transaction};
 use std::collections::BTreeMap;
@@ -58,10 +59,13 @@ pub(super) struct LeaveRow {
     pub decision_comment: Option<String>,
     pub unit_headcount: Option<i64>,
     pub others_away: Option<i64>,
+    pub other_days: Option<sqlx::types::Json<Value>>,
+    pub moved_from: Option<sqlx::types::Json<Value>>,
+    pub moved_to: Option<sqlx::types::Json<Value>>,
 }
 
 /// An id begins with the time it was made, which requests of the same hours share; its end tells them apart.
-const DOCUMENT_NO: &str =
+pub(super) const DOCUMENT_NO: &str =
     "'LV-' || to_char(lr.start_date, 'YYYY-MM') || '-' || upper(right(lr.id::text, 6))";
 
 /// A teammate `te` of the employee `e`: the same unit, or the same unit name where neither is linked.
@@ -232,7 +236,7 @@ pub(super) async fn rows(
         .push_bind(filter.limit);
     query.push(format!(") SELECT c.*, {DOCUMENT_NO} AS document_no, lr.status, lr.request_version, lr.leave_type, \
         lr.partial_day_period, lr.start_date, lr.end_date, lr.branch_id, lr.subject_employee_id, \
-        lr.requester_user_id, e.name, b.name AS workplace, \
+        lr.requester_user_id, {OTHER_DAYS_SQL} AS other_days, {MOVED_SQL}, e.name, b.name AS workplace, \
         COALESCE(NULLIF(btrim(ou.name), ''), NULLIF(btrim(e.org_unit), '')) AS unit, \
         CASE WHEN lr.charge_state = 'resolved' THEN (lr.charge_units * 1000000)::bigint END AS charge_micros, \
         (e.leave_remaining * 1000000)::bigint AS remaining_micros, \

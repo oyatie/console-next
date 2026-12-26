@@ -38,10 +38,7 @@ import {
   type LeaveOptionKind,
   type LeaveSpanMode,
 } from "../domain/leave-form";
-import {
-  buildLeaveBalanceView,
-  formatTeamOverlapSummary,
-} from "../present";
+import { buildLeaveBalanceView, formatTeamOverlapSummary } from "../present";
 import { LeaveContextRows } from "./leave-context-rows";
 import { leaveKindItems, leaveSpanItems } from "./leave-options";
 import {
@@ -49,6 +46,7 @@ import {
   LeaveHistorySection,
   LeaveStatusBanners,
 } from "./leave-history-section";
+import { LeaveQuestions } from "./other-days-answer";
 import s from "./leave-request-page.module.css";
 
 /** Self-service annual / half-day leave filing page (`P7` `FormPattern` at `/leave`). */
@@ -266,7 +264,9 @@ export function LeaveRequestPage() {
       q={read}
       head={head}
       notes={notes}
-      summary={<LeaveBalanceSummary statItems={balanceStatItems} meter={meterData} legendItems={legendItems} />}
+      // Outside the filing form: Enter in a question's day must not file the form below it.
+      summary={<><LeaveQuestions items={canWithdraw ? q.data?.requests.items ?? [] : []} />
+        <LeaveBalanceSummary statItems={balanceStatItems} meter={meterData} legendItems={legendItems} /></>}
       sections={
         <>
           <FormSection>

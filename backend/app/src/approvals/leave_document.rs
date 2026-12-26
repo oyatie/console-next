@@ -2,6 +2,7 @@
 //! One leave request opened as an approval document: its days as they cost now, who else is away, and
 //! what the viewer can do.
 use super::leave::{current_charges, days};
+use super::leave_other_days::ASKABLE_SQL;
 use super::leave_query::{Filter, LeaveRow, others, rows};
 use super::leave_sole_holder::{self, Alone};
 use super::sources::source_catalog;
@@ -85,10 +86,11 @@ pub(super) async fn open(
                     .bind(row.end_date)
                     .fetch_all(tx.as_mut())
                     .await?;
-                let duty: Duty = sqlx::query_as(DUTY_SQL)
-                    .bind(row.id)
-                    .fetch_one(tx.as_mut())
-                    .await?;
+                let mut duty = sqlx::QueryBuilder::new(format!(
+                    "{DUTY_SQL}, {ASKABLE_SQL} AS askable FROM leave_requests r WHERE r.id = "
+                ));
+                duty.push_bind(row.id);
+                let duty: Duty = duty.build_query_as().fetch_one(tx.as_mut()).await?;
                 let alone = leave_sole_holder::alone_in_tx(tx, &reader, &row)
                     .await
                     .map_err(|e| failed(e.to_string()))?;
@@ -164,6 +166,8 @@ const AWAY_BY_DAY_SQL: &str = "SELECT day::date, count(DISTINCT te.id) \
 struct Duty {
     active: i64,
     away: i64,
+    /// Whether the applicant can still be asked for another day.
+    askable: bool,
 }
 
 impl Duty {
@@ -183,8 +187,7 @@ const DUTY_SQL: &str = "SELECT (SELECT count(*) FROM employees e WHERE e.org_id 
      (SELECT count(DISTINCT o.subject_employee_id) FROM leave_requests o WHERE o.org_id = r.org_id \
         AND o.branch_id = r.branch_id AND o.status = 'approved' \
         AND o.subject_employee_id IS DISTINCT FROM r.subject_employee_id \
-        AND o.start_date <= r.end_date AND o.end_date >= r.start_date) AS away \
-     FROM leave_requests r WHERE r.id = $1";
+        AND o.start_date <= r.end_date AND o.end_date >= r.start_date) AS away";
 
 fn document(
     row: &LeaveRow,
@@ -250,7 +253,8 @@ fn document(
         ))
     } else if acts {
         let mut actions = json!({ "kind": "approve", "step_up_required": false,
-            "time_change": { "available": bound && duty.short(), "on_duty": duty.left().max(0) } });
+            "time_change": { "available": bound && duty.short(), "on_duty": duty.left().max(0) },
+            "ask_other_days": bound && duty.askable });
         // Leave a person has is not rejected: only days they do not have, or that cost nothing any more.
         // What nobody can approve as it stands can always go back.
         let reject = charge == Some(0) || row.over_balance(charge);

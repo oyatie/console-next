@@ -6121,6 +6121,7 @@ const IDENTITY_FRAGMENT_EXTERNAL: &[&str] = &[
     "ErrorBody",
     "FieldError",
     "KrAddress",
+    "LeaveOtherDays",
     "MobilePasskeyStepUpBinding",
     "MobilePasskeyStepUpEnvelope",
     "MobileStepUpActionKind",
@@ -9726,6 +9727,41 @@ const LEAVE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v2/leave/requests/{id}/keep-days",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../leave/rest/openapi/paths/api__v2__leave__requests__id__keep-days.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v2/leave/requests/{id}/move",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../leave/rest/openapi/paths/api__v2__leave__requests__id__move.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v2/leave/requests/{id}/other-days",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../leave/rest/openapi/paths/api__v2__leave__requests__id__other-days.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../leave/rest/openapi/paths/api__v2__leave__requests__id__other-days.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v2/leave/requests/{id}/withdraw",
         operations: &[Operation {
             method: "post",
@@ -9767,6 +9803,10 @@ const LEAVE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../leave/rest/openapi/schemas/LeaveApprovalPreviewStep.yaml"),
     },
     NamedYaml {
+        name: "LeaveAskOtherDaysRequest",
+        body: include_str!("../../leave/rest/openapi/schemas/LeaveAskOtherDaysRequest.yaml"),
+    },
+    NamedYaml {
         name: "LeaveBalanceAmount",
         body: include_str!("../../leave/rest/openapi/schemas/LeaveBalanceAmount.yaml"),
     },
@@ -9797,6 +9837,14 @@ const LEAVE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "LeaveDecideV2Request",
         body: include_str!("../../leave/rest/openapi/schemas/LeaveDecideV2Request.yaml"),
+    },
+    NamedYaml {
+        name: "LeaveMoveRequest",
+        body: include_str!("../../leave/rest/openapi/schemas/LeaveMoveRequest.yaml"),
+    },
+    NamedYaml {
+        name: "LeaveOtherDays",
+        body: include_str!("../../leave/rest/openapi/schemas/LeaveOtherDays.yaml"),
     },
     NamedYaml {
         name: "LeavePromotionRequest",
@@ -11155,6 +11203,7 @@ const ORGCHANGE_FRAGMENT_EXTERNAL: &[&str] = &[
     "FieldError",
     "GroupTransferFacts",
     "KrAddress",
+    "LeaveOtherDays",
     "MobilePasskeyStepUpBinding",
     "MobilePasskeyStepUpEnvelope",
     "MobileStepUpActionKind",

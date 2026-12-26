@@ -17,6 +17,29 @@ properties:
   remaining_after_units: {type: string, nullable: true, description: The balance if this request is approved; null once it is decided.}
   unit_headcount: {type: integer, nullable: true, description: People working in the applicant's department.}
   others_away: {type: integer, nullable: true, description: How many of the others there have leave requested or approved on any of these days.}
+  other_days:
+    description: Null until an approver asks for another day.
+    nullable: true
+    allOf:
+      - $ref: '#/components/schemas/LeaveOtherDays'
+  moved_from:
+    type: object
+    nullable: true
+    description: The request these days replace, and who had asked for another day.
+    required: [start_date, end_date]
+    properties:
+      start_date: {type: string, format: date}
+      end_date: {type: string, format: date}
+      asked_by: {type: string, nullable: true}
+  moved_to:
+    type: object
+    nullable: true
+    description: The request that replaced this one.
+    required: [id, start_date, end_date]
+    properties:
+      id: {type: string, description: Its approval id.}
+      start_date: {type: string, format: date}
+      end_date: {type: string, format: date}
   days:
     type: array
     items:

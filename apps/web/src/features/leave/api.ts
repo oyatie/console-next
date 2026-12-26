@@ -45,6 +45,10 @@ export function createLeaveRequest(body: LeaveCreateBody) {
 /** Takes back the person's own request while nobody has decided it. */
 export const withdrawLeaveRequest = (id: string) => unwrap(api.POST("/api/v2/leave/requests/{id}/withdraw", { params: { path: { id } } }));
 
+/** Answers an approver who asked for another day: the request moves to `days`, or keeps its own. */
+export const moveLeaveRequest = (id: string, body: components["schemas"]["LeaveMoveRequest"]) => unwrap(api.POST("/api/v2/leave/requests/{id}/move", { params: { path: { id } }, body }));
+export const keepLeaveDays = (id: string) => unwrap(api.POST("/api/v2/leave/requests/{id}/keep-days", { params: { path: { id } } }));
+
 /** Maps domain-specific leave filing errors to localized user copy. */
 export function leaveSubmitError(code: string): string | undefined {
   switch (code) {

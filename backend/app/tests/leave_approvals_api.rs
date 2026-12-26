@@ -18,6 +18,12 @@ mod filing;
 mod inbox;
 #[path = "leave_approvals_api/moved.rs"]
 mod moved;
+#[path = "leave_approvals_api/other_days.rs"]
+mod other_days;
+#[path = "leave_approvals_api/other_days_race.rs"]
+mod other_days_race;
+#[path = "leave_approvals_api/other_days_refused.rs"]
+mod other_days_refused;
 #[path = "leave_approvals_api/own.rs"]
 mod own;
 #[path = "../../test-support/person_fixtures.rs"]

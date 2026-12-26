@@ -60,7 +60,9 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
       { key: "requester", label: t(d.leave ? "approvals.leave.applicant" : "approvals.field.requester"), value: [d.requester?.name, d.requester?.role].filter(Boolean).join(" · ") || "—" },
       { key: "requested", label: t(d.leave ? "approvals.leave.appliedAt" : "approvals.field.requestedAt"), value: formatFactDate(d.requested_at) },
       ...(d.due_at && !hasDueFact ? [{ key: "due", label: t("approvals.field.dueAt"), value: formatFactDate(d.due_at) }] : []),
-      ...extraFacts,
+      ...extraFacts.map(fact => fact.key === "leave_moved_to" && d.leave?.moved_to
+        ? { ...fact, value: <Link className="link" to="/approvals/$approvalId" params={{ approvalId: d.leave.moved_to.id }}>{fact.value}</Link> }
+        : fact),
     ]} />
   </>;
 }

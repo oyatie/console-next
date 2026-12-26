@@ -65,6 +65,7 @@ properties:
     - account_security
     - account_binding_review
     - leave_request
+    - leave_other_days
     - payroll_sole_holder_review
     - bank_account_sole_holder_review
     - leave_sole_holder_review
@@ -243,6 +244,10 @@ properties:
             type: string
           end_date:
             type: string
+          other_days:
+            description: On leave_other_days, what an approver asks of the caller's own request.
+            allOf:
+              - $ref: '#/components/schemas/LeaveOtherDays'
       request:
         type: object
         required: [kind, reason_code]

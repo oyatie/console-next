@@ -129,6 +129,8 @@ properties:
     type: string
     format: date-time
     description: When the requester proposed alternate dates; omitted until then.
+  other_days:
+    $ref: '#/components/schemas/LeaveOtherDays'
   ap_run_id:
     type: string
     format: uuid
