@@ -11,6 +11,8 @@ mod contract_fallback;
 mod fixture;
 #[path = "payroll_financial_integrity/health_provenance.rs"]
 mod health_provenance;
+#[path = "payroll_financial_integrity/overtime_question_open.rs"]
+mod overtime_question_open;
 #[path = "payroll_financial_integrity/retro_withholding_ledger.rs"]
 mod retro_withholding_ledger;
 #[path = "payroll_financial_integrity/wage_source_kind.rs"]

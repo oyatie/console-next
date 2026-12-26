@@ -143,14 +143,17 @@ pub(super) async fn verify_resolutions(
     exceptions: &[Uuid],
     action: &str,
 ) -> Result<(), LifecycleError> {
-    let overtime: Vec<(Uuid, Value, Option<Value>, bool)> = sqlx::query_as("SELECT e.id,e.detail,s.figures,e.carried_from_run_id IS NOT NULL
+    // Someone without a line on the run is paid nothing here, so there is nothing to itemize. Nor does
+    // a carried question ask for it: that was about the register of the run it comes from.
+    let overtime: Vec<(Uuid, Value, Option<Value>, bool, bool)> = sqlx::query_as("SELECT e.id,e.detail,s.figures,e.carried_from_run_id IS NOT NULL,
+       NOT EXISTS (SELECT 1 FROM payroll_draft_lines l WHERE l.run_id=e.run_id AND l.employee_id=e.employee_id AND l.calculation_status<>'VOID')
        FROM payroll_run_exceptions e LEFT JOIN LATERAL (SELECT figures FROM payroll_wage_sources
        WHERE org_id=e.org_id AND employee_id=e.employee_id AND run_id=e.run_id ORDER BY revision DESC LIMIT 1) s ON true
        WHERE e.run_id=$1 AND e.id=ANY($2) AND e.kind='OVERTIME_ALLOWANCE' ORDER BY e.id")
        .bind(run).bind(exceptions).fetch_all(tx.as_mut()).await?;
-    for (exception, detail, source, carried) in overtime {
+    for (exception, detail, source, carried, unlisted) in overtime {
         let native = source.as_ref();
-        let itemized = native.and_then(|s| s.get("reconciliation")).is_some();
+        let itemized = unlisted || native.and_then(|s| s.get("reconciliation")).is_some();
         let windows = detail.get("attendance_holds").and_then(Value::as_array);
         let typed = detail.get("declared_holds").and_then(Value::as_array);
         if windows.is_some() || typed.is_some() {
@@ -182,7 +185,7 @@ pub(super) async fn verify_resolutions(
                     }
                 }
             }
-        } else if (detail["requires_itemization"] == true
+        } else if (!carried && detail["requires_itemization"] == true
             || native
                 .and_then(|s| s["overtime_pay_won"].as_i64())
                 .is_some_and(|a| a > 0))
