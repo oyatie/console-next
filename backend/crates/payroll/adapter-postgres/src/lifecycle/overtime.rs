@@ -57,7 +57,7 @@ async fn priors(
     // A due amount belongs to its current source revision. Locked runs reserve
     // it until disbursement is confirmed. Overlapping partial imports need itemization.
     // An item's settlements are looked up by person and day, never read together with the others'.
-    let rows: Vec<(i64, Uuid, i64, i32, i32, String)> = sqlx::query_as(
+    let rows: Vec<(i64, Uuid, i64, i32, i32, String)> = sqlx::query_as(concat!(
         "SELECT n.at,o.id,o.entitlement_won,o.from_minutes,o.to_minutes,o.status
          FROM UNNEST($2::uuid[],$3::date[],$4::int[],$5::int[],$6::text[]) WITH ORDINALITY
            n(employee_id,work_date,from_minutes,to_minutes,pay_component,at)
@@ -69,10 +69,11 @@ async fn priors(
              AND o.work_date BETWEEN n.work_date-2 AND n.work_date+2
              AND (o.work_date-n.work_date)*1440+o.from_minutes < n.to_minutes
              AND (o.work_date-n.work_date)*1440+o.to_minutes > n.from_minutes
-             AND o.revision=(SELECT max(s.revision) FROM payroll_wage_sources s WHERE
-               (s.org_id,s.run_id,s.employee_id)=(o.org_id,o.run_id,o.employee_id)) OFFSET 0) o
+             AND ",
+        settlement_counts!(),
+        " OFFSET 0) o
          ORDER BY n.at,o.entitlement_won DESC,o.created_at DESC,o.id DESC",
-    )
+    ))
     .bind(run)
     .bind(items.iter().map(|i| i.work.employee_id).collect::<Vec<_>>())
     .bind(items.iter().map(|i| i.work.work_date).collect::<Vec<_>>())
@@ -253,14 +254,14 @@ pub(super) async fn validate_for_approval(
     run: Uuid,
     verify: Option<OvertimeChecks>,
 ) -> Result<(), LifecycleError> {
-    let rows: Vec<(Uuid,serde_json::Value,i64,Option<Uuid>)> = sqlx::query_as(
+    let rows: Vec<(Uuid,serde_json::Value,i64,Option<Uuid>)> = sqlx::query_as(concat!(
         "SELECT o.org_id,jsonb_build_object('work',jsonb_build_object('employee_id',o.employee_id,'work_date',o.work_date,
             'from_minutes',o.from_minutes,'to_minutes',o.to_minutes,'entry_id',o.entry_id,'evidence_kind',o.evidence_kind,
             'evidence_id',o.evidence_id),'pay_component',o.pay_component,'imported_won',o.imported_won,'entitlement_won',o.entitlement_won),
-            o.prior_won,o.prior_id FROM payroll_overtime_settlements o WHERE o.run_id=$1 AND
-            o.revision=(SELECT max(s.revision) FROM payroll_wage_sources s WHERE
-            (s.org_id,s.run_id,s.employee_id)=(o.org_id,o.run_id,o.employee_id)) ORDER BY o.work_date,o.employee_id,o.from_minutes,o.id"
-    ).bind(run).fetch_all(tx.as_mut()).await?;
+            o.prior_won,o.prior_id FROM payroll_overtime_settlements o WHERE o.run_id=$1 AND ",
+        settlement_counts!("$1"),
+        " ORDER BY o.work_date,o.employee_id,o.from_minutes,o.id"
+    )).bind(run).fetch_all(tx.as_mut()).await?;
     let mut items = Vec::with_capacity(rows.len());
     let mut paid = Vec::with_capacity(rows.len());
     let mut org = None;
@@ -303,14 +304,15 @@ pub async fn receipts_in_tx(
     employee: Uuid,
 ) -> Result<Vec<serde_json::Value>, LifecycleError> {
     // The source writer bounds each active revision to 1,000 intervals.
-    Ok(sqlx::query_scalar("SELECT jsonb_build_object('id',o.id,'work_date',o.work_date,
+    Ok(sqlx::query_scalar(concat!("SELECT jsonb_build_object('id',o.id,'work_date',o.work_date,
         'from_minutes',o.from_minutes,'to_minutes',o.to_minutes,'pay_component',o.pay_component,
         'entry_id',o.entry_id,'evidence_kind',o.evidence_kind,'evidence_id',o.evidence_id,
         'imported_won',o.imported_won,'entitlement_won',o.entitlement_won,'prior_won',o.prior_won,
         'due_won',o.due_won,'adjustment_won',o.adjustment_won,'prior_id',o.prior_id,
-        'source_ref',s.source_ref,'source_revision',s.revision)
-        FROM (SELECT * FROM payroll_wage_sources WHERE run_id=$1 AND employee_id=$2 ORDER BY revision DESC LIMIT 1) s
-        JOIN payroll_overtime_settlements o USING(org_id,run_id,employee_id,revision)
-        ORDER BY o.work_date,o.from_minutes,o.to_minutes,o.pay_component,o.id")
+        'source_ref',w.source_ref,'source_revision',w.revision)
+        FROM payroll_wage_sources w JOIN payroll_overtime_settlements o USING(org_id,run_id,employee_id,revision)
+        WHERE w.run_id=$1 AND w.employee_id=$2 AND ",
+        settlement_counts!(),
+        " ORDER BY o.work_date,o.from_minutes,o.to_minutes,o.pay_component,o.id"))
         .bind(run).bind(employee).fetch_all(tx.as_mut()).await?)
 }
