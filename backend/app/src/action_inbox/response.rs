@@ -14,7 +14,10 @@ pub(super) async fn project(
     let decision_work = page.items.iter().any(|item| {
         matches!(
             item.kind.as_str(),
-            "account_binding_review" | "leave_request" | "leave_other_days"
+            "account_binding_review"
+                | "leave_request"
+                | "leave_answer_waiting"
+                | "leave_other_days"
         )
     });
     let unavailable: Vec<_> = page.unavailable.iter().map(|source| serde_json::json!({ "source": source, "support_reference": sources.support_reference })).collect();

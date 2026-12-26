@@ -42747,6 +42747,7 @@ components:
           - leave_request
           - leave_other_days
           - leave_waiting
+          - leave_answer_waiting
           - payroll_sole_holder_review
           - bank_account_sole_holder_review
           - leave_sole_holder_review

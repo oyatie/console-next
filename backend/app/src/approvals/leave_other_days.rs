@@ -12,6 +12,15 @@ pub(super) const ASKABLE_SQL: &str = "r.other_days_asked_at IS NULL \
      AND r.start_date >= (now() AT TIME ZONE 'Asia/Seoul')::date \
      AND leave_applicant_can_answer(r.org_id, r.id)";
 
+/// Whether it is the applicant's turn in the request `lr`: they were asked and can answer, and a working day
+/// before the leave is still to come. On the last one whoever decides goes on without them.
+pub(super) const ANSWER_AWAITED_SQL: &str = "CASE \
+     WHEN lr.other_days_asked_at IS NULL OR lr.other_days_kept_at IS NOT NULL THEN false \
+     ELSE leave_applicant_can_answer(lr.org_id, lr.id) AND EXISTS ( \
+         SELECT 1 FROM generate_series((now() AT TIME ZONE 'Asia/Seoul')::date + 1, lr.start_date - 1, INTERVAL '1 day') day \
+          WHERE extract(isodow FROM day) < 6 \
+            AND NOT EXISTS (SELECT 1 FROM attendance_public_holidays h WHERE h.holiday_date = day::date)) END";
+
 /// The request `lr` replaces, with who had asked for another day, and the one that replaced it.
 pub(super) const MOVED_SQL: &str = "(SELECT jsonb_build_object('start_date', o.start_date, 'end_date', o.end_date, \
          'asked_by', (SELECT a.display_name FROM person_accounts_current a WHERE a.id = o.other_days_asked_by)) \

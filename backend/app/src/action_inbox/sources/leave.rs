@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Leave waiting for the caller's decision, which is the approval inbox's own pending box, and the caller's own
 //! undecided leave: it waits for others, and what an approver asked about its days is the caller's to answer.
+//! Until then the request is not the approver's turn, though they may decide at any time.
 use console_action_inbox_application::{
     ActionInboxLink, ActionInboxSourceItem, ActionInboxSourcePage, ActionInboxSourceQuery,
     page_source_items,
@@ -40,19 +41,18 @@ pub(crate) async fn page(
         .into_iter()
         .map(|leave| {
             let context = days(&leave);
+            let kind = if leave.answer_awaited {
+                "leave_answer_waiting"
+            } else {
+                "leave_request"
+            };
             ActionInboxSourceItem {
                 links: vec![
                     link("approval_run", format!("leave:{}", leave.id)),
                     link("employee", leave.subject_employee_id.to_string()),
                 ],
-                who: Some(leave.name.clone()),
-                ..item(
-                    "leave_request",
-                    leave.name.clone(),
-                    &leave,
-                    context,
-                    leave.created_at,
-                )
+                who: leave.answer_awaited.then(|| leave.name.clone()),
+                ..item(kind, leave.name.clone(), &leave, context, leave.created_at)
             }
         })
         .collect();
@@ -108,15 +108,11 @@ fn item(
         due: Some(leave.due()),
         due_basis: None,
         context: Some(serde_json::json!({ "leave": context })),
-        id: format!(
-            "{}:{}",
-            if kind == "leave_request" {
-                "leave"
-            } else {
-                kind
-            },
-            leave.id
-        ),
+        // One id whoever's turn it is, so that an open pane stays on the request.
+        id: match kind {
+            "leave_request" | "leave_answer_waiting" => format!("leave:{}", leave.id),
+            _ => format!("{kind}:{}", leave.id),
+        },
         kind: kind.to_owned(),
         ref_code: leave.document_no.clone(),
         title,

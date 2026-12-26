@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Which leave requests a viewer meets, in which box, and who else in the unit is away.
-use super::leave_other_days::MOVED_SQL;
+use super::leave_other_days::{ANSWER_AWAITED_SQL, MOVED_SQL};
 use super::*;
 use console_leave_adapter_postgres::decisions::{DecisionScope, other_days::OTHER_DAYS_SQL};
 use serde_json::json;
@@ -142,7 +142,7 @@ fn candidates(
     query.push(") ");
 }
 
-/// One request waiting for the caller's decision, as Home lists it.
+/// One undecided request, as Home lists it.
 #[derive(sqlx::FromRow)]
 pub(crate) struct PendingLeave {
     pub id: Uuid,
@@ -154,6 +154,9 @@ pub(crate) struct PendingLeave {
     pub partial_day_period: Option<String>,
     pub start_date: Date,
     pub end_date: Date,
+    /// Read for whoever decides: their turn comes back with the answer, or without one in time.
+    #[sqlx(default)]
+    pub answer_awaited: bool,
 }
 
 impl PendingLeave {
@@ -180,7 +183,8 @@ pub(crate) async fn pending(
     candidates(&mut query, p, &scope, &waiting);
     query.push(format!(
         "SELECT lr.id, lr.created_at, {DOCUMENT_NO} AS document_no, e.name, lr.subject_employee_id, \
-         lr.leave_type, lr.partial_day_period, lr.start_date, lr.end_date FROM candidate c \
+         lr.leave_type, lr.partial_day_period, lr.start_date, lr.end_date, \
+         {ANSWER_AWAITED_SQL} AS answer_awaited FROM candidate c \
          JOIN leave_requests lr ON lr.id = c.id \
          JOIN person_employees_current e ON e.org_id = lr.org_id AND e.id = lr.subject_employee_id \
          WHERE c.box_name = 'pending'"

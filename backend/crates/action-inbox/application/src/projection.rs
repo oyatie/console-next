@@ -11,6 +11,7 @@ pub(super) fn project_item(
         "org_change_waiting"
         | "identifier_correction_waiting"
         | "leave_waiting"
+        | "leave_answer_waiting"
         | "todo_requested" => "waiting",
         "org_change_scheduled" => "scheduled",
         _ => "turn",
