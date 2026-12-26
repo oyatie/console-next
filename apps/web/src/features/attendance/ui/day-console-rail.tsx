@@ -167,6 +167,7 @@ export function DayConsoleRail({
                       closed: closed(r.month_state),
                       ...dayFacts(date, r.day),
                       clocked: !!r.day.clock,
+                      recorded: !!r.day.entry && r.day.entry.kind !== "VOID",
                     })),
                     drafts,
                   );
