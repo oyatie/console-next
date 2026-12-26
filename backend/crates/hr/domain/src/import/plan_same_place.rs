@@ -3,7 +3,9 @@
 //! is at. Somebody at a place that bears the text is where it says, whichever of two such places
 //! the text was answered to mean. Else what it means today goes first: this run's answer, or the
 //! place that bears the name. What an earlier import was answered, and what the place was called
-//! before, count only while no place bears it.
+//! before, count only while no place bears it. A text that an earlier file left on the unplaced
+//! list is no change either, while it waits there and once somebody was placed by hand, until it
+//! means a place.
 
 use std::collections::BTreeMap;
 
@@ -12,20 +14,22 @@ use uuid::Uuid;
 use super::company_review::{company_key, workplace_entity_key};
 use super::names::{answer_key, bound_name, org_name_key};
 use super::plan::{Decisions, ImportRow, OnFile, PlanFacts};
-use super::plan_place::namesakes;
+use super::plan_place::{namesakes, unit_in_place, workplace};
 
 /// `named`: the text is the name of the place `on_file`; `borne`: some place bears it; `once`:
-/// it meant the place before, by an earlier answer or as its earlier name.
+/// it meant the place before, by an earlier answer or as its earlier name; `waited`: an earlier
+/// file left it on the unplaced list, so "no place here" (`Some(None)`) says nothing new.
 fn means(
     on_file: Uuid,
     (named, borne): (bool, bool),
     answer: Option<&Option<Uuid>>,
-    once: bool,
+    (once, waited): (bool, bool),
 ) -> bool {
     named
         || match answer {
-            Some(id) => *id == Some(on_file),
-            None => !borne && once,
+            Some(Some(id)) => *id == on_file,
+            Some(None) => !borne && waited,
+            None => !borne && (once || waited),
         }
 }
 
@@ -51,8 +55,9 @@ pub(super) fn same_workplace(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> bool {
+    let waited = person.unresolved_workplace.as_deref() == Some(text);
     let Some(at) = person.workplace_id else {
-        return false;
+        return waited && workplace(row, None, facts, decisions).is_ok_and(|(at, _)| at.is_none());
     };
     let spelled = workplace_name(Some(at), facts)
         .is_some_and(|here| org_name_key(here) == org_name_key(text));
@@ -75,7 +80,10 @@ pub(super) fn same_workplace(
             workplaces.keys().any(is_text),
         ),
         (decisions.workplace_map).get(&answer_key(row, text, false)),
-        row.chosen_workplace == Some(at) || person.workplace_names.iter().any(is_text),
+        (
+            row.chosen_workplace == Some(at) || person.workplace_names.iter().any(is_text),
+            waited,
+        ),
     )
 }
 
@@ -88,8 +96,9 @@ pub(super) fn same_unit(
     decisions: &Decisions,
 ) -> bool {
     let spelled = person.org_unit.as_deref() == Some(text);
+    let waited = !entity_moves && person.unresolved_org_unit.as_deref() == Some(text);
     let Some(on_file) = person.org_unit_id.filter(|_| !entity_moves) else {
-        return spelled;
+        return spelled || waited && unit_in_place(row, facts, decisions).0.is_none();
     };
     // Compared by legal entity and full path. On a row that names a workplace, a department only
     // another workplace has is not what the text means at theirs.
@@ -103,7 +112,10 @@ pub(super) fn same_unit(
         (spelled || any.contains(&on_file), borne),
         (decisions.unit_map).get(&answer_key(row, text, true)),
         // shortcut: an older path is known by its earlier names only when it is the name alone.
-        row.chosen_unit == Some(on_file) || person.unit_names.iter().any(|name| name == text),
+        (
+            row.chosen_unit == Some(on_file) || person.unit_names.iter().any(|name| name == text),
+            waited,
+        ),
     )
 }
 

@@ -28,6 +28,8 @@ mod form_entities;
 mod form_lists;
 mod harness;
 mod identity;
+#[path = "../support/lifecycle_grant.rs"]
+mod lifecycle_grant;
 mod memory;
 mod memory_company;
 mod mig_job;

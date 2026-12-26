@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::{World, person, row};
 use crate::import::company_review::company_key;
+use crate::import::names::answer_key;
 use crate::import::plan::{Decisions, ENTITY_UNDECIDED, ImportRow, PlannedRow};
 
 /// Someone nobody placed; Acme has Plant 1 (its primary) and Plant 2 with the department Sales.
@@ -88,6 +89,61 @@ fn a_department_nobody_knows_is_held_and_the_workplace_written() {
         (place.workplace_id, place.unresolved_org_unit.as_deref()),
         (two, Some("Night shift"))
     );
+}
+
+/// The same roster once more: the texts an earlier file left on the unplaced list wait there
+/// already. They count again once one of them is another text, or means a place.
+#[test]
+fn a_text_that_waits_on_the_unplaced_list_is_no_change() {
+    let (mut world, [_, two, _]) = unplaced();
+    let on_file = &mut world.people[0];
+    on_file.company = "Acme".into();
+    on_file.unresolved_org_unit = Some("Night shift".into());
+    on_file.unresolved_workplace = Some("Client site".into());
+    let same = || filled(Some("Client site"), Some("Night shift"));
+    let plan = planned(&world, same());
+    assert_eq!((plan.outcome, held(&plan)), ("unchanged", vec![]));
+
+    let other = planned(&world, filled(Some("Client gate"), Some("Day shift")));
+    assert_eq!(
+        held(&other),
+        [("org_unit", "placement"), ("workplace", "placement")]
+    );
+    world.workplaces.insert("Client site".into(), vec![two]);
+    let place = planned(&world, same()).first_place.unwrap();
+    assert_eq!(place.workplace_id, two);
+}
+
+/// Somebody placed them by hand since: the same texts, answered again or not, say nothing new,
+/// until a place bears one of them.
+#[test]
+fn a_text_that_waited_is_no_change_for_someone_placed_since() {
+    let (mut world, [one, two, sales]) = unplaced();
+    let on_file = &mut world.people[0];
+    on_file.company = "Acme".into();
+    (on_file.workplace_id, on_file.org_unit_id) = (Some(two), Some(sales));
+    on_file.org_unit = Some("Sales".into());
+    on_file.unresolved_org_unit = Some("Night shift".into());
+    on_file.unresolved_workplace = Some("Client site".into());
+    let row = filled(Some("Client site"), Some("Night shift"));
+    let mut nowhere = Decisions::default();
+    (nowhere.company_map).insert(company_key(&row), Some(one));
+    assert_eq!(planned(&world, row.clone()).outcome, "unchanged");
+    (nowhere.workplace_map).insert(answer_key(&row, "Client site", false), None);
+    (nowhere.unit_map).insert(answer_key(&row, "Night shift", true), None);
+    let plan = world.plan(std::slice::from_ref(&row), &nowhere).remove(0);
+    assert_eq!((plan.outcome, held(&plan)), ("unchanged", vec![]));
+
+    let other = planned(&world, filled(Some("Client gate"), Some("Day shift")));
+    assert_eq!(held(&other).len(), 2);
+    let site = Uuid::new_v4();
+    world.workplaces.insert("Client site".into(), vec![site]);
+    (world
+        .company_workplaces
+        .get_mut(&company_key(&row))
+        .unwrap())
+    .push(site);
+    assert_eq!(held(&planned(&world, row)).len(), 1);
 }
 
 /// What does not read to one place, or would replace something recorded, stays held.

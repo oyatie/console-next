@@ -44,8 +44,9 @@ pub struct OnFile {
     pub exit_date: Option<Date>,
     pub org_unit: Option<String>,
     pub org_unit_id: Option<Uuid>,
-    /// The department an earlier file named that bound none, kept for the unplaced queue.
+    /// The department and workplace an earlier file named that bound none, kept for the unplaced queue.
     pub unresolved_org_unit: Option<String>,
+    pub unresolved_workplace: Option<String>,
     pub job: Option<String>,
     pub position: Option<String>,
     pub worksite_name: Option<String>,

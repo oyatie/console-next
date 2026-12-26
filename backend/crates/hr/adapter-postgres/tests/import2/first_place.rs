@@ -7,14 +7,18 @@ use console_hr_adapter_postgres::corrections::SecondPersonContext;
 use console_hr_adapter_postgres::import::rollback::{
     RollbackCredentials, RollbackRequest, rollback_binding,
 };
+use console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary;
 use console_hr_adapter_postgres::import::unplaced::UnplacedQuery;
+use console_hr_adapter_postgres::lifecycle::requests::BulkEmployeeLifecycleEventRequest;
+use console_hr_domain::import::names::answer_key;
+use console_hr_domain::import::plan::{Decisions, ImportRow, PlannedRow};
 use console_platform_test_support::soft_passkey::passkey_service;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::harness::{Importer, importer};
-use crate::setup_org::{ENTITIES, PLACED, TEAMS, WORKPLACES, dry, roll_back, roster};
+use crate::setup_org::{ENTITIES, FIRST, PLACED, SITE, TEAMS, WORKPLACES, dry, roll_back, roster};
 
 /// The roster with only who the people are.
 fn bare(rows: &[Vec<String>]) -> Vec<Vec<String>> {
@@ -114,6 +118,63 @@ async fn in_setup_a_later_sheet_builds_the_organisation_and_places_its_people(po
     for left in [PLACED, ENTITIES, WORKPLACES, TEAMS] {
         assert_eq!(i.count(left).await, 0, "{left}");
     }
+}
+
+/// Texts that are no place here wait on the unplaced list. The same sheet once more changes
+/// nothing about them, so it names nothing, nor once somebody was placed by hand meanwhile: they
+/// stay where they were put.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_same_sheet_is_silent_about_texts_that_wait_for_a_place(pool: PgPool) {
+    let i = importer(pool).await;
+    let registered = (FIRST, "000211-0006241", "000-81-00009");
+    let (site, store) = crate::file_place::entity(&i, registered, SITE).await;
+    let mut sheet = bare(&roster(1));
+    for row in &mut sheet[1..] {
+        row.splice(5.., ["Client site".into(), "Night shift".into()]);
+    }
+    let row = ImportRow {
+        workplace: Some("Client site".into()),
+        ..ImportRow::default()
+    };
+    let mut nowhere = Decisions::default();
+    (nowhere.workplace_map).insert("Client site".into(), None);
+    (nowhere.unit_map).insert(answer_key(&row, "Night shift", true), None);
+    let (run, _) = dry(&i, "people.xlsx", &sheet).await;
+    let plan = i.dry_run(run, nowhere).await;
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    assert_eq!((i.count(PLACED).await, unplaced(&i).await), (0, 4));
+
+    let said = |plan: &EmployeeImportDryRunSummary| -> Vec<_> {
+        let held = |r: &PlannedRow| r.deferred.iter().map(|d| d.field).collect::<Vec<_>>();
+        plan.rows.iter().map(|r| (r.outcome, held(r))).collect()
+    };
+    let (_, again) = dry(&i, "again.xlsx", &sheet).await;
+    assert_eq!(said(&again), vec![("unchanged", vec![]); 4]);
+    assert_eq!(again.review.count, 0, "{:?}", again.review.items);
+
+    let me = *i.f.principal.user_id.as_uuid();
+    crate::lifecycle_grant::grant(&i.owner, i.org(), me).await;
+    let hand: BulkEmployeeLifecycleEventRequest = serde_json::from_value(json!({
+        "event_type": "TRANSFER", "employee_ids": [i.person(&sheet[1][0]).await.0],
+        "to_org_unit_id": crate::file_place::department(&i, &store, "Desk", site).await,
+        "effective_date": "2026-01-01", "comment": "synthetic",
+    }))
+    .unwrap();
+    let key = Uuid::new_v4().to_string();
+    (i.f.hr
+        .bulk_lifecycle_events(i.f.principal.clone(), key, hand))
+    .await
+    .unwrap();
+    let put = places(&i).await;
+    assert_eq!((put[0][1].clone(), unplaced(&i).await), (json!("Desk"), 3));
+    // Somebody new gives the sheet something to write.
+    let mut newcomer = bare(&roster(5)).remove(1);
+    newcomer.splice(5.., sheet[1][5..].iter().cloned());
+    sheet.push(newcomer);
+    let (run, plan) = dry(&i, "later.xlsx", &sheet).await;
+    assert_eq!(said(&plan)[..4], vec![("unchanged", vec![]); 4]);
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    assert_eq!((&places(&i).await[0], unplaced(&i).await), (&put[0], 4));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

@@ -9,14 +9,12 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::harness::{Importer, importer};
+use crate::lifecycle_grant;
 use crate::second_upload_undo_place::{
     EXIT, OFFICE, PAYROLL, TYPED, applied, blocked, seed, unplaced,
 };
 use crate::setup_org::{PLACED, count};
 use crate::untyped_profile::undo;
-
-#[path = "../support/lifecycle_grant.rs"]
-mod lifecycle_grant;
 
 /// A live company and somebody a second file gave their first place; their id and that run.
 async fn placed(pool: PgPool) -> (Importer, Uuid, Uuid) {

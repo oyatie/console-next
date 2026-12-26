@@ -30,6 +30,7 @@ struct PersonRow {
     org_unit: Option<String>,
     org_unit_id: Option<Uuid>,
     unresolved_org_unit: Option<String>,
+    unresolved_workplace: Option<String>,
     job: Option<String>,
     position: Option<String>,
     worksite_name: Option<String>,
@@ -100,7 +101,8 @@ pub async fn people_for_rows(
                 COALESCE((SELECT NULLIF(u.attributes->>'name', '') FROM org_unit_revisions u \
                           WHERE u.org_id = e.org_id AND u.org_unit_id = e.org_unit_id \
                           ORDER BY u.version DESC LIMIT 1), e.org_unit) AS org_unit, e.org_unit_id, \
-                e.source_metadata->>'unresolved_org_unit' AS unresolved_org_unit, e.job, \
+                e.source_metadata->>'unresolved_org_unit' AS unresolved_org_unit, \
+                e.source_metadata->>'unresolved_workplace' AS unresolved_workplace, e.job, \
                 e.position, e.worksite_name, e.worksite_address, e.id_type, e.updated_at, \
                 ARRAY(SELECT l.effective_date::TEXT FROM employee_lifecycle_events l \
                       WHERE l.org_id = e.org_id AND l.employee_id = e.id \
@@ -187,6 +189,7 @@ pub async fn people_for_rows(
                 org_unit: p.org_unit,
                 org_unit_id: p.org_unit_id,
                 unresolved_org_unit: p.unresolved_org_unit,
+                unresolved_workplace: p.unresolved_workplace,
                 job: p.job,
                 position: p.position,
                 worksite_name: p.worksite_name,
