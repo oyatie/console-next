@@ -2,6 +2,8 @@
 //! is offered again on the next file.
 
 use console_hr_domain::import::detect::{SheetMappingRequest, WorkbookMappingRequest, memory_key};
+use console_hr_domain::import::exit_day::ExitDay;
+use console_hr_domain::import::fields::EMPLOYEE_IMPORT_FIELD_DEFINITIONS;
 use console_hr_domain::import::grid::GridSheet;
 use sqlx::PgPool;
 
@@ -31,6 +33,7 @@ async fn mapped_labels_and_values_are_remembered_per_tenant(pool: PgPool) {
             "인원",
             SheetMappingRequest {
                 two_digit_year_base: None,
+                exit_day: Default::default(),
                 header_row: Some(1),
                 columns: map(&[("A", Some("name".to_owned()))]),
                 skip: Some(false),
@@ -116,6 +119,7 @@ fn sheet_mapping(
             sheet,
             SheetMappingRequest {
                 two_digit_year_base: None,
+                exit_day: Default::default(),
                 header_row: Some(1),
                 columns,
                 skip: Some(false),
@@ -221,4 +225,108 @@ async fn a_label_a_later_file_mapped_again_stays_after_the_rollback(pool: PgPool
         !kept.iter().any(|(key, _)| *key == memory_key("hire_date")),
         "{kept:?}"
     );
+}
+
+/// What an exit column holds is answered for one file: the last working day is recorded, and the
+/// next file with the heading is asked again.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn what_an_exit_column_holds_is_asked_in_every_file(pool: PgPool) {
+    let i = importer(pool).await;
+    let rrn = synthetic_rrn("left");
+    let header = ["name", "hire_date", "Left on", HEADER];
+    let person = ["Synthetic Left", "2024-01-02", "2026-03-01", &rrn];
+    let file = [table("People", 0, &[&header, &person])];
+    let mut mapping = sheet_mapping("People", map(&[("C", Some("exit_date".to_owned()))]));
+    mapping.sheets.get_mut("People").unwrap().exit_day = map(&[("C", ExitDay::DayAfter)]);
+    let run = i.preview("a.xlsx", &file, &mapping).await.unwrap().run_id;
+    let plan = i.dry_run(run, decisions()).await;
+    i.apply(run, &plan.dry_run_digest).await.unwrap();
+    let left: String = sqlx::query_scalar("SELECT exit_date FROM employees WHERE org_id = $1")
+        .bind(i.org())
+        .fetch_one(&i.owner)
+        .await
+        .unwrap();
+    assert_eq!(left, "2026-02-28");
+    let unanswered = WorkbookMappingRequest::default();
+    let next = i.preview_unconfirmed("b.xlsx", &file, &unanswered).await;
+    let column = &next.unwrap().sheets[0]["exit_columns"][0];
+    assert_eq!(column["day"], serde_json::Value::Null);
+    assert_eq!(column["asked"]["day_before"], "2026-02-28");
+}
+
+/// Reads a file with `headings` beside the person, confirmed as `answers` where they are given: the
+/// field of each heading, and whether every column counts as saved, which the one click asks for.
+async fn read_headings(
+    i: &crate::harness::Importer,
+    headings: &[&str],
+    answers: Option<&[Option<&str>]>,
+) -> (Vec<Option<String>>, bool) {
+    let rrn = synthetic_rrn("headings");
+    let head = [&[HEADER, "name"][..], headings].concat();
+    let row = [
+        &[&*rrn, "Synthetic"][..],
+        &vec!["Synthetic"; headings.len()],
+    ]
+    .concat();
+    let mapping = answers.map(|answers| {
+        let all = [&[Some("rrn"), Some("name")][..], answers].concat();
+        let columns = ["A", "B", "C", "D"].iter().zip(all);
+        let columns = columns.map(|(at, to)| ((*at).to_owned(), to.map(str::to_owned)));
+        sheet_mapping("People", columns.collect())
+    });
+    let mapping = mapping.unwrap_or_default();
+    let file = [table("People", 0, &[&head, &row])];
+    let read = i.preview_unconfirmed("a.xlsx", &file, &mapping).await;
+    let sheets = read.unwrap().sheets;
+    let columns = sheets[0]["columns"].as_array().unwrap();
+    let field = |c: &serde_json::Value| c["target"].as_str().map(str::to_owned);
+    let saved = columns.iter().all(|c| c["source"] == "remembered");
+    (columns[2..].iter().map(field).collect(), saved)
+}
+
+/// A heading that stands twice is remembered with its field, not with the column that was left out
+/// because the field was taken. What a person left out in every column with the heading stays out.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_heading_that_stands_twice_is_remembered_with_its_field(pool: PgPool) {
+    let i = importer(pool).await;
+    let mut fields = EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter();
+    let phone = fields.find(|f| f.target == "phone").unwrap();
+    let field = || Some("phone".to_owned());
+    // The field's own key, and a heading of the catalogue.
+    for heading in [phone.target, phone.aliases[2]] {
+        let (one, two) = ([heading], [heading; 2]);
+        read_headings(&i, &one, Some(&[Some("phone")])).await;
+        // The second one finds its field taken. The sheet is confirmed as it was read.
+        let read = read_headings(&i, &two, None).await;
+        assert_eq!(read, (vec![field(), None], false), "{heading}");
+        read_headings(&i, &two, Some(&[Some("phone"), None])).await;
+        let read = read_headings(&i, &one, None).await;
+        assert_eq!(read, (vec![field()], true), "{heading}");
+        // Left out by a person: in the only column with it, then in both.
+        read_headings(&i, &one, Some(&[None])).await;
+        let read = read_headings(&i, &one, None).await;
+        assert_eq!(read, (vec![None], true), "{heading}");
+        read_headings(&i, &one, Some(&[Some("phone")])).await;
+        read_headings(&i, &two, Some(&[None, None])).await;
+        let read = read_headings(&i, &two, None).await;
+        assert_eq!(read, (vec![None, None], true), "{heading}");
+    }
+}
+
+/// The memory knows a heading, not which of two columns with it: no such sheet counts as saved, so
+/// a person looks at its columns. Two headings that were each saved do.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn two_columns_of_one_heading_are_no_saved_choice(pool: PgPool) {
+    let i = importer(pool).await;
+    for (heading, answers) in [
+        ("mobile", [None, Some("phone")]),
+        ("title", [Some("job"), Some("position")]),
+    ] {
+        read_headings(&i, &[heading; 2], Some(&answers)).await;
+        let (_, saved) = read_headings(&i, &[heading; 2], None).await;
+        assert!(!saved, "{heading}");
+    }
+    let read = read_headings(&i, &["mobile", "title"], None).await;
+    let fields = ["phone", "position"].map(|field| Some(field.to_owned()));
+    assert_eq!(read, (fields.to_vec(), true));
 }

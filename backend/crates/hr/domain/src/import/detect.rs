@@ -14,6 +14,7 @@ use super::classification::{
 };
 use super::detect_candidates::candidates;
 pub use super::detect_candidates::{CandidateCell, HeaderCandidate};
+use super::exit_day::{EXIT_DATE, ExitDay, exit_heading};
 use super::fields::EMPLOYEE_IMPORT_FIELD_DEFINITIONS;
 use super::grid::{GridRow, GridSheet, column_letter, parse_column_letter};
 use super::rrn::is_rrn_value;
@@ -23,6 +24,11 @@ pub const HEADER_SCAN_ROWS: usize = 25;
 
 /// Targets several columns may map to: a roster's numbered qualification columns.
 pub const LIST_TARGETS: [&str; 1] = ["qualifications"];
+
+/// Whether several columns may fill one target: a list's, and the exit date's, read in one order.
+fn repeats(target: &str) -> bool {
+    LIST_TARGETS.contains(&target) || target == EXIT_DATE
+}
 
 /// A list target's own label with a running number after it (the second qualification column).
 fn numbered_list_target(label: &str) -> Option<&'static str> {
@@ -52,6 +58,9 @@ pub struct SheetMappingRequest {
     /// in the hundred years up to it); `None`: they stay a question.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub two_digit_year_base: Option<String>,
+    /// Column letter → what that exit column holds.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub exit_day: BTreeMap<String, ExitDay>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -148,13 +157,22 @@ fn target_of(
     if label.is_empty() {
         return (None, MappingSource::Catalog);
     }
-    if memory.get(&memory_key(label)) == Some(&None) {
+    let remembered =
+        (memory.get(&memory_key(label))).filter(|kept| kept.is_some() || !exit_heading(label));
+    if remembered == Some(&None) {
         return (None, MappingSource::Remembered);
     }
     if let Some(target) = known_target(label) {
-        return (Some(target), MappingSource::Catalog);
+        // A field's own key always means that field; a person may have confirmed it all the same.
+        let confirmed = remembered.and_then(Option::as_deref) == Some(target);
+        let source = if confirmed {
+            MappingSource::Remembered
+        } else {
+            MappingSource::Catalog
+        };
+        return (Some(target), source);
     }
-    if let Some(remembered) = memory.get(&memory_key(label)) {
+    if let Some(remembered) = remembered {
         let target = remembered.as_deref().and_then(known_target);
         let (guarded, own) = super::classification::restricted_header_target(label);
         if !guarded || target == own {
@@ -199,8 +217,12 @@ fn plan_row(
             if label.is_empty() && target.is_none() && !operator.contains_key(&column) {
                 return None;
             }
-            // A second column of one target keeps its cells, mapped to nothing.
-            let target = target.filter(|t| LIST_TARGETS.contains(t) || !taken.contains(t));
+            // A second column of one target keeps its cells, mapped to nothing. Which of the two has it
+            // is nobody's saved choice, so a person looks at the sheet.
+            let (target, source) = match target {
+                Some(t) if !repeats(t) && taken.contains(&t) => (None, MappingSource::Catalog),
+                _ => (target, source),
+            };
             taken.extend(target);
             Some(ColumnPlan {
                 column,
@@ -226,7 +248,7 @@ fn operator_columns(
             None => None,
         };
         if let Some(t) = target
-            && !LIST_TARGETS.contains(&t)
+            && !repeats(t)
             && out.values().any(|v| *v == Some(t))
         {
             return Err(MappingError::DuplicateTarget(t));
@@ -323,7 +345,6 @@ pub fn detect(
                 columns,
             }
         }
-        None if operator.is_some() => return Err(MappingError::NameRequired),
         None => SheetDetection::NeedsMapping {
             candidates: candidates(&scan),
         },

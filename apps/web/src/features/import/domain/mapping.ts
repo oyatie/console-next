@@ -1,9 +1,10 @@
 // How the operator tells the server where a sheet's header is and what each column is (IMPORT-2 `mapping`), sent with
 // the file again. Only sheets the operator edited are sent; the server detects the rest on its own.
 import type { ImportSheet } from "./contract";
+import { exitsAnswered, keepingExits, type ExitDay } from "./exit-columns";
 import { isAllowedTargetForHeader } from "./restricted";
 
-export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string };
+export type SheetMapping = { header_row?: number; columns?: Record<string, string | null>; skip?: boolean; two_digit_year_base?: string; exit_day?: Record<string, ExitDay> };
 export type Mapping = Record<string, SheetMapping>;
 /** A column of the header row the operator maps: its letter, the label in the cell, and the target chosen (null: not imported). */
 /**
@@ -56,7 +57,6 @@ export function draftProblem(d: Draft): DraftProblem | null {
   if (d.columns.some((c) => !isAllowedTargetForHeader(c.label, c.target))) return "restricted";
   const targets = d.columns.map((c) => c.target).filter((x): x is string => x != null);
   if (!targets.includes("name")) return "name";
-  // Qualifications come one per column (a roster lists certificate 1, 2, ...): the server joins them into one list.
   const single = targets.filter((x) => !LISTED.has(x));
   if (new Set(single).size !== single.length) return "duplicate";
   // A ticked approval whose day the date field cleared or refused (it hands over "") would be dropped from the mapping.
@@ -77,8 +77,11 @@ export const sheetMapping = (d: Draft): SheetMapping =>
     ...(d.two_digit_year_base && d.columns.some((c) => DATED.has(c.target ?? "")) ? { two_digit_year_base: d.two_digit_year_base } : {}),
   };
 
-/** Targets several columns may take together, each cell adding to the person's list. */
-const LISTED = new Set(["qualifications"]);
+/**
+ * Targets several columns may take together: a roster lists qualifications one per column, and its exit dates under more
+ * than one heading.
+ */
+const LISTED = new Set(["qualifications", "exit_date"]);
 
 /** The targets whose two-digit years a base date the operator approves lets the server read. */
 export const DATED = new Set(["hire_date", "exit_date"]);
@@ -86,21 +89,22 @@ export const DATED = new Set(["hire_date", "exit_date"]);
 /** A sheet skipped (by the operator or remembered from an earlier import) whose header was never read: un-skipping reads it. */
 export const rereadsSkipped = (s: ImportSheet, d: Draft) => !d.skip && s.status === "skipped" && d.header_row == null;
 
-/** Column sources a person already chose: the tenant's saved mapping, or the columns of our own form. */
-const SAVED_SOURCES = new Set(["remembered", "form"]);
+/** Column sources a person already chose: the tenant's saved mapping, the columns of our own form, or this file's own mapping. */
+const SAVED_SOURCES = new Set(["remembered", "form", "operator"]);
 
 /**
- * Sheets waiting for a confirmation whose every column is as the tenant's saved mapping (or our form) reads it, so one
- * action of a person can confirm them together. A column suggested from a header or from its values is not covered.
+ * Sheets waiting for a confirmation whose every column is as the tenant's saved mapping (or our form) reads it and whose
+ * every exit column is answered, so one action of a person can confirm them together. A column suggested from a header
+ * or from its values is not covered.
  */
-export const savedMappingSheets = (sheets: readonly ImportSheet[]) =>
-  sheets.filter((s) => s.needs_confirmation && s.header_row != null && (s.columns?.length ?? 0) > 0
+export const savedMappingSheets = (sheets: readonly ImportSheet[], mapping: Mapping = {}) =>
+  sheets.filter((s) => s.needs_confirmation && exitsAnswered(s, mapping) && s.header_row != null && (s.columns?.length ?? 0) > 0
     // A column that holds values under no header is never remembered: it is listed, mapped to nothing.
     && s.columns!.every((c) => SAVED_SOURCES.has(c.source) || (c.label === "" && c.target == null)) && draftProblem(draftOf(s)) === null);
 
 /** The mapping that confirms those sheets exactly as they were read. */
 export const confirmingSaved = (mapping: Mapping, sheets: readonly ImportSheet[]): Mapping =>
-  ({ ...mapping, ...Object.fromEntries(sheets.map((s) => [s.name, sheetMapping(draftOf(s, mapping[s.name]))])) });
+  ({ ...mapping, ...Object.fromEntries(sheets.map((s) => [s.name, keepingExits(sheetMapping(draftOf(s, mapping[s.name])), s, mapping)])) });
 
 /** Sheets that keep the dry run closed until the operator confirms their bindings. */
 export const sheetsToMap = (sheets: readonly ImportSheet[]) => sheets.filter((s) => s.status === "needs_mapping");

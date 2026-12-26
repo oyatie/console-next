@@ -18,7 +18,8 @@ use sqlx::Postgres;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// The kinds whose whole effect is the head and the placement: [`apply_together_in_tx`] takes them.
+/// The kinds whose effect on many is the head and the placement: [`apply_together_in_tx`] takes them.
+/// Only a transfer of one person can name a recorded place of work, which is written after these.
 pub(super) fn applies_together(event_type: &str) -> bool {
     matches!(event_type, "APPOINT" | "TRANSFER")
 }

@@ -305,7 +305,7 @@ export function checkGlossary(ko, en, glossary = GLOSSARY) {
 }
 
 // Every display string the glossary reads: catalogs, gallery, boot and ops copy, display JSON, and the server's table.
-// Import header aliases and value spellings are input data that keep accepting variants.
+// Import header aliases (a form's `formerly` labels too) and value spellings are input data that keep accepting variants.
 export function glossaryEntries(files, read) {
   const ko = [], en = [];
   for (const file of files) {

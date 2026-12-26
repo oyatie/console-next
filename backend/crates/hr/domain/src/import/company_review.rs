@@ -205,6 +205,7 @@ mod tests {
             units: &empty,
             unit_paths: &empty,
             unit_workplaces: &std::collections::BTreeMap::new(),
+            entity_names: &std::collections::BTreeMap::new(),
             workplaces: &empty,
             today: time::macros::date!(2026 - 10 - 13),
             former_load_open: true,

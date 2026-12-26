@@ -31,19 +31,35 @@ pub struct OnFile {
     pub name_key: String,
     pub status: String,
     pub company: String,
+    /// Where they are placed today (or first, before their hire date).
     pub workplace_id: Option<Uuid>,
+    /// Whether any assignment is on record, one that has yet to start included.
+    pub assigned: bool,
+    /// Every name their workplace has borne, and their department: an older file may still say one.
+    pub workplace_names: Vec<String>,
+    pub unit_names: Vec<String>,
     pub birth_date: Option<Date>,
     /// The first day of every employment period (registration, ONBOARD, REHIRE).
     pub period_starts: Vec<Date>,
     pub exit_date: Option<Date>,
     pub org_unit: Option<String>,
     pub org_unit_id: Option<Uuid>,
+    /// The department and workplace an earlier file named that bound none, kept for the unplaced queue.
+    pub unresolved_org_unit: Option<String>,
+    pub unresolved_workplace: Option<String>,
     pub job: Option<String>,
     pub position: Option<String>,
     pub worksite_name: Option<String>,
     pub worksite_address: Option<String>,
-    /// The employment profile's employment type; `None`: no profile yet.
+    /// The employment profile's employment type; `None`: not recorded, or no profile yet.
     pub employment_type: Option<String>,
+    pub contract_start_date: Option<String>,
+    pub contract_end_date: Option<String>,
+    pub probation_end_date: Option<String>,
+    /// The probation was confirmed as ended: its date is no longer changed.
+    pub probation_confirmed: bool,
+    /// The person's latest leave of absence.
+    pub leave: Option<LeaveOnFile>,
     /// The head's `updated_at` (RFC 3339): apply refuses if it moved.
     pub observed: String,
     /// IMPORT-2: the legacy v1 keyed hash of the stored resident registration number, if any.
@@ -56,6 +72,14 @@ pub struct OnFile {
     pub id_type: Option<String>,
     /// The roster facts recorded for the person, by correction field, in stored form.
     pub facts: BTreeMap<String, String>,
+}
+
+/// A recorded leave of absence, as an updated sheet is compared with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaveOnFile {
+    pub start_date: String,
+    pub leave_type: Option<String>,
+    pub expected_return_date: Option<String>,
 }
 
 impl std::fmt::Debug for OnFile {
@@ -91,6 +115,9 @@ pub const GROUP_ANSWERS: [(&str, &[&str]); 2] = [
     ("status_conflict", &["pre_hire"]),
 ];
 
+/// The changes that show a [`FirstPlace`]: an assignment and its head, not corrected fields.
+pub const PLACE_FIELDS: [&str; 3] = ["company", "workplace", "org_unit"];
+
 /// One field the row changes (`from` is the value on file).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FieldChange {
@@ -109,8 +136,10 @@ pub struct FactChange {
 }
 
 /// A difference import never writes for an existing person, with where it
-/// is done instead: `lifecycle_transfer` (personnel order), `exit_case` (exit
-/// processing), `rehire` (rehire).
+/// is done instead: `lifecycle_transfer` (personnel order), `placement` (the queue of
+/// people with no workplace), `lifecycle` (contract renewal), `leave` (leave of absence),
+/// `correction`, `exit_case` (exit processing), `rehire` (rehire); `former`: nowhere, the
+/// record of someone who left stays as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Deferred {
     pub field: &'static str,
@@ -201,6 +230,33 @@ pub struct NewPerson {
     pub data_health_flags: Vec<&'static str>,
 }
 
+/// The first place of a person on file nobody had placed, written as a new person's is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FirstPlace {
+    /// Placed here (its legal entity follows) from `hire_date`; `None`: from the day of the apply.
+    pub workplace_id: Uuid,
+    pub hire_date: Option<String>,
+    /// The department they join; `None`: the file names none, or they are in one already.
+    pub org_unit_id: Option<Uuid>,
+    pub org_unit: Option<String>,
+    /// The departments the cell names, outermost first, for the setup that creates them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub org_unit_path: Vec<String>,
+    /// The file's department that bound none, and why, as for a new person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unresolved_org_unit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unplaced_reason: Option<&'static str>,
+    /// Nobody had decided their legal entity: it becomes the workplace's.
+    pub first_entity: bool,
+    /// What the place found, for the undo of the run: the department they were in, and the
+    /// earlier file's department text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub org_unit_id_before: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unresolved_before: Option<String>,
+}
+
 /// The per-row result of the dry run. `outcome` is one of `insert`, `update`,
 /// `unchanged`, `excluded`, `refused`, `unresolved_identity`; apply runs only
 /// when every row is one of the first four. An unknown unit is no longer a
@@ -225,11 +281,17 @@ pub struct PlannedRow {
     pub deferred: Vec<Deferred>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_person: Option<NewPerson>,
+    /// `update`: the place written with the row's `company`, `workplace` and `org_unit` changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_place: Option<FirstPlace>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refusal_code: Option<&'static str>,
     /// `refused`: which cell (e.g. `hire_date` for `invalid_date`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refusal_field: Option<&'static str>,
+    /// `end_before_contract_start`: the contract start on record, which no screen shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal_recorded: Option<String>,
     /// The file's unit name that bound no unit (the person is unplaced).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit_name: Option<String>,
@@ -251,13 +313,18 @@ pub struct PlannedRow {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub facts_unread: Vec<String>,
     /// `insert` / `update`: the staged facts this row records (home address, personal
-    /// email, note), by name alone; the settle takes the values from the stage.
+    /// email, note, and the mobile phone of a person on file), by name alone; the settle
+    /// takes the values from the stage. `rrn`: the first registration number recorded for
+    /// a person on file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staged_facts: Vec<String>,
-    /// Staged facts the person's record already holds and the uploader cannot read: kept,
-    /// named in the review, never compared.
+    /// Staged facts the person's record already holds and the uploader cannot read, and the
+    /// uploader's own mobile phone: kept and named in the review.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staged_kept: Vec<String>,
+    /// The file's exit cells of a row that is held, or of which one is not taken over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exit_cells: Vec<super::exit_day::ExitCell>,
 }
 
 impl PlannedRow {
@@ -280,6 +347,8 @@ pub struct PlanFacts<'a> {
     pub unit_paths: &'a BTreeMap<String, Vec<Uuid>>,
     /// Unit id → the open workplace it sits in (itself or an ancestor).
     pub unit_workplaces: &'a BTreeMap<Uuid, Uuid>,
+    /// Open workplace id → the name of its legal entity, where that is confirmed.
+    pub entity_names: &'a BTreeMap<Uuid, String>,
     /// Workplace name → ids of the open workplaces with that name.
     pub workplaces: &'a BTreeMap<String, Vec<Uuid>>,
     pub today: Date,

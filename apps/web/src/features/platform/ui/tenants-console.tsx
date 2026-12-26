@@ -6,6 +6,8 @@ import { Search } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { focusSoon } from "../../../lib/react/announce";
+import { CommandError } from "../../../lib/react/command-error";
+import { useDownload } from "../../../lib/react/download";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { useOnline } from "../../../lib/react/use-online";
@@ -21,7 +23,7 @@ import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { SortControl } from "../../../ui/sort-control/sort-control";
 import { Table } from "../../../ui/table";
-import { groupsQuery, opsQuery, tenantsQuery, type Health, type Org, type OrgStatus, type Recorded } from "../api";
+import { employeeFormWorkbook, groupsQuery, opsQuery, tenantsQuery, type Health, type Org, type OrgStatus, type Recorded } from "../api";
 import {
   filterTenants,
   sortTenants,
@@ -65,6 +67,8 @@ function TenantsConsolePage({
   const online = useOnline();
   const unavailable = list.data === undefined && ["failed", "offline"].includes(queryView(online ? list : { ...list, fetchStatus: "paused" }));
   const ops = useQuery(opsQuery);
+  // The form a client fills in before it has an account here, as the running release writes it.
+  const form = useDownload(employeeFormWorkbook, t("import.form.file"));
   const all = useMemo(() => (list.data ?? []).filter((o) => o.slug !== "platform"), [list.data]);
   const groups = useQuery({ ...groupsQuery, enabled: all.length > 0, retry: false });
 
@@ -188,10 +192,13 @@ function TenantsConsolePage({
           </Button>
         ),
         primary: (
-          <Button size="sm" variant="secondary" onClick={() => setLookupOpen(true)}>
-            <Search size={13} aria-hidden />
-            {t("tenants.supportLookup.title")}
-          </Button>
+          <div className="row">
+            <Button size="sm" variant="secondary" pending={form.isPending} onClick={form.start}>{t("tenants.employeeForm")}</Button>
+            <Button size="sm" variant="secondary" onClick={() => setLookupOpen(true)}>
+              <Search size={13} aria-hidden />
+              {t("tenants.supportLookup.title")}
+            </Button>
+          </div>
         ),
       }}
       failedActions={unavailable ? unavailableReason : undefined}
@@ -273,7 +280,9 @@ function TenantsConsolePage({
         { id: "count", content: t("tenants.status.count", { shown: rows.length, total: all.length }) },
         ...(selected ? [{ id: "sel", content: selected.name }] : []),
       ] : null}
-      overlays={
+      overlays={<>
+        {/* A band of its own: the head has no room for it on a phone. */}
+        {form.error ? <CommandError error={form.error} read /> : null}
         <TenantConsoleOverlays
           onboarding={onboarding}
           lookupOpen={lookupOpen}
@@ -285,7 +294,7 @@ function TenantsConsolePage({
           onSelectOrg={(id) => select(id)}
           onRecorded={record}
         />
-      }
+      </>}
     />
   );
 }

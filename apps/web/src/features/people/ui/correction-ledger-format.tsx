@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { reasonLabel } from "../../../lib/reason-codes";
 import { FIELDS, type Field } from "../domain/corrections";
 import { valueText } from "../present";
 import { WORK_ARRANGEMENTS } from "../domain/roster-facts";
@@ -12,6 +13,7 @@ const CORRECTION_FIELD_KEYS: Record<string, string> = {
   phone: "empCard.f.phone",
   hire_date: "empCard.f.hire",
   exit_date: "roster.col.lastDay",
+  exit_reason: "exit.field.reason",
   birth_date: "empCard.f.birth",
   sex: "empCard.f.sex",
   address: "empCard.f.address",
@@ -78,6 +80,7 @@ export function correctionValueText(
   ) {
     return fmtDate(raw);
   }
+  if (field === "exit_reason") return reasonLabel("exit_reason", raw);
   if (field === "sex" && (raw === "MALE" || raw === "FEMALE")) return t(`empCard.sex.${raw}`);
   if (field === "leave_settlement_basis" && (raw === "HIRE_DATE" || raw === "FISCAL_YEAR")) return t(`rosterFacts.leaveBasis.${raw}`);
   if (field === "work_arrangement" && (WORK_ARRANGEMENTS as readonly string[]).includes(raw)) return t(`attendancePatterns.kind.${raw as (typeof WORK_ARRANGEMENTS)[number]}`);

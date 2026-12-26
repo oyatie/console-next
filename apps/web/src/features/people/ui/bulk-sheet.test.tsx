@@ -101,6 +101,14 @@ test("a header-only paste names the absence of people without inventing an empty
   expect(html).not.toContain(t("bulk.paste.checking", { done: 0, total: 1 }));
 });
 
+test("a paste handed over by an import opens filled in, its date and reason still asked", () => {
+  view.cursor = 1_000;
+  const html = renderToStaticMarkup(<BulkSheet source={{ paste: "E-1\tFinance\tSynthetic a", kind: "TRANSFER" }} onClose={vi.fn()} onDone={vi.fn()} />);
+  // The unit (no line is read here), date, reason and note: neither the people nor the kind.
+  expect(html).toContain(t("bulk.missing", { count: 4 }));
+  expect(renderToStaticMarkup(<>{view.buttons.findLast((p) => p.variant === "primary")!.children}</>)).toContain(t("enum.lifecycleEvent.TRANSFER"));
+});
+
 // A routine transfer or promotion applied today is not destructive: it commits in the primary tone.
 test("a bulk appointment applied today commits in the primary tone", () => {
   view.draft = { ...view.draft, date: todayKst() };

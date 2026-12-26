@@ -6,7 +6,7 @@ use console_hr_domain::import::detect::WorkbookMappingRequest;
 use serde_json::json;
 use sqlx::PgPool;
 
-use crate::harness::{decisions, importer, table};
+use crate::harness::{as_new, decisions, importer, table};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn pre_hire_not_issued_inline_repair_and_domestic_residence_end_to_end(pool: PgPool) {
@@ -148,7 +148,8 @@ async fn pre_hire_not_issued_inline_repair_and_domestic_residence_end_to_end(poo
     let dup_plan = i.dry_run(dup_run, decisions()).await;
     assert!(dup_plan.review.blocking > 0);
 
-    // 4. Case-insensitive duplicate PRE_HIRE NOT_ISSUED on same (name_key, birth_date) is also refused
+    // 4. Case-insensitive duplicate PRE_HIRE NOT_ISSUED on same (name_key, birth_date): asked which
+    // person it is, and refused as another one
     let case_run = i
         .preview(
             "dup-case.xlsx",
@@ -179,7 +180,10 @@ async fn pre_hire_not_issued_inline_repair_and_domestic_residence_end_to_end(poo
         .run_id;
     let case_plan = i.dry_run(case_run, decisions()).await;
     assert!(case_plan.review.blocking > 0, "{:?}", case_plan.rows);
-    assert_eq!(case_plan.rows[0].refusal_code, Some("duplicate_in_file"));
+    assert_eq!(case_plan.rows[0].outcome, "unresolved_identity");
+    assert_eq!(case_plan.rows[0].candidates[0].employee_id, emp_id);
+    let new = (i.dry_run(case_run, as_new(&case_plan.rows[0].source_key))).await;
+    assert_eq!(new.rows[0].refusal_code, Some("duplicate_in_file"));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

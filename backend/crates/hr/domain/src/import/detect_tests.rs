@@ -54,16 +54,25 @@ fn exact_column_key_wins_over_remembered_mapping() {
         target_of("name", &memory),
         (Some("name"), MappingSource::Catalog)
     );
+    // Confirmed as the field it names, it is a saved column like any other.
+    let memory = BTreeMap::from([(memory_key("name"), Some("name".into()))]);
+    assert_eq!(
+        target_of("name", &memory),
+        (Some("name"), MappingSource::Remembered)
+    );
 }
 
 #[test]
 fn remembered_exclusion_wins_over_every_suggestion_until_changed() {
     for field in EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter() {
         let memory = BTreeMap::from([(memory_key(field.target), None)]);
-        assert_eq!(
-            target_of(field.target, &memory),
+        // An exit column is asked about in every file, so leaving one out of a file hides no other.
+        let expected = if field.target == "exit_date" {
+            (Some("exit_date"), MappingSource::Catalog)
+        } else {
             (None, MappingSource::Remembered)
-        );
+        };
+        assert_eq!(target_of(field.target, &memory), expected);
     }
     let s = sheet("Synthetic", &[&["name", "rrn"]]);
     let memory = BTreeMap::from([(memory_key("rrn"), None)]);
@@ -177,6 +186,7 @@ fn the_operators_mapping_is_checked_and_wins() {
     let s = sheet("s", &[&["제목"], &["가", "1", ""], &["나", "2", "x"]]);
     let request = |row: Option<u32>, cols: &[(&str, Option<&str>)]| SheetMappingRequest {
         two_digit_year_base: None,
+        exit_day: Default::default(),
         header_row: row,
         columns: cols
             .iter()

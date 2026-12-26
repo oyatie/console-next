@@ -70,6 +70,15 @@ test("the published terms serve a platform token: their read is routed outside t
   expect(servesPlatform("GET", "/api/v1/onboarding/terms")).toBe(true);
 });
 
+test("the general import form serves a platform token: it is routed beside the health probes, to a handler that reads no principal", () => {
+  const form = readFileSync("backend/crates/hr/rest/src/import_form.rs", "utf8");
+  expect(form).toContain('pub const IMPORT_FORM_GENERAL_PATH: &str = "/api/v1/employees/import/form/general";');
+  expect(form).toContain("pub async fn general(headers: HeaderMap)");
+  expect(readFileSync("backend/app/src/routes/ops.rs", "utf8")).toMatch(/IMPORT_FORM_GENERAL_PATH,\s*get\(console_hr_rest::import_form::general\)/);
+  expect(tenantResolvers([form]).has("general")).toBe(false);
+  expect(servesPlatform("GET", "/api/v1/employees/import/form/general")).toBe(true);
+});
+
 test("under /api/v1/auth only the tenant-only operations are refused, so one the contract does not know is sent", () => {
   expect(servesPlatform("POST", "/api/v1/auth/an-operation-the-contract-does-not-know")).toBe(true);
   expect(servesPlatform("POST", "/api/v1/auth/admin/otp/issue")).toBe(false);

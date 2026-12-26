@@ -8,12 +8,15 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use console_hr_adapter_postgres::import::caps::default_caps;
-use console_hr_adapter_postgres::import::form_book::{EmployeeImportForm, form_for, write_form};
+use console_hr_adapter_postgres::import::form_book::{
+    EmployeeImportForm, form_for, general_form, write_form, write_form_with_reason,
+};
+use console_hr_adapter_postgres::import::parsed::ParsedEmployeeImportWorkbook;
 use console_hr_adapter_postgres::import::sheet::SheetContext;
 use console_hr_adapter_postgres::import::workbook::parse_workbook;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::facts::{FactCatalogs, read_fact};
-use console_hr_domain::import::form::form_spec;
+use console_hr_domain::import::form::{LISTS_SHEET, MARKER_SHEET, form_spec};
 use console_hr_domain::import::normalize::{employment_type_code, leave_type_code, status_code};
 use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};
 use console_hr_domain::profile::identity::parse_id_type_import;
@@ -163,10 +166,11 @@ fn a_filled_form_maps_every_column_by_key_and_imports_with_no_question() {
             vec!["Team Synthetic".into()],
             vec!["Synthetic Entity A".into()],
             vec!["Synthetic Site".into()],
+            2000,
         );
         let (bytes, people) = filled(&form);
         let sheets = read_workbook(&bytes, &default_caps().unwrap()).unwrap();
-        assert_eq!(sheets.len(), 4, "the reader sees the hidden sheets too");
+        assert_eq!(sheets.len(), 5, "the reader sees the hidden sheets too");
         let ctx = SheetContext {
             filename: "form.xlsx",
             org: Uuid::nil(),
@@ -222,7 +226,7 @@ fn a_filled_form_maps_every_column_by_key_and_imports_with_no_question() {
 
 #[test]
 fn a_form_whose_header_was_edited_is_read_like_any_other_sheet() {
-    let form = form_for(false, vec![], vec![], vec![]);
+    let form = general_form(false);
     let mut book =
         umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(write_form(&form).unwrap()), true)
             .unwrap();
@@ -266,3 +270,6 @@ fn a_form_whose_header_was_edited_is_read_like_any_other_sheet() {
             .all(|c| !c["target"].is_null())
     );
 }
+
+#[path = "import_form_copies_tests.rs"]
+mod copies;

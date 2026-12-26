@@ -3,16 +3,14 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtZonedDateTime } from "@console/i18n/format";
-import { downloadCsv } from "../../../lib/csv-download";
 import { QueryState } from "../../../lib/react/query-state";
-import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
 import { EnumValue } from "../../../ui/enum-value";
 import { SectionHead } from "../../../ui/card/section-head";
 import { applyJobQuery, crewsQuery, runQuery } from "../api";
 import { IMPORT_RUN_STATUS } from "../../../lib/labels";
-import type { ImportReport, ImportRow } from "../domain/contract";
+import type { ImportReport } from "../domain/contract";
 import { ImportCrews } from "./import-crews";
 import { ReconcilePanel } from "./reconcile-panel";
 import { RegisterGaps } from "./register-gaps";
@@ -20,14 +18,15 @@ import { JobStep } from "./job-step";
 import { keepJob, keptJob } from "../domain/job";
 import { RollbackPanel } from "./rollback-panel";
 import { HeldChanges } from "./held-changes";
-import { SkippedRows } from "./skipped-rows";
+import type { Uploaded } from "../api/skipped-workbook";
+import { SkippedDownload, SkippedRows } from "./skipped-rows";
 
 /** What apply wrote. Differences import never writes stay with their own flows (appointment, exit, correction). */
-export function DoneStep({ report, runId, planned = [], shellActions = false }: {
+export function DoneStep({ report, runId, uploaded, shellActions = false }: {
   report?: ImportReport;
   runId: string;
-  /** The dry run's rows this apply wrote from, when the screen still holds them: their held differences are listed. */
-  planned?: readonly ImportRow[];
+  /** The file this apply read, when the screen still holds it: the rows left out come back in it, to correct. */
+  uploaded?: Uploaded;
   /** The Console wizard's action bar carries the restart and roster links, so the result does not repeat them. */
   shellActions?: boolean;
 }) {
@@ -35,8 +34,10 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
   // The crews card sits above the gaps and the rollback: they draw with its answer, so it never pushes them down.
   const wholeRun = run.data?.status === "APPLIED" && !run.data.scope_limited;
   const crews = useQuery({ ...crewsQuery(runId), enabled: wholeRun });
-  // Opened later (from the import list), the result reads the rows it held back from its finished job, only when it held some.
-  const job = useQuery({ ...applyJobQuery(runId), enabled: !report && wholeRun && (run.data?.apply_summary?.skipped ?? 0) > 0 });
+  // Opened later (from the import list), the result reads the rows and changes it held back from its finished job, only
+  // when it held some.
+  const result = run.data?.apply_summary;
+  const job = useQuery({ ...applyJobQuery(runId), enabled: !report && wholeRun && Boolean(result?.skipped || result?.held_changes) });
   const navigate = useNavigate();
   const { refetch } = run;
   const completed = useCallback(() => void refetch(), [refetch]);
@@ -76,30 +77,11 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
       </p>
       {(!shellActions || skippedRows.length > 0) && <div className="form__actions">
         {!shellActions && <Link to="/people/import" search={{}} className="btn" reloadDocument>{t("import.again")}</Link>}
-        {skippedRows.length > 0 && (
-          <Button
-            onClick={() =>
-              downloadCsv(
-                "employee-import-skipped.csv",
-                ["sheet", "row", "source_key", "employee_number", "outcome", "reason_code"],
-                skippedRows.map((x) => [
-                  x.sheet,
-                  x.row,
-                  x.source_key,
-                  x.employee_number ?? "",
-                  x.outcome,
-                  x.reason_code ?? "",
-                ]),
-              )
-            }
-          >
-            {t("import.downloadSkippedCsv", { count: skippedRows.length })}
-          </Button>
-        )}
+        {skippedRows.length > 0 && <SkippedDownload rows={skippedRows} uploaded={uploaded} />}
         {!shellActions && <Link to="/people" search={{}} className="btn btn--primary">{t("import.viewEmployees")}</Link>}
       </div>}
     </section>
-    {r.status === "APPLIED" && <><SkippedRows rows={skippedRows} /><HeldChanges rows={planned} /></>}
+    {r.status === "APPLIED" && <><SkippedRows rows={skippedRows} /><HeldChanges changes={(report ?? job.data?.report)?.held_changes ?? []} /></>}
     {(r.status !== "APPLIED" || !crews.isPending) && <>
     {r.status === "APPLIED" && <ImportCrews runId={runId} />}
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}

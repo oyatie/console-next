@@ -162,6 +162,7 @@ fn regression_a_skipped_sheet_stays_skipped_until_imported_again() -> Result<(),
             "메모".to_owned(),
             SheetMappingRequest {
                 two_digit_year_base: None,
+                exit_day: Default::default(),
                 header_row: Some(1),
                 columns: BTreeMap::from([("A".to_owned(), Some("name".to_owned()))]),
                 skip: None,

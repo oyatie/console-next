@@ -227,12 +227,14 @@ async fn resolve_with(
         lookups,
     )
     .await?;
-    // A transfer asked for where the employee already works, with no unit change.
+    let classification = classification_after(current, transition);
+    // A transfer asked for where the employee already works, with no unit or recorded place change.
     if transition.to_workplace_id.is_some()
         && workplace.is_none()
         && transition
             .to_org_unit_id
             .is_none_or(|unit| current.org_unit_id == Some(unit))
+        && classification == current.classification
     {
         return Err(HrError::lifecycle_noop(&transition.event_type));
     }
@@ -257,7 +259,7 @@ async fn resolve_with(
         job_title_id,
         rebind,
         workplace,
-        classification: classification_after(current, transition),
+        classification,
         employment: employment_window_after(transition),
     })
 }

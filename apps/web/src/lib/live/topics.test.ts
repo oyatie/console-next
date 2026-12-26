@@ -185,3 +185,9 @@ test("leave filed, decided or withdrawn re-reads the lists, counts and days it s
   expect(m("/api/v1/employees", null)).toBe(false);
   expect(matchRecord("leave", "my-account")).toBeNull();
 });
+
+// In setup an import registers the places its file names, and its rollback takes them back.
+test("an import run re-reads the legal entities, workplaces and departments", () => {
+  for (const read of ["/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/org-units", "/api/v1/org-structure"])
+    expect(matchChange("import_run", "r1")(read, null), read).toBe(true);
+});

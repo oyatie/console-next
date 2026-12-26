@@ -10,7 +10,8 @@
 //!   workplace column.
 //! - [`hire_in_tx`] writes the first assignment from the hire date, once;
 //!   [`hire_all_in_tx`] writes many in one statement.
-//! - [`withdraw_voided_in_tx`] supersedes every live one of a voided record.
+//! - [`withdraw_in_tx`] supersedes every live one of a voided record, or of a person whose
+//!   first place an import rollback takes back.
 //!
 //! The caller holds the employee row (it has just inserted it), which
 //! serialises writers; the no-overlap trigger is the backstop.
@@ -238,23 +239,24 @@ pub async fn hire_all_in_tx(
     .map_err(internal)
 }
 
-/// A voided registration (MR-26) never held its legal entity · workplace:
-/// every live assignment of the person is superseded, so no headcount, roster
-/// or "people still placed here" check counts it. Returns how many.
+/// A voided registration (MR-26), or a first place an import rollback takes back,
+/// never held its legal entity · workplace: every live assignment of the `people` is
+/// superseded, so no headcount, roster or "people still placed here" check counts it.
+/// Returns how many.
 ///
 /// # Errors
 /// Internal on a database fault.
-pub async fn withdraw_voided_in_tx(
+pub async fn withdraw_in_tx(
     conn: &mut PgConnection,
     org: Uuid,
-    employee: Uuid,
+    people: &[Uuid],
 ) -> Result<u64, KernelError> {
     sqlx::query(
         "UPDATE employment_assignments SET superseded_at = now() \
-         WHERE org_id = $1 AND employee_id = $2 AND superseded_at IS NULL",
+         WHERE org_id = $1 AND employee_id = ANY($2) AND superseded_at IS NULL",
     )
     .bind(org)
-    .bind(employee)
+    .bind(people)
     .execute(&mut *conn)
     .await
     .map(|done| done.rows_affected())

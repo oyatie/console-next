@@ -5,8 +5,9 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
-import { useCommand } from "../../../lib/react/command";
+import { announce } from "../../../lib/react/announce";
 import { CommandError } from "../../../lib/react/command-error";
+import { useExport } from "../../../lib/react/download";
 import { Button } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { SiteRail } from "./register-sites";
@@ -47,14 +48,13 @@ export function RegisterExport({ onClose }: { onClose: () => void }) {
   const workers = chosen?.workers ?? 0;
   const exited = chosen?.exited ?? 0;
   // A file is named after what was asked for: another workplace may be chosen by the time it arrives.
-  const run = useCommand({
-    run: (asked: Asked) => exportRoster({ workplace_id: asked.site.id, status: ["ACTIVE", "ON_LEAVE", "EXITED"], layout: "register" }, asked.purpose),
-    onSuccess: (blob, asked) => saveFile(blob, fileName(asked)),
-    announce: (_, asked) => (asked.people === undefined ? fileName(asked) : t("empDoc.reg.done", { count: asked.people })),
+  const run = useExport(async (asked: Asked) => {
+    saveFile(await exportRoster({ workplace_id: asked.site.id, status: ["ACTIVE", "ON_LEAVE", "EXITED"], layout: "register" }, asked.purpose), fileName(asked));
+    announce(asked.people === undefined ? fileName(asked) : t("empDoc.reg.done", { count: asked.people }));
   });
   const missing = !chosen ? "reg-site" : !purpose ? "reg-purpose" : !privacy ? "reg-privacy" : null;
   const press = () => (chosen && purpose && privacy
-    ? run.mutate({ site: chosen, people: counted ? workers + exited : undefined, purpose, date: todayKst() })
+    ? run.start({ site: chosen, people: counted ? workers + exited : undefined, purpose, date: todayKst() })
     : document.getElementById(missing!)?.querySelector<HTMLElement>("input")?.focus());
   return (
     <div className={s.printPage}>
@@ -114,7 +114,7 @@ export function RegisterExport({ onClose }: { onClose: () => void }) {
       </div>
       <Band edge="top" tone="canvas" className={s.printFoot}>
         <span>{site ? <b>{t("empDoc.reg.cons", { site: chosen?.name ?? "", count: workers + exited, workers, exited })}</b> : <b>{t("empDoc.reg.pickSite")}</b>} {missing ? t("empDoc.reg.pick") : t("empDoc.reg.logged")}</span>
-        {run.isError && <CommandError error={run.error} />}
+        {run.error && <CommandError error={run.error} read />}
         <span className="grow" />
         <Button variant="ghost" onClick={onClose}>{t("composer.dismiss")}</Button>
         <Button variant="primary" pending={run.isPending} aria-disabled={missing ? true : undefined} onClick={press}><Download size={16} aria-hidden /> {t("empDoc.reg.commit")}</Button>

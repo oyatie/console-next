@@ -7,6 +7,7 @@ import { Button } from "../../../ui/button/button";
 import { StatusDock } from "../../../ui/status-dock/status-dock";
 import { unitsQuery } from "../../../reference/org/api";
 import { cancellable, correctable, verbStates, voidable, type Verb } from "../domain/lifecycle";
+import { sides } from "../domain/move";
 import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/entity/api";
 import { LifecycleMenu } from "./lifecycle-menu";
 import { reasonCodesQuery } from "../../../lib/reason-codes";
@@ -215,7 +216,7 @@ export function ActHost({ d, act, back, events, onClose, onOpen, onRecorded }: {
       key={snap.act}
       {...sheet}
       offer={{ ...r.offer, event_type: kind }}
-      onRecorded={(out) => receipt(out, t(receiptKey(kind, out), { name: e.name, unit: out.to_org_unit ?? "—", position: out.to_position ?? "—", endDate: out.contract_end_date ? fmtDay(out.contract_end_date) : "—" }))}
+      onRecorded={(out) => receipt(out, t(receiptKey(kind, out), { name: e.name, unit: sides(out).to || "—", position: out.to_position ?? "—", endDate: out.contract_end_date ? fmtDay(out.contract_end_date) : "—" }))}
     />
   );
 }

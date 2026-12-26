@@ -173,7 +173,7 @@ impl Importer {
         .await
     }
 
-    async fn preview_unconfirmed_for(
+    pub async fn preview_unconfirmed_for(
         &self,
         file: &str,
         sheets: &[GridSheet],
@@ -232,7 +232,8 @@ impl Importer {
     }
 
     pub async fn apply(&self, run: Uuid, digest: &str) -> Result<EmployeeImportReport, HrError> {
-        with_driver_slot(self.f.hr.apply_import(
+        // Boxed: a test's own future holds one of these for every apply it makes, on a 2 MB stack.
+        with_driver_slot(Box::pin(self.f.hr.apply_import(
             self.f.principal.clone(),
             self.store.clone(),
             run,
@@ -240,7 +241,7 @@ impl Importer {
                 dry_run_digest: digest.into(),
                 skip_unresolved: false,
             },
-        ))
+        )))
         .await
     }
 
@@ -328,6 +329,14 @@ pub fn confirmed(
 
 pub fn decisions() -> Decisions {
     Decisions::default()
+}
+
+/// The answer that a row naming someone like a person on file is a new person.
+pub fn as_new(source_key: &str) -> Decisions {
+    let mut answers = decisions();
+    let new = console_hr_domain::import::plan::IdentityPick { employee_id: None };
+    answers.identity.insert(source_key.into(), new);
+    answers
 }
 
 pub fn map<V: Clone>(pairs: &[(&str, V)]) -> BTreeMap<String, V> {

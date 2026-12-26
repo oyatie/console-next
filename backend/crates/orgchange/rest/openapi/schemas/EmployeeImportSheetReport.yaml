@@ -15,9 +15,65 @@ properties:
     minimum: 0
   source:
     type: string
-    enum: [remembered]
-    description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name; send
-      `skip: false` for it to read it this time.'
+    x-extensible-enum: [remembered, form]
+    description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form —
+      the import form''s own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts
+      them; one with none is not listed). Send `skip: false` for the sheet to read it this time. A client must
+      tolerate values it does not know.'
+  place:
+    type: object
+    description: In the response only (never stored) — the legal entity and workplace the sheet names once above its
+      header, which every row without its own takes.
+    properties:
+      company:
+        type: [string, 'null']
+      workplace:
+        type: [string, 'null']
+  exit_columns:
+    type: array
+    description: The columns read as the exit date, as they stand. A person left where the cells of theirs that hold
+      one mean the same last working day; where they do not, the row is held (exit_dates_differ) and none goes before
+      another. Absent when the sheet has none.
+    items:
+      type: object
+      required: [column, label, day]
+      properties:
+        column:
+          type: string
+          description: Column letter.
+        label:
+          type: string
+          description: The column's heading, empty for a column without one.
+        day:
+          type: [string, 'null']
+          enum: [last_day, day_after, not_exit, null]
+          description: What the column holds. last_day — the last working day, as under the heading our own form gives
+            it; day_after — the day after it, so each date is read as the day before; not_exit — another date, such as
+            the end of an insurance, which makes nobody a former employee and is named under the row's `deferred`.
+            null — nobody said yet.
+        asked:
+          type: object
+          description: In the response only (never stored) — somebody has to say what the column holds. Send the answer
+            in the mapping's `exit_day` under the column's letter; until then the sheet is needs_mapping and no values
+            are staged. The answer is for this column of this sheet in this file, never remembered. Absent for a column
+            of our form's own heading and for one with nothing under it.
+          required: [name, date, day_before, alone]
+          properties:
+            name:
+              type: [string, 'null']
+              description: The first person with a date in the column, shown as the column's samples are. null, as the
+                dates then are, when no cell of it is a date.
+            date:
+              type: [string, 'null']
+              format: date
+            day_before:
+              type: [string, 'null']
+              format: date
+            alone:
+              type: integer
+              minimum: 0
+              description: How many people have a date here and nothing in the sheet's other exit columns, so that no other date
+                contradicts a wrong answer; 0 with no other column.
   header_row:
     type: integer
     minimum: 1

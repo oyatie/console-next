@@ -266,4 +266,5 @@ export const koTenants: Record<keyof typeof enTenants, string> = {
   "tenants.groups.inviteExpires": "만료 {at}",
   "tenants.groups.cancelInvite": "초대 취소",
   "tenants.groups.cancelInviteDone": "‘{org}’ 그룹 편입 초대를 취소했습니다",
+  "tenants.employeeForm": "직원 양식 내려받기",
 };

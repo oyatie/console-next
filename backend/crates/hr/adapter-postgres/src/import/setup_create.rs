@@ -34,7 +34,7 @@ fn actor(org: OrgId, user: UserId) -> Actor {
     }
 }
 
-fn entity_error(error: console_entity_adapter_postgres::PgEntityError) -> HrError {
+pub(super) fn entity_error(error: console_entity_adapter_postgres::PgEntityError) -> HrError {
     HrError::internal(format!(
         "the setup organisation could not be written: {error}"
     ))

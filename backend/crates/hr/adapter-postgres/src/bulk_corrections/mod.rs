@@ -168,7 +168,8 @@ pub struct BulkCorrectionPreviewRow {
     pub code: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    /// REFUSED: every refusal, each naming its field (EMP-UI 13).
+    /// REFUSED: every refusal, each naming its field (EMP-UI 13). On a CHANGE row, a field
+    /// nobody may correct alone; the others are written.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refusals: Vec<BulkCorrectionRefusal>,
 }
@@ -197,7 +198,7 @@ pub struct BulkCorrectionPreview {
     /// SHA-256 hex the commit sends back; the step-up's `payload_hash`.
     pub preview_digest: String,
     pub counts: BulkCorrectionCounts,
-    /// A sole holder commits a high-risk field: the commit needs `step_up`.
+    /// A sole holder commits a high-risk field: without `step_up` the commit holds it.
     pub step_up_required: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shared_fields: BTreeMap<String, SharedCorrectionField>,
@@ -211,6 +212,9 @@ pub struct BulkCorrectionResultRow {
     pub outcome: &'static str,
     /// Fields written now.
     pub applied: Vec<String>,
+    /// Fields not written because the commit carried no step-up.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<String>,
     /// PENDING: the BW-17 request the second person decides.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending_request_id: Option<Uuid>,

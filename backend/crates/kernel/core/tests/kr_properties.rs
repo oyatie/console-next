@@ -175,7 +175,8 @@ proptest! {
         national in "[1-9][0-9]{6,10}",
         sep in prop::sample::select(vec!["", "-", " ", "."]),
     ) {
-        prop_assume!(!national.starts_with("82"));
+        // An 010 number is always eleven digits; the refusal has its own case.
+        prop_assume!(!national.starts_with("82") && (!national.starts_with("10") || national.len() == 10));
         let raw = format!("0{}{sep}{}", &national[..2], &national[2..]);
         let phone = PhoneE164::parse(&raw).unwrap();
         prop_assert_eq!(phone.as_str(), format!("+82{national}"));
@@ -206,6 +207,14 @@ proptest! {
         let phone = PhoneE164::parse(&e164).unwrap();
         prop_assert_eq!(phone.as_str(), e164.as_str());
         prop_assert_eq!(&PhoneE164::parse(&phone.display()).unwrap(), &phone);
+    }
+
+    #[test]
+    fn mobile_number_of_another_length_is_refused(rest in "[0-9]{4,12}") {
+        prop_assume!(rest.len() != 8);
+        for raw in [format!("010{rest}"), format!("+82 10 {rest}")] {
+            prop_assert!(PhoneE164::parse(&raw).is_err(), "{raw:?} must be refused");
+        }
     }
 
     /// A letter typed for a digit (`O1O-…`, `010-1234-567l`) or an extension

@@ -13,4 +13,6 @@ test("sections follow the act order; each line reads where the person stood and 
   expect([before(lines[1]!), after(lines[1]!)]).toEqual(["생산3팀 · 사원", "생산1팀"]);
   expect(after(lines[0]!)).toBe("2026-11-01 ~ 2027-10-31");
   expect(after(lines[2]!)).toBe("팀장");
+  const site = line(4, { event_type: "TRANSFER", from_org_unit: "Sales", to_org_unit: "Sales", from_worksite_name: "Plant 1", to_worksite_name: "Plant 2" });
+  expect([before(site), after(site)]).toEqual(["Sales · Plant 1", "Plant 2"]);
 });

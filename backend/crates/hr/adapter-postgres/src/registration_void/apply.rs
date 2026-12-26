@@ -81,10 +81,10 @@ pub(crate) async fn void_in_tx(
         )
         .await?;
     }
-    console_entity_adapter_postgres::employment_hire::withdraw_voided_in_tx(
+    console_entity_adapter_postgres::employment_hire::withdraw_in_tx(
         tx.as_mut(),
         org,
-        employee_id,
+        &[employee_id],
     )
     .await
     .map_err(coded)?;

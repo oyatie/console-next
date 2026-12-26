@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Setup removal of a department: the people still in it keep their workplace and lose the
 //! department, exactly as an import leaves a row whose department bound no unit (the unplaced
-//! queue lists them with the old department's name, to be placed again).
+//! queue lists them with the old department's name, to be placed again). Also the head of a
+//! person an import places first, and of one its rollback unplaces.
 
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
@@ -75,4 +76,53 @@ pub async fn repoint_open_employments_in_tx(
     .execute(tx.as_mut())
     .await?;
     Ok(repointed)
+}
+
+/// What a first place, or its undoing, writes on one person's head; `None` keeps what is there.
+#[derive(Debug, Clone)]
+pub struct PlaceHead {
+    pub employee_id: Uuid,
+    pub company: Option<String>,
+    /// The department and its display name (`None`, `None` clears it).
+    pub department: Option<(Option<Uuid>, Option<String>)>,
+    /// The file's department that bound none, for the unplaced queue; an empty text clears it.
+    pub unresolved: Option<String>,
+}
+
+/// Writes `heads` and bumps their head versions.
+///
+/// # Errors
+/// The driver error verbatim.
+pub async fn write_place_heads_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    heads: &[PlaceHead],
+) -> Result<(), sqlx::Error> {
+    let rows: Vec<serde_json::Value> = (heads.iter())
+        .map(|h| {
+            let (unit, name) = h.department.clone().unwrap_or_default();
+            serde_json::json!({
+                "id": h.employee_id, "company": h.company, "moves": h.department.is_some(),
+                "unit": unit, "name": name, "unresolved": h.unresolved,
+            })
+        })
+        .collect();
+    sqlx::query(
+        "UPDATE employees e SET company = COALESCE(h.company, e.company), \
+           org_unit_id = CASE WHEN h.moves THEN h.unit ELSE e.org_unit_id END, \
+           org_unit = CASE WHEN h.moves THEN h.name ELSE e.org_unit END, \
+           source_metadata = CASE WHEN h.unresolved = '' \
+             THEN e.source_metadata - 'unresolved_org_unit' \
+             ELSE COALESCE(e.source_metadata, '{}'::jsonb) \
+               || jsonb_strip_nulls(jsonb_build_object('unresolved_org_unit', h.unresolved)) END, \
+           head_version = e.head_version + 1, updated_at = now() \
+         FROM jsonb_to_recordset($2) h(id uuid, company text, moves boolean, unit uuid, \
+           name text, unresolved text) \
+         WHERE e.org_id = $1 AND e.id = h.id",
+    )
+    .bind(org_id)
+    .bind(serde_json::Value::Array(rows))
+    .execute(tx.as_mut())
+    .await
+    .map(drop)
 }

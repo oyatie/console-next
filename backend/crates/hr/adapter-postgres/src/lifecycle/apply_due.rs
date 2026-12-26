@@ -223,7 +223,8 @@ async fn apply_scheduled_lifecycle_event_tx(
          from_position_kind_id = $14, from_job_id = $15, from_job_family_id = $16, \
          from_job = $17, from_employment_type = $18, from_contract_start_date = $19, \
          from_contract_end_date = CASE WHEN event_type IN \
-           ('CONTRACT_RENEWAL', 'EMPLOYMENT_TYPE_CHANGE') THEN $20 END \
+           ('CONTRACT_RENEWAL', 'EMPLOYMENT_TYPE_CHANGE') THEN $20 END, \
+         from_worksite_name = $21, from_worksite_address = $22 \
          WHERE org_id = $1 AND id = $2",
     )
     .bind(org_uuid)
@@ -246,6 +247,8 @@ async fn apply_scheduled_lifecycle_event_tx(
     .bind(from.from_employment_type)
     .bind(from.from_contract_start_date)
     .bind(current.contract_end_date)
+    .bind(from.from_worksite_name)
+    .bind(from.from_worksite_address)
     .execute(tx.as_mut())
     .await?;
     apply_lifecycle_head(

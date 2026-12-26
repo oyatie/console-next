@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { LEAVE_TYPE } from "../../../lib/labels";
 import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
-import { employmentTypeLabel, factText, fieldLabel, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
+import { heldTasks, stagedOnly } from "../domain/changes";
+import { changedTo, factText, fieldLabel, heldName, heldSides, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
 import s from "./import.module.css";
 
 /**
@@ -12,14 +14,14 @@ import s from "./import.module.css";
  * a person on file and which flow does it instead, the leave a new person comes in on, and names that placed nobody.
  */
 export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?: ReactNode; toCreate?: boolean }) {
-  const value = (field: string, v?: string | null) => (field === "employment_type" && v ? employmentTypeLabel(v) : factText(field, v));
   const leave = r.new_person?.leave;
+  const tasks = heldTasks(r);
   // The roster facts the row records (nationality, visa status, dates, codes, qualifications), and the ones whose cell
   // the import could not read, which stay empty for a later fill.
   const facts = r.facts ?? [];
   const unread = r.facts_unread ?? [];
   // The home address, personal email and note: named, their values never sent.
-  const staged = (r.staged_facts ?? []).filter((field) => !facts.some((c) => c.field === field));
+  const staged = stagedOnly(r);
   return (
     <section className={s.detail} aria-label={t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })}>
       <h3 className="toolbar__title">{t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })} · {outcomeLabel(r.outcome)}</h3>
@@ -29,21 +31,23 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
       )}
       {(r.diff?.length ?? 0) > 0 && (
         <ul className={s.lines}>
-          {r.diff!.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: value(c.field, c.from), after: value(c.field, c.to) })}</li>)}
+          {r.diff!.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: factText(c.field, c.from), after: factText(c.field, c.to) })}</li>)}
         </ul>
       )}
       {facts.length + unread.length + staged.length > 0 && (
         <ul className={s.lines}>
-          {facts.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: factText(c.field, c.from), after: factText(c.field, c.to) })}</li>)}
+          {facts.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: factText(c.field, c.from), after: changedTo(c) })}</li>)}
           {staged.map((field) => <li key={field}>{t("import.rows.staged", { field: fieldLabel(field) })}</li>)}
           {unread.map((field) => <li key={field} className={s.held}>{t("import.rows.factUnread", { field: fieldLabel(field) })}</li>)}
         </ul>
       )}
-      {(r.deferred?.length ?? 0) > 0 && (
+      {tasks.length > 0 && (
         <ul className={s.lines}>
-          {r.deferred!.map((h) => (
-            <li key={h.field} className={s.held}>{t("import.rows.held", { field: fieldLabel(h.field), before: value(h.field, h.from), after: value(h.field, h.to), route: routeLabel(h.route) })}</li>
-          ))}
+          {tasks.map((h, at) => {
+            const [before, after] = heldSides(h);
+            return <li key={at} className={s.held}>{t("import.rows.held", { field: heldName(h), before, after, route: routeLabel(h.route) })}</li>;
+          })}
+          {r.employee_id && <li><Link to="/people/$id" params={{ id: r.employee_id }} target="_blank" rel="noopener noreferrer" className="link">{t("importChanges.openPerson")}</Link></li>}
         </ul>
       )}
       {leave && (

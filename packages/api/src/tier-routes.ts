@@ -7,8 +7,8 @@
  * every reader loads. tier-routes.test.ts pins them to the contract and to the handlers.
  */
 export const TENANT_AUTH = ["POST /api/v1/auth/admin/otp/issue", "POST /api/v1/auth/admin/credential-reset"];
-/** Published legal documents, readable by either tier. */
-export const PLATFORM_V1 = ["GET /api/v1/onboarding/terms"];
+/** Published documents, readable by either tier: the terms, and the employee import form with no company's names. */
+export const PLATFORM_V1 = ["GET /api/v1/onboarding/terms", "GET /api/v1/employees/import/form/general"];
 /**
  * The /api/v1 routes the app fetches outside authFetch, so its guard never sees them, named so that no reader takes them
  * for tenant routes. The event stream and its socket resolve either tier's reader; the error beacon and the release

@@ -2,11 +2,12 @@
 //! insert, update with a field diff, unchanged, excluded with a reason, or
 //! what is still unresolved — and stores the plan, its digest and the
 //! operator's decisions on the run. Nothing is written to `employees`.
+use crate::clock::today_kst;
 use crate::digest::sha256_hex;
 use crate::directory::access_log::import_dry_run_event;
 use crate::directory::create::require_assignable_org_unit;
 use crate::import::apply_drive::refuse_while_running;
-use crate::import::apply_job::require_row_limit;
+use crate::import::apply_job::{require_row_limit, within_row_limit};
 use crate::import::identities;
 pub use crate::import::plan_run::{RunPlan, plan_run};
 use crate::import::review::{check_import2_decisions, remembered_for_run, review_of};
@@ -19,6 +20,7 @@ use crate::lifecycle::title_reason::coded;
 use crate::{HrError, HrService};
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
 use console_hr_domain::import::plan::{Decisions, GROUP_ANSWERS, ImportRow, PlannedRow};
+use console_hr_domain::import::plan_cells_id::current_people;
 use console_hr_domain::import::plan_group::group_key_ok;
 use console_hr_domain::import::review::ReviewQueue;
 use console_hr_domain::import::summary::{
@@ -171,7 +173,7 @@ fn summarize(
         auto_mapped: auto_mapped(import_rows, &rows, &decisions),
         employment_type_empty_rows: employment_type_empty_rows(&rows),
         unplaced: unplaced(not_offered(import_rows, &rows, &review)),
-        phone_unstored_rows: phone_unstored_rows(import_rows, &rows),
+        phone_unstored_rows: phone_unstored_rows(&rows),
         dry_run_digest,
         decisions,
         rows,
@@ -227,6 +229,10 @@ impl HrService {
                     answers,
                     setup,
                 } = plan_run(tx, org_uuid, run_id, &decisions, rrn_vault.as_deref()).await?;
+                // "Still works here" is said after the rows were staged.
+                let current = current_people(&import_rows, &decisions, today_kst());
+                let current = i64::try_from(current).unwrap_or(i64::MAX);
+                within_row_limit(tx, org_uuid, current).await?;
                 let digest = plan_digest(&rows)?;
                 let review =
                     review_of(tx, org_uuid, run_id, &stored, &import_rows, &rows, &answers).await?;
@@ -253,7 +259,10 @@ impl HrService {
                 .bind(json!(&summary.decisions))
                 .execute(tx.as_mut())
                 .await?;
-                // After the store: the changed note goes to a caller who reads it on the record.
+                // After the store: the changed note goes to a caller who reads it on the record,
+                // and a changed phone as its mask.
+                crate::import::plan_staged::show_phones(tx, (org_uuid, run_id), &mut summary.rows)
+                    .await?;
                 if crate::authz::authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)
                     .is_ok()
                 {

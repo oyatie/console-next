@@ -43,6 +43,11 @@ pub(super) fn base_router(state: &AppState) -> Router {
         .route("/api/v1/client-errors", client_errors::post(state))
         // B-15: deployment config, read by the SPA at boot.
         .route("/api/v1/release-toggles", get(release_toggles))
+        // The employee import form with no company's names in it, for a client who has no account yet.
+        .route(
+            console_hr_rest::import_form::IMPORT_FORM_GENERAL_PATH,
+            get(console_hr_rest::import_form::general),
+        )
         .with_state(state.clone())
 }
 

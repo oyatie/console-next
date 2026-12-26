@@ -67,6 +67,10 @@ properties:
       skipped:
         type: integer
         minimum: 0
+      held_changes:
+        type: integer
+        minimum: 0
+        description: How many changes the finished apply job's report names as not written (report.held_changes); absent for none.
       companies:
         type: array
         items:

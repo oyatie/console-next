@@ -7,6 +7,23 @@ import { shownSlot } from "./pattern-slot";
 import type { WizardPatternProps } from "./wizard-contract";
 import s from "./wizard.module.css";
 
+// The docked foot's height, as --wizard-foot on the document: keyboard focus stops above the bar. A bar that grows over
+// the end of the control in use (a refusal's line) scrolls the page until it is clear again. What runs on past the bar,
+// a section taller than the page, stays where it is: a page never moves under somebody reading it.
+const holdClear = (foot: HTMLDivElement | null) => {
+  if (!foot) return;
+  const root = document.documentElement.style;
+  const ro = new ResizeObserver(() => {
+    root.setProperty("--wizard-foot", `${foot.offsetHeight}px`);
+    const inUse = document.activeElement;
+    if (!inUse || foot.contains(inUse) || !foot.parentElement!.contains(inUse)) return;
+    const [at, bar] = [inUse.getBoundingClientRect(), foot.getBoundingClientRect()];
+    if (at.bottom > bar.top && at.bottom <= bar.bottom) inUse.scrollIntoView({ block: "nearest" });
+  });
+  ro.observe(foot);
+  return () => { ro.disconnect(); root.removeProperty("--wizard-foot"); };
+};
+
 /**
  * Wizard (`P8`) arrangement: `PageHead`, optional `steps` bar (`StepLine`), primary step `body` with optional `aside`
  * reference column, and sticky or inline `ActionBar`.
@@ -74,7 +91,7 @@ export function WizardPattern({
           {shownSlot(steps) ? <div className={s.stepsBar}>{steps}</div> : null}
           {frameFirst ? <QueryState q={q} layout="form" keepOnLoss={keepOnLoss} back={back} own={own}>{() => workspace}</QueryState> : workspace}
           {shownSlot(actions) || shownSlot(consequence) || shownSlot(notice) ? (
-            <div className={s.actionWrap}>
+            <div ref={stickyActions ? holdClear : undefined} className={s.actionWrap} data-pinned-bar={stickyActions || undefined}>
               <ActionBar consequence={consequence} notice={notice} actions={actions} sticky={stickyActions} />
             </div>
           ) : null}

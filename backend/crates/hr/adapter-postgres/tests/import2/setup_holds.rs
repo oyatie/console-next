@@ -106,9 +106,9 @@ async fn in_setup_the_apply_takes_what_is_settled_and_flags_or_holds_the_rest(po
     let report = i.apply(run, &plan.dry_run_digest).await.unwrap();
     assert_eq!(report.inserted, 3);
     let held: Vec<_> = (report.skipped_rows.iter())
-        .map(|r| (r.row, r.reason_code.as_deref()))
+        .map(|r| (r.row, r.reason_code.as_deref(), r.refusal_field.as_deref()))
         .collect();
-    assert_eq!(held, [(4, Some("rrn_invalid"))]);
+    assert_eq!(held, [(4, Some("rrn_invalid"), Some("rrn"))]);
     let kind: Option<String> = sqlx::query_scalar(
         "SELECT p.employment_type FROM employees e \
          LEFT JOIN employee_employment_profiles p ON p.employee_id = e.id \

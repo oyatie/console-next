@@ -13,7 +13,7 @@ export function Consequence({ kind, appointJob = false, when, v, replaces, corre
   kind: SheetVerb | "relocate";
   appointJob?: boolean;
   when: "past" | "today" | "future" | "none";
-  v: { name: string; date: string; from: string; to: string; fromPosition: string; toPosition: string; returnDate: string; endDate: string; fromRole: string; toRole: string; fromType: string; toType: string };
+  v: { name: string; date: string; from: string; to: string; origin: string; fromPosition: string; toPosition: string; returnDate: string; endDate: string; fromRole: string; toRole: string; fromType: string; toType: string };
   /** The same-type reservation on this date that this one replaces (one per type, employee and date). */
   replaces?: string;
   /** The date of the applied record this one corrects : it is voided and this one takes its place. */
@@ -23,7 +23,7 @@ export function Consequence({ kind, appointJob = false, when, v, replaces, corre
   return (
     <>
       <span>{t(appointJob ? `lifecycle.consequence.job.${when}` : `lifecycle.consequence.${kind}.${when}`, v)}</span>
-      {when === "future" && <span className={s.interim}>{t(kind === "TRANSFER" || kind === "relocate" ? "lifecycle.interim.TRANSFER" : "lifecycle.interim", v)}</span>}
+      {when === "future" && <span className={s.interim}>{kind === "TRANSFER" || kind === "relocate" ? t("lifecycle.interim.TRANSFER", { from: v.origin }) : t("lifecycle.interim")}</span>}
       {kind === "LEAVE_OF_ABSENCE" && <span className={s.interim}>{v.returnDate ? t("lifecycle.leave.returnLine", v) : t("lifecycle.leave.noReturn")}</span>}
       {corrects && <span className={s.interim}>{t("lifecycle.correct.consequence", { date: corrects, action })}</span>}
       {replaces && <span className={s.interim}>{t("lifecycle.replaces", { date: replaces, action })}</span>}

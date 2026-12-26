@@ -17,10 +17,10 @@ use uuid::Uuid;
 use crate::harness::synthetic_identity::synthetic_rrn;
 use crate::harness::{Importer, importer, table};
 
-const FIRST: &str = "Synthetic One Co.";
-const SECOND: &str = "Synthetic Two Co.";
-const SITE: &str = "Head office";
-const TEAM: &str = "Sales 1";
+pub(crate) const FIRST: &str = "Synthetic One Co.";
+pub(crate) const SECOND: &str = "Synthetic Two Co.";
+pub(crate) const SITE: &str = "Head office";
+pub(crate) const TEAM: &str = "Sales 1";
 
 /// Four people: three in the sales team (two of the first legal entity), one with no team.
 pub(crate) fn roster(first_number: usize) -> Vec<Vec<String>> {
@@ -236,6 +236,10 @@ async fn the_rollback_keeps_what_a_later_run_placed_people_in(pool: PgPool) {
     i.apply(run, &plan.dry_run_digest).await.unwrap();
     let (later, more) = dry(&i, "two-entities-more.xlsx", &roster(11)).await;
     i.apply(later, &more.dry_run_digest).await.unwrap();
+    // People of a later file take the name the first one gave their legal entity.
+    let named = "SELECT count(*) FROM employees e JOIN legal_entity_revisions r \
+                 ON r.org_id = e.org_id AND r.name = e.company WHERE e.org_id = $1";
+    assert_eq!(count(&i, named).await, 8);
     roll_back(&i, run).await;
     let kept = (
         count(&i, ENTITIES).await,

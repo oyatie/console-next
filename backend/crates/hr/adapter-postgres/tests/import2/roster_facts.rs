@@ -89,12 +89,7 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         "F-2|Summer Kim|2024-03-04|South Korea|E-9|2030-01-01|||Five days|||||||",
     ];
     let (run1, plan) = run(&i, first).await;
-    let by = |number: &str| {
-        plan.rows
-            .iter()
-            .find(|r| r.employee_number.as_deref() == Some(number))
-            .unwrap()
-    };
+    let by = |number: &str| by_number(&plan, number);
     let foreign = serde_json::to_value(by("F-1")).unwrap();
     assert_eq!(foreign["outcome"], "insert", "{foreign}");
     // The eight roster facts and the note, served live to a caller who reads it.
@@ -296,8 +291,11 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert!(row["facts"].as_array().is_none_or(Vec::is_empty), "{row}");
     assert_eq!(
-        row["facts_unread"],
-        json!(["leave_base_date", "personal_email"]),
+        (&row["deferred"], &row["staged_kept"]),
+        (
+            &json!([{"field": "leave_base_date", "from": "2024-03-04", "to": "2025-01-01", "route": "own_record"}]),
+            &json!(["personal_email"])
+        ),
         "{row}"
     );
     i.apply(run3, &plan.dry_run_digest).await.unwrap();

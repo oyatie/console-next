@@ -285,3 +285,6 @@ export const endSupportSession = (id: string, org_id: string) =>
     params: { path: { id } },
     body: { org_id },
   }));
+
+/** The employee import form as .xlsx with no company's names in it: what a client fills in before it has an account. */
+export const employeeFormWorkbook = () => unwrap(api.GET("/api/v1/employees/import/form/general", { parseAs: "blob" })) as Promise<Blob>;

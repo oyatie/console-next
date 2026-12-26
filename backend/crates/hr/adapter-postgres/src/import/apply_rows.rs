@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use console_hr_domain::import::plan::{NewPerson, PlannedRow};
+use console_hr_domain::import::plan::{NewPerson, PLACE_FIELDS, PlannedRow};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
@@ -71,12 +71,15 @@ pub fn batch_rows(
                 }));
             }
             ("update", _, Some(employee_id)) => {
-                // Employment type lives on the employment profile: the settle step
-                // writes it (MR-7), the batch only the employee columns.
+                // Employment type lives on the employment profile and a first place is an
+                // assignment: the settle step writes them (MR-7), the batch only the
+                // employee columns.
                 let set: Map<String, Value> = row
                     .diff
                     .iter()
-                    .filter(|change| change.field != "employment_type")
+                    .filter(|change| {
+                        change.field != "employment_type" && !PLACE_FIELDS.contains(&change.field)
+                    })
                     .map(|change| (change.field.to_owned(), json!(change.to)))
                     .collect();
                 items.push(json!({

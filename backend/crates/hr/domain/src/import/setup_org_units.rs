@@ -10,14 +10,13 @@ use sha2::{Digest, Sha256};
 
 use super::{NewDepartment, Org, SetupOrg};
 use crate::import::plan::PlannedRow;
+use crate::import::plan_first_place::lands;
 
 /// A department a placed person names that their workplace lacks, created there with the
 /// departments above it the cell names.
 pub(super) fn add_departments(plan: &[PlannedRow], run: Uuid, org: &mut Org, setup: &mut SetupOrg) {
-    let unknown = (plan.iter().filter_map(|row| row.new_person.as_ref()))
-        .filter(|person| person.unplaced_reason == Some("unit_unknown"));
-    for person in unknown {
-        let (Some(at), path) = (person.workplace_id, &person.org_unit_path) else {
+    for person in plan.iter().filter_map(lands).filter(|p| p.unknown) {
+        let (Some(at), path) = (person.workplace, person.path) else {
             continue;
         };
         let mut parent: Option<Uuid> = None;
@@ -63,11 +62,8 @@ pub(super) fn add_departments(plan: &[PlannedRow], run: Uuid, org: &mut Org, set
 /// Only what a planned person lands in (and what holds it) is created, each dated from the
 /// earliest hire it takes.
 pub(super) fn prune(setup: &mut SetupOrg, plan: &[PlannedRow]) {
-    let people: Vec<_> = plan
-        .iter()
-        .filter_map(|row| row.new_person.as_ref())
-        .collect();
-    let mut units: BTreeSet<Uuid> = people.iter().filter_map(|p| p.org_unit_id).collect();
+    let people: Vec<_> = plan.iter().filter_map(lands).collect();
+    let mut units: BTreeSet<Uuid> = people.iter().filter_map(|p| p.unit).collect();
     for department in setup.departments.iter().rev() {
         if units.contains(&department.id)
             && let Some(parent) = department.parent_id
@@ -78,14 +74,14 @@ pub(super) fn prune(setup: &mut SetupOrg, plan: &[PlannedRow]) {
     setup.departments.retain(|d| units.contains(&d.id));
     let earliest = |at: Uuid| {
         (people.iter())
-            .filter(|p| p.workplace_id == Some(at))
-            .filter_map(|p| p.hire_date.clone())
+            .filter(|p| p.workplace == Some(at))
+            .filter_map(|p| p.hire.cloned())
             .min()
     };
     let held: BTreeSet<Uuid> = setup.departments.iter().map(|d| d.workplace_id).collect();
     setup
         .workplaces
-        .retain(|w| held.contains(&w.id) || people.iter().any(|p| p.workplace_id == Some(w.id)));
+        .retain(|w| held.contains(&w.id) || people.iter().any(|p| p.workplace == Some(w.id)));
     for workplace in &mut setup.workplaces {
         workplace.opened = earliest(workplace.id);
     }

@@ -3,9 +3,11 @@
 
 use super::{Loaded, RollbackPreview, coded};
 use crate::{HrError, import::caps::settings_in_tx};
+use console_hr_domain::import::plan::{ENTITY_UNDECIDED, PLACE_FIELDS};
 use console_hr_domain::import::rollback::{self, Blocker, BlockerKind, InverseField, InverseRow};
 use console_kernel_core::tenant_phase::admit_write;
 use console_kernel_core::{TenantPhase, WriteClass};
+use console_ontology_canonical_adapter_postgres::employment::PlaceHead;
 use console_platform_authz::Principal;
 use console_settings_domain::SettingKey;
 use serde_json::Value;
@@ -91,39 +93,15 @@ pub(super) async fn load(
     let basis = rollback::basis(setup, applied, deciding.map_or(now, |d| d.1), days, routed)
         .map_err(coded)?;
     let plan: Value = row.try_get("dry_run_summary")?;
-    // The same ordered locks as correction/void serialize the re-check with later personnel writes.
-    let head_sql = "/* import_rollback:heads */ SELECT e.id, e.employee_number, to_jsonb(e) AS head, \
-        e.name,e.hire_date,e.exit_date,e.job,e.position,e.worksite_name,e.worksite_address, \
-        to_char(e.birth_date,'YYYY-MM-DD') AS birth_date,e.work_email,e.id_type, \
-        e.grade_id::text,e.job_title_id::text,e.position_kind_id::text,e.job_id::text,e.job_family_id::text, \
-        e.employment_status,e.updated_at,e.identity_review_required, \
-        p.employee_id IS NOT NULL AS has_profile,p.phone_e164,p.employment_type,p.base_pay::text AS base_pay,p.pay_unit, \
-        to_char(p.probation_end_date,'YYYY-MM-DD') AS probation_end_date,p.probation_confirmed_at IS NOT NULL AS probation_confirmed, \
-        to_jsonb(p) AS profile, s.outcome, s.before, s.source_key, \
-        (SELECT b.name FROM import_run_effects f JOIN branches b ON b.org_id=f.org_id AND b.id=e.home_branch_id \
-          WHERE f.org_id=e.org_id AND f.run_id=$2 AND f.employee_id=e.id AND f.effect='home_branch_set') AS imported_branch, \
-        COALESCE((SELECT jsonb_agg(f.effect ORDER BY f.effect) FROM import_run_effects f \
-            WHERE f.org_id=e.org_id AND f.run_id=$2 AND f.employee_id=e.id AND f.effect<>'head_settled'),'[]') AS effects \
-        FROM employees e LEFT JOIN employee_employment_profiles p ON p.org_id=e.org_id AND p.employee_id=e.id \
-        LEFT JOIN import_run_row_snapshots s ON s.org_id=e.org_id AND s.run_id=$2 AND s.employee_id=e.id \
-        WHERE e.org_id=$1 AND (s.employee_id IS NOT NULL OR EXISTS(SELECT 1 FROM import_run_effects f \
-            WHERE f.org_id=e.org_id AND f.run_id=$2 AND f.employee_id=e.id)) ORDER BY e.id";
-    let head_sql = if lock {
-        format!("{head_sql} FOR UPDATE OF e")
-    } else {
-        head_sql.to_owned()
-    };
-    let heads = sqlx::query(sqlx::AssertSqlSafe(head_sql))
-        .bind(org)
-        .bind(run)
-        .fetch_all(tx.as_mut())
-        .await?;
+    let heads = locked_or_read(tx, org, run, lock).await?;
     let planned: std::collections::BTreeMap<_, _> = plan["rows"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|r| r["source_key"].as_str().map(|key| (key, r)))
         .collect();
+    let moved = moved_since(tx, org, run).await?;
+    let mut unplaced = Vec::new();
     let mut locked_heads = std::collections::BTreeMap::new();
     let mut inverse = Vec::with_capacity(heads.len());
     let mut blockers = Vec::new();
@@ -145,6 +123,15 @@ pub(super) async fn load(
                 let Some(field) = change["field"].as_str() else {
                     continue;
                 };
+                // Shown as the plan had it; undone with the assignment.
+                if PLACE_FIELDS.contains(&field) {
+                    fields.push(InverseField {
+                        field: field.into(),
+                        current: change["to"].as_str().map(str::to_owned),
+                        before: change["from"].as_str().map(str::to_owned),
+                    });
+                    continue;
+                }
                 let current = if field == "employment_type" {
                     profile.as_ref().and_then(|p| p[field].as_str())
                 } else {
@@ -157,6 +144,7 @@ pub(super) async fn load(
                     blockers.push(Blocker {
                         employee_id: id,
                         employee_number: number.clone(),
+                        employee_name: None,
                         kind: BlockerKind::ChangedSince,
                         field: Some(field.into()),
                         record: format!("/people/{id}"),
@@ -171,8 +159,39 @@ pub(super) async fn load(
                     before: old.map(str::to_owned),
                 });
             }
+            let place = planned.map(|r| &r["first_place"]);
+            if let Some(place) = place.filter(|place| place.is_object()) {
+                let joined = !place["org_unit_id"].is_null();
+                // The department the run gave, else the one it found: another came by hand.
+                let unit = ["org_unit_id_before", "org_unit_id"][usize::from(joined)];
+                if !setup && (live["org_unit_id"] != place[unit] || moved.contains(&id)) {
+                    blockers.push(Blocker {
+                        employee_id: id,
+                        employee_number: number.clone(),
+                        employee_name: None,
+                        kind: BlockerKind::ChangedSince,
+                        field: Some("workplace".into()),
+                        record: format!("/people/{id}"),
+                        since: live["updated_at"].as_str().unwrap_or_default().into(),
+                    });
+                }
+                let before = |name: &str| fields.iter().find(|f| f.field == name);
+                unplaced.push(PlaceHead {
+                    employee_id: id,
+                    company: (place["first_entity"] == true).then(|| ENTITY_UNDECIDED.to_owned()),
+                    department: joined
+                        .then(|| (None, before("org_unit").and_then(|f| f.before.clone()))),
+                    // The earlier file's text again; without one the queue forgets this run's.
+                    unresolved: (!place["unresolved_org_unit"].is_null()).then(|| {
+                        place["unresolved_before"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .into()
+                    }),
+                });
+            }
         }
-        // Roster facts the run recorded go back to what the plan saw before them.
+        // Facts the run recorded go back to what the plan saw before them.
         let recorded_facts: Vec<&Value> = if inserted {
             Vec::new()
         } else {
@@ -184,21 +203,27 @@ pub(super) async fn load(
                 })
                 .collect()
         };
-        let facts_now = if recorded_facts.is_empty() {
-            None
+        let rows = if recorded_facts.is_empty() {
+            Default::default()
         } else {
-            Some((
+            (
                 crate::register_facts::store::load_in_tx(tx, org, id).await?,
                 crate::personal_facts::store::load_in_tx(tx, org, id).await?,
-            ))
+            )
         };
-        if let Some(rows) = &facts_now {
+        // A registration number is no ledger fact: it goes back with its own recorded effect.
+        let names: Vec<&str> = (fields.iter().map(|f| f.field.as_str()))
+            .chain((recorded_facts.iter()).filter_map(|f| f["field"].as_str().or(f.as_str())))
+            .filter(|field| *field != "rrn" && !PLACE_FIELDS.contains(field))
+            .collect();
+        let mut now = crate::corrections::LockedEmployee::for_import_rollback(head, &names, rows)?;
+        if !recorded_facts.is_empty() {
             let who = (org, run, id, number.as_deref());
             let since = live["updated_at"].as_str().unwrap_or_default();
             let (inverse_facts, held) = crate::import::rollback_facts::inverse(
                 tx,
                 who,
-                rows,
+                &mut now,
                 &recorded_facts,
                 (setup, since),
             )
@@ -207,15 +232,7 @@ pub(super) async fn load(
             blockers.extend(held);
         }
         if lock && !inserted && !fields.is_empty() {
-            let (register, personal) = facts_now.unwrap_or_default();
-            locked_heads.insert(
-                id,
-                crate::corrections::LockedEmployee::for_import_rollback(
-                    head,
-                    &fields.iter().map(|f| f.field.clone()).collect::<Vec<_>>(),
-                    (register, personal),
-                )?,
-            );
+            locked_heads.insert(id, now);
         }
         if let Some(branch) = head.try_get::<Option<String>, _>("imported_branch")? {
             fields.push(InverseField {
@@ -250,6 +267,7 @@ pub(super) async fn load(
             blockers.push(Blocker {
                 employee_id: id,
                 employee_number: None,
+                employee_name: None,
                 kind: BlockerKind::ChangedSince,
                 field: None,
                 record: format!("/people/{id}"),
@@ -260,10 +278,12 @@ pub(super) async fn load(
         }
     }
     rollback::remove_redundant_changed_since(&mut blockers);
+    name_blockers(&heads, &mut blockers)?;
     let digest = rollback::preview_digest(&inverse, &blockers)
         .map_err(|_| HrError::internal("rollback digest"))?;
     Ok(Loaded {
         heads: locked_heads,
+        unplaced,
         routed,
         preview: RollbackPreview {
             run_id: run,
@@ -280,6 +300,11 @@ pub(super) async fn load(
             blockers,
             preview_digest: digest,
             removes: None,
+            stays: Vec::new(),
         },
     })
 }
+
+#[path = "rollback_heads.rs"]
+mod heads;
+use heads::{locked_or_read, moved_since, name_blockers};

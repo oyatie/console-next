@@ -35,7 +35,7 @@ export const koLifecycle: Record<keyof typeof enLifecycle, string> = {
   "lifecycle.reason.missing": "사유를 입력하십시오",
   "lifecycle.signoffs": "확인 사항 · 모두 확인해야 기록됩니다",
   "lifecycle.transfer.unit": "어디로",
-  "lifecycle.transfer.missing": "새 조직을 선택하십시오",
+  "lifecycle.transfer.missing": "새 조직을 선택하거나 근무지를 입력하십시오",
   "lifecycle.transfer.placementUnknown": "현재 배치와 이동할 사업장을 확인해야 기록할 수 있습니다.",
   "lifecycle.promote.current": "현재 직위 {position}",
   "lifecycle.promote.position": "새 직위",

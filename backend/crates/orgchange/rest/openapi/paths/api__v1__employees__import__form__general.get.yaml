@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - employees
+operationId: downloadGeneralEmployeeImportForm
+summary: The employee import form as an .xlsx workbook that names no company, without a sign-in
+description: 'The workbook of downloadEmployeeImportForm, in the requester''s language (Accept-Language), written by the
+  running release with no department, legal entity or workplace lists, so a client can prepare the file before anyone
+  there has an account. It states the number of people one file takes by default.'
+security: []
+responses:
+  '200':
+    description: The workbook; Content-Disposition names it in the requester's language.
+    content:
+      application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+        schema:
+          type: string
+          format: binary

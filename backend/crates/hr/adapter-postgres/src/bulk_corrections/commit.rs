@@ -3,7 +3,8 @@
 //! preview's digest refuses the whole job (409 `rows_changed_since_preview`,
 //! carrying the fresh preview). Then every CHANGE / PENDING row is written
 //! through the correction ledger, high-risk fields filed for a second person
-//! or applied by the step-up-verified sole holder with the review flag.
+//! or applied by the step-up-verified sole holder with the review flag. Without
+//! that step-up the other fields are written and these are held, named per row.
 
 use console_hr_domain::corrections::bulk::FieldPath;
 use console_hr_domain::requests::ChangeRequestKind;
@@ -118,10 +119,11 @@ impl HrService {
                     .bind(&ids)
                     .execute(tx.as_mut())
                     .await?;
-                let CorrectionPlan { preview: fresh, records } =
+                let mut planned =
                     plan(tx, org_uuid, inputs, holders, &reason, note.as_deref()).await?;
+                let fresh = &planned.preview;
                 if fresh.preview_digest != expected {
-                    let rows = fresh.rows.into_iter().map(serde_json::to_value)
+                    let rows = fresh.rows.iter().map(serde_json::to_value)
                         .collect::<Result<Vec<_>, _>>()
                         .map_err(|error| HrError::internal(format!("cannot serialize stale correction preview: {error}")))?;
                     return Err(HrError {
@@ -135,19 +137,24 @@ impl HrService {
                 if fresh.counts.change + fresh.counts.pending == 0 {
                     return Err(HrError::validation("no selected employee changes; nothing to write"));
                 }
-                let sole = fresh.step_up_required;
                 let mut assertion = None;
-                if sole {
-                    let envelope = step_up.ok_or_else(|| {
-                        refusal(StatusCode::UNAUTHORIZED, "step_up_required", "a sole holder's correction of these fields needs a passkey step-up")
-                    })?;
+                let mut held = Vec::new();
+                if let (true, Some(envelope)) = (fresh.step_up_required, step_up) {
                     assertion = Some(
                         passkeys
                             .verify_and_record_step_up_in_tx(tx, envelope, me, &binding(fresh.preview_id, &expected))
                             .await
                             .map_err(|_| refusal(StatusCode::UNAUTHORIZED, "step_up_failed", "the passkey step-up did not verify"))?,
                     );
+                } else if fresh.step_up_required {
+                    held = planned.hold_for_step_up();
+                    if planned.records.iter().all(|record| record.writes.is_empty()) {
+                        return Err(refusal(StatusCode::UNAUTHORIZED, "step_up_required", "a sole holder's correction of these fields needs a passkey step-up"));
+                    }
                 }
+                let sole = assertion.is_some();
+                let CorrectionPlan { preview: fresh, records } = planned;
+                let mut held = held.into_iter();
                 let job = fresh.preview_id;
                 let mut fields: Vec<String> = records.iter()
                     .flat_map(|record| record.writes.iter().map(|((field, _), _)| field.clone()))
@@ -177,6 +184,7 @@ impl HrService {
                         employee_id: row.employee_id,
                         outcome: row.outcome,
                         applied: names(&record, true),
+                        held: held.next().unwrap_or_default(),
                         pending_request_id: None,
                         code: row.code,
                     };

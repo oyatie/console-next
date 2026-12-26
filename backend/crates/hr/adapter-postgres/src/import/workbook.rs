@@ -8,19 +8,19 @@ use std::collections::BTreeMap;
 use console_hr_domain::import::detect::{
     MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
 };
-use console_hr_domain::import::form::{is_reserved_sheet, read_marker};
-use console_hr_domain::import::grid::{GridSheet, column_letter};
+use console_hr_domain::import::exit_day::ExitColumns;
+use console_hr_domain::import::form::{Unread, own_sheet, read_marker, without_own_lines};
+use console_hr_domain::import::grid::GridSheet;
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{SHEET_CONFIRMED, sheet_memory_key};
-use console_hr_domain::import::samples::{SAMPLE_ROWS, SampleColumn};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::HrError;
+use crate::import::exit_question::ExitQuestions;
 use crate::import::header::{allowed_column_target, reject_rrn_label};
 use crate::import::parsed::ParsedEmployeeImportWorkbook;
 use crate::import::sheet::{SheetContext, sheet_rows};
-use crate::import::sheet_canonical::{YEAR_READ, read_date};
 
 fn unprocessable(code: &'static str, message: String) -> HrError {
     HrError {
@@ -77,12 +77,35 @@ pub fn parse_workbook(
             &sheet.name,
             "workbook sheet names must not contain a resident registration number",
         )?;
-        // The sheets our form adds around its roster are never rosters.
-        if is_reserved_sheet(&sheet.name)
-            || form.as_ref().is_some_and(|f| f.is_form_sheet(&sheet.name))
-        {
-            continue;
-        }
+        // The sheets our form adds around its roster are never rosters. What else stands on one is
+        // named, and read once the operator asks for the sheet.
+        let own = own_sheet(form.as_ref(), sheet);
+        let asked = (mapping.sheets.get(&sheet.name))
+            .is_some_and(|m| m.skip == Some(false) || m.header_row.is_some());
+        let without_ours;
+        let sheet = match own {
+            Some(Unread { rows: 0, .. }) => continue,
+            Some(Unread { rows, first }) if !asked => {
+                parsed.notes.push(Note {
+                    reason: "form_rows_unread",
+                    blocking: false,
+                    sheet: sheet.name.clone(),
+                    row: first.and_then(|row| i32::try_from(row).ok()),
+                    cell: None,
+                    rows,
+                });
+                let mut report = sheet_report(sheet, &SheetDetection::Skipped, rows, false, None);
+                report["source"] = "form".into();
+                parsed.sheets.push(report.clone());
+                parsed.shown.push(report);
+                continue;
+            }
+            Some(_) => {
+                without_ours = without_own_lines(sheet);
+                &without_ours
+            }
+            None => sheet,
+        };
         // W12: a sheet skipped once is skipped again (by name) until the
         // operator sends `skip: false` or maps it (header row or columns):
         // a remembered skip never hides a sheet someone is mapping. An
@@ -129,7 +152,9 @@ pub fn parse_workbook(
             })?
         };
         let mut rows = 0;
+        let mut place = Value::Null;
         let mut unconfirmed = false;
+        let mut asked = ExitQuestions::default();
         match &detection {
             SheetDetection::Mapped {
                 header_row,
@@ -141,6 +166,11 @@ pub fn parse_workbook(
                     c.target.is_some()
                         && !matches!(c.source, MappingSource::Operator | MappingSource::Form)
                 });
+                // What each exit column holds is asked for this file and sheet alone.
+                let given = operator.map(|m| m.exit_day.clone()).unwrap_or_default();
+                let exits = ExitColumns::of(plans, &given);
+                asked = ExitQuestions::of(sheet, *header_row, plans, &exits, two_digit_year_base);
+                unconfirmed |= asked.open();
                 if unconfirmed {
                     rows = sheet
                         .rows
@@ -153,6 +183,7 @@ pub fn parse_workbook(
                         sheet: sheet.name.clone(),
                         row: None,
                         cell: None,
+                        rows: 1,
                     });
                 } else {
                     let source = if plans.iter().any(|c| c.source == MappingSource::Operator) {
@@ -164,9 +195,10 @@ pub fn parse_workbook(
                     } else {
                         "catalog"
                     };
-                    let out =
-                        sheet_rows(ctx, sheet, *header_row, plans, source, two_digit_year_base);
+                    let dates = (two_digit_year_base, &exits);
+                    let out = sheet_rows(ctx, sheet, *header_row, plans, source, dates);
                     rows = out.rows.len();
+                    place = out.place;
                     for column in out.columns {
                         columns
                             .entry(column.normalized_header.clone())
@@ -197,6 +229,7 @@ pub fn parse_workbook(
                 sheet: sheet.name.clone(),
                 row: None,
                 cell: None,
+                rows: 1,
             }),
             SheetDetection::Empty | SheetDetection::Skipped => {}
         }
@@ -211,11 +244,18 @@ pub fn parse_workbook(
         }
         let mut stored = sheet_report(sheet, &detection, rows, false, two_digit_year_base);
         let mut shown = sheet_report(sheet, &detection, rows, true, two_digit_year_base);
+        if !place.is_null() {
+            shown["place"] = place;
+        }
         if unconfirmed {
             stored["status"] = "needs_mapping".into();
             stored["needs_confirmation"] = true.into();
             shown["status"] = "needs_mapping".into();
             shown["needs_confirmation"] = true.into();
+        }
+        if !asked.0.is_empty() {
+            stored["exit_columns"] = asked.report(false);
+            shown["exit_columns"] = asked.report(true);
         }
         if remembered_skip {
             stored["source"] = "remembered".into();
@@ -229,92 +269,6 @@ pub fn parse_workbook(
         .remembered
         .retain(|(key, _)| (1..=100).contains(&key.chars().count()));
     Ok(parsed)
-}
-
-/// The report of one sheet. `shown`: the response only — the header
-/// candidates of an unmapped sheet and the masked samples of a mapped one are
-/// never stored with the run.
-pub fn sheet_report(
-    sheet: &GridSheet,
-    detection: &SheetDetection,
-    rows: usize,
-    shown: bool,
-    two_digit_year_base: Option<time::Date>,
-) -> Value {
-    let status = match detection {
-        SheetDetection::Empty => "empty",
-        SheetDetection::Skipped => "skipped",
-        SheetDetection::Mapped { .. } => "mapped",
-        SheetDetection::NeedsMapping { .. } => "needs_mapping",
-    };
-    let mut report = json!({ "name": sheet.name, "status": status, "rows": rows });
-    match detection {
-        SheetDetection::Mapped {
-            header_row,
-            columns,
-        } => {
-            report["header_row"] = json!(header_row + 1);
-            let samples: Vec<_> = sheet
-                .rows
-                .iter()
-                .filter(|r| r.index > *header_row && !r.is_blank())
-                .take(SAMPLE_ROWS)
-                .collect();
-            if shown {
-                report["sample_rows"] =
-                    json!(samples.iter().map(|r| r.index + 1).collect::<Vec<_>>());
-            }
-            report["columns"] =
-                json!(
-                columns
-                    .iter()
-                    .map(|c| {
-                        let mut report = json!({
-                            "column": column_letter(c.column),
-                            "label": c.label,
-                            "target": c.target,
-                            "source": c.source,
-                            // A count of the cells under the header that hold a value, never a value.
-                            "filled": sheet.rows.iter().filter(|r| {
-                                r.index > *header_row
-                                    && !crate::import::sheet::cell_json(r.get(c.column)).is_null()
-                            }).count(),
-                        });
-                        if sheet.hidden_columns.binary_search(&c.column).is_ok() {
-                            report["hidden"] = true.into();
-                        }
-                        if shown {
-                            let column = SampleColumn::new(&c.label, c.target);
-                            // A date column shows the day that was read.
-                            let dated = c.target.is_some_and(|t| YEAR_READ.contains(&t));
-                            report["samples"] = json!(samples
-                                .iter()
-                                .map(|r| {
-                                    let text = r.text(c.column);
-                                    column.sample(&if dated {
-                                        read_date(text, two_digit_year_base)
-                                    } else {
-                                        text
-                                    })
-                                })
-                                .collect::<Vec<_>>());
-                        }
-                        report
-                    })
-                    .collect::<Vec<_>>()
-            );
-        }
-        SheetDetection::NeedsMapping { candidates } if shown => {
-            // A candidate row may be data, so its cells are shown as samples are.
-            let (mut candidates, column) = (candidates.clone(), SampleColumn::new("", None));
-            for cell in candidates.iter_mut().flat_map(|c| c.cells.iter_mut()) {
-                cell.label = column.sample(&cell.label).unwrap_or_default();
-            }
-            report["header_candidates"] = json!(candidates);
-        }
-        _ => {}
-    }
-    report
 }
 
 #[cfg(test)]
@@ -336,3 +290,19 @@ mod year_tests;
 #[cfg(test)]
 #[path = "workbook_ready_tests.rs"]
 mod ready_tests;
+
+#[cfg(test)]
+#[path = "workbook_own_sheet_tests.rs"]
+mod own_sheet_tests;
+
+#[cfg(test)]
+#[path = "workbook_former_form_tests.rs"]
+mod former_form_tests;
+
+#[cfg(test)]
+#[path = "workbook_exit_day_tests.rs"]
+mod exit_day_tests;
+
+#[path = "workbook_report.rs"]
+mod report;
+pub use report::sheet_report;

@@ -24,6 +24,7 @@ for (const [name, files, expected] of [
   ["import catalogue labels", ["packages/i18n/src/catalogs/ko/import.ts", "packages/i18n/src/catalogs/en/import.ts"], both],
   ["import catalogue data", ["backend/crates/hr/domain/data/employee.json"], backend],
   ["attendance entry words", ["backend/crates/attendance/domain/data/entry-words.json"], both],
+  ["recorded import answers", ["backend/crates/hr/adapter-postgres/tests/import2/exit_column_answers.json"], both],
   ["generated import synonyms", ["apps/web/src/reference/import/aliases.json"], both],
   ["shared backend contracts", ["backend/openapi/openapi.yaml", "backend/openapi/ops.yaml", "backend/openapi/schemas/Example.yaml"], both],
 ]) {

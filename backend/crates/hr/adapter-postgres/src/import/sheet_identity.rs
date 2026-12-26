@@ -43,6 +43,7 @@ pub(super) fn extract_row_identity(
         sheet: sheet_name.to_owned(),
         row: Some(source_row),
         cell: at,
+        rows: 1,
     };
 
     if name_present && let Some((column, cell)) = rrn_col_cell {
@@ -85,6 +86,7 @@ pub(super) fn extract_row_identity(
                             sheet: sheet_name.to_owned(),
                             row: None,
                             cell: None,
+                            rows: 1,
                         });
                     }
                     _ => {}

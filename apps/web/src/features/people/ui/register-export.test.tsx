@@ -15,7 +15,7 @@ vi.mock("./use-register-sites", () => ({
   useSites: () => [{ id: "entity", name: "Test Co", sites: [{ id: "site", entity: "Test Co", name: "Plant", workers: 1, exited: 1 }] }],
   usePreviewFacts: () => () => ({ sex: "—", birth: "—", address: "—", history: "—" }),
 }));
-vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isError: false, error: null, mutate: () => undefined }) }));
+vi.mock("../../../lib/react/download", () => ({ useExport: () => ({ start: () => undefined, isPending: false, error: null }) }));
 vi.mock("../../../lib/pure/today", () => ({ todayKst: () => "2026-10-23" }));
 
 beforeAll(() => loadCatalog("ko"));

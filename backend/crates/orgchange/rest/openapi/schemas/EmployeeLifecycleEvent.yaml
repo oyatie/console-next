@@ -188,6 +188,18 @@ properties:
   to_employment_type:
     $ref: '#/components/schemas/EmploymentType'
     description: EMPLOYMENT_TYPE_CHANGE only, the employment type after.
+  from_worksite_name:
+    type: string
+    description: A TRANSFER that names the recorded place of work, the place before.
+  to_worksite_name:
+    type: string
+    description: A TRANSFER that names the recorded place of work, the place after.
+  from_worksite_address:
+    type: string
+    description: The address of from_worksite_name.
+  to_worksite_address:
+    type: string
+    description: The address of to_worksite_name.
   effective_date:
     type: string
     description: The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the

@@ -106,6 +106,7 @@ impl LineClassification {
             to_job: self.to_job.clone(),
             to_job_family_id: self.to_job_family_id,
             to_employment_type: self.to_employment_type.clone(),
+            ..ClassificationChange::default()
         }
     }
 }

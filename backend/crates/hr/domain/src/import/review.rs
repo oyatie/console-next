@@ -9,13 +9,13 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use super::detect::known_target;
 use super::facts::STAGED_FACTS;
 use super::names::{NameCandidate, answer_key};
-use super::normalize::employment_type_choices;
 use super::plan::{ImportRow, PlannedRow};
 use super::plan_group::{ReviewGroup, review_groups};
 pub use super::review_note::Note;
-use super::review_values::{EMPLOYMENT_TYPE, LEAVE, STATUS, UNIT, ValueMap, WORKPLACE};
+use super::review_values::{EMPLOYMENT_TYPE, LEAVE, STATUS, UNIT, WORKPLACE};
 
 /// What resolves an item: set `decisions[decision][key]` to one of
 /// `choices` (an empty list: a value the operator types or picks).
@@ -70,96 +70,6 @@ pub struct ReviewQueue {
     pub groups: Vec<ReviewGroup>,
 }
 
-fn resolution(decision: &'static str, key: &str, choices: Vec<String>) -> Option<Resolution> {
-    Some(Resolution {
-        decision,
-        key: key.to_owned(),
-        choices,
-    })
-}
-
-struct Builder<'a> {
-    items: Vec<ReviewItem>,
-    grouped: BTreeMap<(&'static str, String), usize>,
-    cell: &'a dyn Fn(&str, &str) -> Option<String>,
-}
-
-impl Builder<'_> {
-    fn row(
-        &mut self,
-        plan: &PlannedRow,
-        reason: &'static str,
-        blocking: bool,
-        field: Option<&'static str>,
-        res: Option<Resolution>,
-    ) {
-        self.items.push(ReviewItem {
-            source_column: None,
-            id: match field {
-                Some(field) => format!("{}#{reason}:{field}", plan.source_key),
-                None => format!("{}#{reason}", plan.source_key),
-            },
-            reason,
-            blocking,
-            sheet: plan.sheet.clone(),
-            row: Some(plan.row),
-            cell: field.and_then(|f| (self.cell)(&plan.source_key, f)),
-            field,
-            value: None,
-            rows: 1,
-            resolution: res,
-            candidates: Vec::new(),
-            expected_format: None,
-            workplace_id: None,
-        });
-    }
-
-    /// One item per answer `key` (the text, or the text within its legal entity and
-    /// workplace), covering every row with it.
-    fn value(&mut self, plan: &PlannedRow, map: &ValueMap, text: &str, key: &str) {
-        let ValueMap {
-            reason,
-            blocking,
-            decision,
-            field,
-            choices,
-        } = *map;
-        let group = (decision, key.to_owned());
-        if let Some(at) = self.grouped.get(&group) {
-            self.items[*at].rows += 1;
-            return;
-        }
-        self.grouped.insert(group, self.items.len());
-        self.items.push(ReviewItem {
-            source_column: None,
-            id: format!("{decision}#{key}"),
-            reason,
-            blocking,
-            sheet: plan.sheet.clone(),
-            row: Some(plan.row),
-            cell: (self.cell)(&plan.source_key, field),
-            field: Some(field),
-            value: Some(text.to_owned()),
-            rows: 1,
-            resolution: resolution(
-                decision,
-                key,
-                if decision == EMPLOYMENT_TYPE.decision {
-                    employment_type_choices(text)
-                } else {
-                    choices.to_vec()
-                }
-                .into_iter()
-                .map(ToOwned::to_owned)
-                .collect(),
-            ),
-            candidates: Vec::new(),
-            expected_format: None,
-            workplace_id: None,
-        });
-    }
-}
-
 /// The queue of a planned run. `cell(source_key, field)` names a row's cell.
 #[must_use]
 pub fn review_queue(
@@ -179,7 +89,14 @@ pub fn review_queue(
     let refusals: Vec<_> = plans.iter().map(key).collect();
     let fresh = |n: &&Note| !refusals.contains(&(n.sheet.clone(), n.row, Some(n.reason)));
     for note in notes.iter().filter(fresh) {
-        let id = format!("sheet:{}#{}", note.sheet, note.reason);
+        // Two cells of one row are two items.
+        let cell = note.cell.as_ref().map(|cell| format!(":{cell}"));
+        let id = format!(
+            "sheet:{}#{}{}",
+            note.sheet,
+            note.reason,
+            cell.unwrap_or_default()
+        );
         let res = (note.reason == "sheet_needs_mapping").then(|| Resolution {
             decision: "mapping",
             key: note.sheet.clone(),
@@ -195,7 +112,7 @@ pub fn review_queue(
             cell: note.cell.clone(),
             field: None,
             value: None,
-            rows: 1,
+            rows: note.rows,
             resolution: res,
             candidates: Vec::new(),
             expected_format: None,
@@ -260,6 +177,11 @@ pub fn review_queue(
                     plan.refusal_field,
                     resolution("exclusions", &plan.source_key, Vec::new()),
                 );
+                if code == "exit_dates_differ"
+                    && let Some(last) = b.items.last_mut()
+                {
+                    last.value = Some(super::exit_day::asked(&plan.exit_cells));
+                }
             }
             _ => {}
         }
@@ -274,6 +196,8 @@ pub fn review_queue(
                 ("value_map", Some(text)) => {
                     b.value(plan, &EMPLOYMENT_TYPE, text, text);
                 }
+                // Listed by its column with everybody's, from the row's exit cells.
+                ("not_exit", _) => {}
                 _ => b.row(plan, "deferred_change", false, Some(deferred.field), None),
             }
         }
@@ -290,9 +214,8 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
-        // A new person's phone is kept, typed or not; a person on file keeps theirs
-        // (changed on their card). Said per person, never blocking.
-        if row.has_phone && matches!(plan.outcome, "update" | "unchanged") {
+        // The uploader's own phone is not theirs to change by an import: said, never blocking.
+        if super::summary::phone_kept(plan) {
             b.row(plan, "phone_unstored", false, Some("phone"), None);
         }
         // A value the record holds and the uploader cannot read is kept: said per field, no value.
@@ -301,6 +224,12 @@ pub fn review_queue(
             .filter(|f| plan.staged_kept.iter().any(|k| k == f))
         {
             b.row(plan, "staged_fact_kept", false, Some(field), None);
+        }
+        // A roster fact whose cell did not read stays empty on the person.
+        if matches!(plan.outcome, "insert" | "update" | "unchanged") {
+            for field in plan.facts_unread.iter().filter_map(|f| known_target(f)) {
+                b.row(plan, "fact_invalid", false, Some(field), None);
+            }
         }
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan
@@ -342,3 +271,7 @@ pub fn review_queue(
 #[cfg(test)]
 #[path = "review_tests.rs"]
 mod tests;
+
+#[path = "review_builder.rs"]
+mod builder;
+use builder::{Builder, resolution};

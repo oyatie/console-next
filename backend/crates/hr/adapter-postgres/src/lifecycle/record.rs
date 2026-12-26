@@ -44,8 +44,7 @@ pub async fn apply_lifecycle_head<'c, H: LifecycleApplyHooks<sqlx::Transaction<'
         .await
         .map_err(super::title_reason::coded)?;
     // The canonical Employment owner holds the employee DML.
-    let together = applies_together(&transition.event_type);
-    if together {
+    if applies_together(&transition.event_type) {
         employment::apply_appointment_heads_in_tx(
             tx,
             org_uuid,
@@ -86,20 +85,18 @@ pub async fn apply_lifecycle_head<'c, H: LifecycleApplyHooks<sqlx::Transaction<'
         let group = (transition.event_type == "GROUP_TRANSFER").then_some(event_id);
         apply_move(tx, (org_uuid, employee_id, actor), event_id, to, on, group).await?;
     }
-    if !together {
-        if let Some(contract_end_date) = transition.contract_end_date.as_deref() {
-            sqlx::query(
-                "UPDATE employee_employment_profiles SET contract_end_date = $3::DATE \
+    if let Some(contract_end_date) = transition.contract_end_date.as_deref() {
+        sqlx::query(
+            "UPDATE employee_employment_profiles SET contract_end_date = $3::DATE \
              WHERE org_id = $1 AND employee_id = $2",
-            )
-            .bind(org_uuid)
-            .bind(employee_id)
-            .bind(contract_end_date)
-            .execute(tx.as_mut())
-            .await?;
-        }
-        apply_classification(tx, org_uuid, employee_id, &transition.event_type, target).await?;
+        )
+        .bind(org_uuid)
+        .bind(employee_id)
+        .bind(contract_end_date)
+        .execute(tx.as_mut())
+        .await?;
     }
+    apply_classification(tx, org_uuid, employee_id, transition, target).await?;
     hooks
         .after_apply(tx, &hook_event)
         .await

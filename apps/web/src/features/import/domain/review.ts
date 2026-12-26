@@ -40,6 +40,8 @@ const REPAIRABLE_EXCLUSION_REASONS = new Set([
   "invalid_date",
   "hire_date_required",
   "exit_date_required",
+  "exit_dates_differ",
+  "end_before_contract_start",
   "leave_start_required",
   "leave_return_required",
   "status_conflict",

@@ -12,6 +12,8 @@ export function classifyPaths(paths) {
     else if (file.startsWith("backend/openapi/")) affected.backend = affected.web = true;
     // Both attendance entry grammars read the one word list.
     else if (file === "backend/crates/attendance/domain/data/entry-words.json") affected.backend = affected.web = true;
+    // A web test plays the import answers that this backend test records.
+    else if (file === "backend/crates/hr/adapter-postgres/tests/import2/exit_column_answers.json") affected.backend = affected.web = true;
     // The client's import synonyms are generated from the backend catalogue, and a backend test checks the copy.
     else if (file === "apps/web/src/reference/import/aliases.json") affected.backend = affected.web = true;
     else if (/^(?:backend\/|Cargo\.[^/]+$|rust-toolchain(?:\.toml)?$|migrations\/|openapi(?:\/|\.))/.test(file)) affected.backend = true;

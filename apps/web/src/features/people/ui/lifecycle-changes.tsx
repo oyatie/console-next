@@ -2,6 +2,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { Table } from "../../../ui/table";
 import type { Verb } from "../domain/lifecycle";
+import { worksiteChange } from "../domain/move";
 import { fmtDayShort, moveOrigin } from "../present";
 import s from "./lifecycle.module.css";
 import { Muted } from "../../../ui/muted/muted";
@@ -12,7 +13,7 @@ type Row = { k: string; label: string; from: string; to: string };
 
 /**
  * What changes (spec E5): before and after, row by row, for the values the request sends — the unit and both units'
- * headcounts, whether the workplace (and so the register) changes, the title, the status and what a leave blocks,
+ * headcounts, whether the workplace (and so the register) changes, the recorded place of work, the title, the status and what a leave blocks,
  * the contract end.
  * Rows appear once their value is picked; nothing is guessed.
  */
@@ -21,7 +22,7 @@ export function LifecycleChanges({ kind, e, units, v, words, site }: {
   e: Employee;
   units: readonly Unit[];
   site: { from: string; to: string };
-  v: { unit: string; position: string; date: string; returnDate: string; endDate: string; contractEnd?: string | null; roleId: string; jobId: string; familyId: string; gradeId: string; toType: string | null };
+  v: { unit: string; worksite: string; worksiteAddress: string; position: string; date: string; returnDate: string; endDate: string; contractEnd?: string | null; roleId: string; jobId: string; familyId: string; gradeId: string; toType: string | null };
   /** The role and type before and after, in words (the sheet resolves them from the catalogs). */
   words: { fromGrade: string; toGrade: string; fromRole: string; toRole: string; fromJob: string; toJob: string; fromFamily: string; toFamily: string; fromType: string; toType: string };
 }) {
@@ -33,6 +34,9 @@ export function LifecycleChanges({ kind, e, units, v, words, site }: {
     if (from) rows.push({ k: "count", label: t("lifecycle.changes.count"), from: `${from.name} ${from.headcount} → ${from.headcount - 1}`, to: `${to.name} ${to.headcount} → ${to.headcount + 1}` });
     rows.push({ k: "site", label: t("lifecycle.changes.site"), from: site.from, to: site.to });
   }
+  const place = kind === "TRANSFER" ? worksiteChange(e, v.worksite, v.worksiteAddress) : null;
+  for (const k of ["name", "address"] as const)
+    if (place && place.from[k] !== place.to[k]) rows.push({ k, label: t(`import.target.worksite_${k}`), from: place.from[k] ?? "—", to: place.to[k] ?? "—" });
   if (kind === "PROMOTE" && v.gradeId) rows.push({ k: "grade", label: t("empFix.field.grade"), from: words.fromGrade, to: words.toGrade });
   if (kind === "PROMOTE" && v.position.trim()) rows.push({ k: "position", label: t("lifecycle.changes.position"), from: e.position ?? "—", to: v.position.trim() });
   if (kind === "APPOINT" && v.roleId) rows.push({ k: "role", label: t("lifecycle.changes.role"), from: words.fromRole, to: words.toRole });

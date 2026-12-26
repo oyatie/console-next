@@ -2,30 +2,26 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { ApiError, formWorkbook } from "../api";
 import { FormDownload } from "./form-download";
 
-const command = vi.hoisted(() => ({ options: {} as { run?: () => unknown; forget?: boolean; onSuccess?: (blob: Blob) => void }, pending: false }));
-const saved = vi.hoisted(() => ({ calls: [] as [Blob, string][] }));
-vi.mock("../../../lib/react/command", () => ({ useCommand: (options: typeof command.options) => {
-  command.options = options;
-  return { isPending: command.pending, error: null, mutate: vi.fn(), reset: vi.fn() };
+const seen = vi.hoisted(() => ({ asked: [] as unknown[], state: { isPending: false, error: null as unknown } }));
+vi.mock("../../../lib/react/download", () => ({ useDownload: (...asked: unknown[]) => {
+  seen.asked = asked;
+  return { ...seen.state, start: vi.fn() };
 } }));
-vi.mock("../../../lib/download", () => ({ saveFile: (blob: Blob, name: string) => saved.calls.push([blob, name]) }));
-vi.mock("../api", () => ({ formWorkbook: vi.fn() }));
 beforeAll(() => loadCatalog("ko"));
 
-test("the form downloads from the server and saves under the form's own name", async () => {
-  const html = renderToStaticMarkup(<FormDownload />);
-  expect(html).toContain(`>${t("import.form.download")}</button>`);
-  const { formWorkbook } = await import("../api");
-  expect(command.options.run).toBe(formWorkbook);
-  expect(command.options.forget).toBe(true);
-  const blob = new Blob(["xlsx"]);
-  command.options.onSuccess!(blob);
-  expect(saved.calls).toEqual([[blob, t("import.form.file")]]);
+test("the form downloads from the server and saves under the form's own name", () => {
+  expect(renderToStaticMarkup(<FormDownload />)).toContain(`>${t("import.form.download")}</button>`);
+  expect(seen.asked).toEqual([formWorkbook, t("import.form.file")]);
 });
 
-test("a download in flight cannot be pressed again", () => {
-  command.pending = true;
-  expect(renderToStaticMarkup(<FormDownload />)).toMatch(/<button[^>]*disabled=""/);
+test("a download in flight keeps its button's focus, and a failed one can be asked for again", () => {
+  seen.state = { isPending: true, error: null };
+  expect(renderToStaticMarkup(<FormDownload />)).toMatch(/<button(?![^>]* disabled)[^>]*aria-disabled="true"/);
+  seen.state = { isPending: false, error: new ApiError(503, "service_unavailable", "") };
+  const html = renderToStaticMarkup(<FormDownload />);
+  expect(html).toContain('role="alert"');
+  expect(html).not.toMatch(/disabled/);
 });

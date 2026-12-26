@@ -122,7 +122,7 @@ pub fn read_two_digit_year(raw: &str, base: Date) -> Option<Date> {
 }
 
 /// The same day `years` on (or back), the month's last day where that year lacks it.
-fn years_from(day: Date, years: i32) -> Date {
+pub(super) fn years_from(day: Date, years: i32) -> Date {
     let year = day.year() + years;
     Date::from_calendar_date(year, day.month(), day.day())
         .or_else(|_| {

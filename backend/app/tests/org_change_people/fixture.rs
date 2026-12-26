@@ -140,6 +140,17 @@ impl Tenant {
         seed(&self.owner, org, sql).await;
     }
 
+    /// Applies what is due today from midnight on. By default a company waits until minute 5, so a
+    /// test that applies today's change without this fails in the first five minutes of a day.
+    pub async fn apply_from_midnight(&self) {
+        let (org, actor) = (self.org, self.actor);
+        let sql = format!(
+            "INSERT INTO tenant_setting_overrides (org_id, key, value, set_by, reason_code) \
+             VALUES ('{org}', 'orgchange.apply_time', '0', '{actor}', 'BW01')"
+        );
+        seed(&self.owner, org, sql).await;
+    }
+
     /// The SITE unit of a workplace of another legal entity.
     pub async fn other_entity_site(&self) -> Uuid {
         let (org, actor) = (self.org, self.actor);

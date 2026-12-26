@@ -16,9 +16,10 @@ impl PhoneE164 {
 
     /// # Errors
     /// `phone_invalid` when the input holds anything but digits, `+` and
-    /// separators (space, `-`, `.`, parentheses), or the result is not
-    /// `^\+[1-9][0-9]{7,14}$`. A letter is refused rather than dropped:
-    /// `O1O-…` would otherwise store as a different (+1) number.
+    /// separators (space, `-`, `.`, parentheses), the result is not
+    /// `^\+[1-9][0-9]{7,14}$`, or an 010 number is not eleven digits long.
+    /// A letter is refused rather than dropped: `O1O-…` would otherwise store
+    /// as a different (+1) number.
     pub fn parse(raw: &str) -> Result<Self, KernelError> {
         let mut compact = String::with_capacity(raw.len());
         for c in raw.chars() {
@@ -68,7 +69,9 @@ impl PhoneE164 {
         let valid = phone.starts_with('+')
             && (8..=15).contains(&digits.len())
             && digits.chars().next().is_some_and(|c| c != '0')
-            && digits.chars().all(|c| c.is_ascii_digit());
+            && digits.chars().all(|c| c.is_ascii_digit())
+            // 010 and eight digits: a digit missing is a typo that still looks like a number.
+            && (!digits.starts_with("8210") || digits.len() == 12);
         if !valid {
             return Err(refusal(Self::CODE_INVALID));
         }
@@ -127,7 +130,8 @@ mod tests {
     fn domestic_and_international_round_trip() {
         let cases = [
             ("01012340001", "+821012340001", "010-1234-0001"),
-            ("010-123-0001", "+82101230001", "010-123-0001"),
+            // An 011 number kept its seven-digit subscriber part; only 010 is always eight.
+            ("011-123-0001", "+82111230001", "011-123-0001"),
             ("02-123-4567", "+8221234567", "02-123-4567"),
             ("02 1234 5678", "+82212345678", "02-1234-5678"),
             ("031-123-4567", "+82311234567", "031-123-4567"),
@@ -162,6 +166,11 @@ mod tests {
             // A letter for a digit used to drop out and leave +112345678.
             "O1O-1234-5678",
             "010-1234-5678 (내선 123)",
+            // A mobile number with a digit missing or one too many, however it is written.
+            "010-123-0001",
+            "+82 10 123 0001",
+            "82101230001",
+            "010-1234-00012",
         ] {
             assert!(PhoneE164::parse(bad).is_err(), "{bad}");
         }

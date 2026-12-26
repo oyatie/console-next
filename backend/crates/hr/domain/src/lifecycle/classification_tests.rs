@@ -168,3 +168,43 @@ fn a_change_away_from_contract_closes_the_window() {
     );
     assert_eq!(head.contract_end_date, parse_yyyy_mm_dd("2027-06-30").ok());
 }
+
+#[test]
+fn a_transfer_carries_the_recorded_place_of_work() {
+    let to = |name: Option<&str>, address: Option<&str>| ClassificationChange {
+        to_worksite_name: name.map(Into::into),
+        to_worksite_address: address.map(Into::into),
+        ..ClassificationChange::default()
+    };
+    let normal = |kind, change| normalize_classification_change(kind, change, None);
+    let named = normal("TRANSFER", to(Some(" Plant 2 "), Some(" "))).unwrap();
+    assert_eq!(named, to(Some("Plant 2"), None));
+    assert!(normal("PROMOTE", to(Some("Plant 2"), None)).is_err());
+    assert!(normal("TRANSFER", to(None, Some("1 Harbour Road"))).is_err());
+    assert!(normal("TRANSFER", to(Some(&"x".repeat(201)), None)).is_err());
+
+    let mut head = head();
+    head.classification.worksite_name = Some("Plant 1".into());
+    head.classification.worksite_address = Some("9 Hill Road".into());
+    let place = |change| {
+        let after = classification_after(&head, &event("TRANSFER", change));
+        (after.worksite_name, after.worksite_address)
+    };
+    let at = |name: &str, address: Option<&str>| (Some(name.into()), address.map(Into::into));
+    // Another place never keeps the old one's address; the same place keeps its own.
+    assert_eq!(place(to(Some("Plant 2"), None)), at("Plant 2", None));
+    assert_eq!(
+        place(to(Some("Plant 1"), None)),
+        at("Plant 1", Some("9 Hill Road"))
+    );
+    assert_eq!(place(to(None, None)), at("Plant 1", Some("9 Hill Road")));
+    let columns = classification_columns(&head, &event("TRANSFER", to(Some("Plant 2"), None)));
+    assert_eq!(
+        (columns.from_worksite_name, columns.from_worksite_address),
+        at("Plant 1", Some("9 Hill Road"))
+    );
+    assert_eq!(
+        classification_columns(&head, &event("TRANSFER", to(None, None))),
+        ClassificationColumns::default()
+    );
+}

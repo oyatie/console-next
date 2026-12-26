@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToReadableStream } from "react-dom/server";
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { initialPicks } from "../domain/steps";
 import { ImportConsoleInspector } from "./import-console-inspector";
@@ -132,4 +133,11 @@ test("inspector isolates item remediation hints from an unrelated valid active r
   const conflictStart = conflictOut.indexOf(`aria-label="${t("import.rows.detail", { sheet: "SheetA", row: 4, name: "Row4 Person" })}"`);
   expect(conflictStart).toBeGreaterThan(-1);
   expect(conflictOut.slice(conflictStart)).toContain(t("importReview.hint.status_conflict"));
+});
+
+test("a contract end before the recorded start names that start, which no card shows", async () => {
+  const activeRow = row({ outcome: "refused", refusal_code: "end_before_contract_start", refusal_field: "contract_end_date", refusal_recorded: "2026-01-01" });
+  const out = await inspectHtml({ activeRow, rows: [activeRow] });
+  expect(out).toContain(fmtDate("2026-01-01"));
+  expect(out).toContain(t("importReview.hint.end_before_contract_start", { recorded: fmtDate("2026-01-01") }));
 });

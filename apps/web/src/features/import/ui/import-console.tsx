@@ -36,7 +36,7 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 
 export function ImportConsole() {
   const ws = useImportWorkspace();
-  const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
+  const { references, failedName, mode, run, source, mapping, setMapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
   const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
@@ -85,6 +85,8 @@ export function ImportConsole() {
         rereading={reread.isPending || reperiod.isPending}
         remapError={reread.error ?? reperiod.error}
         onRemap={(m) => reread.mutate(m)}
+        onAnswer={setMapping}
+        onReread={() => reread.mutateAsync(mapping)}
         onPeriod={(period) => reperiod.mutate(period)}
         signal={signal}
         onDryRun={setDry}
@@ -135,7 +137,7 @@ export function ImportConsole() {
 
   if (step === "done" && (run ?? jobRun ?? preview?.run_id)) {
     return renderWizard({
-      body: <DoneStep report={report ?? undefined} runId={(run ?? jobRun ?? preview?.run_id)!} planned={dry?.rows} shellActions />,
+      body: <DoneStep report={report ?? undefined} runId={(run ?? jobRun ?? preview?.run_id)!} uploaded={source && preview ? { file: source.file, preview } : undefined} shellActions />,
       aside: (
         <Card titleId="import-done-aside" title={t("import.done.actions")}>
           <WorklistPadded>

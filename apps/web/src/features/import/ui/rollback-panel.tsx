@@ -13,14 +13,14 @@ import { Button } from "../../../ui/button/button";
 import { Checks } from "../../../ui/choice/checks";
 import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
-import { Table } from "../../../ui/table";
+import { RollbackBlockers } from "../../../reference/import/ui/rollback-blockers";
 import { ApiError, assertBoundPasskey, NOTE_MAX, OTHER, rollbackPreviewQuery, requestRollback, ROLLBACK_REASONS, rollbackReasonsQuery, type ImportRun, type RollbackPreview } from "../api";
 import { fieldLabel, importError, reasonLabel, shown } from "../present";
 import s from "./import.module.css";
 
-const label = (group: "effect" | "blocker", code: string) => {
-  const id = `importRollback.${group}.${code}`;
-  return isMessageId(id) ? t(id) : code;
+const effectLabel = (effect: string) => {
+  const id = `importRollback.effect.${effect}`;
+  return isMessageId(id) ? t(id) : effect;
 };
 const value = (v: unknown) => shown(v == null ? null : typeof v === "string" ? v : JSON.stringify(v));
 
@@ -77,9 +77,19 @@ const REMOVED = [
 export function Removes({ removes }: { removes: NonNullable<RollbackPreview["removes"]> }) {
   const lines = REMOVED.filter(([kind]) => removes[kind].length > 0);
   if (lines.length === 0) return null;
-  // The server lists only records nobody else is placed in, so each line says what goes.
   return <ul className={s.lines} aria-label={t("importRollback.removes")}>
     {lines.map(([kind, id]) => <li key={kind}>{t(id, { names: removes[kind].map((r) => r.name).join(", ") })}</li>)}
+  </ul>;
+}
+
+/** What the import created and the rollback leaves, with the people placed there who keep it. */
+export function Stays({ stays }: { stays: NonNullable<RollbackPreview["stays"]> }) {
+  return <ul className={s.lines} aria-label={t("importRollback.stays")}>
+    {stays.map(({ kind, records, people, held_by }) => <li key={kind}>
+      {t(`importRollback.stays.${kind}`, { names: records.map((r) => r.name).join(", ") })} · {people > 0
+        ? t("importRollback.stays.people", { people, names: [...held_by, ...(people > held_by.length ? ["…"] : [])].join(", ") })
+        : t("importRollback.stays.changed")}
+    </li>)}
   </ul>;
 }
 
@@ -123,17 +133,14 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
       <h4><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></h4>
       <ul className={s.lines}>
         {row.fields.map((field) => <li key={field.field}>{t("import.rows.change", { field: fieldLabel(field.field), before: value(field.current), after: field.field === "home_branch_id" ? t("importRollback.branchUnset") : value(field.before) })}</li>)}
-        {row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: label("effect", effect) })}</li>)}
+        {row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: effectLabel(effect) })}</li>)}
       </ul>
     </section>)}
     {plan.removes && <Removes removes={plan.removes} />}
+    {plan.stays && plan.stays.length > 0 && <Stays stays={plan.stays} />}
     {blocked && <>
       <p role="alert">{t("importRollback.blocked")}</p>
-      <Table label={t("importRollback.blockers")} rows={plan.blockers} rowId={(b) => [b.employee_id, b.kind, b.field, b.record, b.since].join(":")} columns={[
-        { header: t("importRollback.person"), cell: (b) => <Link to="/people/$id" params={{ id: b.employee_id }} search={{}}>{b.employee_number ?? b.employee_id}</Link> },
-        { header: t("importRollback.blocker"), cell: (b) => <>{label("blocker", b.kind)}{b.field && <> · {fieldLabel(b.field)}</>}{b.record && <> · {b.record}</>}</> },
-        { header: t("importRollback.since"), cell: (b) => b.since ? fmtZonedDateTime(b.since) : t("import.rows.blank") },
-      ]} />
+      <RollbackBlockers blockers={plan.blockers} />
     </>}
     {!blocked && <>
       {plan.mode !== "SETUP" && <QueryState q={reasons}>

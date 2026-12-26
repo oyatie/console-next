@@ -1,12 +1,14 @@
 import { Button } from "../../../ui/button/button";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { ChipChoice } from "../../../ui/choice/chip-choice";
 import { Chip } from "../../../ui/chip";
 import { Composer } from "../../../ui/composer/composer";
-import { correctEmployee, type Correction, type CorrectionChanges } from "../api";
+import { correctEmployee, exitCasesQuery, type Correction, type CorrectionChanges } from "../api";
+import { isClosed } from "../domain/exits";
 import { FIX_REASONS, routeOf, type FixField } from "../domain/fix";
 import { currentOf, draftText, toChange, type Draft } from "./use-fix-draft";
 import { FixValue } from "./fix-value";
@@ -16,20 +18,26 @@ import s from "./card.module.css";
 import { Who } from "./card-who";
 
 const FIELDS: FixField[] = ["name", "sex", "birth_date", "hire_date", "job", "employee_number"];
+const EXIT_FIELDS: FixField[] = ["exit_date", "exit_reason"];
 const TONE = { now: "ok", second: "info", act: "neutral" } as const;
 
 /**
  * multi-field correction (E4-multi): several fields fixed against one source document, each routed by its own class (applied at
  * once, waiting for a second person, or handed to a personnel action) with one shared reason. Every field keeps its own history row.
- * department is never corrected: its row hands over to the transfer sheet.
+ * department is never corrected: its row hands over to the transfer sheet. Someone who left has no department to move from: their
+ * last day and reason are corrected here, unless an exit case holds them.
  */
-export function FixMulti({ c, onClose, onDone, onAct }: { c: Card; onClose: () => void; onDone: (out: Correction) => void; onAct: (act: string) => void }) {
+export function FixMulti({ c, onClose, onDone, onAct, onExitCase }: { c: Card; onClose: () => void; onDone: (out: Correction) => void; onAct: (act: string) => void; onExitCase: () => void }) {
   const [v, setV] = useState<Partial<Record<FixField, Draft>>>({});
   const [why, setWhy] = useState<string | null>(null);
-  const changes = FIELDS.map((f) => [f, toChange(f, v[f] ?? null, c)] as const).filter(([, x]) => x);
+  const exited = c.e.status === "EXITED";
+  const exits = useQuery({ ...exitCasesQuery({ employeeId: c.e.id }), enabled: exited });
+  const cased = exits.data?.items.some((x) => !isClosed(x));
+  const fields = exited && !exits.isPending && !cased ? [...FIELDS, ...EXIT_FIELDS] : FIELDS;
+  const changes = fields.map((f) => [f, toChange(f, v[f] ?? null, c)] as const).filter(([, x]) => x);
   const merged = Object.assign({}, ...changes.map(([, x]) => x)) as CorrectionChanges;
-  // In setup a correction applies at once (owner): no second person.
-  const route = (f: FixField) => (c.setup && routeOf(f) === "second" ? "now" : routeOf(f));
+  // In setup, and for a first value, a correction applies at once: no second person.
+  const route = (f: FixField) => (routeOf(f) === "second" && (c.setup || currentOf(c, f).first) ? "now" : routeOf(f));
   const counts = { now: changes.filter(([f]) => route(f) === "now").length, second: changes.filter(([f]) => route(f) === "second").length };
   const run = useCommand({
     run: () => correctEmployee(c.e.id, c.e.updated_at, merged, why ?? undefined),
@@ -59,7 +67,7 @@ export function FixMulti({ c, onClose, onDone, onAct }: { c: Card; onClose: () =
     >
       <Surface id="multi-fields" look="outline">
         {/* A field being changed says before → after and how it is recorded (E4-multi); the order never moves under typing. */}
-        {FIELDS.map((f) => {
+        {fields.map((f) => {
           const typed = toChange(f, v[f] ?? null, c);
           return (
             <div key={f} className={s.stackRow}>
@@ -73,10 +81,10 @@ export function FixMulti({ c, onClose, onDone, onAct }: { c: Card; onClose: () =
             </div>
           );
         })}
-        <div className={s.stackRow}>
-          <span className={s.stackHead}><b>{t("empCard.f.unit")}</b><Chip>{t("empFix.multi.route.act")}</Chip><span className={s.s12}>{t("empFix.multi.unit")}</span></span>
-          <Button variant="ghost" onClick={() => onAct("TRANSFER")}>{t("empFix.multi.toTransfer")}</Button>
-        </div>
+        {(!exited || cased) && <div className={s.stackRow}>
+          <span className={s.stackHead}><b>{t(exited ? "empFix.field.exit_date" : "empCard.f.unit")}</b>{!exited && <Chip>{t("empFix.multi.route.act")}</Chip>}<span className={s.s12}>{t(exited ? "empFix.multi.exitCase" : "empFix.multi.unit")}</span></span>
+          <Button variant="ghost" onClick={exited ? onExitCase : () => onAct("TRANSFER")}>{t(exited ? "person.exit.open" : "empFix.multi.toTransfer")}</Button>
+        </div>}
       </Surface>
       {!c.setup && <div id="multi-why"><ChipChoice label={t("empFix.multi.why")} options={FIX_REASONS.map((r) => ({ value: r, label: t(`empFix.reason.${r}`) }))} value={why} onChange={setWhy} /></div>}
     </Composer>

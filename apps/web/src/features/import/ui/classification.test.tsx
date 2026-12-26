@@ -24,7 +24,7 @@ test("classification effects read tones from the registry while retaining their 
   try {
     tones.restricted = "danger";
     const out = renderToStaticMarkup(<QueryClientProvider client={client}>
-      <PreviewStep preview={preview} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
+      <PreviewStep preview={preview} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onAnswer={noop} onReread={() => Promise.reject(new Error())} onDryRun={noop} onExpired={noop} onRestart={noop} />
     </QueryClientProvider>);
     expect(out).toContain('<span class="chip chip--danger">저장하지 않음</span>');
     expect(out).toContain('<span class="chip chip--ok">직원 정보로 반영</span>');
@@ -41,7 +41,7 @@ test("a column no field takes stays listed under its letter as not imported and 
   const marker: ImportPreview = { ...preview, columns: [{ source_header: "Synthetic marker", normalized_header: "synthetic_marker", column: "I", target: null, classification: "restricted", preview_allowed: false }] };
   try {
     const out = renderToStaticMarkup(<QueryClientProvider client={client}>
-      <PreviewStep preview={marker} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
+      <PreviewStep preview={marker} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onAnswer={noop} onReread={() => Promise.reject(new Error())} onDryRun={noop} onExpired={noop} onRestart={noop} />
     </QueryClientProvider>);
     // The sheet's only column: its letter, its header, and both answers.
     for (const shown of ["<span class=\"code\">I</span>", "Synthetic marker", t("import.col.notImported"), t("import.class.restricted")]) expect(out).toContain(shown);
@@ -53,7 +53,7 @@ test("a column no field takes stays listed under its letter as not imported and 
 test("days and hours left out for want of a pay period offer the period to read the file again with", () => {
   const client = new QueryClient();
   const render = (p: ImportPreview) => renderToStaticMarkup(<QueryClientProvider client={client}>
-    <PreviewStep preview={p} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onPeriod={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
+    <PreviewStep preview={p} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onAnswer={noop} onReread={() => Promise.reject(new Error())} onPeriod={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
   </QueryClientProvider>);
   try {
     const missing = render({ ...preview, mapping_profile: { notes: [{ reason: "work_period_missing", blocking: false, sheet: "근태" }] } });

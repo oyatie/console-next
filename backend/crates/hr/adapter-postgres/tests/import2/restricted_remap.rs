@@ -35,6 +35,7 @@ async fn restricted_column_remap_refused_and_dry_run_apply_block_poisoned_profil
                 "Sheet1",
                 SheetMappingRequest {
                     two_digit_year_base: None,
+                    exit_day: Default::default(),
                     header_row: Some(1),
                     columns: map(&[
                         ("A", Some("name".to_owned())),
@@ -71,6 +72,7 @@ async fn restricted_column_remap_refused_and_dry_run_apply_block_poisoned_profil
             "Sheet1",
             SheetMappingRequest {
                 two_digit_year_base: None,
+                exit_day: Default::default(),
                 header_row: Some(1),
                 columns: map(&[
                     ("A", Some("name".to_owned())),
