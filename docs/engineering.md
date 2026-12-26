@@ -167,7 +167,8 @@ because released clients do not send the field. A response enum that may gain va
   production holds until the owner lists it in `contractsWithExpand` in `deploy/ci/promote.mjs`, with why the
   running release is safe on the contracted schema.
 - The name is a UTC timestamp later than the newest migration on `dev`, and not in the future. CI compares
-  against the tip of `dev`, so when `dev` gains a newer migration first, rename yours after merging `dev`.
+  against the `dev` that GitHub merged your branch into for the run, so when `dev` gains a newer migration first,
+  rename yours after merging `dev`.
 - The migration-safety gate checks that order, immutability and `contract-of` only when `MIGRATION_BASE`
   names the base. CI sets it; a plain local run skips the check and still passes. After fetching, run it in `backend/` as
   `MIGRATION_BASE=<remote>/dev cargo run -q --locked -p console-gate-migration-safety`.
