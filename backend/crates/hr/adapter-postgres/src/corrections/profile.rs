@@ -62,8 +62,8 @@ impl ProfileValues {
 }
 
 /// Writes the corrected profile values. `value_of` is `None` for a field not
-/// in the correction and `Some(None)` for one cleared (only the probation end
-/// date). base_pay also fills base_pay_won once a pay unit is (or becomes)
+/// in the correction and `Some(None)` for one cleared (the probation end date, and
+/// the type an undone import filled in). base_pay also fills base_pay_won once a pay unit is (or becomes)
 /// recorded (the E5 pair). With no profile, a phone alone is kept on the
 /// person (as self-service keeps it), and the first employment type creates the
 /// profile; any other field needs the profile.
@@ -99,10 +99,11 @@ pub(crate) async fn update_in_tx(
         ));
     }
     let set = |name: &str| value_of(name).flatten();
+    let kind = value_of("employment_type");
     let probation = value_of("probation_end_date");
     sqlx::query(
         "UPDATE employee_employment_profiles SET phone_e164 = COALESCE($3, phone_e164), \
-         employment_type = COALESCE($4, employment_type), \
+         employment_type = CASE WHEN $9 THEN $4 ELSE employment_type END, \
          base_pay = COALESCE($5::numeric, base_pay), \
          pay_unit = COALESCE($6, pay_unit), \
          base_pay_won = CASE WHEN COALESCE($6, pay_unit) IS NULL THEN base_pay_won \
@@ -113,11 +114,12 @@ pub(crate) async fn update_in_tx(
     .bind(org)
     .bind(employee_id)
     .bind(set("phone"))
-    .bind(set("employment_type"))
+    .bind(kind.clone().flatten())
     .bind(set("base_pay"))
     .bind(set("pay_unit"))
     .bind(probation.is_some())
     .bind(probation.flatten())
+    .bind(kind.is_some())
     .execute(tx.as_mut())
     .await?;
     Ok(())

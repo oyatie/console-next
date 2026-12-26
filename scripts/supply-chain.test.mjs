@@ -79,7 +79,7 @@ test("pinned tools use trusted dev artifacts as a cache and never introduce a ne
   assert.match(job.env.CARGO_DENY_VERSION, /^\d+\.\d+\.\d+$/);
   assert.match(job.env.CARGO_AUDIT_VERSION, /^\d+\.\d+\.\d+$/);
   assert.ok(job.steps.some((s) => s.run === "node --test scripts/supply-chain-fixtures.test.mjs"));
-  const restore = job.steps.find((s) => s.uses?.startsWith("actions/download-artifact@"));
+  const restore = job.steps.find((s) => s.uses === "./.github/actions/download");
   const save = job.steps.find((s) => s.uses === "./.github/actions/upload");
   assert.ok(restore?.with["run-id"]);
   assert.match(save?.if, /github\.event_name == 'merge_group'/);

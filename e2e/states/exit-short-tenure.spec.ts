@@ -81,10 +81,10 @@ for (const theme of ["light", "dark"]) for (const [reason, num, den, label] of [
       await page.screenshot({ path: test.info().outputPath("settlement.png"), fullPage: true });
       await page.getByRole("button", { name: "퇴직 정산 1명 계산", exact: true }).click();
       await expect.poll(() => fixture.sent.length).toBe(1);
-      expect(fixture.sent[0]).toEqual({ submit: false });
+      expect(fixture.sent[0]).toEqual({ submit: false, expected_generated_at: AT });
       await page.getByRole("button", { name: "퇴직 정산 1명 결재 요청", exact: true }).click();
       await expect(page.getByRole("main")).toContainText("상신됨");
-      expect(fixture.sent).toEqual([{ submit: false }, { submit: true }]);
+      expect(fixture.sent).toEqual([{ submit: false, expected_generated_at: AT }, { submit: true, expected_generated_at: AT }]);
       await expect(page.getByRole("region", { name: "산정 결과", exact: true })).toHaveCount(1);
       await fits(page, `severance-submitted/${reason}/${theme}`);
       expect(fixture.unexpected).toEqual([]);

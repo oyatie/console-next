@@ -34,7 +34,7 @@ beforeAll(async () => {
           const records = useQuery(myAttendanceRecordsQuery());
           useQuery(myAttendanceMonthQuery('2026-11'));
           const clock = useClock(records);
-          return h('div', null, h('div', {className:'row', style:{justifyContent:'flex-end'}}, h('a', {href:'#leave'}, 'Leave'), h(ClockButton, {clock})), h(ClockOutcome, {clock}));
+          return h('div', null, h('div', {className:'row', style:{justifyContent:'flex-end'}}, h('a', {href:'#leave'}, 'Leave'), h(ClockButton, {clock})), h(ClockOutcome, {clock}), h('p', {id:'read'}, records.data?.items.length));
         };
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client:new QueryClient()},h(Desk)));
       ` : undefined,
@@ -52,15 +52,16 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 type Kind = "CLOCK_IN" | "CLOCK_OUT";
+type Held = "access" | "records" | "month" | "post";
 const label = (kind: Kind) => t(kind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut");
 /**
  * The clock button over a server that keeps what it is sent, on a computer whose clock runs `fast` minutes ahead; `held` answers wait to be let go.
  * With `ended`, it is long past the shift since the page was read: the server takes no clock-out nobody confirmed and names it from then on.
  */
-async function desk({ records = [], shift, ended, clockOut = true, hold = [], fast = 0 }: { fast?: number; ended?: object; records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: ("access" | "records" | "post")[] }) {
+async function desk({ records = [], shift, ended, clockOut = true, hold = [], fast = 0 }: { fast?: number; ended?: object; records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: Held[] }) {
   await dropRoutes(page);
   const waiting: (() => void)[] = [];
-  const held = (what: "access" | "records" | "post") => hold.includes(what) ? new Promise<void>(go => waiting.push(go)) : undefined;
+  const held = (what: Held) => hold.includes(what) ? new Promise<void>(go => waiting.push(go)) : undefined;
   const sent: Kind[] = [];
   let months = 0;
   const record = (kind: Kind, minutesAgo = 0) => ({ id: `${kind}-${minutesAgo}-${sent.length}`, kind, work_date: "2026-11-10", occurred_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(), state_after: kind === "CLOCK_IN" ? "CLOCKED_IN" : "OFF_DUTY" });
@@ -72,7 +73,7 @@ async function desk({ records = [], shift, ended, clockOut = true, hold = [], fa
       await held("access");
       return route.fulfill({ json: { is_ops: false, entries: [{ domain: "attendance", enforcement: "ENFORCED", level: "edit" }] } });
     }
-    if (path.endsWith("/attendance/me/month")) { months += 1; return route.fulfill({ json: {} }); }
+    if (path.endsWith("/attendance/me/month")) { months += 1; await held("month"); return route.fulfill({ json: {} }); }
     if (!path.endsWith("/attendance-records/me")) return route.fulfill({ status: 404, json: {} });
     if (route.request().method() === "GET") await held("records");
     if (route.request().method() === "GET") return route.fulfill({ json: { items, total: items.length, console_clock_out: clockOut, open_shift: shift } });
@@ -120,6 +121,18 @@ test("one press is one event, and a second one just after clocking in asks befor
   await expect.poll(() => sent).toEqual(["CLOCK_IN", "CLOCK_OUT"]);
   release();
   await expectElement(button("CLOCK_IN")).toBeVisible();
+});
+
+test("the next record is offered once a press on it counts, not while the rest of the day is still being read", async () => {
+  const { sent, button, release } = await desk({ hold: ["month"] });
+  await button("CLOCK_IN").click();
+  await expectElement(page.locator("#read")).toHaveText("1");
+  // Named the next record here, the button would take a press on it and do nothing.
+  await expectElement(button("CLOCK_IN")).toHaveAttribute("aria-disabled", "true");
+  release();
+  await button("CLOCK_OUT").click();
+  await expectElement(page.getByRole("dialog")).toBeVisible();
+  expect(sent).toEqual(["CLOCK_IN"]);
 });
 
 test("a second press before the page has drawn the first one as under way sends nothing", async () => {

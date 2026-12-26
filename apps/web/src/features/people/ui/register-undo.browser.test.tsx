@@ -84,6 +84,8 @@ test("someone refused by undo all and by their own undo has one reason", async (
   undoing(n => (n === 1 ? refused(409, "account_linked") : OK));
   await undoAll(2).click();
   await element(left(1)).toBeVisible();
+  // Undo all goes on to the next person before it is over.
+  await total(1);
   const asked = undoing(() => refused(409, "account_linked"));
   await undoOf(1).click();
   await element.poll(() => asked).toEqual([1]);

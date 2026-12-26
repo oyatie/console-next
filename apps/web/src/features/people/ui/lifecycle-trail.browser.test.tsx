@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, dropRoutes } from "../../../lib/browser-test";
 import { resolve } from "node:path";
 import { realpathSync } from "node:fs";
+import { loadCatalog, t } from "@console/i18n";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -9,6 +10,7 @@ let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 beforeAll(async () => {
+  await loadCatalog("ko");
   server = await createServer({ configFile: false, cacheDir: ".cache/trail-test", logLevel: "error",
     optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
@@ -18,7 +20,7 @@ beforeAll(async () => {
         import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
         import {createMemoryHistory,createRootRoute,createRouter,RouterContextProvider} from '@tanstack/react-router';
         import {loadCatalog} from '@console/i18n';
-        import {TrailItems} from '/apps/web/src/features/people/ui/lifecycle-trail.tsx';
+        import {CaseSheet,LifecycleTrail,TrailItems} from '/apps/web/src/features/people/ui/lifecycle-trail.tsx';
         import ExitBoardGallery from '/apps/web/src/features/people/ui/exit-board.gallery.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
@@ -38,6 +40,8 @@ beforeAll(async () => {
                 observed_ref:recorded?{document:{name,url:'https://evidence.example/document.pdf'}}:null},
               {id:'next',kind:'REC',label:'후속 기록',status:'OPEN',basis:{},record_target:'birth_date'},
             ]}})))));
+        window.showCase=behind=>flushSync(()=>root.render(createElement(QueryClientProvider,{client:new QueryClient(),key:Math.random()},
+          createElement(RouterContextProvider,{router},behind&&createElement(LifecycleTrail,{employeeId:'person',exitCaseId:'held-case'}),createElement(CaseSheet,{id:'held-case',onClose:()=>{}})))));
       ` : undefined,
       configureServer: (vite) => { vite.middlewares.use((req, res, next) => {
         if (req.url !== "/trail-test") return next();
@@ -94,4 +98,49 @@ test.each([1440, 1200, 390])("the exit board gallery arranges six accessible leg
   const boxes = await Promise.all(Array.from({ length: 6 }, (_, i) => legs.nth(i).boundingBox()));
   expect(new Set(boxes.map(box => box!.y)).size).toBe(width === 1440 ? 1 : width === 1200 ? 2 : 6);
   expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth)).toBe(true);
+});
+
+/** Records the one item of an open case, which is read again a second later, as from a server; `closed` counts the closings. With `behind` the page under the sheet shows the same case. */
+async function recordItem(behind = false) {
+  const asked = { recorded: false, closed: 0 };
+  const value = () => ({ id: "held-case", employee_id: "person", kind: "CHANGE", state: asked.closed ? "CLOSED" : "OPEN", effective_date: "2026-10-25", version: 1, items: [{
+    id: "paper", kind: "DOC", label: "Appointment paper", status: asked.recorded ? "DONE_ATTESTED" : "OPEN", basis: {}, version: 1, opens_in_days: null, completion_risk: "LOW",
+    owner_line: "hr.personal:manage", completion_rule_ref: "LIFECYCLE_ITEM_ATTESTED",
+    observed_ref: asked.recorded ? { document: { name: "Signed paper", url: "https://evidence.example/document.pdf" } } : null,
+  }] });
+  await dropRoutes(page);
+  await page.route("**/api/v1/reason-codes?**", route => route.fulfill({ json: { items: [{ code: "REVIEW", system: false, label_ko: "Checked at work", active: true, requires_note: false }] } }));
+  await page.route("**/api/v1/lifecycle-cases/held-case", async route => {
+    if (asked.recorded) await new Promise(done => setTimeout(done, 1_000));
+    await route.fulfill({ json: value() });
+  });
+  await page.route("**/api/v1/lifecycle-cases/held-case/items/paper/complete", route => { asked.recorded = true; return route.fulfill({ json: {} }); });
+  await page.route("**/api/v1/lifecycle-cases/held-case/close", route => { asked.closed++; return route.fulfill({ json: {} }); });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(behind => (window as unknown as { showCase: (behind: boolean) => void }).showCase(behind), behind);
+  await page.getByRole("dialog", { name: t("lifecycle.trail.title"), exact: true }).getByRole("button", { name: t("lifecycle.trail.attest"), exact: true }).click();
+  const evidence = page.getByRole("dialog", { name: t("lifecycle.trail.attest"), exact: true });
+  await evidence.getByLabel(t("lifecycle.trail.factDate")).fill("2026-10-25");
+  await evidence.getByLabel(t("lifecycle.trail.documentName")).fill("Signed paper");
+  await evidence.getByLabel(t("lifecycle.trail.documentUrl")).fill("https://evidence.example/document.pdf");
+  await evidence.getByText("Checked at work", { exact: true }).click();
+  await evidence.getByRole("button", { name: t("lifecycle.trail.attest"), exact: true }).click();
+  await evidence.waitFor({ state: "hidden" });
+  return asked;
+}
+
+test("a press on closing the case counts as soon as the dialog that recorded an item is gone", async () => {
+  const asked = await recordItem();
+  await page.getByRole("button", { name: t("lifecycle.trail.close"), exact: true }).hover();
+  await page.mouse.down();
+  await page.getByText("https://evidence.example/document.pdf", { exact: true }).waitFor();
+  await page.mouse.up();
+  await expect.poll(() => asked.closed).toBe(1);
+});
+
+test.each([false, true])("the keyboard stays on the item once it is recorded, though the button that opened the dialog is gone (same case on the page behind: %s)", async behind => {
+  await recordItem(behind);
+  await expect.poll(() => page.evaluate(() => document.activeElement!.closest('[role="dialog"]') && document.activeElement!.textContent)).toContain("Appointment paper");
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement!.getAttribute("aria-label"))).toBe(t("uiField.copyUrl"));
 });

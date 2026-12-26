@@ -9,7 +9,7 @@ import { Button } from "../../../ui/button/button";
 import { ChainStepper, type ChainStep } from "../../../ui/chain-stepper/chain-stepper";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { actor } from "../../../lib/labels";
-import { effectOf, isClosed, stepStates, type BackKey, type Effect, type ForwardKey } from "../domain/exits";
+import { effectOf, forwardStep, isClosed, stepStates, type BackKey, type Effect, type ForwardKey } from "../domain/exits";
 import { mySub } from "../api";
 import { hrConfirmedTitle } from "../present";
 import { ConfirmForm } from "./exit-confirm";
@@ -28,13 +28,11 @@ type StepProps = {
   sheet?: SheetSpec;
   stale?: Effect | null;
   follow?: ReactNode;
-  /** A saved settlement draft moved the case: my own change, followed without a notice. */
-  onSaved?: () => void;
   onDone: (message: string, reference?: string) => void;
 };
 /** The form for a forward step, inline at the current step on the case page or in a sheet over the person's record. */
-export function StepForm({ k, onSaved, ...rest }: StepProps) {
-  if (k === "prepare_settlement") return <SettlementForm {...rest} onSaved={onSaved} />;
+export function StepForm({ k, ...rest }: StepProps) {
+  if (k === "prepare_settlement") return <SettlementForm {...rest} />;
   return <ConfirmForm {...rest} hq={k === "confirm_exit_hq"} />;
 }
 
@@ -49,21 +47,19 @@ const holder = (next: ForwardKey, sameActor: boolean) =>
  */
 export function CaseAxis({ c: live, onBack, onDone, consoleMode }: { c: Case; onBack: (k: BackKey) => void; onDone: (message: string, reference?: string) => void; consoleMode?: boolean }) {
   // The case the open form was built for (C11): a refresh that keeps the step follows along; one that moves the
-  // case (someone else took the step) keeps the form, read-only, with who did it, until the user moves on. My
-  // own commit follows the next read.
+  // case (someone else took the step) keeps the form, read-only, with who did it, until the user moves on. A
+  // settlement saved first or needing its wages again is still at its step. My own commit follows the next read.
   const [seen, setSeen] = useState(live);
-  // `follow` stays set after a settlement save that leaves the status as it was, so the next move by
-  // someone else is followed without a notice; clear it on the next read if that matters.
   const [follow, setFollow] = useState(false);
   const c = seen;
   const { next, forward, back, sameActor } = useCaseActions(c);
   const effect = forward && (effectOf(forward, live) ?? effectOf("reject_exit", live));
   // Without an open form there is nothing to keep, and my own step needs no notice: follow at once.
-  if (seen !== live && (seen.status === live.status || follow || !forward || (effect && effect.by === mySub()))) {
+  const moved = forwardStep(seen) !== forwardStep(live);
+  if (seen !== live && (!moved || follow || !forward || (effect && effect.by === mySub()))) {
     setSeen(live);
-    if (seen.status !== live.status) setFollow(false);
+    if (moved) setFollow(false);
   }
-  const moved = seen.status !== live.status;
   const done = (message: string, reference?: string) => {
     setFollow(true);
     onDone(message, reference);
@@ -113,12 +109,11 @@ export function CaseAxis({ c: live, onBack, onDone, consoleMode }: { c: Case; on
           <h2 id="exit-now" className={s.nowTitle} tabIndex={-1}>{t("exit.now", { step: t(`exit.step.${current}`) })}</h2>
           {forward ? (
             <StepForm
-              key={c.status}
+              key={forward}
               k={forward}
               c={c}
               aside={backRow}
               stale={moved ? (effect || { name: null }) : null}
-              onSaved={() => setFollow(true)}
               follow={<Button variant="primary" onClick={() => setSeen(live)}>{t("exit.follow")}</Button>}
               onDone={done}
             />

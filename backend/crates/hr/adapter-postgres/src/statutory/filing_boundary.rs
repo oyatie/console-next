@@ -10,9 +10,26 @@ use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-pub(super) async fn load(tx: &mut Transaction<'_, Postgres>, org: Uuid) -> Result<Value, HrError> {
+/// `reported_exits`: an exit case without its event yet is a source too. No list has those, so none may fail with them.
+pub(super) async fn load(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    reported_exits: bool,
+) -> Result<Value, HrError> {
+    let exits: Vec<Option<Date>> = if reported_exits {
+        sqlx::query_scalar(
+            "SELECT ARRAY[min(effective_exit_date),max(effective_exit_date)] FROM employee_exit_cases \
+             WHERE org_id=$1 AND exit_lifecycle_event_id IS NULL",
+        )
+        .bind(org)
+        .fetch_one(tx.as_mut())
+        .await?
+    } else {
+        Vec::new()
+    };
     let rows = sqlx::query(include_str!("filing_periods.sql"))
         .bind(org)
+        .bind(exits)
         .fetch_all(tx.as_mut())
         .await?;
     let mut bounds = Vec::new();

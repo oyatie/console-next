@@ -1,79 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { realpathSync } from "node:fs";
-import { dirname } from "node:path";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { expect as browserExpect, type Locator, type Page, type Route } from "@playwright/test";
-import { loadCatalog, t } from "@console/i18n";
+import { t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
-import { createServer, type ViteDevServer } from "vite";
-import type { components } from "@console/api/schema";
-import { browserEngine, browserTestOptimizeDeps, type Browser, dropRoutes } from "../../../lib/browser-test";
+import { days, person, serveMonthTab, weekday, type Month } from "./month-tab.browser-harness";
 
-const [fixtureUrl] = Object.values(import.meta.glob<string>("./month-tab.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
-
-type Month = components["schemas"]["AttendanceMonthGrid"];
 type Cell = Month["rows"][number]["cells"][number];
-const days = (m: string) => Array.from({ length: new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate() }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`);
-const weekday = (date: string) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
-const person = (m: string, n: number, name: string, number: string, scheduled: boolean): Month["rows"][number] => ({
-  employee_id: `00000000-0000-4000-8000-00000000000${n}`, employee_number: number, name, own: false, month_state: { state: "OPEN" },
-  cells: days(m).map((date) => scheduled
-    ? { date, plan_kind: weekday(date) ? "WORK" : "WEEKLY_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0 }
-    : { date, plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0, marks: ["NO_SCHEDULE"] }),
-  totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: scheduled ? 0 : days(m).length, decision: 0 },
-});
-// A month read before Kim's schedule was assigned, and after. Kim sorts first by number, so their exceptions lead the
-// list only in the old read.
-const month = (m: string, assigned: boolean): Month => ({
-  month: m, people_total: 2, work_pattern_summary: assigned ? "Office 09-18" : null,
-  rows: [person(m, 1, "Kim", "E-000001", assigned), person(m, 2, "Lee", "GN-0101", false)],
-});
-
-let server: ViteDevServer;
-let browser: Browser;
+const tab = serveMonthTab(".cache/vite-month-tab-test");
+const { open } = tab;
 let page: Page;
-beforeAll(async () => {
-  await loadCatalog("ko");
-  server = await createServer({
-    configFile: false, cacheDir: ".cache/vite-month-tab-test", logLevel: "error",
-    define: { "process.env.VIRT_ON": "true" },
-    optimizeDeps: browserTestOptimizeDeps,
-    resolve: { dedupe: ["react", "react-dom"] },
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
-  });
-  await server.listen();
-  browser = await browserEngine().launch();
-  page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-}, 60_000);
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-});
-
-/** The tab over a held server whose answers `read` draws: each month's first read answers at once; later ones, and the first of `heldMonth`, wait for `release`. */
-async function open(search: string, width = 1280, heldMonth?: string, read = month) {
-  await dropRoutes(page);
-  await page.setViewportSize({ width, height: 720 });
-  const reads: string[] = [];
-  const held: (() => void)[] = [];
-  const release = () => held.splice(0).forEach((go) => go());
-  await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
-  await page.route("**/api/v1/attendance/month?*", async (route: Route) => {
-    const m = new URL(route.request().url()).searchParams.get("month")!;
-    reads.push(m);
-    const again = reads.filter((r) => r === m).length > 1;
-    if (again || m === heldMonth) await new Promise<void>((go) => held.push(go));
-    // November's old read says it has a second page, which a kept December must not offer to load.
-    await route.fulfill({ json: { ...read(m, again), next_cursor: m === "2026-11" && !again ? "page-2" : null } });
-  });
-  await page.route("**/month-tab-test*", (route) => route.fulfill({
-    contentType: "text/html",
-    body: `<html lang="ko"><div id="root"></div><script type="module" src="${fixtureUrl}"></script></html>`,
-  }));
-  await page.goto(`${server.resolvedUrls!.local[0]}month-tab-test?${search}`);
-  const readsOf = (m: string) => reads.filter((r) => r === m).length;
-  return { readsOf, release };
-}
+beforeAll(() => { page = tab.page(); });
 
 const grid = () => page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
 const issues = () => page.getByRole("grid", { name: t("attendance.monthConsole.bottom.issuesTitle"), exact: true });
@@ -235,7 +171,79 @@ test("a save and its batch undo answer only once the month re-read is drawn, and
   expect(readsOf("2026-12")).toBe(3);
 });
 
-// Last in the file: the clock these cases set stays on the page. Opened by the clock (KST), the tab shows its month; a step
+// A payroll question leads here by a link: the person may be on a later page, and the next key acts on their days.
+// Whoever has gone on to a control before the row arrives keeps it.
+test.each([false, true])("a link to a person's days opens on them, from a later page too, with the grid ready for a key (person at a control: %s)", async (busy) => {
+  await page.clock.setFixedTime(new Date("2026-12-31T09:00:00+09:00"));
+  const choi = { ...person("2026-12", 9, "Choi", "ZZ-0009", true) };
+  const control = page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true });
+  const { release } = await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, busy ? "person" : undefined, unrecorded, { ...unrecorded("2026-12"), people_total: 3, rows: [choi] });
+  if (busy) await control.focus();
+  await browserExpect(async () => (release(), browserExpect(day("Choi", "2026-12-31")).toBeVisible({ timeout: 500 }))).toPass();
+  await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(4);
+  await browserExpect(busy ? control : grid()).toBeFocused();
+  await (busy ? page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true }).click() : page.keyboard.press("="));
+  await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
+});
+
+const draftOf = (value: string) => new RegExp(` ${t("attendanceRecords.grid.draftOf", { value })}`);
+const asScheduled = () => page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true });
+
+// A half day of leave recorded as the whole shift is paid as worked, a typed day would lose what was typed, and the server
+// refuses a day still to come, which holds up the save of all the others.
+test("recording the days of a link as scheduled leaves half a day of leave, a day already typed and a day still to come", async () => {
+  await page.clock.setFixedTime(new Date("2026-12-30T09:00:00+09:00"));
+  const whole = person("2026-12", 9, "Choi", "ZZ-0009", true);
+  const choi = { ...whole, cells: whole.cells.map((c) => (c.date === "2026-12-28" ? { ...c, half_leave: ["AM"] } : c)) };
+  await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, undefined, (m) => ({ ...unrecorded(m), people_total: 1, rows: [choi] }));
+  await day("Choi", "2026-12-29").click();
+  await page.keyboard.type("9-12");
+  await page.keyboard.press("Enter");
+  await day("Choi", "2026-12-28").click();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("Shift+ArrowRight");
+  const left = (["leave", "drafted", "notOver"] as const).map((why) => t("attendance.fill.left", { why, count: 1 })).join(", ");
+  for (const filled of [1, 0]) {
+    await asScheduled().click();
+    const note = t("attendance.fill.skipped", { done: t("attendanceRecords.fill.done", { filled }), reasons: left });
+    await browserExpect(page.getByRole("status").filter({ hasText: note })).toBeVisible();
+    await browserExpect(day("Choi", "2026-12-28")).not.toHaveAccessibleName(draftOf("="));
+    await browserExpect(day("Choi", "2026-12-29")).toHaveAccessibleName(draftOf("9-12"));
+    await browserExpect(day("Choi", "2026-12-30")).toHaveAccessibleName(draftOf("="));
+    await browserExpect(day("Choi", "2026-12-31")).not.toHaveAccessibleName(draftOf("="));
+  }
+});
+
+// Kim, first in the month, has no exception: the filter hides them, and a press on the first row shown is Lee's.
+test("with a filter on, recording as scheduled drafts the days of the person shown", async () => {
+  const kim = person("2026-12", 1, "Kim", "E-000001", true), lee = person("2026-12", 2, "Lee", "GN-0101", true);
+  const missing = { ...lee, cells: lee.cells.map((c) => (c.date === "2026-12-01" ? { ...c, marks: ["NO_RECORD" as const] } : c)) };
+  await open("arrival=clean", 1280, undefined, (m) => ({ ...unrecorded(m), rows: [kim, missing] }));
+  const filter = page.getByRole("group", { name: t("attendance.monthConsole.filter.label") });
+  await filter.getByRole("button", { name: new RegExp(`^${t("attendance.monthConsole.filter.issues")}`) }).click();
+  await browserExpect(day("Kim", "2026-12-01")).toHaveCount(0);
+  await day("Lee", "2026-12-01").click();
+  await page.keyboard.press("Shift+ArrowRight");
+  await asScheduled().click();
+  await browserExpect(day("Lee", "2026-12-02")).toHaveAccessibleName(draftOf("="));
+  await filter.getByRole("button", { name: t("home.inbox.filter.all"), exact: true }).click();
+  await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(draftOf("="));
+  await browserExpect(day("Kim", "2026-12-02")).not.toHaveAccessibleName(draftOf("="));
+});
+
+test("a link to a person in an open month speaks for them only while they are selected, then for the closed month of the others", async () => {
+  const kim = { ...person("2026-12", 1, "Kim", "E-000001", true), month_state: { state: "CLOSED" as const, lock_id: "00000000-0000-4000-8000-0000000000b1" } };
+  const choi = person("2026-12", 9, "Choi", "ZZ-0009", true);
+  await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-01&to=2026-12-02`, 1280, undefined, (m) => ({ ...unrecorded(m), rows: [kim, choi] }));
+  const unlock = page.getByRole("link", { name: t("attendanceRecords.month.requestUnlock"), exact: true });
+  await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(2);
+  await browserExpect(unlock).toHaveCount(0);
+  await day("Kim", "2026-12-02").click();
+  await browserExpect(unlock).toBeVisible();
+  await day("Choi", "2026-12-02").click();
+  await browserExpect(unlock).toHaveCount(0);
+});
+
+// Like the cases above from the first link on, these set the page's clock, which stays. Opened by the clock (KST), the tab shows its month; a step
 // back to a month not read yet keeps the clock's month drawn whole, its rows under its own days, until the month before
 // lands. Drawn under the new month's days, a row's cells shift when the right ones land (a mark widens a day), so a press
 // aimed at one day lands on its neighbour, and a draft typed meanwhile is dated in a month the cell does not show.

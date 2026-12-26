@@ -6,6 +6,7 @@ updates:
   - package-ecosystem: github-actions
     directories:
       - /
+      - /.github/actions/download
       - /.github/actions/upload
     target-branch: dev
     schedule:

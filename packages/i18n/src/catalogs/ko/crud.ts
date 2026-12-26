@@ -43,6 +43,7 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.refused.org_unit_has_history": "다른 기록(이전 하위 부서, 권한 범위, 발령 초안)이 이 부서를 가리켜 삭제하지 않습니다 · 폐지하십시오",
   "crud.refused.org_unit_change_open": "이 부서를 다루는 조직 변경이 진행 중입니다 · 그 변경을 먼저 끝내거나 취소하십시오",
   "crud.refused.org_unit_has_members": "구성원 {count, number}명이 아직 있습니다 · 먼저 전보하십시오",
+  "crud.refused.org_unit_has_access": "이 부서에 부여된 권한이 아직 있습니다 · 조직 변경으로 폐지하십시오",
   "crud.refused.removal_people_changed": "그사이 이곳의 직원이 달라졌습니다 · 다시 확인하십시오",
   "crud.refused.import_applying": "가져오기를 적용하는 중입니다 · 끝난 뒤 다시 하십시오",
   "crud.refused.import_rollback_queued": "가져오기 되돌리기가 대기 중입니다 · 끝난 뒤 다시 하십시오",

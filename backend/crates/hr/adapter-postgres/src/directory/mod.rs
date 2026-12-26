@@ -16,6 +16,7 @@ pub mod create_placement;
 pub mod create_prepare;
 pub mod create_rehire;
 pub mod create_rehire_input;
+mod create_rehire_profile;
 mod create_types;
 pub mod data_health;
 mod data_health_people;

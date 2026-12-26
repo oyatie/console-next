@@ -28,8 +28,8 @@ test('native builds cannot publish or sign a PR; only dev pushes publish', () =>
     assert.equal(build({event_name:event}), ['merge_group', 'push'].includes(event), event);
   for (const [name, job] of Object.entries(wf.jobs)) {
     for (const step of job.steps ?? []) {
-      // The one local action has its own test below.
-      if (step.uses && step.uses !== './.github/actions/upload') assert.match(step.uses, /^(actions\/[^@]+|step-security\/harden-runner)@[a-f0-9]{40}$/);
+      // The two local actions have their own test below.
+      if (step.uses && !/^\.\/\.github\/actions\/(down|up)load$/.test(step.uses)) assert.match(step.uses, /^(actions\/[^@]+|step-security\/harden-runner)@[a-f0-9]{40}$/);
       assert.doesNotMatch(step.run ?? '', /qemu|curl[^\n]+\|\s*(sh|bash)/i);
     }
     if (job.permissions?.['id-token'] === 'write' || job.permissions?.packages === 'write') {
@@ -183,47 +183,66 @@ test('every step that runs a script of this repository on Node follows the setup
   assert.deepEqual(missing, []);
 });
 
-test('every upload goes through the shared action, which offers it once more and fails when the second try fails too', () => {
-  const direct = step => /^actions\/upload-artifact@/i.test(step.uses ?? '');
-  const retried = (steps, where) => {
-    assert.deepEqual(steps.map(direct), [true, false, true], where);
+test('every upload and every download is tried twice by a shared action, and fails when the second try fails too', () => {
+  const direct = {
+    upload: step => /^actions\/upload-artifact@/i.test(step.uses ?? ''),
+    download: step => /^actions\/download-artifact@/i.test(step.uses ?? ''),
+  };
+  const retried = (kind, steps, where) => {
+    assert.deepEqual(steps.map(direct[kind]), [true, false, true], where);
     const [first, wait, second] = steps;
     const failed = `steps.${first.id}.outcome == 'failure'`;
     assert.match(first.uses, /@[0-9a-f]{40}$/, where);
     assert.equal(first['continue-on-error'], true, `${where}: a first failure must reach the second try`);
     assert.deepEqual([wait.if, wait.run, second.if, second.uses], [failed, 'sleep 30', failed, first.uses], where);
     assert.equal(second['continue-on-error'], undefined, `${where}: a second failure must fail the job`);
-    assert.deepEqual(second.with, {...first.with, overwrite:true}, where);
+    assert.deepEqual(second.with, kind === 'upload' ? {...first.with, overwrite:true} : first.with, where);
     return first;
   };
-  const shared = yaml.load(read('.github/actions/upload/action.yml'));
-  const {if:condition, with:passed} = retried(shared.runs.steps, 'shared action');
-  assert.equal(condition, undefined, 'the condition of the calling step decides alone');
-  assert.deepEqual(passed, Object.fromEntries(Object.keys(shared.inputs).map(input => [input, `\${{ inputs.${input} }}`])));
+  const shared = Object.fromEntries(Object.keys(direct).map(kind => {
+    const {inputs, runs} = yaml.load(read(`.github/actions/${kind}/action.yml`));
+    const {if:condition, with:passed} = retried(kind, runs.steps, `shared ${kind}`);
+    assert.equal(condition, undefined, `${kind}: the condition of the calling step decides alone`);
+    assert.deepEqual(passed, Object.fromEntries(Object.keys(inputs).map(input => [input, `\${{ inputs.${input} }}`])));
+    return [`./.github/actions/${kind}`, inputs];
+  }));
 
-  let calls = 0;
+  // The one direct download: the cache may be missing, and its two minutes leave no room for a second try.
+  const [cacheFile, cacheJob] = ['ci.yml', 'backend-cache'];
+  const called = new Set();
   for (const file of readdirSync(join(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))) {
-    for (const [name, {steps = []}] of Object.entries(yaml.load(read(`.github/workflows/${file}`)).jobs)) {
+    const workflow = yaml.load(read(`.github/workflows/${file}`));
+    for (const [name, {steps = [], permissions = workflow.permissions}] of Object.entries(workflow.jobs)) {
       const where = `${file} ${name}`;
       const checkout = steps.findIndex(step => step.uses?.startsWith('actions/checkout@'));
       steps.forEach((step, index) => {
         if (!step.uses?.startsWith('./')) return;
-        assert.equal(step.uses, './.github/actions/upload', `${where}: this test reads no other local action`);
-        calls += 1;
+        assert.ok(step.uses in shared, `${where}: this test reads no other local action than ${Object.keys(shared)}`);
+        called.add(step.uses);
         assert.ok(checkout >= 0 && checkout < index, `${where}: a local action needs the checkout first`);
         assert.equal(steps[checkout].if, undefined, `${where}: a checkout without a condition`);
         for (const key of ['path', 'sparse-checkout', 'repository']) assert.equal(steps[checkout].with?.[key], undefined, `${where}: checkout ${key}`);
-        for (const input of Object.keys(step.with)) assert.ok(input in shared.inputs, `${where}: ${input}`);
+        for (const input of Object.keys(step.with)) assert.ok(input in shared[step.uses], `${where}: ${input}`);
+        if (step.with['run-id'] === undefined && step.with['github-token'] === undefined) return;
+        assert.ok(step.with['run-id'] && step.with['github-token'], `${where}: another run needs its id and a token`);
+        assert.ok(['read', 'write'].includes(permissions?.actions), `${where}: another run needs actions: read`);
       });
-      // Only a job without a checkout may call the action itself, with the same two tries.
-      const own = steps.findIndex(direct);
-      if (own < 0) continue;
-      assert.equal(checkout, -1, `${where}: use ./.github/actions/upload`);
-      assert.equal(steps.filter(direct).length, 2, where);
-      retried(steps.slice(own, own + 3), where);
+      // Only a job without a checkout may call an action itself, with the same two tries.
+      for (const [kind, isDirect] of Object.entries(direct)) {
+        const own = steps.findIndex(isDirect);
+        if (own < 0) continue;
+        if (kind === 'download' && file === cacheFile && name === cacheJob) {
+          const {'continue-on-error':mayFail, 'timeout-minutes':minutes} = steps[own];
+          assert.deepEqual([steps.filter(isDirect).length, mayFail, minutes], [1, true, 2], where);
+          continue;
+        }
+        assert.equal(checkout, -1, `${where}: use ./.github/actions/${kind}`);
+        assert.equal(steps.filter(isDirect).length, 2, where);
+        retried(kind, steps.slice(own, own + 3), where);
+      }
     }
   }
-  assert.ok(calls > 0, 'no upload found');
+  assert.deepEqual([...called].sort(), Object.keys(shared).sort());
 });
 
 test('every GitHub attestation retries through a transparency-log outage and its last try fails the job', () => {

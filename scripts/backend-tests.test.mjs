@@ -568,7 +568,7 @@ test("the database workflow is tiered, pinned and limited to four duration shard
   assert.equal(results.if, "${{ !cancelled() }}");
   assert.equal(results.with["if-no-files-found"], "error");
   for (const workflowJob of Object.values(dbWorkflow.jobs)) for (const step of workflowJob.steps) {
-    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/upload$/);
+    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/(?:down|up)load$/);
     assert.ok(!step["continue-on-error"]);
   }
 });
@@ -844,7 +844,7 @@ test("backend tests inherit hardening, pinned tooling, JUnit artifacts and block
   assert.ok(!job["continue-on-error"]);
   assert.ok(job.steps[0].uses.startsWith("step-security/harden-runner@"));
   for (const step of job.steps) {
-    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/upload$/);
+    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/(?:down|up)load$/);
     const cacheMaintenance = step.name === "Collect Rust cache changes" || step.with?.name?.startsWith("rust-cache-") === true;
     assert.equal(step["continue-on-error"] ?? false, cacheMaintenance);
   }

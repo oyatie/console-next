@@ -64,7 +64,10 @@ export function ConsoleApprovalsTable({
     return () => {
       const focused = document.activeElement;
       if (focused && focused !== document.body && !actions.contains(focused)) return;
-      actions.closest("[data-selectable]")?.querySelector<HTMLInputElement>('th[scope="col"] input[type="checkbox"]')?.focus();
+      const table = actions.closest("[data-selectable]");
+      table?.querySelector<HTMLInputElement>('th[scope="col"] input[type="checkbox"]')?.focus();
+      // Where no row left can be ticked, select all goes with the bar.
+      queueMicrotask(() => { if (document.activeElement === document.body) table?.querySelector<HTMLElement>("[data-id]")?.focus(); });
     };
   }, []);
   const root = useCallback((table: HTMLDivElement | null) => {
@@ -87,8 +90,9 @@ export function ConsoleApprovalsTable({
   const allChecked = eligibleCount > 0 && checkedSet.size >= Math.min(eligibleCount, MAX_BULK_APPROVALS);
   const atCap = checkedSet.size >= MAX_BULK_APPROVALS;
 
+  const boxes = selectable && eligibleCount > 0;
   const columns: Column<ApprovalItem>[] = [
-    ...(selectable && onToggleCheck && onToggleAll
+    ...(boxes && onToggleCheck && onToggleAll
       ? [
           {
             header: (
@@ -252,7 +256,7 @@ export function ConsoleApprovalsTable({
   ];
 
   return (
-    <div ref={root} className={s.consoleTable} data-selectable={selectable && onToggleCheck && onToggleAll ? "true" : undefined} data-due={proposed || undefined}>
+    <div ref={root} className={s.consoleTable} data-selectable={boxes && onToggleCheck && onToggleAll ? "true" : undefined} data-due={proposed || undefined}>
       {selectable && checkedIds.length > 0 && onBulkApprove ? (
         <ActionBar
           consequence={<>

@@ -202,7 +202,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: {node-version-file: .node-version, cache: npm}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with: {pattern: 'console-*', merge-multiple: true, path: '.tmp/images'}
       - name: Tools and registry login
         env: {REGISTRY_TOKEN: '${{ secrets.GITHUB_TOKEN }}'}
@@ -357,7 +357,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: {node-version-file: .node-version}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: github.event_name == 'merge_group'
         with: {pattern: 'console-*', merge-multiple: true, path: '.tmp/images'}
       - name: Locked candidate scan tools
