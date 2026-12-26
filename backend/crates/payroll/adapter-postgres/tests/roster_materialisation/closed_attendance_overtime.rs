@@ -198,4 +198,11 @@ async fn a_review_opens_again_when_the_overtime_falls_to_none(pool: PgPool) {
     decided(&pool, &f, held, "HELD").await;
     let (raised, status, ..) = review(&pool, f.run).await;
     assert_eq!((raised, status.as_str()), (0, "HELD"));
+
+    // The register once paid overtime that it did not itemize, for someone without hours.
+    let to_itemize = serde_json::json!({ "overtime_hours": null, "requires_itemization": true });
+    decided(&pool, &f, to_itemize, "HELD").await;
+    let (raised, status, ..) = review(&pool, f.run).await;
+    assert_eq!((raised, status.as_str()), (1, "OPEN"));
+    confirm(&pool, &f).await;
 }
