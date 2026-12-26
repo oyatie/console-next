@@ -59,7 +59,7 @@ properties:
   after_close_unpaid_minutes:
     type: integer
     format: int64
-    description: Clocked after a close outside the record of the day, or outside its schedule where it has none, and so in nobody's pay. All days, those that need a decision and those whose record HR kept too. Minutes that nobody knows, for want of a clock-in or a clock-out, are not in it.
+    description: Clocked after a close and in nobody's pay, left_out_minutes of the days together. All days, those that need a decision and those whose record HR kept too. Minutes that nobody knows, for want of a clock-in or a clock-out, are not in it.
   after_close_payroll_lock:
     type: object
     description: Payroll locks in force alone leave some of these days out, their attendance month having no close.

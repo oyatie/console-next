@@ -314,8 +314,8 @@ pub struct MonthGridSummary {
     pub after_close_days: i64,
     /// The other days clocked after a close: as scheduled, or as recorded.
     pub after_close_as_scheduled_days: i64,
-    /// What all days clocked after a close leave out of their record or schedule, and so of pay:
-    /// also where a decision is due, and where HR kept the record.
+    /// [`AfterClose::left_out_minutes`] of all days clocked after a close: also where a decision is
+    /// due, and where HR kept the record.
     pub after_close_unpaid_minutes: i64,
     /// Payroll locks in force alone leave some of them out: their attendance has no close.
     #[serde(skip_serializing_if = "Option::is_none")]
