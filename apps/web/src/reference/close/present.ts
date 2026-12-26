@@ -11,7 +11,7 @@ import { domainText, periodText } from "../periods/present";
 export type CloseRefusal = { employee_id?: string; org_unit_id?: string; exit_case_id?: string; code?: string; day?: string; domain?: string; lock_id?: string; period_start?: string; period_end?: string };
 type Period = { lock: string; domain: string; period: string };
 /** One line of what was refused: who or which period, why, and the locks and the exit that stand in its way. */
-export type RefusedLine = { employee_id?: string; org_unit_id?: string; subject?: string; why: string; locks: Period[]; exit?: string };
+type RefusedLine = { employee_id?: string; org_unit_id?: string; subject?: string; why: string; locks: Period[]; exit?: string };
 
 const periodOf = (r: CloseRefusal): Period => ({ lock: r.lock_id!, domain: domainText(r.domain!), period: periodText({ periodStart: r.period_start!, periodEnd: r.period_end! }) });
 /** A list's lines: the locked periods as one, then each person with an earlier exit, then every other person or department. After the closing day (`past`) unlocking no longer helps. */
