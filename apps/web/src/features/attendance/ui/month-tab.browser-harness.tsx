@@ -22,7 +22,7 @@ export const person = (m: string, n: number, name: string, number: string, sched
 });
 // A month read before Kim's schedule was assigned, and after. Kim sorts first by number, so their exceptions lead the
 // list only in the old read.
-export const month = (m: string, assigned: boolean): Month => ({
+const month = (m: string, assigned: boolean): Month => ({
   month: m, people_total: 2, work_pattern_summary: assigned ? "Office 09-18" : null,
   rows: [person(m, 1, "Kim", "E-000001", assigned), person(m, 2, "Lee", "GN-0101", false)],
 });
