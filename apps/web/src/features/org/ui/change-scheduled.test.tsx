@@ -49,6 +49,12 @@ const due = (events: object[], onNote: (n: Note) => void = () => {}) => {
 };
 const count = (html: string, text: string) => html.split(text).length - 1;
 
+test("a check that met a busy period says nothing of saving: it runs by itself on a draft that is saved", () => {
+  const html = renderToStaticMarkup(<ChangePreflight d={{ ...d, status: "DRAFT" } as Detail} submits checking={false} error={new ApiError(503, "period_busy", "busy")} onRerun={() => {}} />);
+  expect(html).toContain(t("orgChange.preflight.busy"));
+  expect(html).not.toContain(t("common.failed.code.period_busy"));
+});
+
 test("a change that only its day stopped says so once and moves to the next day in one press", async () => {
   let note: Note | undefined;
   const html = due([refused], (n) => { note = n; });

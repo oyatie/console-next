@@ -5,6 +5,7 @@
 mod period_unlock_support;
 
 use console_kernel_core::OrgId;
+use console_platform_db::period_lock::{PeriodLockDomain, lock_period_lock_key};
 use console_platform_test_support::soft_passkey::passkey_service;
 use http::StatusCode;
 use period_unlock_support::{LOCKS, admin_in, read, router, send, step_up};
@@ -178,6 +179,57 @@ async fn setup_counts_only_reviewed_employee_bound_second_people(owner: PgPool) 
             assert_eq!(outcome["lock"]["unlockReviewRequired"], true);
         }
     }
+}
+
+/// While a month is closed, its payroll period is taken. A first reopening of another month does not
+/// wait for it. One of a month that has been reopened and is locked again does: it adds a lock.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_reopening_during_a_close_goes_through_or_names_the_close(owner: PgPool) {
+    // A limit for a lock, so that the wait for the period ends as one.
+    let limited = owner.connect_options().as_ref().clone();
+    let limited = PgPool::connect_lazy_with(limited.options([("lock_timeout", "5s")]));
+    let (service, issuer) = router(&limited).await;
+    let svc = passkey_service();
+    let org = setup_tenant(&owner).await;
+    let mut human = admin_in(&owner, &svc, &issuer, org, "Sole Admin").await;
+    let june = json!({"domain":"payroll","periodStart":"2026-06-01","periodEnd":"2026-06-30",
+        "reasonCode":"MONTHLY_PAYROLL_CLOSE"});
+    let (_, locked) = send(&service, LOCKS, &human.token, None, june).await;
+    let id: Uuid = locked["id"].as_str().unwrap().parse().unwrap();
+    let relock_at = (OffsetDateTime::now_utc() + Duration::days(1))
+        .format(&Rfc3339)
+        .unwrap();
+    let payload = format!("PERIOD_UNLOCK\n{id}\nPAYROLL_ERROR\n{relock_at}");
+    let mut close = owner.begin().await.unwrap();
+    lock_period_lock_key(&mut close, PeriodLockDomain::Payroll, *org.as_uuid())
+        .await
+        .unwrap();
+    let mut answers = Vec::new();
+    for _ in 0..2 {
+        let assertion = step_up(&owner, &svc, &mut human, id, &payload).await;
+        let body = json!({"reasonCode":"PAYROLL_ERROR","relockAt":relock_at,"stepUp":assertion});
+        let uri = format!("{LOCKS}/{id}/unlock");
+        let (status, body) = send(&service, &uri, &human.token, None, body).await;
+        answers.push((status, body["error"]["code"].clone()));
+        // Two days later: no trigger lets a lock's own times be changed.
+        let mut later = owner.begin().await.unwrap();
+        sqlx::raw_sql(
+            "SET LOCAL session_replication_role = replica; \
+             UPDATE period_locks SET locked_at = now() - interval '3 days', unlocked_at = now() - interval '2 days', \
+                    relock_at = now() - interval '1 day' WHERE unlocked_at IS NOT NULL",
+        )
+        .execute(later.as_mut())
+        .await
+        .unwrap();
+        later.commit().await.unwrap();
+    }
+    let busy = (StatusCode::SERVICE_UNAVAILABLE, json!("period_busy"));
+    assert_eq!(answers, [(StatusCode::OK, json!(null)), busy]);
+    let locks: i64 = sqlx::query_scalar("SELECT count(*) FROM period_locks")
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    assert_eq!(locks, 1);
 }
 
 async fn setup_tenant(owner: &PgPool) -> OrgId {

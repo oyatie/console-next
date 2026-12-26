@@ -56,7 +56,7 @@ pub use audit_tx::{
     with_phase_audits,
 };
 pub use code_issuance::issue_code;
-pub use error::{DbError, watch_pool_timeouts};
+pub use error::{DbError, watch_busy, watch_pool_timeouts};
 pub use governance_finding::{
     OpenFinding, integrity_module_enabled_in_tx, run_best_effort_finding_tx, upsert_open_finding_tx,
 };
