@@ -288,6 +288,9 @@ pub struct PlannedRow {
     /// `refused`: which cell (e.g. `hire_date` for `invalid_date`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refusal_field: Option<&'static str>,
+    /// `end_before_contract_start`: the contract start on record, which no screen shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal_recorded: Option<String>,
     /// The file's unit name that bound no unit (the person is unplaced).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit_name: Option<String>,

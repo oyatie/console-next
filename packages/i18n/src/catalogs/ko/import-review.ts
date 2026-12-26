@@ -202,7 +202,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.hint.missing_hire_date": "입사일 없이 들어오며 데이터 점검에 표시됩니다. 여기서 입력하거나 나중에 인사카드에서 입력하십시오.",
   "importReview.hint.identity_number_required": "새 직원은 이름과 주민등록번호 또는 외국인등록번호가 필요합니다. 패스키 확인 후 여기서 기록하거나 이 행을 제외하십시오.",
   "importReview.hint.exit_date_required": "퇴직 상태 행에는 마지막 근무일이 필요합니다.",
-  "importReview.hint.end_before_contract_start": "여기서 날짜를 수정하십시오. 기록된 계약 시작일은 인사카드에서 확인합니다.",
+  "importReview.hint.end_before_contract_start": "기록된 계약 시작일은 {recorded}입니다. 여기서 그날 이후로 수정하십시오. 기록이 잘못되었으면 이 행을 제외하십시오.",
   "importReview.hint.leave_start_required": "휴직 상태 행에는 휴직 시작일이 필요합니다.",
   "importReview.hint.leave_type_unmapped": "선택 항목 검토 패널에서 파일의 휴직 유형을 연결하십시오.",
   "importReview.hint.leave_return_required": "육아·출산전후휴가는 복직 예정일이 필요합니다.",

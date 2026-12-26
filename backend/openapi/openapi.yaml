@@ -53393,6 +53393,10 @@ components:
           type: string
           x-extensible-enum: [employee_number, name, hire_date, exit_date, birth_date, worksite_name, rrn, id_type, employment_status,
             leave_start_date, leave_type, leave_return_date, contract_end_date, probation_end_date]
+        refusal_recorded:
+          type: string
+          format: date
+          description: '`end_before_contract_start`: the contract start on record.'
         matched_by:
           type: string
           enum: [employee_number, alias, rrn, pick]

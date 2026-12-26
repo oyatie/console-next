@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense } from "react";
 import { t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
 import { Banner } from "../../../ui/banner/banner";
 import { Card } from "../../../ui/card/card";
@@ -45,8 +46,8 @@ export function ImportConsoleInspector({
   const currentItemRow = currentItem ? rowOf(dry, currentItem) : undefined;
   const itemHintKey = currentItem ? itemRemediationHintKey(currentItem.reason, currentItemRow) : null;
   const rowHintKey = activeRow ? rowRemediationHintKey(activeRow) : null;
-  // A mismatch hint names the field that differs.
-  const hintField = (r?: ImportRow) => ({ field: r?.refusal_field ? fieldLabel(r.refusal_field) : "" });
+  // A mismatch hint names the field that differs; one about a date on record gives that date.
+  const hintField = (r?: ImportRow) => ({ field: r?.refusal_field ? fieldLabel(r.refusal_field) : "", recorded: r?.refusal_recorded ? fmtDate(r.refusal_recorded) : "" });
   const sameItemAndRow = Boolean(
     currentItem &&
     activeRow &&

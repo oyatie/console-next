@@ -198,7 +198,7 @@ export const enImportReview = {
   "importReview.hint.missing_hire_date": "This person comes in without a hire date and is listed on Data health. Enter it here, or later on their record.",
   "importReview.hint.identity_number_required": "A new employee needs a name and a resident or alien registration number. Record it here with passkey verification, or leave the row out.",
   "importReview.hint.exit_date_required": "Exited rows require a last working day.",
-  "importReview.hint.end_before_contract_start": "Correct the date here. The contract start on record is on the HR card.",
+  "importReview.hint.end_before_contract_start": "The contract on record starts on {recorded}. Enter that day or a later one here. If the recorded start is wrong, leave the row out.",
   "importReview.hint.leave_start_required": "On-leave rows require a leave start date.",
   "importReview.hint.leave_type_unmapped": "Map the leave type value in the inspector.",
   "importReview.hint.leave_return_required": "Childcare and maternity leave require an expected return date.",

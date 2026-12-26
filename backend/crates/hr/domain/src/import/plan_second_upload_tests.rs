@@ -173,8 +173,8 @@ fn a_work_site_keeps_its_name_and_address_together() {
     assert_eq!((wrote(&whole).len(), held(&whole).len()), (2, 0));
 }
 
-/// A contract end before the recorded start is held for correction, with its own reason; one that
-/// waits for a renewal anyway is only named.
+/// A contract end before the recorded start is held for correction, with its own reason and that
+/// start; one that waits for a renewal anyway is only named.
 #[test]
 fn a_contract_end_before_the_recorded_start_holds_its_row() {
     let mut changed = row("f|r2", Some("E-1"), "Kim One");
@@ -184,7 +184,9 @@ fn a_contract_end_before_the_recorded_start_holds_its_row() {
     let mut world = World::new(vec![on_file]);
     let refused = Some(("end_before_contract_start", "contract_end_date"));
     let why = |plan: &PlannedRow| plan.refusal_code.zip(plan.refusal_field);
-    assert_eq!(why(&planned(&world, changed.clone())), refused);
+    let held_row = planned(&world, changed.clone());
+    assert_eq!(why(&held_row), refused);
+    assert_eq!(held_row.refusal_recorded.as_deref(), Some("2026-01-01"));
     world.people[0].contract_end_date = Some("2027-01-01".into());
     assert_eq!(
         held(&planned(&world, changed.clone())),

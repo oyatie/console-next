@@ -143,6 +143,7 @@ fn plan_row(
         first_place: None,
         refusal_code: None,
         refusal_field: None,
+        refusal_recorded: None,
         unit_name: None,
         workplace_name: None,
         candidates: Vec::new(),

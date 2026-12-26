@@ -250,7 +250,13 @@ pub(super) fn existing(
             fact_changes.extend(written);
             deferred.extend(held.into_iter().chain(leave));
         }
-        Err((code, field)) => return refused(base, code, field),
+        Err((code, field)) => {
+            let mut held = refused(base, code, field);
+            if code == "end_before_contract_start" {
+                (held.refusal_recorded).clone_from(&person.contract_start_date);
+            }
+            return held;
+        }
     }
     // No order moves someone who left: their rehire takes the values, or nothing does.
     if person.status == "EXITED" {

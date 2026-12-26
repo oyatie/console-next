@@ -27,6 +27,7 @@ fn plan(
         first_place: None,
         refusal_code: code,
         refusal_field: field,
+        refusal_recorded: None,
         unit_name: None,
         workplace_name: None,
         candidates: Vec::new(),

@@ -24334,6 +24334,11 @@ export interface components {
             };
             refusal_code?: string;
             refusal_field?: string;
+            /**
+             * Format: date
+             * @description `end_before_contract_start`: the contract start on record.
+             */
+            refusal_recorded?: string;
             /** @enum {string} */
             matched_by?: "employee_number" | "alias" | "rrn" | "pick";
             /** @description The unit name that bound no unit; the person comes in as unplaced (unit_map binds it). */
