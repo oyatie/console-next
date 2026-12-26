@@ -16,7 +16,9 @@ use crate::schedule::ShiftRead;
 
 time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
 
+mod after_close;
 mod save;
+pub use after_close::{AfterClose, AfterCloseFilter, KeptRecord, PayrollLock};
 pub use save::{AdjustmentKind, CellPreview, Conflict, SaveAdjustment, SavePreview, SaveReceipt};
 
 #[derive(Debug, Clone, Serialize)]
@@ -129,9 +131,13 @@ pub struct DayRead {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
-    /// On the person's own month: clock events no record of the day has taken in.
+    /// Clock events no record of the day has taken in, or that HR kept the record beside.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<OwnClock>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_close: Option<AfterClose>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<KeptRecord>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -241,6 +247,11 @@ pub struct GridCell {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_close: Option<AfterClose>,
+    /// Clocked, with no record that holds the times: only somebody who looks at them may record it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub clocked: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -281,7 +292,7 @@ pub struct GridRow {
     pub month_state: MonthState,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Default)]
 pub struct MonthGridSummary {
     pub scheduled_days: i64,
     pub weekday_holidays: i64,
@@ -297,6 +308,15 @@ pub struct MonthGridSummary {
     pub decision_count: i64,
     pub issue_people_count: i64,
     pub overtime_people_count: i64,
+    /// Everyone the filters reach, not this page alone, clocked after a close with money that may be
+    /// due, and those days.
+    pub after_close_people: i64,
+    pub after_close_days: i64,
+    /// The other days clocked after a close: as scheduled.
+    pub after_close_as_scheduled_days: i64,
+    /// Payroll locks in force alone leave some of them out: their attendance has no close.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_close_payroll_lock: Option<PayrollLock>,
 }
 
 #[derive(Debug, Clone, Serialize)]

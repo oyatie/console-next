@@ -21,6 +21,7 @@ pub fn cell(w: &World, who: usize, d: time::Date, value: &str) -> CellInput {
         base_entry_id: None,
         hours: None,
         approves_minutes: 0,
+        clocked_at: None,
     }
 }
 
@@ -199,6 +200,7 @@ async fn every_cell_refusal_saves_nothing(owner: PgPool) {
         base_entry_id: None,
         hours: None,
         approves_minutes: 0,
+        clocked_at: None,
     };
     let codes = refused(
         w.store

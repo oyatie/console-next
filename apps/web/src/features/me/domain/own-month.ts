@@ -64,12 +64,14 @@ export function weekBar({ worked_minutes: worked, projected_minutes: projected, 
 /** Marks shown as overtime waiting for a decision, not as the day's state. */
 const OVERTIME_MARKS: ReadonlySet<string> = new Set(["UNAPPROVED_EXCESS", "WORK_ON_REST_DAY"]);
 
-/** One word for a day: at work or never clocked out, clocked but not counted, what is wrong with it, what was recorded, why no record was owed, or planned. */
+/** One word for a day: at work or never clocked out, clocked but not counted or with HR or answered by it, what is wrong with it, what was recorded, why no record was owed, or planned. */
 export function dayState(day: OwnDay) {
   const kind = day.entry?.kind;
-  const open = kind === "CLOCK_IN_ONLY" || (day.clock?.in_minutes !== undefined && day.clock.out_minutes === undefined);
+  if (day.kept) return "KEPT";
+  // Clock times shown beside a record came after it.
+  const open = day.clock ? day.clock.in_minutes !== undefined && day.clock.out_minutes === undefined : kind === "CLOCK_IN_ONLY";
   if (open) return day.missing_out ? "MISSING_OUT" : "WORKING";
-  if (day.clock) return "UNCOUNTED";
+  if (day.clock) return day.after_close ? "AFTER_CLOSE" : "UNCOUNTED";
   // Hours typed in need no schedule to be counted.
   const mark = day.marks.find(m => !OVERTIME_MARKS.has(m) && !(m === "NO_SCHEDULE" && kind === "DECLARED"));
   if (mark) return mark;

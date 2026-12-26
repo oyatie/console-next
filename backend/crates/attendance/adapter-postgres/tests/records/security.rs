@@ -137,6 +137,7 @@ async fn different_tenant_and_lower_scope_refuse_all_record_operations(owner: Pg
                             evidence: paper(),
                             hours: None,
                             approves_minutes: 0,
+                            clocked_at: None,
                         }
                     )
                     .await

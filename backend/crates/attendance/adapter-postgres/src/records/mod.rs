@@ -15,8 +15,11 @@ pub(crate) mod decisions;
 mod edits;
 pub(crate) mod entries;
 mod grid;
+mod grid_query;
 mod grid_summary;
 mod half_leave;
+mod late_clocks;
+pub use late_clocks::waits_for_hr;
 pub(crate) mod next_month;
 mod off_work;
 pub(crate) mod overtime;
@@ -40,15 +43,13 @@ pub(crate) mod roster;
 mod save;
 mod save_rules;
 pub(crate) mod snapshot;
-pub use snapshot::{
-    ClosePreview, ensure_close_snapshots, fill_planned_minutes, preview_close_snapshots,
-};
+pub use snapshot::{ensure_close_snapshots, fill_planned_minutes, preview_close_snapshots};
 pub(crate) mod thresholds;
 pub(crate) mod weekly_limit;
 
 pub(crate) use board::once_per_target;
 pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
-pub use grid::GridQuery;
+pub use grid_query::GridQuery;
 
 pub const RECORDS_PAGE_LIMIT: usize = 200;
 

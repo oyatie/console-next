@@ -68,6 +68,7 @@ async fn entry_on(w: &attendance::World, employee: Uuid, date: time::Date, value
             base_entry_id: None,
             hours: None,
             approves_minutes: 0,
+            clocked_at: None,
         }],
         source: EntrySource::Manual,
         evidence: Evidence {

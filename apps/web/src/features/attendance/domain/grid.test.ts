@@ -14,7 +14,7 @@ test.each(fixtureDrafts.plan_kinds.flatMap((planKind) => fixtureDrafts.cases.fla
   expect(state.ok ? "ok" : state.code).toBe(expected);
 });
 
-const cell = (key: string, planKind: string, entryId: string | null = null, own = false): CellFacts => ({ key, planKind, entryId, own, closed: false, unscheduled: planKind === "NO_SCHEDULE" });
+const cell = (key: string, planKind: string, entryId: string | null = null, own = false): CellFacts => ({ key, planKind, entryId, recorded: Boolean(entryId), own, closed: false, unscheduled: planKind === "NO_SCHEDULE" });
 const october = Array.from({ length: 31 }, (_, i) => `2026-10-${String(i + 1).padStart(2, "0")}`);
 
 test.each(["=", "\u{d734}"])("first paste %s before the plan loads defers to the server", (value) => {
@@ -114,10 +114,32 @@ test("fill as scheduled leaves the days after today", () => {
   expect([until(1500), until(1470)]).toEqual([true, false]);
 });
 
+test("the planned hours, put on many days at once, leave each day that needs a look", () => {
+  const looks = { clocked: { clocked: true }, leave: { offWork: true }, notOver: { notOver: true }, recorded: { entryId: "e1", recorded: true } };
+  const cells = [cell("a|1", "WORK"), ...Object.entries(looks).map(([key, facts]) => ({ ...cell(key, "WORK"), ...facts })), cell("typed", "WORK")];
+  const typed = { typed: { value: "9-12", base: null } };
+  const skipped = { clocked: 1, leave: 1, notOver: 1, recorded: 1, drafted: 1 };
+  expect(fillSchedule(cells, typed)).toEqual({ drafts: { ...typed, "a|1": { value: "=", base: null } }, filled: 1, skipped });
+  // The word for as scheduled is like the sign.
+  for (const value of ["=", "\u{c18c}\u{c815}"]) expect(fill(cells, value, typed), value).toEqual({ drafts: { ...typed, "a|1": { value, base: null } }, filled: 1, skipped });
+  // Overtime on top of the planned hours says itself what a recorded day gets.
+  const { recorded: _, ...others } = skipped;
+  expect(fill(cells, "+2", typed)).toEqual({ drafts: { ...typed, "a|1": { value: "+2", base: null }, recorded: { value: "+2", base: "e1" } }, filled: 2, skipped: others });
+  // Times somebody typed are put on such days like on any other.
+  expect(fill(cells, "9-13", typed)).toMatchObject({ filled: 6, skipped: {} });
+});
+
+test("a day whose record was voided is empty, and the planned hours fill it over that version", () => {
+  const voided = sheetRow([{ ...worked, date: "2026-10-01", entry_id: "void", marks: ["NO_RECORD"] }]);
+  const cells = [cellFacts("p|2026-10-01", voided, false)];
+  const filled = { drafts: { "p|2026-10-01": { value: "=", base: "void" } }, filled: 1, skipped: {} };
+  expect([fillSchedule(cells, {}), fill(cells, "=", {})]).toEqual([filled, filled]);
+});
+
 test("one value fills a selection with each cell's base, skipping the own row", () => {
   const r = fill([cell("a|1", "WORK", "e1"), cell("c|1", "WORK", null, true)], "9-18", {});
   expect(r.drafts).toEqual({ "a|1": { value: "9-18", base: "e1" } });
-  expect(r.skipped).toBe(1);
+  expect(r.skipped).toEqual({ locked: 1 });
   expect(draftState({ value: "+2", base: null }, undefined)).toEqual({ ok: false, code: "overtime_typed", at: undefined });
 });
 

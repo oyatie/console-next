@@ -2,7 +2,7 @@
 # Shrink-only: regenerate with `cargo run -p console-gate-file-size -- --write-baseline`.
 app/src/cedar_parity.rs	313
 app/src/collaboration.rs	1269
-app/src/hr.rs	2859
+app/src/hr.rs	2856
 app/src/hr/attendance_import_resolve.rs	303
 app/src/objects.rs	2007
 app/src/office.rs	885
@@ -67,7 +67,7 @@ ci/gates/pii-no-logs/src/lib.rs	399
 ci/gates/tenant-isolation/src/lib.rs	779
 ci/gates/writer-ownership/src/lib.rs	748
 ci/gates/writer-ownership/tests/gate_detects_violation.rs	2104
-crates/attendance/adapter-postgres/src/lib.rs	807
+crates/attendance/adapter-postgres/src/lib.rs	805
 crates/attendance/adapter-postgres/tests/cancel_substitution.rs	895
 crates/attendance/adapter-postgres/tests/concurrency.rs	403
 crates/attendance/application/src/lib.rs	341

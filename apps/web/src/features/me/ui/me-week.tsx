@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import type { ReactNode } from "react";
 import { t } from "@console/i18n";
 import { fmtDateShortWeekday, fmtMinutes } from "@console/i18n/format";
 import { Meter } from "../../../ui/meter/meter";
@@ -8,7 +9,7 @@ import { RecordDays, RecordMeterBand, RecordTicks } from "../../../ui/patterns/r
 import { GroupedTable, type Column } from "../../../ui/table-grouped";
 import { dayState, isRestDay, refusedByDate, scheduledMinutes, weekBar, type OwnDay, type OwnMonth, type OwnWeek } from "../domain/own-month";
 import { isoMondayOf } from "../domain/week";
-import { clockText, overtimeOf, planText, stateText, uncountedText } from "../present";
+import { leftOutText, overtimeOf, planText, stateText, uncountedText, weekTimes } from "../present";
 import { OvertimeBadge } from "./overtime-badge";
 import s from "./me.module.css";
 
@@ -50,16 +51,12 @@ export function MeWeekBar({ week, range }: { week: OwnWeek; range: string }) {
 export function MeWeekTable({ data, week, title, range, today, day: chosen, onDay }: { data: OwnMonth; week: OwnWeek; title: string; range: string; today: string; day: string; onDay: (date: string) => void }) {
   const refused = refusedByDate(data);
   const days = data.days.filter(d => isoMondayOf(d.date) === week.week_start);
-  const clocked = ({ entry, clock }: OwnDay): { in?: number; out?: number } => {
-    if (entry?.kind === "TIMES") return { in: entry.segments[0]?.start, out: entry.segments.at(-1)?.end };
-    return { in: entry?.kind === "CLOCK_IN_ONLY" ? entry.segments[0]?.start : clock?.in_minutes, out: clock?.out_minutes };
-  };
-  const time = (minutes: number | undefined) => (minutes === undefined ? "—" : clockText(minutes));
+  const over = (value: ReactNode, below?: string) => (below ? <>{value}<br />{below}</> : value);
   const columns: Column<OwnDay>[] = [
     { header: t("me.attendance.schedule.col.date"), type: "date", emphasis: "strong", cell: d => fmtDateShortWeekday(d.date) },
     { header: t("me.attendance.desk.month.plan"), type: "text", cell: d => planText(d) },
-    { header: t("me.attendance.desk.week.in"), type: "time", cell: d => time(clocked(d).in) },
-    { header: t("me.attendance.desk.week.out"), type: "time", cell: d => time(clocked(d).out) },
+    { header: t("me.attendance.desk.week.in"), type: "time", cell: d => over(...weekTimes(d, "in_minutes")) },
+    { header: t("me.attendance.desk.week.out"), type: "time", cell: d => over(...weekTimes(d, "out_minutes")) },
     {
       header: t("me.attendance.desk.week.worked"),
       type: "duration",
@@ -76,7 +73,7 @@ export function MeWeekTable({ data, week, title, range, today, day: chosen, onDa
         </span>
       ),
     },
-    { header: t("me.attendance.records.col.state"), type: "status", cell: d => { const state = dayState(d); return state ? stateText(state) : "—"; } },
+    { header: t("me.attendance.records.col.state"), type: "status", cell: d => { const state = dayState(d); return state ? over(stateText(state), leftOutText(d)) : "—"; } },
   ];
   const overtime = days.reduce((n, d) => n + d.approved_minutes + d.planned_overtime_minutes, 0);
   return (

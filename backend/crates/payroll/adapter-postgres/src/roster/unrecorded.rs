@@ -34,20 +34,6 @@ macro_rules! calculated_on {
     };
 }
 
-/// What `d`'s person is paid by on the day: payroll's own wage record in force, else the
-/// contract, else the employment profile. None where nothing says, which stops nothing.
-macro_rules! paid_by {
-    () => {
-        "COALESCE((SELECT w.wage_kind FROM employee_contract_wages w WHERE w.org_id = d.org_id AND w.employee_id = d.employee_id \
-             AND w.effective_from <= d.work_date ORDER BY w.effective_from DESC LIMIT 1), \
-           (SELECT k.pay_unit FROM employee_contracts k WHERE k.org_id = d.org_id AND k.employee_id = d.employee_id \
-             AND d.work_date BETWEEN k.start_date AND COALESCE(k.end_date, 'infinity') \
-             AND NOT EXISTS (SELECT 1 FROM employee_contracts n WHERE n.org_id = k.org_id AND n.supersedes_id = k.id) \
-             ORDER BY k.start_date DESC, k.created_at DESC LIMIT 1), \
-           (SELECT f.pay_unit FROM employee_employment_profiles f WHERE f.org_id = d.org_id AND f.employee_id = d.employee_id))"
-    };
-}
-
 /// The runs whose days run `c` asks about: itself and its group's approved ones before it.
 macro_rules! asked_runs {
     () => {
@@ -119,7 +105,7 @@ macro_rules! uncounted_days {
                 WHERE n.org_id = d.org_id AND n.snapshot_id = ANY(l.attendance_snapshot_ids) AND n.employee_id = d.employee_id
                   AND n.work_date = d.work_date AND o.taken_at > t.taken_at)
               AND "#,
-    paid_by!(),
+    console_platform_db::wage_unit_on!("d.org_id", "d.employee_id", "d.work_date"),
     " NOT IN ('MONTHLY', 'ANNUAL') AND NOT ",
     final_pay_settled!(
         "r.org_id",
@@ -173,7 +159,7 @@ pub(crate) async fn unrecorded_days_in_tx(
              WHERE s.org_id = r.org_id AND s.employee_id = who.id \
                AND s.work_date BETWEEN r.first AND r.last AND s.snapshot_id = ANY(r.kept) \
              ORDER BY s.work_date, array_position(r.kept, s.snapshot_id)) d \
-           CROSS JOIN LATERAL (SELECT ", paid_by!(), " AS unit OFFSET 0) paid \
+           CROSS JOIN LATERAL (SELECT ", console_platform_db::wage_unit_on!("d.org_id", "d.employee_id", "d.work_date"), " AS unit OFFSET 0) paid \
            WHERE ", unrecorded!(), ") \
          SELECT code, count(DISTINCT employee_id) AS people, count(DISTINCT work_date) AS days, \
                 min(work_date) AS first, max(work_date) AS last, \

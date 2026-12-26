@@ -58,7 +58,7 @@ const label = (kind: Kind) => t(kind === "CLOCK_IN" ? "me.attendance.records.clo
  * The clock button over a server that keeps what it is sent, on a computer whose clock runs `fast` minutes ahead; `held` answers wait to be let go.
  * With `ended`, it is long past the shift since the page was read: the server takes no clock-out nobody confirmed and names it from then on.
  */
-async function desk({ records = [], shift, ended, clockOut = true, hold = [], fast = 0 }: { fast?: number; ended?: object; records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: Held[] }) {
+async function desk({ records = [], shift, ended, clockOut = true, hold = [], fast = 0, closed }: { closed?: true; fast?: number; ended?: object; records?: { kind: Kind; minutesAgo: number }[]; shift?: object; clockOut?: boolean; hold?: Held[] }) {
   await dropRoutes(page);
   const waiting: (() => void)[] = [];
   const held = (what: Held) => hold.includes(what) ? new Promise<void>(go => waiting.push(go)) : undefined;
@@ -86,7 +86,7 @@ async function desk({ records = [], shift, ended, clockOut = true, hold = [], fa
     }
     shift = undefined;
     items = [record(kind), ...items];
-    return route.fulfill({ json: items[0] });
+    return route.fulfill({ json: { ...items[0], after_close: closed } });
   });
   await page.goto(`${server.resolvedUrls!.local[0]}clock-test?${fast}`);
   const button = (kind: Kind) => page.getByRole("button", { name: label(kind), exact: true });
@@ -188,6 +188,14 @@ test.each([
   else await expect.poll(() => sent).toEqual(["CLOCK_IN", "CLOCK_OUT"]);
   await expectElement(asked).toHaveCount(minutes < 10 ? 1 : 0);
   expect(sent).toHaveLength(minutes < 10 ? 1 : 2);
+});
+
+test("a press in a closed month is kept, and its receipt says that HR takes it over", async () => {
+  const { sent, button } = await desk({ closed: true });
+  await button("CLOCK_IN").click();
+  await expectElement(page.getByText(t("me.attendance.records.recordedAfterClose", { kind: t("me.attendance.recordKind.CLOCK_IN") }))).toBeVisible();
+  expect(sent).toEqual(["CLOCK_IN"]);
+  await expectElement(button("CLOCK_OUT")).toBeVisible();
 });
 
 const ended = { work_date: "2026-11-09", missing_out: true, next: "CLOCK_IN" };

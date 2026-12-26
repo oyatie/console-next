@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use std::collections::{BTreeSet, HashMap};
 
-use console_attendance_application::records_read::{GridRow, MonthGridSummary};
+use console_attendance_application::records_read::{GridRow, MonthGridSummary, PayrollLock};
 use console_attendance_domain::schedule::{DayKind, winner};
 use sqlx::{Postgres, Row, Transaction};
 use time::{Date, Weekday};
 use uuid::Uuid;
 
+use super::late_clocks::{LateDay, LateDays};
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::universe::Universe;
 
@@ -63,10 +64,16 @@ pub(super) fn summarize_work_patterns(
     }
 }
 
+fn late_count<T>(items: impl Iterator<Item = T>) -> i64 {
+    i64::try_from(items.count()).unwrap_or(i64::MAX)
+}
+
 pub(super) fn summarize_month_grid(
     u: &Universe,
     days: &[Date],
     rows: &[GridRow],
+    late: &HashMap<Uuid, LateDays>,
+    payroll_lock: Option<PayrollLock>,
 ) -> MonthGridSummary {
     let scheduled_days = rows
         .iter()
@@ -106,6 +113,8 @@ pub(super) fn summarize_month_grid(
             .map(|c| c.date)
             .collect()
     };
+    let days = || late.values().flat_map(LateDays::values);
+    let waiting = || days().filter_map(LateDay::waiting);
     MonthGridSummary {
         scheduled_days,
         weekday_holidays: i64::try_from(weekday_holiday_dates.len()).unwrap_or(0),
@@ -146,5 +155,12 @@ pub(super) fn summarize_month_grid(
                 .count(),
         )
         .unwrap_or(0),
+        after_close_people: late_count(
+            late.values()
+                .filter(|days| days.values().any(LateDay::owed)),
+        ),
+        after_close_days: late_count(waiting().filter(|day| day.owed)),
+        after_close_as_scheduled_days: late_count(waiting().filter(|day| !day.owed)),
+        after_close_payroll_lock: payroll_lock,
     }
 }

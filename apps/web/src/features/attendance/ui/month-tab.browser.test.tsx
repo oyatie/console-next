@@ -2,10 +2,9 @@
 import { beforeAll, expect, test } from "vitest";
 import { expect as browserExpect, type Locator, type Page, type Route } from "@playwright/test";
 import { t } from "@console/i18n";
-import { fmtMonth } from "@console/i18n/format";
-import { days, person, serveMonthTab, weekday, type Month } from "./month-tab.browser-harness";
+import { fmtDateTime, fmtMonth } from "@console/i18n/format";
+import { days, december, excess, person, saved, serveMonthTab, unrecorded } from "./month-tab.browser-harness";
 
-type Cell = Month["rows"][number]["cells"][number];
 const tab = serveMonthTab(".cache/vite-month-tab-test");
 const { open } = tab;
 let page: Page;
@@ -74,26 +73,6 @@ test("stepping onto a month a command changed keeps the month on screen until it
   await browserExpect(day("Kim", "2026-11-02")).not.toHaveAccessibleName(unscheduled());
   expect(readsOf("2026-11")).toBe(2);
 });
-
-// December as the server answers it: Kim and Lee each with no record on the 1st and 2nd (blocking), with those 1sts
-// saved, or with Kim's 1st kept past the schedule unapproved (a decision, and time outside the schedule).
-const noRecord: Partial<Cell> = { marks: ["NO_RECORD"] };
-const saved: Partial<Cell> = { entry_id: "00000000-0000-4000-8000-0000000000e1", entry_kind: "TIMES", segments: [{ start: 540, end: 1080 }], recognised: 480 };
-const excess: Partial<Cell> = { ...saved, segments: [{ start: 540, end: 1152 }], unrecognised: 72, marks: ["UNAPPROVED_EXCESS"] };
-const december = (first: { Kim: Partial<Cell>; Lee: Partial<Cell> }) => (m: string): Month => ({
-  month: m, people_total: 2, work_pattern_summary: "Office 09-18",
-  rows: (["Kim", "Lee"] as const).map((name, i) => {
-    const on: Record<string, Partial<Cell>> = { [`${m}-01`]: first[name], [`${m}-02`]: noRecord };
-    const cells = days(m).map((date) => ({ date, plan_kind: weekday(date) ? "WORK" : "WEEKLY_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0, ...on[date] }) as Cell);
-    const sum = (k: "recognised" | "unrecognised") => cells.reduce((n, c) => n + c[k], 0);
-    const marked = (mark: string) => cells.filter((c) => c.marks?.includes(mark as never)).length;
-    return {
-      employee_id: `00000000-0000-4000-8000-00000000000${i + 1}`, employee_number: ["E-000001", "GN-0101"][i], name, own: false, month_state: { state: "OPEN" }, cells,
-      totals: { recognised: sum("recognised"), approved: 0, unrecognised: sum("unrecognised"), not_worked: 0, blocking: marked("NO_RECORD"), decision: marked("UNAPPROVED_EXCESS") },
-    };
-  }),
-});
-const unrecorded = december({ Kim: noRecord, Lee: noRecord });
 
 /** Answers a save, its preview and its batch undo at once: the two records close their blocking marks. */
 async function answerSaves() {
@@ -186,48 +165,17 @@ test.each([false, true])("a link to a person's days opens on them, from a later 
   await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
 });
 
-const draftOf = (value: string) => new RegExp(` ${t("attendanceRecords.grid.draftOf", { value })}`);
-const asScheduled = () => page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true });
-
-// A half day of leave recorded as the whole shift is paid as worked, a typed day would lose what was typed, and the server
-// refuses a day still to come, which holds up the save of all the others.
-test("recording the days of a link as scheduled leaves half a day of leave, a day already typed and a day still to come", async () => {
-  await page.clock.setFixedTime(new Date("2026-12-30T09:00:00+09:00"));
-  const whole = person("2026-12", 9, "Choi", "ZZ-0009", true);
-  const choi = { ...whole, cells: whole.cells.map((c) => (c.date === "2026-12-28" ? { ...c, half_leave: ["AM"] } : c)) };
-  await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, undefined, (m) => ({ ...unrecorded(m), people_total: 1, rows: [choi] }));
-  await day("Choi", "2026-12-29").click();
-  await page.keyboard.type("9-12");
-  await page.keyboard.press("Enter");
-  await day("Choi", "2026-12-28").click();
-  for (let i = 0; i < 3; i += 1) await page.keyboard.press("Shift+ArrowRight");
-  const left = (["leave", "drafted", "notOver"] as const).map((why) => t("attendance.fill.left", { why, count: 1 })).join(", ");
-  for (const filled of [1, 0]) {
-    await asScheduled().click();
-    const note = t("attendance.fill.skipped", { done: t("attendanceRecords.fill.done", { filled }), reasons: left });
-    await browserExpect(page.getByRole("status").filter({ hasText: note })).toBeVisible();
-    await browserExpect(day("Choi", "2026-12-28")).not.toHaveAccessibleName(draftOf("="));
-    await browserExpect(day("Choi", "2026-12-29")).toHaveAccessibleName(draftOf("9-12"));
-    await browserExpect(day("Choi", "2026-12-30")).toHaveAccessibleName(draftOf("="));
-    await browserExpect(day("Choi", "2026-12-31")).not.toHaveAccessibleName(draftOf("="));
-  }
-});
-
-// Kim, first in the month, has no exception: the filter hides them, and a press on the first row shown is Lee's.
-test("with a filter on, recording as scheduled drafts the days of the person shown", async () => {
-  const kim = person("2026-12", 1, "Kim", "E-000001", true), lee = person("2026-12", 2, "Lee", "GN-0101", true);
-  const missing = { ...lee, cells: lee.cells.map((c) => (c.date === "2026-12-01" ? { ...c, marks: ["NO_RECORD" as const] } : c)) };
-  await open("arrival=clean", 1280, undefined, (m) => ({ ...unrecorded(m), rows: [kim, missing] }));
-  const filter = page.getByRole("group", { name: t("attendance.monthConsole.filter.label") });
-  await filter.getByRole("button", { name: new RegExp(`^${t("attendance.monthConsole.filter.issues")}`) }).click();
-  await browserExpect(day("Kim", "2026-12-01")).toHaveCount(0);
-  await day("Lee", "2026-12-01").click();
-  await page.keyboard.press("Shift+ArrowRight");
-  await asScheduled().click();
-  await browserExpect(day("Lee", "2026-12-02")).toHaveAccessibleName(draftOf("="));
-  await filter.getByRole("button", { name: t("home.inbox.filter.all"), exact: true }).click();
-  await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(draftOf("="));
-  await browserExpect(day("Kim", "2026-12-02")).not.toHaveAccessibleName(draftOf("="));
+// The list of days clocked after the close, read before the unlock, still has the person in a closed month.
+test("a link finds its person on a later page, and their month as it is now, beside an older list of days clocked after the close", async () => {
+  const lock_id = "00000000-0000-4000-8000-0000000000b1", relock_at = "2027-01-08T09:00:00Z";
+  const choi = { ...person("2026-12", 9, "Choi", "ZZ-0009", true) };
+  const second = { ...unrecorded("2026-12"), people_total: 3, rows: [{ ...choi, month_state: { state: "REOPENED" as const, lock_id, relock_at } }] };
+  const listed = { ...second, people_total: 1, rows: [{ ...choi, month_state: { state: "CLOSED" as const, lock_id } }] };
+  const { release } = await open(`arrival=clean&late=owed&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, undefined, (m, _, after) => (after ? listed : unrecorded(m)), second);
+  await browserExpect(async () => (release(), browserExpect(day("Choi", "2026-12-31")).toBeVisible({ timeout: 500 }))).toPass();
+  await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(4);
+  await browserExpect(page.getByText(t("attendanceRecords.month.reopened", { month: fmtMonth("2026-12"), at: fmtDateTime(relock_at) }))).toBeVisible();
+  await browserExpect(page.getByText(t("attendanceRecords.month.closed", { month: fmtMonth("2026-12") }))).toHaveCount(0);
 });
 
 test("a link to a person in an open month speaks for them only while they are selected, then for the closed month of the others", async () => {

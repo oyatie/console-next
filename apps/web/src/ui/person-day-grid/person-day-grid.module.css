@@ -73,6 +73,7 @@
 .cellBadge[data-badge="late"] { border: 1px solid var(--warn-tx); background: var(--warn-bg); color: var(--warn-tx); }
 .cellBadge[data-badge="absent"] { border: 1px solid var(--danger-tx); background: var(--danger-bg); color: var(--danger-tx); }
 .cellBadge[data-badge="blocking"] { border: 1px solid var(--danger-solid); background: var(--danger-bg); color: var(--danger-tx); }
+.cellCorner { position: absolute; top: 0; inset-inline-end: 0; border-top: 9px solid var(--warn-tx); border-inline-start: 9px solid transparent; }
 .footRow { height: var(--row-h-compact); }
 .footRow > * { background: var(--surface-2); border-top: 1px solid var(--border); font-size: var(--text-xs); }
 /* The label spans the name and number columns and never widens them (a longer label, or the system font a slow web

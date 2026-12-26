@@ -7,7 +7,7 @@ import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { RecordDays, RecordMarkKey, RecordNow } from "../../../ui/patterns/record-days-parts";
 import { GridCellBadge, PersonDayGrid, type DayColumn } from "../../../ui/person-day-grid/person-day-grid";
 import { compactHours, dayState, isRestDay, refusedByDate, type OwnDay, type OwnMonth } from "../domain/own-month";
-import { entryText, overtimeOf, planText, stateText } from "../present";
+import { clockedText, entryText, leftOutText, overtimeOf, planText, stateText } from "../present";
 import { OvertimeBadge } from "./overtime-badge";
 
 const TITLE = "me-attendance-month";
@@ -29,7 +29,7 @@ const planGlyph = ({ plan, off_work, half_leave }: OwnDay): ReactNode => {
 function recordGlyph(day: OwnDay, refused: number): ReactNode {
   const state = dayState(day);
   if (state === "WORKING") return <RecordNow>{NOW}</RecordNow>;
-  if (state === "UNCOUNTED") return UNCOUNTED;
+  if (state === "UNCOUNTED" || state === "AFTER_CLOSE") return UNCOUNTED;
   if (state && NEEDS_FIXING.has(state)) return <GridCellBadge tone="blocking">{FIX}</GridCellBadge>;
   if (state === "ABSENT") return <GridCellBadge tone="absent">{t("attendanceRecords.cell.ABSENT")}</GridCellBadge>;
   const overtime = overtimeOf(day, refused)[0];
@@ -68,7 +68,10 @@ export function MeMonthGrid({ data, today, day: chosen, onDay }: { data: OwnMont
       ? [planText(day)]
       : [
           state && stateText(state),
+          leftOutText(day),
           day.entry && entryText(day.entry),
+          clockedText(day, "in_minutes"),
+          clockedText(day, "out_minutes"),
           day.worked_minutes !== undefined && fmtMinutes(day.worked_minutes),
           ...overtimeOf(day, refused.get(day.date) ?? 0).map(o => `${o.word} ${fmtMinutes(o.minutes)}`),
         ];

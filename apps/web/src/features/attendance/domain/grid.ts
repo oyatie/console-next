@@ -27,8 +27,8 @@ export const draftState = (d: Draft, planKind: string | undefined, hours = false
  */
 export const baseOf = (drafts: Drafts, key: string, current: string | null) => (key in drafts ? drafts[key]!.base : current);
 
-/** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). `offWork`: on leave for the whole day or half of it. */
-export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; notOver?: boolean };
+/** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). `recorded`: that entry stands; a voided one is a base only, and the day is empty. `offWork`: on leave for the whole day or half of it. `clocked`: it has clock times and no record. */
+export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; notOver?: boolean; clocked?: boolean; recorded: boolean };
 
 /** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
 export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
@@ -52,45 +52,52 @@ export const cellOn = (row: GridRow, date: string) => {
 export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], closed: boolean): CellFacts {
   const { work_date } = splitKey(key);
   const cell = cellOn(row, work_date);
-  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, ...dayFacts(work_date, cell) };
+  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, ...dayFacts(work_date, cell), clocked: cell?.clocked, recorded: Boolean(cell?.entry_kind) };
 }
 
-/** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted. */
-export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts) {
-  const next: Record<string, Draft> = { ...drafts };
-  let skipped = 0;
-  for (const c of cells) {
-    if (c.own || c.closed) skipped += 1;
-    else next[c.key] = { value, base: baseOf(drafts, c.key, c.entryId) };
-  }
-  return { drafts: next, skipped };
+/** Whether a value records the planned hours: alone, or with overtime on top. */
+const plannedHours = (value: string) => {
+  const p = parseDraft(value, undefined, false, { hours: true });
+  if (p.ok && p.entry.kind === "AS_SCHEDULED") return "alone";
+  return p.ok && p.entry.kind === "DECLARED" && p.entry.work === null ? "more" : undefined;
+};
+export type Skip = "locked" | "drafted" | "notOver" | "clocked" | "unscheduled" | "rest" | "recorded" | "leave";
+export type Skipped = Partial<Record<Skip, number>>;
+export const tally = (skipped: Skipped, why: Skip, days = 1) => { skipped[why] = (skipped[why] ?? 0) + days; };
+
+/** Why a day is left when `value` is put on many days at once. The planned hours leave each day that needs a look first: typed already, not over, clocked without a record, or on leave for some of it. Alone, they also leave a recorded day, whose overtime they would take off. */
+export function leftOut(c: CellFacts, value: string, drafts: Drafts): Skip | undefined {
+  if (c.own || c.closed) return "locked";
+  const planned = plannedHours(value);
+  if (!planned) return undefined;
+  if (c.key in drafts) return "drafted";
+  if (c.notOver) return "notOver";
+  if (c.clocked) return "clocked";
+  if (c.offWork) return "leave";
+  return c.recorded && planned === "alone" ? "recorded" : undefined;
 }
 
-type Skip = "locked" | "drafted" | "notOver" | "unscheduled" | "rest" | "recorded" | "leave";
-/** Fill as scheduled (A3-fill): only empty work days already over. Every other day is left and counted by its reason, except one already drafted as scheduled. */
-export function fillSchedule(cells: readonly CellFacts[], drafts: Drafts) {
+/** One value into every cell of a selection that takes it (⌘↵, fill down); the others are counted by their reason, except one already drafted with that value. */
+export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts, leave: (c: CellFacts) => Skip | undefined = () => undefined) {
   const next: Record<string, Draft> = { ...drafts };
-  const skipped: Partial<Record<Skip, number>> = {};
-  const skip = (why: Skip) => { skipped[why] = (skipped[why] ?? 0) + 1; };
+  const skipped: Skipped = {};
   let filled = 0;
   for (const c of cells) {
-    const drafted = drafts[c.key]?.value;
-    if (c.own || c.closed) skip("locked");
-    else if (drafted !== undefined) {
-      if (drafted !== "=") skip("drafted");
-    } else if (c.notOver) skip("notOver");
-    else if (c.unscheduled) skip("unscheduled");
-    else if (c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE") skip("rest");
-    else if (c.entryId) skip("recorded");
-    // An unscheduled day without the mark is a day of a leave of absence, off work by right.
-    else if (c.offWork || c.planKind !== "WORK") skip("leave");
-    else {
-      next[c.key] = { value: "=", base: null };
+    const why = leftOut(c, value, drafts) ?? leave(c);
+    if (!why) {
+      next[c.key] = { value, base: baseOf(drafts, c.key, c.entryId) };
       filled += 1;
-    }
+    } else if (drafts[c.key]?.value !== value) tally(skipped, why);
   }
   return { drafts: next, filled, skipped };
 }
+
+/** Fill as scheduled (A3-fill): only empty work days already over. */
+export const fillSchedule = (cells: readonly CellFacts[], drafts: Drafts) => fill(cells, "=", drafts, (c) =>
+  c.unscheduled ? "unscheduled"
+    : c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE" ? "rest"
+    // An unscheduled day without the mark is a day of a leave of absence, off work by right.
+    : c.planKind !== "WORK" ? "leave" : undefined);
 
 export type PasteRefusal = "employeeNumberHeader" | "employeeNumberRequired" | "dayHeaderRequired" | "wrongMonth" | "dayOutsideMonth" | "duplicateDay" | "unlabelledMultiRow" | "unsupportedRowType" | "clockOutOnly" | "noCells";
 export type PasteResult = {
