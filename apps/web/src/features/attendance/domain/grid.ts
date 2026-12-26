@@ -55,24 +55,26 @@ export function cellFacts(key: string, row: components["schemas"]["AttendanceGri
   return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, ...dayFacts(work_date, cell), clocked: cell?.clocked };
 }
 
-/** A value that records the planned hours, alone or with overtime on top. */
+/** Whether a value records the planned hours: alone, or with overtime on top. */
 const plannedHours = (value: string) => {
   const p = parseDraft(value, undefined, false, { hours: true });
-  return p.ok && (p.entry.kind === "AS_SCHEDULED" || (p.entry.kind === "DECLARED" && p.entry.work === null));
+  if (p.ok && p.entry.kind === "AS_SCHEDULED") return "alone";
+  return p.ok && p.entry.kind === "DECLARED" && p.entry.work === null ? "more" : undefined;
 };
 export type Skip = "locked" | "drafted" | "notOver" | "clocked" | "unscheduled" | "rest" | "recorded" | "leave";
 export type Skipped = Partial<Record<Skip, number>>;
 export const tally = (skipped: Skipped, why: Skip, days = 1) => { skipped[why] = (skipped[why] ?? 0) + days; };
 
-/** Why a day is left when `value` is put on many days at once. The planned hours leave each day that needs a look first: typed already, not over, clocked without a record, on leave for some of it, or recorded, maybe with overtime. */
+/** Why a day is left when `value` is put on many days at once. The planned hours leave each day that needs a look first: typed already, not over, clocked without a record, or on leave for some of it. Alone, they also leave a recorded day, whose overtime they would take off. */
 export function leftOut(c: CellFacts, value: string, drafts: Drafts): Skip | undefined {
   if (c.own || c.closed) return "locked";
-  if (!plannedHours(value)) return undefined;
+  const planned = plannedHours(value);
+  if (!planned) return undefined;
   if (c.key in drafts) return "drafted";
   if (c.notOver) return "notOver";
   if (c.clocked) return "clocked";
   if (c.offWork) return "leave";
-  return c.entryId ? "recorded" : undefined;
+  return c.entryId && planned === "alone" ? "recorded" : undefined;
 }
 
 /** One value into every cell of a selection that takes it (⌘↵, fill down); the others are counted by their reason, except one already drafted with that value. */
