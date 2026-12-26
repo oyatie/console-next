@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Navigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { focusIfLost, focusSoon } from "../../../lib/react/announce";
@@ -44,7 +44,7 @@ export function PeriodLockPage() {
   const [formOpen, setFormOpen] = useState<boolean | null>(null);
   const [unlocking, setUnlocking] = useState<PeriodLock | null>(null);
   // The request under review is in the URL (Home links to it); the dialog follows the live list, never a stale copy.
-  const { review, unlock } = route.useSearch();
+  const { review, unlock, row, from, to } = route.useSearch();
   const navigate = route.useNavigate();
   const setReviewing = (id: string | null) => void navigate({ search: { review: id ?? undefined }, replace: true });
   const [preset, setPreset] = useState<{ domain: Domain; month: string } | null>(null);
@@ -62,6 +62,8 @@ export function PeriodLockPage() {
   const linkedRequest = linked && shownRequest(linked, locks.dataUpdatedAt);
   const linkedPending = !!linkedRequest && requestState(linkedRequest, locks.dataUpdatedAt) === "PENDING";
   const dropLink = () => void navigate({ search: {}, replace: true });
+  // A link that came from somebody's days leads back to them, once its lock is open: by this unlock, or by anybody's before.
+  const back = unlock && row && from && to ? { to: "/attendance", search: { tab: "month", month: from.slice(0, 7), row, from, to }, replace: true } as const : null;
 
   // After an unlock, focus moves once the refetched list no longer holds the lock: by then the dialog
   // has closed and React Aria has restored its focus, so the move is not undone.
@@ -80,7 +82,9 @@ export function PeriodLockPage() {
   };
   // BW-15: an unlock either waits for a second close authority or, with none, opens now and is flagged for review.
   const unlockDone = (l: PeriodLock, out: UnlockOutcome) => {
+    if (back && l.id === unlock && out.status !== "PENDING_SECOND_PERSON") return void navigate(back);
     setUnlocking(null);
+    if (unlock) dropLink();
     const until = out.lock.relockAt ?? out.request?.relockAt;
     const relock = until ? t("periodLocks.unlock.relocksAt", { at: fmtDateTime(until) }) : undefined;
     if (out.status === "PENDING_SECOND_PERSON") return recorded("periodLocks.unlockPending", l, out.request?.requestedAt ?? l.lockedAt, relock);
@@ -150,11 +154,12 @@ export function PeriodLockPage() {
   );
   const dialogs = (
     <>
-      <UnlockDialog lock={unlocking ?? (linked && !linkedPending ? linked : null)} onClose={() => (setUnlocking(null), unlock && dropLink())} onDone={(l, out) => (unlock && dropLink(), unlockDone(l, out))} />
+      <UnlockDialog lock={unlocking ?? (linked && !linkedPending ? linked : null)} lateDays={!unlocking && back !== null} onClose={() => (setUnlocking(null), unlock && dropLink())} onDone={unlockDone} />
       <UnlockRequestDialog lock={items.find((l) => l.id === (review ?? (linkedPending ? unlock : undefined))) ?? null} asOf={locks.dataUpdatedAt} onClose={() => setReviewing(null)} onDone={decided} />
     </>
   );
 
+  if (back && rows.unlocked.some((x) => x.id === unlock)) return <Navigate {...back} />;
   return (
     <SettingsPattern
       q={READY_LOCK_SHELL}

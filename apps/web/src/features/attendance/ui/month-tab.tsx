@@ -1,5 +1,5 @@
-import { lazy, Suspense, useMemo, useState } from "react";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
@@ -12,12 +12,12 @@ import { useNarrow } from "../../../ui/dock-sheet/use-narrow";
 import { EmptyState } from "../../../ui/empty-state";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { at, rectIn, rectSize, type Range } from "../../../ui/sheet-grid/range";
-import { monthGridPages, type GridRow, type SaveReceipt } from "../api";
+import { monthGridPages, personMonthQuery, type GridRow, type SaveReceipt } from "../api";
 import { shiftMonth } from "../domain/month";
-import { cellKey, draftState, splitKey } from "../domain/grid";
+import { cellFacts, cellKey, draftState, fillSchedule, splitKey } from "../domain/grid";
 import { suggestFix } from "../domain/grammar";
-import { pageState } from "../domain/month-state";
-import { adjustedText, dayPaneHead, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
+import { closed, pageState } from "../domain/month-state";
+import { adjustedText, dayPaneHead, fillText, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { FirstSchedule } from "./first-schedule";
 import { MonthConsoleView } from "./month-console-view";
@@ -29,6 +29,7 @@ import type { AssignTarget } from "./assign-sheet";
 import { UndoBatchSheet } from "./undo-batch-sheet";
 import { useDrafts } from "./use-drafts";
 import { useOnline } from "../../../lib/react/use-online";
+import { queryView } from "../../../lib/react/query-view";
 import { usePlanKinds } from "./use-plan-kinds";
 import s from "./records.module.css";
 
@@ -70,10 +71,11 @@ export function MonthTab() {
   const declaredHours = useDeclaredHours();
   const narrow = useNarrow();
   // Keep hook indices 0..5 stable for unit-test mocks.
-  const [range, setRange] = useState<Range | null>(null);
+  // A link may name a person's days: they open selected, with the grid ready for a key.
+  const asked = search.row && search.from && search.to ? { anchor: { row: search.row, col: search.from }, focus: { row: search.row, col: search.to } } : null;
+  const [range, setRange] = useState<Range | null>(asked);
   const [dock, setDock] = useState<Dock>(null);
   const [note, setNote] = useState<string | null>(null);
-  const feedback = [note, store.problem && t(`attendanceRecords.drafts.${store.problem}`)].filter(Boolean).join(" · ");
   const [receipt, setReceipt] = useState<SaveReceipt | null>(null);
   const [undo, setUndo] = useState(false);
   const [assign, setAssign] = useState<AssignTarget | null>(null);
@@ -81,10 +83,38 @@ export function MonthTab() {
   const [dayMode, setDayMode] = useState<DayDockMode>("view");
   const go = (patch: Record<string, unknown>) => void navigate({ search: (x) => ({ ...x, ...patch }) });
 
+  const [arriving, setArriving] = useState(asked !== null);
+  const [linked] = useState(range);
+  const theirRow = asked?.focus.col.slice(0, 7) === shown ? rows.find((r) => r.employee_id === asked.focus.row) : undefined;
+  const waiting = arriving && !theirRow && !held && grid.isSuccess && asked?.focus.col.slice(0, 7) === month;
+  // One read of the person says whether they are here at all, before the pages are gone through for their row.
+  // shortcut: 100 people a page; let the month read start at a person once companies of thousands come here often.
+  const theirs = useQuery({ ...personMonthQuery(asked?.focus.row ?? "", month), enabled: waiting && grid.hasNextPage, retry: false });
+  // A refusal is no answer to that: the read refuses a month of which only some days may be seen, and the grid shows those.
+  const absent = waiting && (!grid.hasNextPage || queryView(theirs) === "not-found");
+  const looking = waiting && !absent && theirs.isFetched && !grid.isFetchingNextPage && !grid.isFetchNextPageError;
+  const { fetchNextPage } = grid;
+  useEffect(() => {
+    if (looking) void fetchNextPage();
+  }, [looking, fetchNextPage]);
+  const feedback = [note, absent && t("attendanceRecords.scope.personUnavailable"), store.problem && t(`attendanceRecords.drafts.${store.problem}`)].filter(Boolean).join(" · ");
+
   const drafts = Object.entries(store.drafts);
   const kindOf = usePlanKinds(rows);
   const bad = drafts.filter(([k, d]) => !draftState(d, kindOf(k), declaredHours).ok);
-  const size = rectSize(rectIn(range, { rows: rows.map((r) => r.employee_id), cols: days }));
+  const filteredRows = useMemo(() => filterMonthRows(rows, filter), [rows, filter]);
+  const rect = rectIn(range, { rows: filteredRows.map((r) => r.employee_id), cols: days });
+  const size = rectSize(rect);
+  const picked = rect ? filteredRows.slice(rect.top, rect.bottom + 1) : [];
+  // The month's state above the grid is the linked person's only while they are the one selected.
+  const them = picked.length === 1 && picked[0] === theirRow ? theirRow : undefined;
+  const asScheduled = () => {
+    if (held) return setNote(t("attendanceRecords.grid.held"));
+    const dates = rect ? days.slice(rect.left, rect.right + 1) : [];
+    const done = fillSchedule(picked.flatMap((r) => dates.map((d) => cellFacts(cellKey(r.employee_id, d), r, closed(r.month_state)))), store.drafts);
+    store.set(done.drafts);
+    setNote(fillText(done));
+  };
   const focusKey = range ? cellKey(range.focus.row, range.focus.col) : null;
   const focusDraft = focusKey ? store.drafts[focusKey] : undefined;
   const focusState = focusDraft ? draftState(focusDraft, kindOf(focusKey!), declaredHours) : null;
@@ -100,6 +130,7 @@ export function MonthTab() {
   };
   const act = (a: GridAct) => {
     if (a.kind === "save") openSave();
+    else if (a.kind === "fill") asScheduled();
     else if (a.kind === "month") go({ month: shiftMonth(month, a.step) });
     else if (a.kind === "note") setNote(a.message);
     else if (a.kind === "assign") setAssign({ kind: "PERSON", id: a.row.employee_id, name: a.row.name });
@@ -141,7 +172,6 @@ export function MonthTab() {
       issuePeopleCount: Math.max(serverSummary.issue_people_count, local.issuePeopleCount),
     };
   }, [rows, total, days, serverSummary]);
-  const filteredRows = useMemo(() => filterMonthRows(rows, filter), [rows, filter]);
   const openIssues = useMemo(() => extractOpenIssues(rows), [rows]);
   const openIssue = (item: OpenIssueRow) => {
     setRange(at(item.employeeId, item.date));
@@ -152,17 +182,20 @@ export function MonthTab() {
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
       {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
-      <MonthStateBanner state={monthState} month={shown} />
+      <MonthStateBanner state={them ? pageState([them.month_state]) : monthState} month={shown} days={them ? { row: them.employee_id, from: search.from!, to: search.to! } : undefined} />
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}
         </Banner>
       )}
       {feedback && <p className={`muted ${s.selection}`} role="status">{feedback}</p>}
-      {size.cells > 1 && (
-        <p className={s.selection} role="status">
-          {t(size.cells > CAP ? "attendanceRecords.selection.over" : "attendanceRecords.selection.count", { people: size.people, days: size.days, cells: size.cells })}
-        </p>
+      {(size.cells > 1 || (rect && range === linked)) && (
+        <div className={`${s.filterPair} ${s.selection}`}>
+          <p role="status">
+            {t(size.cells > CAP ? "attendanceRecords.selection.over" : "attendanceRecords.selection.count", { people: size.people, days: size.days, cells: size.cells })}
+          </p>
+          {picked.some((r) => !r.own && !closed(r.month_state)) && <Button size="sm" onClick={asScheduled}>{t("attendanceRecords.rail.asScheduled")}</Button>}
+        </div>
       )}
       {receipt && (
         <Receipt
@@ -246,6 +279,7 @@ export function MonthTab() {
       store={store}
       held={held}
       range={range}
+      onArrived={arriving ? () => setArriving(false) : undefined}
       onRange={(r) => (setNote(null), setRange(r))}
       act={act}
       notes={notes}

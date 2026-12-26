@@ -26,6 +26,9 @@ declare module "@tanstack/react-router" {
 
 /** A non-empty string search param, else absent. */
 export const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+/** A person's days that a link selects in the attendance month grid. */
+export const gridDays = (s: Record<string, unknown>): { row?: string; from?: string; to?: string } => ({ row: str(s.row), from: day(s.from), to: day(s.to) });
 /** A boolean search param written as `true` or `"true"`, else absent. */
 export const flag = (v: unknown) => v === true || v === "true" || undefined;
 
