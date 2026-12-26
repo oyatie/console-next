@@ -61,10 +61,8 @@ impl PgAttendanceStore {
         let id = Uuid::new_v4();
         with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
             close_month_lock(tx, caller.org_id, month).await?;
-            if branch.is_none() {
-                // No schedule or HR change may commit between judging the days and storing them.
-                console_platform_db::lock_close_key(tx, caller.org_id).await?;
-            }
+            // No schedule or HR change may commit between judging the days and storing them.
+            console_platform_db::lock_close_key(tx, caller.org_id).await?;
             let checks = close_checks(tx, caller.org_id, month, branch).await?;
             // The month's rule, read before this close exists: a new close has no snapshot yet.
             let rule = records::weekly_limit::FirstRuleMonths::load(tx).await?.rule(month);

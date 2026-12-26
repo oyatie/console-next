@@ -2,24 +2,28 @@
 //! Crews an employee import names: each person joins the crew of that name at
 //! the workplace they are placed at today, made there when the workplace has
 //! none. Nothing is moved: a person already in that crew is left as is, and
-//! one in another crew (today or later) is held for a person to decide. No
-//! schedule or pattern is made, and no membership is ended.
+//! one in another crew (today or later) is held for a person to decide, as is
+//! everyone at a workplace whose month is closed: a crew brings its schedule
+//! along. No schedule or pattern is made, and no membership is ended.
 
 use std::collections::BTreeMap;
 
 use console_attendance_application::CallerScope;
+use console_attendance_domain::schedule::month_of;
 use console_kernel_core::AuditEvent;
+use console_platform_db::lock_close_key;
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::org::{load_org, load_roster};
 use super::universe::today_kst;
-use super::{ScheduleStoreError, audit, fingerprint};
+use super::{Closes, ScheduleStoreError, audit, fingerprint};
 
 /// Why a person was not put in their crew.
 pub const HELD_OVERLAP: &str = "crew_membership_overlap";
 pub const HELD_NAME: &str = "crew_name_invalid";
+pub const HELD_CLOSED: &str = "schedule_month_closed";
 
 /// One crew at one workplace and what happens to the people the file puts in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,8 +58,13 @@ pub async fn join_import_crews(
     members: &[(Uuid, String)],
     write: bool,
 ) -> Result<(ImportCrewPlan, Vec<AuditEvent>), ScheduleStoreError> {
+    if write {
+        // Whoever closes, locks or plans a month waits here. A clock-in must not: thousands of people take seconds.
+        lock_close_key(tx, caller.org_id).await?;
+    }
     let today = today_kst();
     let org = load_org(tx).await?;
+    let closes = Closes::load(tx).await?;
     let placed: BTreeMap<Uuid, (Uuid, Option<Uuid>)> = load_roster(tx, today, None)
         .await?
         .into_iter()
@@ -142,6 +151,11 @@ pub async fn join_import_crews(
                 }
             }
         }
+        let branch = org.workplaces.get(&workplace).and_then(|w| w.branch_id);
+        let closed = closes
+            .closed(&[branch])
+            .last()
+            .is_some_and(|m| *m >= month_of(today));
         for person in people {
             if write {
                 // The lock the one-crew trigger takes: the check below sees every committed membership.
@@ -163,6 +177,10 @@ pub async fn join_import_crews(
                 .bind(person).bind(today).fetch_one(tx.as_mut()).await?;
             if other {
                 crew.held.push((person, HELD_OVERLAP));
+                continue;
+            }
+            if closed {
+                crew.held.push((person, HELD_CLOSED));
                 continue;
             }
             if let (true, Some(id)) = (write, crew.crew_id) {

@@ -9,4 +9,5 @@ properties:
   reason:
     type: string
     description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
-      characters) or crew_unplaced (not placed at a workplace today).
+      characters), schedule_month_closed (attendance of this or a later month is closed at the workplace) or
+      crew_unplaced (not placed at a workplace today).

@@ -23991,7 +23991,7 @@ export interface components {
         EmployeeImportCrewPerson: {
             employee_id: components["schemas"]["Uuid"];
             name: string;
-            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters) or crew_unplaced (not placed at a workplace today). */
+            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters), schedule_month_closed (attendance of this or a later month is closed at the workplace) or crew_unplaced (not placed at a workplace today). */
             reason: string;
         };
         EmployeeImportCrews: {

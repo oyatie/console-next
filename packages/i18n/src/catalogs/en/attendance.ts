@@ -132,7 +132,7 @@ export const enAttendance = {
   "attendance.refusal.crew_name_taken": "This workplace already has a crew with that name. Enter another name.",
   "attendance.refusal.crew_membership_overlap": "Someone is already scheduled into another crew after that date. Settle that first.",
   "attendance.refusal.employee_not_in_workplace": "Someone is not placed at this crew's workplace. Only people of the same workplace can be added.",
-  "attendance.refusal.holiday_month_closed": "A company holiday cannot fall in a closed month. Change the start year or request a period unlock.",
+  "attendance.refusal.holiday_month_closed": "A company holiday cannot change in a closed month. Choose another year or request a period unlock.",
   "attendance.refusal.holiday_retire_year_invalid": "A holiday can be retired from this year or a later one.",
   "attendance.refusal.holiday_rule_invalid": "The date rule does not fit. Choose a date for one day, or a month and day for every year.",
   "attendance.monthConsole.filter.label": "Attendance filter",
