@@ -11,19 +11,18 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { EmptyState } from "../../../ui/empty-state";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { MonthGridPattern } from "../../../ui/patterns/month-grid";
-import type { GridFooterRow } from "../../../ui/person-day-grid/person-day-grid";
 import type { SidePaneSpec } from "../../../ui/pane-grid/pane-grid-side";
 import type { Range } from "../../../ui/sheet-grid/range";
 import { treeQuery, type GridRow } from "../api";
-import { hours } from "../domain/day";
 import { duration } from "../domain/minutes";
 import type { PageState } from "../domain/month-state";
 import { refusalText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { MonthConsoleBottom } from "./month-console-bottom";
+import { monthFooterRows } from "./month-console-footer";
 import { MonthConsoleSummary } from "./month-console-summary";
-import { summarizeDailyFooter, type MonthFilter, type OpenIssueRow, type summarizeMonth } from "../domain/month-console-summary";
+import type { MonthFilter, OpenIssueRow, summarizeMonth } from "../domain/month-console-summary";
 import { MonthGridView, type GridAct } from "./month-grid-view";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
@@ -44,6 +43,8 @@ type Props = {
   monthState: PageState;
   filter: MonthFilter;
   onFilter: (f: MonthFilter) => void;
+  /** The days an after-close filter asks about, in place of the open exceptions. */
+  late?: { label: string; days: readonly OpenIssueRow[] };
   summary: ReturnType<typeof summarizeMonth>;
   workPatternSummary?: string | null;
   openIssues: readonly OpenIssueRow[];
@@ -82,6 +83,7 @@ export function MonthConsoleView({
   monthState,
   filter,
   onFilter,
+  late,
   summary,
   workPatternSummary,
   openIssues,
@@ -112,34 +114,7 @@ export function MonthConsoleView({
       : null;
   const focusedRow = range ? rows.find((r) => r.employee_id === range.focus.row) : undefined;
   const activeRow = focusedRow ?? filteredRows[0] ?? rows[0];
-  const dailyFooter = useMemo(() => summarizeDailyFooter(filteredRows, days), [filteredRows, days]);
-  const footerRows: readonly GridFooterRow[] = useMemo(() => {
-    if (filteredRows.length === 0) return [];
-    const hasApprovedOt = dailyFooter.approvedOtMinutes.some((m) => m > 0);
-    return [
-      {
-        key: "worked-headcount",
-        label: t("attendance.monthConsole.grid.footer.workedHeadcount"),
-        day: (c) => (dailyFooter.workedCount[c] ? dailyFooter.workedCount[c] : null),
-        tail: [
-          dailyFooter.recognisedMinutes ? duration(dailyFooter.recognisedMinutes) : "–",
-          dailyFooter.outsideMinutes ? duration(dailyFooter.outsideMinutes) : "–",
-          dailyFooter.unapprovedMinutes ? duration(dailyFooter.unapprovedMinutes) : "–",
-          dailyFooter.issueCount > 0 ? t("attendance.count", { count: dailyFooter.issueCount }) : "–",
-        ],
-      },
-      ...(hasApprovedOt
-        ? [
-            {
-              key: "approved-ot",
-              label: t("attendance.monthConsole.grid.footer.approvedOvertime"),
-              day: (c: number) => (dailyFooter.approvedOtMinutes[c] ? hours(dailyFooter.approvedOtMinutes[c]!) : null),
-              tail: [null, null, null, null],
-            },
-          ]
-        : []),
-    ];
-  }, [filteredRows.length, dailyFooter]);
+  const footerRows = useMemo(() => monthFooterRows(filteredRows, days), [filteredRows, days]);
   const consoleSaveButton = (
     <Button size="sm" variant={saveOpen ? "secondary" : "primary"} className={s.nowrap} disabled={!!saveWhy} onClick={onOpenSave}>
       {t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} />
@@ -206,6 +181,7 @@ export function MonthConsoleView({
                 { id: "all", label: t("home.inbox.filter.all") },
                 { id: "issues", label: t("attendance.monthConsole.filter.issues"), count: summary.issuePeopleCount || undefined, tone: summary.issuePeopleCount > 0 ? "warn" : undefined },
                 { id: "overtime", label: t("attendance.monthConsole.filter.overtime"), count: summary.overtimePeopleCount || undefined },
+                ...(late ? [{ id: filter, label: late.label }] : []),
               ]}
             />
           </>
@@ -291,7 +267,7 @@ export function MonthConsoleView({
           </>
         )
       }
-      bottom={rows.length > 0 ? <MonthConsoleBottom issues={openIssues} selectedKey={selectedDayKey} onInspect={onInspectIssue} /> : undefined}
+      bottom={rows.length > 0 ? <MonthConsoleBottom key={filter} title={late?.label} issues={late?.days ?? openIssues} selectedKey={selectedDayKey} onInspect={onInspectIssue} /> : undefined}
       record={record}
       overlays={overlays}
       statusSegments={rows.length > 0 ? [

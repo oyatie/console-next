@@ -34,6 +34,7 @@ async fn a_correction_keeps_both_values_and_a_void_can_be_restored(owner: PgPool
         evidence: paper(),
         hours: None,
         approves_minutes: 0,
+        clocked_at: None,
     };
     let blank = CorrectInput {
         long_span_confirmed: false,
@@ -42,6 +43,7 @@ async fn a_correction_keeps_both_values_and_a_void_can_be_restored(owner: PgPool
         evidence: paper(),
         hours: None,
         approves_minutes: 0,
+        clocked_at: None,
     };
     assert_eq!(
         code(w.store.correct_entry(&hr, &key(), first, blank).await),

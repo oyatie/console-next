@@ -40,6 +40,7 @@ pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     records::DAYS_PATH,
     records::MONTH_PATH,
     records::PERSON_MONTH_PATH,
+    records::ENTRIES_KEEP_PATH,
     records::ENTRIES_PREVIEW_PATH,
     records::ENTRIES_PATH,
     records::BATCH_UNDO_PATH,

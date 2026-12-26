@@ -42,3 +42,6 @@ properties:
     - LINKED
   duplicate:
     type: boolean
+  after_close:
+    type: boolean
+    description: The day was already closed and no closed record holds this time, so HR sees the day as clocked after the close until a record does. On the answer to a clock event alone; absent otherwise.

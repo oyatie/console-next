@@ -2,6 +2,7 @@ import { ApiError, api, unwrap } from "@console/api";
 import type { components, operations } from "@console/api/schema";
 import { cursorPages, get } from "../../lib/query";
 import { addDays, isDate, nextMonday } from "../../ui/date/days";
+import type { AfterCloseFilter } from "./domain/month-console-summary";
 export { ApiError, session } from "@console/api";
 
 type S = components["schemas"];
@@ -133,8 +134,8 @@ export const dayBoardQuery = (
   } };
 };
 /** The month grid, 100 people a page by keyset (useInfiniteQuery). */
-export const monthGridPages = (month: string, workplace_id?: string, unit_id?: string, legal_entity_id?: string) =>
-  cursorPages("/api/v1/attendance/month", { month, workplace_id, unit_id, ...(legal_entity_id ? { legal_entity_id } : {}), limit: 100 });
+export const monthGridPages = (month: string, workplace_id?: string, unit_id?: string, legal_entity_id?: string, after_close?: AfterCloseFilter) =>
+  cursorPages("/api/v1/attendance/month", { month, workplace_id, unit_id, ...(legal_entity_id ? { legal_entity_id } : {}), ...(after_close ? { after_close } : {}), limit: 100 });
 export const personMonthQuery = (employee_id: string, month: string) => get("/api/v1/attendance/people/{employee_id}/month", { params: { path: { employee_id }, query: { month } } });
 
 // The preview writes nothing; it answers what the save would do, and the save re-checks every cell.
@@ -146,6 +147,9 @@ export const correctEntry = (entry_id: string, body: S["AttendanceCorrectInput"]
   unwrap(api.POST("/api/v1/attendance/entries/{entry_id}/correct", { params: { path: { entry_id }, ...idem(key) }, body }));
 export const voidEntry = (entry_id: string, body: S["AttendanceVoidInput"], key: string) =>
   unwrap(api.POST("/api/v1/attendance/entries/{entry_id}/void", { params: { path: { entry_id }, ...idem(key) }, body }));
+
+/** Keeps the records of days clocked after the close as they are, or (`keep: false`) takes that back. */
+export const keepRecords = (body: S["AttendanceKeepInput"]) => unwrap(api.POST("/api/v1/attendance/entries/keep", { body }));
 
 /** The conflicts of a 409 entry_conflict (error.details.conflicts), or none. */
 export const conflictsOf = (e: unknown): Conflict[] =>

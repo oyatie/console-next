@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [days, keep]
+properties:
+  keep: { type: boolean, description: 'True keeps the records; false takes that back, and the days are asked about again.' }
+  days:
+    type: array
+    minItems: 1
+    maxItems: 10000
+    items:
+      type: object
+      additionalProperties: false
+      required: [entry_id, clocked_at]
+      properties:
+        entry_id: { $ref: '#/components/schemas/Uuid' }
+        clocked_at: { type: string, format: date-time, description: 'As read with the day. Refused with late_clock_changed once the person has clocked again or the record has changed.' }

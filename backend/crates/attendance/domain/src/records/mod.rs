@@ -7,7 +7,7 @@ mod half_leave;
 mod marks;
 mod open_clock;
 mod planned_vs_actual;
-mod recognise;
+pub(crate) mod recognise;
 mod recognition_interval;
 mod weekly;
 mod words;

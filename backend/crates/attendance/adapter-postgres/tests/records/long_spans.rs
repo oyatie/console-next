@@ -117,6 +117,7 @@ async fn correction_uses_the_same_confirmation_guard_and_preserves_history(owner
         evidence: paper(),
         hours: None,
         approves_minutes: 0,
+        clocked_at: None,
     };
     let result = w
         .store

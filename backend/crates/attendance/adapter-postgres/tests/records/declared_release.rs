@@ -49,6 +49,7 @@ async fn every_write_refuses_hours_until_released(owner: PgPool) {
         evidence: paper(),
         hours,
         approves_minutes: 0,
+        clocked_at: None,
     };
     for (correction, code) in [
         (fix("8h+2", None), "overtime_typed"),

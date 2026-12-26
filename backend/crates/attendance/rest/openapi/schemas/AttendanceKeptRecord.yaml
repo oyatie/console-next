@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: The record stays as it is beside what was clocked after the close.
+required: [by_name, at, clocked_at]
+properties:
+  by_name: { type: string, description: Who decided it. Empty when the reader may not see operators. }
+  at: { type: string, format: date-time }
+  clocked_at: { type: string, format: date-time, description: The clock event it was decided on. }
+  left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record. Absent while a clock-in or a clock-out was missing.' }

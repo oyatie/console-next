@@ -17,27 +17,29 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;
 
-pub(super) fn new_hr_state(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> super::HrState {
-    let rrn_vault = crate::rrn_vault_tenant::from_env_logged_for_pool(pool.clone());
-    let hr = HrService::new(pool.clone())
-        .with_rrn_vault(rrn_vault.clone())
-        .with_org_units(crate::entity_wiring::org_unit_port())
-        .with_bank_sole_holder(Arc::new(
-            crate::wiring::bank_sole_holder::PgBankSoleHolderPort,
-        ));
-    #[cfg(feature = "payroll")]
-    let hr = hr.with_next_paydays(Arc::new(crate::wiring::next_payday::PgNextPaydayPort));
-    super::HrState {
-        hr,
-        pool,
-        leave_command_store: None,
-        jwt_verifier,
-        passkey_step_up: None,
-        rrn_vault,
-    }
-}
-
 impl super::HrState {
+    #[must_use]
+    pub fn new(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> Self {
+        let rrn_vault = crate::rrn_vault_tenant::from_env_logged_for_pool(pool.clone());
+        let hr = HrService::new(pool.clone())
+            .with_rrn_vault(rrn_vault.clone())
+            .with_org_units(crate::entity_wiring::org_unit_port())
+            .with_bank_sole_holder(Arc::new(
+                crate::wiring::bank_sole_holder::PgBankSoleHolderPort,
+            ));
+        #[cfg(feature = "payroll")]
+        let hr = hr.with_next_paydays(Arc::new(crate::wiring::next_payday::PgNextPaydayPort));
+        Self {
+            hr,
+            pool,
+            leave_command_store: None,
+            jwt_verifier,
+            passkey_step_up: None,
+            rrn_vault,
+            self_clock: false,
+        }
+    }
+
     #[must_use]
     pub fn with_rrn_vault(mut self, rrn_vault: Option<Arc<dyn RrnVault>>) -> Self {
         self.hr = self.hr.with_rrn_vault(rrn_vault.clone());

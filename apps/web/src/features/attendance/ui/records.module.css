@@ -45,6 +45,8 @@
 }
 .inline { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; }
 .strip { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+/* A count that wraps stays with the text around it. */
+.count { text-align: start; }
 
 /* Keep close anchored while the day record and its available verbs load. */
 .dayActions { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); width: 100%; }

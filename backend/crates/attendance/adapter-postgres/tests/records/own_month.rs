@@ -143,6 +143,7 @@ async fn a_worked_month_shows_what_the_board_shows_and_every_decision(owner: PgP
         evidence: paper(),
         hours: None,
         approves_minutes: 0,
+        clocked_at: None,
     };
     w.store
         .correct_entry(&w.hr(), &key(), entry(day(4)), fix)

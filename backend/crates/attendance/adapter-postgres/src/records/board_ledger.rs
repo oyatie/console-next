@@ -98,6 +98,8 @@ mod tests {
             off_work,
             half_leave: Vec::new(),
             clock: None,
+            after_close: None,
+            kept: None,
         }
     }
 

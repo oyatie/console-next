@@ -21,6 +21,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::board_ledger::{Counted, classify};
+use super::clocks::{clocks, unrecorded};
 use super::day::{count, day_read};
 use super::decisions::DayRecords;
 use super::roster::{load_members, own_employee};
@@ -188,6 +189,7 @@ impl PgAttendanceStore {
                     let part_time = PartTime::load(tx, &ids, lead, date).await?;
                     let judged = date < today;
                     let closes = Closes::load(tx).await?;
+                    let clocks = clocks(tx, &ids, date, date).await?;
                     let mut ledger = Ledger::default();
                     let mut marks = MarkCounts::default();
                     let mut issues = BTreeMap::<Mark, IssueGroup>::new();
@@ -236,12 +238,17 @@ impl PgAttendanceStore {
                                 })
                                 .count += 1;
                         }
+                        let clock = clocks.get(&p.id).and_then(|days| days.get(&date));
+                        let clock = unrecorded(clock.copied(), entry.as_ref());
                         let row = BoardRow {
                             employee_id: p.id,
                             employee_number: p.number.clone(),
                             name: p.name.clone(),
                             own: own == Some(p.id),
-                            day: day_read(date, e, entry),
+                            day: DayRead {
+                                clock,
+                                ..day_read(date, e, entry)
+                            },
                             month_state: closes.state(date, &[branch_of(&u, p)]),
                         };
                         let counted = classify(&mut ledger, judged, &row.day);

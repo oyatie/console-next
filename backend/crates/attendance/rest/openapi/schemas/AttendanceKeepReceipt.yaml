@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [days]
+properties:
+  days: { type: integer, minimum: 0, description: The days this request decided. }

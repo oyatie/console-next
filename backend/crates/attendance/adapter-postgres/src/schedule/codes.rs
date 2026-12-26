@@ -37,6 +37,8 @@ pub const EVIDENCE_CONFIRMER_REQUIRED: &str = "evidence_confirmer_required";
 pub const NOT_ON_ROSTER: &str = "not_on_roster";
 pub const NOTHING_TO_SAVE: &str = "nothing_to_save";
 pub const OWN_ROW: &str = "own_row";
+/// The record or the clock events of a day changed since they were read.
+pub const LATE_CLOCK_CHANGED: &str = "late_clock_changed";
 /// One save carries a person-day twice.
 pub const DAY_TWICE: &str = "day_twice";
 /// The save would approve other typed overtime than the preview showed.

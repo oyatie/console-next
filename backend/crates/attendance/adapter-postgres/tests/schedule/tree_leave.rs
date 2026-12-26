@@ -90,6 +90,7 @@ async fn a_person_on_a_leave_of_absence_who_recorded_time_owes_a_schedule_in_the
             base_entry_id: None,
             hours: None,
             approves_minutes: 0,
+            clocked_at: None,
         }],
         source: EntrySource::Manual,
         evidence: Evidence {

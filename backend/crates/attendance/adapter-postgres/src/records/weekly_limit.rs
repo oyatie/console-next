@@ -29,6 +29,11 @@ pub(crate) fn lead(first: Date) -> Date {
     first - Duration::days(6)
 }
 
+/// The first and last day of the weeks that hold `first..=last`, at the widest.
+pub(crate) fn weeks(first: Date, last: Date) -> (Date, Date) {
+    (lead(first), last + Duration::days(6))
+}
+
 /// The rule each month is classified under: the first rule before the month the weekly limit
 /// took effect, and in a month closed under the first rule (a close with no snapshot, taken
 /// before snapshots were, or with only first-rule ones); the weekly limit otherwise.
@@ -139,6 +144,11 @@ impl PartTime {
         self.limits(person, date).weekly
     }
 
+    /// What [`apply`] needs to know of the day on which `p` is placed.
+    pub(crate) fn key(&self, u: &Universe, p: &Person, date: Date) -> (Date, Date, Limits) {
+        (date, u.week_start(p, date), self.limits(p.id, date))
+    }
+
     /// The limits of `person` on `date`: the latest part-time terms in force, never above 40
     /// hours a week.
     fn limits(&self, person: Uuid, date: Date) -> Limits {
@@ -217,7 +227,7 @@ pub(crate) fn person_days(
             let entry = records.entries.remove(&(m.id, d));
             let thresholds = settings.for_entity(p.legal_entity_id)?;
             let e = evaluate_day(u, &p, d, entry.as_ref(), records, today, thresholds);
-            keys.push((d, u.week_start(&p, d), part_time.limits(m.id, d)));
+            keys.push(part_time.key(u, &p, d));
             days.push((d, p, e, entry));
         }
         d += Duration::days(1);

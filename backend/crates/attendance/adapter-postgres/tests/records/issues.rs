@@ -279,4 +279,5 @@ async fn two_thousand_people_page_stably_with_unpaged_counts_within_budget(owner
         elapsed.as_secs_f64() < 2.0,
         "2,000 people over 31 days took {elapsed:?}"
     );
+    super::after_close_scale::october_closed_on_the_20th(&w).await;
 }

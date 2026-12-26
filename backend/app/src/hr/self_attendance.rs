@@ -2,6 +2,9 @@
 use super::*;
 use console_settings_domain::{SettingKey, SettingValue};
 
+mod after_close;
+use after_close::{ClockedResponse, lock_over, refuse_locked};
+
 /// What the clock button of the person's own records stands on.
 #[derive(Debug, Serialize)]
 pub(super) struct OwnClocking {
@@ -26,15 +29,18 @@ async fn open_shift(
 ) -> Result<Option<OpenShift>, HrError> {
     let open = console_attendance_adapter_postgres::open_shift(tx, *org.as_uuid(), employee)
         .await
-        .map_err(|error| {
-            tracing::error!(%error, "open shift read failed");
-            HrError::internal("employee attendance request failed")
-        })?;
+        .map_err(read_failed)?;
     Ok(open.map(|open| OpenShift {
         work_date: open.work_date.to_string(),
         missing_out: open.missing_out,
         next: if open.over { "CLOCK_IN" } else { "CLOCK_OUT" },
     }))
+}
+
+#[cfg(feature = "attendance")]
+fn read_failed(error: impl std::fmt::Display) -> HrError {
+    tracing::error!(%error, "attendance read failed");
+    HrError::internal("employee attendance request failed")
 }
 
 /// Without the attendance module no schedule says when a shift ends.
@@ -125,26 +131,28 @@ pub(super) async fn create_my_attendance_record(
     State(state): State<HrState>,
     Extension(principal): Extension<Principal>,
     Json(body): Json<CreateEmployeeAttendanceRecordRequest>,
-) -> Result<Json<EmployeeAttendanceRecordResponse>, HrApiError> {
+) -> Result<Json<ClockedResponse>, HrApiError> {
     let org = principal.org_id;
     let actor = principal.user_id;
     let kind = normalize_attendance_kind(&body.kind)?;
     let idempotency_key = normalize_idempotency_key(body.idempotency_key)?;
     let note = normalize_attendance_note(body.note)?;
+    let keeps_closed = state.self_clock;
 
     let response = with_audits::<_, _, HrError>(&state.pool, org, move |tx| {
         Box::pin(async move {
             let linked = attendance_access::linked_employee(tx, org, actor).await?;
 
-            if let Some(existing) =
+            if let Some(record) =
                 load_attendance_record_by_idempotency_key(tx, linked.employee_id, &idempotency_key)
                     .await?
             {
-                if existing.kind.as_str() != kind || existing.note != note {
+                if record.kind.as_str() != kind || record.note != note {
                     return Err(HrError::from_kernel(KernelError::conflict(
                         "idempotency key already used with different attendance payload",
                     )));
                 }
+                let existing = ClockedResponse::of(tx, *org.as_uuid(), record).await?;
                 return Ok((existing, Vec::new()));
             }
 
@@ -167,9 +175,8 @@ pub(super) async fn create_my_attendance_record(
             .bind(linked.employee_id)
             .fetch_optional(tx.as_mut())
             .await?;
-            let long_ago = open_shift(tx, org, linked.employee_id)
-                .await?
-                .is_some_and(|open| open.next == "CLOCK_IN");
+            let open = open_shift(tx, org, linked.employee_id).await?;
+            let long_ago = open.as_ref().is_some_and(|open| open.next == "CLOCK_IN");
             // It may come from a page left open since: only the person knows that they leave only now.
             if long_ago && kind == "CLOCK_OUT" && !body.long_span_confirmed {
                 return Err(HrError::from_kernel(
@@ -225,27 +232,9 @@ pub(super) async fn create_my_attendance_record(
                 )
                 .as_bytes(),
             );
-
-            // Freeze-window gate: an attendance write that stamps a work_date
-            // inside a locked payroll period must fail closed (rolls back the
-            // whole attendance record + material-ref transaction, 409).
-            let work_date_parsed = Date::parse(
-                &work_date,
-                &time::format_description::well_known::Iso8601::DATE,
-            )
-            .map_err(|e| {
-                HrError::from_kernel(KernelError::internal(format!(
-                    "attendance work_date unparseable: {e}"
-                )))
-            })?;
-            console_platform_db::assert_employee_payroll_period_open(
-                tx,
-                *org.as_uuid(),
-                linked.employee_id,
-                work_date_parsed,
-            )
-            .await
-            .map_err(HrError::from_kernel)?;
+            if !keeps_closed {
+                refuse_locked(tx, *org.as_uuid(), linked.employee_id, &work_date).await?;
+            }
 
             let ref_id: Uuid = sqlx::query_scalar(
                 r#"
@@ -268,12 +257,16 @@ pub(super) async fn create_my_attendance_record(
             .fetch_one(tx.as_mut())
             .await?;
 
-            let response = employee_attendance_record_from_parts(
+            let record = employee_attendance_record_from_parts(
                 record_row,
                 linked.display_name,
                 ref_id,
                 false,
             )?;
+            // A clock-out after midnight belongs to the day of its clock-in.
+            let day = open.filter(|_| kind == "CLOCK_OUT");
+            let day = day.map_or(work_date, |open| open.work_date);
+            let lock = lock_over(tx, *org.as_uuid(), &record, &day).await?;
 
             let attendance_audit = AuditEvent::new(
                 Some(actor),
@@ -288,10 +281,11 @@ pub(super) async fn create_my_attendance_record(
                 None,
                 Some(json!({
                     "employee_id": linked.employee_id,
-                    "kind": response.kind,
-                    "state_after": response.state_after,
-                    "work_date": response.work_date,
+                    "kind": record.kind,
+                    "state_after": record.state_after,
+                    "work_date": record.work_date,
                     "payroll_material_ref_id": ref_id,
+                    "period_lock_id": lock,
                 })),
             );
             let payroll_audit = AuditEvent::new(
@@ -308,11 +302,12 @@ pub(super) async fn create_my_attendance_record(
                 Some(json!({
                     "attendance_record_id": record_id,
                     "employee_id": linked.employee_id,
-                    "work_date": response.work_date,
+                    "work_date": record.work_date,
                     "source_type": "employee_self_service",
                 })),
             );
 
+            let response = ClockedResponse::of(tx, *org.as_uuid(), record).await?;
             Ok((response, vec![attendance_audit, payroll_audit]))
         })
     })

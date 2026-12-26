@@ -4,8 +4,9 @@
 `PersonDayGrid` is a grid with one row for each person and one column for each day, in which a person selects a
 range of cells and types into one of them.
 
-It lives in `apps/web/src/ui/person-day-grid/person-day-grid.tsx`, which exports the component, `GridCellBadge` and
-the types `DayColumn`, `GridFooterRow`, `Cell` and `Range`. The selection is worked out by the helpers in
+It lives in `apps/web/src/ui/person-day-grid/person-day-grid.tsx`, which exports the component, `GridCellBadge`,
+`GridCellCorner` (a marked corner for something that waits beside what the cell shows) and the types `DayColumn`,
+`GridFooterRow`, `Cell` and `Range`. The selection is worked out by the helpers in
 `apps/web/src/ui/sheet-grid/range.ts`, which `SheetGrid` uses too.
 
 ## When to use it, and when not
@@ -17,7 +18,7 @@ The grid owns no data. The caller passes what each cell draws, how it looks and 
 selection and the text being typed, and handles its own keys before the grid sees them.
 
 One feature uses it: the month timesheet of attendance (`features/attendance/ui/month-grid-view.tsx`). Two more
-files of that feature import from the module: `month-console-cells.tsx` takes `GridCellBadge`, and
+files of that feature import from the module: `month-console-cells.tsx` takes `GridCellBadge` and `GridCellCorner`, and
 `month-console-view.tsx` the type `GridFooterRow`. The month-grid pattern draws the grid too, in
 `apps/web/src/ui/patterns/month-grid.fixture.tsx`, which the review page `apps/web/src/review/month-grid-review.tsx`
 shows. The other imports are the gallery, the component's own test and two browser-test fixtures:
@@ -613,6 +614,10 @@ uses touch: `e2e` was searched for `hasTouch`, `tap(`, `touchscreen` and `isMobi
 | `children` | yes | `ReactNode` |  | Short 1-2 character badge text or glyph. |
 | `tone` | yes | `CellBadgeTone` |  | Semantic visual tone for the cell badge. |
 
+### GridCellCorner
+
+Takes no props.
+
 ### PersonDayGrid
 
 | Prop | Required | Type | Default | Description |
@@ -691,7 +696,7 @@ Two descriptions say more than the code does. `groupOf` draws a rule above the f
 | `--text-sm` | `font-size` |
 | `--text-xs` | `font-size` |
 | `--warn-bg` | `background` |
-| `--warn-tx` | `border`, `color` |
+| `--warn-tx` | `border`, `border-top`, `color` |
 
 <!-- /ds:tokens -->
 

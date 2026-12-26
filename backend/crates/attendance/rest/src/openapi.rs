@@ -127,6 +127,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/attendance/entries/keep",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__attendance__entries__keep.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/entries/preview",
         operations: &[Operation {
             method: "post",
@@ -374,6 +381,22 @@ const PATHS: &[PathItem] = &[
 ];
 
 const SCHEMAS: &[NamedYaml] = &[
+    NamedYaml {
+        name: "AttendanceAfterClose",
+        body: include_str!("../openapi/schemas/AttendanceAfterClose.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceKeepInput",
+        body: include_str!("../openapi/schemas/AttendanceKeepInput.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceKeepReceipt",
+        body: include_str!("../openapi/schemas/AttendanceKeepReceipt.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceKeptRecord",
+        body: include_str!("../openapi/schemas/AttendanceKeptRecord.yaml"),
+    },
     NamedYaml {
         name: "AttendanceOvertimeRegister",
         body: include_str!("../openapi/schemas/AttendanceOvertimeRegister.yaml"),
