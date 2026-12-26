@@ -60,6 +60,11 @@ pub async fn remember_columns(
         {
             continue;
         }
+        // A heading that stands twice in a file is kept with its field: left out, the next file with
+        // it once would lose the values.
+        if target.is_none() && (labels.iter()).any(|(other, to)| other == key && to.is_some()) {
+            continue;
+        }
         sqlx::query(
             "INSERT INTO import_column_memory (org_id, header_key, target, updated_by) \
              VALUES ($1, $2, $3, $4) ON CONFLICT (org_id, header_key) \
