@@ -47,7 +47,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
   /** Ends the check when the user leaves this page. */
   signal?: AbortSignal;
   onRemap: (m: Mapping) => void;
-  /** A column was answered: kept in the mapping for the next reading. */
+  /** An exit column was answered: kept in the mapping for the next reading. */
   onAnswer: (m: Mapping) => void;
   /** Reads the file again with the mapping as it stands. */
   onReread: () => Promise<ImportPreview>;
@@ -102,7 +102,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
   // sheet's controls stay put.
   const mainPane = (
     <div className={s.pane}>
-      <SheetsPanel key={preview.run_id} preview={preview} mapping={mapping} busy={rereading || dry.isPending} remapError={remapError} onRemap={onRemap} onAnswer={onAnswer} />
+      <SheetsPanel preview={preview} mapping={mapping} busy={rereading || dry.isPending} remapError={remapError} onRemap={onRemap} onAnswer={onAnswer} />
       {periodCard}
       {summaryStats}
       {preview.sample_rows.length > 0 && (

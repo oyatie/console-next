@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { t } from "@console/i18n";
 import { Button, Check } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
@@ -7,7 +6,7 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Table } from "../../../ui/table";
 import type { Classification, ImportSheet } from "../domain/contract";
-import { DATED, draftOf, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn, type SheetMapping } from "../domain/mapping";
+import { DATED, draftProblem, rereadsSkipped, withHeaderRow, withTarget, type Draft, type DraftColumn } from "../domain/mapping";
 import { allowedTargetsForHeader, restrictedKind } from "../domain/restricted";
 import { classLabel, fieldLabel, sourceLabel } from "../present";
 import { IMPORT_CLASSIFICATION, labeled } from "../../../lib/labels";
@@ -27,14 +26,7 @@ const SEALED = new Set(["rrn", "phone"]);
  * One sheet's header row and columns, set by the operator: the row that holds the headers (the server offers its
  * likeliest rows), then what each column is, or the whole sheet left out. Nothing is guessed from a near-match label.
  */
-export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: ImportSheet; held?: SheetMapping; targets: readonly string[]; busy: boolean; onSave: (d: Draft) => void }) {
-  const [d, setD] = useState<Draft>(() => draftOf(sheet, held));
-  // A column answered beside the editor while it is open is answered here too; the rest of the draft stays.
-  const [seen, setSeen] = useState(held);
-  if (held !== seen) {
-    setSeen(held);
-    if (held?.header_row === d.header_row) setD(Object.entries(held?.columns ?? {}).reduce((next, [column, target]) => (seen?.columns?.[column] === target ? next : withTarget(next, column, target)), d));
-  }
+export function SheetEditor({ sheet, draft: d, targets, busy, onDraft, onSave }: { sheet: ImportSheet; draft: Draft; targets: readonly string[]; busy: boolean; onDraft: (d: Draft) => void; onSave: () => void }) {
   const rows = [...new Set([...(sheet.header_row != null ? [sheet.header_row] : []), ...(sheet.header_candidates ?? []).map((c) => c.row)])];
   const labelsAt = (row: number) => {
     const cells = row === sheet.header_row ? (sheet.columns ?? []) : (sheet.header_candidates?.find((c) => c.row === row)?.cells ?? []);
@@ -48,7 +40,7 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
   const save = t("importSheet.map.save", { name: sheet.name });
   return (
     <div className="form">
-      <Check checked={d.skip} onChange={(skip) => setD({ ...d, skip })}>{t("importSheet.map.skip", { name: sheet.name })}</Check>
+      <Check checked={d.skip} onChange={(skip) => onDraft({ ...d, skip })}>{t("importSheet.map.skip", { name: sheet.name })}</Check>
       {!d.skip && (
         <>
           {reread ? (
@@ -59,7 +51,7 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
               required
               options={rows.map((r) => ({ value: String(r), label: t("importSheet.map.row", { row: r }), description: labelsAt(r) }))}
               value={d.header_row != null ? String(d.header_row) : null}
-              onChange={(v) => setD(withHeaderRow(sheet, d, Number(v)))}
+              onChange={(v) => onDraft(withHeaderRow(sheet, d, Number(v)))}
             />
           ) : (
             <p className="muted">{t("importSheet.map.noRows")}</p>
@@ -74,7 +66,7 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
                 { header: t("importSheet.col.column"), cell: (c) => <span className="code">{c.column}</span>, fit: true },
                 { header: t("importSheet.col.label"), cell: (c) => <ColumnLabel label={c.label} hidden={c.hidden} /> },
                 { header: t("importSheet.col.samples", { count: sampleRows.length, first: sampleRows[0], last: sampleRows.at(-1) }), cell: (c) => <span className="muted">{c.samples?.map((v) => v ?? t("importSheet.sample.empty")).join(" · ")}</span> },
-                { header: t("importSheet.col.target"), card: "action", cell: (c) => <Target c={c} sheet={sheet.name} targets={targets} onChange={(v) => setD(withTarget(d, c.column, v))} /> },
+                { header: t("importSheet.col.target"), card: "action", cell: (c) => <Target c={c} sheet={sheet.name} targets={targets} onChange={(v) => onDraft(withTarget(d, c.column, v))} /> },
                 { header: t("importSheet.col.source"), fit: true, cell: (c) => <span className="muted">{c.source && sourceLabel(c.source)}</span> },
                 { header: t("importSheet.col.how"), fit: true, cell: (c) => <How c={c} /> },
               ]}
@@ -89,14 +81,14 @@ export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: Imp
       {!d.skip && d.columns.some((c) => DATED.has(c.target ?? "")) && (
         <Field label={t("importSheet.map.twoDigitYearBase")} required>
           {(p) => <DateInput {...p} label={t("importSheet.map.twoDigitYearBase")} required today={todayKst()} max={todayKst()}
-            value={d.two_digit_year_base ?? todayKst()} onChange={(v) => setD({ ...d, two_digit_year_base: v })} />}
+            value={d.two_digit_year_base ?? todayKst()} onChange={(v) => onDraft({ ...d, two_digit_year_base: v })} />}
         </Field>
       )}
       <div className="form__actions">
         {problem ? (
           <DisabledReason control={(p) => <Button {...p} variant="primary">{save}</Button>} reason={t(`importSheet.map.problem.${problem}`)} />
         ) : (
-          <Button variant="primary" disabled={busy} onClick={() => onSave(d)}>{save}</Button>
+          <Button variant="primary" disabled={busy} onClick={onSave}>{save}</Button>
         )}
       </div>
     </div>
