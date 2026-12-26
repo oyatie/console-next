@@ -93,7 +93,7 @@ export function hasDistinctTaskLead(item: AttentionInboxItem): boolean {
   const title = item.title?.trim();
   if (!title || title === item.ref) return false;
   // An account-security row's title is the account's own name, not its task.
-  if (TITLE_IS_SUBJECT.has(item.kind) || item.kind === "privacy_request" || item.kind === "account_security" || item.kind === "leave_request" || item.context?.unlock || item.context?.request) return false;
+  if (TITLE_IS_SUBJECT.has(item.kind) || item.kind === "privacy_request" || item.kind === "account_security" || item.context?.leave || item.context?.unlock || item.context?.request) return false;
   return true;
 }
 
@@ -227,6 +227,8 @@ export function worklistItemHref(item: AttentionInboxItem): string | null {
         ? `/org/entities/${encodeURIComponent(entityId)}?nts=${encodeURIComponent(regId)}`
         : null;
     }
+    case "my_leave":
+      return "/leave";
     case "account":
       return "/account";
     default:

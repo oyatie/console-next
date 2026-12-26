@@ -144,10 +144,7 @@ async fn every_mapped_audit_emits_its_change_in_the_same_transaction(pool: PgPoo
             event(org, (&target_type, &id), &action, None),
             event(org, (&target_type, &id), &action, None),
         ];
-        if matches!(
-            action.as_str(),
-            "data_import.apply" | "leave_request.decide"
-        ) {
+        if action == "data_import.apply" || action.starts_with("leave_request.") {
             // These protected audits are emitted by the leave/import command writer.
             commit_as_leave_definer(&pool, org, &events).await;
         } else {

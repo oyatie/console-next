@@ -76,7 +76,8 @@ pub struct SnoozeFacts {
 impl SnoozeFacts {
     /// `today` is Korea's date: a legal deadline that leaves no later day allows no control.
     pub(crate) fn of(item: &ActionInboxItem, today: Date) -> Self {
-        let blocks = Attention::Approvals.includes(item);
+        // The applicant's answer hands the same item back, which a snooze would then hide.
+        let blocks = Attention::Approvals.includes(item) || item.kind == "leave_answer_waiting";
         let latest = item
             .due
             .filter(|_| item.due_basis == Some(DueBasis::Statutory))

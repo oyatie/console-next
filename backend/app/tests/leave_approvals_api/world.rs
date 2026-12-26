@@ -30,13 +30,8 @@ pub(crate) enum Scope {
     Unit(Uuid),
 }
 
-pub(crate) fn router(
-    rt: PgPool,
-    leave_cmd: PgPool,
-    (priv_pem, pub_pem): &(String, String),
-    toggles: &str,
-) -> axum::Router {
-    let config = AppConfig::from_pairs([
+pub(crate) fn config((priv_pem, pub_pem): &(String, String), toggles: &str) -> AppConfig {
+    AppConfig::from_pairs([
         ("CONSOLE_JWT_ISSUER", "console-platform-auth".into()),
         ("CONSOLE_JWT_AUDIENCE", "console-api".into()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", pub_pem.to_owned()),
@@ -49,9 +44,17 @@ pub(crate) fn router(
         ),
         ("CONSOLE_RELEASE_TOGGLES", toggles.to_owned()),
     ])
-    .unwrap();
+    .unwrap()
+}
+
+pub(crate) fn router(
+    rt: PgPool,
+    leave_cmd: PgPool,
+    keys: &(String, String),
+    toggles: &str,
+) -> axum::Router {
     build_router(
-        AppState::new(config, DatabaseDependency::Postgres(rt))
+        AppState::new(config(keys, toggles), DatabaseDependency::Postgres(rt))
             .unwrap()
             .with_leave_command_database(leave_cmd),
     )
@@ -313,4 +316,23 @@ impl World {
 
 pub(crate) fn code(body: &Value) -> &str {
     body["error"]["code"].as_str().unwrap_or_default()
+}
+
+/// Whether anybody comes to wait for a table that a test holds, looking this many times.
+pub async fn waits_for(w: &World, table: &str, looks: usize) -> bool {
+    for _ in 0..looks {
+        let waits: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND relation = $1::regclass \
+               AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))",
+        )
+        .bind(table)
+        .fetch_one(&w.owner)
+        .await
+        .unwrap();
+        if waits {
+            return true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    false
 }

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [idempotency_key, start_date, end_date]
+properties:
+  idempotency_key: {type: string, format: uuid}
+  start_date: {type: string, format: date}
+  end_date: {type: string, format: date, description: The last day the other-days read gives for it.}

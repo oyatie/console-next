@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Which leave requests a viewer meets, in which box, and who else in the unit is away.
+use super::leave_other_days::{ANSWER_AWAITED_SQL, MOVED_SQL};
 use super::*;
-use console_leave_adapter_postgres::decisions::DecisionScope;
+use console_leave_adapter_postgres::decisions::{DecisionScope, other_days::OTHER_DAYS_SQL};
 use serde_json::json;
 use sqlx::{Postgres, QueryBuilder, Transaction};
 use std::collections::BTreeMap;
@@ -58,10 +59,13 @@ pub(super) struct LeaveRow {
     pub decision_comment: Option<String>,
     pub unit_headcount: Option<i64>,
     pub others_away: Option<i64>,
+    pub other_days: Option<sqlx::types::Json<Value>>,
+    pub moved_from: Option<sqlx::types::Json<Value>>,
+    pub moved_to: Option<sqlx::types::Json<Value>>,
 }
 
 /// An id begins with the time it was made, which requests of the same hours share; its end tells them apart.
-const DOCUMENT_NO: &str =
+pub(super) const DOCUMENT_NO: &str =
     "'LV-' || to_char(lr.start_date, 'YYYY-MM') || '-' || upper(right(lr.id::text, 6))";
 
 /// A teammate `te` of the employee `e`: the same unit, or the same unit name where neither is linked.
@@ -84,8 +88,10 @@ fn candidates(
     let viewer = *p.user_id.as_uuid();
     // The boxes of all sources read latest first. What waits for a decision is wanted soonest first,
     // so its first day stands mirrored at a distant one; that also keeps it above the other sources.
+    // Of two on one day, whoever asked first stands first, as on Home: the filing time takes less than a day off.
     let sort_at = if filter.box_name == "pending" {
-        "TIMESTAMPTZ 'epoch' + (DATE '2200-01-01' - lr.start_date) * INTERVAL '1 day'"
+        "TIMESTAMPTZ 'epoch' + (DATE '2200-01-01' - lr.start_date) * INTERVAL '1 day' \
+         - extract(epoch FROM lr.created_at) / 100000 * INTERVAL '1 second'"
     } else {
         "lr.created_at"
     };
@@ -136,7 +142,7 @@ fn candidates(
     query.push(") ");
 }
 
-/// One request waiting for the caller's decision, as Home lists it.
+/// One undecided request, as Home lists it.
 #[derive(sqlx::FromRow)]
 pub(crate) struct PendingLeave {
     pub id: Uuid,
@@ -148,6 +154,26 @@ pub(crate) struct PendingLeave {
     pub partial_day_period: Option<String>,
     pub start_date: Date,
     pub end_date: Date,
+    /// Read for whoever decides: their turn comes back with the answer, or without one in time.
+    #[sqlx(default)]
+    pub answer_awaited: bool,
+    /// What an approver asked about its days.
+    pub other_days: Option<sqlx::types::Json<Value>>,
+}
+
+impl PendingLeave {
+    /// Leave is decided by the end of its first day in Korea; past it, the approvals list marks it as begun.
+    pub(crate) const fn due(&self) -> OffsetDateTime {
+        self.start_date
+            .with_time(time::Time::MAX)
+            .assume_offset(time::macros::offset!(+9))
+    }
+
+    /// What was asked about its days, until the applicant answers.
+    pub(crate) fn question(&self) -> Option<&Value> {
+        let asked = &self.other_days.as_ref()?.0;
+        (asked["kept"] == false).then_some(asked)
+    }
 }
 
 pub(crate) async fn pending(
@@ -165,7 +191,8 @@ pub(crate) async fn pending(
     candidates(&mut query, p, &scope, &waiting);
     query.push(format!(
         "SELECT lr.id, lr.created_at, {DOCUMENT_NO} AS document_no, e.name, lr.subject_employee_id, \
-         lr.leave_type, lr.partial_day_period, lr.start_date, lr.end_date FROM candidate c \
+         lr.leave_type, lr.partial_day_period, lr.start_date, lr.end_date, \
+         {ANSWER_AWAITED_SQL} AS answer_awaited, {OTHER_DAYS_SQL} AS other_days FROM candidate c \
          JOIN leave_requests lr ON lr.id = c.id \
          JOIN person_employees_current e ON e.org_id = lr.org_id AND e.id = lr.subject_employee_id \
          WHERE c.box_name = 'pending'"
@@ -221,7 +248,7 @@ pub(super) async fn rows(
         .push_bind(filter.limit);
     query.push(format!(") SELECT c.*, {DOCUMENT_NO} AS document_no, lr.status, lr.request_version, lr.leave_type, \
         lr.partial_day_period, lr.start_date, lr.end_date, lr.branch_id, lr.subject_employee_id, \
-        lr.requester_user_id, e.name, b.name AS workplace, \
+        lr.requester_user_id, {OTHER_DAYS_SQL} AS other_days, {MOVED_SQL}, e.name, b.name AS workplace, \
         COALESCE(NULLIF(btrim(ou.name), ''), NULLIF(btrim(e.org_unit), '')) AS unit, \
         CASE WHEN lr.charge_state = 'resolved' THEN (lr.charge_units * 1000000)::bigint END AS charge_micros, \
         (e.leave_remaining * 1000000)::bigint AS remaining_micros, \

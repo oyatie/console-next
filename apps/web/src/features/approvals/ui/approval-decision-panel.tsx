@@ -25,6 +25,7 @@ import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import type { ApprovalDecision, ApprovalDocument } from "../api";
 import { decisionCancelled, decisionErrorText, decisionRefusalText, relatedApprovalLinks } from "../present";
+import { useAskOtherDays } from "./ask-other-days";
 import { BalanceImportLink } from "./leave-document";
 import { SoleHolderApproval } from "./sole-holder-approval";
 import { useApprovalDecisionCommand, useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
@@ -99,6 +100,7 @@ export function ApprovalDecisionPanel({
   const settled = useSettled(d.fingerprint);
   const internal = useApprovalDecisionCommand(d.id, onReceipt, onFailure);
   const { command, localReceipt } = controller ?? internal;
+  const ask = useAskOtherDays(d);
   // A solo approval's receipt stays where its card was once the next read offers nothing.
   const [soloReceipt, setSoloReceipt] = useState<DecisionReceipt>();
   const receipt = controlledReceipt ?? localReceipt ?? soloReceipt;
@@ -148,7 +150,8 @@ export function ApprovalDecisionPanel({
     if (!content) return null;
     return docked ? <DocDecisionPad>{content}</DocDecisionPad> : <Card title={t("approvals.viewer.decision")}>{content}</Card>;
   }
-  const stale = !settled || (readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint);
+  const stale = !settled || (readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint)
+    ? ask.justAsked ?? t("approvals.viewer.changed") : undefined;
   const currentStepIdx = d.route.findIndex(step => step.state === "current");
   const currentStep = currentStepIdx >= 0 ? d.route[currentStepIdx] : undefined;
   // A server without this number says nothing rather than something wrong.
@@ -207,8 +210,10 @@ export function ApprovalDecisionPanel({
           consequence: t("approvals.leave.timeChangeThen"),
           onSend: () => submit("TIME_CHANGE"),
         } : undefined}
+        otherDays={ask.action}
+        otherDaysSaid={ask.said}
         reason={form =>
-          timeChange || form === "timeChange" ? opinionField(t("approvals.leave.timeChangeMessage"), form === "timeChange") : reject && (form === "reject" || returnAction) ? (
+          form === "otherDays" ? ask.form : timeChange || form === "timeChange" ? opinionField(t("approvals.leave.timeChangeMessage"), form === "timeChange") : reject && (form === "reject" || returnAction) ? (
             <ReasonField
               label={t("approvals.viewer.reason")}
               codes={catalog[form].codes}
@@ -219,12 +224,12 @@ export function ApprovalDecisionPanel({
             />
           ) : null
         }
-        reasonMissing={timeChange ? t("approvals.leave.timeChangeMissing") : undefined}
-        reasonComplete={form => timeChange || form === "timeChange" ? form !== "timeChange" || opinion.trim() !== "" : Boolean(reject) && catalog[form].codes.length > 0 && reasonProblem(reasons[form], catalog[form].other) === null}
+        reasonMissing={form => form === "otherDays" ? t("approvals.leave.otherDaysMissing") : timeChange ? t("approvals.leave.timeChangeMissing") : undefined}
+        reasonComplete={form => form === "otherDays" ? ask.complete : timeChange || form === "timeChange" ? form !== "timeChange" || opinion.trim() !== "" : Boolean(reject) && catalog[form].codes.length > 0 && reasonProblem(reasons[form], catalog[form].other) === null}
         onApprove={() => submit("APPROVE")}
-        pending={command.isPending ? PENDING[command.variables?.decision ?? "APPROVE"] : undefined}
-        approveBlocked={stale ? t("approvals.viewer.changed") : timeChange && d.decision_refusal ? <>{decisionRefusalText(d.decision_refusal)}{d.decision_refusal === "leave_balance_unknown" && <BalanceImportLink />}</> : undefined}
-        staleBlocked={stale ? t("approvals.viewer.changed") : undefined}
+        pending={ask.pending ? "otherDays" : command.isPending ? PENDING[command.variables?.decision ?? "APPROVE"] : undefined}
+        approveBlocked={stale ?? (timeChange && d.decision_refusal ? <>{decisionRefusalText(d.decision_refusal)}{d.decision_refusal === "leave_balance_unknown" && <BalanceImportLink />}</> : undefined)}
+        staleBlocked={stale}
         meta={docked ? stepMeta : submission}
         receipt={statusLine}
         next={

@@ -16,7 +16,9 @@
 
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
+mod other_days;
 mod self_service;
+use self_service::parse_iso_date;
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -71,6 +73,9 @@ pub const LEAVE_ROUTE_PATHS: &[&str] = &[
     LEAVE_CHARGE_RESOLUTION_V2_PATH_TEMPLATE,
     LEAVE_ALTERNATE_DATES_V2_PATH_TEMPLATE,
     LEAVE_WITHDRAW_V2_PATH_TEMPLATE,
+    other_days::LEAVE_OTHER_DAYS_V2_PATH_TEMPLATE,
+    other_days::LEAVE_KEEP_DAYS_V2_PATH_TEMPLATE,
+    other_days::LEAVE_MOVE_V2_PATH_TEMPLATE,
     MY_LEAVE_V2_PATH,
     MY_LEAVE_TEAM_OVERLAP_V2_PATH,
     MY_LEAVE_APPROVAL_PREVIEW_V2_PATH,
@@ -138,6 +143,7 @@ pub fn router(state: LeaveRestState) -> Router {
         .route(LEAVE_BALANCES_PATH, get(list_balances))
         .route(LEAVE_PROMOTIONS_PATH, post(push_promotion))
         .route(LEAVE_REFUSAL_NOTICES_PATH, post(push_refusal))
+        .merge(other_days::routes())
         .with_state(state);
     console_platform_request_context::with_request_context(router, verifier, pool)
 }
@@ -302,16 +308,6 @@ struct CreateRequestBody {
     /// `YYYY-MM-DD`. Half-day intent must target a single date.
     start_date: String,
     end_date: String,
-}
-
-fn parse_iso_date(value: &str, field: &'static str) -> Result<Date, RestError> {
-    Date::parse(value, &time::format_description::well_known::Iso8601::DATE).map_err(|_| {
-        RestError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "validation",
-            format!("{field} must be a YYYY-MM-DD date"),
-        )
-    })
 }
 
 /// Self-service annual/half-day leave request (POST /api/v2/leave/requests). The caller files a

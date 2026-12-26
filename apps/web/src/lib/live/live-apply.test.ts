@@ -55,6 +55,7 @@ test.each([false, true])("a held refresh stays applying until its refetch settle
 test("a second refresh preserves newly held changes while the first refresh is applying", async () => {
   let resolve!: () => void;
   const deferred = new Promise<void>((yes) => { resolve = yes; });
+  const unwatch = new QueryObserver(qc, { ...get("/api/v1/employees"), queryFn: async () => ({}) as never }).subscribe(() => {});
   const refetch = vi.spyOn(qc, "refetchQueries").mockReturnValueOnce(deferred);
   const release = holdLive(true);
   try {
@@ -77,16 +78,17 @@ test("a second refresh preserves newly held changes while the first refresh is a
   } finally {
     closeLive();
     release();
+    unwatch();
     refetch.mockRestore();
   }
 });
 
-test("own-write echoes refresh the inbox without increasing a notice hold", async () => {
+test.each(["employee", "leave", "identifier_correction"])("own-write %s echoes refresh the inbox without increasing a notice hold", async type => {
   const release = holdLive(true);
   const invalidate = vi.spyOn(qc, "invalidateQueries");
   qc.getMutationCache().build(qc, {}).state.status = "pending";
   try {
-    frame("change", { type: "employee", id: "e1" });
+    frame("change", { type, id: "e1" });
     await vi.advanceTimersByTimeAsync(250);
     expect(liveHeld.get()).toBe(0);
     expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ refetchType: "active" }));

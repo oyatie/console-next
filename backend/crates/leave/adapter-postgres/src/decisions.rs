@@ -4,11 +4,13 @@ use console_leave_domain::LeaveChargeEvidence;
 use console_platform_db::PeriodLockDomain;
 use console_platform_db::period_lock::{lock_attendance_month, lock_period_lock_key};
 
+#[path = "other_days.rs"]
+pub mod other_days;
 #[path = "own_request.rs"]
 pub mod own_request;
 #[path = "decision_scope.rs"]
 pub(crate) mod scope;
-pub use scope::DecisionScope;
+pub use scope::{DecisionScope, readers};
 
 /// What the work schedule and the holidays charge a request for its days as they stand now.
 pub enum CurrentCharge {
@@ -289,4 +291,35 @@ fn shown_charge(
         serde_json::to_value(&snapshot.policy_revision_ref).map_err(failed)?,
         serde_json::to_value(&snapshot.supporting_source_refs).map_err(failed)?,
     ]))
+}
+
+/// What filing stores of a charge: why nobody can say it yet, or the days and the revisions they were
+/// read at.
+pub(super) fn filed_charge(
+    request: &ResolveLeaveChargeQuery,
+    assessment: LeaveChargeAssessment,
+) -> Result<(Vec<String>, Option<[serde_json::Value; 4]>), PgLeaveError> {
+    match assessment {
+        LeaveChargeAssessment::ReviewRequired { reasons } if reasons.is_empty() => Err(
+            KernelError::internal("work-calendar adapter returned review-required without reasons")
+                .into(),
+        ),
+        LeaveChargeAssessment::ReviewRequired { reasons } => {
+            let reasons = reasons.into_iter().map(|r| r.as_str().to_owned());
+            Ok((reasons.collect(), None))
+        }
+        LeaveChargeAssessment::Resolved { evidence }
+            if evidence.home_branch_id != request.branch_id =>
+        {
+            Err(KernelError::conflict(
+                "work-calendar evidence does not match the pinned home branch",
+            )
+            .into())
+        }
+        // The database repeats the shape and total checks, and derives the total, version and digest.
+        LeaveChargeAssessment::Resolved { evidence } => {
+            let shown = Some(CurrentCharge::Days(Box::new(evidence)));
+            Ok((Vec::new(), shown_charge(request, shown)?))
+        }
+    }
 }

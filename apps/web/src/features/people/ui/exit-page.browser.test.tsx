@@ -6,6 +6,7 @@ import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
+import { INVALIDATE_DEBOUNCE_MS } from "../../../lib/freshness";
 import { commitLabel } from "../../../ui/composer/actions";
 
 const [fixture] = Object.values(import.meta.glob<string>("./exit-page.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -143,9 +144,10 @@ test("console: someone else's change to the case waits behind a notice until the
   await element(page.getByRole("list", { name: t("uiChainStepper.label"), exact: true })).toContainText(t("exit.event.submitted", { actor: "Ops Account" }));
   expect(reads).toBe(1);
 
-  // Changes that did not reach this case (another case, the inbox, an attendance day) are held too, but not offered as it.
+  // Changes that did not reach this case (another case, the inbox, an attendance day) are not offered as it.
   await send({ type: "exit_case", id: "other-case" }, { type: "inbox", id: null }, { type: "attendance_day", id: "day" });
-  await page.waitForFunction(() => (window as unknown as Live).liveHeld() > 0);
+  // The page's own later timer: it runs after the stream has taken the frames.
+  await page.evaluate(ms => new Promise(done => setTimeout(done, ms)), INVALIDATE_DEBOUNCE_MS + 50);
   await frames(2);
   expect(await notice.count(), "no notice for changes this case did not take").toBe(0);
   expect(reads).toBe(1);

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::ChangeReader;
 use console_kernel_core::{MessageId, OrgId};
 use time::OffsetDateTime;
+use tokio::time::Instant;
 
 use crate::event::{HelloData, ResetData, ResetReason};
 use crate::filter::{ChangeRow, frames_for};
@@ -66,7 +67,7 @@ impl PgRealtimeHub {
             return Ok(());
         };
         if let Some(cursor) = cursor {
-            let overlap = self.config.replay_overlap;
+            let overlap = self.config.replay_overlap + self.hint_time();
             match changes::replay_start(pool, org, cursor, overlap).await? {
                 None => {
                     let reset = RealtimeEvent::Reset {
@@ -89,6 +90,9 @@ impl PgRealtimeHub {
                         after = (*last_at, last.seq);
                         let full = page.len() >= usize::try_from(REPLAY_PAGE_SIZE).unwrap_or(0);
                         let rows: Vec<ChangeRow> = page.into_iter().map(|(_, row)| row).collect();
+                        let rows = self
+                            .with_leave_hints(pool, org, principal.user_id, rows)
+                            .await?;
                         let now = OffsetDateTime::now_utc();
                         let threshold = self.config.coalesce_threshold;
                         for frame in frames_for(&reader, &rows, threshold, now) {
@@ -115,13 +119,14 @@ impl PgRealtimeHub {
     }
 
     /// Fans one woken transaction out to every change-stream slot of `org`,
-    /// each filtered and coalesced under its own reader.
-    pub(crate) async fn dispatch_changes(&self, org: OrgId, rows: &[ChangeRow]) {
+    /// each filtered and coalesced under its own reader. A slot opened after
+    /// `woken` is not told: its own replay or first reads had the change.
+    pub(crate) async fn dispatch_changes(&self, org: OrgId, rows: &[ChangeRow], woken: Instant) {
         let readers: Vec<(uuid::Uuid, Arc<ChangeReader>)> = {
             let connections = self.connections.lock().await;
             connections
                 .iter()
-                .filter(|(_, slot)| slot.principal.org_id == org)
+                .filter(|(_, slot)| slot.principal.org_id == org && slot.opened <= woken)
                 .filter_map(|(id, slot)| Some((*id, Arc::clone(slot.reader.as_ref()?))))
                 .collect()
         };

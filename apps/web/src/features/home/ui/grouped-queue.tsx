@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, INSURER, LIFECYCLE_EVENT, codeText, label } from "../../../lib/labels";
-import { leaveText } from "../../../lib/leave-text";
+import { movedLeaveText } from "../../../lib/leave-text";
 import { reasonLabel } from "../../../lib/reason-codes";
 import { refusedText } from "../../../reference/org/domain/found";
 import { domainText, periodText } from "../../../reference/periods/present";
@@ -29,7 +29,7 @@ export type RowAction = (item: InboxItem, focusAfter?: string) => ReactNode;
 type QueueColumn = Column<InboxItem> & { id: "task" | "subject" | "due" | "source" | "owner" | "actions" };
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export const KIND_TEXT: Record<string, MessageId> = {
-  account_binding_review: "people.account.bindingReview", leave_request: "home.part.leave",
+  account_binding_review: "people.account.bindingReview", leave_request: "home.part.leave", leave_other_days: "home.part.otherDays", leave_waiting: "home.part.leave", leave_answer_waiting: "home.part.leave",
   dispatch: "home.inbox.source.dispatch", support: "home.inbox.source.support", work: "home.inbox.source.workOrder", payroll: "accessCodes.domain.pay", governance: "home.inbox.source.governance",
   privacy_request: "home.inbox.privacyRequest",
   registration_check: "nts.title",
@@ -43,7 +43,7 @@ export const KIND_TEXT: Record<string, MessageId> = {
   payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle", leave_sole_holder_review: "approvals.sole.reviewLeave",
 };
 const VERB_TEXT: Record<string, MessageId> = {
-  account_binding_review: "home.inbox.open", leave_request: "home.inbox.open",
+  account_binding_review: "home.inbox.open", leave_request: "home.inbox.open", leave_other_days: "home.inbox.open", leave_waiting: "home.inbox.open", leave_answer_waiting: "home.inbox.open",
   approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account",
   dispatch: "home.inbox.open", support: "home.inbox.open", work: "home.inbox.open", payroll: "home.inbox.open", governance: "home.inbox.open",
   registration_check: "nts.inbox.review",
@@ -67,7 +67,7 @@ const RECORD_SOURCE: Record<string, MessageId> = {
   employee: "people.title", exit_case: "people.title", change_request: "home.part.requests",
   access_move: "orgChangeAccess.title", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
   access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
-  identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title",
+  identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title", my_leave: "home.part.leave",
 };
 
 /** The anchor an entity's NTS card links its mismatch to (`/#nts-<check>`): the row's task carries it. */
@@ -224,7 +224,8 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     case "exit_case": return <Link to="/people/exits/$id" params={{ id: link.id }} search={{ act: item.kind === "hr_exit_confirm" ? "confirm_exit" : item.kind === "hr_exit_confirm_hq" ? "confirm_exit_hq" : "prepare_settlement" }} className={className}>{text}</Link>;
     case "period_lock": return unlock?.exceptionId ? inline : <Link to="/people/period-locks" search={{ review: link.id }} className={className}>{text}</Link>;
     // A leave request opens its approval document, where it is decided; other workflow runs have no page to open here.
-    case "approval_run": return item.kind === "leave_request" ? <Link to="/approvals/$approvalId" params={{ approvalId: link.id }} className={className}>{text}</Link> : null;
+    case "approval_run": return item.kind === "leave_request" || item.kind === "leave_answer_waiting" ? <Link to="/approvals/$approvalId" params={{ approvalId: link.id }} className={className}>{text}</Link> : null;
+    case "my_leave": return <Link to="/leave" className={className}>{text}</Link>;
     case "pay_run": return <Link to="/payroll/runs/$id" params={{ id: link.id }} className={className}>{text}</Link>;
     case "account": return <>{inline}<Link to="/account" className={buttonClass("ghost")}>{t(textId ?? "shell.account")}</Link></>;
     case "access_move": return inline;
@@ -239,7 +240,7 @@ export function reasonLines(item: InboxItem) {
   const refused = item.context?.refused;
   if (refused) return [t("orgChange.status.refused"), refusedText({ reasonCode: refused.reason_code ?? undefined })].filter(Boolean);
   const isAttendanceClose = item.kind === "period_unlock" && !item.context?.unlock;
-  const contextReason = item.kind.startsWith("org_change") ? undefined : item.context?.leave ? leaveText(item.context.leave) : item.context?.reason?.trim();
+  const contextReason = item.kind.startsWith("org_change") ? undefined : item.context?.leave ? movedLeaveText(item.context.leave) : item.context?.reason?.trim();
   const reason =
     item.context?.unlock?.exceptionId || isAttendanceClose
       ? ""

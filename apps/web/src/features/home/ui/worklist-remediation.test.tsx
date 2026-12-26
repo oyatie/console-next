@@ -8,6 +8,7 @@ import { liveApplying } from "../../../lib/live/live";
 import { readIdentity } from "../../../lib/query";
 import { Button } from "../../../ui/button/button";
 import { inboxRows, type AttentionInboxItem, type AttentionInboxResponse } from "../domain/inbox-filter";
+import { shortMonthDay } from "../domain/inline-decide";
 import { buildPeopleChecks } from "../domain/worklist-lower-checks";
 import { InboxPage } from "./inbox-page";
 import { WorklistLower } from "./worklist-lower";
@@ -286,6 +287,8 @@ test("CompactSubject keeps non-empty subject title when distinct task lead lacks
 
 test("CompactSubject carries the days of a leave request, for the width without a reason column", () => {
   const leave = { leave_type: "annual", partial_day_period: null, start_date: "2026-12-30", end_date: "2026-12-30" };
-  const html = renderNode("/", <CompactSubject item={makeItem({ kind: "leave_request", title: "Applicant A", ref: "LV-1", context: { leave } })} />);
+  const html = renderNode("/", <CompactSubject item={makeItem({ kind: "leave_request", title: "Applicant A", ref: "LV-1", due: "2026-12-30T14:59:59Z", context: { leave } })} />);
   expect(html).toContain(leaveText(leave));
+  // Its due day is its first day, so the date stands once.
+  expect(html.split(shortMonthDay("2026-12-30T14:59:59Z")!)).toHaveLength(2);
 });

@@ -14,6 +14,7 @@ import { operationAccess } from "../../../reference/authz/domain/operation-acces
 import { Chip } from "../../../ui/chip";
 import { Table, type Column } from "../../../ui/table";
 import type { ApprovalItem } from "../api";
+import { otherDaysState } from "../present";
 import s from "./approvals-page.module.css";
 
 type ApprovalLeave = components["schemas"]["ApprovalLeave"];
@@ -87,6 +88,8 @@ export function leaveColumns(items: readonly ApprovalItem[]): Column<ApprovalIte
     ({ header, card: "fact", fit: true, cell: item => item.leave ? cell(item.leave, item) : null, ...more });
   // Waiting for a decision although its first day has passed.
   const begun = (item: ApprovalItem) => item.status.key === "IN_APPROVAL" && item.leave != null && item.leave.start_date < todayKst();
+  // Until it is decided, whether its applicant was asked for another day and has answered.
+  const asked = (item: ApprovalItem) => item.status.key === "IN_APPROVAL" && item.leave ? otherDaysState(item.leave) : undefined;
   return [
     column(t("approvals.field.documentNo"), (_leave, item) => <bdi className="num muted">{item.document_no}</bdi>, { card: "omit", wide: true }),
     column(t("approvals.leave.applicant"), (_leave, item) => (
@@ -95,7 +98,7 @@ export function leaveColumns(items: readonly ApprovalItem[]): Column<ApprovalIte
     column(t("approvals.leave.place"), leave => <bdi className={s.leavePlace} title={leavePlaceText(leave)}>{leavePlaceText(leave)}</bdi>, { card: "omit", fit: false }),
     column(t("approvals.leave.kind"), leaveKindText),
     column(t("approvals.leave.period"), (leave, item) => (
-      <bdi className="num">{leavePeriodText(leave)} {begun(item) ? <Chip tone="warn">{t("approvals.leave.begun")}</Chip> : null}</bdi>
+      <bdi className="num">{leavePeriodText(leave)} {begun(item) ? <Chip tone="warn">{t("approvals.leave.begun")}</Chip> : null}{asked(item) ? <Chip>{asked(item)}</Chip> : null}</bdi>
     )),
     // Waiting is what the pending box means; the other boxes say how each request ended.
     ...(items.some(item => item.status.key !== "IN_APPROVAL")

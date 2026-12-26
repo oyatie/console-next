@@ -18,12 +18,22 @@ mod filing;
 mod inbox;
 #[path = "leave_approvals_api/moved.rs"]
 mod moved;
+#[path = "leave_approvals_api/other_days.rs"]
+mod other_days;
+#[path = "leave_approvals_api/other_days_race.rs"]
+mod other_days_race;
+#[path = "leave_approvals_api/other_days_refused.rs"]
+mod other_days_refused;
 #[path = "leave_approvals_api/own.rs"]
 mod own;
+#[path = "leave_approvals_api/own_to_dos.rs"]
+mod own_to_dos;
 #[path = "../../test-support/person_fixtures.rs"]
 mod people;
 #[path = "leave_approvals_api/persons.rs"]
 mod persons;
+#[path = "leave_approvals_api/readers.rs"]
+mod readers;
 #[allow(dead_code)] // The leave page tests use the rest of the seed.
 #[path = "support/leave_self_service_seed.rs"]
 mod seed;
@@ -31,6 +41,8 @@ mod seed;
 mod step_up;
 #[path = "support/self_service_harness.rs"]
 mod support;
+#[path = "leave_approvals_api/told.rs"]
+mod told;
 #[path = "leave_approvals_api/unapprovable.rs"]
 mod unapprovable;
 #[path = "leave_approvals_api/world.rs"]

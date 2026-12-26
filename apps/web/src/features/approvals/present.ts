@@ -159,7 +159,7 @@ export function approvalRouteSteps(d: ApprovalDocument, delegates = false) {
             ? step.decision === "RETURNED"
               ? t("approvals.status.returned")
               : t("home.inbox.outcome.REJECTED")
-            : t("orgChange.settle.waiting");
+            : t(d.status.key === "CANCELLED" ? "requestOutcome.CANCELLED" : "orgChange.settle.waiting");
     return {
       key: step.id,
       who,
@@ -230,3 +230,7 @@ export function relatedApprovalLinks(d: Pick<ApprovalDocument, "source" | "viewe
   }
   return links;
 }
+
+/** Where the question for another day stands, while the request waits. */
+export const otherDaysState = ({ other_days }: NonNullable<ApprovalDocument["leave"]>) =>
+  other_days ? t(other_days.kept ? "approvals.leave.otherDaysKept" : "approvals.leave.otherDaysAsked") : undefined;

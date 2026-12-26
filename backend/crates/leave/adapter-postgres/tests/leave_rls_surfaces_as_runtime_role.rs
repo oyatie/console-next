@@ -855,20 +855,11 @@ async fn leave_command_preprovision_and_privilege_matrix_are_fail_closed(owner_p
     // `lock_request_person` hands out nothing: it takes the row lock an approval starts with, which
     // this role cannot take on a table it may not read.
     assert_eq!(
-        command_functions,
-        [
-            "apply_employee_import_batch",
-            "create_employee",
-            "create_request",
-            "decide_request",
-            "import_employee_leave_balance",
-            "lock_request_person",
-            "propose_alternate_dates",
-            "resolve_charge",
-            "set_employee_home_branch",
-            "set_employee_home_branch_create",
-            "withdraw_request",
-        ],
+        command_functions.join(" "),
+        "apply_employee_import_batch ask_other_days check_other_days create_employee \
+         create_request decide_request import_employee_leave_balance keep_days \
+         lock_request_person move_request propose_alternate_dates resolve_charge \
+         set_employee_home_branch set_employee_home_branch_create withdraw_request",
         "command role receives exactly these entrypoints and no other helper"
     );
     // Named, not counted: the directory-manager predicate is SECURITY DEFINER

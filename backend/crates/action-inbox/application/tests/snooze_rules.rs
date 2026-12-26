@@ -51,6 +51,10 @@ fn an_item_says_whether_and_until_when_it_may_be_postponed() {
             due_basis: Some(DueBasis::Statutory),
             ..item("hr_insurance", 4)
         },
+        ActionInboxSourceItem {
+            kind: "leave_answer_waiting".into(),
+            ..item("leave", 5)
+        },
     ];
     let page = merge_pages(
         vec![ActionInboxSourcePage {
@@ -79,6 +83,8 @@ fn an_item_says_whether_and_until_when_it_may_be_postponed() {
     let (wire, decision) = facts(1);
     assert_eq!(wire, json!({"allowed": false, "reason": "blocks_others"}));
     assert_eq!(decision.check(LATER, TODAY), Err(SnoozeRefusal::NotAllowed));
+    // Another's answer hands this one back, so it cannot be put off meanwhile either.
+    assert_eq!(facts(5).0, wire);
 
     let (wire, legal) = facts(2);
     assert_eq!(wire, json!({"allowed": true, "latest": "2026-11-19"}));

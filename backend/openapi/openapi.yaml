@@ -23709,7 +23709,7 @@ paths:
         through the caller's own sources, the same read as the list, so another person's item, an
         unknown id and a malformed id answer the same 404 inbox_item_not_found; 503 when the item
         was not found while a source was unavailable. Rows are the audit events on the item's own
-        record (the request, change, lock, grant, case or to-do request its first link names; for an org change,
+        record (the request, change, lock, grant, case, leave or to-do request its first link names; for an org change,
         also its approval steps), newest first, at most 50: what happened (a verb from a closed set,
         other for anything else), who did it (absent for system events) and when. Events on the
         person or account behind an item are not served, and audit snapshots never are.
@@ -23740,7 +23740,7 @@ paths:
                       properties:
                         verb:
                           type: string
-                          x-extensible-enum: [create, submit, approve, reject, decide, apply, withdraw, cancel, update, confirm, return, other]
+                          x-extensible-enum: [create, submit, approve, reject, decide, apply, withdraw, cancel, update, confirm, return, ask_other_days, keep_days, other]
                         actor_name:
                           type: string
                           description: The acting account's display name; absent for system events.
@@ -40473,6 +40473,226 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v2/leave/requests/{id}/keep-days:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - leave
+      operationId: keepLeaveDays
+      summary: Answer that the days of one's own request stay
+      description: >-
+        Self-service only, while an approver's question is open. The request keeps waiting and nobody asks again.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: The days stay.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            Nothing is asked of this request any more (`leave_other_days_ended`): it was decided, withdrawn, moved or
+            already kept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v2/leave/requests/{id}/move:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - leave
+      operationId: moveLeaveRequest
+      summary: Move one's own request to other days
+      description: >-
+        Self-service only, while an approver's question is open. The request is withdrawn and the new days are filed as
+        a request that waits for a decision, both or neither. A repeat with the same idempotency key returns that request.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveMoveRequest'
+      responses:
+        '201':
+          description: The request filed for the new days.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveRequestV2View'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            Nothing is asked of this request any more (`leave_other_days_ended`), its workdays changed since the last day
+            was shown (`leave_concurrent_modification`), or the days cannot be filed: `leave_overlapping_request`,
+            `leave_period_closed`, `leave_other_days_same`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: >-
+            The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left
+            (`leave_balance_insufficient`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v2/leave/requests/{id}/other-days:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - leave
+      operationId: getLeaveOtherDays
+      summary: The last day of the leave if it began on another day
+      description: >-
+        For the applicant and whoever may decide the request. Longer leave keeps its number of workdays, half a day
+        stays the half it is; the days are checked as filing them would be. Reading them asks and changes nothing.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: start_date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The last day.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [end_date]
+                properties:
+                  end_date: {type: string, format: date}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The days cannot be filed: `leave_overlapping_request`, `leave_period_closed`, or
+            `leave_other_days_same` when they are those of the request itself.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: >-
+            The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left
+            (`leave_balance_insufficient`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - leave
+      operationId: askLeaveOtherDays
+      summary: Ask the applicant whether another day would do
+      description: >-
+        For whoever may decide the request, once, while it waits and its first day has not passed. It decides nothing
+        and refuses nothing; the applicant answers with keep-days or move. Suggested days are checked as filing them
+        would be.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveAskOtherDaysRequest'
+      responses:
+        '204':
+          description: The applicant is asked.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The request changed since it was shown (`leave_concurrent_modification`), was asked about before
+            (`leave_other_days_already_asked`), has begun (`leave_other_days_first_day_passed`), or its applicant has no
+            account that could answer (`leave_other_days_nobody_to_answer`). The suggested days are over
+            (`leave_other_days_past`) or cannot be filed: `leave_overlapping_request`, `leave_period_closed`,
+            `leave_other_days_same`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: >-
+            The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left
+            (`leave_balance_insufficient`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v2/leave/requests/{id}/withdraw:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -42532,6 +42752,9 @@ components:
           - account_security
           - account_binding_review
           - leave_request
+          - leave_other_days
+          - leave_waiting
+          - leave_answer_waiting
           - payroll_sole_holder_review
           - bank_account_sole_holder_review
           - leave_sole_holder_review
@@ -42710,6 +42933,10 @@ components:
                   type: string
                 end_date:
                   type: string
+                other_days:
+                  description: What an approver asks about these days, until the applicant answers. On the applicant's leave_other_days, and on the request for whoever decides it.
+                  allOf:
+                    - $ref: '#/components/schemas/LeaveOtherDays'
             request:
               type: object
               required: [kind, reason_code]
@@ -43694,6 +43921,10 @@ components:
                 properties:
                   available: {type: boolean}
                   on_duty: {type: integer, minimum: 0}
+              ask_other_days:
+                type: boolean
+                description: >-
+                  Leave only: the caller may ask the applicant, once, whether another day would do. It decides nothing.
               send_back:
                 type: object
                 description: >-
@@ -43899,6 +44130,29 @@ components:
         remaining_after_units: {type: string, nullable: true, description: The balance if this request is approved; null once it is decided.}
         unit_headcount: {type: integer, nullable: true, description: People working in the applicant's department.}
         others_away: {type: integer, nullable: true, description: How many of the others there have leave requested or approved on any of these days.}
+        other_days:
+          description: Null until an approver asks for another day.
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/LeaveOtherDays'
+        moved_from:
+          type: object
+          nullable: true
+          description: The request these days replace, and who had asked for another day.
+          required: [start_date, end_date]
+          properties:
+            start_date: {type: string, format: date}
+            end_date: {type: string, format: date}
+            asked_by: {type: string, nullable: true}
+        moved_to:
+          type: object
+          nullable: true
+          description: The request that replaced this one.
+          required: [id, start_date, end_date]
+          properties:
+            id: {type: string, description: Its approval id.}
+            start_date: {type: string, format: date}
+            end_date: {type: string, format: date}
         days:
           type: array
           items:
@@ -59995,6 +60249,16 @@ components:
           type:
           - string
           - 'null'
+    LeaveAskOtherDaysRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer, format: int64, minimum: 1, description: The revision of the request as it was shown.}
+        start_date: {type: string, format: date, description: 'The suggested first day, together with end_date.'}
+        end_date: {type: string, format: date, description: The last day the other-days read gives for it.}
+        message: {type: string, maxLength: 500}
     LeaveBalanceAmount:
       type: string
       pattern: '^-?(0|[1-9][0-9]{0,9})\.[0-9]{6}$'
@@ -60228,6 +60492,28 @@ components:
         comment:
           type: string
           description: Mandatory for time_change; optional for approve.
+    LeaveMoveRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [idempotency_key, start_date, end_date]
+      properties:
+        idempotency_key: {type: string, format: uuid}
+        start_date: {type: string, format: date}
+        end_date: {type: string, format: date, description: The last day the other-days read gives for it.}
+    LeaveOtherDays:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: >-
+        Whether another day would do, as an approver asked it of a request that waits. It decides nothing: the
+        request keeps waiting until it is decided, withdrawn or moved.
+      required: [kept]
+      properties:
+        asked_by: {type: string, nullable: true}
+        start_date: {type: string, format: date, nullable: true, description: The first day the approver suggested; null when they named none.}
+        end_date: {type: string, format: date, nullable: true}
+        message: {type: string, nullable: true}
+        kept: {type: boolean, description: The applicant answered that their days stay.}
     LeavePromotion:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -60500,6 +60786,8 @@ components:
           type: string
           format: date-time
           description: When the requester proposed alternate dates; omitted until then.
+        other_days:
+          $ref: '#/components/schemas/LeaveOtherDays'
         ap_run_id:
           type: string
           format: uuid

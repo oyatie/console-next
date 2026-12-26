@@ -64,7 +64,10 @@ pub(crate) fn map_store_error(err: PgLeaveError) -> RestError {
     }
 }
 
-fn parse_iso_date(raw: &str, field: &str) -> Result<console_kernel_core::Date, RestError> {
+pub(crate) fn parse_iso_date(
+    raw: &str,
+    field: &str,
+) -> Result<console_kernel_core::Date, RestError> {
     time::Date::parse(
         raw.trim(),
         &time::format_description::well_known::Iso8601::DATE,

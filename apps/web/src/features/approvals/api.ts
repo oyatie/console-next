@@ -8,7 +8,7 @@ import { codeText } from "../../lib/code-text";
 import { read } from "../../lib/query";
 import { todayKst } from "../../lib/pure/today";
 import { APPROVAL_ROLE, ORG_CHANGE_STATUS, label, labeled } from "../../lib/labels";
-import { leavePlaceText, leaveText, leaveUnitsText } from "../../lib/leave-text";
+import { leavePeriodText, leavePlaceText, leaveText, leaveUnitsText, suggestedDaysText } from "../../lib/leave-text";
 import type { components } from "@console/api/schema";
 import type {
   ApprovalDecision,
@@ -147,8 +147,16 @@ export const presentStatus = (key: string, leave: boolean): ApprovalItem["status
   return { key, label: status.label, tone: status.tone ?? "neutral" };
 };
 
+/** What was asked of the applicant, and what came of it. */
+const movedFacts = ({ other_days, moved_from, moved_to }: components["schemas"]["ApprovalLeave"]) => [
+  ...(other_days ? [{ key: "leave_other_days", label: t("home.part.otherDays"), value: [other_days.asked_by, suggestedDaysText(other_days), other_days.message].filter(Boolean).join(" · ") }] : []),
+  ...(moved_from ? [{ key: "leave_moved_from", label: t("approvals.leave.movedFrom"), value: t(moved_from.asked_by ? "approvals.leave.movedFromAsked" : "approvals.leave.movedFromDays", { days: leavePeriodText(moved_from), name: moved_from.asked_by ?? "" }) }] : []),
+  ...(moved_to ? [{ key: "leave_moved_to", label: t("approvals.leave.movedTo"), value: leavePeriodText(moved_to) }] : []),
+];
+
 /** What the approver weighs, in the order the balance moves. */
 const leaveFacts = (leave: components["schemas"]["ApprovalLeave"]) => [
+  ...movedFacts(leave),
   { key: "leave_place", label: t("approvals.leave.place"), value: leavePlaceText(leave) },
   { key: "leave_remaining", label: t("leave.balance.remaining"), value: leaveUnitsText(leave.remaining_units) },
   { key: "leave_charge", label: t("approvals.leave.charge"), value: leaveUnitsText(leave.charge_units) },
@@ -292,6 +300,13 @@ export const decideApproval = async (
     throw error;
   }
 };
+
+/** Asks the applicant of a waiting leave request, once, whether another day would do; it decides nothing. */
+export const askOtherDays = (d: ApprovalDocument, body: Omit<components["schemas"]["LeaveAskOtherDaysRequest"], "expected_version">) =>
+  unwrap(api.POST("/api/v2/leave/requests/{id}/other-days", {
+    params: { path: { id: d.id.slice(d.id.indexOf(":") + 1) } },
+    body: { ...body, expected_version: d.revision },
+  }));
 
 export const bulkDecideApprovals = (
   items: BulkApprovalDecisionItem[],

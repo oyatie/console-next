@@ -1,14 +1,12 @@
 //! The platform tier, the auth routes, the request timeout and realtime: the
 //! layer-ordered tail of `build_router`'s tenant arm.
 
-use std::sync::Arc;
-
 use axum::Router;
 #[cfg(any(debug_assertions, feature = "e2e-test-support"))]
 use console_platform_email::StubEmailMode;
 use console_platform_provisioning::PlatformProvisioner;
+use console_platform_realtime::RealtimeRestState;
 use console_platform_realtime::sse::{SseConfig, SseState};
-use console_platform_realtime::{PgRealtimeHub, RealtimeRestState};
 use console_platform_rest::PlatformRestState;
 
 use super::TenantDeps;
@@ -35,12 +33,10 @@ pub(super) fn compose(router: Router, domain_router: Router, deps: &TenantDeps<'
         pool.clone(),
         state.jwt_verifier.clone(),
     ));
-    let realtime_hub = state.realtime_hub.clone().unwrap_or_else(|| {
-        Arc::new(PgRealtimeHub::new(
-            pool.clone(),
-            state.config.realtime.clone(),
-        ))
-    });
+    let realtime_hub = state
+        .realtime_hub
+        .clone()
+        .unwrap_or_else(|| crate::wiring::realtime::realtime_hub(pool, &state.config));
     let platform_tenant_config_seeder = match &state.ontology_command_database {
         DatabaseDependency::Postgres(_) => {
             Some(tenant_config_seeder(deps.ontology_registry_store.clone()))

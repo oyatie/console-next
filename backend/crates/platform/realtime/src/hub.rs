@@ -132,6 +132,7 @@ pub(crate) struct ConnectionSlot {
     pub(crate) reader: Option<Arc<ChangeReader>>,
     pub(crate) delivery_state: ConnectionDeliveryState,
     pub(crate) replay_task: Option<tokio::task::AbortHandle>,
+    pub(crate) opened: tokio::time::Instant,
 }
 
 impl Drop for ConnectionSlot {
@@ -166,6 +167,7 @@ pub struct PgRealtimeHub {
     pub(crate) limits: crate::limits::Limits,
     pub(crate) pool: Option<PgPool>,
     pub(crate) config: RealtimeHubConfig,
+    pub(crate) leave: crate::leave::LeaveHints,
     pub(crate) connections: Mutex<HashMap<uuid::Uuid, ConnectionSlot>>,
     pub(crate) status_ping:
         Mutex<Option<tokio::sync::mpsc::Sender<tokio::sync::oneshot::Sender<bool>>>>,
@@ -178,6 +180,7 @@ impl PgRealtimeHub {
             pool: Some(pool),
             limits: Default::default(),
             config,
+            leave: Default::default(),
             connections: Mutex::new(HashMap::new()),
             status_ping: Mutex::new(None),
         }
@@ -189,6 +192,7 @@ impl PgRealtimeHub {
             pool: None,
             limits: Default::default(),
             config,
+            leave: Default::default(),
             connections: Mutex::new(HashMap::new()),
             status_ping: Mutex::new(None),
         }
@@ -240,6 +244,7 @@ impl PgRealtimeHub {
                 reader,
                 delivery_state,
                 replay_task: None,
+                opened: tokio::time::Instant::now(),
             },
         );
 

@@ -38,6 +38,22 @@ pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
         "/api/v2/leave/requests/{id}/withdraw",
         LEAVE_APPROVAL,
     ),
+    (
+        "GET",
+        "/api/v2/leave/requests/{id}/other-days",
+        LEAVE_APPROVAL,
+    ),
+    (
+        "POST",
+        "/api/v2/leave/requests/{id}/other-days",
+        LEAVE_APPROVAL,
+    ),
+    (
+        "POST",
+        "/api/v2/leave/requests/{id}/keep-days",
+        LEAVE_APPROVAL,
+    ),
+    ("POST", "/api/v2/leave/requests/{id}/move", LEAVE_APPROVAL),
     ("GET", "/api/v1/audit/export", "audit-export"),
     (
         "GET",

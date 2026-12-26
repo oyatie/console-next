@@ -476,10 +476,12 @@ button, which asks for other dates.
 | `due` | no | `ReactNode` |  | Optional due-date summary shown beside the turn badge in docked mode. |
 | `meta` | no | `ReactNode` |  | Left of the decisions: when the card was opened and its content fingerprint. |
 | `next` | no | `ReactNode` |  | The open-next-approval link, placed away from where approve was. |
+| `otherDays` | no | `TimeChange` |  | Asks whether other dates would do and decides nothing. |
+| `otherDaysSaid` | no | `string` |  | What came of that question; stands where its button was. |
 | `pending` | no | `ApprovalPending` |  |  |
 | `pointer` | no | `LastPointer` |  | The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. |
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar, or what was decided just before. |
-| `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
+| `reasonMissing` | no | `(form: Form) => ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
 | `staleBlocked` | no | `ReactNode` |  | Why no decision commit (approve, reject, or return) may run until the stale read refreshes. |
 | `step` | no | `ReactNode` |  | The step this person holds (my step · delegated, 1 step). |
@@ -508,10 +510,12 @@ button, which asks for other dates.
 | `meta` | no | `ReactNode` |  | Left of the decisions: when the card was opened and its content fingerprint. |
 | `next` | no | `ReactNode` |  | The open-next-approval link, placed away from where approve was. |
 | `onReturn` | no | `undefined` |  |  |
+| `otherDays` | no | `TimeChange` |  | Asks whether other dates would do and decides nothing. |
+| `otherDaysSaid` | no | `string` |  | What came of that question; stands where its button was. |
 | `pending` | no | `ApprovalPending` |  |  |
 | `pointer` | no | `LastPointer` |  | The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. |
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar, or what was decided just before. |
-| `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
+| `reasonMissing` | no | `(form: Form) => ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
 | `returnConsequence` | no | `undefined` |  |  |
 | `returnLabel` | no | `undefined` |  |  |
@@ -542,10 +546,12 @@ button, which asks for other dates.
 | `meta` | no | `ReactNode` |  | Left of the decisions: when the card was opened and its content fingerprint. |
 | `next` | no | `ReactNode` |  | The open-next-approval link, placed away from where approve was. |
 | `onReject` | no | `undefined` |  |  |
+| `otherDays` | no | `TimeChange` |  | Asks whether other dates would do and decides nothing. |
+| `otherDaysSaid` | no | `string` |  | What came of that question; stands where its button was. |
 | `pending` | no | `ApprovalPending` |  |  |
 | `pointer` | no | `LastPointer` |  | The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. |
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar, or what was decided just before. |
-| `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
+| `reasonMissing` | no | `(form: Form) => ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
 | `rejectConsequence` | no | `undefined` |  |  |
 | `rejectLabel` | no | `undefined` |  |  |
@@ -574,10 +580,12 @@ button, which asks for other dates.
 | `next` | no | `ReactNode` |  | The open-next-approval link, placed away from where approve was. |
 | `onReject` | no | `undefined` |  |  |
 | `onReturn` | no | `undefined` |  |  |
+| `otherDays` | no | `TimeChange` |  | Asks whether other dates would do and decides nothing. |
+| `otherDaysSaid` | no | `string` |  | What came of that question; stands where its button was. |
 | `pending` | no | `ApprovalPending` |  |  |
 | `pointer` | no | `LastPointer` |  | The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. |
 | `progress` | no | `ReactNode` |  | Queue position (1st of 3 left) and its bar, or what was decided just before. |
-| `reasonMissing` | no | `ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
+| `reasonMissing` | no | `(form: Form) => ReactNode` |  | What is missing while it is not, beside the commit (defaults to choosing a reason code). |
 | `receipt` | no | `ReactNode` |  | The server receipt once recorded; it replaces the decisions. |
 | `rejectConsequence` | no | `undefined` |  |  |
 | `rejectLabel` | no | `undefined` |  |  |

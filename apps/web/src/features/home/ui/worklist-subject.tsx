@@ -60,7 +60,8 @@ export function CompactSubject({ item }: { item: AttentionInboxItem }) {
   const resolvedDetail = detail || (!primary ? item.who?.trim() || item.title?.trim() || "" : "");
   const dueMd = shortMonthDay(item.due);
   const fullTitle = [primary, resolvedDetail].filter(Boolean).join(" · ");
-  const phoneDue = dueMd && !fullTitle.includes(dueMd) ? dueMd : undefined;
+  // Leave is due on its first day, which the line of its days says.
+  const phoneDue = dueMd && !item.context?.leave && !fullTitle.includes(dueMd) ? dueMd : undefined;
   if (!primary && !resolvedDetail) return null;
 
   return (

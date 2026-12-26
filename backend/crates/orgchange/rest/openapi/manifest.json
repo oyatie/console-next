@@ -728,6 +728,7 @@
     "FieldError",
     "GroupTransferFacts",
     "KrAddress",
+    "LeaveOtherDays",
     "MobilePasskeyStepUpBinding",
     "MobilePasskeyStepUpEnvelope",
     "MobileStepUpActionKind",

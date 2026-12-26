@@ -134,6 +134,13 @@ impl PgLeaveStore {
     }
 }
 
+/// Why another day cannot be asked for or taken now.
+fn other_days_refusal(code: &'static str) -> PgLeaveError {
+    KernelError::conflict("another day cannot be asked for or taken now")
+        .with_code(code)
+        .into()
+}
+
 pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
     let message = error
         .as_database_error()
@@ -169,6 +176,16 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
             KernelError::conflict("a decided leave request cannot be withdrawn")
                 .with_code("leave_withdraw_already_decided"),
         ),
+        "leave_other_days.already_asked" => other_days_refusal("leave_other_days_already_asked"),
+        "leave_other_days.ended" => other_days_refusal("leave_other_days_ended"),
+        "leave_other_days.first_day_passed" => {
+            other_days_refusal("leave_other_days_first_day_passed")
+        }
+        "leave_other_days.nobody_to_answer" => {
+            other_days_refusal("leave_other_days_nobody_to_answer")
+        }
+        "leave_other_days.same" => other_days_refusal("leave_other_days_same"),
+        "leave_other_days.past" => other_days_refusal("leave_other_days_past"),
         "leave_create.idempotency_conflict" => PgLeaveError::Domain(
             KernelError::conflict(message.to_owned()).with_code("leave_create.idempotency_conflict"),
         ),

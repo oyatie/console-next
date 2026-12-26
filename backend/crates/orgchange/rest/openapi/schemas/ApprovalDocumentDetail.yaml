@@ -73,6 +73,10 @@ allOf:
           properties:
             available: {type: boolean}
             on_duty: {type: integer, minimum: 0}
+        ask_other_days:
+          type: boolean
+          description: >-
+            Leave only: the caller may ask the applicant, once, whether another day would do. It decides nothing.
         send_back:
           type: object
           description: >-
