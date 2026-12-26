@@ -5,6 +5,9 @@
 //! One list of work records counts for everyone: an order, an exit, attendance, a payroll line, an
 //! approved leave. It holds the undo of a registration, and of the place a run gave someone on file
 //! when the record is later than that place. Each kind is a blocker of its own that names it.
+//! Work that was itself taken back stands on no place: a rejected or cancelled exit, a rescinded
+//! order, a payroll line off its run, a day whose newest live entry is a VOID. It still holds a
+//! registration, as it does the void of a single one.
 
 use crate::HrError;
 use std::collections::BTreeMap;
@@ -37,13 +40,18 @@ pub(super) async fn blockers(
         ) SELECT p.id, p.employee_number, p.updated_at, p.settled, p.inserted, p.placed, \
         (SELECT jsonb_object_agg(k.kind,k.at) FROM (SELECT w.kind, max(w.at) AS at FROM ( \
           SELECT 'exit' AS kind, c.created_at AS at FROM employee_exit_cases c WHERE c.org_id=$1 AND c.employee_id=p.id \
+            AND (p.inserted OR c.status NOT IN ('REJECTED','CANCELLED')) \
           UNION ALL SELECT 'order', l.created_at FROM employee_lifecycle_events l WHERE l.org_id=$1 AND l.employee_id=p.id \
             AND (l.state='APPLIED' OR l.state='SCHEDULED' AND NOT p.inserted) \
+            AND (p.inserted OR l.event_type<>'RESCIND' AND NOT EXISTS(SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id=l.org_id AND v.voids_event_id=l.id)) \
             AND NOT EXISTS(SELECT 1 FROM import_run_effects f WHERE f.org_id=$1 AND f.run_id=$2 AND f.target_id=l.id AND f.effect IN ('setup_leave','onboard_scheduled')) \
           UNION ALL SELECT 'attendance', a.created_at FROM employee_attendance_records a WHERE a.org_id=$1 AND a.employee_id=p.id \
           UNION ALL SELECT 'attendance', a.created_at FROM attendance_entries a JOIN attendance_batches b ON b.org_id=a.org_id AND b.id=a.batch_id \
             WHERE a.org_id=$1 AND a.employee_id=p.id AND a.kind<>'VOID' AND b.undone_at IS NULL \
+            AND (p.inserted OR NOT EXISTS(SELECT 1 FROM attendance_entries v JOIN attendance_batches vb ON vb.org_id=v.org_id AND vb.id=v.batch_id \
+              WHERE v.org_id=$1 AND v.employee_id=p.id AND v.work_date=a.work_date AND v.kind='VOID' AND vb.undone_at IS NULL AND (v.created_at,v.id)>(a.created_at,a.id))) \
           UNION ALL SELECT 'payroll', a.created_at FROM payroll_draft_lines a WHERE a.org_id=$1 AND a.employee_id=p.id \
+            AND (p.inserted OR a.calculation_status<>'VOID') \
           UNION ALL SELECT 'leave', a.decided_at FROM leave_requests a WHERE a.org_id=$1 AND a.subject_employee_id=p.id AND a.status='approved' \
           ) w WHERE p.inserted OR w.at>p.settled GROUP BY w.kind) k) AS later_work, \
         EXISTS(SELECT 1 FROM users u WHERE u.org_id=$1 AND u.employee_id=p.id) AS account_linked, \

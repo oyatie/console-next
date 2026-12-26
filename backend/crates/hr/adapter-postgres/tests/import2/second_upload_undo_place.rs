@@ -13,7 +13,7 @@ use crate::harness::{Importer, importer};
 use crate::setup_org::{dry, roster};
 use crate::untyped_profile::undo;
 
-const OFFICE: &str = "Head office";
+pub(crate) const OFFICE: &str = "Head office";
 
 /// One person of the roster, with these three cells for the legal entity, workplace and department.
 fn one(place: [&str; 3]) -> Vec<Vec<String>> {
@@ -24,7 +24,7 @@ fn one(place: [&str; 3]) -> Vec<Vec<String>> {
     rows
 }
 
-async fn applied(i: &Importer, file: &str, place: [&str; 3]) -> Uuid {
+pub(crate) async fn applied(i: &Importer, file: &str, place: [&str; 3]) -> Uuid {
     let (run, plan) = dry(i, file, &one(place)).await;
     assert_eq!(plan.review.blocking, 0, "{:?}", plan.review.items);
     i.apply(run, &plan.dry_run_digest).await.unwrap();
@@ -32,7 +32,7 @@ async fn applied(i: &Importer, file: &str, place: [&str; 3]) -> Uuid {
 }
 
 /// A live company with one workplace, and a person nobody placed; their id.
-async fn unplaced(i: &Importer, department: &str) -> Uuid {
+pub(crate) async fn unplaced(i: &Importer, department: &str) -> Uuid {
     i.operating().await;
     applied(i, "people.xlsx", ["", "", department]).await;
     let registered = (crate::file_place::ENTITY, "000211-0006241", "000-81-00009");
@@ -40,11 +40,16 @@ async fn unplaced(i: &Importer, department: &str) -> Uuid {
     i.person(&roster(1)[1][0]).await.0
 }
 
-/// `[kind, field]` of what holds the undo of `run`, in order.
-async fn blocked(i: &Importer, run: Uuid) -> Value {
+/// What the undo of `run` would do, as the page reads it.
+pub(crate) async fn previewed(i: &Importer, run: Uuid) -> Value {
     let preview = i.f.hr.preview_import_rollback(i.f.principal.clone(), run);
-    let blockers = serde_json::to_value(preview.await.unwrap().blockers).unwrap();
-    let mut held: Vec<_> = (blockers.as_array().unwrap().iter())
+    serde_json::to_value(preview.await.unwrap()).unwrap()
+}
+
+/// `[kind, field]` of what holds the undo of `run`, in order.
+pub(crate) async fn blocked(i: &Importer, run: Uuid) -> Value {
+    let preview = previewed(i, run).await;
+    let mut held: Vec<_> = (preview["blockers"].as_array().unwrap().iter())
         .map(|b| json!([b["kind"], b["field"]]))
         .collect();
     held.sort_by_key(ToString::to_string);
@@ -52,7 +57,7 @@ async fn blocked(i: &Importer, run: Uuid) -> Value {
 }
 
 /// Rows of the later flows, written past their own guards: only that they exist matters here.
-async fn seed(i: &Importer, person: Uuid, rows: &str) {
+pub(crate) async fn seed(i: &Importer, person: Uuid, rows: &str) {
     let sql = (rows.replace("{O}", &i.org().to_string()))
         .replace("{E}", &person.to_string())
         .replace("{U}", &i.f.principal.user_id.as_uuid().to_string());
@@ -68,10 +73,10 @@ async fn seed(i: &Importer, person: Uuid, rows: &str) {
 const PUNCH: &str = "INSERT INTO employee_attendance_records \
     (org_id, employee_id, actor_user_id, kind, state_after, idempotency_key) \
     VALUES ('{O}', '{E}', '{U}', 'CLOCK_IN', 'CLOCKED_IN', gen_random_uuid()::TEXT);";
-const EXIT: &str = "INSERT INTO employee_exit_cases \
+pub(crate) const EXIT: &str = "INSERT INTO employee_exit_cases \
     (org_id, employee_id, effective_exit_date, site_manager_note, reported_by) \
     VALUES ('{O}', '{E}', '2030-12-31', 'synthetic', '{U}');";
-const PAYROLL: &str = "INSERT INTO payroll_draft_lines \
+pub(crate) const PAYROLL: &str = "INSERT INTO payroll_draft_lines \
     (org_id, run_id, employee_id, employee_source_key, employee_display_name, employee_company) \
     VALUES ('{O}', gen_random_uuid(), '{E}', 'one', 'Synthetic One', 'Synthetic Works');";
 const LEAVE: &str = "INSERT INTO leave_requests \
@@ -80,7 +85,7 @@ const LEAVE: &str = "INSERT INTO leave_requests \
     VALUES ('{O}', gen_random_uuid(), gen_random_uuid(), '{E}', 'annual', 1, '2026-10-01', \
      '2026-10-01', 'approved', '{U}', now(), 'legacy_unverified', 1, '{}');";
 /// A day typed on the attendance page, and one whose whole entry was undone again.
-const TYPED: &str = "WITH batch AS (INSERT INTO attendance_batches \
+pub(crate) const TYPED: &str = "WITH batch AS (INSERT INTO attendance_batches \
     (org_id, source, evidence_kind, cells, created_by, idempotency_key, request_fingerprint, \
      undone_at, undone_by, undo_reason) \
     VALUES ('{O}', 'MANUAL', 'OTHER', 1, '{U}', gen_random_uuid()::TEXT, repeat('a', 64), \
