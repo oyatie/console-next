@@ -26,12 +26,14 @@ use crate::schedule::{ScheduleStoreError, org::load_org};
 
 mod closes;
 mod keep;
+mod over_limit;
 mod preview;
 mod same_pay;
 pub(super) use closes::payroll_lock;
 use closes::{closed, left_by_month};
 pub(super) use keep::keep_written;
 use keep::kept_records;
+use over_limit::over_limit;
 pub(super) use preview::show_left_out;
 use same_pay::same_pay;
 
@@ -99,10 +101,7 @@ fn last_minute(clock: &OwnClock) -> u16 {
 }
 
 /// Whether the clock alone leaves money due to someone with fixed monthly pay ([`same_pay`]).
-///
-/// shortcut: overtime inside the schedule is not looked for here: a week planned past 40 hours, and
-/// a part-time contract with fewer hours than the plan. Add both before a clock event in a locked
-/// month is taken.
+/// Overtime inside the schedule is looked for by [`over_limit`].
 fn owed(plan: &DayPlan, clock: &OwnClock, notice: u32) -> bool {
     let window = clock.in_minutes.zip(clock.out_minutes);
     let Some((start, end)) = window.filter(|(start, end)| start < end) else {
@@ -302,7 +301,9 @@ pub(super) async fn late_days(
         let days = days.iter().filter(|(_, late)| !late.after_close.owed);
         days.map(|(day, _)| (*person, *day))
     });
-    let same = same_pay(tx, org, as_scheduled.collect()).await?;
+    let mut same = same_pay(tx, org, as_scheduled.collect()).await?;
+    let over = over_limit(tx, u, members, &same).await?;
+    same.retain(|day| !over.contains(day));
     for (person, days) in &mut late {
         for (day, late) in days {
             late.after_close.owed |= !same.contains(&(*person, *day));

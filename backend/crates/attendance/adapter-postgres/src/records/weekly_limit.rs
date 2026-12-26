@@ -79,8 +79,8 @@ impl FirstRuleMonths {
 /// top of the day's own limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Limits {
-    daily: Option<u32>,
-    weekly: u32,
+    pub(crate) daily: Option<u32>,
+    pub(crate) weekly: u32,
 }
 
 const FULL_TIME: Limits = Limits {
@@ -141,7 +141,7 @@ impl PartTime {
 
     /// The limits of `person` on `date`: the latest part-time terms in force, never above 40
     /// hours a week.
-    fn limits(&self, person: Uuid, date: Date) -> Limits {
+    pub(crate) fn limits(&self, person: Uuid, date: Date) -> Limits {
         self.0
             .get(&person)
             .and_then(|terms| {

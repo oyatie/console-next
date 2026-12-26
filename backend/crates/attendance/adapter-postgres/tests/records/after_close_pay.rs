@@ -56,7 +56,7 @@ async fn locked(w: &World) -> Uuid {
 }
 
 /// Clocks the first person in and out as scheduled on the days after a close.
-async fn as_scheduled(w: &World, days: i64) {
+pub(super) async fn as_scheduled(w: &World, days: i64) {
     let lock = locked(w).await;
     let close = format!(
         "INSERT INTO attendance_month_closes (org_id, month, checks, attested_by, period_lock_id) \

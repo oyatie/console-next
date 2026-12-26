@@ -18993,7 +18993,7 @@ export interface components {
         AttachmentStage: "REQUEST" | "BEFORE" | "DURING" | "AFTER" | "REPORT" | "OUTSOURCE_RESULT";
         /** @description The day was clocked after a close, and no record has taken it in. */
         AttendanceAfterClose: {
-            /** @description Pay may change: the clock runs past the record, or there is none and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no leave of any kind on it, and the day clocked as scheduled: neither past the schedule nor short of it by more than the minutes the company takes notice of, with no night or holiday minutes, a clock-in and a clock-out. False: clocked as scheduled, and nothing is owed. */
+            /** @description Pay may change: the clock runs past the record, or there is none and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no leave of any kind on it, and the day clocked as scheduled: neither past the schedule nor short of it by more than the minutes the company takes notice of, with no night or holiday minutes, a clock-in and a clock-out, in a week whose recorded and planned hours stay within 40 and within a part-time contract. False: clocked as scheduled, and nothing is owed. */
             owed: boolean;
             /**
              * Format: date-time
