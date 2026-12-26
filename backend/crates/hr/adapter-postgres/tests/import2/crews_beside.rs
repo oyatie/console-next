@@ -4,7 +4,9 @@
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::plan::Decisions;
-use console_platform_db::lock_close_key;
+use console_platform_db::{
+    PeriodLockDomain, await_period_lock_key, lock_close_key, lock_period_lock_key,
+};
 use console_platform_test_support::overlap::overlap;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -95,8 +97,23 @@ async fn a_crew_somebody_makes_meanwhile_is_joined(pool: PgPool) {
     let made = crew(making.as_mut(), &i, site, "day crew").await;
     let key = Some("import-crews-race-0001".to_owned());
     let command = i.f.hr.import_crews(i.f.principal.clone(), run, key);
-    let beside = overlap(&i.owner, making, command, async {}).await;
+    // Somebody clocks in, then somebody locks the month again by hand.
+    let others = async {
+        let mut tx = i.owner.begin().await.unwrap();
+        await_period_lock_key(&mut tx, PeriodLockDomain::Payroll, i.org())
+            .await
+            .unwrap();
+        let crews = "SELECT count(*) FROM attendance_crews WHERE org_id = $1";
+        let clocked_in_meanwhile = i.count(crews).await == 0;
+        lock_period_lock_key(&mut tx, PeriodLockDomain::Payroll, i.org())
+            .await
+            .unwrap();
+        clocked_in_meanwhile
+    };
+    let beside = overlap(&i.owner, making, command, others).await;
     assert!(beside.overlapped, "the crew was there before the command");
+    assert!(beside.second, "a clock-in waited for the whole import");
+    assert!(!beside.meanwhile, "the month was locked beside the import");
     let done = beside.first.unwrap();
     assert_eq!(summary(&done.crews[0]), ("day crew", false, 1, 0, vec![]));
     assert_eq!(done.crews[0].crew_id, Some(made));

@@ -11,13 +11,14 @@ use std::collections::BTreeMap;
 use console_attendance_application::CallerScope;
 use console_attendance_domain::schedule::month_of;
 use console_kernel_core::AuditEvent;
+use console_platform_db::lock_close_key;
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::org::{load_org, load_roster};
 use super::universe::today_kst;
-use super::{Closes, ScheduleStoreError, audit, fingerprint, lock_out_closes};
+use super::{Closes, ScheduleStoreError, audit, fingerprint};
 
 /// Why a person was not put in their crew.
 pub const HELD_OVERLAP: &str = "crew_membership_overlap";
@@ -58,7 +59,8 @@ pub async fn join_import_crews(
     write: bool,
 ) -> Result<(ImportCrewPlan, Vec<AuditEvent>), ScheduleStoreError> {
     if write {
-        lock_out_closes(tx, caller.org_id).await?;
+        // Whoever closes, locks or plans a month waits here. A clock-in must not: thousands of people take seconds.
+        lock_close_key(tx, caller.org_id).await?;
     }
     let today = today_kst();
     let org = load_org(tx).await?;

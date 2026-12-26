@@ -36,6 +36,7 @@ pub struct ImportCrewPerson {
     pub name: String,
     /// `crew_membership_overlap`: in another crew today or later;
     /// `crew_name_invalid`: the name is over 40 characters;
+    /// `schedule_month_closed`: attendance of this or a later month is closed at the workplace;
     /// `crew_unplaced`: not placed at a workplace today.
     pub reason: String,
 }

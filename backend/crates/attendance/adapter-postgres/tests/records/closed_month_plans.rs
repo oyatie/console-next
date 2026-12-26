@@ -18,7 +18,7 @@ use time::{Date, Duration};
 
 use super::closed_month::lock_september;
 use super::save::{save, scheduled};
-use super::support::{World, assign, code, future, key, office, today};
+use super::support::{World, assign, code, future, key, office, seed, today};
 use super::typed_buckets::{SEPT, TUE, buckets, by_field, entered, read};
 
 async fn close_september(w: &World) {
@@ -131,18 +131,52 @@ async fn a_schedule_of_a_closed_month_is_not_cancelled(owner: PgPool) {
         .create_pattern(&hr, &key(), office("nights"))
         .await
         .unwrap();
+    let (crew, _) = w
+        .store
+        .create_crew(
+            &hr,
+            &key(),
+            CrewInput {
+                workplace_id: w.workplaces[0],
+                name: "Night Crew".into(),
+            },
+        )
+        .await
+        .unwrap();
+    // The third person leaves the workplace before its month is closed.
+    seed(&w.owner, format!(
+        "UPDATE employment_assignments SET workplace_id = '{}', valid_to = '{from}' WHERE employee_id = '{who}'; \
+         INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, valid_from, cause, actor_id, command_id) \
+         VALUES ('{}', '{who}', '{}', '{}', '{from}', 'TRANSFER', '{}', gen_random_uuid())",
+        w.workplaces[0], w.org, w.entity, w.workplaces[1], w.admin, who = w.people[2], from = future(),
+    )).await;
     let mut layers = Vec::new();
-    // The first person's from the closed month on, one that ends before it, and one at the other workplace.
-    for (person, from, to) in [
-        (0, future(), None),
-        (1, future() - Duration::days(1), Some(future())),
-        (2, future(), None),
+    // The first person's from the closed month on, that of a crew nobody is in yet, one that ends
+    // before the month, and the third person's.
+    for (level, scope, from, to) in [
+        (Level::Person, w.people[0], future(), None),
+        (Level::Crew, crew.id, future(), None),
+        (
+            Level::Person,
+            w.people[1],
+            future() - Duration::days(1),
+            Some(future()),
+        ),
+        (Level::Person, w.people[2], future(), None),
     ] {
-        let mut layer = assign(Level::Person, w.people[person], nights.id, from);
+        let mut layer = assign(level, scope, nights.id, from);
         layer.effective_to = to;
         let assigned = w.store.assign_schedule(&hr, &key(), layer).await.unwrap();
         layers.push(assigned.0.layers[0].id);
     }
+    let joins = CrewMembersInput {
+        employee_ids: vec![w.people[1]],
+        valid_from: future() + Duration::days(9),
+    };
+    w.store
+        .place_crew_members(&hr, crew.id, &key(), joins)
+        .await
+        .unwrap();
     let reason = || ReasonInput {
         reason: "no nights".into(),
     };
@@ -150,7 +184,9 @@ async fn a_schedule_of_a_closed_month_is_not_cancelled(owner: PgPool) {
     let beside = overlap(&w.owner, closing(&w, future()).await, cancel, async {}).await;
     assert!(beside.overlapped, "the close was still judging its days");
     assert_eq!(code(beside.first), "schedule_month_closed");
-    for layer in &layers[1..] {
+    let of_crew = w.store.cancel_layer(&hr, layers[1], reason()).await;
+    assert_eq!(code(of_crew), "schedule_month_closed");
+    for layer in &layers[2..] {
         w.store.cancel_layer(&hr, *layer, reason()).await.unwrap();
     }
 }

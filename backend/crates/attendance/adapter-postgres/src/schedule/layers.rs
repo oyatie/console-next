@@ -193,14 +193,18 @@ impl PgAttendanceStore {
                 let org = load_org(tx).await?;
                 let u = Universe::load(tx, org, (layer.from.year(), layer.from.year())).await?;
                 let roster = load_roster(tx, today_kst(), (layer.level == Level::Person).then_some(layer.scope_id)).await?;
-                authorize_scope(&caller, &u, &roster, layer.level, layer.scope_id)?;
+                let own = authorize_scope(&caller, &u, &roster, layer.level, layer.scope_id)?;
                 let status: String = row.try_get("status")?;
                 if status != "ACTIVE" {
                     return Err(ScheduleStoreError::Conflict(codes::LAYER_ALREADY_CANCELLED));
                 }
                 check_cancel(today_kst(), layer.from)?;
                 let planned = load_roster(tx, layer.from, None).await?;
-                let branches = reached_branches(&u, &planned, layer.level, layer.scope_id);
+                let mut branches = reached_branches(&u, &planned, layer.level, layer.scope_id);
+                // Whoever comes there later has the schedule too. A person may have moved since `own` was theirs.
+                if layer.level != Level::Person {
+                    branches.push(own);
+                }
                 if reaches_closed(layer.from, layer.to, &closed_months(tx, &branches).await?) {
                     return Err(ScheduleRefusal::MonthClosed.into());
                 }

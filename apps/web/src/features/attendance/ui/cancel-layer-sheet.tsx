@@ -29,7 +29,7 @@ function CancelLayerSheetOpen({ layer, onClose, onCancelled }: { layer: Layer | 
       title={t("attendanceSchedule.cancel.title")}
       onClose={onClose}
       pending={run.isPending}
-      notice={<CommandError error={run.error} own={refusalText} />}
+      notice={<CommandError error={run.error} own={(code) => code === "schedule_month_closed" ? t("attendanceSchedule.cancel.monthClosed") : refusalText(code)} />}
       consequence={layer && t("attendanceSchedule.cancel.consequence", { scope: layer.scope_name, date: dateText(layer.effective_from) })}
       actions={
         <>
