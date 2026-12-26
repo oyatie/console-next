@@ -26,7 +26,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.fix.use": "Use {value}",
   "attendanceRecords.selection.count": "{people, plural, one {# person} other {# people}} × {days, plural, one {# day} other {# days}} = {cells, plural, one {# cell} other {# cells}} · up to 10,000 cells per save",
   "attendanceRecords.selection.over": "{people, number} people × {days, number} days = {cells, number} cells · over 10,000 cells are saved in batches of 10,000",
-  "attendanceRecords.fill.done": "Drafted {filled, number} cells as scheduled · skipped no schedule {unscheduled, number} · rest days {rest, number} · on leave {leave, number} · already recorded {recorded, number} · locked {locked, number}",
+  "attendanceRecords.fill.done": "Drafted {filled, plural, one {# cell} other {# cells}} as scheduled",
   "attendanceRecords.offWork.ANNUAL_LEAVE": "Annual leave",
   "attendanceRecords.offWork.LEAVE_OF_ABSENCE": "Leave of absence",
   "attendanceRecords.paste.matched": "Matched {rows, number} pasted rows by employee number · matched {matched, number} · not found {missing, number} · {locked, number} locked cells left out",

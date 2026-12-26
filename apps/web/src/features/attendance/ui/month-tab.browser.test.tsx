@@ -174,6 +174,7 @@ test("a save and its batch undo answer only once the month re-read is drawn, and
 // A payroll question leads here by a link: the person may be on a later page, and the next key acts on their days.
 // Whoever has gone on to a control before the row arrives keeps it.
 test.each([false, true])("a link to a person's days opens on them, from a later page too, with the grid ready for a key (person at a control: %s)", async (busy) => {
+  await page.clock.setFixedTime(new Date("2026-12-31T09:00:00+09:00"));
   const choi = { ...person("2026-12", 9, "Choi", "ZZ-0009", true) };
   const control = page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true });
   const { release } = await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, busy ? "person" : undefined, unrecorded, { ...unrecorded("2026-12"), people_total: 3, rows: [choi] });
@@ -185,7 +186,51 @@ test.each([false, true])("a link to a person's days opens on them, from a later 
   await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
 });
 
-// Last in the file: the clock these cases set stays on the page. Opened by the clock (KST), the tab shows its month; a step
+const draftOf = (value: string) => new RegExp(` ${t("attendanceRecords.grid.draftOf", { value })}`);
+const asScheduled = () => page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true });
+
+// A half day of leave recorded as the whole shift is paid as worked, a typed day would lose what was typed, and the server
+// refuses a day still to come, which holds up the save of all the others.
+test("recording the days of a link as scheduled leaves half a day of leave, a day already typed and a day still to come", async () => {
+  await page.clock.setFixedTime(new Date("2026-12-30T09:00:00+09:00"));
+  const whole = person("2026-12", 9, "Choi", "ZZ-0009", true);
+  const choi = { ...whole, cells: whole.cells.map((c) => (c.date === "2026-12-28" ? { ...c, half_leave: ["AM"] } : c)) };
+  await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, undefined, (m) => ({ ...unrecorded(m), people_total: 1, rows: [choi] }));
+  await day("Choi", "2026-12-29").click();
+  await page.keyboard.type("9-12");
+  await page.keyboard.press("Enter");
+  await day("Choi", "2026-12-28").click();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("Shift+ArrowRight");
+  const left = (["leave", "drafted", "notOver"] as const).map((why) => t("attendance.fill.left", { why, count: 1 })).join(", ");
+  for (const filled of [1, 0]) {
+    await asScheduled().click();
+    const note = t("attendance.fill.skipped", { done: t("attendanceRecords.fill.done", { filled }), reasons: left });
+    await browserExpect(page.getByRole("status").filter({ hasText: note })).toBeVisible();
+    await browserExpect(day("Choi", "2026-12-28")).not.toHaveAccessibleName(draftOf("="));
+    await browserExpect(day("Choi", "2026-12-29")).toHaveAccessibleName(draftOf("9-12"));
+    await browserExpect(day("Choi", "2026-12-30")).toHaveAccessibleName(draftOf("="));
+    await browserExpect(day("Choi", "2026-12-31")).not.toHaveAccessibleName(draftOf("="));
+  }
+});
+
+// Kim, first in the month, has no exception: the filter hides them, and a press on the first row shown is Lee's.
+test("with a filter on, recording as scheduled drafts the days of the person shown", async () => {
+  const kim = person("2026-12", 1, "Kim", "E-000001", true), lee = person("2026-12", 2, "Lee", "GN-0101", true);
+  const missing = { ...lee, cells: lee.cells.map((c) => (c.date === "2026-12-01" ? { ...c, marks: ["NO_RECORD" as const] } : c)) };
+  await open("arrival=clean", 1280, undefined, (m) => ({ ...unrecorded(m), rows: [kim, missing] }));
+  const filter = page.getByRole("group", { name: t("attendance.monthConsole.filter.label") });
+  await filter.getByRole("button", { name: new RegExp(`^${t("attendance.monthConsole.filter.issues")}`) }).click();
+  await browserExpect(day("Kim", "2026-12-01")).toHaveCount(0);
+  await day("Lee", "2026-12-01").click();
+  await page.keyboard.press("Shift+ArrowRight");
+  await asScheduled().click();
+  await browserExpect(day("Lee", "2026-12-02")).toHaveAccessibleName(draftOf("="));
+  await filter.getByRole("button", { name: t("home.inbox.filter.all"), exact: true }).click();
+  await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(draftOf("="));
+  await browserExpect(day("Kim", "2026-12-02")).not.toHaveAccessibleName(draftOf("="));
+});
+
+// Like the cases above from the first link on, these set the page's clock, which stays. Opened by the clock (KST), the tab shows its month; a step
 // back to a month not read yet keeps the clock's month drawn whole, its rows under its own days, until the month before
 // lands. Drawn under the new month's days, a row's cells shift when the right ones land (a mark widens a day), so a press
 // aimed at one day lands on its neighbour, and a draft typed meanwhile is dated in a month the cell does not show.
