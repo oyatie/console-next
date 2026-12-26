@@ -123,7 +123,7 @@ pub async fn sync_in_tx(
     .fetch_all(tx.as_mut())
     .await?;
     for exception in previous {
-        match verify_resolution(tx, run, exception, "CONFIRM").await {
+        match verify_resolutions(tx, run, &[exception], "CONFIRM").await {
             Ok(()) => {}
             Err(LifecycleError::Validation(_) | LifecycleError::InvalidState(_)) => {
                 changed += sqlx::query("UPDATE payroll_run_exceptions SET status='OPEN', resolved_at=NULL,
@@ -136,61 +136,62 @@ pub async fn sync_in_tx(
     Ok(changed > 0)
 }
 
-pub(super) async fn verify_resolution(
+/// Refuses an answer that one of the exceptions cannot take yet.
+pub(super) async fn verify_resolutions(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
-    exception: Uuid,
+    exceptions: &[Uuid],
     action: &str,
 ) -> Result<(), LifecycleError> {
-    let data:Option<(Value,Option<Value>,bool)> =sqlx::query_as("SELECT e.detail,s.figures,e.carried_from_run_id IS NOT NULL
+    let overtime: Vec<(Uuid, Value, Option<Value>, bool)> = sqlx::query_as("SELECT e.id,e.detail,s.figures,e.carried_from_run_id IS NOT NULL
        FROM payroll_run_exceptions e LEFT JOIN LATERAL (SELECT figures FROM payroll_wage_sources
        WHERE org_id=e.org_id AND employee_id=e.employee_id AND run_id=e.run_id ORDER BY revision DESC LIMIT 1) s ON true
-       WHERE e.run_id=$1 AND e.id=$2 AND e.kind='OVERTIME_ALLOWANCE'")
-       .bind(run).bind(exception).fetch_optional(tx.as_mut()).await?;
-    let Some((detail, source, carried)) = data else {
-        return Ok(());
-    };
-    let native = source.as_ref();
-    let itemized = native.and_then(|s| s.get("reconciliation")).is_some();
-    let windows = detail.get("attendance_holds").and_then(Value::as_array);
-    let typed = detail.get("declared_holds").and_then(Value::as_array);
-    if windows.is_some() || typed.is_some() {
-        if action == "CONFIRM" && !carried {
-            return Err(LifecycleError::InvalidState(
+       WHERE e.run_id=$1 AND e.id=ANY($2) AND e.kind='OVERTIME_ALLOWANCE' ORDER BY e.id")
+       .bind(run).bind(exceptions).fetch_all(tx.as_mut()).await?;
+    for (exception, detail, source, carried) in overtime {
+        let native = source.as_ref();
+        let itemized = native.and_then(|s| s.get("reconciliation")).is_some();
+        let windows = detail.get("attendance_holds").and_then(Value::as_array);
+        let typed = detail.get("declared_holds").and_then(Value::as_array);
+        if windows.is_some() || typed.is_some() {
+            if action == "CONFIRM" && !carried {
+                return Err(LifecycleError::InvalidState(
                 "resolve the disputed attendance interval or hold it and pay the undisputed wage"
                     .into(),
             ));
-        }
-        if !itemized {
-            return Err(LifecycleError::Validation(
-                "verify the undisputed wage and itemize its paid overtime before settlement".into(),
-            ));
-        }
-        if action == "CONFIRM" {
-            for hold in windows.into_iter().flatten() {
-                if !coverage::covered(tx, run, exception, hold).await? {
-                    return Err(LifecycleError::InvalidState(
+            }
+            if !itemized {
+                return Err(LifecycleError::Validation(
+                    "verify the undisputed wage and itemize its paid overtime before settlement"
+                        .into(),
+                ));
+            }
+            if action == "CONFIRM" {
+                for hold in windows.into_iter().flatten() {
+                    if !coverage::covered(tx, run, exception, hold).await? {
+                        return Err(LifecycleError::InvalidState(
                         "a carried overtime interval needs a verified settlement or a confirmed non-work disposition".into(),
                     ));
+                    }
+                }
+                for hold in typed.into_iter().flatten() {
+                    if !coverage::declared_covered(tx, run, exception, hold).await? {
+                        return Err(LifecycleError::InvalidState(
+                            "carried typed overtime needs an approval of its minutes".into(),
+                        ));
+                    }
                 }
             }
-            for hold in typed.into_iter().flatten() {
-                if !coverage::declared_covered(tx, run, exception, hold).await? {
-                    return Err(LifecycleError::InvalidState(
-                        "carried typed overtime needs an approval of its minutes".into(),
-                    ));
-                }
-            }
+        } else if (detail["requires_itemization"] == true
+            || native
+                .and_then(|s| s["overtime_pay_won"].as_i64())
+                .is_some_and(|a| a > 0))
+            && !itemized
+        {
+            return Err(LifecycleError::Validation(
+                "itemize the imported overtime before resolving the attendance overlap".into(),
+            ));
         }
-    } else if (detail["requires_itemization"] == true
-        || native
-            .and_then(|s| s["overtime_pay_won"].as_i64())
-            .is_some_and(|a| a > 0))
-        && !itemized
-    {
-        return Err(LifecycleError::Validation(
-            "itemize the imported overtime before resolving the attendance overlap".into(),
-        ));
     }
     Ok(())
 }

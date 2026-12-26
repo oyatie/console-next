@@ -1,7 +1,7 @@
 import { readRequirement } from "./route-reads";
 import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import type { AttendanceSearch } from "../features/attendance/ui/attendance-page";
-import { app, screen, str } from "./app";
+import { app, gridDays, screen, str } from "./app";
 
 const VIEWS = ["calendar", "types", "crews", "holidays", "public"] as const;
 const KINDS = ["LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT", "CREW", "PERSON"] as const;
@@ -26,6 +26,7 @@ const attendance = createRoute({
     detail: s.detail === true || s.detail === "1" ? true : undefined,
     issues: s.issues === true || s.issues === "1" ? true : undefined,
     mark: str(s.mark),
+    ...gridDays(s),
     unscheduled: s.unscheduled === true || s.unscheduled === "1" ? true : undefined,
   }),
   component: lazyRouteComponent(screen(() => import("./attendance-screen")), "AttendanceScreen"),

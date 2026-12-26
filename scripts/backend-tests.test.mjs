@@ -8,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import yaml from "js-yaml";
+import { MEASUREMENTS, hasItsLimit } from "./backend-measurements.mjs";
 import * as backendTests from "./backend-tests.mjs";
 import { checkPayrollEvidence, checkPayrollSources, checkRequiredCaseSource, requiredPayrollCases } from "./check-payroll-release-gate.mjs";
 
@@ -143,6 +144,36 @@ test("manual generators carry ownership without a quarantine deadline", () => {
   }
 });
 
+test("a measurement needs no review date once it is listed and asserts its limit", () => {
+  const measured = `#[ignore = "owner=hr; reason=isolated load test; kind=measurement"]
+#[sqlx::test]
+async fn load(pool: PgPool) {
+    qualify(pool, 100).await;
+}
+async fn qualify(pool: PgPool, people: usize) {
+    assert!(
+        p99 < Duration::from_millis(500),
+        "too slow"
+    );
+}
+fn unrelated() {
+    assert!(elapsed <= Duration::from_secs(1));
+}
+`;
+  const listed = (limit) => ({ load: { limit } });
+  assert.equal(hasItsLimit(measured, "load", listed("p99 < Duration::from_millis(500)")), true);
+  for (const [source, list] of [
+    [measured, {}],
+    [measured, listed("p99 < Duration::from_millis(900)")],
+    [measured, listed("elapsed <= Duration::from_secs(1)")],
+    [measured, listed("people > 0")],
+    [measured.replace("    qualify(pool, 100).await;", "    // qualify(pool, 100).await;"), listed("p99 < Duration::from_millis(500)")],
+    [measured.replace("assert!(", "eprintln!("), listed("p99 < Duration::from_millis(500)")],
+  ]) assert.equal(hasItsLimit(source, "load", list), false);
+  // An ordinary ignored test cannot borrow the word: it is not on the list.
+  assert.throws(() => backendTests.validateIgnoredTests([measured]), /load: invalid or expired ignore policy/);
+});
+
 test("every repository ignore has live ownership metadata and staggered review dates", () => {
   const readRust = (directory) => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const file = path.join(directory, entry.name);
@@ -150,6 +181,8 @@ test("every repository ignore has live ownership metadata and staggered review d
   });
   const sources = readRust(fileURLToPath(new URL("../backend", import.meta.url)));
   assert.ok(backendTests.validateIgnoredTests(sources) > 0);
+  const measured = sources.flatMap(source => [...source.matchAll(/kind=measurement"\]\s*(?:async )?fn (\w+)/g)].map(match => match[1]));
+  assert.deepEqual(measured.sort(), Object.keys(MEASUREMENTS).sort(), "the list names every measurement once, and nothing else");
   const expiries = sources.flatMap(source => [...source.matchAll(/#\[ignore = "[^"\n]*expires=(\d{4}-\d{2}-\d{2})"\]/g)].map(match => match[1]));
   assert.equal(new Set(expiries).size, expiries.length, "quarantine reviews must be staggered");
 });
@@ -535,7 +568,7 @@ test("the database workflow is tiered, pinned and limited to four duration shard
   assert.equal(results.if, "${{ !cancelled() }}");
   assert.equal(results.with["if-no-files-found"], "error");
   for (const workflowJob of Object.values(dbWorkflow.jobs)) for (const step of workflowJob.steps) {
-    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/upload$/);
+    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/(?:down|up)load$/);
     assert.ok(!step["continue-on-error"]);
   }
 });
@@ -748,7 +781,7 @@ test("database reconciliation uses any available shard plan and refuses incomple
   const run = () => spawnSync("bash", ["-e", "-o", "pipefail", "-c", collect.run], { cwd: root, encoding: "utf8" });
   try {
     mkdirSync(path.join(root, "scripts"));
-    for (const name of ["backend-tests.mjs", "check-executed-tests-cfg.mjs"])
+    for (const name of ["backend-tests.mjs", "backend-measurements.mjs", "check-executed-tests-cfg.mjs"])
       writeFileSync(path.join(root, "scripts", name), readFileSync(new URL(name, import.meta.url)));
     const results = path.join(root, ".cache/db-test-results");
     for (const shard of [1, 2]) {
@@ -811,7 +844,7 @@ test("backend tests inherit hardening, pinned tooling, JUnit artifacts and block
   assert.ok(!job["continue-on-error"]);
   assert.ok(job.steps[0].uses.startsWith("step-security/harden-runner@"));
   for (const step of job.steps) {
-    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/upload$/);
+    if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$|^\.\/\.github\/actions\/(?:down|up)load$/);
     const cacheMaintenance = step.name === "Collect Rust cache changes" || step.with?.name?.startsWith("rust-cache-") === true;
     assert.equal(step["continue-on-error"] ?? false, cacheMaintenance);
   }

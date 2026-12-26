@@ -25,9 +25,12 @@ export const decisionRefusalText = (code: string) =>
 /** The server decides at most this many items in one bulk request and refuses a larger batch whole. */
 export const MAX_BULK_APPROVALS = 50;
 
-/** A row joins a bulk approval only when the server can decide it as listed: pending, unblocked, no passkey, a known revision. */
+/**
+ * A row joins a bulk approval only when the server can decide it as listed: pending, unblocked, no passkey, a known
+ * revision. Never a payroll run: its row does not show the amounts.
+ */
 export const bulkEligible = (item: ApprovalItem) =>
-  item.box === "pending" && !item.decision_refusal && !item.step_up_required && item.revision != null;
+  item.box === "pending" && item.source.key !== "payroll" && !item.decision_refusal && !item.step_up_required && item.revision != null;
 
 /** The ticked rows, each with the revision it showed when it was ticked: a bulk approval decides that one and no later. */
 export type ApprovalTicks = Readonly<Record<string, number | undefined>>;

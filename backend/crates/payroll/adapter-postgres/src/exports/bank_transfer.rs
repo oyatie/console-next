@@ -155,7 +155,7 @@ pub async fn load_bank_transfer_batch_in_tx(
         .unwrap_or_else(|| format!("{}-{:02}", period_end.year(), u8::from(period_end.month())));
     let confirmation_required = confirmation_required_in_tx(tx, run.try_get("org_id")?).await?;
 
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         r#"
         SELECT l.id AS line_id, l.employee_id, e.employee_number,
                l.employee_display_name AS employee_name,
@@ -173,13 +173,9 @@ pub async fn load_bank_transfer_batch_in_tx(
                b.confirmed_at IS NOT NULL AS account_confirmed,
                l.calculation_status,
                c.net_won,
-               EXISTS (
-                   SELECT 1 FROM payroll_run_exceptions ex
-                   WHERE ex.org_id = l.org_id AND ex.run_id = l.run_id
-                     AND ex.status = 'OPEN'
-                     AND ex.detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb
-                     AND (ex.line_id = l.id OR (ex.line_id IS NULL AND ex.employee_id = l.employee_id))
-               ) AS has_open_exception
+               "#,
+        line_in_question!("$1", "'OPEN'"),
+        r#" AS has_open_exception
         FROM payroll_draft_lines l
         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
         LEFT JOIN LATERAL (
@@ -190,12 +186,13 @@ pub async fn load_bank_transfer_batch_in_tx(
             LIMIT 1
         ) ou ON e.org_unit_id IS NOT NULL
         LEFT JOIN employee_bank_accounts b ON b.org_id = l.org_id AND b.employee_id = l.employee_id
-        LEFT JOIN payroll_current_line_calculations c
-          ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id)
+        LEFT JOIN "#,
+        calculation_in_force!("$1"),
+        r#"
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
         ORDER BY l.employee_company, l.employee_display_name, l.id
         "#,
-    )
+    ))
     .bind(run_id)
     .fetch_all(tx.as_mut())
     .await?;

@@ -23,14 +23,15 @@ pub async fn load_payroll_decision_version_in_tx(
     org_id: Uuid,
     run_id: Uuid,
 ) -> Result<Option<String>, LifecycleError> {
-    let row = sqlx::query(
+    let row = sqlx::query(concat!(
         "SELECT r.updated_at, r.submitted_at, \
                 (SELECT MAX(s.decided_at) FROM payroll_run_approval_steps s \
                  WHERE s.org_id = r.org_id AND s.run_id = r.id) AS latest_step_decided_at, \
-                (SELECT MAX(c.version) FROM payroll_current_line_calculations c \
-                 WHERE c.run_id = r.id) AS latest_calc_version \
+                (SELECT MAX(c.version) FROM payroll_draft_lines l JOIN ",
+        calculation_in_force!("$2"),
+        " WHERE l.run_id = $2) AS latest_calc_version \
          FROM payroll_draft_runs r WHERE r.org_id = $1 AND r.id = $2",
-    )
+    ))
     .bind(org_id)
     .bind(run_id)
     .fetch_optional(tx.as_mut())

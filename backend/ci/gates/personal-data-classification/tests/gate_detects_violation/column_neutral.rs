@@ -30,6 +30,7 @@ fn gate_accepts_the_column_neutral_statements_the_repo_writes()
          ALTER TABLE staff DROP CONSTRAINT staff_org_required;
          LOCK TABLE public.staff IN SHARE ROW EXCLUSIVE MODE;
          SET LOCAL lock_timeout = '2s';
+         SET LOCAL statement_timeout = '5min';
          SET CONSTRAINTS trg_command_outcome_emit IMMEDIATE;
          SET CONSTRAINTS public.first_check, second_check DEFERRED;
          SET CONSTRAINTS ALL IMMEDIATE;

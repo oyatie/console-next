@@ -12,6 +12,7 @@ import {
   registerQuery,
   workplacesQuery,
   type FilingTask,
+  type RegisterPage,
 } from "../../../reference/statutory/api";
 import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
@@ -152,16 +153,20 @@ export function StatutoryConsole() {
     placeholderData: keepPreviousData,
   });
 
-  const exporting = useExport(async (format: "xlsx" | "pdf") => {
-    const file = await exportRegister(search.site!, date, format, purpose!);
-    if (file instanceof Blob) saveFile(file, t("statutory.file", { site: registerRead.data?.workplace_name ?? "", date }));
+  // The former register stays on screen while the next one is read; only the one asked for here can be exported.
+  const register = registerRead.isPlaceholderData ? undefined : registerRead.data;
+  // A file is named after what was asked for: another workplace may be open by the time it arrives.
+  const exporting = useExport(async (asked: { register: RegisterPage; format: "xlsx" | "pdf"; purpose: string }) => {
+    const { workplace_id, workplace_name: site, as_of, total } = asked.register;
+    const file = await exportRegister(workplace_id, as_of, asked.format, asked.purpose);
+    if (file instanceof Blob) saveFile(file, t("statutory.file", { site, date: as_of }));
     else printRegisterConsole(file);
-    setExportedCount(registerRead.data?.total ?? 0);
+    setExportedCount(total);
   });
 
   const runExport = (format: "xlsx" | "pdf") => {
     setTriedExport(true);
-    if (purpose && search.site) exporting.start(format);
+    if (purpose && register) exporting.start({ register, format, purpose });
   };
 
   const handleEdiExport = () => {
@@ -252,7 +257,7 @@ export function StatutoryConsole() {
             purpose={purpose}
             onPurposeChange={setPurpose}
             triedExport={triedExport}
-            pending={exporting.isPending}
+            pending={exporting.isPending || !register}
             onExport={runExport}
           />
         ) : undefined

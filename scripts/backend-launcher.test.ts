@@ -49,7 +49,7 @@ test.each(["0", "1"])("SIGUSR2 restarts only this launcher's group on the same p
   const cache = mkdtempSync(path.join(dir, "publication-"));
   const run = launchBackend(port, { RECORD_WRITE_PROBE: "1", E2E_CACHE_DIR: cache, CHILD_IGNORE_TERM: childIgnoresTerm });
   const first = await listener(run.file);
-  await eventually(run.output, (output) => output.includes("record-while-open:"));
+  await eventually(run.output, (output) => output.includes("[backend] ready"));
   expect(run.output()).toContain("record-while-open: null");
   const previous = readFileSync(path.join(cache, "backend.json"), "utf8");
   run.child.kill("SIGUSR2");
@@ -70,6 +70,7 @@ test("the next start removes abandoned publications and preserves live publisher
   const run = launchBackend(await freePort(), { E2E_CACHE_DIR: cache });
   await eventually(() => existsSync(run.file) || run.child.exitCode !== null, Boolean);
   expect(run.child.exitCode, run.output()).toBeNull();
+  await eventually(run.output, (output) => output.includes("[backend] ready"));
   const api = await listener(run.file);
   expect(JSON.parse(readFileSync(path.join(cache, "backend.json"), "utf8"))).toMatchObject({ pid: run.child.pid, apiPid: api.pid });
   for (const name of abandoned) expect(existsSync(path.join(cache, name)), name).toBe(false);

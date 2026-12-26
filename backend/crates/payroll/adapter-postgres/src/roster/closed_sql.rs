@@ -1,27 +1,49 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The closed attendance a roster line takes its time from.
 
-/// `closed_days` and `closed`, as `WITH` items that follow `employee_metrics` in
-/// [`super::sql::MATERIALISE_ROSTER_SQL`]; `$1` is the org and `$2` the run.
-macro_rules! closed_attendance_ctes {
+/// The run's attendance period as a `WITH` item's query, with the current snapshots of its months, the newest
+/// first; `$1` is the org and `$2` the run. A snapshot holds days of its own month only.
+macro_rules! attendance_period {
     () => {
-        r#"), closed_days AS (
-    -- Closed attendance in the run's attendance period, one row per person-day: the newest
-    -- current snapshot holding it, when a workplace close and the company's close both do.
-    SELECT DISTINCT ON (sd.employee_id, sd.work_date) sd.*
-    FROM attendance_close_snapshot_days sd
-    JOIN attendance_close_snapshots cs ON cs.org_id = sd.org_id AND cs.id = sd.snapshot_id
-    JOIN payroll_draft_runs pr ON pr.org_id = sd.org_id AND pr.id = $2
-    WHERE sd.org_id = $1 AND cs.superseded_at IS NULL
-      AND sd.work_date BETWEEN COALESCE(pr.variable_period_start, pr.period_start)
-                           AND COALESCE(pr.variable_period_end, pr.period_end)
-    ORDER BY sd.employee_id, sd.work_date, cs.taken_at DESC
-), closed AS (
-    -- A person's closed time, used only when current snapshots hold every day of the
-    -- attendance period within their employment, which GREATEST and LEAST leave open where
-    -- the hire or exit date is NULL: the coverage the close accepts. Partly closed
-    -- attendance leaves the line to its imported cells.
-    SELECT cd.employee_id,
+        "SELECT r.*, ARRAY(SELECT s.id FROM attendance_close_snapshots s \
+                           WHERE s.org_id = $1 AND s.superseded_at IS NULL AND s.month BETWEEN r.first - 30 AND r.last \
+                           ORDER BY s.taken_at DESC, s.id) AS kept \
+         FROM (SELECT COALESCE(variable_period_start, period_start) AS first, \
+                      COALESCE(variable_period_end, period_end) AS last \
+               FROM payroll_draft_runs WHERE org_id = $1 AND id = $2) r"
+    };
+}
+
+/// The roster's last `WITH` items, after `roster_ctes!`: the people `listed`, and the attendance `period`.
+macro_rules! listed_ctes {
+    () => {
+        concat!(
+            r#"), listed AS MATERIALIZED (
+    SELECT em.*
+    FROM employee_metrics em
+    CROSS JOIN scope s
+    WHERE CASE WHEN s.pay_group_id IS NULL
+               THEN em.payroll_source_row_count > 0 OR em.attendance_source_row_count > 0
+               ELSE em.employee_id IN (SELECT employee_id FROM members) END
+), period AS MATERIALIZED ("#,
+            attendance_period!()
+        )
+    };
+}
+
+/// The closed time of `$employee` in the attendance period `p`, as a lateral subquery's query: no row, or the
+/// one that holds it; `$1` is the org. It is read person by person, by person and date: joined as one set, the
+/// whole company's days were read again for each line where the statistics expected one line.
+///
+/// Of each day it takes the newest current snapshot holding it, when a workplace close and the
+/// company's close both do. The time is used only when current snapshots hold every day of the
+/// attendance period within the person's employment, which GREATEST and LEAST leave open where
+/// the hire or exit date is NULL: the coverage the close accepts. Partly closed
+/// attendance leaves the line to its imported cells.
+macro_rules! closed_time {
+    ($employee:literal) => {
+        concat!(r#"
+    SELECT e.id AS employee_id,
            sum(plain + night)::bigint AS regular_minutes,
            sum(overtime + overtime_night)::bigint AS overtime_minutes,
            sum(night + overtime_night + holiday_night + holiday_overtime_night)::bigint AS night_minutes,
@@ -30,17 +52,19 @@ macro_rules! closed_attendance_ctes {
            count(*) FILTER (WHERE plain + night + overtime + overtime_night + holiday + holiday_night
                                   + holiday_overtime + holiday_overtime_night > 0) AS work_days,
            array_agg(DISTINCT snapshot_id) AS snapshot_ids
-    FROM closed_days cd
-    JOIN payroll_draft_runs pr ON pr.org_id = cd.org_id AND pr.id = $2
-    JOIN employees e ON e.org_id = cd.org_id AND e.id = cd.employee_id
-    GROUP BY cd.employee_id, pr.period_start, pr.period_end, pr.variable_period_start,
-             pr.variable_period_end, e.hire_on, e.exit_on
-    HAVING count(*) FILTER (WHERE cd.work_date BETWEEN
-               GREATEST(COALESCE(pr.variable_period_start, pr.period_start), e.hire_on)
-               AND LEAST(COALESCE(pr.variable_period_end, pr.period_end), e.exit_on))
-         >= LEAST(COALESCE(pr.variable_period_end, pr.period_end), e.exit_on)
-          - GREATEST(COALESCE(pr.variable_period_start, pr.period_start), e.hire_on) + 1
-"#
+    FROM employees e
+    CROSS JOIN LATERAL (
+        SELECT DISTINCT ON (sd.work_date) sd.*
+        FROM attendance_close_snapshot_days sd
+        WHERE sd.org_id = $1 AND sd.employee_id = e.id
+          AND sd.work_date BETWEEN p.first AND p.last AND sd.snapshot_id = ANY(p.kept)
+        ORDER BY sd.work_date, array_position(p.kept, sd.snapshot_id)
+    ) cd
+    WHERE e.org_id = $1 AND e.id = "#, $employee, r#"
+    GROUP BY e.id
+    HAVING count(*) FILTER (WHERE cd.work_date BETWEEN GREATEST(p.first, e.hire_on) AND LEAST(p.last, e.exit_on))
+         >= LEAST(p.last, e.exit_on) - GREATEST(p.first, e.hire_on) + 1
+"#)
     };
 }
 
@@ -67,16 +91,20 @@ macro_rules! snapshot_changed {
     };
 }
 
-/// A closed line's snapshot `s` that has changed since the line read it. `$1` is the run.
+/// The lines of run `$1` that read closed attendance changed since, of its snapshots `s` those
+/// that `$more` holds for too. The changed snapshots are found once for the run: looked up for each
+/// line, every line went through the locks of all the months closed so far.
 macro_rules! stale_closed_lines {
-    () => {
+    ($more:expr) => {
         concat!(
             "SELECT l.id FROM payroll_draft_lines l \
-             CROSS JOIN LATERAL unnest(l.attendance_snapshot_ids) sid \
-             JOIN attendance_close_snapshots s ON s.org_id = l.org_id AND s.id = sid \
              WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' AND l.time_source = 'CLOSED_ATTENDANCE' \
-               AND ",
-            snapshot_changed!("s")
+               AND l.attendance_snapshot_ids && ARRAY( \
+                 SELECT s.id FROM payroll_draft_runs r JOIN attendance_close_snapshots s ON s.org_id = r.org_id \
+                 WHERE r.id = $1 AND ",
+            snapshot_changed!("s"),
+            $more,
+            ")"
         )
     };
 }
@@ -86,7 +114,7 @@ macro_rules! stale_closed_lines {
 macro_rules! changed_lines {
     () => {
         concat!(
-            stale_closed_lines!(),
+            stale_closed_lines!(""),
             " UNION ALL SELECT w.id FROM payroll_draft_lines w WHERE w.run_id = $1 \
                AND w.calculation_status <> 'VOID' AND w.blockers ? 'ATTENDANCE_NOT_CLOSED' \
                AND (w.time_source = 'CLOSED_ATTENDANCE' OR w.attendance_source_row_count + w.attendance_event_count = 0)"
@@ -246,11 +274,13 @@ pub(in crate::roster) const CHANGED_LINES_SQL: &str =
 /// Whether a line reads a close that has no current snapshot again: its month is open.
 pub(in crate::roster) const MONTH_OPEN_SQL: &str = concat!(
     "SELECT EXISTS (",
-    stale_closed_lines!(),
-    " AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshots n \
-       WHERE n.org_id = s.org_id AND n.close_id = s.close_id AND NOT ",
-    snapshot_changed!("n"),
-    "))"
+    stale_closed_lines!(concat!(
+        " AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshots n \
+           WHERE n.org_id = s.org_id AND n.close_id = s.close_id AND NOT ",
+        snapshot_changed!("n"),
+        ")"
+    )),
+    ")"
 );
 
 /// Of the changed lines `$1`, those of someone no longer on the run's roster: not employed in
@@ -306,14 +336,15 @@ pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
 /// no longer on the roster keeps the old close: the current one may hold their days only up to a
 /// wrong exit date, and the line, put back, would pass for one that read it whole.
 pub(in crate::roster) const REFRESH_CLOSED_TIME_SQL: &str = concat!(
-    "WITH stale AS (",
-    "SELECT x.id FROM payroll_draft_lines x JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id \
+    "WITH stale AS MATERIALIZED (",
+    "SELECT x.id, x.employee_id FROM payroll_draft_lines x JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id \
      WHERE x.org_id = $1 AND x.run_id = $2 AND x.calculation_status <> 'VOID' \
        AND (x.blockers ? 'ATTENDANCE_NOT_CLOSED' OR x.time_source = 'CLOSED_ATTENDANCE' AND EXISTS ( \
          SELECT 1 FROM attendance_close_snapshots s WHERE s.org_id = x.org_id \
            AND s.id = ANY(x.attendance_snapshot_ids) AND s.superseded_at IS NOT NULL)) AND ",
     on_roster!(),
-    closed_attendance_ctes!(),
+    "), period AS MATERIALIZED (",
+    attendance_period!(),
     ") UPDATE payroll_draft_lines l SET work_days = c.work_days, work_days_exact = c.work_days, \
        regular_hours = c.regular_minutes / 60.0, regular_minutes = c.regular_minutes, \
        overtime_hours = c.overtime_minutes / 60.0, overtime_minutes = c.overtime_minutes, \
@@ -321,5 +352,7 @@ pub(in crate::roster) const REFRESH_CLOSED_TIME_SQL: &str = concat!(
        holiday_hours = c.holiday_minutes / 60.0, holiday_minutes = c.holiday_minutes, \
        holiday_overtime_minutes = c.holiday_overtime_minutes, attendance_snapshot_ids = c.snapshot_ids, \
        time_source = 'CLOSED_ATTENDANCE', blockers = '[]'::jsonb, updated_at = now() \
-     FROM closed c WHERE l.id IN (SELECT id FROM stale) AND l.employee_id = c.employee_id"
+     FROM stale CROSS JOIN period p CROSS JOIN LATERAL (",
+    closed_time!("stale.employee_id"),
+    ") c WHERE l.id = stale.id"
 );

@@ -438,6 +438,10 @@
   "import/large.spec.ts": {
    "kQK6Q7u4Roed": 35.4
   },
+  "import/left-file.spec.ts": {
+   "vkq_Mknp3KjR": 62.9,
+   "fw-lwbfx0maE": 43.4
+  },
   "import/queue-layout.spec.ts": {
    "reMCcUfFloA0": 27.7
   },
@@ -2254,6 +2258,10 @@
   },
   "import/large.spec.ts": {
    "kQK6Q7u4Roed": 43
+  },
+  "import/left-file.spec.ts": {
+   "vkq_Mknp3KjR": 101.2,
+   "fw-lwbfx0maE": 101.9
   },
   "import/queue-layout.spec.ts": {
    "reMCcUfFloA0": 33.6

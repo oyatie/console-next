@@ -63,13 +63,22 @@ impl Harness {
         toggles: &[&str],
         vault: Option<std::sync::Arc<dyn console_hr_domain::import::rrn_value::RrnVault>>,
     ) -> axum::Router {
+        let rt = console_platform_test_support::runtime_role_pool(&self.pool).await;
+        self.app_on(rt, toggles, vault)
+    }
+
+    pub fn app_on(
+        &self,
+        rt: PgPool,
+        toggles: &[&str],
+        vault: Option<std::sync::Arc<dyn console_hr_domain::import::rrn_value::RrnVault>>,
+    ) -> axum::Router {
         let public = self
             .signing
             .verifying_key()
             .to_public_key_pem(LineEnding::LF)
             .unwrap();
         let verifier = JwtVerifier::from_es256_public_pem(settings(), public.as_bytes()).unwrap();
-        let rt = console_platform_test_support::runtime_role_pool(&self.pool).await;
         router(
             PayrollRestState::new(PgPayrollStore::new(rt), Some(verifier))
                 .with_release_toggles(toggles.iter().map(|t| (*t).to_owned()).collect())

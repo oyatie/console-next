@@ -200,19 +200,17 @@ async fn statements_in_tx(
         .map(str::to_owned)
         .collect();
 
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT l.employee_id, l.employee_display_name, c.gross_won, \
                 c.deductions, c.tax_table_version, \
-                plc.insurance_basis_won, plc.pension_standard_monthly_income_won, \
-                plc.provisional_rate_codes \
-         FROM payroll_draft_lines l \
-         JOIN payroll_current_line_calculations c \
-           ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id) \
-         JOIN payroll_line_calculations plc ON plc.id = c.id \
-         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' \
+                c.insurance_basis_won, c.pension_standard_monthly_income_won, \
+                c.provisional_rate_codes \
+         FROM payroll_draft_lines l JOIN ",
+        calculation_in_force!("$1"),
+        " WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' \
            AND ($2::uuid IS NULL OR l.employee_id = $2) \
          ORDER BY l.employee_company, l.employee_display_name, l.id",
-    )
+    ))
     .bind(run_id)
     .bind(employee)
     .fetch_all(tx.as_mut())

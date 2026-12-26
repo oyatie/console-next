@@ -4,6 +4,7 @@ import type { enCommon } from "../en/common";
 export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.contract_schedule_incomplete": "계약에 근무 일정이 일부만 기록되어 있습니다. 1일 소정근로시간, 주 소정근로일수, 주휴 등 유급시간을 함께 기록한 뒤 다시 시도하십시오.",
   "common.failed.code.contract_terms_ambiguous": "퇴직일에 적용되는 계약이 둘 이상입니다. 계약 이력을 정정한 뒤 다시 계산하십시오.",
+  "common.failed.code.settlement_changed": "정산이 다시 계산되었습니다. 현재 내용을 확인한 뒤 계속하십시오.",
   "common.failed.code.settlement_inputs_changed": "정산을 계산한 뒤 계약이나 임금 자료가 바뀌었습니다. 다시 계산한 뒤 제출하십시오.",
   "common.failed.code.settlement_pay_group_changed": "저장하는 동안 직원의 급여 그룹이 변경되었습니다. 지급 승인을 다시 요청하십시오.",
   "common.failed.code.settlement_inputs_unverified": "이 정산 금액은 입력값 확인 기능이 생기기 전에 계산되었습니다. 다시 계산하십시오.",
@@ -115,7 +116,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.contract_overlap": "기존 계약과 기간이 겹칩니다. 계약 내역에서 겹치는 계약을 정정하십시오.",
   "common.failed.code.workplace_not_open_on_date": "사업장 또는 법인의 개설일 전에는 배치할 수 없습니다. 개설일 이후 날짜를 선택하거나 다른 사업장을 선택하십시오.",
   "common.failed.code.rehire_date_not_after_exit": "재입사일은 퇴직일부터 선택하십시오.",
-  "common.failed.code.filing_applicability_unverified": "신고 적용 사실을 확인하지 않아 저장하지 않았습니다. 근로시간·국적 등 필요한 사실을 확인하고, 생년월일이 다르면 직원 기록에서 정정하십시오.",
+  "common.failed.code.filing_applicability_unverified": "신고 적용 사실을 확인하지 않아 저장하지 않았습니다. 신고 화면에 표시된 미확인 사실을 입력하고, 생년월일이 다르면 직원 기록에서 정정하십시오.",
   "common.failed.code.support_reference_cross_tenant_denied": "다른 고객 계정의 지원 참조 번호는 조회할 수 없습니다.",
   "common.failed.code.support_reference_grant_required": "지원 참조 번호를 조회할 권한이 없습니다. 관리자에게 권한을 요청하십시오.",
   "common.failed.code.support_reference_not_found": "지원 참조 번호를 찾지 못했습니다. 번호를 확인하십시오.",

@@ -3,14 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, Lock, X } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
 import { announce } from "../../../lib/react/announce";
 import { CommandError } from "../../../lib/react/command-error";
-import { useDownload } from "../../../lib/react/download";
+import { useExport } from "../../../lib/react/download";
 import { Button } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { SiteRail } from "./register-sites";
-import { usePreviewFacts, useSites } from "./use-register-sites";
+import { usePreviewFacts, useSites, type Site } from "./use-register-sites";
 import { ChipChoice } from "../../../ui/choice/chip-choice";
 import { RecordRows } from "../../../ui/record/rows";
 import { Card } from "../../../ui/card/card";
@@ -23,6 +24,9 @@ import s from "./card.module.css";
 const ITEMS = ["name", "sex", "birth", "address", "history", "job", "contract", "exit", "note"] as const;
 // The register paper keeps the locale date form whatever the screen style draws.
 const day = (v: unknown) => fmtDate(v, { style: "locale" });
+
+type Asked = { site: Site; people?: number; purpose: ExportPurpose; date: string };
+const fileName = ({ site, date }: Asked) => t("empDoc.reg.file", { site: site.name, date });
 
 /**
  * Employee register export: one workplace's register (Labor Standards Act §41: per workplace), the nine items of Decree §20 always,
@@ -43,13 +47,15 @@ export function RegisterExport({ onClose }: { onClose: () => void }) {
   const counted = chosen?.workers !== undefined && chosen.exited !== undefined;
   const workers = chosen?.workers ?? 0;
   const exited = chosen?.exited ?? 0;
-  const run = useDownload(
-    () => exportRoster({ workplace_id: site, status: ["ACTIVE", "ON_LEAVE", "EXITED"], layout: "register" }, purpose!),
-    t("empDoc.reg.file", { site: chosen?.name ?? "", date: today }),
-    () => announce(t("empDoc.reg.done", { count: workers + exited })),
-  );
-  const missing = !site ? "reg-site" : !purpose ? "reg-purpose" : !privacy ? "reg-privacy" : null;
-  const press = () => (missing ? document.getElementById(missing)?.querySelector<HTMLElement>("input")?.focus() : run.start());
+  // A file is named after what was asked for: another workplace may be chosen by the time it arrives.
+  const run = useExport(async (asked: Asked) => {
+    saveFile(await exportRoster({ workplace_id: asked.site.id, status: ["ACTIVE", "ON_LEAVE", "EXITED"], layout: "register" }, asked.purpose), fileName(asked));
+    announce(asked.people === undefined ? fileName(asked) : t("empDoc.reg.done", { count: asked.people }));
+  });
+  const missing = !chosen ? "reg-site" : !purpose ? "reg-purpose" : !privacy ? "reg-privacy" : null;
+  const press = () => (chosen && purpose && privacy
+    ? run.start({ site: chosen, people: counted ? workers + exited : undefined, purpose, date: todayKst() })
+    : document.getElementById(missing!)?.querySelector<HTMLElement>("input")?.focus());
   return (
     <div className={s.printPage}>
       <Band className={s.printHead}>
@@ -111,7 +117,7 @@ export function RegisterExport({ onClose }: { onClose: () => void }) {
         {run.error && <CommandError error={run.error} read />}
         <span className="grow" />
         <Button variant="ghost" onClick={onClose}>{t("composer.dismiss")}</Button>
-        <Button variant="primary" aria-disabled={missing ? true : undefined} onClick={press}><Download size={16} aria-hidden /> {t("empDoc.reg.commit")}</Button>
+        <Button variant="primary" pending={run.isPending} aria-disabled={missing ? true : undefined} onClick={press}><Download size={16} aria-hidden /> {t("empDoc.reg.commit")}</Button>
       </Band>
     </div>
   );

@@ -7,6 +7,7 @@ import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import type { Button } from "../../../ui/button/button";
 import type { IssueGroup, Mark } from "../api";
 import { fillSchedule, type Drafts } from "../domain/grid";
+import { fillText } from "../present";
 import { DayTab } from "./day-tab";
 
 const stateQuery = vi.hoisted(() => vi.fn());
@@ -150,9 +151,8 @@ test("the rail offers recording for a group with a missing record", () => {
 
 test("the fill receipt names unscheduled skips without claiming a locked row", () => {
   const r = fillSchedule([{ key: "person|2026-10-06", planKind: "NO_SCHEDULE", entryId: null, own: false, closed: false, unscheduled: true }], {});
-  const note = t("attendanceRecords.fill.done", { filled: r.filled, ...r.skipped });
-  expect(note).toContain("일정 없음 1");
-  expect(note).toContain("잠긴 0");
+  expect(fillText(r)).toBe("소정대로 0칸을 초안으로 입력했습니다 · 제외: 일정 없음 1");
+  expect(fillText({ filled: 2, skipped: {} })).toBe("소정대로 2칸을 초안으로 입력했습니다");
 });
 
 test("only the detailed board requests all rows, in a separate cache entry", () => {
