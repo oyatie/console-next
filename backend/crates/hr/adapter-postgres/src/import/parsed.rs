@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 use console_hr_domain::import::review::Note;
 
@@ -129,6 +130,8 @@ pub struct ParsedEmployeeImportWorkbook {
     pub notes: Vec<Note>,
     /// IMPORT-2: header labels the operator mapped (memory key → target).
     pub remembered: Vec<(String, Option<String>)>,
+    /// What the memory, else the catalogue, reads each day or hour heading as (memory key → target).
+    pub period_headings: BTreeMap<String, String>,
     /// IMPORT-2: the sheet reports the response shows (header candidates of
     /// an unmapped sheet included; never stored).
     pub shown: Vec<Value>,

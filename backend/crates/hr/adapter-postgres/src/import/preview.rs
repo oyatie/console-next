@@ -16,6 +16,7 @@ use crate::import::identities;
 use crate::import::mask::employee_import_mapping_profile;
 use crate::import::memory::remember_columns;
 use crate::import::parsed::ParsedEmployeeImportWorkbook;
+use crate::import::period::{PERIOD_TARGETS, drop_period_values};
 use crate::import::types::{EmployeeImportPreviewResponse, XlsxUpload};
 use crate::{HrError, HrService};
 
@@ -30,7 +31,7 @@ impl HrService {
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
         if upload.pay_period_start.is_none() {
-            crate::import::period::drop_period_values(&mut parsed);
+            drop_period_values(&mut parsed);
         }
         let actor = principal.user_id;
         let run_id = Uuid::new_v4();
@@ -63,7 +64,7 @@ impl HrService {
             .filter(|note| note.reason == "sheet_needs_mapping")
             .count();
         let sealed = parsed.identities.len();
-        let preview = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
+        let mut preview = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
             let identities = parsed.identities.clone();
             let phones = parsed.phones.clone();
             let staged_facts = parsed.staged_facts.clone();
@@ -154,6 +155,9 @@ impl HrService {
         })
         .await?;
 
+        if upload.pay_period_start.is_none() {
+            (preview.available_targets).retain(|target| !PERIOD_TARGETS.contains(target));
+        }
         metrics::counter!("hr_data_import_runs_total", "stage" => "preview").increment(1);
         Ok(EmployeeImportPreviewResponse {
             sheets: shown,

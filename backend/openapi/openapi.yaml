@@ -54361,7 +54361,8 @@ components:
               catalogue_target:
                 type: string
                 description: The field the catalogue maps the heading to, whatever the memory or a person said of the column.
-                  Absent when it knows none, and for a column of registration numbers under another field's heading.
+                  Absent when it knows none, for a column of registration numbers under another field's heading, and for
+                  days and hours when the upload has no pay period.
         header_row:
           type: integer
           minimum: 1
