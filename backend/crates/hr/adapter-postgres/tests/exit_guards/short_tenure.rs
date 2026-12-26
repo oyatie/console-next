@@ -9,6 +9,8 @@ mod lock_order;
 mod ordinary_day;
 #[path = "short_tenure/rules.rs"]
 mod rules;
+#[path = "short_tenure/seen_figures.rs"]
+mod seen_figures;
 #[path = "short_tenure/service_dates.rs"]
 mod service_dates;
 #[path = "short_tenure/severance_items.rs"]

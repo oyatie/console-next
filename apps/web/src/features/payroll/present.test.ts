@@ -41,7 +41,7 @@ test("unknown quantities remain held even with a complete active citation", () =
 });
 test.each(["ko", "en"] as const)("every payroll lifecycle refusal and the provisional-rate refusal read from the %s catalog", async (locale) => {
   await loadCatalog(locale);
-  for (const code of ["no_deliverable_payslips", "stale_version", "approval_head_unresolved", "approval_delegation_sod_violation"]) {
+  for (const code of ["no_deliverable_payslips", "stale_version", "already_resolved", "approval_head_unresolved", "approval_delegation_sod_violation"]) {
     const key = payrollErrorMessageKey(code);
     expect(key, code).not.toBeNull();
     expect(isMessageId(key!), code).toBe(true);

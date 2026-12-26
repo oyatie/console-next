@@ -23,7 +23,7 @@ use console_platform_request_context::current_org;
 use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 
 mod emit;
-pub use emit::emit_inbox_doc_in_tx;
+pub use emit::emit_inbox_docs_in_tx;
 
 /// The summary column list (no `payload`). `get` appends `, payload` for the
 /// single-document read. Kept as a compile-time literal via `inbox_columns!()`

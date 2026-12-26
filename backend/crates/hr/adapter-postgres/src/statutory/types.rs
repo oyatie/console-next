@@ -99,9 +99,6 @@ impl FilingTask {
         ["DONE", "NOT_APPLICABLE", "COVERED"].contains(&self.state.as_str())
     }
     pub fn inbox_id(&self) -> String {
-        format!(
-            "insurance_filing_{}_{}:{}",
-            self.kind, self.insurer, self.event_id
-        )
+        super::filing_query::inbox_id(&self.kind, &self.insurer, self.event_id)
     }
 }

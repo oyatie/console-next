@@ -19822,6 +19822,8 @@ paths:
       description: Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files
         it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED
         submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then).
+        Saving and filing name the settlement they were made from (expected_generated_at). One that somebody computed
+        again since is 409 settlement_changed, nothing is saved, and the case shows the figures as they are now.
         Without settlement_input, the computed settlement is filed as it stands only while what it was computed from
         is unchanged; after a change to the contract in force on the exit date, the service dates or the wage figures
         it is 409 settlement_inputs_changed, and sending the settlement_input again computes it anew. A settlement
@@ -28785,7 +28787,8 @@ paths:
       summary: Abolish a used department and its empty sub-departments now (either phase)
       description: CRUD. History kept (a dissolved revision). Refused for a unit nobody ever used (org_unit_never_used, erase it instead), while
         anyone is placed in it or moving into it (org_unit_has_members), while an org change names it, and after go-live
-        while org changes are routed. Audited org_unit.setup_dissolve per unit.
+        while access is given on it or under it (org_unit_has_access) or org changes are routed; an org change closes it then.
+        Audited org_unit.setup_dissolve per unit.
       security:
       - bearerAuth: []
       parameters:
@@ -28831,7 +28834,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '409':
-          description: stale_revision, org_unit_never_used, org_unit_has_members, org_unit_change_open, org_change_routed, site_is_a_workplace; reasons[] names the remedy.
+          description: stale_revision, org_unit_never_used, org_unit_has_members, org_unit_has_access, org_unit_change_open, org_change_routed, site_is_a_workplace; reasons[] names the remedy.
           content:
             application/json:
               schema:
@@ -30932,7 +30935,7 @@ paths:
       - payroll
       operationId: verifyPayrollWageSources
       summary: Verify run members’ wage sources and calculate draft payroll in one transaction.
-      description: Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
+      description: Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch. Refused with 409 payroll_upload_in_progress while another upload records some of the same people, and with 409 payroll_assessment_claimed once another run carries their employer insurance for the month; nothing is stored either.
       security:
       - bearerAuth: []
       parameters:
@@ -51252,6 +51255,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ExitSettlementInput'
           - type: 'null'
+        expected_generated_at:
+          description: The generated_at of the settlement_package on the screen, whose figures this replaces or files. Another one on record is refused with 409 settlement_changed and nothing is saved. A request that sends none is accepted as before; the next release requires it.
+          anyOf:
+          - $ref: '#/components/schemas/Timestamp'
+          - type: 'null'
     DuplicateOverride:
       type: object
       additionalProperties: false
@@ -52370,6 +52378,11 @@ components:
           - CERTIFIED
         generated_at:
           $ref: '#/components/schemas/Timestamp'
+        generated_by:
+          $ref: '#/components/schemas/Uuid'
+        generated_by_name:
+          type: string
+          description: Display name of `generated_by`, who computed these figures. Both are omitted when that is not on record, and when figures are withheld.
         submitted_by:
           $ref: '#/components/schemas/Uuid'
         submitted_at:

@@ -226,3 +226,50 @@ test("while one item of a dissolution is recorded, the note begun on the next ke
   await page.keyboard.type("today");
   await element(memo("Lease")).toHaveValue("Ended today");
 });
+
+test("a press on submit counts while the edit just saved is read again, and somebody else's edit is still checked", async () => {
+  const day = (revision: number) => `2026-12-01T00:1${revision}:00Z`;
+  let stored = { revision: 0, reason: "Team restructure" };
+  let held = Promise.resolve();
+  let checks = 0;
+  const sent: unknown[] = [];
+  const change = () => ({
+    id: "record-change", code: "OC-2026-0003", kind: "REORG", status: "DRAFT", target: { kind: "ORG_UNIT", ref: "unit", label: "Platform team" },
+    effectiveDate: "2099-12-01", reason: stored.reason, headcount: 0, siteCount: 0, teamCount: 1, draftedBy: "drafter", createdAt: day(0), updatedAt: day(stored.revision),
+    proposal: [], approvalSteps: [], settlementItems: [], events: [],
+  });
+  await page.route("**/api/v1/org-changes/record-change", async route => {
+    if (route.request().method() === "PATCH") stored = { revision: 1, ...route.request().postDataJSON() as { reason: string } };
+    else await held;
+    await route.fulfill({ json: change() });
+  });
+  await page.route("**/api/v1/org-changes/record-change/preflight", async route => {
+    checks++;
+    // The saved edit checked a second time would hold the button for as long as this takes.
+    if (checks === 3 && stored.revision === 1) return;
+    await route.fulfill({ json: { ...change(), preflight: { computedAt: day(1), stale: false, headcount: 0, dependentsTotal: 0, blockers: [], warnings: [], receipt: `check-${stored.revision}` } } });
+  });
+  await page.route("**/api/v1/org-changes/record-change/submit", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: { ...change(), status: "IN_APPROVAL" } }); });
+  const submit = page.locator('button[type="submit"]');
+  const edit = page.getByRole("button", { name: t("orgChange.edit"), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}change-next-step-test?record`, edit);
+  await edit.click();
+  const reason = page.getByRole("textbox", { name: t("orgChange.reason") });
+  await reason.fill("Moved to spring");
+  const { promise, resolve: land } = Promise.withResolvers<void>();
+  held = promise;
+  await submit.last().click();
+  await element(reason).toHaveCount(0);
+  await element.poll(() => checks).toBe(2);
+  await element(submit).toBeEnabled();
+  await submit.hover();
+  await page.mouse.down();
+  land();
+  await element(page.locator("output")).toHaveText("Moved to spring");
+  await page.mouse.up();
+  await element.poll(() => sent).toEqual([{ receipt: "check-1", acknowledged: [] }]);
+  element(checks).toBe(2);
+  stored = { revision: 2, reason: "Edited elsewhere" };
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await element.poll(() => checks).toBe(3);
+});
