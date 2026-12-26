@@ -131,8 +131,10 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
     if (!pending.length) later(() => {
       const ms = pending;
       pending = [];
-      if (holds) {
-        held += ms.length;
+      // A change to nothing on the screen (a finished command, say) is not news there.
+      const news = holds ? ms.filter((x) => shownWhere(qc, x)).length : 0;
+      if (news) {
+        held += news;
         emitHeld();
       }
       void invalidateWhere(qc, (path, params) => ms.some((x) => x(path, params)), !holds);

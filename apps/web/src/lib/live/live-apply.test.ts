@@ -55,6 +55,7 @@ test.each([false, true])("a held refresh stays applying until its refetch settle
 test("a second refresh preserves newly held changes while the first refresh is applying", async () => {
   let resolve!: () => void;
   const deferred = new Promise<void>((yes) => { resolve = yes; });
+  const unwatch = new QueryObserver(qc, { ...get("/api/v1/employees"), queryFn: async () => ({}) as never }).subscribe(() => {});
   const refetch = vi.spyOn(qc, "refetchQueries").mockReturnValueOnce(deferred);
   const release = holdLive(true);
   try {
@@ -77,6 +78,7 @@ test("a second refresh preserves newly held changes while the first refresh is a
   } finally {
     closeLive();
     release();
+    unwatch();
     refetch.mockRestore();
   }
 });

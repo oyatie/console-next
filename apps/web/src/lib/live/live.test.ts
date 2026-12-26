@@ -202,7 +202,7 @@ test("a dashboard holds changes from elsewhere behind its notice until pressed; 
   await vi.advanceTimersByTimeAsync(250);
   frame("change", { type: "org_change", id: "c1" });
   await vi.advanceTimersByTimeAsync(250);
-  expect(liveHeld.get()).toBe(2);
+  expect(liveHeld.get()).toBe(1); // nothing shown here reads the org change
   sheet(); // a sheet closing on a dashboard applies nothing
   await vi.advanceTimersByTimeAsync(0);
   expect(read).not.toHaveBeenCalled();
@@ -287,10 +287,7 @@ test("an own write refreshes the inbox while record snapshots keep their echo ho
   off();
 });
 
-test.each([
-  ["identifier_correction", "/api/v1/entity-identifier-corrections/{id}"],
-  ["leave", "/api/v1/approvals/{id}"],
-] as const)("another person's %s decision survives this tab's recent-write window", async (type, path) => {
+test.each([["identifier_correction", "/api/v1/entity-identifier-corrections/{id}"], ["leave", "/api/v1/approvals/{id}"]] as const)("another person's %s decision survives this tab's recent-write window", async (type, path) => {
   const mine = get("/api/v1/me/action-inbox");
   const detail = get(path, { params: { path: { id: "case" } } });
   await load(mine, detail);
