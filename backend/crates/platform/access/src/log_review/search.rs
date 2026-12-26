@@ -27,6 +27,7 @@ impl Prepared {
         );
         let matches: Vec<Uuid> = sql
             .build_query_scalar()
+            .persistent(false)
             .bind(self.org.as_uuid())
             .bind(self.from)
             .bind(self.to)

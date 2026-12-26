@@ -4,6 +4,8 @@
 mod attribution;
 #[path = "access_log_review_flags/boundaries.rs"]
 mod boundaries;
+#[path = "access_log_review_flags/plans.rs"]
+mod plans;
 #[path = "access_log_review_flags/statements.rs"]
 mod statements;
 #[path = "access_log_review_flags/support.rs"]

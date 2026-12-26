@@ -137,7 +137,7 @@ pub async fn get(s: &AccessService, p: Principal, q: Query) -> AccessResult<Valu
              a.ip,{outcome} AS outcome,a.after_snap->>'export_purpose' AS export_purpose,(a.after_snap->>'row_count')::bigint AS row_count \
              FROM ordinary_audit_events a LEFT JOIN person_accounts_current u ON u.org_id=a.org_id AND u.id=a.actor \
              WHERE a.org_id=$1 AND a.id=ANY($2) ORDER BY a.created_at,a.id", outcome=include_str!("outcome.sql")));
-        let rows = sql.build()
+        let rows = sql.build().persistent(false)
             .bind(p.org_id.as_uuid()).bind(ids).fetch_all(tx.as_mut()).await?;
         let mut subjects = BTreeSet::new();
         // Month-wide actor names are personal data returned even on an empty result page.
