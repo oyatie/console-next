@@ -17,7 +17,7 @@ export const bindAnnouncer = (fn: Speak) => {
 };
 
 /** Calls `fn` at each key or pointer press the user makes, before the page handles it; the returned function stops. */
-export const onUserInput = (fn: () => void) => {
+export const onUserInput = (fn: (event: Event) => void) => {
   document.addEventListener("keydown", fn, true);
   document.addEventListener("pointerdown", fn, true);
   return () => {

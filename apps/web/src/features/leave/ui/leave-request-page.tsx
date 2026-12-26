@@ -2,12 +2,15 @@
 import { useMemo, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { leaveText } from "../../../lib/leave-text";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button";
 import { Segmented } from "../../../ui/button/segmented";
 import { DateField } from "../../../ui/date/date-field";
+import { Dialog } from "../../../ui/dialog";
 import { isDate } from "../../../ui/date/days";
 import { Field } from "../../../ui/field/field";
 import { StatRow } from "../../../ui/key-value/key-value";
@@ -22,6 +25,8 @@ import {
   myLeaveQuery,
   myLeaveTeamOverlapQuery,
   myScheduleQuery,
+  withdrawLeaveRequest,
+  type LeaveRequestView,
 } from "../api";
 import {
   buildLeaveCreatePayload,
@@ -81,11 +86,25 @@ export function LeaveRequestPage() {
   const command = useCommand({
     run: (input: { kind: LeaveOptionKind; startDate: string; endDate: string; days: number }, idempotencyKey) =>
       createLeaveRequest(buildLeaveCreatePayload({ idempotencyKey, ...input })),
-    invalidates: ["/api/v2/me/leave", "/api/v1/me/action-inbox"],
+    invalidates: ["/api/v2/me/leave", "/api/v1/me/action-inbox", "/api/v1/approvals"],
     settle: true,
     onSuccess: (_out, input) => {
       setReceipt(input);
     },
+  });
+
+  const canWithdraw = useReleaseToggle("leave-approval-grants");
+  const [withdrawing, setWithdrawing] = useState<LeaveRequestView>();
+  const withdraw = useCommand({
+    run: (item: LeaveRequestView) => withdrawLeaveRequest(item.id),
+    invalidates: ["/api/v2/me/leave", "/api/v1/me/action-inbox", "/api/v1/approvals"],
+    settle: true,
+    onSuccess: () => {
+      setWithdrawing(undefined);
+      // Its dates are free again, so a receipt for them no longer stands.
+      setReceipt(null);
+    },
+    announce: () => t("leave.withdraw.done"),
   });
 
   const handleKindChange = (next: LeaveOptionKind) => {
@@ -185,8 +204,7 @@ export function LeaveRequestPage() {
   const spanItems = leaveSpanItems(spanMode);
 
   const handleSubmit = () => {
-    if (!canSubmit || command.isPending) return;
-    setReceipt(null);
+    if (!canSubmit || command.isPending || receipt) return;
     command.mutate({ kind, startDate, endDate, days: requestedDays });
   };
 
@@ -202,14 +220,35 @@ export function LeaveRequestPage() {
     />
   );
 
-  const historySection = <LeaveHistorySection items={q.data?.requests.items ?? []} />;
+  const historySection = (
+    <>
+      <LeaveHistorySection
+        items={q.data?.requests.items ?? []}
+        onWithdraw={canWithdraw ? (item) => {
+          withdraw.reset();
+          setWithdrawing(item);
+        } : undefined}
+      />
+      {withdrawing && (
+        <Dialog open size="sm" title={t("leave.withdraw.title")} dismissable={!withdraw.isPending} onClose={() => setWithdrawing(undefined)}>
+          <div>{leaveText(withdrawing)}</div>
+          <CommandError error={withdraw.error} />
+          <div className="form__actions">
+            <Button disabled={withdraw.isPending} onClick={() => setWithdrawing(undefined)}>{t("composer.verb.cancel")}</Button>
+            <Button variant="primary" disabled={withdraw.isPending} onClick={() => withdraw.mutate(withdrawing)}>{t("composer.verb.withdraw")}</Button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
   const submitButton = (
     <Button
       type="submit"
       variant="primary"
       size="lg"
       block
-      disabled={!canSubmit || command.isPending}
+      // Once sent, the same request would only be refused as overlapping; a changed date or type clears the receipt.
+      disabled={!canSubmit || command.isPending || receipt !== null}
       data-pending={command.isPending || undefined}
     >
       {t("leave.submit")}

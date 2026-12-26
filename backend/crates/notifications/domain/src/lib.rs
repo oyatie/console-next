@@ -397,6 +397,7 @@ mod tests {
             "org_change.sole_holder",
             "payroll_run.sole_holder",
             "employee_bank_account.sole_holder",
+            "leave_request.sole_holder",
             "sign_in.method.added_later",
         ] {
             assert_eq!(

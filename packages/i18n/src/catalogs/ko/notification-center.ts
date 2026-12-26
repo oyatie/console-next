@@ -45,6 +45,8 @@ export const koNotificationCenter = {
   "notificationCenter.template.org_change.sole_holder.recorded.v1": "단독 결재 권한자가 본인 확인 후 조직 변경을 단독 예외로 승인했습니다. 사후 검토가 필요합니다.",
   "notificationCenter.template.employee_bank_account.sole_holder.recorded.v1": "유일한 은행 권한자가 직접 입력한 급여 계좌를 본인 확인 후 단독 예외로 확인했습니다. 사후 검토가 필요합니다.",
   "notificationCenter.template.employee_bank_account.sole_holder.self_receipt.v1": "본인 사본: 직접 입력한 급여 계좌를 단독 예외로 확인했습니다. 아직 이 알림을 볼 다른 사람이 없으며, 두 번째 은행 권한자가 생기면 사후 검토됩니다.",
+  "notificationCenter.template.leave_request.sole_holder.recorded.v1": "유일한 휴가 결재 권한자가 본인 확인 후 본인의 휴가를 단독 예외로 승인했습니다. 사후 검토가 필요합니다.",
+  "notificationCenter.template.leave_request.sole_holder.self_receipt.v1": "본인 사본: 본인의 휴가를 단독 예외로 승인했습니다. 아직 이 알림을 볼 다른 사람이 없으며, 두 번째 결재자가 생기면 사후 검토됩니다.",
   "notificationCenter.bellUnread": "알림, 읽지 않은 알림 {count, number}건",
   "notificationCenter.drawerTitle": "알림",
   "notificationCenter.openCenter": "알림 센터 전체 보기"

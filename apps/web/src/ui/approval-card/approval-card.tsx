@@ -3,9 +3,10 @@ import { Button } from "react-aria-components";
 import { t } from "@console/i18n";
 import { isImeKey } from "../../lib/pure/ime";
 import { PaneHead } from "../pane-grid/pane-grid";
+import { useUnderPointer, type LastPointer } from "./use-under-pointer";
 import css from "./approval-card.module.css";
 
-type Form = "reject" | "return";
+type Form = "reject" | "return" | "timeChange";
 /**
  * Which command is in flight; every control is inert while one is (the card is aria-busy), and nothing shows as
  * done until the server's receipt. Not React Aria's isPending: its announcement points at the button by id, and
@@ -13,13 +14,19 @@ type Form = "reject" | "return";
  */
 export type ApprovalPending = "approve" | Form | undefined;
 
+/** Reject, all three or none: leave a person has is not refused, so its card may offer none. */
+type RejectProps =
+  | { rejectLabel: string; rejectConsequence: ReactNode; onReject: () => void }
+  | { rejectLabel?: never; rejectConsequence?: never; onReject?: never };
 /**
- * Request changes, all three or none: without it the card offers approve and reject only (a record kind
+ * Sending it back, all three or none: without it the card offers approve and reject only (a record kind
  * whose server has no request-changes command yet).
  */
 type ReturnProps =
   | { returnLabel: string; returnConsequence: ReactNode; onReturn: () => void }
   | { returnLabel?: never; returnConsequence?: never; onReturn?: never };
+/** Asking for other dates (leave): the button that opens its form, and what sends it. */
+type TimeChange = { trigger: string; label: string; consequence: ReactNode; onSend: () => void };
 
 /**
  * Desktop executive approval card: one item, only the step this person holds. The consequence sentence sits
@@ -28,7 +35,7 @@ type ReturnProps =
  * The reason field itself is a slot (ReasonField from DS-02); the card owns no codes and no other-needs-a-memo rule.
  * Key the card by the item id, so the open form never carries over to the next item.
  */
-export function ApprovalCard(p: ReturnProps & {
+export function ApprovalCard(p: RejectProps & ReturnProps & {
   /** Kind and record id (org change · OC-2026-0418). */
   eyebrow: ReactNode;
   /** The step this person holds (my step · delegated, 1 step). */
@@ -39,11 +46,8 @@ export function ApprovalCard(p: ReturnProps & {
   children: ReactNode;
   /** What approving does and who can undo it. Required: the type forces the sentence above the decision. */
   consequence: ReactNode;
-  /** What reject / request changes do, shown above the form's commit. */
-  rejectConsequence: ReactNode;
-  /** Verb + object for each commit (approve the dissolution; reject the dissolution; ...). */
+  /** Verb + object for the commit (approve the dissolution). */
   approveLabel: string;
-  rejectLabel: string;
   /** The reason field for the open form (codes + memo). */
   reason: (form: Form) => ReactNode;
   /** The reason field is complete (a code; "other" with a memo). */
@@ -51,7 +55,8 @@ export function ApprovalCard(p: ReturnProps & {
   /** What is missing while it is not, beside the commit (defaults to choosing a reason code). */
   reasonMissing?: ReactNode;
   onApprove: () => void;
-  onReject: () => void;
+  /** Asks the applicant for other dates, with a message; leave alone offers it. */
+  timeChange?: TimeChange;
   pending?: ApprovalPending;
   /** Why approve cannot be pressed now (e.g. the content changed while reviewing); shown next to it. */
   approveBlocked?: ReactNode;
@@ -63,8 +68,12 @@ export function ApprovalCard(p: ReturnProps & {
   compact?: boolean;
   /** Optional due-date summary shown beside the turn badge in docked mode. */
   due?: ReactNode;
-  /** Queue position (1st of 3 left) and its bar. */
+  /** Queue position (1st of 3 left) and its bar, or what was decided just before. */
   progress?: ReactNode;
+  /** The pointer of a page that puts this card in the place of another: while it still rests on them, the decisions wait. */
+  pointer?: LastPointer;
+  /** The card replaces one that held focus: its title takes focus the browser has left on the page. */
+  takesFocus?: boolean;
   /** Left of the decisions: when the card was opened and its content fingerprint. */
   meta?: ReactNode;
   /** The server receipt once recorded; it replaces the decisions. */
@@ -73,25 +82,30 @@ export function ApprovalCard(p: ReturnProps & {
   next?: ReactNode;
 }) {
   const [form, setForm] = useState<Form>();
-  const rejectButton = useRef<HTMLButtonElement>(null);
-  const returnButton = useRef<HTMLButtonElement>(null);
+  const triggers = useRef<Partial<Record<Form, HTMLButtonElement | null>>>({});
   const lastForm = useRef<Form>(undefined);
   const cardBox = useRef<HTMLElement>(null);
   const formHead = useRef<HTMLHeadingElement>(null);
-  const doneHead = useRef<HTMLHeadingElement>(null);
+  const head = useRef<HTMLHeadingElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const underPointer = useUnderPointer(bar, p.pointer);
   const id = useId();
   const recorded = Boolean(p.receipt);
   const wasRecorded = useRef(recorded);
   useEffect(() => {
     // The receipt replaces the buttons, so focus they held is on the page by now; focus the person put elsewhere stays.
-    if (recorded && !wasRecorded.current && document.activeElement === document.body) doneHead.current?.focus();
+    if (recorded && !wasRecorded.current && document.activeElement === document.body) head.current?.focus();
     wasRecorded.current = recorded;
   }, [recorded]);
+  const { takesFocus } = p;
+  useEffect(() => {
+    if (takesFocus && document.activeElement === document.body) head.current?.focus({ preventScroll: true });
+  }, [takesFocus]);
   useEffect(() => {
     if (form) {
       lastForm.current = form;
       formHead.current?.focus();
-    } else if (lastForm.current) (lastForm.current === "return" ? returnButton : rejectButton).current?.focus();
+    } else if (lastForm.current) triggers.current[lastForm.current]?.focus();
   }, [form]);
   const busy = p.pending !== undefined;
   const blocked = p.staleBlocked ?? p.approveBlocked;
@@ -121,13 +135,19 @@ export function ApprovalCard(p: ReturnProps & {
     return () => box.removeEventListener("keydown", escape);
   }, [form, busy]);
 
+  const open = form && {
+    reject: { label: p.rejectLabel, effect: p.rejectConsequence, run: p.onReject },
+    return: { label: p.returnLabel, effect: p.returnConsequence, run: p.onReturn },
+    timeChange: { label: p.timeChange?.label, effect: p.timeChange?.consequence, run: p.timeChange?.onSend },
+  }[form];
+
   if (p.receipt) {
     return (
       <article className={p.docked ? css.card : `card ${css.card}`} aria-labelledby={`${id}-title`} data-compact={p.compact || undefined}>
         {p.progress && <div className={css.progress}>{p.progress}</div>}
-        {p.docked && <PaneHead title={p.title} meta={p.meta} titleId={`${id}-title`} titleRef={doneHead} />}
+        {p.docked && <PaneHead title={p.title} meta={p.meta} titleId={`${id}-title`} titleRef={head} />}
         <div className={css.done}>
-          {!p.docked && <h2 id={`${id}-title`} ref={doneHead} tabIndex={-1} className={css.title}>{p.title}</h2>}
+          {!p.docked && <h2 id={`${id}-title`} ref={head} tabIndex={-1} className={css.title}>{p.title}</h2>}
           {p.next && <div className={css.next}>{p.next}</div>}
           {p.receipt}
         </div>
@@ -140,7 +160,7 @@ export function ApprovalCard(p: ReturnProps & {
       {p.progress && <div className={css.progress}>{p.progress}</div>}
       {p.docked ? (
         <>
-          <PaneHead title={p.title} meta={p.meta} titleId={`${id}-title`} />
+          <PaneHead title={p.title} meta={p.meta} titleId={`${id}-title`} titleRef={head} />
           <div className={css.body}>
             {(p.step || p.due) && (
               <div className={css.turnRow}>
@@ -159,13 +179,13 @@ export function ApprovalCard(p: ReturnProps & {
           {p.children}
         </div>
       )}
-      {form ? (
+      {form && open ? (
         <section className={css.form} aria-labelledby={`${id}-form`}>
           <h3 id={`${id}-form`} ref={formHead} tabIndex={-1} className={css.formHead}>
-            {form === "reject" ? p.rejectLabel : p.returnLabel}
+            {open.label}
           </h3>
           {p.reason(form)}
-          <div id={`${id}-then`} className={css.consequence} role="note">{form === "reject" ? p.rejectConsequence : p.returnConsequence}</div>
+          <div id={`${id}-then`} className={css.consequence} role="note">{open.effect}</div>
           <div className={css.bar}>
             <Button className="btn" isDisabled={busy} onPress={() => setForm(undefined)}>{t("uiApprovalCard.back")}</Button>
             <span className={css.spacer} />
@@ -178,24 +198,30 @@ export function ApprovalCard(p: ReturnProps & {
               className={`btn ${form === "reject" ? "btn--danger" : "btn--primary"}`}
               isDisabled={!complete || Boolean(p.staleBlocked) || busy}
               aria-describedby={p.staleBlocked ? `${id}-blocked` : complete ? `${id}-then` : `${id}-why`}
-              onPress={commit(form === "reject" ? p.onReject : p.onReturn)}
+              onPress={commit(open.run)}
             >
-              {form === "reject" ? p.rejectLabel : p.returnLabel}
+              {open.label}
             </Button>
           </div>
         </section>
       ) : (
         <>
-          <div id={`${id}-then`} className={css.consequence} role="note">{p.consequence}</div>
-          <div className={css.bar}>
+          <div id={`${id}-then`} className={css.consequence} role="note">{underPointer ? t("uiApprovalCard.underPointer") : p.consequence}</div>
+          {/* Drawn anew once they are ready: React Aria counts a touch on a disabled button as a press still under way, and drops the next one. */}
+          <div key={underPointer ? "waits" : "ready"} ref={bar} className={css.bar}>
             {blocked && <span id={`${id}-blocked`} className={`${css.why} ${css.whyLine}`}>{blocked}</span>}
             {!p.docked && p.meta && <span className={css.meta}>{p.meta}</span>}
             <span className={css.spacer} />
-            <Button ref={rejectButton} className="btn" isDisabled={busy} onPress={() => setForm("reject")}>{t("uiApprovalCard.reject")}</Button>
-            {p.onReturn && <Button ref={returnButton} className="btn" isDisabled={busy} onPress={() => setForm("return")}>{t("uiApprovalCard.return")}</Button>}
+            {p.onReject && <Button ref={button => { triggers.current.reject = button; }} className="btn" isDisabled={busy || underPointer} onPress={() => setForm("reject")}>{t("uiApprovalCard.reject")}</Button>}
+            {p.onReturn && <Button ref={button => { triggers.current.return = button; }} className="btn" isDisabled={busy || underPointer} onPress={() => setForm("return")}>{t("uiApprovalCard.return")}</Button>}
+            {p.timeChange && (
+              <Button ref={button => { triggers.current.timeChange = button; }} className="btn" isDisabled={busy || underPointer} onPress={() => setForm("timeChange")}>
+                {p.timeChange.trigger}
+              </Button>
+            )}
             <Button
               className="btn btn--primary"
-              isDisabled={Boolean(blocked) || busy}
+              isDisabled={Boolean(blocked) || busy || underPointer}
               aria-describedby={blocked ? `${id}-blocked` : `${id}-then`}
               onPress={commit(p.onApprove)}
             >

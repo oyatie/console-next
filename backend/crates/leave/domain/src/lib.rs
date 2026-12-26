@@ -14,8 +14,8 @@
 //! demand a reason — and **refusal is not representable**. The only lawful
 //! non-approve outcome is opening a timing-change consultation under the §60⑤
 //! proviso (a serious disruption to business operations).
-//! The retired `returned`/`rejected` statuses survive only as read-only
-//! historical row states; no decision can produce them.
+//! `returned`/`rejected` answer only a request for more days than the worker has
+//! left: days beyond the balance are not leave the law grants.
 //!
 //! Full §60⑤ consult mechanics live in [`consult`]: automatic coverage
 //! eligibility (automatic requirement ruling), worker-only alternate-date
@@ -32,6 +32,7 @@
 
 pub mod consult;
 pub mod promotion;
+mod status;
 
 pub use consult::{
     MINIMUM_ON_DUTY, TIME_CHANGE_REPEAT_AUDIT_THRESHOLD, TimeChangeCoverageEvidence,
@@ -42,11 +43,12 @@ pub use promotion::{
     PromotionContext, PromotionTrack, PromotionWindow, first_round_window, second_round_deadline,
     validate_designated_dates, validate_promotion, validate_refusal,
 };
+pub use status::LeaveStatus;
 
 use console_kernel_core::KernelError;
 use serde::{Deserialize, Serialize};
 
-const COMMENT_MAX: usize = 500;
+pub const COMMENT_MAX: usize = 500;
 /// Longest single leave span we accept (one fiscal year of working days). Wider
 /// spans are almost always a client bug, not a real request.
 const LEAVE_UNITS_PER_DAY: i64 = 1_000_000;
@@ -383,6 +385,14 @@ pub struct LeaveChargeEvidence {
     pub date_charges: Vec<LeaveDateCharge>,
 }
 
+impl LeaveChargeEvidence {
+    /// The exact sum of the days, in millionths of a day.
+    #[must_use]
+    pub fn total_micros(&self) -> i64 {
+        self.date_charges.iter().map(|day| day.units.micros()).sum()
+    }
+}
+
 /// Immutable, canonical snapshot persisted with a server-computed digest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecordedLeaveChargeSnapshot {
@@ -457,60 +467,11 @@ impl LeaveType {
     }
 }
 
-/// The lifecycle status of a leave request.
-///
-/// `Returned` and `Rejected` are **read-only historical states**: rows decided
-/// before the Labor Standards Act §60 guardrail landed still carry them and must remain
-/// readable, but no [`LeaveDecision`] can produce them and the database
-/// refuses any new transition into them (fail-closed).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LeaveStatus {
-    Pending,
-    Approved,
-    /// Timing-change consultation opened under the §60⑤ proviso — the lawful
-    /// non-approve outcome. The request row is terminal for ledger purposes;
-    /// the worker records a chosen alternate timing on the consult
-    /// ([`consult`]) and
-    /// refiles from that proposal.
-    TimeChangeConsult,
-    /// Historical rows only (pre-guardrail return). Not reachable by decision.
-    Returned,
-    /// Historical rows only (pre-guardrail rejection). Not reachable by decision.
-    Rejected,
-}
-
-impl LeaveStatus {
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Pending => "pending",
-            Self::Approved => "approved",
-            Self::TimeChangeConsult => "time_change_consult",
-            Self::Returned => "returned",
-            Self::Rejected => "rejected",
-        }
-    }
-
-    pub fn parse(value: &str) -> Result<Self, KernelError> {
-        match value {
-            "pending" => Ok(Self::Pending),
-            "approved" => Ok(Self::Approved),
-            "time_change_consult" => Ok(Self::TimeChangeConsult),
-            "returned" => Ok(Self::Returned),
-            "rejected" => Ok(Self::Rejected),
-            other => Err(KernelError::validation(format!(
-                "unknown leave status: {other}"
-            ))),
-        }
-    }
-}
-
 /// A decision on a pending leave request. `Approve` is the only action that
 /// writes the leave ledger (used += days, remaining -= days). Labor Standards
 /// Act §60 forbids refusing annual leave (charter §4-31: "cannot be refused"),
-/// so the only other decision is `TimeChange` — opening a timing-change
-/// consultation under the §60⑤ proviso.
+/// so the only other decision on leave a worker has is `TimeChange` — opening a
+/// timing-change consultation under the §60⑤ proviso.
 /// `TimeChange` requires a comment **and** a system-eligible coverage verdict
 /// ([`judge_time_change_eligibility`]); a comment alone cannot open a consult.
 /// `Approve`'s comment is optional.
@@ -519,6 +480,11 @@ impl LeaveStatus {
 pub enum LeaveDecision {
     Approve,
     TimeChange,
+    /// Only for more days than are left, and only from the approval document: [`Self::parse`]
+    /// does not know it.
+    Reject,
+    /// As [`Self::Reject`], sending the request back to be filed for fewer days.
+    Return,
 }
 
 impl LeaveDecision {
@@ -527,6 +493,8 @@ impl LeaveDecision {
         match self {
             Self::Approve => "approve",
             Self::TimeChange => "time_change",
+            Self::Reject => "reject",
+            Self::Return => "return",
         }
     }
 
@@ -547,6 +515,8 @@ impl LeaveDecision {
         match self {
             Self::Approve => LeaveStatus::Approved,
             Self::TimeChange => LeaveStatus::TimeChangeConsult,
+            Self::Reject => LeaveStatus::Rejected,
+            Self::Return => LeaveStatus::Returned,
         }
     }
 

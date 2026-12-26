@@ -22,7 +22,7 @@ test.each(LOCALES)("each refusal of a review reads as catalog copy in %s, never 
   i18n.set(locale);
   for (const code of [
     "approvals.refuse.sole_holder_review_own", "approvals.refuse.sole_holder_review_unbound", "payroll.refuse.identity_unbound",
-    "approvals.refuse.bank_sole_holder_review_own", "approvals.refuse.identity_unbound",
+    "approvals.refuse.bank_sole_holder_review_own", "approvals.refuse.leave_sole_holder_review_own", "approvals.refuse.identity_unbound",
   ] as const) expect(refused(new ApiError(403, code, "raw"))).toContain(t(code));
   const failed = refused(new ApiError(403, "step_up_failed", "raw"));
   expect(failed).toContain(t("accounts.code.step_up_failed"));

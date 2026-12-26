@@ -86,6 +86,8 @@ pub(crate) async fn read_workbench_action_inbox(
         privacy_can_handle: tokio::sync::OnceCell::new(),
         statutory_register: request_register::Register::default(),
         setup_created_at: as_of,
+        // No screen reads the workbench, and its contract knows no leave.
+        leave_approval: false,
         deadline_due_soon_days,
         policies,
         read_permits,

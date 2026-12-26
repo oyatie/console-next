@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: >-
+  A leave request as its approver reads it; present on documents of the leave source. Day amounts are exact decimals.
+  days and others come with one document and never in the list. The balance, the department and who else is away are
+  null for a reader who once decided the request and no longer decides for its applicant.
+required: [leave_type, start_date, end_date]
+properties:
+  leave_type: {type: string, x-extensible-enum: [annual, half_day]}
+  partial_day_period: {type: string, nullable: true, x-extensible-enum: [am, pm]}
+  start_date: {type: string, format: date}
+  end_date: {type: string, format: date}
+  workplace: {type: string, nullable: true}
+  unit: {type: string, nullable: true}
+  charge_units: {type: string, nullable: true, description: Null while the work schedule of the days is unknown.}
+  remaining_units: {type: string, nullable: true}
+  remaining_after_units: {type: string, nullable: true, description: The balance if this request is approved; null once it is decided.}
+  unit_headcount: {type: integer, nullable: true, description: People working in the applicant's department.}
+  others_away: {type: integer, nullable: true, description: How many of the others there have leave requested or approved on any of these days.}
+  days:
+    type: array
+    items:
+      type: object
+      required: [date, others_away]
+      properties:
+        date: {type: string, format: date}
+        scheduled_minutes: {type: integer, nullable: true}
+        day_off: {type: string, nullable: true, x-extensible-enum: [rest_day, public_holiday, substitute_holiday, contractual_day_off, other]}
+        charge_units: {type: string, nullable: true}
+        others_away: {type: integer, nullable: true}
+  others:
+    type: array
+    description: Those of the others whose leave the caller may also decide.
+    items:
+      type: object
+      required: [name, leave_type, start_date, end_date, status]
+      properties:
+        name: {type: string}
+        leave_type: {type: string}
+        partial_day_period: {type: string, nullable: true}
+        start_date: {type: string, format: date}
+        end_date: {type: string, format: date}
+        status: {type: string, x-extensible-enum: [pending, approved]}

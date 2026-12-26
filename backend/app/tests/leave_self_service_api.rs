@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "../../test-support/person_fixtures.rs"]
+mod people;
 #[path = "support/leave_self_service_seed.rs"]
 mod seed;
 #[path = "support/self_service_harness.rs"]
 mod support;
 
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
+use console_kernel_core::UserId;
 use http::StatusCode;
 use seed::seed_leave_fixture;
 use serde_json::{Value, json};
@@ -124,6 +127,12 @@ async fn screen7_leave_guards_overlap_preview_calendar_and_ko_i18n(pool: PgPool)
     assert_eq!(to["members_out"][0]["name"], "Teammate");
     assert!(to["members_out"][0].get("leave_type").is_none());
 
+    // Only an account linked to its person can decide, and so be named.
+    let lead = sqlx::query_scalar("SELECT id FROM users WHERE display_name = 'TeamLead'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    people::bind_user_to_distinct_person(&pool, UserId::from_uuid(lead)).await;
     let (st, prev) = call(
         app.clone(),
         "GET",

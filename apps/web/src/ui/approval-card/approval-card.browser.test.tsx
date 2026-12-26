@@ -139,3 +139,11 @@ test("a receipt that arrives while focus is on a control outside the card leaves
   await page.keyboard.press("Enter");
   await expectDom(page.locator("#external")).toHaveText("External 1");
 });
+
+test("beside a document on a phone every button shows its whole text", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openBrowserTestPage(page, url(), page.getByRole("heading", { name: "Dissolves the support team on 2 Nov" }));
+  await page.locator("main").evaluate(main => { main.dataset.pattern = "document-decision"; });
+  const cut = await page.getByRole("article").getByRole("button").evaluateAll(buttons => buttons.filter(button => button.scrollWidth > button.clientWidth).map(button => button.textContent));
+  expect(cut).toEqual([]);
+});

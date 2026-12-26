@@ -42,6 +42,9 @@ export function createLeaveRequest(body: LeaveCreateBody) {
   return unwrap(api.POST("/api/v2/leave/requests", { body }));
 }
 
+/** Takes back the person's own request while nobody has decided it. */
+export const withdrawLeaveRequest = (id: string) => unwrap(api.POST("/api/v2/leave/requests/{id}/withdraw", { params: { path: { id } } }));
+
 /** Maps domain-specific leave filing errors to localized user copy. */
 export function leaveSubmitError(code: string): string | undefined {
   switch (code) {

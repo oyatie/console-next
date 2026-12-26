@@ -44,6 +44,9 @@ export const enLeave = {
   "leave.status.approved": "Approved",
   "leave.status.rejected": "Rejected",
   "leave.status.consult": "Time change consult",
+  "leave.status.returned": "Sent back",
+  "leave.withdraw.title": "Withdraw this leave request?",
+  "leave.withdraw.done": "The leave request is withdrawn.",
   "leave.failed.homeBranchRequired": "Your assigned workplace has not been confirmed yet, so leave requests cannot be submitted.",
   "leave.failed.idempotencyConflict": "This submission key was already used with different details. Review your input and try again.",
   "leave.failed.invalidRange": "Check the selected dates and leave type.",
@@ -55,6 +58,7 @@ export const enLeave = {
   "leave.teamOverlap.unavailable": "Team overlap unavailable",
   "leave.approval.label": "Approval chain",
   "leave.approval.unitLead": "Team lead",
-  "leave.approval.branchHr": "HR",
+  "leave.approval.branchHr": "Leave approver",
+  "leave.approval.nobody": "Nobody can approve",
   "leave.approval.unavailable": "Approval chain unavailable",
 } as const;

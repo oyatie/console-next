@@ -11,10 +11,12 @@ pub(super) async fn project(
     now: OffsetDateTime,
     [short_days, long_days]: [i64; 2],
 ) -> Result<Json<serde_json::Value>, InboxError> {
-    let binding_work = page
-        .items
-        .iter()
-        .any(|item| item.kind == "account_binding_review");
+    let decision_work = page.items.iter().any(|item| {
+        matches!(
+            item.kind.as_str(),
+            "account_binding_review" | "leave_request"
+        )
+    });
     let unavailable: Vec<_> = page.unavailable.iter().map(|source| serde_json::json!({ "source": source, "support_reference": sources.support_reference })).collect();
     let mut response = serde_json::to_value(page).map_err(|e| source_failure("projection", e))?;
     super::decisions::project(&mut response);
@@ -44,7 +46,7 @@ pub(super) async fn project(
         .any(can)
             || support_work
             || privacy_work
-            || binding_work
+            || decision_work
     );
     let correction_work = sources.principal.branch_scope == console_kernel_core::BranchScope::All
         && [F::LegalEntityManage, F::OrgChangeApply]
@@ -62,7 +64,7 @@ pub(super) async fn project(
     ]
     .into_iter()
     .any(can)
-        || binding_work;
+        || decision_work;
     response["available_filters"] = serde_json::json!(
         [
             (

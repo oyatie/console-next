@@ -71,6 +71,7 @@ pub struct ActionInboxState {
     pool: PgPool,
     jwt_verifier: Option<JwtVerifier>,
     pub(crate) read_permits: std::sync::Arc<tokio::sync::Semaphore>,
+    leave_approval: bool,
 }
 
 impl ActionInboxState {
@@ -83,7 +84,15 @@ impl ActionInboxState {
             pool,
             jwt_verifier,
             read_permits: std::sync::Arc::new(tokio::sync::Semaphore::new(capacity as usize)),
+            leave_approval: false,
         }
+    }
+
+    /// Lists leave waiting for a decision, once its release toggle is on.
+    #[must_use]
+    pub fn with_leave_approval(mut self, released: bool) -> Self {
+        self.leave_approval = released;
+        self
     }
 }
 
@@ -191,6 +200,7 @@ async fn read(
         privacy_can_handle: tokio::sync::OnceCell::new(),
         statutory_register: request_register::Register::default(),
         setup_created_at: created_at,
+        leave_approval: state.leave_approval,
         deadline_due_soon_days,
         policies,
         snoozes: Snoozes::new(snoozed, mode, now),
@@ -240,6 +250,8 @@ struct PgActionInboxSources {
     privacy_can_handle: tokio::sync::OnceCell<bool>,
     statutory_register: request_register::Register,
     setup_created_at: OffsetDateTime,
+    /// Whether leave waits for a decision here (its release toggle).
+    leave_approval: bool,
     deadline_due_soon_days: i64,
     policies: policy::Policies,
     read_permits: std::sync::Arc<tokio::sync::Semaphore>,
@@ -290,6 +302,7 @@ impl ActionInboxSourcePort for PgActionInboxSources {
                     | ActionInboxSource::HrLifecycle
                     | ActionInboxSource::HrExit
                     | ActionInboxSource::HrRequests
+                    | ActionInboxSource::Leave
             ) {
                 sources::audit_personnel::record(&self.pool, &self.principal, &mut page).await.map_err(|error| {
                     tracing::error!(source = ?source, support_reference = %self.support_reference, error = %error, "inbox source audit unavailable"); error

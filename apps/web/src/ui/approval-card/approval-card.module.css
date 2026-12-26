@@ -73,6 +73,7 @@
 }
 :is([data-pattern="document-decision"], [data-pane="record"]) .bar > :global(.btn) {
   flex: 1 1 0%;
+  min-inline-size: max-content;
   justify-content: center;
   white-space: nowrap;
   flex-shrink: 0;
@@ -105,10 +106,13 @@
 [data-pane="record"] .card[data-compact] {
   overflow: visible;
 }
-[data-pane="record"] .card[data-compact] > header {
+[data-pane="record"] .card[data-compact] > :is(.progress, header) {
   margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1) 0;
-  min-height: var(--row-h-sm);
 }
+[data-pane="record"] .card[data-compact] > .progress + header { margin-block-start: 0; }
+[data-pane="record"] .card[data-compact] > header { min-height: var(--row-h-sm); }
+/* The title may name whose decision it is, which is never cut. */
+[data-pane="record"] .card[data-compact] > header h2 { white-space: normal; }
 [data-pane="record"] .card[data-compact] .body {
   padding: var(--space-1) 0 0;
   gap: var(--space-1);

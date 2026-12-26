@@ -1448,6 +1448,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/ApprovalDocumentPage.yaml"),
     },
     NamedYaml {
+        name: "ApprovalLeave",
+        body: include_str!("../openapi/schemas/ApprovalLeave.yaml"),
+    },
+    NamedYaml {
         name: "AttendanceImportApplyReport",
         body: include_str!("../openapi/schemas/AttendanceImportApplyReport.yaml"),
     },

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Component, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEventHandler, type Ref, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { i18n, t } from "@console/i18n";
 import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { CalendarDays } from "lucide-react";
@@ -177,10 +178,16 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
         aria-invalid={ariaInvalid || problem ? true : undefined}
         placeholder={t("uiDate.placeholder")}
         value={shownText}
-        onFocus={() => {
+        onFocus={(e) => {
           if (displayFormat === "short-weekday") {
-            setEditing(true);
-            if (isDate(value)) setText(fmtDateInput(value));
+            const input = e.currentTarget;
+            const all = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+            flushSync(() => {
+              setEditing(true);
+              if (isDate(value)) setText(fmtDateInput(value));
+            });
+            // Tab selects the whole date and the change of its text drops that, so what is typed would be added to it.
+            if (all) input.select();
           }
         }}
         onChange={(e) => type(e.target.value)}

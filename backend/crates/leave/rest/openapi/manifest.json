@@ -29,6 +29,9 @@
     "/api/v2/leave/requests/{id}/decide": [
       "post"
     ],
+    "/api/v2/leave/requests/{id}/withdraw": [
+      "post"
+    ],
     "/api/v2/me/leave": [
       "get"
     ],

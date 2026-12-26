@@ -30,11 +30,11 @@ use console_kernel_core::{
     BranchScope, Date, ErrorKind, KernelError, LeaveRequestId, OrgId, UserId,
 };
 use console_leave_application::{
-    CreateLeaveRequestCommand, DecideLeaveRequestCommand, ExactLeaveBalance,
-    ImportEmployeeLeaveBalanceCommand, ImportEmployeeLeaveBalanceResult, LeaveBalancePage,
-    LeaveBalanceView, LeaveChargeResolutionView, LeaveRequestPage, LeaveRequestView,
-    ListLeaveRequestsQuery, ListSelfLeaveRequestsQuery, ProposeAlternateDatesCommand,
-    ResolveLeaveChargeCommand, SelfLeaveBalanceView, SelfLeaveFilingState, micros_to_boundary_f64,
+    CreateLeaveRequestCommand, ExactLeaveBalance, ImportEmployeeLeaveBalanceCommand,
+    ImportEmployeeLeaveBalanceResult, LeaveBalancePage, LeaveBalanceView,
+    LeaveChargeResolutionView, LeaveRequestPage, LeaveRequestView, ListLeaveRequestsQuery,
+    ListSelfLeaveRequestsQuery, ProposeAlternateDatesCommand, ResolveLeaveChargeCommand,
+    SelfLeaveBalanceView, SelfLeaveFilingState, micros_to_boundary_f64,
 };
 pub use console_leave_application::{LeaveChargeFuture, ResolveLeaveChargeQuery, WorkCalendarPort};
 use console_leave_domain::{
@@ -546,8 +546,9 @@ impl PgLeaveStore {
                     None
                 };
 
+                // Released clients know no withdrawn status, and a withdrawn request asks nothing.
                 let mut builder = QueryBuilder::<Postgres>::new(format!(
-                    "SELECT {REQUEST_COLUMNS} FROM leave_requests WHERE "
+                    "SELECT {REQUEST_COLUMNS} FROM leave_requests WHERE status <> 'withdrawn' AND "
                 ));
                 visibility.push(&mut builder);
                 if let Some(status) = query.status {
@@ -622,7 +623,7 @@ impl PgLeaveStore {
 
                 let mut builder = QueryBuilder::<Postgres>::new(format!(
                     "SELECT {REQUEST_COLUMNS} FROM leave_requests \
-                     WHERE requester_user_id = "
+                     WHERE status <> 'withdrawn' AND requester_user_id = "
                 ));
                 builder.push_bind(requester);
                 builder.push(" AND subject_employee_id = ");
@@ -1255,4 +1256,4 @@ mod exact_charge_tests {
     }
 }
 
-mod decisions;
+pub mod decisions;

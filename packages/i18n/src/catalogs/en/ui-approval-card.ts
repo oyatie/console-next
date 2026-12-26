@@ -5,4 +5,5 @@ export const enUiApprovalCard = {
   "uiApprovalCard.return": "Request changes",
   "uiApprovalCard.back": "Go back",
   "uiApprovalCard.reasonMissing": "Choose a reason code to continue",
+  "uiApprovalCard.underPointer": "Move the pointer or press elsewhere to decide.",
 } as const;

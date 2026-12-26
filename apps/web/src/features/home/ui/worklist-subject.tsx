@@ -76,8 +76,8 @@ export function CompactSubject({ item }: { item: AttentionInboxItem }) {
         )}
         {phoneDue ? <bdi className={s.phoneDue}> · {phoneDue}</bdi> : null}
       </WorklistSubject>
-      {/* A phone has no reason column, and what kept a change from applying is why it is here. */}
-      {item.context?.refused && <bdi className={s.phoneWhy}>{reasonLines(item).join(" · ")}</bdi>}
+      {/* A phone has no reason column: what kept a change from applying is why it is here, and its days tell one leave request from the next. */}
+      {(item.context?.refused || item.context?.leave) && <bdi className={s.phoneWhy}>{reasonLines(item).join(" · ")}</bdi>}
     </>
   );
 }

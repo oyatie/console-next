@@ -118,6 +118,7 @@ export const enHome = {
   "home.part.changes": "org changes I submitted",
   "home.part.decide": "org changes to review",
   "home.part.exits": "exits",
+  "home.part.leave": "Leave request",
   "home.part.failedActions": "HR actions that did not apply",
   "home.part.requests": "change requests",
   "home.part.unlocks": "unlock requests",

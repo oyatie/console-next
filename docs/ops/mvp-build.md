@@ -36,7 +36,7 @@ is excluded from `default`, `mvp` and `full`.
 
 `CONSOLE_RELEASE_TOGGLES` lists the screens released on a deployment; an unlisted or misspelt name stays off. While a toggle is off, the server also refuses the routes its release gate lists under that toggle with `403 feature_not_released`, after authentication, so an anonymous request still gets `401`. Routes the gate does not list answer as usual.
 
-Two toggles also hold role-line domains: `integrity-findings` (the integrity domain) and `leave-approval-grants` (the leave domain). Until a toggle is on, no role can be granted its domain. Turn either toggle on only once the release that came before these domains is no longer a rollback target: that release fails the whole role list when a role holds a line in a domain it does not know.
+Two toggles also hold role-line domains: `integrity-findings` (the integrity domain) and `leave-approval-grants` (the leave domain). Until a toggle is on, no role can be granted its domain. `leave-approval-grants` also opens the screens that use the leave domain: with `approvals` on, waiting leave requests appear in the approvals inbox and on Home for the people who can decide them, and can be approved there one by one or in bulk. People can then also withdraw their own request while nobody has decided it; a release from before that cannot list the leave of a person who withdrew one. Turn either toggle on only once the release that came before these domains is no longer a rollback target: that release fails the whole role list when a role holds a line in a domain it does not know.
 
 ## Tenant activation for additional modules
 

@@ -26,6 +26,7 @@ export type ApprovalItem = {
   facts: { key: string; label: string; value: string }[];
   route: { id: string; label: string; assignee?: string | null; state: "done" | "current" | "waiting" | "failed"; meta?: string | null }[];
   viewer?: ApprovalViewer | null;
+  leave?: S["ApprovalLeave"];
 };
 
 export type ApprovalDocument = ApprovalItem & {

@@ -55,6 +55,7 @@ impl InboxFilter {
                     | S::SupportAccess
                     | S::EntityCorrections
                     | S::AccountBindingReview
+                    | S::Leave
                     | S::SoleHolderReview
             ),
             InboxFilter::Deadlines | InboxFilter::Today | InboxFilter::Overdue => !matches!(
@@ -67,6 +68,7 @@ impl InboxFilter {
                     | S::HrLifecycle
                     | S::Setup
                     | S::GrantNotice
+                    | S::Leave
                     | S::Payroll
                     | S::Governance
                     | S::RegistrationChecks
@@ -359,6 +361,7 @@ mod tests {
                     S::SupportAccess,
                     S::EntityCorrections,
                     S::AccountBindingReview,
+                    S::Leave,
                     S::SoleHolderReview,
                 ][..],
             ),

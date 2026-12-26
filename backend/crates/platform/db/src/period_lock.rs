@@ -107,18 +107,13 @@ pub async fn assert_employee_payroll_period_open(
     share_period_lock_key(tx, domain, org)
         .await
         .map_err(sqlx_internal)?;
-    let groups: Vec<Uuid> = sqlx::query_scalar(
-        r"SELECT g.id FROM pay_groups g
-          JOIN employment_assignments a ON a.org_id = g.org_id AND a.legal_entity_id = g.legal_entity_id
-          WHERE a.org_id = $1 AND a.employee_id = $2 AND a.superseded_at IS NULL
-            AND a.valid_from <= $3 AND (a.valid_to IS NULL OR a.valid_to > $3)
-            AND (NOT EXISTS (SELECT 1 FROM pay_groups other WHERE other.org_id = g.org_id
-                              AND other.legal_entity_id = g.legal_entity_id AND other.id <> g.id)
-                 OR EXISTS (SELECT 1 FROM employee_pay_group_assignments p
-                            WHERE p.org_id = g.org_id AND p.employee_id = a.employee_id AND p.pay_group_id = g.id
-                              AND p.superseded_at IS NULL AND p.effective_from <= $3
-                              AND (p.effective_to_exclusive IS NULL OR p.effective_to_exclusive > $3)))"
-    ).bind(org).bind(employee).bind(date).fetch_all(tx.as_mut()).await.map_err(sqlx_internal)?;
+    let groups: Vec<Uuid> = sqlx::query_scalar("SELECT employee_pay_groups_on($1, $2, $3)")
+        .bind(org)
+        .bind(employee)
+        .bind(date)
+        .fetch_all(tx.as_mut())
+        .await
+        .map_err(sqlx_internal)?;
     check_open(tx, domain, date, date, &groups).await
 }
 

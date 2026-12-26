@@ -14,6 +14,15 @@ const item = (n: number): ApprovalItem => ({
   requester: null, requested_at: "2026-11-03T01:00:00Z", due_at: null, facts: [], route: [], viewer: { kind: "org_change", id: `change-${n}` },
 } as unknown as ApprovalItem);
 
+// A person whose legal name and department are both long, as many foreign staff's are.
+const leaveItem = {
+  ...item(3), id: "leave:3", document_no: "LV-2026-12-A00B4C", source: { key: "leave", label: "Leave" }, status: { key: "IN_APPROVAL", label: "In approval", tone: "info" },
+  requester: { id: "u-3", name: "NGUYEN THI PHUONG THAO" },
+  leave: {
+    leave_type: "annual", partial_day_period: null, start_date: "2026-12-28", end_date: "2026-12-31", workplace: "Synthetic Plant Number Two", unit: "Outbound Logistics Quality Section",
+    charge_units: "4.000000", remaining_units: "13.000000", remaining_after_units: "9.000000", unit_headcount: 31, others_away: 1,
+  },
+} as unknown as ApprovalItem;
 const payRun = { ...item(3), id: "payroll_run:run-3", source: { key: "payroll", label: "Payroll" } } as ApprovalItem;
 
 let server: ViteDevServer, browser: Browser, page: Page;
@@ -34,8 +43,9 @@ beforeAll(async () => {
         import '/apps/web/src/app.css';
         await loadCatalog('en'); i18n.set('en');
         // With payrun, a payroll run is listed too, and a row leaves the list as its approval is answered.
-        const payrun = new URL(location.href).searchParams.has('payrun');
-        const start = payrun ? ${JSON.stringify([item(1), payRun])} : ${JSON.stringify([item(1), item(2)])};
+        const params = new URL(location.href).searchParams;
+        const payrun = params.has('payrun');
+        const start = params.has('leave') ? ${JSON.stringify([leaveItem])} : payrun ? ${JSON.stringify([item(1), payRun])} : ${JSON.stringify([item(1), item(2)])};
         // With settle, the inbox reads its list again after an approval and the approved rows leave it.
         const settle = new URL(location.href).searchParams.has('settle');
         function Demo() {
@@ -64,7 +74,7 @@ beforeAll(async () => {
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] !== "/approvals-bulk-focus-test") return next();
         res.setHeader("Content-Type", "text/html");
-        res.end('<html lang="en"><title>Approvals</title><main class="main"><div class="page" id="root"></div></main><script type="module" src="/approvals-bulk-focus-test.js"></script></html>');
+        res.end('<!doctype html><html lang="en"><title>Approvals</title><main class="main"><div class="page" id="root"></div></main><script type="module" src="/approvals-bulk-focus-test.js"></script></html>');
       }); },
     }],
   });
@@ -121,6 +131,67 @@ test("when an approval empties the list, focus lands on the search box", { timeo
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "None", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Find", exact: true })).toBeFocused();
+});
+
+test("the first tick moves no row, and Space ticks the row in focus", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test`);
+  const rows = page.locator("tbody tr[data-id]");
+  await expect(rows).toHaveCount(2);
+  const tops = () => rows.evaluateAll(all => all.map(row => row.getBoundingClientRect().top));
+  const before = await tops();
+  await rows.nth(1).focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("checkbox", { name: t("approvals.select.row", { title: "Change 2" }), exact: true })).toBeChecked();
+  await expect(page.getByText(t("approvals.bulk.selected", { count: 1 }), { exact: true })).toBeVisible();
+  expect(await tops()).toEqual(before);
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true })).toHaveCount(0);
+  expect(await tops()).toEqual(before);
+});
+
+test("on a phone a leave request is a card with one fact on each line, and no empty bar above it", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test?leave=1`);
+  const facts = page.locator('tbody tr[data-id] td[data-card="fact"]');
+  await expect(facts).toHaveCount(5);
+  const boxes = await facts.evaluateAll(cells => cells.map(cell => { const { top, bottom } = cell.getBoundingClientRect(); return { top, bottom }; }));
+  for (const [index, box] of boxes.entries()) if (index > 0) expect(box.top).toBeGreaterThanOrEqual(boxes[index - 1]!.bottom);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.locator("[data-selection-bar]")).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+});
+
+test("a long name and department leave the dates of a request on one line and every column in view", async () => {
+  // The day after it begins, so the dates carry their mark as well.
+  await page.clock.setFixedTime("2026-12-29T09:00:00+09:00");
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test?leave=1`);
+  await expect(page.getByText(t("approvals.leave.begun"), { exact: true })).toBeVisible();
+  // The shell's text size, as the list has it in the app.
+  await page.locator("html").evaluate(html => { html.dataset.experience = "console"; document.querySelector("main")!.style.fontSize = "var(--text-body)"; });
+  // As wide as the text gets in another system's fonts, so a machine with narrow ones proves it too.
+  const wide = await page.addStyleTag({ content: "main * { letter-spacing: .03em }" });
+  // Measured in the app's own font: on a busy machine the text stands in the system's until that one has loaded.
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  const row = page.locator("tbody tr[data-id]");
+  await expect(row).toContainText("NGUYEN THI PHUONG THAO");
+  const place = page.getByTitle("Synthetic Plant Number Two › Outbound Logistics Quality Section", { exact: true });
+  // What the shell leaves the list beside an open request at 1280 px, and a list with the document number as well.
+  for (const width of [840, 1020]) {
+    await page.setViewportSize({ width, height: 900 });
+    // A row holds one line of text, so its dates did not wrap.
+    const lines = await row.locator("td").evaluateAll(cells => cells.map(cell => {
+      const text = document.createRange();
+      text.selectNodeContents(cell);
+      const bottoms = [...text.getClientRects()].filter(box => box.width > 1).map(box => box.bottom).sort((a, b) => a - b);
+      // A mark beside the text is set smaller, and stands a pixel or two off its line.
+      return 1 + bottoms.filter((bottom, index) => index > 0 && bottom - bottoms[index - 1]! > 6).length;
+    }));
+    expect(Math.max(...lines), `${width}px: ${lines.join()}`).toBe(1);
+    expect(await page.locator("main").evaluate(main => Math.max(0, ...[...main.querySelectorAll("td")].map(cell => cell.getBoundingClientRect().right)) - main.getBoundingClientRect().right), `${width}px`).toBeLessThanOrEqual(0);
+    // The workplace gives way, and is whole in its title.
+    expect(await place.evaluate(node => node.scrollWidth > node.clientWidth), `${width}px`).toBe(true);
+  }
+  await wide.evaluate(node => (node as HTMLElement).remove());
 });
 
 test("a payroll run has no box, and once only runs are left there is no box at all and focus lands on the first of them", async () => {

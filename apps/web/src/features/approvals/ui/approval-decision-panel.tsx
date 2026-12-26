@@ -11,6 +11,7 @@ import { readsAreStale } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useSettled } from "../../../lib/react/settled";
 import { ApprovalCard } from "../../../ui/approval-card/approval-card";
+import type { LastPointer } from "../../../ui/approval-card/use-under-pointer";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Banner } from "../../../ui/banner/banner";
 import { Card } from "../../../ui/card/card";
@@ -23,7 +24,8 @@ import { DocDecisionPad, DocLinkContent, DocLinkList } from "../../../ui/pattern
 import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import type { ApprovalDecision, ApprovalDocument } from "../api";
-import { decisionRefusalText, relatedApprovalLinks } from "../present";
+import { decisionCancelled, decisionErrorText, decisionRefusalText, relatedApprovalLinks } from "../present";
+import { BalanceImportLink } from "./leave-document";
 import { SoleHolderApproval } from "./sole-holder-approval";
 import { useApprovalDecisionCommand, useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
 
@@ -31,6 +33,7 @@ const emptyReason = (): Reason => ({ code: null, memo: "" });
 /** The longest note a reason takes (the reason catalog's own limit). */
 const NOTE_MAX = 1000;
 type DecisionForm = "reject" | "return";
+const PENDING = { APPROVE: "approve", REJECT: "reject", RETURN: "return", TIME_CHANGE: "timeChange" } as const;
 
 /** The words for a consequence key; a key this build does not know stays visible as itself. */
 const consequenceText = (key: string) => {
@@ -64,34 +67,47 @@ export function ApprovalDecisionPanel({
   receipt: controlledReceipt,
   onReceipt,
   onDecisionStart,
+  onFailure,
   showNext = false,
   docked = false,
   compact = false,
   showRelated = false,
   controller,
+  after,
+  pointer,
 }: {
   document: ApprovalDocument;
   receipt?: DecisionReceipt;
-  onReceipt?: (receipt: DecisionReceipt) => void;
+  /** `status` is the source's status key after the decision; a sole holder can only approve. */
+  onReceipt?: (receipt: DecisionReceipt, status: string) => void;
   onDecisionStart?: () => void;
+  /** The decision failed, also when this panel is gone by then. */
+  onFailure?: (error: unknown) => void;
   showNext?: boolean;
   docked?: boolean;
   compact?: boolean;
   showRelated?: boolean;
   controller?: ReturnType<typeof useApprovalDecisionCommand>;
+  /** What was decided just before, said above this decision, and whether this request then opened by itself. */
+  after?: { said: string; openedByItself: boolean };
+  /** The pointer of a page that opens one request in the place of another. */
+  pointer?: LastPointer;
 }) {
   const [opinion, setOpinion] = useState("");
   const [reasons, setReasons] = useState<Record<DecisionForm, Reason>>({ reject: emptyReason(), return: emptyReason() });
   const offered = useDecisionOffered(d);
   const settled = useSettled(d.fingerprint);
-  const internal = useApprovalDecisionCommand(d.id, onReceipt);
+  const internal = useApprovalDecisionCommand(d.id, onReceipt, onFailure);
   const { command, localReceipt } = controller ?? internal;
   // A solo approval's receipt stays where its card was once the next read offers nothing.
   const [soloReceipt, setSoloReceipt] = useState<DecisionReceipt>();
   const receipt = controlledReceipt ?? localReceipt ?? soloReceipt;
   const actions = d.my_actions;
+  // Leave a person has is not refused: approve, or ask for another time. One that cannot be approved is sent back.
+  const timeChange = actions.kind === "approve" ? actions.time_change : undefined;
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const returnAction = allowReturnBulkPrint && actions.kind === "approve" ? actions.return : undefined;
+  const sendBack = timeChange ? actions.send_back : undefined;
   const requiresStepUp = Boolean(d.step_up_required || (actions.kind === "approve" && actions.step_up_required));
   const catalog = {
     reject: useDecisionReasons(actions.reject?.reason_domain),
@@ -104,41 +120,31 @@ export function ApprovalDecisionPanel({
     command.mutate({
       decision,
       seen_fingerprint: d.fingerprint,
-      opinion: opinion.trim(),
+      // On leave the text is a message to the applicant; one left unsent does not go out with an approval.
+      opinion: d.leave && decision === "APPROVE" ? "" : opinion.trim(),
       stepUpRequired: decision === "APPROVE" && requiresStepUp,
       ...(reason?.code ? { reason_code: reason.code, ...(reason.memo.trim() ? { note: reason.memo.trim() } : {}) } : {}),
     });
   };
-  const cancelled = command.error instanceof Error && command.error.message === "passkey_cancelled";
-  const visibleError = cancelled ? null : command.error;
-  const ownError = (code: string) =>
-    code === "approval_document_changed"
-      ? t("approvals.viewer.changed")
-      : code === "passkey_step_up_failed"
-        ? t("approvals.viewer.stepUpFailed")
-        : code === "passkey_step_up_required"
-          ? t("approvals.viewer.stepUpRequired")
-          : code === "approval_head_unresolved"
-            ? t("approvals.viewer.headUnresolved")
-            : code === "approval_delegation_sod_violation"
-              ? t("approvals.viewer.delegationSod")
-              : code === "approval_decision_unavailable"
-                ? decisionRefusalText(code)
-                : undefined;
+  const visibleError = decisionCancelled(command.error) ? null : command.error;
   // Only the action the server offers is drawn; nothing is inferred from the document's status.
   const reject = actions.kind === "approve" ? actions.reject : undefined;
+  const decidable = reject ?? timeChange;
   if (actions.kind === "approve" && actions.sole_holder && !receipt) {
-    return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={message => { setSoloReceipt({ message }); onReceipt?.({ message }); }} />;
+    return <>
+      {after && <div>{after.said}</div>}
+      <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={message => { setSoloReceipt({ message }); onReceipt?.({ message }, "APPROVED"); }} />
+    </>;
   }
   // A card drawn here that a later read no longer offers means someone else has decided: the status line says so, in
   // place of the card. A decision of this person's on its way is still pending here, and shows nothing of the kind.
-  const withdrawn = offered && !reject && !receipt && !command.isPending && !visibleError;
+  const withdrawn = offered && !decidable && !receipt && !command.isPending && !visibleError;
   const status = receipt?.message ?? (withdrawn ? t("approvals.viewer.unavailable") : undefined);
   const statusLine = status && (
     <Banner tone={receipt ? receipt.tone ?? "ok" : "info"} live="polite" tabIndex={withdrawn ? -1 : undefined} ref={withdrawn ? takeDroppedFocus : undefined}>{status}</Banner>
   );
-  if (!reject && !receipt && !command.isPending) {
-    const content = visibleError ? <CommandError error={visibleError} own={ownError} /> : statusLine;
+  if (!decidable && !receipt && !command.isPending) {
+    const content = visibleError ? <CommandError error={visibleError} own={decisionErrorText} /> : statusLine;
     if (!content) return null;
     return docked ? <DocDecisionPad>{content}</DocDecisionPad> : <Card title={t("approvals.viewer.decision")}>{content}</Card>;
   }
@@ -159,29 +165,50 @@ export function ApprovalDecisionPanel({
     : resubmitted;
   const dueDate = d.due_at ? fmtDate(d.due_at) : d.facts.find(fact => fact.key === "due")?.value;
   const relatedLinks = docked && showRelated ? relatedApprovalLinks(d) : [];
+  const opinionField = (label: string, required: boolean) => (
+    <Field label={label} required={required} hint={required || docked ? undefined : t("approvals.viewer.opinionHint")}>
+      {props => <TextArea {...props} rows={compact && !required ? 1 : undefined} maxLength={d.opinion_max} value={opinion} onChange={event => setOpinion(event.target.value)} />}
+    </Field>
+  );
 
   return (
     <>
       <ApprovalCard
         docked={docked}
         compact={compact}
+        progress={after?.said}
+        pointer={pointer}
+        takesFocus={after?.openedByItself}
         eyebrow={[d.source.label, d.document_no].filter(Boolean).join(" · ")}
         step={!compact && currentStep ? t("orgChange.turn", { role: currentStep.label }) : undefined}
         due={!compact && docked && dueDate ? t("approvals.console.due", { date: dueDate }) : undefined}
-        title={docked ? t("approvals.console.myDecision") : t("approvals.viewer.decision")}
-        consequence={consequenceText(d.consequence)}
-        rejectConsequence={reject ? consequenceText(reject.consequence) : ""}
+        // Leave is decided one after another: whose it is stands beside the buttons.
+        title={!docked ? t("approvals.viewer.decision") : d.leave ? d.title : t("approvals.console.myDecision")}
+        // What approving does is not said of leave that cannot be approved.
+        consequence={d.leave && d.decision_refusal ? "" : timeChange?.available ? t("approvals.leave.nobodyOnDuty") : consequenceText(d.consequence)}
         approveLabel={commitLabel({ kind: "entityRecord", mode: "approve" })}
-        rejectLabel={t("uiApprovalCard.reject")}
-        {...(reject && returnAction
+        {...(d.leave && !sendBack?.reject
+          ? { rejectLabel: undefined, rejectConsequence: undefined, onReject: undefined }
+          : {
+              rejectLabel: t("uiApprovalCard.reject"),
+              rejectConsequence: sendBack ? t("approvals.leave.rejectThen") : reject ? consequenceText(reject.consequence) : "",
+              onReject: () => submit("REJECT"),
+            })}
+        {...(sendBack || (reject && returnAction)
           ? {
               returnLabel: t("uiApprovalCard.return"),
-              returnConsequence: consequenceText(returnAction.consequence),
+              returnConsequence: sendBack ? t("approvals.leave.timeChangeThen") : consequenceText(returnAction!.consequence),
               onReturn: () => submit("RETURN"),
             }
           : { returnLabel: undefined, returnConsequence: undefined, onReturn: undefined })}
+        timeChange={timeChange?.available ? {
+          trigger: t("approvals.leave.timeChange"),
+          label: t("approvals.leave.timeChangeSend"),
+          consequence: t("approvals.leave.timeChangeThen"),
+          onSend: () => submit("TIME_CHANGE"),
+        } : undefined}
         reason={form =>
-          reject && (form === "reject" || returnAction) ? (
+          timeChange || form === "timeChange" ? opinionField(t("approvals.leave.timeChangeMessage"), form === "timeChange") : reject && (form === "reject" || returnAction) ? (
             <ReasonField
               label={t("approvals.viewer.reason")}
               codes={catalog[form].codes}
@@ -192,19 +219,11 @@ export function ApprovalDecisionPanel({
             />
           ) : null
         }
-        reasonComplete={form => Boolean(reject) && catalog[form].codes.length > 0 && reasonProblem(reasons[form], catalog[form].other) === null}
+        reasonMissing={timeChange ? t("approvals.leave.timeChangeMissing") : undefined}
+        reasonComplete={form => timeChange || form === "timeChange" ? form !== "timeChange" || opinion.trim() !== "" : Boolean(reject) && catalog[form].codes.length > 0 && reasonProblem(reasons[form], catalog[form].other) === null}
         onApprove={() => submit("APPROVE")}
-        onReject={() => submit("REJECT")}
-        pending={
-          command.isPending
-            ? command.variables?.decision === "REJECT"
-              ? "reject"
-              : command.variables?.decision === "RETURN"
-                ? "return"
-                : "approve"
-            : undefined
-        }
-        approveBlocked={stale ? t("approvals.viewer.changed") : undefined}
+        pending={command.isPending ? PENDING[command.variables?.decision ?? "APPROVE"] : undefined}
+        approveBlocked={stale ? t("approvals.viewer.changed") : timeChange && d.decision_refusal ? <>{decisionRefusalText(d.decision_refusal)}{d.decision_refusal === "leave_balance_unknown" && <BalanceImportLink />}</> : undefined}
         staleBlocked={stale ? t("approvals.viewer.changed") : undefined}
         meta={docked ? stepMeta : submission}
         receipt={statusLine}
@@ -216,10 +235,8 @@ export function ApprovalDecisionPanel({
           ) : undefined
         }
       >
-        <CommandError error={visibleError} own={ownError} />
-        <Field label={t("approvals.viewer.opinion")} required={false} hint={docked ? undefined : t("approvals.viewer.opinionHint")}>
-          {props => <TextArea {...props} rows={compact ? 1 : undefined} maxLength={d.opinion_max} value={opinion} onChange={event => setOpinion(event.target.value)} />}
-        </Field>
+        <CommandError error={visibleError} own={decisionErrorText} />
+        {d.leave ? null : opinionField(t("approvals.viewer.opinion"), false)}
       </ApprovalCard>
       {relatedLinks.length > 0 ? (
         <>

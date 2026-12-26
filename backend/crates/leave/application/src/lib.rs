@@ -148,7 +148,6 @@ pub struct ListLeaveRequestsQuery {
 pub struct DecideLeaveRequestCommand {
     pub request_id: LeaveRequestId,
     pub decider: UserId,
-    pub branch_scope: BranchScope,
     /// Optimistic precondition for the mutable request workflow row. This is
     /// compared with `LeaveRequestView::request_version`, never with the
     /// immutable charge-evidence revision. `None` preserves the deployed v1

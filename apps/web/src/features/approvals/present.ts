@@ -20,17 +20,33 @@ export const decisionRefusalText = (code: string) =>
             ? t("approvals.viewer.delegationSod")
             : code === "bulk_decision_disabled"
               ? t("approvals.bulk.disabled")
-              : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, t("approvals.viewer.blockedHint"));
+              : code === "leave_period_closed"
+                ? t("approvals.leave.periodClosed")
+              : code === "leave_no_scheduled_workdays"
+                ? t("approvals.leave.noWorkday")
+              : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, codeText(`common.failed.code.${code}`, t("approvals.viewer.blockedHint")));
+
+/** The words of a failed decision that say more than the code does alone. */
+export const decisionErrorText = (code: string) =>
+  code === "passkey_step_up_required"
+    ? t("approvals.viewer.stepUpRequired")
+    : ["approval_document_changed", "passkey_step_up_failed", "approval_head_unresolved", "approval_delegation_sod_violation", "approval_decision_unavailable", "leave_period_closed", "leave_no_scheduled_workdays"].includes(code)
+      ? decisionRefusalText(code)
+      : undefined;
+
+/** The person closed the passkey prompt: nothing was sent, and nothing is said. */
+export const decisionCancelled = (error: unknown) => error instanceof Error && error.message === "passkey_cancelled";
 
 /** The server decides at most this many items in one bulk request and refuses a larger batch whole. */
 export const MAX_BULK_APPROVALS = 50;
 
 /**
  * A row joins a bulk approval only when the server can decide it as listed: pending, unblocked, no passkey, a known
- * revision. Never a payroll run: its row does not show the amounts.
+ * revision, and for leave the days it takes. Never a payroll run: its row does not show the amounts.
  */
 export const bulkEligible = (item: ApprovalItem) =>
-  item.box === "pending" && item.source.key !== "payroll" && !item.decision_refusal && !item.step_up_required && item.revision != null;
+  item.box === "pending" && item.source.key !== "payroll" && !item.decision_refusal && !item.step_up_required && item.revision != null &&
+  item.leave?.charge_units !== null;
 
 /** The ticked rows, each with the revision it showed when it was ticked: a bulk approval decides that one and no later. */
 export type ApprovalTicks = Readonly<Record<string, number | undefined>>;
@@ -38,6 +54,10 @@ export type ApprovalTicks = Readonly<Record<string, number | undefined>>;
 /** Select all: the first eligible rows, up to the batch limit, so the count shown is the count sent. */
 export const bulkSelectAll = (items: readonly ApprovalItem[]): ApprovalTicks =>
   Object.fromEntries(items.filter(bulkEligible).slice(0, MAX_BULK_APPROVALS).map(item => [item.id, item.revision]));
+
+/** The rows bulk approval is released for: leave ships with its own screen, the others with returns and print. */
+export const bulkReleased = (items: readonly ApprovalItem[], returns: boolean) =>
+  returns ? items : items.filter(item => item.leave);
 
 /** One row on or off; a row past the batch limit stays off. */
 export const bulkToggle = (ticks: ApprovalTicks, { id, revision }: Pick<ApprovalItem, "id" | "revision">, on: boolean): ApprovalTicks => {

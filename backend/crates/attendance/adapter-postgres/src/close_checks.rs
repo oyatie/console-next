@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use console_attendance_application::CloseChecks;
+use console_attendance_application::{CloseChecks, UndecidedLeaveRead};
 use console_attendance_domain::records::Mark;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
@@ -11,6 +11,50 @@ use time::{Date, Duration};
 use uuid::Uuid;
 
 use crate::{AttendanceStoreError, ScheduleStoreError, month_after, records};
+
+/// Leave of the month still waiting for a decision, up to the person's last day of work. A branch's
+/// close waits for the days the person is placed there, as it then keeps them from being approved.
+macro_rules! undecided_leave {
+    () => {
+        " FROM leave_requests lr JOIN person_employees_current e \
+           ON e.org_id = lr.org_id AND e.id = lr.subject_employee_id \
+         WHERE lr.status = 'pending' AND lr.start_date < $2 AND lr.end_date >= $1 AND EXISTS ( \
+           SELECT 1 FROM generate_series(GREATEST(lr.start_date, $1), \
+                      LEAST(lr.end_date, e.exit_on, $2::date - 1), interval '1 day') day \
+            WHERE $3::uuid IS NULL \
+               OR leave_day_branch(lr.org_id, lr.subject_employee_id, lr.branch_id, day::date) = $3)"
+    };
+}
+
+/// Whose leave a preflight names: the first fifty by day, the check itself carries the count.
+pub(crate) async fn undecided_leave(
+    tx: &mut Transaction<'_, Postgres>,
+    month: Date,
+    branch: Option<Uuid>,
+) -> Result<Vec<UndecidedLeaveRead>, AttendanceStoreError> {
+    let rows: Vec<(Uuid, String, Date, Date)> = sqlx::query_as(concat!(
+        "SELECT e.id, e.name, lr.start_date, lr.end_date",
+        undecided_leave!(),
+        " ORDER BY lr.start_date, e.name, lr.id LIMIT 50"
+    ))
+    .bind(month)
+    .bind(month_after(month)?)
+    .bind(branch)
+    .fetch_all(tx.as_mut())
+    .await
+    .map_err(AttendanceStoreError::CloseSourceUnavailable)?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(employee_id, name, start_date, end_date)| UndecidedLeaveRead {
+                employee_id,
+                name,
+                start_date,
+                end_date,
+            },
+        )
+        .collect())
+}
 
 pub(crate) async fn close_checks(
     tx: &mut Transaction<'_, Postgres>,
@@ -43,7 +87,13 @@ pub(crate) async fn close_checks(
                 other => other.into(),
             })?;
     let open:i64=sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE status='OPEN' AND work_date >= $1 AND work_date < $2 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
-    let pending:i64=sqlx::query_scalar("SELECT count(*) FROM leave_requests WHERE status IN ('pending','PENDING') AND start_date < $2 AND end_date >= $1 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
+    let pending: i64 = sqlx::query_scalar(concat!("SELECT count(*)", undecided_leave!()))
+        .bind(month)
+        .bind(next)
+        .bind(branch)
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(AttendanceStoreError::CloseSourceUnavailable)?;
     let closed: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM attendance_month_closes WHERE month=$1 AND (branch_id IS NULL OR branch_id=$2))",
     )

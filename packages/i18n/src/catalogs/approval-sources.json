@@ -4,5 +4,9 @@
   "payroll": {
     "ko": "급여 결재",
     "en": "Payroll"
+  },
+  "leave": {
+    "ko": "휴가",
+    "en": "Leave"
   }
 }

@@ -17,3 +17,9 @@ properties:
         decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
         reason_code: {type: string, nullable: true}
         comment: {type: string, nullable: true}
+        charge_units:
+          type: string
+          nullable: true
+          description: >-
+            On leave, the charge_units the list showed. A request that costs something else by now is refused as
+            approval_document_changed.
