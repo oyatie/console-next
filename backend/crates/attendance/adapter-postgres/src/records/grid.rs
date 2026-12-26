@@ -89,7 +89,10 @@ impl PgAttendanceStore {
                         }
                     }
                     let shown: Vec<_> = members.iter().collect();
-                    let late = late_days(tx, caller.org_id, &u, &shown, (first, last)).await?;
+                    let mut settings = RecordSettings::default();
+                    let late =
+                        late_days(tx, caller.org_id, &u, &shown, (first, last), &mut settings)
+                            .await?;
                     // Whoever the last page ended with may no longer be asked for: the place is found
                     // among everybody.
                     let read = q
@@ -103,12 +106,8 @@ impl PgAttendanceStore {
                     let page: Vec<_> = members.into_iter().skip(start).take(limit + 1).collect();
                     let next_cursor = (page.len() > limit).then(|| page[limit - 1].id.to_string());
                     let page = &page[..page.len().min(limit)];
-                    let settings = RecordSettings::load(
-                        tx,
-                        caller.org_id,
-                        page.iter().flat_map(|m| whole[&m.id].setting_entities()),
-                    )
-                    .await?;
+                    let entities = page.iter().flat_map(|m| whole[&m.id].setting_entities());
+                    settings.add(tx, caller.org_id, entities).await?;
                     let ids: Vec<Uuid> = page.iter().map(|m| m.id).collect();
                     let mut records = DayRecords::load(tx, caller.org_id, lead, last, &ids).await?;
                     let part_time = PartTime::load(tx, &ids, lead, last).await?;
@@ -227,11 +226,13 @@ impl PgAttendanceStore {
                         .await?
                         .pop()
                         .unwrap_or_else(|| m.clone());
-                    let settings =
+                    let mut settings =
                         RecordSettings::load(tx, caller.org_id, whole.setting_entities()).await?;
                     let rules = FirstRuleMonths::load(tx).await?;
                     let part_time = PartTime::load(tx, &[employee], lead, last).await?;
-                    let mut late = late_days(tx, caller.org_id, &u, &[&m], (first, last)).await?;
+                    let mut late =
+                        late_days(tx, caller.org_id, &u, &[&m], (first, last), &mut settings)
+                            .await?;
                     let late = late.remove(&employee).unwrap_or_default();
                     let placed = (first.to_julian_day()..=last.to_julian_day())
                         .filter_map(|d| m.on(Date::from_julian_day(d).ok()?));

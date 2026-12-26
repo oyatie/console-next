@@ -75,11 +75,12 @@ impl DaySource {
         let entities: Vec<_> = entities.chain([None]).collect();
         let (today, minute) = kst(OffsetDateTime::now_utc());
         let universe = Universe::load(tx, model, (lead.year(), to.year())).await?;
+        let mut settings = RecordSettings::load(tx, org, entities).await?;
         Ok(Self {
-            late: late_days(tx, org, &universe, &members, (from, to)).await?,
+            late: late_days(tx, org, &universe, &members, (from, to), &mut settings).await?,
             universe,
             records: DayRecords::load(tx, org, lead, to, ids).await?,
-            settings: RecordSettings::load(tx, org, entities).await?,
+            settings,
             rules: FirstRuleMonths::load(tx).await?,
             part_time: PartTime::load(tx, ids, lead, to).await?,
             clocks: clocks(tx, ids, from, to).await?,

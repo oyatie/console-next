@@ -248,6 +248,7 @@ pub(super) async fn late_days(
     u: &Universe,
     members: &[&Member],
     days: (Date, Date),
+    settings: &mut RecordSettings,
 ) -> Result<HashMap<Uuid, LateDays>, ScheduleStoreError> {
     let mut late = HashMap::<Uuid, LateDays>::new();
     let months = left_by_month(tx, org, days).await?;
@@ -255,7 +256,7 @@ pub(super) async fn late_days(
         return Ok(late);
     }
     let entities = members.iter().flat_map(|m| m.setting_entities());
-    let settings = RecordSettings::load(tx, org, entities).await?;
+    settings.add(tx, org, entities).await?;
     let mut before = Vec::new();
     for month in months {
         let members = members.iter().filter(|m| month.people.contains(&m.id));
@@ -347,7 +348,8 @@ pub async fn waits_for_hr(
     }
     let (members, u) = load(tx, &[employee], range).await?;
     let members: Vec<_> = members.iter().collect();
-    let late = late_days(tx, org, &u, &members, range).await?;
+    let mut settings = RecordSettings::default();
+    let late = late_days(tx, org, &u, &members, range, &mut settings).await?;
     // After midnight it may have closed the night of the day before.
     let mut days = late.into_values().flatten();
     Ok(days.any(|(day, late)| late.owed() && (day == on || late.after_close.clocked_at >= at)))

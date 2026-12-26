@@ -17,6 +17,7 @@ use uuid::Uuid;
 use super::{LateDay, late_days, load};
 use crate::PgAttendanceStore;
 use crate::records::roster::own_employee;
+use crate::records::thresholds::RecordSettings;
 use crate::schedule::preview::visible;
 use crate::schedule::{ScheduleStoreError, audit, codes};
 
@@ -96,7 +97,8 @@ async fn left_out_days(
         }
     }
     let members: Vec<_> = members.iter().collect();
-    let late = late_days(tx, caller.org_id, &u, &members, range).await?;
+    let mut settings = RecordSettings::default();
+    let late = late_days(tx, caller.org_id, &u, &members, range, &mut settings).await?;
     let days = late.into_values().flat_map(BTreeMap::into_values);
     let days = days.filter_map(|day| Some((day.after_close.entry_id?, day)));
     Ok(days.collect())

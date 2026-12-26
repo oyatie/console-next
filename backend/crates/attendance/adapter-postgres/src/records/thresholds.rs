@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::schedule::ScheduleStoreError;
 
+#[derive(Default)]
 pub(crate) struct RecordSettings(HashMap<Option<Uuid>, Thresholds>);
 
 impl RecordSettings {
@@ -19,20 +20,35 @@ impl RecordSettings {
         org: Uuid,
         entities: impl IntoIterator<Item = Option<Uuid>>,
     ) -> Result<Self, ScheduleStoreError> {
-        let entities = entities.into_iter().collect::<HashSet<_>>();
+        let mut settings = Self::default();
+        settings.add(tx, org, entities).await?;
+        Ok(settings)
+    }
+
+    /// Reads the settings of those employers that are not here yet.
+    pub(crate) async fn add(
+        &mut self,
+        tx: &mut Transaction<'_, Postgres>,
+        org: Uuid,
+        entities: impl IntoIterator<Item = Option<Uuid>>,
+    ) -> Result<(), ScheduleStoreError> {
+        let mut entities = entities.into_iter().collect::<HashSet<_>>();
+        entities.retain(|entity| !self.0.contains_key(entity));
+        if entities.is_empty() {
+            return Ok(());
+        }
         let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
             .fetch_one(tx.as_mut())
             .await?;
-        let mut settings = HashMap::new();
         for entity in entities {
             let resolved = resolve_in_tx(tx.as_mut(), OrgId::from_uuid(org), &KEYS, entity, now)
                 .await
                 .map_err(|_| ScheduleStoreError::Corrupt("attendance settings"))?;
             let value = from_settings(&resolved)
                 .map_err(|_| ScheduleStoreError::Corrupt("attendance thresholds"))?;
-            settings.insert(entity, value);
+            self.0.insert(entity, value);
         }
-        Ok(Self(settings))
+        Ok(())
     }
 
     pub(crate) fn for_entity(
