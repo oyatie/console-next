@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, MapPin } from "lucide-react";
 import type { LegalEntity } from "@console/api/pending";
@@ -17,9 +17,8 @@ import { workplaceName } from "../domain/view";
 import type { Place, StructureAct } from "../../../reference/org/domain/structure";
 import { cancelClose, CLOSE_READS, closePlanQuery, planClose, refusalsOf, type CloseJob, type ClosePlanView } from "../../../reference/close/api";
 import { EMPTY, missing, request, type Draft, type Missing } from "../../../reference/close/domain/plan";
-import { useCan } from "../../../reference/authz/ui/use-can";
-import { CloseJobPanel, UnlockLinks } from "./close-job";
-import { refusedLines, subjectName, whyText } from "../../../reference/close/present";
+import { CloseJobPanel, Refused } from "./close-job";
+import { subjectName, whyText } from "../../../reference/close/present";
 import { ClosePreview } from "./close-preview";
 import { PlanPeople } from "./close-plan-people";
 import { ClosePlan } from "./workplace-close-plan";
@@ -66,8 +65,11 @@ function Body({ e, view, place, onClose, onAct }: { e: LegalEntity; view: CloseP
   });
   const left = missing(view, draft, date);
   const refusals = refusalsOf(plan.error);
-  const unlocks = useCan()("period_lock_manage", "tenant");
-  const refused = refusedLines(refusals, unlocks);
+  const refused = refusals.flatMap((r) => (r.lock_id || !(r.employee_id || r.org_unit_id) ? [] : [{ ...r, code: r.code ?? "" }]));
+  // What a locked period refuses is told at the closing date, with the ways that help; the list of people may be long.
+  const locked = refusals.filter((r) => r.lock_id);
+  const lockedAt = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (plan.error) lockedAt.current?.scrollIntoView({ block: "center" }); }, [plan.error]);
   const counts = left.length === 0 ? request(view, draft, date) : null;
   const kicker = <><MapPin size={14} aria-hidden />{[place.entity.name, name].join(" › ")}</>;
   if (shown) {
@@ -137,7 +139,7 @@ function Body({ e, view, place, onClose, onAct }: { e: LegalEntity; view: CloseP
           )}
         </div>
       </div>
-      {unlocks && <UnlockLinks refusals={refusals} />}
+      {locked.length > 0 && <div ref={lockedAt}><Refused view={view} refusals={locked} /></div>}
       <ClosePlan view={view} draft={draft} entity={place.entity} onDraft={setDraft} />
       {view.people.length > 0 && <PlanPeople view={view} draft={draft} entity={place.entity} date={date} onDraft={setDraft} />}
       <ClosePreview view={view} draft={draft} entity={place.entity} date={date ? fmtDate(date) : t("workplace.close.dateUnset")} insurance={w.insurance.filter((r) => r.status === "ESTABLISHED" || r.status === "ESTABLISHED_NUMBER_PENDING").length} />

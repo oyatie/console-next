@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::rows::NewLine;
+use super::types::locked_periods;
 use crate::HrError;
 use crate::exits::store::resolve_exit_case_branch;
 use crate::lifecycle::title_reason::validate_reason_code;
@@ -65,21 +65,35 @@ pub(crate) async fn checked_reason(
     }
 }
 
-/// The days on which HR still has to confirm the exits of `lines`. The confirmation ends the employment
-/// on the case's own date, which a joined case may have from before.
-pub(crate) async fn days_to_confirm(
+/// The exits among `cases` whose day a locked period holds while something is still to be written on
+/// it: HR has to confirm the case, or has confirmed it ahead and the daily run ends the employment. The
+/// cases are from before the plan and keep their own date, so each is named instead of the period.
+pub(crate) async fn locked_exits(
     tx: &mut Transaction<'_, Postgres>,
-    lines: &[NewLine],
-) -> Result<BTreeSet<Date>, HrError> {
-    let cases: Vec<Uuid> = lines.iter().filter_map(|l| l.exit_case_id).collect();
-    let days: Vec<Date> = sqlx::query_scalar(
-        "SELECT DISTINCT effective_exit_date FROM employee_exit_cases \
-         WHERE id = ANY($1) AND status = 'REPORTED'",
+    cases: &[Uuid],
+) -> Result<Vec<Value>, HrError> {
+    let open: Vec<(Date, Uuid, Uuid)> = sqlx::query_as(
+        "SELECT c.effective_exit_date, c.id, c.employee_id FROM employee_exit_cases c \
+         WHERE c.id = ANY($1) AND (c.status = 'REPORTED' OR EXISTS (SELECT 1 FROM employee_lifecycle_events l \
+           WHERE l.org_id = c.org_id AND l.id = c.exit_lifecycle_event_id AND l.event_type = 'TERMINATE' AND l.state = 'SCHEDULED')) \
+         ORDER BY c.effective_exit_date, c.employee_id",
     )
-    .bind(&cases)
+    .bind(cases)
     .fetch_all(tx.as_mut())
     .await?;
-    Ok(days.into_iter().collect())
+    let mut refusals = Vec::new();
+    for of_day in open.chunk_by(|a, b| a.0 == b.0) {
+        let locked = locked_periods(tx, &BTreeSet::from([of_day[0].0])).await?;
+        for (_, case, employee) in of_day {
+            refusals.extend(locked.iter().cloned().map(|mut told| {
+                told["code"] = json!("exit_day_locked");
+                told["employee_id"] = json!(employee);
+                told["exit_case_id"] = json!(case);
+                told
+            }));
+        }
+    }
+    Ok(refusals)
 }
 
 /// Open (or join) the exit case of `employee` for a close on `closed_on`.

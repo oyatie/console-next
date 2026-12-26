@@ -172,7 +172,7 @@ pub(crate) fn plan_refused(code: &'static str, refusals: Vec<Value>) -> HrError 
 }
 
 /// The locked payroll and accounting periods that hold one of `days`. Each is one refusal without a
-/// person: it holds for everybody whose employment changes that day.
+/// person, with the first of the days it holds: it stands for everybody whose employment changes then.
 pub(super) async fn locked_periods(
     tx: &mut Transaction<'_, Postgres>,
     days: &BTreeSet<Date>,
@@ -181,10 +181,9 @@ pub(super) async fn locked_periods(
     for domain in EMPLOYMENT_FREEZE_DOMAINS {
         for day in days {
             if let Some((lock, from, to)) = locked_period(tx, domain, *day).await? {
-                let told = json!({ "code": PERIOD_LOCKED, "domain": domain.as_str(), "lock_id": lock,
-                    "period_start": from.to_string(), "period_end": to.to_string() });
-                if !locked.contains(&told) {
-                    locked.push(told);
+                if !locked.iter().any(|l: &Value| l["lock_id"] == json!(lock)) {
+                    locked.push(json!({ "code": PERIOD_LOCKED, "day": day.to_string(), "domain": domain.as_str(),
+                        "lock_id": lock, "period_start": from.to_string(), "period_end": to.to_string() }));
                 }
             }
         }

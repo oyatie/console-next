@@ -8,7 +8,7 @@ import { todayKst } from "../../../lib/pure/today";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import type { CloseJob, ClosePlanView } from "../../../reference/close/api";
 import { jobCounts } from "../../../reference/close/domain/plan";
-import { lockedOf, refusedLines, subjectName, whyText, type CloseRefusal } from "../../../reference/close/present";
+import { refusedLines, subjectName, type CloseRefusal } from "../../../reference/close/present";
 import css from "../../../reference/org/ui/structure.module.css";
 
 /**
@@ -22,10 +22,6 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
   const groups = job.lines.filter((l) => l.action === "GROUP_TRANSFER" && !l.done);
   const failure = job.failure as { code?: string; refusals?: CloseRefusal[] } | null;
   const refusals = failure?.refusals ?? [];
-  const past = job.closed_on < todayKst();
-  const unlocks = useCan()("period_lock_manage", "tenant");
-  const lines = refusedLines(refusals, unlocks, past);
-  const named = lines.filter((l) => !l.subject).length;
   return (
     <section className={css.stack} aria-labelledby="close-job" role="status">
       <h3 id="close-job" className={css.secH}>
@@ -61,19 +57,32 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
           </ul>
         </>
       )}
-      {job.state === "FAILED" && (
-        <Banner tone="danger">
-          <p>{named > 0 ? t("workplace.close.job.failure", { count: named }) : [lines.length === 0 && t("workplace.close.why.other", { code: failure?.code ?? "" }), t("workplace.close.job.unchanged")].filter(Boolean).join(" · ")}</p>
-          {lines.length > 0 && <ul className={css.list}>
-            {lines.map((r) => <li key={`${r.employee_id ?? r.org_unit_id}${r.code}`}>{t("workplace.close.refusedLine", { who: subjectName(view, r), why: whyText(r.code) })}</li>)}
-          </ul>}
-          {unlocks && !past && <UnlockLinks refusals={refusals} />}
-        </Banner>
-      )}
+      {job.state === "FAILED" && <Refused view={view} refusals={refusals} past={job.closed_on < todayKst()} code={failure?.code} />}
     </section>
   );
 }
 
-/** The way to each locked period, in a tab of its own: the plan on this sheet is not saved yet. */
-export const UnlockLinks = ({ refusals }: { refusals: readonly CloseRefusal[] }) =>
-  lockedOf(refusals).map((l) => <Link key={l.lock} className="link" to="/people/period-locks" search={{ unlock: l.lock }} target="_blank" rel="noopener noreferrer">{t("periodLocks.unlockOne", l)}</Link>);
+/**
+ * What refused a close, each line with the ways that help beside it, each in a tab of its own: a plan on the sheet is not
+ * saved yet. With `code` it is a planned close that failed on its day, which changed nothing and has to be planned again.
+ */
+export function Refused({ view, refusals, past = false, code }: { view: ClosePlanView; refusals: readonly CloseRefusal[]; past?: boolean; code?: string }) {
+  const unlocks = useCan()("period_lock_manage", "tenant");
+  const lines = refusedLines(refusals, unlocks, past);
+  const named = lines.filter((l) => !l.subject).length;
+  const own = { target: "_blank", rel: "noopener noreferrer", className: "link" };
+  return (
+    <Banner tone="danger">
+      {code !== undefined && <p>{named > 0 ? t("workplace.close.job.failure", { count: named }) : [lines.length === 0 && t("workplace.close.why.other", { code }), t("workplace.close.job.unchanged")].filter(Boolean).join(" · ")}</p>}
+      {lines.length > 0 && <ul className={css.list}>
+        {lines.map((l) => (
+          <li key={`${l.employee_id ?? l.org_unit_id}${l.why}`} className="row">
+            {t("workplace.close.refusedLine", { who: subjectName(view, l), why: l.why })}
+            {unlocks && !past && l.locks.map((p) => <Link key={p.lock} {...own} to="/people/period-locks" search={{ unlock: p.lock }}>{t("periodLocks.unlockOne", p)}</Link>)}
+            {l.exit && <Link {...own} to="/people/exits/$id" params={{ id: l.exit }}>{t("workplace.close.exitOf", { name: subjectName(view, l) })}</Link>}
+          </li>
+        ))}
+      </ul>}
+    </Banner>
+  );
+}
