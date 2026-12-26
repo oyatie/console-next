@@ -54,7 +54,7 @@ export const enShellRoutes = {
   "shellRoutes.attendanceOvertime": "Overtime",
   "shellRoutes.attendanceIssues": "Attendance exceptions",
   "shellRoutes.attendanceClose": "Attendance close",
-  "shellRoutes.attendanceImport": "Payroll attendance data",
+  "shellRoutes.attendanceImport": "Attendance data",
   "shellRoutes.payrollRunNew": "New payroll run",
   "shellRoutes.payrollRun": "Payroll run",
   "shellRoutes.payrollEmployee": "Employee pay",
