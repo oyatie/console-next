@@ -11,9 +11,11 @@ import { KeyValue } from "../../../ui/key-value/key-value";
 import { Button, Check } from "../../../ui/button/button";
 import { Banner } from "../../../ui/banner/banner";
 import { ExceptionMark, OverrideSheet } from "../../../ui/override-sheet/override-sheet";
+import { approvedNote } from "../../../reference/org/domain/found";
 import { describeOp, reasonText, type Names } from "../present";
 import { decideSoleHolder } from "../api/sole-holder";
 import type { Note } from "./use-note";
+import { useShownChange } from "./use-shown-change";
 
 export function SoleHolderReview({ exception }: { exception: SoleHolderException }) {
   return <p><ExceptionMark /> {t("orgChange.sole.review", { count: exception.notice_count, at: fmtDateTime(exception.review_due_at) })}</p>;
@@ -37,13 +39,15 @@ export function SoleHolderDecisionCard({ d, offer, n, onNote, onReopen }: {
     invalidates: ORG_READS,
     onSuccess: result => {
       setOpen(false);
-      onNote({ message: t("orgChange.sole.recorded"), hold: true,
+      onNote({ ...approvedNote(d, t("orgChange.sole.recorded"), result), hold: true,
         actions: result.sole_holder_decision && <Button onClick={onReopen}>{t("orgChange.sole.next")}</Button> });
     },
   });
+  const shown = useShownChange(d);
+  const apart = Boolean(shown.access) && shown.version !== offer.expected_version;
   const cancelled = run.error instanceof Error && run.error.message === "passkey_cancelled";
   return <Card label={t("orgChange.next.title")}>
-    <Button variant="primary" onClick={() => { setAcknowledgedFor(undefined); setOpen(true); }}>{t("orgChange.sole.open")}</Button>
+    <Button variant="primary" disabled={shown.reading || Boolean(shown.unread)} onClick={() => { setAcknowledgedFor(undefined); setOpen(true); }}>{t("orgChange.sole.open")}</Button>
     <OverrideSheet open={open} title={t("orgChange.sole.open")} risk="high"
       rule={{ title: t("orgChange.sole.rule"), detail: t("orgChange.sole.review", { count: offer.notice_count, at: fmtDateTime(offer.review_due_at) }) }}
       route={{ kind: "sole-holder", binding: { action: "EXCEPTION_DECIDE", hash: offer.payload_hash.slice(0, 12) }, notified: offer.notice_count }}
@@ -53,6 +57,7 @@ export function SoleHolderDecisionCard({ d, offer, n, onNote, onReopen }: {
         <KeyValue items={[
           { key: "date", label: t("orgChange.date"), value: fmtDate(d.effectiveDate) },
           { key: "people", label: t("orgChange.headcount"), value: t("orgChange.headcount.value", { count: d.headcount }) },
+          ...(shown.access ? [{ key: "access", label: t("orgChangeAccess.title"), value: shown.access }] : []),
         ]} />
         <Check checked={acknowledged} onChange={on => setAcknowledgedFor(on ? offer.payload_hash : undefined)}>{t("orgChange.sole.acknowledge", { count: offer.notice_count })}</Check>
         {cancelled ? <Banner tone="info" live="polite">{t("orgChange.sole.cancelled")}</Banner>
@@ -60,7 +65,7 @@ export function SoleHolderDecisionCard({ d, offer, n, onNote, onReopen }: {
             : code === "lifecycle.refuse.stale_version" ? t("orgChange.sole.offerChanged")
             : code === "acknowledge_sole_holder" ? t("orgChange.sole.acknowledgeRequired") : undefined} />}
       </>}
-      reasonComplete={acknowledged} reasonMissing={t("orgChange.sole.acknowledgeMissing")} commitLabel={t("orgChange.sole.approve")} pending={run.isPending} error={run.error}
+      reasonComplete={acknowledged && !apart} reasonMissing={t(apart ? "approvals.viewer.changed" : "orgChange.sole.acknowledgeMissing")} commitLabel={t("orgChange.sole.approve")} pending={run.isPending} error={run.error}
       onCommit={() => run.mutate(undefined)} onClose={() => setOpen(false)} />
   </Card>;
 }

@@ -36,11 +36,11 @@ test("a successful response without an exception cannot claim a solo approval", 
   expect(post).toHaveBeenCalledTimes(1);
 });
 
-test("an ordinary decision sends the contract it always did, without the sole-holder acknowledgement", async () => {
+test("an ordinary decision names the version it was made on, and no sole-holder acknowledgement", async () => {
   post.mockResolvedValue(reply({ status: "IN_APPROVAL" }));
-  await changeCommands("change").decide("step", "APPROVED", "memo");
+  await changeCommands("change").decide("step", "APPROVED", "17", "memo");
   expect(post).toHaveBeenCalledWith("/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", {
-    params: { path: { id: "change", stepId: "step" } }, body: { decision: "APPROVED", memo: "memo" },
+    params: { path: { id: "change", stepId: "step" } }, body: { decision: "APPROVED", memo: "memo", expected_version: "17" },
   });
   expect(post.mock.calls[0]![1].body).not.toHaveProperty("sole_holder_acknowledged");
 });

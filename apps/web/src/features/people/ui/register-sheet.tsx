@@ -13,7 +13,8 @@ import { RegisterFoot } from "./register-foot";
 import { RegisterPerson } from "./register-person";
 import { RegisterPlace } from "./register-place";
 import { RegisterTerms } from "./register-terms";
-import { focusFirstInput, type RegisterForm } from "./use-register-form";
+import { focusFirstInput } from "./use-register-focus";
+import type { RegisterForm } from "./use-register-form";
 import { useReceipts } from "./use-register-receipts";
 import s from "./register.module.css";
 
@@ -25,7 +26,7 @@ function RegisterSheetInner({ form: f }: { form: RegisterForm }) {
   const { d, set, shown, reg, cands, hireRefusal, body } = f;
   // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Going on to the next person is what sends the focus back to the name.
   useEffect(() => focusFirstInput(body), [body, f.turn]);
-  useKeys({ "registerSheet.save": f.submit }, { region: () => body.current?.closest('[role="dialog"]') });
+  useKeys({ "register.save": f.submit }, { region: () => body.current?.closest('[role="dialog"]') });
   const preview = useTrailPreview(["ONBOARD"], { effective_date: d.hire || undefined });
   const hasReceipts = useReceipts().length > 0;
   const scope = f.entities.length === 1 ? entityName(f.entities[0]) : t("register.scopeAll");

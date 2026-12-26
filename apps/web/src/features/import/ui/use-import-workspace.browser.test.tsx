@@ -18,6 +18,7 @@ configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { g
 await loadCatalog('ko');
 function Page() {
   const w = useImportWorkspace();
+  window.ws = w;
   return createElement('main', null,
     createElement('p', { id: 'step' }, w.step),
     createElement('button', { type: 'button', onClick: () => w.setJobRun('run-1') }, 'follow'));
@@ -67,4 +68,43 @@ test("a reload of a followed job's address re-attaches to the job this browser k
   await expect(await load("#/people/import?mode=sheet&run=run-2")).toHaveText("job");
   // Another run in the address is that run's result, whatever this browser kept.
   await expect(await load("#/people/import?run=run-3")).toHaveText("done");
+}, 60_000);
+
+test("a check stands only under the reading it was made for, whatever it was asked by", async () => {
+  type Harness = { left: Harness["ws"]; ws: { startPreview: (p: object, s: object) => void; setDry: (d: object) => void; restart: () => void; toSheets: () => void; signal: AbortSignal } };
+  const step = h.page.locator("#step");
+  const act = (what: "read" | "check" | "restart", run_id = "") => h.page.evaluate(([to, run]) => {
+    const { ws } = window as unknown as Harness;
+    if (to === "read") ws.startPreview({ run_id: run }, { file: new File([], "staff.xlsx"), start: "", end: "" });
+    else if (to === "check") ws.setDry({ run_id: run });
+    else ws.restart();
+  }, [what, run_id]);
+  await h.page.evaluate(() => localStorage.clear());
+  await h.page.goto(`${h.url}#/people/import`);
+  await h.page.reload();
+  await expect(step).toHaveText("upload");
+  await act("read", "run-1");
+  await act("check", "run-1");
+  await expect(step).toHaveText("dryrun");
+  await act("restart");
+  await expect(step).toHaveText("upload");
+  // A corrected cell of the first file answers with a new check of it, too late.
+  await act("check", "run-1");
+  await expect(step).toHaveText("upload");
+  await act("read", "run-2");
+  await expect(step).toHaveText("preview");
+  await h.page.evaluate(() => { const page = window as unknown as Harness; page.left = page.ws; });
+  await act("restart");
+  await act("read", "run-3");
+  await act("check", "run-3");
+  await expect(step).toHaveText("dryrun");
+  // One that was asked by the page of the file before does not take the place of this file's check either.
+  await h.page.evaluate(() => (window as unknown as Harness).left.setDry({ run_id: "run-2" }));
+  await expect(step).toHaveText("dryrun");
+  // Back to the columns: a check that still runs ends there too, so it does not bring the user forward again.
+  expect(await h.page.evaluate(() => {
+    const { signal, toSheets } = (window as unknown as Harness).ws;
+    return [signal.aborted, (toSheets(), signal.aborted)];
+  })).toEqual([false, true]);
+  await expect(step).toHaveText("preview");
 }, 60_000);

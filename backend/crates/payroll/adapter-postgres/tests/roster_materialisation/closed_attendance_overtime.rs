@@ -3,7 +3,7 @@
 //! changes them opens it again at the new hours, and nothing else does.
 use super::*;
 use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
-use console_payroll_adapter_postgres::lifecycle::resolve_exception_in_tx;
+use console_payroll_adapter_postgres::lifecycle::resolve_exceptions_in_tx;
 
 /// A new close of `previous`'s month whose first day holds `overtime` minutes.
 async fn overtime_close(
@@ -74,10 +74,10 @@ async fn confirm(pool: &PgPool, f: &Fixture) {
         .await
         .unwrap()
         .unwrap();
-    resolve_exception_in_tx(
+    resolve_exceptions_in_tx(
         &mut tx,
         f.run,
-        id,
+        [id],
         actor,
         "CONFIRM",
         Some("Agreed"),

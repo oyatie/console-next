@@ -289,13 +289,36 @@ in the operator's elapsed time. Never start the timer after the expensive
 part of an existing API request. These are proposed measurement practices.
 Changing an approved release objective requires a separate decision.
 
-The eleven timing tests are opt-in. They carry the repository's required review metadata.
-The paced and burst application profiles are due for review on January 26 and 27, 2027.
-The five-minute window profile comes up for review on February 1, 2027.
-The HR workload and three batch timing probes come up for review on January 18–21,
-2027. The inbox comparisons come up for review on January 22 and 25. The smaller
-setup cancellation comparisons are due on January 28 and 29. Run them in
-isolation so that a concurrent build cannot determine a capacity decision.
+Ten timing tests are opt-in. Each is named with the limit it asserts in
+[one list](../../scripts/backend-measurements.mjs), and
+`node scripts/backend-measurements.mjs` runs all of them in release builds, one at a
+time. Three of them stand behind the most people that one promotion set, one bulk
+lifecycle request and one exit request may carry: such a request has to finish within a
+third of the 30 s request deadline. Run the list on a quiet machine so that a concurrent
+build cannot determine a capacity decision. The simultaneous payslip burst is not on
+the list. It fails for the reason given above, so it keeps an owner and a review date,
+January 27, 2027.
+
+All ten were within their limits on December 24, 2026 (20:20 to 20:51 UTC), on a
+machine that ran nothing else (load 4 to 9):
+
+| Measurement | Result | Limit |
+| --- | --- | --- |
+| 50,000 opens spread over five minutes, full router | All opened in 295.0 s, p99 of 5.3 ms | 300 s and 500 ms |
+| 50,000 opens at 250 a second, full router | All opened in 200.0 s, p99 of 6.4 ms | 300 s and 500 ms |
+| 50,000 opens by 1,000 recipients, four connections | 17.04 s, p99 of 457 ms | 500 ms |
+| The same with 14 connections | 11.57 s, p99 of 278 ms | 500 ms |
+| 50,000-person setup cancellation | Accepted in 263 ms, worked off in 203 s, progress p99 of 0.45 ms | 500 ms for acceptance and progress |
+| 1,000-person setup cancellation | Accepted in 53 ms, worked off in 8.8 s, progress p99 of 2.0 ms | 500 ms for acceptance and progress |
+| 100-person setup cancellation | Accepted in 60 ms, worked off in 0.87 s, progress p99 of 2.1 ms | 500 ms for acceptance and progress |
+| Promotion set of 500 lines | 3.24 s, 3.9 s for the 600 a set may hold | 10 s |
+| Bulk lifecycle request for 500 people | 1.77 s, 1.9 s for the 550 a request may name | 10 s |
+| Exit reports for 500 people | 3.53 s, 1.4 s for the 200 the web sends | 10 s |
+
+The payslip tests and the 50,000-person job used a native PostgreSQL 18.6, the others
+PostgreSQL 18.4 in a container. Both had 60 connections and wrote through to disk.
+Reach the database directly: through the SSH port forward of a container the
+four-connection test took 126 s in place of 17 s.
 
 ## Reproduction
 

@@ -150,6 +150,14 @@ async fn rates_validates_required_uuid_and_rejects_anonymous_reads(pool: PgPool)
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn rates_minimum_wage_has_hourly_and_monthly_units(pool: PgPool) {
     let (service, token, entity, _) = setup(&pool).await;
+    // rls-arming: ok owner keeps the 2026 row in force on the day the test runs; an ended row is not listed.
+    sqlx::query(
+        "UPDATE payroll_statutory_rates SET effective_to_exclusive=entity_today()+1
+         WHERE code='MINIMUM_WAGE' AND effective_from='2026-01-01'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let response = get(service, &uri(entity), &token).await;
     assert_eq!(response.status, StatusCode::OK);
     let wage = response.json["items"]
@@ -203,20 +211,30 @@ async fn rates_labels_identify_bearer_and_unknown_codes_are_held(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn rates_includes_stored_2027_pension_as_scheduled(pool: PgPool) {
     let (service, token, entity, _) = setup(&pool).await;
-    let response = get(service, &uri(entity), &token).await;
-    assert_eq!(response.status, StatusCode::OK);
-    let pension = response.json["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| {
-            row["code"] == "NATIONAL_PENSION_EMPLOYEE" && row["effective_from"] == "2027-01-01"
-        })
-        .expect("stored future pension row must be available for preparation");
-    assert_eq!(pension["rate_num"], 500);
-    assert_eq!(pension["rate_den"], 10000);
-    assert_eq!(pension["value"], "500/10000");
-    assert_eq!(pension["status"], "SCHEDULED");
+    for (starts_in, status) in [(1, "SCHEDULED"), (0, "ACTIVE")] {
+        // rls-arming: ok owner starts the 2027 row tomorrow, then today, whatever day the test runs.
+        let moved = sqlx::query(
+            "UPDATE payroll_statutory_rates SET enforced_on=entity_today(),
+                 effective_from=entity_today()+$1, effective_to_exclusive=entity_today()+2
+             WHERE code='NATIONAL_PENSION_EMPLOYEE' AND rate_num=500",
+        )
+        .bind(starts_in)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(moved.rows_affected(), 1);
+        let response = get(service.clone(), &uri(entity), &token).await;
+        assert_eq!(response.status, StatusCode::OK);
+        let pension = response.json["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["code"] == "NATIONAL_PENSION_EMPLOYEE" && row["rate_num"] == 500)
+            .expect("stored future pension row must be available for preparation");
+        assert_eq!(pension["rate_den"], 10000);
+        assert_eq!(pension["value"], "500/10000");
+        assert_eq!(pension["status"], status);
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

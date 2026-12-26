@@ -124,6 +124,12 @@ async fn reads(pool: &PgPool) -> (Ctx, Vec<(String, &'static str, Vec<String>, b
             true,
         ),
         (
+            "/api/v1/attendance/me/month?month=2026-10".into(),
+            "attendance.own_month_read",
+            one.clone(),
+            true,
+        ),
+        (
             "/api/v1/attendance/me/exceptions?month=2026-10".into(),
             "attendance.own_exceptions_read",
             one.clone(),
@@ -214,6 +220,7 @@ async fn empty_self_reads_and_failed_authenticated_reads_do_not_invent_subjects(
     let unlinked = ctx(&pool, admin.org, stranger, &["MEMBER"], None).await;
     for path in [
         "/api/v1/attendance/me/exceptions?month=2025-01",
+        "/api/v1/attendance/me/month?month=2026-10",
         "/api/v1/attendance/me/week52?week_start=2026-10-05",
     ] {
         let before = access_count(&pool, admin.org).await;

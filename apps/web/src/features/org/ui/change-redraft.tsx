@@ -12,14 +12,11 @@ import { Composer } from "../../../ui/composer/composer";
 import { DateField } from "../../../ui/date/date-field";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
-import { redraftChange, refusalOf, submitUnseen } from "../api";
+import { redraftChange, refusalOf, STAYED, submitDraft } from "../api";
 import { datePresets, reasonNote } from "../present";
 import css from "./org-change.module.css";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
-
-/** What the new draft's page is told of its submission. */
-const ARRIVES = { sent: { done: "redrafted" }, unsent: { done: "drafted", unsent: true }, unread: { done: "unread" } } as const;
 
 /**
  * A rejected change is not a dead end (D7): the same content becomes a new draft that names the rejected one
@@ -35,9 +32,9 @@ export function ChangeRedraft({ d, title, memo, onClose }: { d: Detail; title: s
   const redraft = useCommand({
     run: async (submit: boolean, key: string) => {
       const draft = await redraftChange(d, { effectiveDate: date, reason: reason.trim() || d.kind }, key);
-      if (!submit) return { id: draft.id, done: "drafted" as const };
+      const went = submit ? await submitDraft(draft.id) : "saved";
       // Stopped, the draft still exists: its page shows why.
-      return { id: draft.id, ...ARRIVES[await submitUnseen(draft.id)] };
+      return { id: draft.id, ...(went === "sent" ? { done: "redrafted" as const } : STAYED[went]) };
     },
     invalidates: ORG_READS,
     onSuccess: ({ id, ...search }) => void navigate({ to: "/org/changes/$id", params: { id }, search }),

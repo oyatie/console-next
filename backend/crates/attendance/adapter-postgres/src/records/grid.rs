@@ -6,6 +6,7 @@ use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
     GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
 };
+use console_attendance_domain::records::EntryKind;
 use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
@@ -13,6 +14,7 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use super::clocks::clocks;
 use super::day::{add, as_shown, day_read, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
@@ -254,6 +256,14 @@ impl PgAttendanceStore {
                         }
                         add(&mut totals, &e);
                         days.push(day_read(d, e, entry));
+                    }
+                    let mut clocks = clocks(tx, &[employee], first, last).await?;
+                    let mut clocks = clocks.remove(&employee).unwrap_or_default();
+                    for day in &mut days {
+                        let clock = clocks.remove(&day.date);
+                        let entry = day.entry.as_ref();
+                        day.clock =
+                            clock.filter(|_| entry.is_none_or(|e| e.kind == EntryKind::Void));
                     }
                     let month_state = Closes::load(tx).await?.state(first, &branches);
                     // Each version shows as the day does: a filled break only while unscheduled.

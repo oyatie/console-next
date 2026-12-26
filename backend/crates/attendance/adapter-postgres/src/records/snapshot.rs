@@ -21,6 +21,9 @@ use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError};
 
+mod plan;
+pub use plan::fill_planned_minutes;
+
 /// One `attendance_month_closes` row.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CloseRef {
@@ -45,8 +48,8 @@ pub(crate) struct Columns {
     day_kind: Vec<String>,
     entry_kind: Vec<Option<String>>,
     off_work: Vec<Option<String>>,
-    /// The eight buckets, then scheduled, late, early, away and open minutes.
-    minutes: [Vec<i32>; 13],
+    /// The eight buckets, then scheduled, late, early, away, open and planned minutes.
+    minutes: [Vec<i32>; 14],
     /// The days' blocking marks, by mark: what the close checks, from the same judgement it stores.
     pub blocking: BTreeMap<Mark, i64>,
 }
@@ -101,12 +104,15 @@ pub(crate) async fn evaluate(
             out.entry_kind.push(kind.map(|k| k.as_str().to_owned()));
             out.off_work
                 .push(e.off_work.map(|o| code(json!(o))).transpose()?);
+            // As every close stored them: leave of half a day stays in, as payroll has read it.
+            let [late, early, away] = e.missing;
             let rest = [
                 pva.scheduled_minutes,
-                r.late_in,
-                r.early_out,
-                r.away,
+                late,
+                early,
+                away,
                 r.excess_open,
+                plan::planned(&e.plan),
             ];
             for (column, value) in out
                 .minutes
@@ -174,10 +180,10 @@ async fn write(
         "INSERT INTO attendance_close_snapshot_days (org_id, snapshot_id, employee_id, work_date, \
            day_kind, entry_kind, off_work, plain, night, overtime, overtime_night, holiday, \
            holiday_night, holiday_overtime, holiday_overtime_night, scheduled_minutes, late_minutes, \
-           early_minutes, away_minutes, excess_open_minutes) \
+           early_minutes, away_minutes, excess_open_minutes, planned_minutes) \
          SELECT $1, $2, * FROM UNNEST($3::uuid[], $4::date[], $5::text[], $6::text[], $7::text[], \
            $8::int[], $9::int[], $10::int[], $11::int[], $12::int[], $13::int[], $14::int[], \
-           $15::int[], $16::int[], $17::int[], $18::int[], $19::int[], $20::int[])",
+           $15::int[], $16::int[], $17::int[], $18::int[], $19::int[], $20::int[], $21::int[])",
     )
     .bind(org)
     .bind(id)

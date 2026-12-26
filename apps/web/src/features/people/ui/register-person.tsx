@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { t } from "@console/i18n";
 import { ID_TYPE, label } from "../../../lib/labels";
 import { FORMATS } from "../../../lib/pure/formats";
+import { focusSoon } from "../../../lib/react/announce";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { DateInput } from "../../../ui/date/date-input";
@@ -9,16 +10,20 @@ import { fmtLongDay, typedProblem } from "../../../ui/date/date-text";
 import { parseTyped } from "../../../ui/date/days";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { numberKind, type Draft, type Gap } from "../domain/register";
+import { useNamePaste } from "./use-name-paste";
 import s from "./register.module.css";
 
 type Set = <K extends keyof Draft>(k: K, v: Draft[K]) => void;
 type FieldProps = { d: Draft; set: Set; shown: ReadonlySet<Gap> };
 
-export const NameField = ({ d, set, shown }: FieldProps) => (
-  <Field label={t("register.name")} required error={shown.has("name") ? t("register.err.name") : undefined}>
-    {(p) => <TextInput {...p} name="name" placeholder={t("register.name.placeholder")} value={d.name} onChange={(e) => set("name", e.target.value)} />}
-  </Field>
-);
+export function NameField({ d, set, shown }: FieldProps) {
+  const { field, pasted } = useNamePaste();
+  return (
+    <Field label={t("register.name")} required warning={pasted} error={shown.has("name") ? t("register.err.name") : undefined}>
+      {(p) => <TextInput {...p} {...field} name="name" placeholder={t("register.name.placeholder")} value={d.name} onChange={(e) => set("name", e.target.value)} />}
+    </Field>
+  );
+}
 
 /** The registration number, its label naming the kind its 7th digit says. */
 export function NumberField({ shown, value, onChange, hint, conceal }: { shown: ReadonlySet<Gap>; value: string; onChange: (digits: string) => void; hint?: ReactNode; conceal?: { from: number; mark: string } }) {
@@ -42,22 +47,31 @@ export function BirthField({ d, set, shown, bare }: FieldProps & { bare?: boolea
   );
 }
 
-/** Assigned by rule or typed; `next`: what the rule gives this person, where a rule says. */
+/** Assigned by rule or typed; `next`: what the rule gives this person, where a rule says. Pressing "typed" leads to its input. */
 export function EmployeeNumberField({ d, set, shown, look, next }: FieldProps & { look?: "chips"; next?: string | null }) {
+  const id = useId();
+  // Only a press moves on to the input: an arrow key also chooses what it passes over, and must stay there (WCAG 3.2.2).
+  const pressed = useRef(false);
+  const error = shown.has("number") ? t("register.err.number") : undefined;
   return (
-    <div className={s.numberCol}>
+    <div className={s.numberCol} onPointerDownCapture={() => { pressed.current = true; }} onKeyDownCapture={() => { pressed.current = false; }}>
       <ChoiceField
         label={t("register.number")}
         required={false}
         look={look}
         options={[{ value: "auto", label: t("register.number.auto") }, { value: "manual", label: t("register.number.manual") }]}
         value={d.numberMode}
-        onChange={(v) => set("numberMode", v as Draft["numberMode"])}
+        onChange={(v) => {
+          set("numberMode", v as Draft["numberMode"]);
+          if (v === "manual" && pressed.current) focusSoon(id);
+        }}
         hint={next && d.numberMode === "auto" ? t("register.number.next", { number: next }) : undefined}
-        error={shown.has("number") ? t("register.err.number") : undefined}
       />
       {d.numberMode === "manual" && (
-        <TextInput className="num" aria-label={t("register.number.manualLabel")} aria-invalid={shown.has("number") || undefined} value={d.number} onChange={(e) => set("number", e.target.value)} />
+        <div className={s.numberTyped}>
+          <TextInput id={id} className="num" aria-label={t("register.number.manualLabel")} aria-invalid={error ? true : undefined} aria-describedby={error && `${id}-error`} value={d.number} onChange={(e) => set("number", e.target.value)} />
+          {error && <div id={`${id}-error`} className={s.err}>{error}</div>}
+        </div>
       )}
     </div>
   );

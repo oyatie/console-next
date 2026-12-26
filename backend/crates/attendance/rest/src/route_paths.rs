@@ -3,6 +3,10 @@
 
 use super::*;
 
+pub const ATTENDANCE_ME_EXCEPTIONS_PATH: &str = "/api/v1/attendance/me/exceptions";
+pub const ATTENDANCE_ME_WEEK52_PATH: &str = "/api/v1/attendance/me/week52";
+pub const ATTENDANCE_ME_MONTH_PATH: &str = "/api/v1/attendance/me/month";
+
 pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     ATTENDANCE_EXCEPTIONS_PATH,
     ATTENDANCE_EXCEPTION_DETAIL_PATH,
@@ -17,6 +21,7 @@ pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     ATTENDANCE_WEEK52_ACK_PATH,
     ATTENDANCE_ME_EXCEPTIONS_PATH,
     ATTENDANCE_ME_WEEK52_PATH,
+    ATTENDANCE_ME_MONTH_PATH,
     schedule::PATTERNS_PATH,
     schedule::PATTERN_RETIRE_PATH,
     schedule::TREE_PATH,

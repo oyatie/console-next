@@ -2,8 +2,8 @@
 import { type ReactNode } from "react";
 import { i18n, t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
+import { FactPicker } from "./fact-picker";
 import { InlineField } from "./inline-field";
-import { ServerPicker } from "../../../ui/server-picker/server-picker";
 import { type FieldConflict } from "./inline-conflict";
 import type { PersonalFacts } from "../api/record";
 
@@ -20,7 +20,7 @@ export function NationalityField({ facts, manage, sending, conflict, children, o
   return <InlineField label={label} raw={raw} manage={manage} sending={sending} conflict={conflict} onSave={onSave}
     display={code => <>{code ? display(code) : t("empCard.none")}{children}</>}
     editor={(query, setQuery, save, close) => <>
-      <ServerPicker label={label} group={label} query={query} onQueryChange={setQuery}
+      <FactPicker label={label} group={label} query={query} onQueryChange={setQuery}
         instructions={t("empCard.f.nationality.hint")}
         value={raw || null} onChange={code => { if (code) save(code); }} empty={t("uiServerPicker.none")}
         options={options.filter(o => o.search.includes(query.trim().toLocaleLowerCase()))} />

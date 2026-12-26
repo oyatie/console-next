@@ -174,19 +174,18 @@ pub(crate) fn lock_months<'a, 'c>(
     })
 }
 
-/// Resolves an exception under the months a carried hold is checked in.
-pub(crate) async fn resolve_exception_in_tx(
+/// Resolves exceptions together, or none, under the months a carried hold is checked in.
+pub(crate) async fn resolve_exceptions_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     run: Uuid,
-    exception: Uuid,
+    exceptions: impl IntoIterator<Item = Uuid>,
     actor: Uuid,
-    answer: &crate::lifecycle::ResolveExceptionBody,
-) -> Result<lifecycle::PayrollException, lifecycle::LifecycleError> {
+    answer: &crate::lifecycle_exceptions::ResolveExceptionBody,
+) -> Result<Vec<lifecycle::PayrollException>, lifecycle::LifecycleError> {
     lock_months(tx, run, &[]).await?;
-    let reason = answer.reason.as_deref();
+    let (action, reason) = (&answer.action, answer.reason.as_deref());
     let version = answer.expected_version.as_deref().unwrap_or_default();
-    lifecycle::resolve_exception_in_tx(tx, run, exception, actor, &answer.action, reason, version)
-        .await
+    lifecycle::resolve_exceptions_in_tx(tx, run, exceptions, actor, action, reason, version).await
 }
 
 fn refresh_holds<'a, 'c>(

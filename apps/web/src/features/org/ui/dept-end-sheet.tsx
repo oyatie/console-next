@@ -154,7 +154,7 @@ export function DeptEndSheet({ place: initialPlace, setup, onClose, onDone, onPr
                       <Link to="/people" search={{ unit: d.id }}>{t("crud.unit.seeMembers", { count: o.members })}</Link>
                       {o.phase === "OPERATING" && <Button variant="ghost" className="btn--sm" id="crud-unit-propose" onClick={onPropose}>{t("crud.unit.moveAndDissolve")}</Button>}
                     </span>
-                  ) : o.dissolve.refusal === "org_change_routed" ? (
+                  ) : o.dissolve.refusal === "org_change_routed" || o.dissolve.refusal === "org_unit_has_access" ? (
                     <Button variant="ghost" className="btn--sm" id="crud-unit-propose" onClick={onPropose}>{t("crud.unit.propose")}</Button>
                   ) : null
                 }

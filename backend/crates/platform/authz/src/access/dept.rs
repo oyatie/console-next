@@ -21,10 +21,21 @@ pub async fn dept_path(
     org: OrgId,
     unit: Uuid,
 ) -> Result<NodePath, KernelError> {
-    Ok(dept_paths(tx, org, Some(unit))
-        .await?
-        .remove(&unit)
-        .map_or_else(|| NodePath(Vec::new()), |department| department.current))
+    let mut paths = dept_paths_of(tx, org, &[unit]).await?;
+    Ok(paths.remove(&unit).unwrap_or(NodePath(Vec::new())))
+}
+
+/// [`dept_path`] of each of `units`, in one read.
+///
+/// # Errors
+/// Internal on a query failure.
+pub async fn dept_paths_of(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    units: &[Uuid],
+) -> Result<BTreeMap<Uuid, NodePath>, KernelError> {
+    let paths = dept_paths_for(tx, org, Some(units)).await?;
+    Ok(paths.into_iter().map(|(id, d)| (id, d.current)).collect())
 }
 
 pub(crate) struct DepartmentPath {

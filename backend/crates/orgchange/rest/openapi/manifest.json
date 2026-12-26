@@ -419,6 +419,10 @@
     "/api/v1/org-changes/{id}/approval-steps/{stepId}/decision": [
       "post"
     ],
+    "/api/v1/org-changes/{id}/access-moves": [
+      "get",
+      "put"
+    ],
     "/api/v1/org-changes/{id}/archive": [
       "post"
     ],
@@ -523,6 +527,7 @@
     "ChangeSetDetail",
     "ChangeSetLine",
     "ChangeSetSummary",
+    "ChooseOrgChangeAccessMovesRequest",
     "CloseEmployeeExitCaseRequest",
     "CompleteLifecycleItem",
     "CompleteOrgChangeSettlementItemRequest",
@@ -649,6 +654,11 @@
     "LifecycleSignoffKey",
     "LifecycleTemplateItem",
     "NoticePay",
+    "OrgChangeAccessMove",
+    "OrgChangeAccessMoveState",
+    "OrgChangeAccessMoves",
+    "OrgChangeAccessNamedPlace",
+    "OrgChangeAccessPlace",
     "OrgChangeDecisionRequest",
     "OrgChangePage",
     "OrgEntitySummary",

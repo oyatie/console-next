@@ -29,6 +29,8 @@ export type PatternHead = Pick<
    * refused, where `crumbs` would be held or dropped: the head keeps the rows the loaded record's head fills.
    */
   trail?: ReactNode;
+  /** `tools` act for the person rather than on the record, so they stay while another one is read. */
+  steadyTools?: boolean;
   primary?: MenuAction & { disabled?: boolean; icon?: ReactNode };
   commands?: { label: string; items: readonly MenuAction[] };
 };
@@ -170,7 +172,7 @@ export function PatternShell({
                     meta={held(head.meta)}
                     asOf={controls ? head.asOf : undefined}
                     filters={controls && shown(head.filters) ? <div className={s.inlineFilters}>{head.filters}</div> : undefined}
-                    tools={available && shown(head.tools) ? head.tools : undefined}
+                    tools={(head.steadyTools ? controls : available) && shown(head.tools) ? head.tools : undefined}
                     primary={
                       available &&
                       head.primary && (

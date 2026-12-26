@@ -6,6 +6,7 @@ required:
 - preserved_rows
 - ready_rows
 - error_rows
+- already_applied_rows
 - duplicate_rows
 - missing_employee_rows
 - ambiguous_employee_rows
@@ -28,6 +29,10 @@ properties:
   error_rows:
     type: integer
     minimum: 0
+  already_applied_rows:
+    type: integer
+    minimum: 0
+    description: Rows whose day is booked already, with the same times. Neither ready nor an error.
   duplicate_rows:
     type: integer
     minimum: 0

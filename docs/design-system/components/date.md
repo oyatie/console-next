@@ -330,6 +330,7 @@ phone rule of its own: in `date.module.css` the input's inline padding narrows t
 | `minFrom` | no | `{ date: string; reason: ReactNode; }` |  |  |
 | `minReason` | no | `ReactNode` |  | Why a date before `min` is refused (the caller's rule), in the error only; `minFrom` also states it beforehand. |
 | `note` | no | `ReactNode` |  |  |
+| `onDraftChange` | no | `(text: string) => void` |  | Every text as it is typed, refused ones too (see DateInput): for a form that names what is wrong itself. |
 | `onInvalid` | no | `(invalid: boolean) => void` |  | Whether the typed text was refused (see DateInput): an optional field's form holds its save on it. |
 | `onUnsaved` | no | `(unsaved: boolean) => void` |  | Whether the text is one the form does not have yet (see DateInput). |
 | `presets` | no | `readonly DatePreset[]` |  |  |

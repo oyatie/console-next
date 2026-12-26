@@ -95,6 +95,39 @@ fn adjustments_use_the_supplied_calendar_in_both_directions_including_year_cross
 }
 
 #[test]
+fn a_month_that_ends_on_a_weekend_is_paid_on_the_business_day_beside_it() {
+    // January and February 2027 both end on a Sunday, and 1 March is a holiday.
+    let open =
+        |day: Date| Ok(day.weekday().number_from_monday() < 6 && day != date!(2027 - 03 - 01));
+    for (month, before, after) in [
+        (
+            date!(2027 - 01 - 01),
+            date!(2027 - 01 - 29),
+            date!(2027 - 02 - 01),
+        ),
+        (
+            date!(2027 - 02 - 01),
+            date!(2027 - 02 - 26),
+            date!(2027 - 03 - 02),
+        ),
+    ] {
+        for (non_business_day, expected) in [
+            (NonBusinessDay::Previous, before),
+            (NonBusinessDay::Next, after),
+        ] {
+            let pay = PayDateRule {
+                day: PayDay::LastDay,
+                month_offset: 0,
+                non_business_day,
+            };
+            let base = period(PeriodStart::First, 0);
+            let run = derive_schedule(month, pay, base, base, open).unwrap();
+            assert_eq!((run.pay_date, run.pay_date_clamped), (expected, false));
+        }
+    }
+}
+
+#[test]
 fn every_period_rule_starts_on_the_named_day_and_ends_before_the_next_start() {
     for start_day in [
         PeriodStart::First,

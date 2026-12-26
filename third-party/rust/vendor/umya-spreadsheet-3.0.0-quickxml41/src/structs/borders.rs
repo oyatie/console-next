@@ -27,8 +27,6 @@ use crate::{
     },
 };
 
-use paste::paste;
-
 pub(crate) enum BordersIndex {
     Left = 0,
     Right = 1,
@@ -55,45 +53,43 @@ macro_rules! border_const {
 }
 
 macro_rules! border_accessors {
-    ($($fn_name:ident, $index:ident),*) => {
+    ($($index:ident: $side:ident, $side_mut:ident, $get:ident, $get_mut:ident, $set:ident, $get_border:ident, $get_border_mut:ident, $set_border:ident;)*) => {
         impl Borders {
-            paste! {
-                $(
-                    pub fn [<get_ $fn_name _border>](&self) -> &Border {
-                        &self.data[BordersIndex::$index as usize]
-                    }
+            $(
+                pub fn $get_border(&self) -> &Border {
+                    &self.data[BordersIndex::$index as usize]
+                }
 
-                    pub fn [<get_ $fn_name _border_mut>](&mut self) -> &mut Border {
-                        &mut self.data[BordersIndex::$index as usize]
-                    }
+                pub fn $get_border_mut(&mut self) -> &mut Border {
+                    &mut self.data[BordersIndex::$index as usize]
+                }
 
-                    pub fn [<set_ $fn_name _border>](&mut self, value: Border) -> &mut Self {
-                        self.data[BordersIndex::$index as usize] = value;
-                        self
-                    }
+                pub fn $set_border(&mut self, value: Border) -> &mut Self {
+                    self.data[BordersIndex::$index as usize] = value;
+                    self
+                }
 
-                    pub fn [<$fn_name>](&self) -> &Border {
-                        &self.data[BordersIndex::$index as usize]
-                    }
+                pub fn $side(&self) -> &Border {
+                    &self.data[BordersIndex::$index as usize]
+                }
 
-                    pub fn [<get_ $fn_name>](&self) -> &Border {
-                        &self.data[BordersIndex::$index as usize]
-                    }
+                pub fn $get(&self) -> &Border {
+                    &self.data[BordersIndex::$index as usize]
+                }
 
-                    pub fn [<$fn_name _mut>](&mut self) -> &mut Border {
-                        &mut self.data[BordersIndex::$index as usize]
-                    }
+                pub fn $side_mut(&mut self) -> &mut Border {
+                    &mut self.data[BordersIndex::$index as usize]
+                }
 
-                    pub fn [<get_ $fn_name _mut>](&mut self) -> &mut Border {
-                        &mut self.data[BordersIndex::$index as usize]
-                    }
+                pub fn $get_mut(&mut self) -> &mut Border {
+                    &mut self.data[BordersIndex::$index as usize]
+                }
 
-                    pub fn [<set_ $fn_name>](&mut self, value: Border) -> &mut Self {
-                        self.data[BordersIndex::$index as usize] = value;
-                        self
-                    }
-                )*
-            }
+                pub fn $set(&mut self, value: Border) -> &mut Self {
+                    self.data[BordersIndex::$index as usize] = value;
+                    self
+                }
+            )*
         }
     }
 }
@@ -116,13 +112,13 @@ border_const! {
 }
 
 border_accessors! {
-    left, Left,
-    right, Right,
-    top, Top,
-    bottom, Bottom,
-    diagonal, Diagonal,
-    vertical, Vertical,
-    horizontal, Horizontal
+    Left: left, left_mut, get_left, get_left_mut, set_left, get_left_border, get_left_border_mut, set_left_border;
+    Right: right, right_mut, get_right, get_right_mut, set_right, get_right_border, get_right_border_mut, set_right_border;
+    Top: top, top_mut, get_top, get_top_mut, set_top, get_top_border, get_top_border_mut, set_top_border;
+    Bottom: bottom, bottom_mut, get_bottom, get_bottom_mut, set_bottom, get_bottom_border, get_bottom_border_mut, set_bottom_border;
+    Diagonal: diagonal, diagonal_mut, get_diagonal, get_diagonal_mut, set_diagonal, get_diagonal_border, get_diagonal_border_mut, set_diagonal_border;
+    Vertical: vertical, vertical_mut, get_vertical, get_vertical_mut, set_vertical, get_vertical_border, get_vertical_border_mut, set_vertical_border;
+    Horizontal: horizontal, horizontal_mut, get_horizontal, get_horizontal_mut, set_horizontal, get_horizontal_border, get_horizontal_border_mut, set_horizontal_border;
 }
 
 impl Borders {

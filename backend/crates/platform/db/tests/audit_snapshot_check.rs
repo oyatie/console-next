@@ -13,16 +13,16 @@ const REPLACED: &str = include_str!("../migrations/0333_audit_snapshot_versions_
 async fn rules(pool: &PgPool) -> (String, String) {
     let (_, old) = REPLACED.split_once("CHECK (").unwrap();
     let (old, _) = old.rsplit_once(") NOT VALID;").unwrap();
-    let new: Vec<(String, bool)> = sqlx::query_as(
-        "SELECT pg_get_expr(conbin, conrelid), convalidated FROM pg_constraint \
+    let new: Vec<String> = sqlx::query_scalar(
+        "SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint \
          WHERE conrelid = 'audit_events'::regclass AND contype = 'c' \
            AND pg_get_expr(conbin, conrelid) LIKE '%decision_snapshot%'",
     )
     .fetch_all(pool)
     .await
     .unwrap();
-    let [(new, true)] = &new[..] else {
-        panic!("one checked rule for the snapshot, not {new:?}");
+    let [new] = &new[..] else {
+        panic!("one rule for the snapshot, not {new:?}");
     };
     (format!("({old})"), format!("({new})"))
 }
@@ -136,47 +136,53 @@ async fn the_pattern_runs_once_for_a_row(pool: PgPool) {
     assert!(!new.contains("like_regex"), "{new}");
 }
 
-/// Reading the kept rows can be cut, by its time limit, by a lock or with its job. The check it was reading for
-/// stays in force for new rows, the old one beside it, and the next start goes on from there.
+/// The install takes seconds however many rows are kept: a row nobody could have written, put there under a check
+/// that lets everything pass, stops no migration that does not read it. New rows meet the new check from then on.
 #[sqlx::test(migrations = false)]
-async fn a_cut_validation_is_taken_up_by_the_next_start(pool: PgPool) {
-    let validation = MIGRATOR
+async fn the_install_reads_no_kept_row(pool: PgPool) {
+    let first = MIGRATOR
         .iter()
-        .find(|m| m.description == "audit snapshot one pass check valid")
+        .find(|m| m.description == "audit snapshot one pass check")
         .unwrap();
-    let until = |version| Migrator {
-        migrations: (MIGRATOR.iter().filter(|m| m.version < version))
+    let before = Migrator {
+        migrations: (MIGRATOR.iter().filter(|m| m.version < first.version))
             .cloned()
             .collect(),
-        // A start that fails keeps the lock on its connection, which a pool would hand to the next.
-        locking: false,
         ..Migrator::DEFAULT
     };
-    let release = until(i64::MAX);
-    until(validation.version).run(&pool).await.unwrap();
-    let both = [
-        ("audit_events_decision_snapshot_check".to_owned(), true),
-        (
-            "audit_events_decision_snapshot_versions_check".to_owned(),
-            false,
-        ),
-    ];
-    assert_eq!(checks(&pool).await, both);
+    before.run(&pool).await.unwrap();
+    // What dropping the old check rests on: every row kept until now has passed it.
+    let old = "audit_events_decision_snapshot_check";
+    assert_eq!(checks(&pool).await, [(old.to_owned(), true)]);
+    sqlx::raw_sql(AssertSqlSafe(format!(
+        "ALTER TABLE audit_events DROP CONSTRAINT {old}, ADD CONSTRAINT {old} CHECK (true)"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    write_a_word(&pool).await.unwrap();
 
-    let mut other = pool.begin().await.unwrap();
-    sqlx::query("LOCK TABLE audit_events IN SHARE UPDATE EXCLUSIVE MODE")
-        .execute(other.as_mut())
-        .await
-        .unwrap();
-    release.run(&pool).await.unwrap_err();
-    assert_eq!(checks(&pool).await, both);
-
-    other.rollback().await.unwrap();
-    release.run(&pool).await.unwrap();
-    assert_eq!(checks(&pool).await, [(both[1].0.clone(), true)]);
+    MIGRATOR.run(&pool).await.unwrap();
+    let new = "audit_events_decision_snapshot_versions_check";
+    assert_eq!(checks(&pool).await, [(new.to_owned(), false)]);
+    let refused = write_a_word(&pool).await.unwrap_err();
+    assert_eq!(refused.as_database_error().unwrap().constraint(), Some(new));
 }
 
-/// The table's checks on the snapshot by name, and whether every kept row passed them.
+/// An audit row whose snapshot names a word where a version belongs.
+async fn write_a_word(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::raw_sql(
+        "SET LOCAL session_replication_role = replica; \
+         INSERT INTO audit_events (action, target_type, target_id, trace_id, span_id, occurred_at, decision_snapshot) \
+         VALUES ('settings.read', 'setting', 'any', repeat('0', 32), repeat('0', 16), now(), '{\"a\": \"word\"}')",
+    )
+    .execute(tx.as_mut())
+    .await?;
+    tx.commit().await
+}
+
+/// The table's checks on the snapshot by name, and whether every kept row is known to pass them.
 async fn checks(pool: &PgPool) -> Vec<(String, bool)> {
     sqlx::query_as(
         "SELECT conname::text, convalidated FROM pg_constraint \

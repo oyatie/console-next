@@ -11,6 +11,7 @@ mod filing_request;
 mod filing_validation;
 mod filing_write;
 pub(crate) use filing_due::{AcquisitionDue, acquisitions_due};
+pub(crate) use filing_query::{answers, inbox_id, non_employee_types};
 pub use filing_request::{RequestFiling, RequestKind};
 mod filings;
 mod register;

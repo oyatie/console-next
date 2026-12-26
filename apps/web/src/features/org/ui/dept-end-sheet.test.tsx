@@ -119,3 +119,11 @@ test("ending them together says what happens: erased when never used, dissolved 
   expect(used).toContain(t("crud.unit.dissolveText"));
   expect(used).not.toContain(t("crud.unit.cascadeHint"));
 });
+
+test("a department with access on it says so to a reader who may not close it, and leads to the org change", () => {
+  state.end = { ...crowded("OPERATING"), can_manage: false, members: 0, dissolve: { allowed: false, refusal: "org_unit_has_access" } };
+  const html = render(false);
+  expect(html).toContain(t("crud.refused.org_unit_has_access"));
+  // The refusal holds the button's words too, so the button is found by its id.
+  expect(html).toContain('id="crud-unit-propose"');
+});

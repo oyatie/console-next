@@ -42,6 +42,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await mount(page, true);
     await page.locator("html").evaluate((element, theme) => { element.dataset.theme = theme; }, width === 390 ? "dark" : "light");
+    await page.locator("#grid-0-2").click();
     await page.locator("#grid-0-2").evaluate((cell) => {
       const clipboardData = new DataTransfer();
       clipboardData.setData("text/plain", '"HR\tlead\nPM"\r\n"HR, payroll"\r\n');
@@ -195,6 +196,19 @@ for (const value of ["a  b", " leading", "in\tcell", "  line 1\nline 2"]) {
     expect(await page.locator("#grid-1-1").textContent()).toBe(value);
   });
 }
+
+test("pasted HTML gives its text only: nothing in it runs, loads or reaches the page", async ({ page }) => {
+  await mount(page, true);
+  const asked: string[] = [];
+  page.on("request", (request) => { if (request.url().includes("clipboard-probe")) asked.push(request.url()); });
+  await pasteClipboard(page.locator("#grid-0-0"), {
+    "text/html": `<table><tr><td>first<br style="mso-data-placement:same-cell">second<img src="/clipboard-probe.png" onerror="document.title='ran'"><svg onload="document.title='ran'"></svg><iframe src="/clipboard-probe"></iframe></td></tr></table><script>document.title = "ran"</script>`,
+    "text/plain": "first second",
+  });
+  expect(await page.locator("#grid-0-0").textContent()).toBe("first\nsecond");
+  await page.waitForTimeout(300);
+  expect([asked, await page.title() === "ran", await page.locator("img[src*=clipboard-probe], iframe[src*=clipboard-probe]").count()]).toEqual([[], false, 0]);
+});
 
 test("merged HTML cells reserve blank columns and rows", async ({ page }) => {
   await mount(page, true);

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
-import { go } from "./flows";
+import { go, kstDate } from "./flows";
 import { registerEntity, tenantBeforeSetup } from "./setup-flows";
 import { apiOf, bearerOf } from "./helpers/api";
+import { statutoryRatesOn } from "./helpers/payroll";
 import { exactPercent } from "../apps/web/src/features/payroll/domain/run-register";
 
 /** A contribution ratio reads as its exact percent; any other quantity as the server words it. */
@@ -31,11 +32,10 @@ test("payroll reference renders the entity's live statutory register", { tag: ["
   expect(rates.items.length).toBeGreaterThan(0);
   const active = rates.items.find((item: { status: string }) => item.status === "ACTIVE");
   expect(active).toBeDefined();
-  const wage = rates.items.find((item: { code: string; effective_from: string }) => item.code === "MINIMUM_WAGE" && item.effective_from === "2026-01-01");
-  expect(wage.name).toBe("최저임금");
-  expect(wage.value).toBe("시간급 10320원 · 월 환산액 2156880원");
-  const scheduled = rates.items.find((item: { code: string; effective_from: string }) => item.code === "NATIONAL_PENSION_EMPLOYEE" && item.effective_from === "2027-01-01");
-  expect(scheduled?.status).toBe("SCHEDULED");
+  // Every row of these two codes, so an ended year still listed or a wrong status fails on any day.
+  const dated = rates.items.filter((item: { code: string }) => ["MINIMUM_WAGE", "NATIONAL_PENSION_EMPLOYEE"].includes(item.code));
+  expect(dated).toMatchObject(statutoryRatesOn(kstDate()));
+  expect(dated[0].name).toBe("최저임금");
   const table = rates.items.find((item: { code: string }) => item.code === "SIMPLIFIED_WITHHOLDING_TABLE");
   expect(table.name).toBe("근로소득 간이세액표");
   expect(table.value).toBeNull();
@@ -53,7 +53,7 @@ test("payroll reference renders the entity's live statutory register", { tag: ["
     if (index > 0) await admin.keyboard.press("ArrowDown");
     const row = grid.locator(`[aria-rowindex="${index + 2}"]`);
     await expect(row.getByRole("rowheader")).toBeFocused();
-    if (rate === wage || rate === scheduled) await expect(row.getByRole("gridcell", { name: shown(rate), exact: true })).toBeInViewport();
+    if (dated.includes(rate)) await expect(row.getByRole("gridcell", { name: shown(rate), exact: true })).toBeInViewport();
     if (rate === table) await expect(row.getByRole("rowheader", { name: table.name })).toBeInViewport();
   }
   await expect(admin.getByText("근거 확인 필요", { exact: true }).first()).toBeVisible();

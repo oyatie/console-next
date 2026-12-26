@@ -91,18 +91,20 @@ macro_rules! snapshot_changed {
     };
 }
 
-/// A closed line's snapshot `s` that has changed since the line read it. `$1` is the run.
-/// `OFFSET 0` has each line look up its own snapshots: the other way round, the lines were read
-/// again for every month closed so far.
+/// The lines of run `$1` that read closed attendance changed since, of its snapshots `s` those
+/// that `$more` holds for too. The changed snapshots are found once for the run: looked up for each
+/// line, every line went through the locks of all the months closed so far.
 macro_rules! stale_closed_lines {
-    () => {
+    ($more:expr) => {
         concat!(
             "SELECT l.id FROM payroll_draft_lines l \
-             CROSS JOIN LATERAL unnest(l.attendance_snapshot_ids) sid \
-             CROSS JOIN LATERAL (SELECT * FROM attendance_close_snapshots c WHERE c.org_id = l.org_id AND c.id = sid OFFSET 0) s \
              WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' AND l.time_source = 'CLOSED_ATTENDANCE' \
-               AND ",
-            snapshot_changed!("s")
+               AND l.attendance_snapshot_ids && ARRAY( \
+                 SELECT s.id FROM payroll_draft_runs r JOIN attendance_close_snapshots s ON s.org_id = r.org_id \
+                 WHERE r.id = $1 AND ",
+            snapshot_changed!("s"),
+            $more,
+            ")"
         )
     };
 }
@@ -112,7 +114,7 @@ macro_rules! stale_closed_lines {
 macro_rules! changed_lines {
     () => {
         concat!(
-            stale_closed_lines!(),
+            stale_closed_lines!(""),
             " UNION ALL SELECT w.id FROM payroll_draft_lines w WHERE w.run_id = $1 \
                AND w.calculation_status <> 'VOID' AND w.blockers ? 'ATTENDANCE_NOT_CLOSED' \
                AND (w.time_source = 'CLOSED_ATTENDANCE' OR w.attendance_source_row_count + w.attendance_event_count = 0)"
@@ -272,11 +274,13 @@ pub(in crate::roster) const CHANGED_LINES_SQL: &str =
 /// Whether a line reads a close that has no current snapshot again: its month is open.
 pub(in crate::roster) const MONTH_OPEN_SQL: &str = concat!(
     "SELECT EXISTS (",
-    stale_closed_lines!(),
-    " AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshots n \
-       WHERE n.org_id = s.org_id AND n.close_id = s.close_id AND NOT ",
-    snapshot_changed!("n"),
-    "))"
+    stale_closed_lines!(concat!(
+        " AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshots n \
+           WHERE n.org_id = s.org_id AND n.close_id = s.close_id AND NOT ",
+        snapshot_changed!("n"),
+        ")"
+    )),
+    ")"
 );
 
 /// Of the changed lines `$1`, those of someone no longer on the run's roster: not employed in

@@ -2,7 +2,7 @@ use crate::*;
 use console_platform_authz::cedar_pbac::visible::EmployeeVisibility;
 
 /// What the rehearsal borrows from other contexts: the transfer, the unit write, the placed facts.
-type RehearsalPorts<'a> = (
+pub(crate) type RehearsalPorts<'a> = (
     Option<&'a dyn EmploymentTransferPort>,
     Option<&'a dyn OrgUnitWritePort>,
     Option<&'a dyn PlacedFactsPort>,
@@ -53,13 +53,13 @@ pub(crate) async fn dry_run_apply(
             report.effects = effects(tx, request, (&before, &after)).await?;
             Ok(())
         }
-        Err(PgOrgChangeError::Frozen(_)) => Ok(()),
+        Err(PgOrgChangeError::Frozen(_)) => end_early(tx, request, report).await,
         Err(PgOrgChangeError::Domain(refusal)) if refusal.kind != ErrorKind::Internal => {
             let about = refusal.field.and_then(|id| Uuid::parse_str(&id).ok());
             let code = refusal.code.unwrap_or("org_change_apply_refused");
             let (person, clears) = by_its_date(tx, request, code, about).await?;
             if !immediate && clears {
-                return Ok(());
+                return end_early(tx, request, report).await;
             }
             let people = match (person, reader) {
                 (Some(person), Some(reader)) => person_named(tx, person, reader).await?,
@@ -75,6 +75,31 @@ pub(crate) async fn dry_run_apply(
             Ok(())
         }
         Err(other) => Err(other),
+    }
+}
+
+/// The rehearsal ended early at something that is gone by the change's date: the check says so
+/// and counts whom the change may reach, not nobody.
+async fn end_early(
+    tx: Tx<'_, '_>,
+    request: &RequestRow,
+    report: &mut PreflightReport,
+) -> Result<(), PgOrgChangeError> {
+    report.headcount = people_in_reach(tx, request).await?;
+    report.warnings.push(checked_in_part());
+    Ok(())
+}
+
+pub(crate) const CHECKED_IN_PART: &str = "CHECKED_IN_PART";
+
+pub(crate) fn checked_in_part() -> PreflightWarning {
+    PreflightWarning {
+        code: CHECKED_IN_PART.to_owned(),
+        label: "Checked only in part; the rest is checked on the effective date".to_owned(),
+        dependent_kind: None,
+        count: None,
+        acknowledge: false,
+        changes: Vec::new(),
     }
 }
 
@@ -111,17 +136,17 @@ fn blocker_label(code: &str, on: Date) -> Option<String> {
     let next = on.next_day().unwrap_or(on);
     Some(match code {
         "assignment_starts_on_move_date" => format!(
-            "시행일({on})에 사업장 배치가 시작되는 사람이 있어 같은 날 옮길 수 없습니다 · 시행일을 {next}로 바꾸십시오"
+            "적용일({on})에 사업장 배치가 시작되는 사람이 있어 같은 날 옮길 수 없습니다 · 적용일을 {next}로 바꾸십시오"
         ),
         "employee_unassigned" => {
             "법인·사업장이 기록되지 않은 사람이 있습니다 · 먼저 인사카드에 기록하십시오".to_owned()
         }
         "lifecycle_schedule_conflict" => {
-            "옮길 사람에게 시행일 뒤로 예약된 발령이 있습니다 · 그 예약을 먼저 정리하십시오"
+            "옮길 사람에게 적용일 뒤로 예약된 발령이 있습니다 · 그 예약을 먼저 정리하십시오"
                 .to_owned()
         }
         "assignment_after_move" => {
-            "옮길 사람에게 시행일 뒤의 사업장 배치가 있습니다 · 그 배치를 먼저 정리하십시오"
+            "옮길 사람에게 적용일 뒤의 사업장 배치가 있습니다 · 그 배치를 먼저 정리하십시오"
                 .to_owned()
         }
         "workplace_not_open" => {

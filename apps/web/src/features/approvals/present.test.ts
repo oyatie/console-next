@@ -32,7 +32,7 @@ test("proposalDiffs formats org unit rename, move, reassign, dissolve, create wi
     { id: "op-1", subject: "Team A", before: t("orgPropose.diff.now"), after: "Division 1" },
     { id: "op-2", subject: t("home.worklist.impact.transfer"), before: "Team A", after: "Team B" },
     { id: "op-3", subject: "Team A", before: t("enum.unitStatus.ACTIVE"), after: t("orgPropose.diff.chip.dissolved") },
-    { id: "op-4", subject: "Team C", before: "—", after: "Division 1" },
+    { id: "op-4", subject: "Team C", after: `${t("orgPropose.diff.chip.created")} · Division 1` },
   ]);
   for (const row of diffs) {
     expect(row.subject).not.toBe(row.before);
@@ -263,6 +263,12 @@ test("bulk select all stops at the server's batch limit and skips rows it cannot
   expect(all).toHaveLength(MAX_BULK_APPROVALS);
   expect(all[0]).toBe("org_change:bulk-3");
   expect(all).not.toContain("org_change:bulk-0");
+});
+
+test("a payroll run is not approved in bulk: its row does not show the amounts", () => {
+  const run = bulkRow(1, { id: "payroll_run:run-1", source: { key: "payroll", label: "Payroll" }, viewer: { kind: "payroll_run", id: "run-1" } });
+  expect(bulkEligible(run)).toBe(false);
+  expect(Object.keys(bulkSelectAll([run, bulkRow(2)]))).toEqual(["org_change:bulk-2"]);
 });
 
 test("a row past the batch limit stays unchecked and unchecking frees a place", () => {
