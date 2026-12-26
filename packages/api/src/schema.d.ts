@@ -19001,11 +19001,11 @@ export interface components {
              */
             clocked_at: string;
             entry_id?: components["schemas"]["Uuid"];
-            /** @description Clocked outside the record entry_id, planned breaks left out, so not counted while that stays as it is; where the record holds hours without clock times, the minutes beyond them. Without entry_id no record can stay, there being none or only a clock-in: clocked outside the schedule where fixed monthly pay holds the day, else all of it. Where the last clock-in or clock-out is missing, only the stretches before it; absent when there are none. */
+            /** @description Clocked outside the record entry_id, planned breaks left out, so not counted while that stays as it is; where the record holds hours without clock times, the minutes beyond them. Without entry_id no record can stay, there being none or only a clock-in: all that was clocked, less what fixed monthly pay holds of the day: its schedule, half of it beside half a day of leave, none on a day of leave. Where the last clock-in or clock-out is missing, only the stretches before it; absent when there are none, and where fixed monthly pay holds a day that has no schedule. */
             left_out_minutes?: number;
-            /** @description The last clock-in or clock-out is missing, so nobody knows what comes on top of left_out_minutes. Absent when false. */
+            /** @description The last clock-in or clock-out is missing, and the record does not answer for it, so nobody knows what comes on top of left_out_minutes. Absent when false. */
             time_missing?: boolean;
-            /** @description Planned and not clocked, away in between included, where no record can stay. Absent within the minutes the company takes notice of. */
+            /** @description Planned and not clocked, away in between included and half a day of leave left out, where no record can stay. Absent within the minutes the company takes notice of. */
             short_minutes?: number;
         };
         AttendanceBoardGroup: {
@@ -30554,7 +30554,7 @@ export interface components {
                     /** @description Clocked and left out of the record. Absent while a clock-in or a clock-out is missing. */
                     left_out_minutes?: number;
                 };
-                /** @description Clocked after a close outside the record of the day, which stands without a decision: the minutes are few, or came before the planned start. Absent otherwise. */
+                /** @description Clocked after a close outside the record of the day, which stands without a decision: the minutes are few, or came before the planned start; 0 where only a clock-in or a clock-out is missing beside it. Absent otherwise. */
                 left_out_minutes?: number;
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;
