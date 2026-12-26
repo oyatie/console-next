@@ -139,6 +139,7 @@ fn digest_binds_inverse_values_effects_and_blockers_independently_of_order() {
     let blocker = Blocker {
         employee_id: a.employee_id,
         employee_number: a.employee_number.clone(),
+        employee_name: None,
         kind: BlockerKind::ChangedSince,
         field: Some("position".into()),
         record: a.employee_id.to_string(),
@@ -179,6 +180,7 @@ fn field_blockers_replace_only_the_same_persons_general_change_blocker() {
     let general = Blocker {
         employee_id: person,
         employee_number: None,
+        employee_name: None,
         kind: BlockerKind::ChangedSince,
         field: None,
         record: format!("/people/{person}"),

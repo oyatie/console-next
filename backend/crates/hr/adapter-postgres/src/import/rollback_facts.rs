@@ -48,6 +48,7 @@ pub(crate) async fn inverse(
             blockers.push(Blocker {
                 employee_id: id,
                 employee_number: number.map(str::to_owned),
+                employee_name: None,
                 kind: BlockerKind::ChangedSince,
                 field: Some(field.into()),
                 record: format!("/people/{id}"),

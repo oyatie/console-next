@@ -108,6 +108,7 @@ pub(super) async fn blockers(
         let named = |kind, field: Option<&String>, since: &String| Blocker {
             employee_id: id,
             employee_number: number.clone(),
+            employee_name: None,
             kind,
             field: field.cloned(),
             record: format!("/people/{id}"),

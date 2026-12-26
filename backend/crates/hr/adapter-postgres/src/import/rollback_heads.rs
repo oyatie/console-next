@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The people a rollback reads: everyone the run wrote on, and whose place moved after it.
 
-use sqlx::{Postgres, Transaction, postgres::PgRow};
+use std::collections::HashMap;
+
+use console_hr_domain::import::rollback::Blocker;
+use sqlx::{Postgres, Row, Transaction, postgres::PgRow};
 use uuid::Uuid;
 
 use crate::HrError;
@@ -44,6 +47,21 @@ pub(super) async fn locked_or_read(
         .bind(run)
         .fetch_all(tx.as_mut())
         .await?)
+}
+
+/// Says who each blocker is about. Somebody no read finds any more keeps only their id.
+pub(super) fn name_blockers(heads: &[PgRow], blockers: &mut [Blocker]) -> Result<(), HrError> {
+    if blockers.is_empty() {
+        return Ok(());
+    }
+    let mut names: HashMap<Uuid, Option<String>> = HashMap::with_capacity(heads.len());
+    for head in heads {
+        names.insert(head.try_get("id")?, head.try_get("name")?);
+    }
+    for blocker in blockers {
+        blocker.employee_name = names.get(&blocker.employee_id).cloned().flatten();
+    }
+    Ok(())
 }
 
 /// People the run placed whose assignment changed since.

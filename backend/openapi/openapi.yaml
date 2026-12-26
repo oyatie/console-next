@@ -53964,6 +53964,10 @@ components:
               employee_number:
                 type: string
                 nullable: true
+              employee_name:
+                type: string
+                nullable: true
+                description: Who it is about; null for somebody no read finds any more.
               kind:
                 type: string
                 enum: [work_record, changed_since, later_run, account_linked]

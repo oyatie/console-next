@@ -24568,6 +24568,8 @@ export interface components {
             blockers: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number: string | null;
+                /** @description Who it is about; null for somebody no read finds any more. */
+                employee_name?: string | null;
                 /** @enum {string} */
                 kind: "work_record" | "changed_since" | "later_run" | "account_linked";
                 /** @description changed_since — the field that changed, where one is known. work_record — the kind of record that came later: order, exit, attendance, payroll or leave. */

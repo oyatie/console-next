@@ -144,6 +144,7 @@ pub(super) async fn load(
                     blockers.push(Blocker {
                         employee_id: id,
                         employee_number: number.clone(),
+                        employee_name: None,
                         kind: BlockerKind::ChangedSince,
                         field: Some(field.into()),
                         record: format!("/people/{id}"),
@@ -167,6 +168,7 @@ pub(super) async fn load(
                     blockers.push(Blocker {
                         employee_id: id,
                         employee_number: number.clone(),
+                        employee_name: None,
                         kind: BlockerKind::ChangedSince,
                         field: Some("workplace".into()),
                         record: format!("/people/{id}"),
@@ -265,6 +267,7 @@ pub(super) async fn load(
             blockers.push(Blocker {
                 employee_id: id,
                 employee_number: None,
+                employee_name: None,
                 kind: BlockerKind::ChangedSince,
                 field: None,
                 record: format!("/people/{id}"),
@@ -275,6 +278,7 @@ pub(super) async fn load(
         }
     }
     rollback::remove_redundant_changed_since(&mut blockers);
+    name_blockers(&heads, &mut blockers)?;
     let digest = rollback::preview_digest(&inverse, &blockers)
         .map_err(|_| HrError::internal("rollback digest"))?;
     Ok(Loaded {
@@ -302,4 +306,4 @@ pub(super) async fn load(
 
 #[path = "rollback_heads.rs"]
 mod heads;
-use heads::{locked_or_read, moved_since};
+use heads::{locked_or_read, moved_since, name_blockers};

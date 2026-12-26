@@ -1,4 +1,5 @@
 import { ID_TYPE, IMPORT_OUTCOME, LEAVE_TYPE, label } from "../../lib/labels";
+import { fieldLabel } from "../../reference/import/present";
 // Words for the import contract's codes. Every enum on screen goes through here, never the raw code.
 import { i18n, isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
@@ -7,8 +8,7 @@ import type { Classification, ImportDeferred, ImportOutcome, ImportRow, ReasonCa
 /** A code's words when the catalog has them; otherwise the code (a value the server added after this build). */
 const known = (id: string, code: string) => (isMessageId(id) ? t(id) : code);
 
-/** A target, diff or deferred field, worded as the employee field it fills. */
-export const fieldLabel = (field: string) => field === "home_branch_id" ? t("importRollback.homeBranch") : known(`import.target.${field}`, field);
+export { fieldLabel };
 
 export const classLabel = (c: Classification) => t(`import.class.${c}`);
 

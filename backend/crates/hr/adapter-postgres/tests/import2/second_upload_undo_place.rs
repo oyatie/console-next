@@ -118,6 +118,10 @@ async fn later_work_holds_the_undo_of_a_place_and_says_which(pool: PgPool) {
         held.dedup();
         assert_eq!(blocked(&i, run).await, json!(held), "{kind}");
     }
+    // Each says who it is about, by name.
+    let blockers = previewed(&i, run).await["blockers"].take();
+    let who = |b: &Value| b["employee_name"] == roster(1)[1][0].as_str();
+    assert!(blockers.as_array().unwrap().iter().all(who), "{blockers}");
 }
 
 /// A move on the record page after the file placed them: its department is not taken away.

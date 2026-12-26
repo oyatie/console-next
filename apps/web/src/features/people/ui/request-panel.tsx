@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -9,6 +9,8 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { KeyValue, type KeyValueItem } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
+import { ApiError } from "../../../reference/authz/api";
+import { RollbackBlockers } from "../../../reference/import/ui/rollback-blockers";
 import { mySub } from "../api";
 import { decideRequest, type ChangeRequest } from "../api";
 import { reasonText, requestedChanges, subjectText, valueText } from "../present";
@@ -111,6 +113,14 @@ export function RequestPanelBody({ r, onDecided }: { r: ChangeRequest; onDecided
   );
 }
 
+/** The run's page shows no plan while a request on it is open, so its refusal says itself who holds it. */
+const rollbackHolders = (error: unknown) => error instanceof ApiError && error.code === "import_rollback_blocked"
+  && <RollbackBlockers blockers={error.refusals as unknown as ComponentProps<typeof RollbackBlockers>["blockers"]} />;
+const rollbackError = (code: string) => {
+  const id = `import.error.${code}`;
+  return isMessageId(id) ? t(id) : undefined;
+};
+
 /** The decision with its reason; the commit names what happens and is red for a decline or a withdrawal. */
 function Decide({ r, choices, onDecided }: { r: ChangeRequest; choices: Decision[]; onDecided: (out: ChangeRequest) => void }) {
   const [decision, setDecision] = useState<Decision | null>(choices.length === 1 ? choices[0]! : null);
@@ -148,7 +158,7 @@ function Decide({ r, choices, onDecided }: { r: ChangeRequest; choices: Decision
       <Field label={t(needsAnswer ? "requests.answer" : "requests.note")} required={needsAnswer} error={tried && needsAnswer && !note.trim() ? t("requests.answer.missing") : undefined} hint={t("lifecycle.reason.count", { count: note.length, max: NOTE_MAX })}>
         {(p) => <TextArea {...p} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} />}
       </Field>
-      <CommandError error={run.error} />
+      <CommandError error={run.error} own={r.kind === "IMPORT_ROLLBACK" ? rollbackError : undefined}>{rollbackHolders(run.error)}</CommandError>
       <div className="row">
         <span className="grow" />
         <Button type="submit" variant={decision === "APPLY" ? "primary" : "danger"} aria-disabled={run.isPending || undefined}>

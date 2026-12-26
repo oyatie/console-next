@@ -126,6 +126,8 @@ pub struct InverseRow {
 pub struct Blocker {
     pub employee_id: Uuid,
     pub employee_number: Option<String>,
+    /// Filled once every blocker is known.
+    pub employee_name: Option<String>,
     pub kind: BlockerKind,
     pub field: Option<String>,
     pub record: String,
