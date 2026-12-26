@@ -156,6 +156,7 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
     let night = plan(DayKind::Work, Some([1320, 1860, 1560, 1620]));
     let holiday = plan(DayKind::PublicHoliday, Some([540, 1080, 720, 780]));
     let off = plan(DayKind::WeeklyHoliday, None);
+    let saturday = plan(DayKind::RestDay, None);
     let unplanned = plan(DayKind::NoSchedule, None);
     let nothing = Some((false, Some(0), None, false));
     let asked = |minutes| Some((true, Some(minutes), None, false));
@@ -164,7 +165,7 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
     let time_missing = Some((false, None, None, true));
     // So much is known, and the stretch without an end comes on top.
     let and_more = |minutes| Some((true, Some(minutes), None, true));
-    let plans: [(&DayPlan, &[Case]); 6] = [
+    let plans: [(&DayPlan, &[Case]); 7] = [
         (
             &office,
             &[
@@ -232,6 +233,7 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
             &holiday,
             &[("", "9-18", asked(480)), ("9-18", "9-18", None)],
         ),
+        (&saturday, &[("", "9-18", asked(540))]),
         (
             &off,
             &[("", "9-18", asked(540)), ("9-18", "7-18", asked(120))],
@@ -283,8 +285,17 @@ fn what_no_pay_holds_is_all_that_was_worked_past_what_monthly_pay_holds() {
         ((false, 0), &office, "", "9-12", short(180, 300)),
         ((false, 0), &office, "", "9-12 13-", time_missing(Some(180))),
         ((false, 0), &unplanned, "", "9-18", asked(540)),
-        // The half worked is in monthly pay, and so is no minute of it left out.
-        ((true, 1), &office, "", "9-14", asked(0)),
+        // The half worked is in monthly pay: nothing is left out, and nothing to ask.
+        ((true, 1), &office, "", "9-14", listed(0)),
+        ((true, 1), &office, "", "9-14:10", listed(10)),
+        ((true, 1), &office, "", "9-14:11", asked(11)),
+        (
+            (true, 1),
+            &unplanned,
+            "",
+            "9-14",
+            Some((true, None, None, false)),
+        ),
         ((true, 1), &office, "", "9-13", short(0, 60)),
         ((true, 1), &office, "", "9-18", asked(240)),
         ((true, 1), &office, "", "9-19", asked(300)),

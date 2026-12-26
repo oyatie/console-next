@@ -16,7 +16,7 @@ const PAY_SQL: &str = concat!(
     "SELECT d.employee_id, d.day, COALESCE(",
     wage_unit_on!("$1", "d.employee_id", "d.day"),
     " IN ('MONTHLY', 'ANNUAL'), false), \
-     (SELECT LEAST(2, COALESCE(sum(CASE l.leave_type WHEN 'half_day' THEN 1 ELSE 2 END), 0))::int \
+     (SELECT LEAST(2, COALESCE(sum(CASE l.leave_type WHEN 'annual' THEN 2 WHEN 'half_day' THEN 1 ELSE 0 END), 0))::int \
        FROM leave_requests l WHERE l.org_id = $1 AND l.subject_employee_id = d.employee_id \
        AND l.status IN ('approved', 'APPROVED') AND d.day BETWEEN l.start_date AND l.end_date) \
      FROM unnest($2::uuid[], $3::date[]) d(employee_id, day)"

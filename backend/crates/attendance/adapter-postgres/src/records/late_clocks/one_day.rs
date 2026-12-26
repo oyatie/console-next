@@ -155,7 +155,9 @@ impl LeftOut {
         };
         let short = self.short.saturating_sub(self.planned.map_or(0, leave));
         let short_minutes = Some(short).filter(|minutes| *minutes > notice);
-        let held = pay.by_month && pay.leave == 0;
+        // Beside half a day of leave it holds the other half, and nothing past it.
+        let half = pay.leave == 1 && left_out.is_some_and(|minutes| minutes <= notice);
+        let held = pay.by_month && (pay.leave == 0 || half);
         AfterClose {
             owed: self.always
                 || self.unrecorded() && !held

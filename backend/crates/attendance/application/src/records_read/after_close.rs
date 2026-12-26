@@ -10,9 +10,10 @@ use uuid::Uuid;
 pub struct AfterClose {
     /// Pay may change: the record leaves out more minutes than the company took notice of when the
     /// month was closed, or there is none and fixed monthly pay does not hold the day. It holds only
-    /// a day without leave that was clocked as scheduled: neither outside the schedule nor short of
-    /// it by more than those minutes, and with no night or holiday minutes. An early arrival is due
-    /// only where it was approved.
+    /// a day that was clocked as scheduled: neither outside the schedule nor short of it by more than
+    /// those minutes, and with no night or holiday minutes. Beside half a day of leave that is the
+    /// other half. A whole day of leave it does not hold. An early arrival is due only where it was
+    /// approved.
     pub owed: bool,
     /// When the last of its clock events was stored: what a decision about the day was made on.
     #[serde(with = "time::serde::rfc3339")]
