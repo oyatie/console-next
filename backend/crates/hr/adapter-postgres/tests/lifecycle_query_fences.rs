@@ -4,8 +4,8 @@
 #[test]
 fn case_queries_keep_their_point_lookup_fences() {
     for (name, query, fences) in [
-        ("open", include_str!("../src/cases/open.rs"), 1),
-        ("dates", include_str!("../src/cases/dates.rs"), 2),
+        ("open", include_str!("../src/cases/open.rs"), 2),
+        ("dates", include_str!("../src/cases/dates.rs"), 4),
         (
             "applicability",
             include_str!("../src/cases/applicability.rs"),

@@ -7,7 +7,7 @@ use console_attendance_application::records::{
 use console_attendance_application::records_read::{MarkCounts, SaveReceipt};
 use console_attendance_domain::records::Declared;
 use console_kernel_core::OrgId;
-use console_platform_db::with_audits;
+use console_platform_db::{AttendanceQueue, queue_attendance_change, with_audits};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use time::Date;
@@ -107,7 +107,7 @@ impl PgAttendanceStore {
                     let receipt = SaveReceipt { batch_id: batch, saved: 1, unchanged: 0, closes: MarkCounts::default(), opens: MarkCounts::default(), adjusted: Vec::new() };
                     return Ok(((receipt, false), vec![]));
                 }
-                sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
+                queue_attendance_change(tx, caller.org_id, AttendanceQueue::Records).await?;
                 let (employee, date) = current_entry(tx, id).await?;
                 let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2), approves_minutes: value.as_ref().map_or(0, |v| v.3) };
                 let judged = judge(tx, &caller, vec![cell], if value.is_none() { Judging::Void } else { Judging::Save }, hours).await?;

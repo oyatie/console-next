@@ -12,6 +12,8 @@
 //!   (no other 503 gets the header: "not configured" is not transient). It is
 //!   seen by a database helper inside the request timing out
 //!   (`watch_pool_timeouts`) where a crate answered an opaque 500.
+//! * Giving up on a payroll month or a period somebody else is working on is no fault either: 503
+//!   with `Retry-After` and a code of its own, seen the same way (`watch_busy`).
 //!
 //! Mounted inside `error_i18n::localize`, so the Korean layer translates the
 //! generic message by code.
@@ -25,6 +27,9 @@ use serde_json::{Map, Value};
 
 use crate::error_i18n::buffer_small_body;
 use crate::http::overload::RETRY_AFTER_SECS;
+
+/// How long somebody who met other work on the same month or period is asked to wait.
+const BUSY_RETRY_AFTER_SECS: &str = "5";
 
 /// The client-facing text for a 5xx status.
 fn generic_message(status: StatusCode) -> &'static str {
@@ -61,7 +66,7 @@ fn content_type(response: &Response) -> &str {
         .unwrap_or("")
 }
 
-/// A rewritten error body; `retry` marks a pool timeout turned into 503.
+/// A rewritten error body; `retry` marks a wait that ended, turned into 503.
 struct Rewritten {
     status: StatusCode,
     body: Value,
@@ -70,11 +75,11 @@ struct Rewritten {
 
 /// Rewrite one error body (see the module docs). `None` leaves a JSON body
 /// that is not the error envelope untouched (e.g. `/readyz`'s own 503 report).
-/// `trace_id` is only called for a 5xx; `pool_timed_out` says the request
-/// waited past the pool's acquire timeout.
+/// `trace_id` is only called for a 5xx; `waited` is the code of what the
+/// request gave up waiting for: a pooled connection or somebody else's work.
 fn rewrite(
     status: StatusCode,
-    (json, pool_timed_out): (bool, bool),
+    (json, waited): (bool, Option<&str>),
     bytes: &[u8],
     trace_id: impl FnOnce() -> String,
 ) -> Option<Rewritten> {
@@ -100,9 +105,9 @@ fn rewrite(
         None if json => String::new(),
         None => String::from_utf8_lossy(bytes).trim().to_owned(),
     };
-    let retry = status.is_server_error() && pool_timed_out;
-    let status = if retry {
-        error.insert("code".into(), "unavailable".into());
+    let waited = waited.filter(|_| status.is_server_error());
+    let status = if let Some(code) = waited {
+        error.insert("code".into(), code.into());
         StatusCode::SERVICE_UNAVAILABLE
     } else {
         status
@@ -132,7 +137,7 @@ fn rewrite(
     Some(Rewritten {
         status,
         body: Value::Object(body),
-        retry,
+        retry: waited.is_some(),
     })
 }
 
@@ -144,8 +149,10 @@ pub async fn redact(
 ) -> Response {
     let authorization = request.headers().get(header::AUTHORIZATION).cloned();
     let route = super::metrics::cardinality_safe_http_route(&request).to_owned();
-    let (response, pool_timed_out) =
-        console_platform_db::watch_pool_timeouts(next.run(request)).await;
+    let ((response, pool_timed_out), busy) = console_platform_db::watch_busy(
+        console_platform_db::watch_pool_timeouts(next.run(request)),
+    )
+    .await;
     let status = response.status();
     let kind = content_type(&response);
     let json = kind.starts_with("application/json") || kind.starts_with("application/problem+json");
@@ -157,7 +164,8 @@ pub async fn redact(
         Ok(buffered) => buffered,
         Err(response) => return *response,
     };
-    let Some(mut rewritten) = rewrite(status, (json, pool_timed_out), &bytes, || {
+    let waited = busy.or(pool_timed_out.then_some("unavailable"));
+    let Some(mut rewritten) = rewrite(status, (json, waited), &bytes, || {
         crate::telemetry::record_otel_ids(&tracing::Span::current())
     }) else {
         return Response::from_parts(parts, Body::from(bytes));
@@ -195,11 +203,11 @@ pub async fn redact(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/problem+json"),
     );
-    // Only overload earns Retry-After: a "not configured" 503 is not transient.
+    // Only a wait that ended earns Retry-After: a "not configured" 503 is not transient.
     if rewritten.retry {
         parts.headers.insert(
             header::RETRY_AFTER,
-            HeaderValue::from_static(RETRY_AFTER_SECS),
+            HeaderValue::from_static(busy.map_or(RETRY_AFTER_SECS, |_| BUSY_RETRY_AFTER_SECS)),
         );
     }
     Response::from_parts(parts, Body::from(rewritten.body.to_string()))

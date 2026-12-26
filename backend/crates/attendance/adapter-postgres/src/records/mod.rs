@@ -29,7 +29,7 @@ pub use overtime_holds::{
     payroll_overtime_holds_for_employees,
 };
 mod overtime_source;
-pub use overtime_source::{verify_overtime_component, verify_overtime_source};
+pub use overtime_source::{verify_overtime_components, verify_overtime_source};
 pub(crate) mod own_days;
 mod own_decisions;
 pub(crate) mod own_month;

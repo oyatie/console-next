@@ -22,7 +22,7 @@ use uuid::Uuid;
 mod close_checks;
 mod close_month;
 mod close_self_approval;
-use close_checks::{close_checks, decode_close_checks, undecided_leave};
+use close_checks::{close_checks, decode_close_checks, judged, undecided_leave};
 mod self_service;
 mod week52;
 // --- lane: ATT-BUILD ---
@@ -38,7 +38,7 @@ pub use records::{
 };
 pub use records::{
     PayrollHolds, lock_payroll_months, payroll_holds_for_employees, payroll_overtime_holds,
-    payroll_overtime_holds_for_employees, verify_overtime_component, verify_overtime_source,
+    payroll_overtime_holds_for_employees, verify_overtime_components, verify_overtime_source,
 };
 pub use schedule::{DayKind, EmployeeScheduleSpan, ScheduleDaySummary, ScheduleStoreError};
 

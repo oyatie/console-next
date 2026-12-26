@@ -2,6 +2,7 @@
 import { t } from "@console/i18n";
 import { codeText } from "../../lib/labels";
 import { shortMonthDay } from "../../lib/pure/kst-day";
+import { REFUSED_BEFORE_WRITE } from "../../lib/react/command";
 import { catalogRefusal } from "../../lib/refusal";
 import { describeOp } from "../../reference/org/present";
 import type { ApprovalDocument, ApprovalItem, ApprovalPage, ApprovalViewer } from "./api";
@@ -24,6 +25,8 @@ export const decisionRefusalText = (code: string) =>
                 ? t("approvals.leave.periodClosed")
               : code === "leave_no_scheduled_workdays"
                 ? t("approvals.leave.noWorkday")
+              : REFUSED_BEFORE_WRITE.has(code)
+                ? t("approvals.bulk.busy")
               : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, codeText(`common.failed.code.${code}`, t("approvals.viewer.blockedHint")));
 
 /** The words of a failed decision that say more than the code does alone. */

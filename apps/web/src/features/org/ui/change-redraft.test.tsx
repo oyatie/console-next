@@ -30,6 +30,7 @@ test.each([
   ["sent", { done: "redrafted" }],
   ["unsent", { done: "drafted", unsent: true }],
   ["unread", { done: "unread" }],
+  ["busy", { done: "busy" }],
 ] as const)("a redraft whose check says %s opens its draft with that answer", async (outcome, search) => {
   vi.mocked(submitDraft).mockResolvedValue(outcome);
   expect(await redraft(true)).toMatchObject({ params: { id: "next" }, search });
@@ -42,10 +43,11 @@ test("a redraft that is only saved is never sent", async () => {
   expect(submitDraft).not.toHaveBeenCalled();
 });
 
-test("a redraft a warning stopped is told as a stop: saved, not sent, and what to do next", () => {
+test("a redraft a warning or other work stopped is told as a stop: saved, not sent, and what to do next", () => {
   const note = (done: Parameters<typeof arrivedNote>[0]) => arrivedNote(done, d, { title: "Team", routed: true, today: "2026-12-24" });
   const saved = t("orgChange.receipt.drafted", { code: d.code });
   expect(note("unread")).toEqual({ tone: "danger", message: `${saved} · ${t("org_change.refuse.warning_unacknowledged")}` });
+  expect(note("busy")).toEqual({ tone: "danger", message: `${saved} · ${t("orgChange.busy")}` });
   expect(note("drafted")).toEqual({ message: saved });
 });
 

@@ -26,7 +26,7 @@ const preview: Crews = {
   applied: false,
   crews: [
     { workplace_id: SITE, workplace_name: "Synthetic Site", name: "Day Crew", crew_id: null, created: true, joined: 2, unchanged: 0, held: [] },
-    { workplace_id: SITE, workplace_name: "Synthetic Site", name: "Night Crew", crew_id: SITE, created: false, joined: 0, unchanged: 1, held: [{ employee_id: PERSON, name: "Casey Moore", reason: "crew_membership_overlap" }] },
+    { workplace_id: SITE, workplace_name: "Synthetic Site", name: "Night Crew", crew_id: SITE, created: false, joined: 0, unchanged: 1, held: [{ employee_id: PERSON, name: "Casey Moore", reason: "crew_membership_overlap" }, { employee_id: SITE, name: "Avery Stone", reason: "schedule_month_closed" }] },
   ],
   held: [],
 };
@@ -38,6 +38,7 @@ test("the preview lists each crew, the crew to make and who is held, and the con
   expect(html).toMatch(new RegExp(`<td[^>]*>Day Crew</td><td[^>]*>Synthetic Site</td><td[^>]*>2</td><td[^>]*>0</td><td[^>]*>${t("importReview.crews.toMake")}</td>`));
   expect(html).toContain(`<caption class="sr-only">${t("importReview.crews.heldList")}</caption>`);
   expect(html).toMatch(new RegExp(`<td[^>]*>Casey Moore</td><td[^>]*>${t("importReview.crews.reason.crew_membership_overlap")}</td>`));
+  expect(html).toMatch(new RegExp(`<td[^>]*>Avery Stone</td><td[^>]*>${t("importReview.crews.reason.schedule_month_closed")}</td>`));
   expect(html).not.toContain("<li");
   expect(html).toContain(t("importReview.crews.assign", { count: 2 }));
   state.options.run!(undefined, "key-1");

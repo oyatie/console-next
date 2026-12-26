@@ -69,6 +69,7 @@ SELECT r.id, r.source_label, r.status, r.period_start, r.period_end, r.pay_date,
        coalesce(r.decision_reason, '') AS summary, \
        (SELECT count(*) FROM payroll_draft_lines l WHERE l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID') AS headcount, \
        calc.gross_sum, calc.deductions_sum, calc.net_sum, calc.provisional_lines, \
+       overtime.people AS overtime_people, overtime.minutes AS overtime_minutes, \
        steps.route, steps.due_at, steps.current_assigned_id, steps.current_eligible_ids, \
        steps.revision, lr.round AS submission, steps.last_decision \
 FROM payroll_draft_runs r \
@@ -83,6 +84,9 @@ LEFT JOIN LATERAL ( \
     " \
   WHERE l.org_id = r.org_id AND l.run_id = r.id \
 ) calc ON true \
+LEFT JOIN LATERAL (",
+    console_payroll_adapter_postgres::overtime_without_pay!("r.id"),
+    ") overtime ON true \
 CROSS JOIN LATERAL (SELECT COALESCE(MAX(m.round), 1) AS round FROM payroll_run_approval_steps m WHERE m.org_id = r.org_id AND m.run_id = r.id) lr \
 LEFT JOIN LATERAL ( \
   SELECT \

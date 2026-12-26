@@ -99,6 +99,8 @@ const refusals = [
   ["503 import_apply_busy (shed before writing)", new ApiError(503, "import_apply_busy", "busy")],
   ["503 rrn_vault_unavailable (vault unreachable before writing)", new ApiError(503, "rrn_vault_unavailable", "unavailable")],
   ["503 bank_account_vault_unavailable (vault unreachable before sealing)", new ApiError(503, "bank_account_vault_unavailable", "unavailable")],
+  ["503 payroll_busy (other work on the month)", new ApiError(503, "payroll_busy", "busy")],
+  ["503 period_busy (other work on the period)", new ApiError(503, "period_busy", "busy")],
   ["local preview Refused", new Error("preview_has_refusals")],
   ["passkey DOMException", new DOMException("prompt cancelled", "NotAllowedError")],
 ] as const;

@@ -208,8 +208,11 @@ export const bulkProblemText = (r: Row, kind: Kind | null): string | undefined =
 
 /** A bulk-correction refusal code in catalog words (the server's message is English and not shown). */
 export const refusedText = (code: string) => (isMessageId(`common.failed.code.${code}`) ? t(`common.failed.code.${code}` as never) : t("bulkGrid.rowRefused"));
-/** Why someone cannot be placed, with what to do: the placement's own words, else the shared ones. */
-export const placeRefusalText = (code: string, setup: boolean) => (setup && code === "effective_date_before_hire" ? t("unplaced.why.setup.effective_date_before_hire") : isMessageId(`unplaced.why.${code}`) ? t(`unplaced.why.${code}` as never) : refusedText(code));
+/** Why someone cannot be placed, with what to do: the placement's own words, else those of a bulk action, else the shared ones. */
+export function placeRefusalText(code: string, setup: boolean) {
+  const id = [...(setup ? [`unplaced.why.setup.${code}`] : []), `unplaced.why.${code}`, `bulk.refusal.${code}`, `common.failed.code.${code}`].find(isMessageId);
+  return id ? t(id as never) : t("unplaced.why.other");
+}
 
 /**
  * A catalog id built from server codes and field keys (`empRec.education.level.BACHELOR`): the code sets are the

@@ -39449,7 +39449,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
-          description: '`date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person).'
+          description: '`date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person; a locked payroll or accounting period on `closed_on`, or on the day before it for an exit the plan opens, is named once, as `period_locked` with `day`, `domain`, `lock_id`, `period_start` and `period_end`, without a person; an exit from before the plan keeps its own date and is named as `exit_day_locked`, with `exit_case_id` and the same fields).'
           content:
             application/json:
               schema:
@@ -53102,7 +53102,8 @@ components:
         reason:
           type: string
           description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
-            characters) or crew_unplaced (not placed at a workplace today).
+            characters), schedule_month_closed (attendance of this or a later month is closed at the workplace) or
+            crew_unplaced (not placed at a workplace today).
     EmployeeImportCrews:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -67080,6 +67081,11 @@ components:
           - 'null'
           format: int64
           description: Whole KRW won. null when the delta is not derivable from a verified source.
+        overtime_pay_won:
+          type: [integer, 'null']
+          format: int64
+          description: On OVERTIME_ALLOWANCE for a calculated line, the whole KRW won that the last calculation has for overtime.
+            null when the pay names no overtime, which is not the same as 0. Absent otherwise, and from older servers.
         summary_ko:
           type: string
         detail:
@@ -68238,6 +68244,15 @@ components:
         exceptions_total:
           type: integer
           format: int64
+        overtime_without_pay:
+          type: [object, 'null']
+          description: Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because
+            the pay names no overtime or 0 won. null when there is none, and when scope_limited is true. Always sent; optional
+            for older servers.
+          required: [people, minutes]
+          properties:
+            people: { type: integer, format: int64 }
+            minutes: { type: integer, format: int64 }
         calculation:
           anyOf:
           - $ref: '#/components/schemas/PayrollRunCalcSummary'
@@ -81163,7 +81178,7 @@ components:
           - FAILED
           - CANCELLED
         failure:
-          description: A FAILED apply's refusal (`code`, `message`, `refusals`).
+          description: A FAILED apply's refusal (`code`, `message`, `refusals`, as a refused plan names them).
           type:
           - object
           - 'null'

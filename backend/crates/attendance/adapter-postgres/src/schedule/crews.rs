@@ -15,7 +15,7 @@ use super::org::{load_org, load_roster};
 use super::preview::{authorize_scope, branch_of};
 use super::universe::{Universe, today_kst};
 use super::{
-    ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_closed_months,
+    ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_out_closes,
 };
 use crate::PgAttendanceStore;
 
@@ -186,7 +186,7 @@ impl PgAttendanceStore {
                 authorize_scope(&caller, &u, &[], Level::Workplace, workplace)?;
                 let roster = load_roster(tx, from, None).await?;
                 // A placement holds from its date on, so it would replan every closed month after it.
-                lock_closed_months(tx, caller.org_id).await?;
+                lock_out_closes(tx, caller.org_id).await?;
                 let branches: Vec<_> = roster.iter().filter(|p| input.employee_ids.contains(&p.id)).map(|p| branch_of(&u, p)).collect();
                 if closed_months(tx, &branches).await?.iter().any(|m| *m >= month_of(from)) {
                     return Err(ScheduleRefusal::MonthClosed.into());

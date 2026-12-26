@@ -8,10 +8,10 @@ import { announce, watchFocus } from "./announce";
 /**
  * 5xx refusals a handler answers before it writes anything (their routes' tests assert nothing written): a shed import
  * apply, an expired import run, an atomic import timeout, an unavailable RRN vault, a number form waiting on an import's
- * recording lock, and a bulk setup delete the server failed whole (one transaction). Their outcome is known, so they never
- * hold the intent for a check.
+ * recording lock, a write waiting on other work on its payroll month or period, and a bulk setup delete the server failed
+ * whole (one transaction). Their outcome is known, so they never hold the intent for a check.
  */
-export const REFUSED_BEFORE_WRITE: ReadonlySet<string> = new Set(["import_apply_busy", "import_run_expired", "import_apply_timed_out", "rrn_vault_unavailable", "bank_account_vault_unavailable", "recording_busy"]);
+export const REFUSED_BEFORE_WRITE: ReadonlySet<string> = new Set(["import_apply_busy", "import_run_expired", "import_apply_timed_out", "rrn_vault_unavailable", "bank_account_vault_unavailable", "recording_busy", "payroll_busy", "period_busy"]);
 
 /** Uncertain commands retain their identity until their original outcome has been checked. */
 export const outcomeUnknown = (error: unknown) => error instanceof TypeError || (error instanceof ApiError && (

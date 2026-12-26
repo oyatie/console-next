@@ -98,6 +98,7 @@ export const koAttendanceSchedule: Record<keyof typeof enAttendanceSchedule, str
   "attendanceSchedule.cancel.reason": "취소 사유",
   "attendanceSchedule.cancel.reason.example": "적용 시작일을 잘못 선택함",
   "attendanceSchedule.cancel.needReason": "취소 사유를 입력하면 취소할 수 있습니다",
+  "attendanceSchedule.cancel.monthClosed": "마감된 달에 걸리는 일정입니다. 취소하려면 기간 잠금 해제를 요청하십시오.",
   "attendanceSchedule.cancel.commit": "적용 전 취소",
   "attendanceSchedule.cancel.consequence": "{scope}의 {date} 일정을 취소합니다 · 이력에 취소됨으로 남고, 그 범위는 지금 일정을 그대로 따릅니다",
   "attendanceSchedule.cancel.done": "{scope}의 {pattern} 일정({date}부터)을 취소했습니다",

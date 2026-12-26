@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -71,6 +71,7 @@ export function RunLifecycleSheet({
   const [disbursementReason, setDisbursementReason] = useState("");
   // Whom the bank file leaves unpaid, shown before anyone attests it paid.
   const unpaid = unpaidByBankFile(detail.bank_transfer);
+  const unpaidHours = detail.overtime_without_pay;
 
   const preflight = useQuery({
     ...payrollClosePreflightQuery(detail.run.id),
@@ -235,6 +236,8 @@ export function RunLifecycleSheet({
                   ? t("payroll.run.attentionChip", { count: attention })
                   : t("payroll.run.bankRegistered"),
           },
+          ...(unpaidHours ? [{ key: "overtime", label: t("approvals.payrollFact.overtime_without_pay"),
+            value: t("payrollRun.overtime.summary", { count: unpaidHours.people, hours: fmtMinutes(unpaidHours.minutes) }) }] : []),
         ]}
       />
 

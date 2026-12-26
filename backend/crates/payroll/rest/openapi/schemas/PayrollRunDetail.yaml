@@ -49,6 +49,15 @@ properties:
   exceptions_total:
     type: integer
     format: int64
+  overtime_without_pay:
+    type: [object, 'null']
+    description: Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because
+      the pay names no overtime or 0 won. null when there is none, and when scope_limited is true. Always sent; optional
+      for older servers.
+    required: [people, minutes]
+    properties:
+      people: { type: integer, format: int64 }
+      minutes: { type: integer, format: int64 }
   calculation:
     anyOf:
     - $ref: '#/components/schemas/PayrollRunCalcSummary'

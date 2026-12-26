@@ -5,6 +5,8 @@ pub(crate) mod runtime_pool;
 pub(crate) mod serving;
 
 #[cfg(all(test, feature = "test-postgres"))]
+mod plans_per_company_tests;
+#[cfg(all(test, feature = "test-postgres"))]
 mod release_guard_tests;
 
 use crate::error::AppError;

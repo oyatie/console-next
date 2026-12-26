@@ -23,6 +23,10 @@ const served = {
   my_actions: { kind: "approve", return: { consequence: "back_to_drafter", reason_domain: "approval_return" }, reject: { consequence: "request_ends", reason_domain: "org_change_reject" } },
 };
 
+/** What the server records for each decision, and the receipt it leaves. */
+const RECORDED = { APPROVE: ["APPROVED", "approvals.receipt.approvedFinal"], REJECT: ["REJECTED", "approvals.receipt.rejected"], RETURN: ["RETURNED", "approvals.receipt.returned"] } as const;
+type Decision = keyof typeof RECORDED;
+
 /** Opens the inbox on a server whose reads after the decision wait for `release`. */
 async function open() {
   let decided = false;
@@ -32,14 +36,18 @@ async function open() {
   await dropRoutes(page);
   await page.route("**/approval-settled-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Approvals</title><main id="root"></main><script type="module" src="${fixture}"></script></html>` }));
   await page.route(url => url.pathname === "/api/v1/release-toggles", route => route.fulfill({ json: { enabled: ["approvals", "approvals-return-bulk-print"] } }));
-  await page.route(url => url.pathname === "/api/v1/reason-codes", route => route.fulfill({ json: { items: [] } }));
+  await page.route(url => url.pathname === "/api/v1/reason-codes", route => route.fulfill({ json: { items: [{ code: "POLICY_VIOLATION", system: true, requires_note: false, involuntary: false, notice_required: false, active: true, label_ko: null, label_en: null }] } }));
   await page.route(url => url.pathname === "/api/v1/approvals/approval-1", async route => { if (decided) await held; await route.fulfill({ json: document() }); });
   await page.route(url => url.pathname === "/api/v1/approvals", async route => {
     if (decided) await held;
     const items = decided ? [] : [document()];
     await route.fulfill({ json: { items, focused: null, counts: { pending: items.length, upcoming: 0, requested: 0, reference: 0, completed: 0 }, sources: [], next_cursor: null } });
   });
-  await page.route(url => url.pathname === "/api/v1/approvals/approval-1/decision", async route => { decided = true; await route.fulfill({ json: { decision: "APPROVED", status: "APPROVED" } }); });
+  await page.route(url => url.pathname === "/api/v1/approvals/approval-1/decision", async route => {
+    decided = true;
+    const [status] = RECORDED[(route.request().postDataJSON() as { decision: Decision }).decision];
+    await route.fulfill({ json: { decision: status, status } });
+  });
   await page.route(url => url.pathname === "/api/v1/approvals/bulk-decision", async route => { decided = true; await route.fulfill({ json: { results: [{ id: "approval-1", status: "DECIDED" }] } }); });
   await page.goto(`${harness.url}approval-settled-test?host=console`);
   await page.getByRole("button", { name: commitLabel({ kind: "entityRecord", mode: "approve" }), exact: true }).waitFor();
@@ -76,4 +84,29 @@ test.each([
   release();
   await element(receipt).toBeVisible();
   expect(await page.title()).toBe("settled");
+});
+
+test.each([
+  ["APPROVE", undefined],
+  ["REJECT", "uiApprovalCard.reject"],
+  ["RETURN", "uiApprovalCard.return"],
+] as const)("%s, refused because the month is being worked on: it says so, does not call the document changed, and can be sent again", async (decision, form) => {
+  (await open())();
+  let sent = 0;
+  await page.route(url => url.pathname === "/api/v1/approvals/approval-1/decision", route => {
+    sent += 1;
+    return sent > 1 ? route.fallback() : route.fulfill({ status: 503, headers: { "retry-after": "5" }, json: { error: { code: "payroll_busy", message: "service temporarily unavailable" } } });
+  });
+  const commit = () => form ? page.getByRole("button", { name: t(form), exact: true }).click() : alone();
+  await commit();
+  if (form) {
+    await page.getByRole("radio").first().focus();
+    await page.keyboard.press("Space");
+    await commit();
+  }
+  await element(page.getByRole("alert")).toContainText(`${t("common.failed.code.payroll_busy")} ${t("common.failed.retryAfter", { seconds: "5" })}`);
+  await element(page.getByText(t("approvals.viewer.changed"))).toHaveCount(0);
+  await commit();
+  await element(page.getByRole("status").filter({ hasText: t(RECORDED[decision][1]) })).toBeVisible();
+  expect(sent).toBe(2);
 });

@@ -11,11 +11,13 @@ mod company;
 mod cost;
 #[path = "support/toggled_harness.rs"]
 mod harness;
+#[path = "support/run_scale_overtime.rs"]
+mod overtime;
+#[path = "support/run_scale_years.rs"]
+mod years;
 
-use company::{
-    DAYS_CLOSED, MONTHS_BEHIND, can_be_cut, close_again, company, everything, sql, two_years_behind,
-};
-use cost::{Cost, EXPLAINED};
+use company::{DAYS_CLOSED, MONTHS_BEHIND, can_be_cut, close_again, company, everything, sql};
+use cost::{Cost, EXPLAINED, ONCE};
 use harness::{Harness, SyntheticAccounts, call};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -46,7 +48,37 @@ struct Costs<'a> {
     steps: Vec<Step>,
 }
 
-impl Costs<'_> {
+impl<'a> Costs<'a> {
+    async fn new(h: &'a Harness, before: Before) -> Self {
+        // A kind of event first met while nobody listens may be told to nobody after either.
+        let _ = tracing::subscriber::set_global_default(Cost::default());
+        // A session's first request stores its own idle time.
+        sql(
+            h,
+            "UPDATE auth_refresh_token_families SET idle_timeout_minutes = 30".into(),
+        )
+        .await;
+        // One connection of the application: the plans come back on it.
+        // rls-arming: ok the module is loaded as owner; every request runs as console_rt.
+        let rt = PgPoolOptions::new()
+            .max_connections(1)
+            .after_connect(|connection, _| {
+                Box::pin(async move {
+                    sqlx::raw_sql(EXPLAINED).execute(connection).await?;
+                    Ok(())
+                })
+            })
+            .connect_with(h.pool.connect_options().as_ref().clone())
+            .await
+            .unwrap();
+        Costs {
+            h,
+            rt,
+            before,
+            steps: Vec::new(),
+        }
+    }
+
     async fn step(&mut self, name: &str, token: &str, uri: &str, body: Option<Value>) -> Value {
         let method = if name.starts_with("read") {
             "GET"
@@ -76,7 +108,7 @@ impl Costs<'_> {
             .with_subscriber(cost.clone())
             .await;
         assert!(status.is_success(), "{name}: {status} {answer}");
-        let (statements, rows, again) = cost.so_far();
+        let (statements, rows, again, passes) = cost.so_far();
         // The month locks are asked for each close, a few times at most, and the members listed once: neither for each line.
         let most = 3.0 * (MONTHS_BEHIND + 2) as f64;
         assert!(
@@ -84,52 +116,49 @@ impl Costs<'_> {
             "{name}: {again} times to the locks or members"
         );
         assert!(name != "submit" || again > 0.0, "nothing went to the locks");
+        assert!(
+            passes.iter().all(|passes| *passes <= 1.0),
+            "{name}: {passes:?} passes over {ONCE:?}"
+        );
+        assert!(
+            name != "calculate" || passes.iter().all(|passes| *passes == 1.0),
+            "{passes:?} passes over {ONCE:?}: 0 where a statement no longer calls it by that name"
+        );
         self.steps.push((name.to_owned(), statements, rows));
         answer
+    }
+
+    /// Answers every question a calculated run asks, and says how many there were.
+    async fn answer_questions(&mut self, maker: &str, p: &str, action: &str) -> usize {
+        let first = format!("{p}/exceptions?limit=500");
+        let questions = self.step("read the questions", maker, &first, None).await;
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM payroll_run_exceptions WHERE run_id = $1::text::uuid",
+        )
+        .bind(p.trim_start_matches('/'))
+        .fetch_all(&self.h.pool)
+        .await
+        .unwrap();
+        assert_eq!(questions["open"], ids.len(), "{questions}");
+        let answers = json!({"exception_ids": ids, "action": action, "reason": "Seen",
+            "expected_version": questions["decision_version"]});
+        let resolve = format!("{p}/exceptions/resolve");
+        self.step("answer the questions", maker, &resolve, Some(answers))
+            .await;
+        ids.len()
     }
 }
 
 /// Pays the group's October as the product does, step by step.
 async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, before: Before) -> Vec<Step> {
-    // A kind of event first met while nobody listens may be told to nobody after either.
-    let _ = tracing::subscriber::set_global_default(Cost::default());
     let [maker, decider, clerk] = tokens;
-    // A session's first request stores its own idle time.
-    sql(
-        h,
-        "UPDATE auth_refresh_token_families SET idle_timeout_minutes = 30".into(),
-    )
-    .await;
-    // One connection of the application: the plans come back on it.
-    // rls-arming: ok the module is loaded as owner; every request runs as console_rt.
-    let rt = PgPoolOptions::new()
-        .max_connections(1)
-        .after_connect(|connection, _| {
-            Box::pin(async move {
-                sqlx::raw_sql(EXPLAINED).execute(connection).await?;
-                Ok(())
-            })
-        })
-        .connect_with(h.pool.connect_options().as_ref().clone())
-        .await
-        .unwrap();
-    let mut c = Costs {
-        h,
-        rt,
-        before,
-        steps: Vec::new(),
-    };
+    let mut c = Costs::new(h, before).await;
     let wanted = json!({"pay_group_id": group, "kind": "REGULAR"});
     let run = c.step("create", maker, "", Some(wanted)).await["id"].clone();
     let p = format!("/{}", run.as_str().unwrap());
     c.step("read the new run", maker, &p, None).await;
-    c.step(
-        "read the close",
-        maker,
-        &format!("{p}/close-preflight"),
-        None,
-    )
-    .await;
+    let ready = format!("{p}/close-preflight");
+    c.step("read the close", maker, &ready, None).await;
     c.step(
         "close attendance",
         maker,
@@ -183,29 +212,8 @@ async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, before: Before) -> 
         None,
     )
     .await;
-    let questions = c
-        .step(
-            "read the questions",
-            maker,
-            &format!("{p}/exceptions?limit=1"),
-            None,
-        )
-        .await;
-    assert_eq!(questions["open"], people.len(), "{questions}");
-    let ids: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM payroll_run_exceptions WHERE run_id = $1::text::uuid")
-            .bind(run.as_str())
-            .fetch_all(&h.pool)
-            .await
-            .unwrap();
-    c.step(
-        "answer the questions",
-        maker,
-        &format!("{p}/exceptions/resolve"),
-        Some(json!({"exception_ids": ids, "action": "CONFIRM",
-            "expected_version": questions["decision_version"]})),
-    )
-    .await;
+    let open = c.answer_questions(maker, &p, "CONFIRM").await;
+    assert_eq!(open, people.len());
     let submitted = c.step("submit", maker, &format!("{p}/submit"), None).await;
     c.step(
         "approve",
@@ -316,23 +324,6 @@ fn assert_read_before_close(many: &[Step]) {
     let days = ((FEW + MANY) * DAYS_CLOSED) as f64;
     let read = many.iter().find(|step| step.0 == "read the close").unwrap();
     assert!(read.2 < 9.5 * days, "{days} days closed, {read:?}");
-}
-
-/// Two employers of as many people, the second with two years behind it, and no statistics at all, as after a first
-/// import. A step of the first run may read everyone's closed days about a dozen times over, one of the second a
-/// person's earlier months some times over: neither may read them anew for each other person or month.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_run_costs_no_more_for_the_years_behind_it(pool: PgPool) {
-    let (h, tokens, [new, old]) = company(pool, [FEW, FEW]).await;
-    let first = pay(&h, &tokens, new, Before::Nothing).await;
-    let days = (2 * FEW * DAYS_CLOSED) as f64;
-    let much: Vec<_> = first.iter().filter(|step| step.2 > 16.0 * days).collect();
-    assert!(much.is_empty(), "{days} days closed, {much:?}");
-    two_years_behind(&h, old).await;
-    let later = pay(&h, &tokens, old, Before::Nothing).await;
-    assert_in_step(&first, &later, |rows| {
-        rows * 1.5 + (60 * MONTHS_BEHIND * FEW) as f64
-    });
 }
 
 /// The server's time limit cuts a step at the last thing each writes, its own audit entry: nothing of the step

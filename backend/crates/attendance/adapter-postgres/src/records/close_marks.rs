@@ -8,7 +8,7 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
-use super::day::evaluate_day;
+use super::day::{Evaluated, evaluate_day};
 use super::decisions::DayRecords;
 use super::roster::load_members;
 use super::thresholds::RecordSettings;
@@ -16,6 +16,14 @@ use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::load_org;
 use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
+
+pub(super) fn count_blocking(counts: &mut BTreeMap<Mark, i64>, day: &Evaluated) {
+    for mark in &day.marks {
+        if mark.tone_on(day.declared) == Tone::Blocking {
+            *counts.entry(*mark).or_insert(0) += 1;
+        }
+    }
+}
 
 /// Blocking marks from `first` through `last`, by mark; `branch` limits them to the people placed there.
 pub(crate) async fn blocking_marks(
@@ -43,11 +51,7 @@ pub(crate) async fn blocking_marks(
                 let entry = records.entries.get(&(member.id, day));
                 let thresholds = settings.for_entity(person.legal_entity_id)?;
                 let evaluated = evaluate_day(&u, &person, day, entry, &records, today, thresholds);
-                for mark in evaluated.marks {
-                    if mark.tone_on(evaluated.declared) == Tone::Blocking {
-                        *counts.entry(mark).or_insert(0) += 1;
-                    }
-                }
+                count_blocking(&mut counts, &evaluated);
             }
             day += Duration::days(1);
         }

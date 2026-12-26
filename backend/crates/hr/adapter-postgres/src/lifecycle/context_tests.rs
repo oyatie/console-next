@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::{
     guards::{RecordGuards, check_record_guards_with_facts},
+    lookups::Lookups,
     normalize::normalize_lifecycle_transition,
     prepare::prepare_lifecycle_event_with_context,
     schedule_sql::load_schedules_many,
@@ -66,6 +67,7 @@ async fn batched_contract_end_facts_accept_the_current_pin_and_refuse_a_stale_pi
             transition,
             on,
             Some((Some(&head.current), &[])),
+            &mut Lookups::default(),
         )
         .await
         .unwrap();
@@ -122,6 +124,7 @@ async fn batched_schedules_preserve_exit_ownership_instead_of_replacing_the_exit
         transition,
         today_kst(),
         Some((Some(&head.current), &rows)),
+        &mut Lookups::default(),
     )
     .await
     .err()
@@ -158,6 +161,7 @@ async fn batched_heads_do_not_admit_another_tenants_employee(pool: PgPool) {
         transition,
         today_kst(),
         Some((heads.get(&foreign).map(|head| &head.current), &[])),
+        &mut Lookups::default(),
     )
     .await
     .err()

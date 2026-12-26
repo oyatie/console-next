@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { configure } from "@console/api";
-import { fmtDate, fmtKrw } from "@console/i18n/format";
+import { fmtDate, fmtKrw, fmtMinutes } from "@console/i18n/format";
 import { loadCatalog, t } from "@console/i18n";
 import { approvalPages, approvalDocumentQuery, bulkDecideApprovals, decideApproval } from "./api";
 
@@ -112,6 +112,7 @@ test.each(["ko", "en"] as const)("payroll source and payroll facts localize in %
       { key: "gross_total", label: "gross_total", value: "9007199254740993" },
       { key: "net_total", label: "net_total", value: "1234567" },
       { key: "provisional_lines", label: "Provisional lines", value: "1200" },
+      { key: "overtime_without_pay", label: "Overtime with no extra pay", value: "2 people, 540m" },
       { key: "payroll_status", label: "Payroll status", value: "SUBMITTED" },
     ],
     effective_date: "2026-12-25",
@@ -139,6 +140,8 @@ test.each(["ko", "en"] as const)("payroll source and payroll facts localize in %
     { key: "gross_total", label: t("approvals.payrollFact.gross_total"), value: fmtKrw("9007199254740993") },
     { key: "net_total", label: t("approvals.payrollFact.net_total"), value: fmtKrw("1234567") },
     { key: "provisional_lines", label: t("approvals.payrollFact.provisional_lines"), value: "1,200" },
+    { key: "overtime_without_pay", label: t("approvals.payrollFact.overtime_without_pay"),
+      value: t("payrollRun.overtime.summary", { count: 2, hours: fmtMinutes(540) }) },
     { key: "payroll_status", label: t("approvals.payrollFact.payroll_status"), value: t("payroll.run.SUBMITTED") },
   ]);
   expect(result.sources).toEqual([{ key: "payroll", label: t("approvals.source.payroll"), count: 1 }]);

@@ -142,6 +142,11 @@ pub(super) fn build_projected_item(
     if let Some(n) = provisional_lines.filter(|n| *n > 0) {
         facts.push(json!({ "key": "provisional_lines", "label": "Provisional lines", "value": n.to_string() }));
     }
+    let people: i64 = row.try_get("overtime_people").map_err(db)?;
+    if people > 0 {
+        let minutes: i64 = row.try_get("overtime_minutes").map_err(db)?;
+        facts.push(json!({ "key": "overtime_without_pay", "label": "Overtime with no extra pay", "value": format!("{people} people, {minutes}m") }));
+    }
     facts.push(json!({ "key": "payroll_status", "label": "Payroll status", "value": run_status }));
 
     let due_iso = due_at.map(|ts| {

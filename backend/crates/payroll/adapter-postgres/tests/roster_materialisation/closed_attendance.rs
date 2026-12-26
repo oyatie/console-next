@@ -17,6 +17,8 @@ mod close;
 mod dropped;
 #[path = "closed_attendance_source.rs"]
 mod source;
+#[path = "closed_attendance_upload_order.rs"]
+mod upload_order;
 
 /// Regular, overtime, night, holiday and holiday-overtime minutes of a line, and their snapshots.
 type LineMinutes = (

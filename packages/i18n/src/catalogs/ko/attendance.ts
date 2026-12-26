@@ -86,6 +86,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.firstRun.standard.noun": "표준 근무",
   "attendance.firstRun.standard.name": "표준 09:00–18:00",
   "attendance.firstRun.standard.done": "{month}부터 모든 법인이 표준 근무를 따릅니다",
+  "attendance.firstRun.standard.busy": "다른 작업이 급여 기간 또는 회계 기간을 사용하는 중이라 표준 근무를 아직 모두 지정하지 못했습니다.",
   "attendance.firstRun.schedule.action": "근무 일정 지정",
   "attendance.firstRun.pattern.action": "근무 유형 추가",
   // Levels, nearest first
@@ -141,7 +142,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.refusal.crew_name_taken": "이 사업장에 같은 이름의 근무조가 있습니다. 다른 이름을 입력하십시오.",
   "attendance.refusal.crew_membership_overlap": "그날 이후로 이미 다른 근무조에 예정된 사람이 있습니다. 그 예정을 먼저 정리하십시오.",
   "attendance.refusal.employee_not_in_workplace": "이 근무조의 사업장에 배치되지 않은 사람이 있습니다. 같은 사업장 사람만 추가할 수 있습니다.",
-  "attendance.refusal.holiday_month_closed": "마감된 달에 걸리는 약정휴일은 추가할 수 없습니다. 시작 연도를 변경하거나 기간 잠금 해제를 요청하십시오.",
+  "attendance.refusal.holiday_month_closed": "마감된 달의 약정휴일은 변경할 수 없습니다. 다른 연도를 선택하거나 기간 잠금 해제를 요청하십시오.",
   "attendance.refusal.holiday_retire_year_invalid": "사용 중지는 올해나 그 뒤 연도부터 할 수 있습니다.",
   "attendance.refusal.holiday_rule_invalid": "날짜 규칙이 맞지 않습니다. 하루는 날짜를, 매년은 월과 일을 선택하십시오.",
   "attendance.monthConsole.filter.label": "근태 필터",

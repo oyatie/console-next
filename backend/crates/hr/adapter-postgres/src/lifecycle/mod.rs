@@ -30,6 +30,7 @@ pub mod group_transfer;
 pub mod guards;
 pub mod hooks;
 mod insert;
+mod lookups;
 pub mod placement;
 pub mod title_reason;
 pub mod void;

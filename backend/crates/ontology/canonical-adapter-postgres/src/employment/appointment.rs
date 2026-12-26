@@ -10,7 +10,7 @@ use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// The validated head left by a lifecycle APPOINT, shared by single and bulk writes.
+/// The validated head left by a lifecycle APPOINT or TRANSFER, shared by single and bulk writes.
 pub struct AppointmentHead<'a> {
     pub valid_from: OffsetDateTime,
     pub company: &'a str,
@@ -22,7 +22,7 @@ pub struct AppointmentHead<'a> {
     pub job: Option<&'a str>,
 }
 
-/// Apply validated appointments to existing heads; callers own authorization and rollback.
+/// Apply validated appointments and transfers to existing heads; callers own authorization and rollback.
 pub async fn apply_appointment_heads_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,

@@ -88,6 +88,7 @@ export const enAttendanceSchedule = {
   "attendanceSchedule.cancel.reason": "Reason",
   "attendanceSchedule.cancel.reason.example": "Wrong start date chosen",
   "attendanceSchedule.cancel.needReason": "Enter a reason to cancel",
+  "attendanceSchedule.cancel.monthClosed": "This schedule reaches into a closed month. To cancel it, request a period unlock.",
   "attendanceSchedule.cancel.commit": "Cancel before it starts",
   "attendanceSchedule.cancel.consequence": "Cancels the {date} schedule of {scope} · it stays in history as cancelled and the scope keeps its current schedule",
   "attendanceSchedule.cancel.done": "Cancelled the {pattern} schedule of {scope} (from {date})",

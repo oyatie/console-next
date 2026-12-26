@@ -24165,7 +24165,7 @@ export interface components {
         EmployeeImportCrewPerson: {
             employee_id: components["schemas"]["Uuid"];
             name: string;
-            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters) or crew_unplaced (not placed at a workplace today). */
+            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters), schedule_month_closed (attendance of this or a later month is closed at the workplace) or crew_unplaced (not placed at a workplace today). */
             reason: string;
         };
         EmployeeImportCrews: {
@@ -31173,6 +31173,11 @@ export interface components {
              * @description Whole KRW won. null when the delta is not derivable from a verified source.
              */
             amount_delta_won: number | null;
+            /**
+             * Format: int64
+             * @description On OVERTIME_ALLOWANCE for a calculated line, the whole KRW won that the last calculation has for overtime. null when the pay names no overtime, which is not the same as 0. Absent otherwise, and from older servers.
+             */
+            overtime_pay_won?: number | null;
             summary_ko: string;
             detail: {
                 attendance_holds?: ({
@@ -31835,6 +31840,13 @@ export interface components {
             exceptions_open: number;
             /** Format: int64 */
             exceptions_total: number;
+            /** @description Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because the pay names no overtime or 0 won. null when there is none, and when scope_limited is true. Always sent; optional for older servers. */
+            overtime_without_pay?: {
+                /** Format: int64 */
+                people: number;
+                /** Format: int64 */
+                minutes: number;
+            } | null;
             /** @description Latest stored calculation version, over every line the caller may read. It ignores the filters, so it is the figure to submit, approve or pay on. null until the run has been calculated. */
             calculation: components["schemas"]["PayrollRunCalcSummary"] | null;
             /** @description Figures of exactly the lines that lines_total counts. It follows the filters, so it must not be used for a decision; calculation is for that. Always sent; optional for older servers. */
@@ -37656,7 +37668,7 @@ export interface components {
             reason_code: string | null;
             /** @enum {string} */
             state: "SCHEDULED" | "WAITING" | "APPLIED" | "FAILED" | "CANCELLED";
-            /** @description A FAILED apply's refusal (`code`, `message`, `refusals`). */
+            /** @description A FAILED apply's refusal (`code`, `message`, `refusals`, as a refused plan names them). */
             failure: Record<string, never> | null;
             /** Format: date-time */
             created_at: string;
@@ -75384,7 +75396,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person). */
+            /** @description `date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person; a locked payroll or accounting period on `closed_on`, or on the day before it for an exit the plan opens, is named once, as `period_locked` with `day`, `domain`, `lock_id`, `period_start` and `period_end`, without a person; an exit from before the plan keeps its own date and is named as `exit_day_locked`, with `exit_case_id` and the same fields). */
             422: {
                 headers: {
                     [name: string]: unknown;

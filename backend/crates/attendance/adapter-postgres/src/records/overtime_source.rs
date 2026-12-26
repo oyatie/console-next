@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use console_attendance_application::overtime::OvertimeWorkSource;
+use console_attendance_domain::close::month_of;
 use console_attendance_domain::records::{IntervalCategory, IntervalReason, Thresholds};
 use console_attendance_domain::schedule::{DayKind, Window};
 use sqlx::{Postgres, Transaction};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use time::Date;
 use uuid::Uuid;
 
 use super::day::evaluate_day;
 use super::decisions::DayRecords;
 use super::overtime_holds::lock_payroll_months;
-use super::roster::load_members;
+use super::roster::{Member, load_members};
 use crate::schedule::{
     ScheduleStoreError,
     org::load_org,
@@ -25,47 +28,89 @@ pub(super) fn pay_component(category: IntervalCategory, day: DayKind) -> Option<
     }
 }
 
-/// Verify a payroll claim in its caller's RLS-armed transaction. The same lock
+/// Verify payroll claims in their caller's RLS-armed transaction. The same lock
 /// serializes official entry corrections and decision reversals through commit.
 pub async fn verify_overtime_source(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     work: &OvertimeWorkSource,
 ) -> Result<bool, ScheduleStoreError> {
-    verify(tx, org, work, None).await
+    verify(tx, org, &[(work, None)]).await
 }
 
-/// As above, additionally require the requested pay component on every minute.
-pub async fn verify_overtime_component(
+/// As above, additionally require the requested pay component on every minute of each claim.
+pub async fn verify_overtime_components(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
-    work: &OvertimeWorkSource,
-    component: &str,
+    claims: &[(&OvertimeWorkSource, &str)],
 ) -> Result<bool, ScheduleStoreError> {
-    verify(tx, org, work, Some(component)).await
+    let claims: Vec<_> = claims.iter().map(|&(work, c)| (work, Some(c))).collect();
+    verify(tx, org, &claims).await
 }
 
+type Claim<'a> = (&'a OvertimeWorkSource, Option<&'a str>);
+
+/// Reads each month that has claims once, whatever their number, and checks every claim in it.
 async fn verify(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
-    work: &OvertimeWorkSource,
-    component: Option<&str>,
+    claims: &[Claim<'_>],
 ) -> Result<bool, ScheduleStoreError> {
-    let start = work.from_minutes;
-    let end = work.to_minutes;
-    if !(0..2880).contains(&start) || end <= start || end > 2880 {
-        return Ok(false);
+    let mut months: BTreeMap<Date, Vec<Claim<'_>>> = BTreeMap::new();
+    for &(work, component) in claims {
+        let (start, end) = (work.from_minutes, work.to_minutes);
+        if !(0..2880).contains(&start) || end <= start || end > 2880 {
+            return Ok(false);
+        }
+        let month = months.entry(month_of(work.work_date)).or_default();
+        month.push((work, component));
     }
-    let date = work.work_date;
-    lock_payroll_months(tx, org, date, date, &[]).await?;
-    let records = DayRecords::load(tx, org, date, date, &[work.employee_id]).await?;
+    let held: Vec<Date> = months.keys().copied().collect();
+    let (Some(&first), Some(&last)) = (held.first(), held.last()) else {
+        return Ok(true);
+    };
+    lock_payroll_months(tx, org, first, first, &held).await?;
+    let model = load_org(tx).await?;
+    let u = Universe::load(tx, model, (first.year(), last.year())).await?;
+    for (month, claims) in &months {
+        let people: BTreeSet<Uuid> = claims.iter().map(|(work, _)| work.employee_id).collect();
+        let people: Vec<Uuid> = people.into_iter().collect();
+        let days = claims.iter().map(|(work, _)| work.work_date);
+        let (first, last) = (
+            days.clone().min().unwrap_or(*month),
+            days.max().unwrap_or(*month),
+        );
+        let records = DayRecords::load(tx, org, first, last, &people).await?;
+        let members: HashMap<Uuid, Member> = load_members(tx, first, last, Some(&people))
+            .await?
+            .into_iter()
+            .map(|member| (member.id, member))
+            .collect();
+        for claim in claims {
+            if !holds(&u, &records, &members, claim) {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Whether the claim names the day's current entry and a decision that covers it, and every minute
+/// of it was recognised as approved work of the component.
+fn holds(
+    u: &Universe,
+    records: &DayRecords,
+    members: &HashMap<Uuid, Member>,
+    &(work, component): &Claim<'_>,
+) -> bool {
+    let (start, end, date) = (work.from_minutes, work.to_minutes, work.work_date);
     let key = (work.employee_id, date);
     let Some(entry) = records
         .entries
         .get(&key)
         .filter(|entry| entry.id == work.entry_id)
     else {
-        return Ok(false);
+        return false;
     };
     let covered = records.decisions.get(&key).is_some_and(|d| {
         d.approved_sources.iter().any(|(kind, id, w, _)| {
@@ -76,23 +121,17 @@ async fn verify(
         })
     });
     if !covered {
-        return Ok(false);
+        return false;
     }
-    let Some(person) = load_members(tx, date, date, Some(&[work.employee_id]))
-        .await?
-        .pop()
-        .and_then(|m| m.on(date))
-    else {
-        return Ok(false);
+    let Some(person) = members.get(&work.employee_id).and_then(|m| m.on(date)) else {
+        return false;
     };
-    let model = load_org(tx).await?;
-    let u = Universe::load(tx, model, (date.year(), date.year())).await?;
     let day = evaluate_day(
-        &u,
+        u,
         &person,
         date,
         Some(entry),
-        &records,
+        records,
         today_kst(),
         Thresholds::default(),
     );
@@ -101,7 +140,7 @@ async fn verify(
             .iter()
             .any(|&(s, e)| i32::from(s) <= start && end <= i32::from(e))
     {
-        return Ok(false);
+        return false;
     }
     let verified: i32 = day
         .intervals
@@ -121,7 +160,7 @@ async fn verify(
         })
         .map(|i| (i32::from(i.end).min(end) - i32::from(i.start).max(start)).max(0))
         .sum();
-    Ok(verified == end - start)
+    verified == end - start
 }
 
 #[cfg(test)]

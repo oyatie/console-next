@@ -210,27 +210,18 @@ pub async fn record_wage_sources_in_tx(
             insured: input.payroll.employer_insurance.is_some(),
         });
         if let Some(reconciliation) = &input.reconciliation {
-            itemized.push((employee, current + 1, gross, premium, reconciliation));
+            itemized.push(super::overtime::Itemized {
+                employee,
+                revision: current + 1,
+                gross,
+                overtime: premium,
+                input: reconciliation,
+            });
         }
     }
     batch::write_in_tx(tx, run_id, verifier, &month, &accepted).await?;
-    // shortcut: two statements an itemized interval, at most 1,000 an upload, and more for each when
-    // the run is calculated and approved; settle them in one pass before a whole company itemizes.
-    for (employee, revision, gross, premium, reconciliation) in itemized {
-        let cutoff = run.variable_period_end.unwrap_or(run.period_end);
-        super::overtime::write(
-            tx,
-            run_id,
-            employee,
-            revision,
-            cutoff,
-            gross,
-            premium,
-            reconciliation,
-        )
-        .await?;
-    }
-    Ok(())
+    let cutoff = run.variable_period_end.unwrap_or(run.period_end);
+    super::overtime::write(tx, run_id, cutoff, &itemized).await
 }
 
 fn refused_for(employee_id: Uuid, name: String, error: LifecycleError) -> LifecycleError {

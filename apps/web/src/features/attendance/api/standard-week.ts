@@ -15,7 +15,7 @@ const standardWeek = (name: string): PatternInput => ({
 
 /**
  * Adds the standard week, or reuses the one added before, and gives it to every legal entity from the month's first day.
- * Each write's key derives from the one intent, so a retry replays the writes already made instead of repeating them.
+ * Each write's key derives from the one intent, so after a lost answer a retry replays the writes already made.
  */
 export async function applyStandardSchedule({ patterns, entities, month, key }: {
   patterns: Pick<Pattern, "id" | "name" | "status">[];

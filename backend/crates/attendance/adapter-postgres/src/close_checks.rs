@@ -7,10 +7,10 @@ use console_attendance_application::{CloseChecks, UndecidedLeaveRead};
 use console_attendance_domain::records::Mark;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
-use time::{Date, Duration};
+use time::Date;
 use uuid::Uuid;
 
-use crate::{AttendanceStoreError, ScheduleStoreError, month_after, records};
+use crate::{AttendanceStoreError, ScheduleStoreError, month_after};
 
 /// Leave of the month still waiting for a decision, up to the person's last day of work. A branch's
 /// close waits for the days the person is placed there, as it then keeps them from being approved.
@@ -56,6 +56,16 @@ pub(crate) async fn undecided_leave(
         .collect())
 }
 
+/// The grid reads the same sources the counts of [`close_checks`] do; one it cannot read makes the check unavailable.
+pub(crate) fn unavailable(error: ScheduleStoreError) -> AttendanceStoreError {
+    match error {
+        ScheduleStoreError::Sql(source) => AttendanceStoreError::CloseSourceUnavailable(source),
+        other => other.into(),
+    }
+}
+
+/// The checks of a close before its days are judged; [`judged`] adds the rest. Leave decided while they are is shown
+/// as pending, and the days have it: counted afterwards it would be in neither.
 pub(crate) async fn close_checks(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -76,17 +86,6 @@ pub(crate) async fn close_checks(
         }
     }
     let next = month_after(month)?;
-    // The grid reads the same sources the counts below do; one it cannot read makes the check unavailable.
-    let blocking_marks =
-        records::close_marks::blocking_marks(tx, org, month, next - Duration::days(1), branch)
-            .await
-            .map_err(|error| match error {
-                ScheduleStoreError::Sql(source) => {
-                    AttendanceStoreError::CloseSourceUnavailable(source)
-                }
-                other => other.into(),
-            })?;
-    let open:i64=sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE status='OPEN' AND work_date >= $1 AND work_date < $2 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
     let pending: i64 = sqlx::query_scalar(concat!("SELECT count(*)", undecided_leave!()))
         .bind(month)
         .bind(next)
@@ -102,10 +101,28 @@ pub(crate) async fn close_checks(
     .fetch_one(tx.as_mut())
     .await?;
     Ok(CloseChecks {
-        open_exceptions: open,
+        open_exceptions: 0,
         pending_leave: pending,
         already_closed: closed,
-        blocking_marks: Some(blocking_marks),
+        blocking_marks: None,
+    })
+}
+
+/// Adds the marks the days were judged to have, and the open exceptions: one raised while they were judged holds the
+/// close. None is resolved meanwhile, that asks for the month's lock.
+pub(crate) async fn judged(
+    tx: &mut Transaction<'_, Postgres>,
+    month: Date,
+    branch: Option<Uuid>,
+    checks: CloseChecks,
+    marks: BTreeMap<Mark, i64>,
+) -> Result<CloseChecks, AttendanceStoreError> {
+    let next = month_after(month)?;
+    let open_exceptions: i64 = sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE status='OPEN' AND work_date >= $1 AND work_date < $2 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
+    Ok(CloseChecks {
+        open_exceptions,
+        blocking_marks: Some(marks),
+        ..checks
     })
 }
 pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, AttendanceStoreError> {

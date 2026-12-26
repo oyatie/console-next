@@ -86,6 +86,7 @@ export const enImportReview = {
   "importReview.crews.heldList": "People held",
   "importReview.crews.reason.crew_membership_overlap": "Already in another crew today or later",
   "importReview.crews.reason.crew_name_invalid": "The crew name is over 40 characters",
+  "importReview.crews.reason.schedule_month_closed": "Attendance of this or a later month is closed",
   "importReview.crews.reason.crew_unplaced": "Not placed at a workplace today",
   "importReview.crews.assign": "{count, plural, one {Assign # person to crews from today} other {Assign # people to crews from today}}",
   "importReview.crews.done": "{count, plural, one {# person joined a crew} other {# people joined crews}}.",

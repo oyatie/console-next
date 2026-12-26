@@ -61,7 +61,7 @@ pub(super) async fn covered(
          WHERE run_id=$1 AND id=$2 AND employee_id=($3::jsonb->>'employee_id')::uuid")
         .bind(run).bind(exception).bind(hold).fetch_optional(tx.as_mut()).await? else {return Ok(false);};
     console_platform_db::period_lock::lock_attendance_month(tx, org, month).await?;
-    Ok(sqlx::query_scalar("WITH held AS (
+    Ok(sqlx::query_scalar(concat!("WITH held AS (
           SELECT h.org_id,h.employee_id,(x->>'work_date')::date AS work_date,
             (x->>'from_minutes')::int AS start_min,(x->>'to_minutes')::int AS end_min,(x->>'entry_id')::uuid AS entry_id
           FROM payroll_run_exceptions h CROSS JOIN (SELECT $3::jsonb AS x) v
@@ -91,15 +91,15 @@ pub(super) async fn covered(
         ), credited AS (
           SELECT o.pay_component,int4range(o.from_minutes,o.to_minutes) AS span FROM held h
           JOIN payroll_overtime_settlements o USING (org_id,employee_id,work_date)
-          WHERE o.run_id=$1 AND o.revision=(SELECT max(s.revision) FROM payroll_wage_sources s WHERE
-            (s.org_id,s.run_id,s.employee_id)=(o.org_id,o.run_id,o.employee_id))
-        ), components AS (
+          WHERE o.run_id=$1 AND ",
+        settlement_counts!(),
+        "), components AS (
           SELECT jsonb_array_elements_text(CASE WHEN jsonb_array_length($3::jsonb->'pay_components')>0 THEN
             $3::jsonb->'pay_components' ELSE '[\"UNCLASSIFIED\"]'::jsonb END) AS component
         ) SELECT EXISTS(SELECT 1 FROM held h WHERE NOT EXISTS (
           SELECT 1 FROM components c WHERE NOT COALESCE((
             SELECT range_agg(span) @> int4range(h.start_min,h.end_min) FROM (
               SELECT span FROM dispositions UNION ALL SELECT span FROM credited WHERE pay_component=c.component
-            ) coverage),false)))")
+            ) coverage),false)))"))
         .bind(run).bind(exception).bind(hold).fetch_one(tx.as_mut()).await?)
 }

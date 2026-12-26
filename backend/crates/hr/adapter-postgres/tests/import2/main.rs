@@ -11,6 +11,7 @@ mod atomic_apply;
 mod catalogue;
 mod company_names;
 mod crews;
+mod crews_beside;
 mod crews_grant;
 mod crews_rollback;
 #[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]

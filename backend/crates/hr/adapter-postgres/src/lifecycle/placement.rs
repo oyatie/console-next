@@ -17,9 +17,8 @@
 //!   legal entity: the same split, with the event id as the assignments'
 //!   `group_transfer_id`.
 
-use console_entity_adapter_postgres::employment_hire::unit_placement;
 use console_entity_adapter_postgres::employment_moves::{
-    self, MoveTarget, MoveWrite, entity_label, open_workplace_entity, placement_on, unit_workplace,
+    self, MoveTarget, MoveWrite, entity_label,
 };
 use console_hr_domain::lifecycle::event::NormalizedEmployeeLifecycleTransition;
 use console_hr_domain::text::parse_yyyy_mm_dd;
@@ -31,6 +30,7 @@ use sqlx::Postgres;
 use time::Date;
 use uuid::Uuid;
 
+use super::lookups::Lookups;
 use super::title_reason::coded;
 use crate::HrError;
 
@@ -103,30 +103,6 @@ fn cross_entity(field: &str, value: Uuid, from: Uuid, to: Uuid) -> HrError {
     }
 }
 
-/// TR-33: the legal entity of the unit a TRANSFER moves the employee to must
-/// be theirs. A department has no placement of its own, so its legal entity
-/// is its nearest placed ancestor's (the workplace's SITE unit); an unplaced
-/// unit is not judged.
-async fn same_entity_unit(
-    tx: Tx<'_, '_>,
-    org: Uuid,
-    unit: Uuid,
-    from: Uuid,
-) -> Result<(), HrError> {
-    match unit_placement(tx.as_mut(), org, unit)
-        .await
-        .map_err(coded)?
-    {
-        Some(at) if at.legal_entity_id != from => Err(cross_entity(
-            "to_org_unit_id",
-            unit,
-            from,
-            at.legal_entity_id,
-        )),
-        _ => Ok(()),
-    }
-}
-
 /// The transfer a TRANSFER makes, if any: the explicit `to_workplace_id`, else
 /// the workplace of the unit it moves the employee to. `None` when the
 /// employee stays at their workplace, or when only the unit implies a move
@@ -136,23 +112,23 @@ async fn same_entity_unit(
 /// # Errors
 /// 422 `org_unit_at_other_workplace` / `workplace_not_open` /
 /// `transfer_cross_entity`; 409 `employee_unassigned` (explicit move).
-pub async fn resolve_workplace_move(
+pub(super) async fn resolve_workplace_move(
     tx: Tx<'_, '_>,
     org: Uuid,
     employee: Uuid,
     transition: &NormalizedEmployeeLifecycleTransition,
     unit: Option<Uuid>,
+    lookups: &mut Lookups,
 ) -> Result<Option<WorkplaceMove>, HrError> {
     let group = transition.event_type == "GROUP_TRANSFER";
     if !group && transition.event_type != "TRANSFER" {
         return Ok(None);
     }
-    let unit_place = match unit {
-        Some(unit) => unit_workplace(tx.as_mut(), org, unit)
-            .await
-            .map_err(coded)?,
+    let unit_at = match unit {
+        Some(unit) => lookups.unit_place(tx, org, unit).await?,
         None => None,
     };
+    let unit_place = unit_at.map(|at| at.workplace_id);
     let explicit = transition.to_workplace_id;
     if let (Some(asked), Some(at)) = (explicit, unit_place)
         && asked != at
@@ -163,12 +139,22 @@ pub async fn resolve_workplace_move(
         ));
     }
     let on = parse_yyyy_mm_dd(&transition.effective_date)?;
-    let covering = placement_on(tx.as_mut(), org, employee, on)
-        .await
-        .map_err(coded)?
+    let covering = lookups
+        .placement(tx, org, employee, on)
+        .await?
         .and_then(|p| p.legal_entity_id.map(|entity| (p, entity)));
-    if let (false, Some(unit), Some((_, from))) = (group, unit, covering) {
-        same_entity_unit(tx, org, unit, from).await?;
+    // TR-33: the legal entity of the unit a TRANSFER moves the employee to must be theirs. A
+    // department has no placement of its own, so its legal entity is its nearest placed ancestor's
+    // (the workplace's SITE unit); an unplaced unit is not judged.
+    if let (false, Some(unit), Some(at), Some((_, from))) = (group, unit, unit_at, covering)
+        && at.legal_entity_id != from
+    {
+        return Err(cross_entity(
+            "to_org_unit_id",
+            unit,
+            from,
+            at.legal_entity_id,
+        ));
     }
     let Some(workplace) = explicit.or(unit_place) else {
         return Ok(None);
@@ -185,9 +171,7 @@ pub async fn resolve_workplace_move(
     if !group && covering.workplace_id == Some(workplace) {
         return Ok(None);
     }
-    let entity = open_workplace_entity(tx.as_mut(), org, workplace, Some(on))
-        .await
-        .map_err(coded)?;
+    let entity = lookups.open_workplace(tx, org, workplace, on).await?;
     match (group, from == entity) {
         (false, false) => Err(cross_entity("to_workplace_id", workplace, from, entity)),
         (true, true) => Err(coded(
@@ -250,7 +234,6 @@ pub async fn apply_move(
         on,
     )
     .await
-    .map(drop)
     .map_err(coded)
 }
 

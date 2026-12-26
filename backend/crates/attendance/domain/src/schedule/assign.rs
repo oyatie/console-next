@@ -88,15 +88,20 @@ pub fn check_assign(r: &AssignRules<'_>) -> Result<(), ScheduleRefusal> {
         (Some(_), _) => return Err(ScheduleRefusal::StartChoiceInvalid),
         (None, _) => {}
     }
-    let first = month_of(r.effective_from);
-    let last = r.effective_to.map(|end| month_of(end - Duration::days(1)));
-    if r.closed_months
-        .iter()
-        .any(|m| *m >= first && last.is_none_or(|l| *m <= l))
-    {
+    if reaches_closed(r.effective_from, r.effective_to, r.closed_months) {
         return Err(ScheduleRefusal::MonthClosed);
     }
     Ok(())
+}
+
+/// Does a schedule from `from` to the day before `to` plan a day in one of the closed months?
+#[must_use]
+pub fn reaches_closed(from: Date, to: Option<Date>, closed: &[(i32, u8)]) -> bool {
+    let first = month_of(from);
+    let last = to.map(|end| month_of(end - Duration::days(1)));
+    closed
+        .iter()
+        .any(|m| *m >= first && last.is_none_or(|l| *m <= l))
 }
 
 /// A layer may be cancelled only before its first day (KST).

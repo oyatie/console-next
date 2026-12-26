@@ -43,8 +43,8 @@ macro_rules! days_not_listed {
             SELECT 1 FROM employee_pay_group_assignments m
             WHERE m.org_id = a.org_id AND m.employee_id = a.employee_id AND m.pay_group_id = r.group_id AND m.superseded_at IS NULL)
         EXCEPT
-        SELECT l.run_id, l.employee_id FROM runs r
-        JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID'
+        SELECT listed.run_id, listed.employee_id FROM payroll_draft_lines listed
+        WHERE listed.run_id = ANY(ARRAY(SELECT id FROM runs)) AND listed.calculation_status <> 'VOID'
     ), absent AS MATERIALIZED (
         SELECT r.org_id, r.id AS run_id, r.group_id, r.legal_entity_id, e.id AS employee_id,
                e.hire_on, e.exit_on, own.*

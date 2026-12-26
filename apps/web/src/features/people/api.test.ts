@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { configure, session } from "@console/api";
-import { correctEvent, createEmployee, type CreateEmployee } from "./api";
+import { ApiError, configure, session } from "@console/api";
+import { correctEvent, createEmployee, failureOf, unanswered, type CreateEmployee } from "./api";
 
 test("a lost lifecycle correction response keeps the command's key on replay", async () => {
   configure({ baseUrl: "https://console.example", passkeys: { get: async () => null, create: async () => null }, refresh: { kind: "cookie" } });
@@ -38,5 +38,16 @@ test("registration uses one intent key for its employee body and command ledger 
     expect(await sent[0]!.json()).toEqual(body);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+test("other work on the payroll month or period is an answer; any other server fault leaves the outcome unknown", () => {
+  for (const code of ["payroll_busy", "period_busy"]) {
+    expect(unanswered(new ApiError(503, code, "busy"))).toBe(false);
+    expect(failureOf(new ApiError(503, code, "busy"))).toEqual({ kind: "answered" });
+  }
+  for (const lost of [new ApiError(503, "unavailable", "shed"), new ApiError(500, "internal", "fault"), new ApiError(0, "command_unknown", ""), new TypeError("Failed to fetch")]) {
+    expect(unanswered(lost)).toBe(true);
+    expect(failureOf(lost)).toEqual({ kind: "lost" });
   }
 });
