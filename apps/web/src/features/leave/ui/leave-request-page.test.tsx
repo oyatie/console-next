@@ -255,13 +255,26 @@ test("until users/me answers, the page shows that read, not a leave read it neve
 
 test("the approval row names who may decide, or a neutral wording when nobody can be named", () => {
   const step = (order: number, approver_name: string | null, step_kind = "approver") => ({ order, step_kind, role_label: "RAW", approver_name, approver_position: null });
-  expect(formatApprovalSteps([step(1, "Kim"), step(1, "Lee")])).toEqual(["Kim, Lee"]);
-  expect(formatApprovalSteps([step(1, "Kim"), step(1, "Lee"), step(1, "Park"), step(1, "Choi")]))
+  expect(formatApprovalSteps([step(1, "Kim"), step(1, "Lee")], true)).toEqual(["Kim, Lee"]);
+  expect(formatApprovalSteps([step(1, "Kim"), step(1, "Lee"), step(1, "Park"), step(1, "Choi")], true))
     .toEqual([t("leave.teamOverlap.membersAndMore", { names: "Kim, Lee", count: 2 })]);
-  expect(formatApprovalSteps([step(1, null, "branch_hr")])).toEqual([t("leave.approval.branchHr")]);
-  expect(formatApprovalSteps([step(1, null, "nobody")])).toEqual([t("leave.approval.nobody")]);
+  expect(formatApprovalSteps([step(1, null, "branch_hr")], true)).toEqual([t("leave.approval.branchHr")]);
   // A server from before this change still sends its two steps in order.
-  expect(formatApprovalSteps([step(1, "Song", "unit_lead"), step(2, null, "branch_hr")])).toEqual(["Song", t("leave.approval.branchHr")]);
+  expect(formatApprovalSteps([step(1, "Song", "unit_lead"), step(2, null, "branch_hr")], true)).toEqual(["Song", t("leave.approval.branchHr")]);
+});
+
+test("the form says that nobody can decide only once somebody could be given the right to", () => {
+  const steps = [{ order: 1, step_kind: "nobody", role_label: "RAW", approver_name: null, approver_position: null }];
+  const state = {
+    data: { balance: BALANCE, requests: NO_REQUESTS },
+    approvalPreview: { data: { filing_state: "ready", home_branch_id: BALANCE.home_branch_id, branch_name: "Pyeongtaek", org_unit: null, steps } },
+  };
+  const [nobody, neutral] = [t("leave.approval.nobody"), t("leave.approval.branchHr")];
+  const held = renderWithState(state);
+  expect([held.includes(neutral), held.includes(nobody)]).toEqual([true, false]);
+  releasedToggles.add("leave-approval-grants");
+  const released = renderWithState(state);
+  expect([released.includes(neutral), released.includes(nobody)]).toEqual([false, true]);
 });
 
 test("each request nobody has decided can be taken back once that is released, however old it is, and no other can", () => {
