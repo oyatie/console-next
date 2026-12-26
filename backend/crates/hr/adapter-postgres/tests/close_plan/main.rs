@@ -13,9 +13,12 @@ mod close_support;
 mod common;
 mod fixture;
 mod group;
+#[path = "../support/lifecycle_grant.rs"]
+mod lifecycle_grant;
 mod locked_period;
 mod refusals;
 mod scheduled;
+mod taken_back;
 #[allow(dead_code)]
 #[path = "../support/trail_queries.rs"]
 mod trail_queries;
