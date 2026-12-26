@@ -15,8 +15,8 @@ pub mod strict_json;
 use console_kernel_core::{BranchId, OrgId, UserId};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 
-/// The limits every serving role logs in with. `SET ROLE` takes none of them over, so a test that
-/// switches to the role sets them itself.
+/// The limits this repository's database set-up gives every serving role. `SET ROLE` takes none of
+/// them over, so a test that switches to the role sets them itself.
 pub const SERVING_LIMITS: &str = "SET statement_timeout = '30s'; SET lock_timeout = '5s'; \
      SET idle_in_transaction_session_timeout = '30s'; SET transaction_timeout = '45s'";
 
