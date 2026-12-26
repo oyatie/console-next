@@ -50,6 +50,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.submit.blocked": "차단 {count, plural, other {#건}}을 해결해야 진행할 수 있습니다",
   "orgChange.submit.knowing": "알고 진행합니다",
   "orgChange.submit.next": "{role} 결재부터 시작합니다",
+  "orgChange.busy": "다른 작업이 급여 기간 또는 회계 기간을 사용하는 중이라 상신하지 않았습니다. 잠시 후 다시 상신하십시오.",
   "orgChange.unsent": "진행하지 못했습니다 · 사전 점검에서 막힌 {count, plural, other {#건}}을 해결하면 다시 진행할 수 있습니다. 초안은 저장되어 있습니다",
   "orgChange.cancel": "초안 취소",
   "orgChange.cancel.consequence": "{title|을를} 취소합니다. 취소한 초안은 되살릴 수 없습니다",

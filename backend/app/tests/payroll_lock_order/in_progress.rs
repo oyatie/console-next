@@ -149,6 +149,14 @@ fn all(sent: &[Ask], answer: &str) -> Vec<String> {
     wanted.collect()
 }
 
+/// The very same requests once more, now that nobody holds what they wait for.
+async fn again(clerk: &http::Ctx, sent: &[Ask]) {
+    for ask in sent {
+        let (status, answer) = ask.send(clerk).await;
+        assert!(status.is_success(), "{}: {answer}", ask.what);
+    }
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_month_in_progress_is_named_and_nothing_is_saved(pool: PgPool) {
     let (w, clerk, sent) = waiting(&pool).await;
@@ -160,11 +168,7 @@ async fn a_month_in_progress_is_named_and_nothing_is_saved(pool: PgPool) {
     }
     let answers = meanwhile(&pool, &clerk, &sent, held).await;
     assert_eq!(answers, all(&sent, MONTH_BUSY));
-    // The very same requests again, once the month is free.
-    for ask in &sent[..3] {
-        let (status, answer) = ask.send(&clerk).await;
-        assert!(status.is_success(), "{}: {answer}", ask.what);
-    }
+    again(&clerk, &sent[..3]).await;
 }
 
 /// A month being closed has the payroll period as well, for as long as its records are read. An
@@ -181,28 +185,32 @@ async fn a_period_in_progress_is_named_and_nothing_is_saved(pool: PgPool) {
     };
     let correction = json!({"changes":{"hire_date":"2026-01-02"},"reason_code":"DATA_ENTRY_ERROR",
         "expected_updated_at":read["employee"]["updated_at"]});
-    let sent = [
-        post(
-            "promote",
-            &format!("{person}/lifecycle-events"),
-            json!({"event_type":"PROMOTE","effective_date":http::today_kst(),
-                "comment":"promotion","to_position":"Lead"}),
-        ),
-        Ask {
-            method: "PATCH",
-            ..post("correct a hire date", &person, correction)
-        },
+    let correction = Ask {
+        method: "PATCH",
+        ..post("correct a hire date", &person, correction)
+    };
+    let promotion = post(
+        "promote",
+        &format!("{person}/lifecycle-events"),
+        json!({"event_type":"PROMOTE","effective_date":http::today_kst(),
+            "comment":"promotion","to_position":"Lead"}),
+    );
+    let locks = [
         lock("lock a payroll period", "payroll"),
         lock("lock an accounting period", "accounting"),
     ];
-    let mut held = pool.begin().await.unwrap();
-    for domain in [PeriodLockDomain::Accounting, PeriodLockDomain::Payroll] {
-        lock_period_lock_key(&mut held, domain, w.t.org)
-            .await
-            .unwrap();
+    // Two changes of one person would wait for each other instead: they are sent one after the other.
+    for sent in [&[correction][..], &[promotion], &locks] {
+        let mut held = pool.begin().await.unwrap();
+        for domain in [PeriodLockDomain::Accounting, PeriodLockDomain::Payroll] {
+            lock_period_lock_key(&mut held, domain, w.t.org)
+                .await
+                .unwrap();
+        }
+        let answers = meanwhile(&pool, &clerk, sent, held).await;
+        assert_eq!(answers, all(sent, PERIOD_BUSY));
+        again(&clerk, sent).await;
     }
-    let answers = meanwhile(&pool, &clerk, &sent, held).await;
-    assert_eq!(answers, all(&sent, PERIOD_BUSY));
 }
 
 /// Only these two waits are ones to repeat: any other that ends is a fault, as before.

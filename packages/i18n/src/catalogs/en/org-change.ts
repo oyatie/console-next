@@ -44,6 +44,7 @@ export const enOrgChange = {
   "orgChange.submit.blocked": "Resolve {count, plural, one {# blocker} other {# blockers}} to continue",
   "orgChange.submit.knowing": "I continue, knowing that",
   "orgChange.submit.next": "{role} decides first",
+  "orgChange.busy": "Not submitted: another task is using the payroll or accounting period. Submit it again shortly.",
   "orgChange.unsent": "Not done · resolve the {count, plural, one {# blocker} other {# blockers}} the preflight found, then continue. The draft is saved",
   "orgChange.cancel": "Cancel draft",
   "orgChange.cancel.consequence": "Cancels {title}. A cancelled draft cannot be revived",
