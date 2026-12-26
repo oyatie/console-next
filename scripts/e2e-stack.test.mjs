@@ -290,7 +290,7 @@ test("Home CI runs the served scale probe with the selected release artifact", (
   assert.match(build.run, /cargo build .*--release.*e2e-test-support/);
   const upload = jobs["backend-release"].steps.find(s => s.with?.name === "d10-backend");
   assert.equal(upload.if, undefined, "candidate binary must be available on PRs and merge groups too");
-  const download = home.steps.find(s => s.uses?.startsWith("actions/download-artifact@"));
+  const download = home.steps.find(s => s.uses === "./.github/actions/download");
   assert.equal(download.with.name, upload.with.name);
   assert.equal(download.with["run-id"], undefined);
   const probe = home.steps.find(s => s.name === "Served 2,000-person Home budget");
