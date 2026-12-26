@@ -36,6 +36,13 @@ enum Precheck {
     Refused { code: String, message: String },
 }
 
+fn needs_step_up() -> Precheck {
+    Precheck::Refused {
+        code: "step_up_required".into(),
+        message: "step-up verification is required; decide this document individually".into(),
+    }
+}
+
 fn refused_json(id: &str, code: &str, message: &str) -> Value {
     json!({
         "id": id,
@@ -247,11 +254,7 @@ async fn precheck_item(
                     .map_err(db)?
                     .is_some();
             if step_up || sole_holder {
-                return Ok(Precheck::Refused {
-                    code: "step_up_required".into(),
-                    message: "step-up verification is required; decide this document individually"
-                        .into(),
-                });
+                return Ok(needs_step_up());
             }
         }
         SourceKey::PayrollRun(_) => {
@@ -282,11 +285,7 @@ async fn precheck_item(
                 Some(Ok(v)) if matches!(v.value, SettingValue::Bool(true))
             );
             if step_up {
-                return Ok(Precheck::Refused {
-                    code: "step_up_required".into(),
-                    message: "step-up verification is required; decide this document individually"
-                        .into(),
-                });
+                return Ok(needs_step_up());
             }
         }
     }
@@ -299,10 +298,7 @@ async fn precheck_item(
     };
     if decision == Decision::Approve && loaded.document["step_up_required"].as_bool() == Some(true)
     {
-        return Ok(Precheck::Refused {
-            code: "step_up_required".into(),
-            message: "step-up verification is required; decide this document individually".into(),
-        });
+        return Ok(needs_step_up());
     }
     if loaded.document["revision"].as_i64() != Some(expected_revision) {
         return Ok(Precheck::Refused {
