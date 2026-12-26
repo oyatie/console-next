@@ -180,11 +180,11 @@ pub(super) async fn locked_periods(
     let mut locked = Vec::new();
     for domain in EMPLOYMENT_FREEZE_DOMAINS {
         for day in days {
-            if let Some((lock, from, to)) = locked_period(tx, domain, *day).await? {
-                if !locked.iter().any(|l: &Value| l["lock_id"] == json!(lock)) {
-                    locked.push(json!({ "code": PERIOD_LOCKED, "day": day.to_string(), "domain": domain.as_str(),
-                        "lock_id": lock, "period_start": from.to_string(), "period_end": to.to_string() }));
-                }
+            if let Some((lock, from, to)) = locked_period(tx, domain, *day).await?
+                && !locked.iter().any(|l: &Value| l["lock_id"] == json!(lock))
+            {
+                locked.push(json!({ "code": PERIOD_LOCKED, "day": day.to_string(), "domain": domain.as_str(),
+                    "lock_id": lock, "period_start": from.to_string(), "period_end": to.to_string() }));
             }
         }
     }
