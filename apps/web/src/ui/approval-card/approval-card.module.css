@@ -73,6 +73,7 @@
 }
 :is([data-pattern="document-decision"], [data-pane="record"]) .bar > :global(.btn) {
   flex: 1 1 0%;
+  min-inline-size: max-content;
   justify-content: center;
   white-space: nowrap;
   flex-shrink: 0;
