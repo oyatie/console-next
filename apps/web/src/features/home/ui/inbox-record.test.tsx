@@ -43,8 +43,13 @@ test("the applicant is told who asks, and the approver whose answer the request 
   expect(asked[asked.indexOf("Min Dohyeon") - 1]).toBe(t("entityRecord.corrections.requester"));
   expect(asked).toContain(t("home.inbox.filter.turn"));
 
-  const waits = record({ id: "leave:one", kind: "leave_answer_waiting", lane: "waiting", title: "Oh Serin", who: "Oh Serin", links: [{ kind: "approval_run", id: "leave:one" }] });
+  const waiting: Partial<AttentionInboxItem> = { id: "leave:one", kind: "leave_answer_waiting", lane: "waiting", title: "Oh Serin", who: "Oh Serin", links: [{ kind: "approval_run", id: "leave:one" }] };
+  const waits = record(waiting);
   expect(waits).toContain(t("home.inbox.record.answerFrom", { name: "Oh Serin" }));
   expect(waits).toContain(t("home.inbox.record.original"));
   expect(waits).not.toContain(t("home.inbox.filter.waiting"));
+  // The chip names whose answer it is; the reason says who asked, also without a message.
+  expect(waits).not.toContain(t("home.inbox.column.owner"));
+  expect(waits).toContain(t("leave.otherDays.by", { name: "Min Dohyeon" }));
+  expect(record(waiting, "The line is short")).toContain("Min Dohyeon: The line is short");
 });

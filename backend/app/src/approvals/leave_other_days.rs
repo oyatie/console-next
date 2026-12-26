@@ -3,7 +3,6 @@
 use super::leave_query::PendingLeave;
 use super::*;
 use console_leave_adapter_postgres::decisions::other_days::OTHER_DAYS_SQL;
-use sqlx::types::Json;
 use sqlx::{Postgres, QueryBuilder, Transaction};
 
 /// Whether the applicant of the request `r` can still be asked: once, before its first day is over, and
@@ -28,13 +27,12 @@ pub(super) const MOVED_SQL: &str = "(SELECT jsonb_build_object('start_date', o.s
      (SELECT jsonb_build_object('id', 'leave:' || n.id, 'start_date', n.start_date, 'end_date', n.end_date) \
         FROM leave_requests n WHERE n.org_id = lr.org_id AND n.moved_from = lr.id) AS moved_to";
 
-/// One undecided request of the caller's own, with what an approver asked about its days.
+/// One undecided request of the caller's own, and when an approver asked about its days.
 #[derive(sqlx::FromRow)]
 pub(crate) struct OwnLeave {
     #[sqlx(flatten)]
     pub leave: PendingLeave,
     pub asked_at: Option<OffsetDateTime>,
-    pub other_days: Option<Json<Value>>,
 }
 
 pub(crate) async fn own(

@@ -42927,7 +42927,7 @@ components:
                 end_date:
                   type: string
                 other_days:
-                  description: On leave_other_days, what an approver asks of the caller's own request.
+                  description: What an approver asks about these days, until the applicant answers. On the applicant's leave_other_days, and on the request for whoever decides it.
                   allOf:
                     - $ref: '#/components/schemas/LeaveOtherDays'
             request:

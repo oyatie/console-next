@@ -177,6 +177,12 @@ async fn a_request_is_its_applicants_turn_while_they_are_asked(owner: PgPool) {
         ),
         "{asked}"
     );
+    // Whoever has to decide reads what was asked and by whom, as in the document. Both come from the same
+    // `candidates`, the list only with more conditions: nobody finds the request here who may not open it.
+    let document = w.open(&w.lead, &kept).await;
+    let question = &document["leave"]["other_days"];
+    assert_eq!(question["asked_by"], "TeamLead", "{document}");
+    assert_eq!(&item["context"]["leave"]["other_days"], question);
     w.keep(&kept).await;
     assert_eq!(w.approver_sees().await, turn(&kept));
     approve(&kept).await;

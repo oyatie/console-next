@@ -40,7 +40,7 @@ pub(crate) async fn page(
     let mut items: Vec<_> = pending
         .into_iter()
         .map(|leave| {
-            let context = days(&leave);
+            let context = asked_about(&leave);
             let kind = if leave.answer_awaited {
                 "leave_answer_waiting"
             } else {
@@ -68,14 +68,10 @@ pub(crate) async fn page(
             days(leave),
             leave.created_at,
         ));
-        if let (Some(at), Some(asked)) = (own.asked_at, own.other_days)
-            && asked["kept"] == false
-        {
+        if let (Some(at), Some(asked)) = (own.asked_at, leave.question()) {
             let title = asked["asked_by"].as_str().unwrap_or(&leave.document_no);
-            let title = title.to_owned();
-            let mut context = days(leave);
-            context["other_days"] = asked.0;
-            items.push(mine("leave_other_days", title, context, at));
+            let context = asked_about(leave);
+            items.push(mine("leave_other_days", title.to_owned(), context, at));
         }
     }
     let total = items.len();
@@ -95,6 +91,15 @@ fn days(leave: &PendingLeave) -> serde_json::Value {
         "start_date": leave.start_date.to_string(),
         "end_date": leave.end_date.to_string(),
     })
+}
+
+/// Its days, and what was asked about them until the applicant answers.
+fn asked_about(leave: &PendingLeave) -> serde_json::Value {
+    let mut context = days(leave);
+    if let Some(asked) = leave.question() {
+        context["other_days"] = asked.clone();
+    }
+    context
 }
 
 fn item(

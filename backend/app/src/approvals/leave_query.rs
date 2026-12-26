@@ -157,6 +157,8 @@ pub(crate) struct PendingLeave {
     /// Read for whoever decides: their turn comes back with the answer, or without one in time.
     #[sqlx(default)]
     pub answer_awaited: bool,
+    /// What an approver asked about its days.
+    pub other_days: Option<sqlx::types::Json<Value>>,
 }
 
 impl PendingLeave {
@@ -165,6 +167,12 @@ impl PendingLeave {
         self.start_date
             .with_time(time::Time::MAX)
             .assume_offset(time::macros::offset!(+9))
+    }
+
+    /// What was asked about its days, until the applicant answers.
+    pub(crate) fn question(&self) -> Option<&Value> {
+        let asked = &self.other_days.as_ref()?.0;
+        (asked["kept"] == false).then_some(asked)
     }
 }
 
@@ -184,7 +192,7 @@ pub(crate) async fn pending(
     query.push(format!(
         "SELECT lr.id, lr.created_at, {DOCUMENT_NO} AS document_no, e.name, lr.subject_employee_id, \
          lr.leave_type, lr.partial_day_period, lr.start_date, lr.end_date, \
-         {ANSWER_AWAITED_SQL} AS answer_awaited FROM candidate c \
+         {ANSWER_AWAITED_SQL} AS answer_awaited, {OTHER_DAYS_SQL} AS other_days FROM candidate c \
          JOIN leave_requests lr ON lr.id = c.id \
          JOIN person_employees_current e ON e.org_id = lr.org_id AND e.id = lr.subject_employee_id \
          WHERE c.box_name = 'pending'"

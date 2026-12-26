@@ -18253,7 +18253,7 @@ export interface components {
                     partial_day_period?: string | null;
                     start_date: string;
                     end_date: string;
-                    /** @description On leave_other_days, what an approver asks of the caller's own request. */
+                    /** @description What an approver asks about these days, until the applicant answers. On the applicant's leave_other_days, and on the request for whoever decides it. */
                     other_days?: components["schemas"]["LeaveOtherDays"];
                 };
                 request?: {

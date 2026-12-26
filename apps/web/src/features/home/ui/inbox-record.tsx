@@ -21,7 +21,8 @@ export function InboxRecord({ item, action, extra, focusAfter, onBack }: { item?
   if (!item) return <EmptyState title={t("common.read.notFound.title")} reason={t("common.read.notFound.reason")} actions={<Button onClick={onBack}>{t("home.inbox.record.back")}</Button>} />;
   const facts = [
     { key: "subject", label: t(item.kind === "leave_other_days" ? "entityRecord.corrections.requester" : "home.inbox.column.subject"), value: <Subject item={item} /> },
-    ...(item.who ? [{ key: "owner", label: t("home.inbox.column.owner"), value: item.kind.startsWith("org_change") ? label(APPROVAL_ROLE, item.who) : item.who }] : []),
+    // The chip names whose answer it waits for.
+    ...(item.who && item.kind !== "leave_answer_waiting" ? [{ key: "owner", label: t("home.inbox.column.owner"), value: item.kind.startsWith("org_change") ? label(APPROVAL_ROLE, item.who) : item.who }] : []),
   ];
   if (item.due) facts.push({ key: "due", label: t("home.inbox.column.due"), value: <>
     {item.days_remaining != null && <DeadlineChip days={item.days_remaining} severity={item.dueTone === "danger" ? "over" : item.dueTone === "warn" ? "due" : "far"} />}
@@ -30,7 +31,7 @@ export function InboxRecord({ item, action, extra, focusAfter, onBack }: { item?
   else if (item.age_days != null) facts.push({ key: "age", label: t("home.inbox.column.due"), value: t("home.inbox.aging", { days: item.age_days }) });
   const reason = reasonLines(item).join(" · ");
   const asked = item.context?.leave?.other_days;
-  if (reason) facts.push({ key: "reason", label: t("home.inbox.record.reason"), value: <>{reason}{asked?.message && <div><bdi>{askedText(asked)}</bdi></div>}</> });
+  if (reason) facts.push({ key: "reason", label: t("home.inbox.record.reason"), value: <>{reason}{asked && (asked.message || item.kind !== "leave_other_days") && <div><bdi>{askedText(asked)}</bdi></div>}</> });
   return <>
     <h3>{t(taskTitleKey(item))}</h3>
     <div className={s.recordFacts}>
