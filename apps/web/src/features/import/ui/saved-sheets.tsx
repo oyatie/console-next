@@ -6,6 +6,7 @@ import type { ImportSheet } from "../domain/contract";
 import { columnName, leftOut } from "../domain/left-out";
 import { draftProblem, savedMappingSheets, type Answers, type Draft, type Mapping } from "../domain/mapping";
 import { fieldLabel } from "../present";
+import { ReadButton } from "./read-button";
 import { SheetProblem } from "./sheet-problem";
 import css from "./import.module.css";
 
@@ -33,13 +34,15 @@ export function SavedSheets({ sheets, mapping, busy, draft, onConfirm, ...edits 
   const confirmed = ready.filter((s) => !draft(s).skip).length;
   return (
     <div className={`${css.bar} ${css.inset}`}>
-      <ul id="import-sheets-saved" className={css.saved} aria-label={t("importSheet.confirmSaved.list")}>
-        {saved.map((s) => <SavedSheet key={s.name} s={s} d={draft(s)} {...edits} />)}
-      </ul>
+      <fieldset className="form__group" disabled={busy}>
+        <ul id="import-sheets-saved" className={css.saved} aria-label={t("importSheet.confirmSaved.list")}>
+          {saved.map((s) => <SavedSheet key={s.name} s={s} d={draft(s)} {...edits} />)}
+        </ul>
+      </fieldset>
       {confirmed > 0 && (
-        <Button variant="primary" disabled={busy} aria-describedby="import-sheets-saved" onClick={() => onConfirm(ready)}>
+        <ReadButton variant="primary" busy={busy} aria-describedby="import-sheets-saved" onClick={() => onConfirm(ready)}>
           {t("importSheet.confirmSaved", { count: confirmed })}
-        </Button>
+        </ReadButton>
       )}
     </div>
   );

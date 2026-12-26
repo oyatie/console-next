@@ -25,20 +25,6 @@ export type Unsent = ReadonlyMap<string, Answers>;
 export const answer = (before: Answers | undefined, next: Answers): Answers =>
   ({ ...before, ...next, columns: { ...(next.header_row == null ? before?.columns : {}), ...next.columns } });
 
-/** The answers left once a reading made with `mapping` is on the page: all that it was not made with. */
-export const unsentAfter = (unsent: Unsent, mapping: Mapping): Unsent =>
-  new Map([...unsent].flatMap(([name, { skip, ...rest }]) => {
-    const read = mapping[name];
-    if (!read) return [[name, { skip, ...rest }]];
-    const left: Answers = skip === (read.skip ?? false) ? {} : { skip };
-    // Under another header row, or in a sheet that was skipped, none of its columns was read.
-    const columns = Object.entries(rest.columns ?? {}).filter(([c, target]) => read.columns?.[c] !== target);
-    if (read.skip || (rest.header_row ?? read.header_row) !== read.header_row) Object.assign(left, rest);
-    else if (columns.length > 0) left.columns = Object.fromEntries(columns);
-    if (rest.two_digit_year_base !== read.two_digit_year_base) left.two_digit_year_base = rest.two_digit_year_base;
-    return Object.values(left).some((x) => x !== undefined) ? [[name, left]] : [];
-  }));
-
 /** The `mapping` form part, or nothing when every sheet is as the server read it. */
 export const mappingJson = (m: Mapping) => (Object.keys(m).length ? JSON.stringify({ sheets: m }) : undefined);
 
@@ -117,6 +103,10 @@ export const rereadsSkipped = (s: ImportSheet, d: Draft) => !d.skip && s.status 
 
 /** Column sources a person already chose: the tenant's saved mapping, the columns of our own form, or this file's own mapping. */
 const SAVED_SOURCES = new Set(["remembered", "form", "operator"]);
+
+/** Whether a sheet that was read stands changed since. One that waits is sent as it stands, so it has nothing to say. */
+export const changedSince = (s: ImportSheet, d: Draft, held?: SheetMapping) =>
+  s.status !== "needs_mapping" && JSON.stringify(sheetMapping(d)) !== JSON.stringify(sheetMapping(draftOf(s, held)));
 
 /**
  * Sheets waiting for a confirmation whose every column is as the tenant's saved mapping (or our form) reads it and whose

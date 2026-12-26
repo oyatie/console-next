@@ -28,7 +28,7 @@ test.each(["workplace", "worksite_name"])("the column editor confirms %s without
   expect(out).toContain('value="worksite_name"');
   expect(out).not.toContain("법인 사업장으로 읽기");
   expect(out).not.toContain("근무지(고객 현장)로 읽기");
-  const save = buttons.find(b => b.children === t("importSheet.map.save", { name: sheet.name }))!;
+  const save = buttons.find(b => [b.children].flat().includes(t("importSheet.map.save", { name: sheet.name })))!;
   save.onClick!({} as MouseEvent<HTMLButtonElement>);
   expect(onSave).toHaveBeenCalledOnce();
 });
@@ -36,7 +36,7 @@ test.each(["workplace", "worksite_name"])("the column editor confirms %s without
 test("confirmation stays disabled while rereading", () => {
   buttons.length = 0;
   renderToStaticMarkup(<SheetEditor sheet={sheet} draft={draftOf(sheet)} onAnswer={vi.fn()} targets={["name", "workplace", "worksite_name"]} busy onSave={vi.fn()} />);
-  expect(buttons.find(b => b.children === t("importSheet.map.save", { name: sheet.name }))!.disabled).toBe(true);
+  expect(buttons.find(b => [b.children].flat().includes(t("importSheet.map.save", { name: sheet.name })))!.pending).toBe(true);
 });
 
 test.each(["workplace", "worksite_name"])("a place binding cannot duplicate an existing %s target", (target) => {

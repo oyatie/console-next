@@ -66,6 +66,8 @@ export const enImportSheet = {
   "importSheet.map.dropped": "{count, plural, =0 {{how} · empty column} one {{how} · # value} other {{how} · # values}}",
   "importSheet.map.tally": "{total, plural, one {# column} other {# columns}} · {mapped, number} to employee fields · {dropped, number} not imported",
   "importSheet.restricted.none": "Not stored · restricted",
+  "importSheet.reading": "Reading…",
+  "importSheet.status.changed": "Changes not read yet",
   "importSheet.status.remembered": "Skipped last time",
   "importSheet.unskip": "Import the {name} sheet this time",
   "importSheet.map.reread": "The {name} sheet was skipped, so it has not been read. Reading it again finds its header.",

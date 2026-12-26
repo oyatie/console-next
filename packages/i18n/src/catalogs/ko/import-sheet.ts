@@ -69,6 +69,8 @@ export const koImportSheet: Record<keyof typeof enImportSheet, string> = {
   "importSheet.map.dropped": "{count, plural, =0 {{how} · 빈 열} other {{how} · 값 #칸}}",
   "importSheet.map.tally": "{total, number}열 · 직원 항목 {mapped, number} · 가져오지 않음 {dropped, number}열",
   "importSheet.restricted.none": "저장하지 않음 · 제한 열",
+  "importSheet.reading": "읽는 중…",
+  "importSheet.status.changed": "다시 읽지 않은 변경",
   "importSheet.status.remembered": "지난번에 건너뛴 시트",
   "importSheet.unskip": "{name} 시트 이번에는 가져오기",
   "importSheet.map.reread": "{name} 시트는 건너뛰어 아직 읽지 않았습니다. 다시 읽으면 머리글을 찾습니다.",

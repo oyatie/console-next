@@ -1,17 +1,18 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "@console/i18n";
-import { focusSoon } from "../../../lib/react/announce";
+import { focusIfLost, focusSoon } from "../../../lib/react/announce";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
 import type { ImportPreview, ImportSheet } from "../domain/contract";
-import { answer, confirmingSaved, draftOf, sheetsToMap, unsentAfter, type Answers, type Draft, type Mapping, type Unsent } from "../domain/mapping";
+import { answer, changedSince, confirmingSaved, draftOf, sheetsToMap, type Answers, type Draft, type Mapping, type Unsent } from "../domain/mapping";
 import { columnFieldId, fieldLabel, importError, sourceLabel } from "../present";
 import { ColumnLabel } from "./column-label";
 import { IMPORT_SHEET_STATUS, labeled } from "../../../lib/labels";
 import { EnumValue } from "../../../ui/enum-value";
 import { ExitColumns } from "./exit-columns";
+import { ReadButton } from "./read-button";
 import { SavedSheets } from "./saved-sheets";
 import { SheetEditor } from "./sheet-editor";
 import css from "./import.module.css";
@@ -23,10 +24,10 @@ const headingId = (sheet: string) => `import-sheet-${encodeURIComponent(sheet)}`
  * the built-in labels, the tenant's memory or the operator said so). A sheet whose header it could not find is
  * opened for mapping at once; any sheet can be remapped or skipped. Saving reads the same file again.
  *
- * A sheet stands as the last reading has it, under what a person answered since, in its columns or beside the button. An
- * answer stays until a reading was made with it, whichever sheet is opened or saved and whenever the reading comes. It is
- * not kept in the mapping before that: the server takes a sheet for confirmed once the mapping names every column that has
- * a field.
+ * A sheet stands as the last reading has it, under what a person answered since, in its columns or beside the button.
+ * Nothing is answered or opened while the file is read. A reading takes all answers of the sheets it was asked for; one
+ * that fails takes none. They are not kept in the mapping before that: the server takes a sheet for confirmed once the
+ * mapping names every column that has a field.
  */
 export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAnswer }: {
   preview: ImportPreview;
@@ -41,20 +42,27 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAns
   const [open, setOpen] = useState(waiting);
   const [unsent, setUnsent] = useState<Unsent>(new Map());
   const [run, setRun] = useState(preview.run_id);
+  const [asked, setAsked] = useState<{ mapping: Mapping; names: readonly string[] }>();
   if (run !== preview.run_id) {
     setRun(preview.run_id);
-    const left = unsentAfter(unsent, mapping);
-    setUnsent(left);
-    // A sheet that was read has no line beside the button any more: an answer that this reading missed shows in its columns.
-    const missed = preview.sheets.find((s) => s.status === "mapped" ? left.has(s.name) : s.status === "skipped" && left.get(s.name)?.skip === false);
-    const answering = sheetsToMap(preview.sheets).find((s) => s.name === open && left.has(s.name));
-    setOpen((missed ?? answering)?.name ?? waiting);
+    setAsked(undefined);
+    const read = asked?.mapping === mapping ? asked.names : [];
+    setUnsent(new Map([...unsent].filter(([name]) => !read.includes(name))));
+    if (open == null || read.includes(open)) setOpen(waiting);
   }
+  // The button that was pressed may be gone with its sheet's question.
+  const pressed = useRef<string>(undefined);
+  useEffect(() => { if (pressed.current) focusIfLost(pressed.current); }, [run]);
   const draft = (s: ImportSheet) => draftOf(s, mapping[s.name], unsent.get(s.name));
   const onAnswerFor = (s: ImportSheet, a: Answers) => setUnsent((all) => new Map(all).set(s.name, answer(all.get(s.name), a)));
-  const confirm = (sheets: readonly ImportSheet[]) => onRemap(confirmingSaved(mapping, sheets, unsent));
+  const ask = (next: Mapping, names: readonly string[]) => {
+    pressed.current = names.length > 1 ? "import-sheets" : headingId(names[0]!);
+    setAsked({ mapping: next, names });
+    onRemap(next);
+  };
+  const confirm = (sheets: readonly ImportSheet[]) => ask(confirmingSaved(mapping, sheets, unsent), sheets.map((s) => s.name));
   // r3:hire-18: a sheet skipped because an earlier import skipped it is read this time, in place.
-  const unskip = (s: ImportSheet) => (onAnswerFor(s, { skip: false }), onRemap({ ...mapping, [s.name]: { skip: false } }));
+  const unskip = ({ name }: ImportSheet) => ask({ ...mapping, [name]: { skip: false } }, [name]);
   const needsMapping = preview.sheets.filter((s) => s.status === "needs_mapping" && !s.needs_confirmation).length;
   return (
     <section className="card" aria-labelledby="import-sheets">
@@ -69,15 +77,16 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAns
       }} />
       <CommandError error={remapError} own={importError} />
       {preview.sheets.map((s) => (
-        <SheetRow key={s.name} s={s} d={draft(s)} open={open === s.name} busy={busy} targets={preview.available_targets} onOpen={() => setOpen(open === s.name ? null : s.name)} onAnswer={(a) => onAnswerFor(s, a)} onSave={() => confirm([s])} onUnskip={() => unskip(s)} />
+        <SheetRow key={s.name} s={s} d={draft(s)} changed={changedSince(s, draft(s), mapping[s.name])} open={open === s.name} busy={busy} targets={preview.available_targets} onOpen={() => setOpen(open === s.name ? null : s.name)} onAnswer={(a) => onAnswerFor(s, a)} onSave={() => confirm([s])} onUnskip={() => unskip(s)} />
       ))}
     </section>
   );
 }
 
-function SheetRow({ s: sh, d, open, busy, targets, onOpen, onAnswer, onSave, onUnskip }: {
+function SheetRow({ s: sh, d, changed, open, busy, targets, onOpen, onAnswer, onSave, onUnskip }: {
   s: ImportSheet;
   d: Draft;
+  changed: boolean;
   open: boolean;
   busy: boolean;
   targets: readonly string[];
@@ -97,10 +106,11 @@ function SheetRow({ s: sh, d, open, busy, targets, onOpen, onAnswer, onSave, onU
       <div className={`toolbar ${css.sheetHead}`}>
         <h3 id={headingId(sh.name)} className="toolbar__title" tabIndex={-1}>{title}</h3>
         {remembered ? <Chip tone={labeled(IMPORT_SHEET_STATUS, sh.status).tone}>{t("importSheet.status.remembered")}</Chip> : <EnumValue e={IMPORT_SHEET_STATUS} value={sh.needs_confirmation ? "needs_confirmation" : sh.status} />}
+        {changed && !open && <Chip tone="warn">{t("importSheet.status.changed")}</Chip>}
         <span className="muted num">{t("importSheet.rows", { count: sh.rows })}</span>
         {sh.header_row != null && <span className="muted num">{t("importSheet.headerRow", { row: sh.header_row })}</span>}
-        {readable && <Button variant="primary" disabled={busy} onClick={onUnskip}>{t("importSheet.unskip", { name: sh.name })}</Button>}
-        <Button aria-expanded={open} onClick={onOpen}>{t(sheetsToMap([sh]).length > 0 ? "importSheet.map" : "importSheet.remap", { name: sh.name })}</Button>
+        {readable && <ReadButton variant="primary" busy={busy} onClick={onUnskip}>{t("importSheet.unskip", { name: sh.name })}</ReadButton>}
+        <Button aria-expanded={open} pending={busy} onClick={onOpen}>{t(sheetsToMap([sh]).length > 0 ? "importSheet.map" : "importSheet.remap", { name: sh.name })}</Button>
       </div>
       {!open && mapped.length > 0 && (
         <Table

@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 import type { ImportSheet } from "./contract";
-import { answer, confirmingSaved, draftOf, draftProblem, mappingJson, rereadsSkipped, savedMappingSheets, sheetMapping, sheetsToMap, unsentAfter, type Answers } from "./mapping";
+import { answer, changedSince, confirmingSaved, draftOf, draftProblem, mappingJson, rereadsSkipped, savedMappingSheets, sheetMapping, sheetsToMap, type Answers } from "./mapping";
 import type { ReviewItem } from "./contract";
 import { filterQueue, heldAnswer, placeOf, resolveKind } from "./review";
 import { initialPicks, withChoice } from "./steps";
@@ -187,19 +187,12 @@ test("an approval to read two-digit years whose day was cleared or refused holds
   expect(draftProblem({ ...d, columns: d.columns.slice(0, 1) })).toBeNull();
 });
 
-test("a reading takes the answers it was made with, and no other", () => {
-  const after = (own: Answers, by: Answers) => unsentAfter(new Map([["Roster", own]]), { Roster: by }).get("Roster");
-  const made = { header_row: 1, columns: { A: "name", B: null }, two_digit_year_base: "2026-12-14" };
-  expect(after({ columns: { B: null }, skip: false, header_row: 1, two_digit_year_base: "2026-12-14" }, made)).toBeUndefined();
-  // Answered again, or for a column, a day or a leaving out that came after it was sent.
-  expect(after({ columns: { A: "name", B: "phone" } }, made)).toMatchObject({ columns: { B: "phone" } });
-  expect(after({ columns: { C: null } }, made)).toMatchObject({ columns: { C: null } });
-  expect(after({ two_digit_year_base: "2026-12-01" }, made)).toMatchObject({ two_digit_year_base: "2026-12-01" });
-  expect(after({ skip: true }, made)).toMatchObject({ skip: true });
-  // Another row was chosen meanwhile: its columns are none of those that were read. Nor is a column of a sheet left out.
-  expect(after({ header_row: 2, columns: { A: "name" } }, made)).toMatchObject({ header_row: 2, columns: { A: "name" } });
-  expect(after({ skip: true, columns: { B: "phone" } }, { skip: true })).toEqual({ columns: { B: "phone" } });
-  // Another sheet's reading, with an exit day answered for this one, holds nothing of it.
-  expect(after({ columns: { A: "name" } }, {})).toMatchObject({ columns: { A: "name" } });
-  expect(unsentAfter(new Map([["Roster", { skip: true }]]), { Other: { skip: true } }).get("Roster")).toMatchObject({ skip: true });
+test("a sheet that was read says that it was changed, until it stands as it was read again", () => {
+  const read = { name: "Roster", rows: 1, status: "mapped", needs_confirmation: false, header_row: 1, header_candidates: [{ row: 2, cells: [] }], columns: [{ column: "A", label: "Name", target: "name", source: "operator" }, { column: "B", label: "Hired", target: "hire_date", source: "operator" }] } as ImportSheet;
+  const changed = (own: Answers, s = read) => changedSince(s, draftOf(s, { two_digit_year_base: "2026-12-14" }, own), { two_digit_year_base: "2026-12-14" });
+  expect(changed({})).toBe(false);
+  for (const own of [{ columns: { B: null } }, { skip: true }, { header_row: 2 }, { two_digit_year_base: "2026-12-01" }]) expect(changed(own)).toBe(true);
+  expect(changed({ columns: { B: "hire_date" }, skip: false, header_row: 1, two_digit_year_base: "2026-12-14" })).toBe(false);
+  expect(changed({ skip: false }, { ...read, status: "skipped" })).toBe(true);
+  expect(changed({ columns: { B: null } }, { ...read, status: "needs_mapping" })).toBe(false);
 });

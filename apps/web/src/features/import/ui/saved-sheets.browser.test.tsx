@@ -95,6 +95,7 @@ test("a sheet saved alone sends nothing of the others and takes nothing from the
 
   const site = { header_row: 1, columns: { A: "name", B: "phone", C: null } };
   await browserExpect(item("Site")).toHaveCount(0);
+  await browserExpect(page.getByRole("heading", { name: t("importSheet.sheet", { name: "Site" }) })).toBeFocused();
   expect(await sent()).toEqual([{ Site: site }, { Site: site }]);
   // The first sheet that waits is open, with its choice and every column, the one without a heading too.
   await browserExpect(take("Staff", "Mobile", "phone")).toBeChecked();
@@ -114,6 +115,8 @@ test("a sheet that cannot be sent as it stands says why in its place, and the ot
   await confirm(1).click();
   await browserExpect(item("Site")).toHaveCount(0);
   await browserExpect(item("Staff")).toContainText(twice);
+  // What is held back until it can be sent keeps its answers and stays open.
+  await browserExpect(field("Staff", "D", "Size")).toHaveValue("phone");
   await browserExpect(confirm(1)).toHaveCount(0);
   // Each name leads to its column, also when another sheet's columns are open.
   await button(t("importSheet.map", { name: "New" })).click();
@@ -136,6 +139,7 @@ test("a sheet that cannot be sent as it stands says why in its place, and the ot
   await mounted.page.getByRole("checkbox", { name: t("importSheet.map.skip", { name: "Staff" }) }).uncheck();
   await button(t("importSheet.map.save", { name: "Staff" })).click();
   expect(await sent()).toMatchObject([{ Site: { columns: { B: null } } }, { Staff: { skip: true } }, { Staff: { skip: false } }]);
+  await browserExpect(take("Staff", "Mobile", "phone")).not.toBeChecked();
 }, 60_000);
 
 test("the count of the rest opens the sheet's columns", async () => {
@@ -144,6 +148,31 @@ test("the count of the rest opens the sheet's columns", async () => {
   await more(2).click();
   await browserExpect(field("Staff", "B", "Mobile")).toBeVisible();
   await browserExpect(mounted.page.getByRole("heading", { name: t("importSheet.sheet", { name: "Staff" }) })).toBeFocused();
+}, 60_000);
+
+test("while the file is read the pressed button says so in its own place, and nothing moves or can be answered", async () => {
+  const { page } = mounted;
+  const places = () => page.evaluate(() => [...document.querySelectorAll("main *")].map((el) => el.getBoundingClientRect()).map(({ x, y, width, height }) => [x, y, width, height].map(Math.round).join()));
+  await page.evaluate(() => Object.assign(window, { hold: true }));
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const pressed of [confirm(2), button(t("importSheet.map.save", { name: "Staff" }))]) {
+      await pressed.scrollIntoViewIfNeeded();
+      const [before, box] = [await places(), (await pressed.boundingBox())!];
+      await pressed.click();
+      const reading = page.getByRole("button", { name: t("importSheet.reading") });
+      await browserExpect(reading).toBeFocused();
+      const now = (await reading.boundingBox())!;
+      expect([now.x, now.y, now.width, now.height]).toEqual([box.x, box.y, box.width, box.height]);
+      const after = await places();
+      expect(before.filter((x) => !after.includes(x))).toEqual([]);
+      for (const box of await page.locator("main").locator("input, select").all()) await browserExpect(box).toBeDisabled();
+      // Refused: all is as before.
+      await page.evaluate(() => (window as unknown as { fail: () => void }).fail());
+      await browserExpect(pressed).toBeFocused();
+      expect(await places()).toEqual(before);
+    }
+  }
 }, 60_000);
 
 test("the list reads in both themes, on a phone and a desktop", async () => {

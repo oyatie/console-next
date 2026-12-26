@@ -19,6 +19,7 @@ import { lastMonth, monthPeriod, periodMissing } from "../domain/period";
 import { classLabel, fieldLabel, importError, sourceLabel } from "../present";
 import { IMPORT_CLASSIFICATION, labeled } from "../../../lib/labels";
 import { ColumnLabel } from "./column-label";
+import { ReadButton } from "./read-button";
 import { SheetsPanel } from "./sheets-panel";
 import { useExpiry } from "./use-expiry";
 import s from "./import.module.css";
@@ -95,7 +96,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
     <Card titleId="import-period" title={t("importReview.reason.work_period_missing")}>
       <div className={s.periodRow}>
         <PeriodStepper unit="month" variant="boxed" label={t("import.period.label")} value={period.start.slice(0, 7)} onChange={(month) => setPeriod(monthPeriod(month))} />
-        <Button disabled={rereading} onClick={() => onPeriod({ start: period.start, end: period.end })}>{t("import.period.reread")}</Button>
+        <ReadButton busy={rereading} onClick={() => onPeriod({ start: period.start, end: period.end })}>{t("import.period.reread")}</ReadButton>
       </div>
     </Card>
   );

@@ -48,6 +48,9 @@
   .desktopOnly { display: none; }
 }
 .periodRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+/* Over the words of the button that was pressed, so it keeps its size. */
+button:has(> .reading) { position: relative; }
+.reading { position: absolute; inset: 0; font-weight: inherit; display: grid; place-content: center; border-radius: inherit; background: inherit; }
 /* What a file's sheets bring in and leave out: beside the click that confirms them where there is room, else above it. */
 .saved { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
-.bar > .saved { flex: 1 1 calc(var(--panel-w) * 0.8); }
+.bar > fieldset { flex: 1 1 calc(var(--panel-w) * 0.8); }
