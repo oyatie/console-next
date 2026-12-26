@@ -272,6 +272,8 @@ pub(super) async fn page_at(
          AND ($7::timestamptz IS NULL OR created_at < $7) \
          AND ($8::uuid[] IS NULL OR id=ANY($8)) ORDER BY created_at,id LIMIT $6",
     )
+    // Planned for each page: one plan for every cursor reads and sorts the whole month, however the condition is written.
+    .persistent(false)
     .bind(prepared.org.as_uuid())
     .bind(prepared.from)
     .bind(prepared.to)
