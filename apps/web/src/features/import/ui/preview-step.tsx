@@ -70,8 +70,10 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
   };
   const shown = preview.columns.filter((c) => c.preview_allowed);
   const toMap = sheetsToMap(preview.sheets).length;
+  const unmapped = sheetsToMap(preview.sheets).filter((x) => !x.needs_confirmation).length;
   const reason =
-    toMap > 0 ? t(preview.sheets.some((sheet) => sheet.status === "needs_mapping") ? "import.block.sheets" : "import.block.confirmation", { count: toMap })
+    unmapped > 0 ? t("import.block.sheets", { count: unmapped })
+    : toMap > 0 ? t("import.block.confirmation", { count: toMap })
     // r3:hire-18: rows held by a skipped sheet are not "no named rows"; the sheet is named with its way back.
     : preview.candidate_rows === 0 && preview.sheets.some((x) => x.status === "skipped") ? t("import.block.skipped", { names: preview.sheets.filter((x) => x.status === "skipped").map((x) => x.name).join(", ") })
     : preview.candidate_rows === 0 ? t("import.block.empty")
