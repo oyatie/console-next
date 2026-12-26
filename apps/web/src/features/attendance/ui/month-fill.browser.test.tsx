@@ -86,6 +86,10 @@ test("a day that a press leaves is found by its reason, in the timesheet and in 
   await browserExpect(listed("Lee")).toContainText(words);
   await browserExpect(listed("Kim")).not.toContainText(words);
   await browserExpect(listed("Kim")).toContainText(halfLeaveText("AM"));
+  // Clocked on a day of leave: the sheet has room for one of the two, so the list names both.
+  await open("arrival=clean", 1280, undefined, december({ Kim: noRecord, Lee: { ...noRecord, marks: [], clocked: true, off_work: "ANNUAL_LEAVE" } }));
+  await browserExpect(listed("Lee")).toContainText(words);
+  await browserExpect(listed("Lee")).toContainText(t("attendanceRecords.offWork.ANNUAL_LEAVE"));
 });
 
 test("neither fill nor paste records a day still to come as scheduled", async () => {

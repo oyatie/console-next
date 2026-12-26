@@ -38,6 +38,7 @@ export const koAttendanceMonth: Record<keyof typeof enAttendanceMonth, string> =
   "attendance.monthConsole.bottom.expand": "펼치기",
   "attendance.monthConsole.bottom.collapse": "접기",
   "attendance.monthConsole.legend.blocking": "마감 불가 (미기록·퇴근 누락·일정 없음)",
+  "attendance.monthConsole.legend.clocked": "출퇴근 시각만 있음 (근무일은 마감 불가)",
   "attendance.monthConsole.legend.decision": "결정 필요 (미승인 초과·휴일근로)",
   "attendance.monthConsole.legend.info": "참고 (지각·조퇴·이탈·결근)",
   "attendance.monthConsole.legend.draft": "초안 (미저장)",

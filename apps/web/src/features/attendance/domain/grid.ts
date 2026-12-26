@@ -28,7 +28,7 @@ export const draftState = (d: Draft, planKind: string | undefined, hours = false
 export const baseOf = (drafts: Drafts, key: string, current: string | null) => (key in drafts ? drafts[key]!.base : current);
 
 /** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). `recorded`: that entry stands; a voided one is a base only, and the day is empty. `offWork`: on leave for the whole day or half of it. `clocked`: it has clock times and no record. */
-export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; notOver?: boolean; clocked?: boolean; recorded?: boolean };
+export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; notOver?: boolean; clocked?: boolean; recorded: boolean };
 
 /** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
 export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;

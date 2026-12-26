@@ -37,6 +37,7 @@ export const enAttendanceMonth = {
   "attendance.monthConsole.bottom.expand": "Show",
   "attendance.monthConsole.bottom.collapse": "Hide",
   "attendance.monthConsole.legend.blocking": "Blocking (missing record or schedule)",
+  "attendance.monthConsole.legend.clocked": "Clock times only (blocks the close on a workday)",
   "attendance.monthConsole.legend.decision": "Needs decision (unapproved excess, rest-day work)",
   "attendance.monthConsole.legend.info": "Reference (late, early out, away, absent)",
   "attendance.monthConsole.legend.draft": "Draft (unsaved)",

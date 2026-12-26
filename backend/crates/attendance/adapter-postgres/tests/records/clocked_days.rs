@@ -8,11 +8,11 @@ use sqlx::PgPool;
 use time::Date;
 use time::macros::date;
 
-use super::after_close::board;
+use super::after_close::{board, close_september};
 use super::own_month::record;
 use super::own_uncounted::clocks;
 use super::save::{cell, paper, scheduled};
-use super::support::{TestReads, World, key};
+use super::support::{TestReads, World, key, seed};
 
 const MONDAY: Date = date!(2026 - 09 - 21);
 const TUESDAY: Date = date!(2026 - 09 - 22);
@@ -103,4 +103,23 @@ async fn work_on_a_day_off_needs_a_decision_before_it_is_recorded_too(owner: PgP
     assert_eq!(open().await, (vec![], blocking, 1));
     record(&w, vec![cell(&w, 0, saturday, "9-12")]).await;
     assert_eq!(open().await, (vec![Mark::WorkOnRestDay], blocking, 1));
+}
+
+/// Clocked after the close, the same work waits for pay, and is not counted a second time.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn work_on_a_day_off_after_the_close_is_counted_once(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let lock = close_september(&w).await;
+    let before =
+        format!("UPDATE period_locks SET locked_at='2026-09-18 08:00+09' WHERE id='{lock}'");
+    seed(&w.owner, before).await;
+    let saturday = date!(2026 - 09 - 19);
+    clocks(&w, 0, saturday, &[("CLOCK_IN", 540), ("CLOCK_OUT", 720)]).await;
+    let (grid, waiting) = board(&w).await;
+    let waiting: Vec<_> = waiting
+        .into_iter()
+        .map(|(_, day, late)| (day, late.owed))
+        .collect();
+    assert_eq!(waiting, [(saturday, true)]);
+    assert_eq!(grid.summary.unwrap().decision_count, 0);
 }

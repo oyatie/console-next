@@ -31,6 +31,7 @@ export type OpenIssueRow = {
   short_minutes?: number;
   clocked?: boolean;
   half_leave?: string[];
+  off_work?: string;
 };
 
 const HOLIDAY_KINDS = new Set([
@@ -187,6 +188,7 @@ export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseF
         short_minutes: cell.after_close?.short_minutes,
         clocked: cell.clocked,
         half_leave: cell.half_leave,
+        off_work: cell.off_work,
       });
     }
   }
