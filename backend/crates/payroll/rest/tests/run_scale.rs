@@ -121,7 +121,7 @@ impl<'a> Costs<'a> {
     }
 
     /// Confirms every question a calculated run asks, and says how many there were.
-    async fn answer_questions(&mut self, maker: &str, p: &str) -> usize {
+    async fn answer_questions(&mut self, maker: &str, p: &str, action: &str) -> usize {
         let first = format!("{p}/exceptions?limit=1");
         let questions = self.step("read the questions", maker, &first, None).await;
         let ids: Vec<Uuid> = sqlx::query_scalar(
@@ -132,7 +132,7 @@ impl<'a> Costs<'a> {
         .await
         .unwrap();
         assert_eq!(questions["open"], ids.len(), "{questions}");
-        let answers = json!({"exception_ids": ids, "action": "CONFIRM",
+        let answers = json!({"exception_ids": ids, "action": action, "reason": "Seen",
             "expected_version": questions["decision_version"]});
         let resolve = format!("{p}/exceptions/resolve");
         self.step("answer the questions", maker, &resolve, Some(answers))
@@ -209,7 +209,7 @@ async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, before: Before) -> 
         None,
     )
     .await;
-    let open = c.answer_questions(maker, &p).await;
+    let open = c.answer_questions(maker, &p, "CONFIRM").await;
     assert_eq!(open, people.len());
     let submitted = c.step("submit", maker, &format!("{p}/submit"), None).await;
     c.step(

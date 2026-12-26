@@ -5,6 +5,8 @@ use super::*;
 
 /// 300 people of three intervals stay under the 1,000 an upload may have.
 const DAYS: [&str; 3] = ["2026-10-06", "2026-10-07", "2026-10-08"];
+/// One more hour that everyone had asked for and been refused: held on their own line, not paid.
+const REFUSED: &str = "2026-10-13";
 
 /// Both employers keep office hours, and on [`DAYS`] everyone stayed an hour longer with approval.
 async fn hour_over(h: &Harness) {
@@ -26,9 +28,13 @@ async fn hour_over(h: &Harness) {
            SELECT org_id,batch,'IMPORT','PAPER_SHEET',1,by,mark,mark FROM office; \
          INSERT INTO attendance_entries (org_id,batch_id,employee_id,work_date,kind,segments,created_by) \
            SELECT org_id,batch,e.id,d::date,'TIMES','[{{\"start\":540,\"end\":1140}}]',by \
-           FROM office JOIN employees e USING (org_id) CROSS JOIN UNNEST(ARRAY['{}']) d; \
+           FROM office JOIN employees e USING (org_id) CROSS JOIN UNNEST(ARRAY['{REFUSED}','{}']) d; \
          INSERT INTO attendance_overtime_approvals (org_id,employee_id,approver_employee_id,work_date,from_minutes,to_minutes,method_code,evidence,recorded_by) \
-           SELECT org_id,employee_id,employee_id,work_date,1080,1140,'IN_APP','[]',created_by FROM attendance_entries; \
+           SELECT org_id,employee_id,employee_id,work_date,1080,1140,'IN_APP','[]',created_by FROM attendance_entries WHERE work_date<>'{REFUSED}'; \
+         INSERT INTO attendance_overtime_approvals (org_id,employee_id,approver_employee_id,work_date,from_minutes,to_minutes,method_code,evidence,recorded_by, \
+             recorded_at,decision_kind,decision_reason,idempotency_key,request_fingerprint) \
+           SELECT org_id,employee_id,employee_id,work_date,1080,1140,'IN_APP','[]',created_by, \
+             '2026-10-01T01:00:00Z','PRIOR_REJECTED','Not needed','refused-'||employee_id,repeat('a',64) FROM attendance_entries WHERE work_date='{REFUSED}'; \
          COMMIT;",
         h.org.as_uuid(),
         DAYS.join("','")
@@ -49,9 +55,10 @@ async fn itemized_pay(h: &Harness, run: Uuid) -> Vec<Value> {
              'pay_component','OVERTIME','imported_won',30000,'entitlement_won',30000)))) \
          FROM payroll_draft_lines l JOIN attendance_entries e USING (org_id,employee_id) \
          JOIN attendance_overtime_approvals a USING (org_id,employee_id,work_date) \
-         WHERE l.run_id=$1 GROUP BY l.id,l.employee_id",
+         WHERE l.run_id=$1 AND a.work_date<>$2::text::date GROUP BY l.id,l.employee_id",
     )
     .bind(run)
+    .bind(REFUSED)
     .fetch_all(&h.pool)
     .await
     .unwrap()
@@ -59,7 +66,7 @@ async fn itemized_pay(h: &Harness, run: Uuid) -> Vec<Value> {
 
 async fn pay_by_the_interval(h: &Harness, tokens: &[String; 3], group: Uuid) -> Vec<Step> {
     let [maker, decider, _] = tokens;
-    let mut c = Costs::new(h, false).await;
+    let mut c = Costs::new(h, Before::Nothing).await;
     let wanted = json!({"pay_group_id": group, "kind": "REGULAR"});
     let run = c.step("create", maker, "", Some(wanted)).await["id"].clone();
     let run: Uuid = run.as_str().unwrap().parse().unwrap();
@@ -72,26 +79,24 @@ async fn pay_by_the_interval(h: &Harness, tokens: &[String; 3], group: Uuid) -> 
         .await;
     c.step("calculate", maker, &format!("{p}/calculate"), None)
         .await;
-    confirm_questions(h, run).await;
+    c.answer_questions(maker, &p, "HOLD").await;
     let submitted = c.step("submit", maker, &format!("{p}/submit"), None).await;
     let approval =
         json!({"decision": "APPROVE", "expected_version": submitted["decision_version"]});
     c.step("approve", decider, &format!("{p}/decision"), Some(approval))
         .await;
-    let paid: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM payroll_overtime_settlements WHERE run_id = $1 AND due_won = 30000",
+    let (paid, held, people): (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM payroll_overtime_settlements WHERE run_id=$1 AND due_won=30000), \
+           (SELECT count(*) FROM payroll_run_exceptions e JOIN payroll_draft_lines l ON l.id=e.line_id \
+            WHERE e.run_id=$1 AND jsonb_array_length(e.detail->'attendance_holds')=1 \
+              AND e.detail#>>'{attendance_holds,0,employee_id}'=l.employee_id::text), \
+           (SELECT count(*) FROM payroll_draft_lines WHERE run_id=$1)",
     )
     .bind(run)
     .fetch_one(&h.pool)
     .await
     .unwrap();
-    let people: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM payroll_draft_lines WHERE run_id = $1")
-            .bind(run)
-            .fetch_one(&h.pool)
-            .await
-            .unwrap();
-    assert_eq!(paid, people * DAYS.len() as i64);
+    assert_eq!((paid, held), (people * DAYS.len() as i64, people));
     c.steps
 }
 
