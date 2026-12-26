@@ -79,7 +79,11 @@ pub(crate) async fn reset_database_connection_state(
         .execute(&mut *conn)
         .await?;
     sqlx::query("RESET ROLE").execute(&mut *conn).await?;
-    sqlx::query("RESET ALL").execute(&mut *conn).await?;
+    // The row rules read the company from the session, so a plan suits the company it was made for.
+    // One made for a company of three reads one of thousands for seconds: none outlives its request.
+    sqlx::raw_sql("RESET ALL; DISCARD PLANS")
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 

@@ -47,7 +47,8 @@ pub(crate) async fn connect_runtime_pool(
         // future path ever set a *session*-level GUC, this clears it
         // before the pooled connection is reused, so a tenant's
         // `app.current_org` can never bleed into the next request.
-        // (RESET ALL keeps prepared statements, unlike DISCARD ALL.)
+        // (Prepared statements stay, unlike with DISCARD ALL; only their
+        // plans are dropped, since they were made for that tenant.)
         .after_connect(|conn, _meta| {
             Box::pin(async move {
                 validate_database_connection_identity(conn, "DATABASE_URL", "console_rt").await
