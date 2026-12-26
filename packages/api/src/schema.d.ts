@@ -18991,9 +18991,9 @@ export interface components {
         };
         /** @enum {string} */
         AttachmentStage: "REQUEST" | "BEFORE" | "DURING" | "AFTER" | "REPORT" | "OUTSOURCE_RESULT";
-        /** @description The day was clocked after a close, and no record has taken it in. */
+        /** @description The day was clocked after a close, and no record has taken it in: it has none, or one that leaves minutes out. */
         AttendanceAfterClose: {
-            /** @description Pay may change: the clock runs past the record, or there is none and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no leave of any kind on it, and the day clocked as scheduled: neither past the schedule nor short of it by more than the minutes the company takes notice of, with no night or holiday minutes, a clock-in and a clock-out, in a week whose recorded and planned hours stay within 40 and within a part-time contract. False: clocked as scheduled, and nothing is owed. */
+            /** @description Pay may change: the clock runs past the record, or there is none and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no leave of any kind on it, and the day clocked as scheduled: neither past the schedule nor short of it by more than the minutes the company takes notice of, with no night or holiday minutes, a clock-in and a clock-out, in a week whose recorded and planned hours stay within 40 and within a part-time contract. Minutes before the planned start or the record are due only where they were approved. False: clocked as scheduled or as recorded, and nothing is owed. */
             owed: boolean;
             /**
              * Format: date-time
@@ -19001,7 +19001,7 @@ export interface components {
              */
             clocked_at: string;
             entry_id?: components["schemas"]["Uuid"];
-            /** @description Clocked outside the record entry_id, so not counted while that stays as it is. Absent while a clock-in or a clock-out is missing, and with entry_id where no record can stay: there is none, or only a clock-in. */
+            /** @description Clocked outside the record entry_id, so not counted while that stays as it is. Without entry_id no record can stay, there being none or only a clock-in: clocked outside the schedule. Absent while a clock-in or a clock-out is missing. */
             left_out_minutes?: number;
             /** @description Planned and not clocked, away in between included, where no record can stay. Absent within the minutes the company takes notice of. */
             short_minutes?: number;
@@ -19744,9 +19744,14 @@ export interface components {
             after_close_days?: number;
             /**
              * Format: int64
-             * @description The other days clocked after a close, as scheduled.
+             * @description The other days clocked after a close, as scheduled or as recorded.
              */
             after_close_as_scheduled_days?: number;
+            /**
+             * Format: int64
+             * @description Clocked on after_close_as_scheduled_days outside their schedule or record, and in nobody's pay. Before the start, or no more past the end than the company takes notice of.
+             */
+            after_close_as_scheduled_minutes?: number;
             /** @description Payroll locks in force alone leave some of these days out, their attendance month having no close. */
             after_close_payroll_lock?: {
                 /** @description They lock the whole month for the whole company. */

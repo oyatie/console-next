@@ -8,7 +8,7 @@ import { Table } from "../../../ui/table";
 import { codeText, halfLeaveText } from "../../../lib/labels";
 import { GLYPH } from "../domain/day";
 import type { OpenIssueRow } from "../domain/month-console-summary";
-import { shortText } from "../present";
+import { outsideText, shortText } from "../present";
 import s from "./records.module.css";
 
 function markText({ mark }: OpenIssueRow) {
@@ -18,7 +18,7 @@ function markText({ mark }: OpenIssueRow) {
 
 /** Why a press that records many days left this one, where its kind does not say so, then what it does to the hours. */
 const summaryText = (item: OpenIssueRow) =>
-  [item.off_work && codeText(`attendanceRecords.offWork.${item.off_work}`, item.off_work), ...(item.half_leave ?? []).map(halfLeaveText), item.clocked && item.mark !== "CLOCKED" && t("me.attendance.desk.state.UNCOUNTED"), recognitionSummary(item), shortText(item)].filter(Boolean).join(" · ");
+  [item.off_work && codeText(`attendanceRecords.offWork.${item.off_work}`, item.off_work), ...(item.half_leave ?? []).map(halfLeaveText), item.clocked && item.mark !== "CLOCKED" && t("me.attendance.desk.state.UNCOUNTED"), recognitionSummary(item), shortText(item), outsideText(item)].filter(Boolean).join(" · ");
 
 function recognitionSummary(item: OpenIssueRow): string {
   if (item.tone === "danger") return t("attendance.monthConsole.bottom.blocksClose");

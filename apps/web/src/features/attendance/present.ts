@@ -250,6 +250,10 @@ export const afterCloseText = (filter: AfterCloseFilter) => t(filter === "owed" 
 /** How far a day clocked after the close falls short of its plan. */
 export const shortText = ({ short_minutes: short }: { short_minutes?: number }) => (short ? t("attendanceClose.after.short", { time: fmtMinutes(short) }) : undefined);
 
+/** The minutes clocked after a close that its record leaves out, or, without one, outside the schedule. */
+export const outsideText = ({ entry_id, left_out_minutes: out }: { entry_id?: string; left_out_minutes?: number }) =>
+  out ? t(entry_id ? "attendanceClose.keep.leftOut" : "attendanceClose.after.outside", { time: fmtMinutes(out) }) : undefined;
+
 /** Why days of an open month came after a close: the payroll of the company, of some of the days or of some pay groups is locked. */
 export function payrollLockText({ whole_month, pay_groups }: NonNullable<components["schemas"]["AttendanceMonthGridSummary"]["after_close_payroll_lock"]>, month: string) {
   if (whole_month) return t("attendanceClose.after.payrollLocked", { month: monthText(month) });

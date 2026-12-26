@@ -12,7 +12,7 @@ export type KeepDay = components["schemas"]["AttendanceKeepInput"]["days"][numbe
 
 /** What a save leaves out of the clock times on screen, as the server's preview counted it. */
 export function LeftOutLine({ after, pending }: { after: Pick<Day, "after_close"> | undefined; pending: boolean }) {
-  if (!after?.after_close) return null;
+  if (!after?.after_close?.entry_id) return null;
   return <div aria-busy={pending || undefined}>{leftOutText([after.after_close])}</div>;
 }
 

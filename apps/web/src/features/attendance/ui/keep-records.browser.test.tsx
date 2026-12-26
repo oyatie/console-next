@@ -57,7 +57,7 @@ test("a closed month counts the days that need a decision, and one press keeps t
 
 test("the counts of an open month under a payroll lock lead to their days, over everybody and not the pages loaded", async () => {
   const at = "2026-12-28T12:00:00Z";
-  const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, after_close_people: 1, after_close_days: 14, after_close_as_scheduled_days: 1, after_close_payroll_lock: { whole_month: false, pay_groups: ["Office"] } };
+  const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, after_close_people: 1, after_close_days: 14, after_close_as_scheduled_days: 1, after_close_as_scheduled_minutes: 23, after_close_payroll_lock: { whole_month: false, pay_groups: ["Office"] } };
   const page = tab.page();
   await tab.open("", 1280, undefined, (m) => ({ ...month(m, true), people_total: 102, summary }));
   // A third person, on a page of the month not loaded, has the days counted.
@@ -67,11 +67,14 @@ test("the counts of an open month under a payroll lock lead to their days, over 
     asked.push(filter);
     const [kim] = month("2026-12", true).rows as [Month["rows"][number]];
     const days = filter === "owed" ? 14 : 1;
-    const choi = { ...kim, employee_id: "00000000-0000-4000-8000-000000000003", employee_number: "E-000103", name: "Choi", cells: kim.cells.map((c, i) => (i >= days ? c : { ...c, plan_kind: "WORK" as const, after_close: { owed: filter === "owed", clocked_at: at, short_minutes: filter === "owed" ? 300 : undefined } })) };
+    const choi = { ...kim, employee_id: "00000000-0000-4000-8000-000000000003", employee_number: "E-000103", name: "Choi", cells: kim.cells.map((c, i) => (i >= days ? c : { ...c, plan_kind: "WORK" as const, after_close: { owed: filter === "owed", clocked_at: at, ...(filter === "owed" ? { short_minutes: 300 } : { left_out_minutes: 23 }) } })) };
     return route.fulfill({ json: { month: "2026-12", people_total: 1, rows: [choi], summary, next_cursor: null } });
   });
   const payroll = page.getByText(t("attendanceClose.after.payrollLockedGroups", { month: fmtMonth("2026-12"), groups: "Office" }));
   await browserExpect(payroll).toBeVisible();
+  await browserExpect(payroll).toContainText(t("attendanceClose.after.unpaid", { time: fmtMinutes(23) }));
+  // The company sets once from here how many minutes past the end are asked about.
+  await browserExpect(page.getByRole("link", { name: t("attendanceClose.after.notice"), exact: true })).toHaveAttribute("href", /\/settings\?section=operations$/);
   const list = (key: "owed" | "scheduled") => page.getByRole("grid", { name: t(`attendanceClose.after.${key}`), exact: true }).getByRole("row", { name: /Choi/ });
   await page.getByRole("button", { name: t("attendanceClose.after.count", { people: 1, days: 14 }), exact: true }).click();
   await browserExpect(list("owed")).toHaveCount(12);
@@ -81,6 +84,7 @@ test("the counts of an open month under a payroll lock lead to their days, over 
   await browserExpect(page.getByRole("gridcell", { name: /^Kim 2026-12-01/ })).toHaveCount(0);
   await page.getByRole("button", { name: t("attendanceClose.after.countScheduled", { days: 1 }), exact: true }).click();
   await browserExpect(list("scheduled")).toHaveCount(1);
+  await browserExpect(list("scheduled")).toContainText(t("attendanceClose.after.outside", { time: fmtMinutes(23) }));
   await page.getByRole("button", { name: t("home.inbox.filter.all"), exact: true }).click();
   await browserExpect(page.getByRole("gridcell", { name: /^Kim 2026-12-01/ })).toBeVisible();
   expect(asked).toEqual(["owed", "as_scheduled"]);

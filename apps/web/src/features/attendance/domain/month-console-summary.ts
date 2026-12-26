@@ -29,6 +29,8 @@ export type OpenIssueRow = {
   unrecognised: number;
   notWorked: number;
   short_minutes?: number;
+  entry_id?: string;
+  left_out_minutes?: number;
   clocked?: boolean;
   half_leave?: string[];
   off_work?: string;
@@ -186,6 +188,8 @@ export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseF
         unrecognised: cell.unrecognised,
         notWorked: cell.not_worked,
         short_minutes: cell.after_close?.short_minutes,
+        entry_id: cell.after_close?.entry_id,
+        left_out_minutes: cell.after_close?.left_out_minutes,
         clocked: cell.clocked,
         half_leave: cell.half_leave,
         off_work: cell.off_work,
