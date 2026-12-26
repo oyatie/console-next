@@ -32,6 +32,8 @@ mod own_to_dos;
 mod people;
 #[path = "leave_approvals_api/persons.rs"]
 mod persons;
+#[path = "leave_approvals_api/readers.rs"]
+mod readers;
 #[allow(dead_code)] // The leave page tests use the rest of the seed.
 #[path = "support/leave_self_service_seed.rs"]
 mod seed;

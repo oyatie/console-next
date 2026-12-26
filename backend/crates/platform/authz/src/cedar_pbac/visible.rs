@@ -135,6 +135,30 @@ impl DecisionFacts {
         )
     }
 
+    /// The same nodes for another account of the tenant, for asking many accounts about one record.
+    ///
+    /// # Errors
+    /// As [`load_facts`].
+    pub async fn for_account(
+        self,
+        tx: &mut Transaction<'_, Postgres>,
+        actor: Uuid,
+    ) -> Result<Self, KernelError> {
+        let (roles, employee_id, access) = account_facts(tx, self.org, actor, None).await?;
+        Ok(Self {
+            access,
+            roles,
+            employee_id,
+            actor,
+            ..self
+        })
+    }
+
+    /// `resource` and what it lies in, up to the tenant: where a grant must stand to reach it.
+    pub fn path(&self, resource: NodeRef) -> &[NodeRef] {
+        self.paths.get(&resource).map_or(&[], |path| &path.0)
+    }
+
     /// Live role facts for Cedar actions retaining legacy-role compatibility.
     #[must_use]
     pub fn roles(&self) -> &[String] {
@@ -228,6 +252,35 @@ fn db(error: sqlx::Error) -> KernelError {
     KernelError::internal(format!("Cedar facts unavailable: {error}"))
 }
 
+/// What is the account's own among the facts: its live roles, its employee link and what it may do.
+async fn account_facts(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: Uuid,
+    access: Option<Arc<AccessSnapshot>>,
+) -> Result<(Vec<String>, Option<Uuid>, Arc<AccessSnapshot>), KernelError> {
+    let account: Option<(Vec<String>, Option<Uuid>)> = sqlx::query_as(
+        "SELECT u.roles, e.id FROM users u
+         LEFT JOIN employees e ON e.org_id = u.org_id AND e.id = u.employee_id
+         WHERE u.org_id = $1 AND u.id = $2 AND u.is_active",
+    )
+    .bind(org.as_uuid())
+    .bind(actor)
+    .fetch_optional(tx.as_mut())
+    .await
+    .map_err(db)?;
+    let (roles, employee_id) =
+        account.ok_or_else(|| KernelError::forbidden("Cedar facts require an active account"))?;
+    let access = match access {
+        Some(access) => access,
+        None => Arc::new(AccessSnapshot::new(
+            load_access_subject(tx, org, actor, Timestamp::now_utc()).await?,
+        )),
+    };
+    access.permissions(org, actor)?;
+    Ok((roles, employee_id, access))
+}
+
 /// Load the account, effective role/grant relationships and canonical org paths
 /// once. Reuses the existing grant and hierarchy loaders, with no scope SQL.
 ///
@@ -262,25 +315,7 @@ pub async fn load_facts_with_access(
     if !armed {
         return Err(KernelError::forbidden("Cedar facts require tenant RLS"));
     }
-    let account: Option<(Vec<String>, Option<Uuid>)> = sqlx::query_as(
-        "SELECT u.roles, e.id FROM users u
-         LEFT JOIN employees e ON e.org_id = u.org_id AND e.id = u.employee_id
-         WHERE u.org_id = $1 AND u.id = $2 AND u.is_active",
-    )
-    .bind(org.as_uuid())
-    .bind(actor)
-    .fetch_optional(tx.as_mut())
-    .await
-    .map_err(db)?;
-    let (roles, employee_id) =
-        account.ok_or_else(|| KernelError::forbidden("Cedar facts require an active account"))?;
-    let access = match access {
-        Some(access) => access,
-        None => Arc::new(AccessSnapshot::new(
-            load_access_subject(tx, org, actor, Timestamp::now_utc()).await?,
-        )),
-    };
-    access.permissions(org, actor)?;
+    let (roles, employee_id, access) = account_facts(tx, org, actor, access).await?;
     let tenant = NodePath::tenant(org);
     let mut paths = BTreeMap::from([(
         NodeRef {
