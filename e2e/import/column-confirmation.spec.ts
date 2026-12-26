@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
 import type { components } from "@console/api";
 import { expectAccessible } from "../a11y";
+import { shownDate } from "../flows";
 import { tenantBeforeSetup } from "../setup-flows";
 import { setTheme } from "../shell";
 import { chooseWorkbook } from "../helpers/import";
@@ -116,9 +116,9 @@ test("what an exit column holds is asked in every file, by one person's date @hr
   await expectAccessible(admin, "import: what an exit column holds");
   const answer = async (label: string) => {
     await question.getByText(label, { exact: true }).click();
-    await expect(question.getByRole("radio", { name: label })).toBeChecked();
+    await expect(question.getByRole("radio", { name: label, exact: true })).toBeChecked();
   };
-  await answer(t("importSheet.exit.example", { day: t("importSheet.exit.day_after"), name: "Synthetic person", date: fmtDate("2026-02-28") }));
+  await answer(t("importSheet.exit.example", { day: t("importSheet.exit.day_after"), name: "Synthetic person", date: shownDate("2026-02-28") }));
   const response = read(admin);
   await admin.getByRole("region", { name: regionName(), exact: true }).getByRole("button", { name: saveName(), exact: true }).click();
   expect(((await (await response).json()) as Preview).sheets[0]).toMatchObject({ status: "mapped", exit_columns: [{ day: "day_after" }] });
