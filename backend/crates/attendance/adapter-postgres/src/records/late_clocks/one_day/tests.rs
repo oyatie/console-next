@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 use console_attendance_domain::records::evaluate_with_decisions;
+use time::Duration;
 
 fn plan(kind: DayKind, shift: Option<[u16; 4]>) -> DayPlan {
     let shift = shift.map(|[start, end, from, to]| Shift {
