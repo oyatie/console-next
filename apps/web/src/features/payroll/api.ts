@@ -154,7 +154,7 @@ export const recordContractWage = ({ employeeId, body }: { employeeId: string; b
 export const payslipDraftQuery = (employeeId: string, period: string, pay_date: string) => get("/api/v1/payroll/employees/{employeeId}/payslip-draft", { params: { path: { employeeId }, query: { period, pay_date } } });
 
 // --- M5 Phase 5 Payroll Run Lifecycle (12 endpoints) ---
-type _PayrollClosePreflight = components["schemas"]["PayrollClosePreflight"];
+export type PayrollPreflight = components["schemas"]["PayrollClosePreflight"];
 export type PayrollException = components["schemas"]["PayrollException"];
 type _PayrollPayslipDeliverySummary = components["schemas"]["PayrollPayslipDeliverySummary"];
 
@@ -177,6 +177,9 @@ export const payrollExceptionsQuery = (id: string, query?: { limit?: number; off
 
 export const resolvePayrollException = (id: string, exceptionId: string, body: components["schemas"]["ResolvePayrollExceptionRequest"]) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve", { params: { path: { id, exceptionId } }, body }));
+
+export const resolvePayrollExceptions = (id: string, body: components["schemas"]["ResolvePayrollExceptionsRequest"]) =>
+  unwrap(api.POST("/api/v1/payroll/runs/{id}/exceptions/resolve", { params: { path: { id } }, body }));
 
 export const submitPayrollRun = (id: string) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/submit", { params: { path: { id } } }));

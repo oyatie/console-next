@@ -31,7 +31,10 @@ export function currentOf(c: Card, field: FixField): { raw: string | null; text:
     case "birth_date": return masked(c.facts.data?.birth_date);
     case "hire_date": return date(c.e.hire_date);
     case "group_service_start_date": return date(c.personal.data?.group_service_start_date, Boolean(c.personal.data));
-    case "probation_end_date": return date(c.facts.data?.employment?.probation_end_date, Boolean(c.facts.data));
+    case "probation_end_date": {
+      const f = c.facts.data;
+      return date((f?.employment ?? f?.pending_employment)?.probation_end_date, Boolean(f));
+    }
     case "sex": return { raw: r?.sex ?? null, text: r?.sex ? t(`empCard.sex.${r.sex}`) : t("empCard.missing") };
     case "address": return masked(r?.address);
     case "employment_type": return { raw: job?.employment_type ?? null, text: job?.employment_type ? label(EMPLOYMENT_TYPE, job.employment_type) : t("empCard.missing"), first: !job?.employment_type };

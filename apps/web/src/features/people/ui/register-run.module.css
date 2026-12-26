@@ -1,5 +1,4 @@
-/* Registration in a row (spec E3-run): head, carry bar, the row table with its entry row, the side cards. Tokens only. */
-.page { display: flex; flex-direction: column; min-height: 100%; }
+/* Registration in a row (spec E3-run): carry bar, the row table with its entry row. Tokens only. */
 .sum { font-size: var(--text-sm); color: var(--ink); }
 .carry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); background: var(--surface); }
 .carryLabel { max-width: 16rem; font-size: var(--text-sm); color: var(--steel); }
@@ -7,29 +6,40 @@
 .carry .carryChip[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: var(--fw-medium); outline: 1px solid var(--primary); outline-offset: -2px; }
 .carry .carryChip[aria-disabled="true"] { border-style: dashed; color: var(--steel); cursor: default; }
 .carry .carryChip:focus-visible { box-shadow: var(--focus); outline: none; }
-.note { font-size: var(--text-xs); color: var(--steel); line-height: 1.45; }
-.cols { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: var(--space-4); padding: var(--space-4) var(--space-5); align-items: start; }
 .main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; max-width: 100%; }
-@media (min-width: 641px) {
-  /* At 1440 px the rows fit beside the Console's batch panel (a 1000 px column, as on its board) and above Classic's side
-     cards; in a narrower column they scroll inside their frame. */
-  .wrap :global(.table) { table-layout: fixed; min-width: 62rem; }
-  /* #, name, birth, number, type, place, start, phone, position, pay, save, wide enough for "Register Ctrl+↵". */
-  .wrap :global(.table) th:nth-child(1) { width: 3.5%; }
-  .wrap :global(.table) th:nth-child(2), .wrap :global(.table) th:nth-child(4), .wrap :global(.table) th:nth-child(10) { width: 8%; }
-  .wrap :global(.table) th:nth-child(3), .wrap :global(.table) th:nth-child(7) { width: 9%; }
-  .wrap :global(.table) th:nth-child(5) { width: 9%; }
-  .wrap :global(.table) th:nth-child(6) { width: 12%; }
-  .wrap :global(.table) th:nth-child(8) { width: 10.5%; }
-  .wrap :global(.table) th:nth-child(9) { width: 7%; }
-  .wrap :global(.table) th:nth-child(11) { width: 16%; }
-  .wrap :global(.table) td { vertical-align: middle; }
-  .wrap td:last-child { --cell-px: var(--space-1); }
+@media (min-width: 768px) {
+  .main .wrap table { --cell-px: var(--space-1); table-layout: fixed; font-size: var(--text-sm); }
+  .wrap td { vertical-align: middle; }
+  /* The entry row's fields share one top line, whatever stands under them. */
+  .wrap tbody tr:last-child td { padding-block: var(--space-half); vertical-align: top; }
+  .wrap tbody tr:last-child .n { line-height: var(--field-h); }
+  .wrap td input + button { padding: 0; }
+  /* One line for a person where each column has room for a long ordinary value, also when a system draws every letter half a
+     pixel wider. None moves with what is typed: #, name, dates, number, type, place, phone, position, pay, undo. */
+  @container (inline-size >= 78rem) {
+    .main .wrap th:nth-child(1) { width: 2.5%; }
+    .main .wrap th:nth-child(2) { width: 15.5%; }
+    .main .wrap th:is(:nth-child(3), :nth-child(7)) { width: 10.7%; }
+    .main .wrap th:nth-child(4) { width: 8.5%; }
+    .main .wrap th:nth-child(5) { width: 9.6%; }
+    .main .wrap th:nth-child(6) { width: 11.3%; }
+    .main .wrap th:nth-child(8) { width: 10.2%; }
+    .main .wrap th:nth-child(9) { width: 7.2%; }
+    .main .wrap th:nth-child(10) { width: 7.6%; }
+    .main .wrap th:nth-child(11) { width: 6.2%; }
+  }
+  /* With less room, two lines for a person, in the order of the columns: name to place, then start date to undo. */
+  @container (inline-size < 78rem) {
+    .main .wrap :is(table, thead, tbody) { display: block; }
+    .wrap tr { display: grid; grid-template-columns: var(--space-5) minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.3fr); border-bottom: 1px solid var(--border-soft); }
+    .main .wrap tr > :is(th, td) { position: static; display: grid; align-content: center; width: auto; height: auto; min-height: var(--target); border-bottom: 0; }
+    .wrap tr > :first-child { grid-row: span 2; }
+    .main .wrap tbody tr:last-child > td { align-content: start; }
+  }
 }
 @media (--phone) {
-  .carry,
-  .cols { min-width: 0; }
+  .carry { min-width: 0; }
   .main .wrap table { table-layout: auto; min-width: 0; width: 100%; }
   .main .wrap thead { position: absolute; width: 0; height: 0; overflow: hidden; clip-path: inset(50%); }
   .main .wrap tbody { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -40,21 +50,17 @@
 .n { color: var(--steel); font-variant-numeric: tabular-nums; }
 .done { display: inline-flex; align-items: center; gap: var(--space-1); }
 .undone { color: var(--steel); text-decoration: line-through; }
-.cell { position: relative; display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.cell { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
 .cell :global(.field__input) { min-width: 0; width: 100%; }
 /* Every control in a cell shrinks to the column (a flex item would keep its own content width and push the row out). */
 .cell > :not(.tag) { flex: 1 1 auto; min-width: 0; }
 .cell select { flex: 1; min-width: 4.5rem; min-height: var(--target); }
-/* A carried value's tag sits on the cell's top edge, so it takes no width from the value. */
-.tag { position: absolute; top: calc(-1 * var(--space-2)); right: var(--space-1); z-index: 1; pointer-events: none; padding: 0 var(--space-1); border: 1px solid var(--info-bd); border-radius: var(--radius-sm); background: var(--info-bg); color: var(--info-tx); font-size: var(--text-xs); white-space: nowrap; }
+/* A carried value says so under its field (as on the board), where it covers no value. */
+.tag { flex-basis: 100%; color: var(--primary); font-size: var(--text-xs); }
 .folded { display: flex; align-items: center; gap: var(--space-1); margin: 0; padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--steel); }
 .err { font-size: var(--text-sm); color: var(--danger-tx); }
-.side { display: flex; flex-direction: column; gap: var(--space-3); }
-.chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.keys { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-3); margin: 0; align-items: center; font-size: var(--text-sm); }
-.keys dd { margin: 0; }
-.keyRow { display: contents; }
-.wrap td :global(.field__input) { box-sizing: border-box; width: 100%; min-width: 0; padding-inline: var(--space-2); }
-/* The server still needs three more columns per person (EMP-UI 1): below 1600px the side cards go under the rows,
-   side by side. Last, so it wins over .side above. */
-@media (max-width: 1599px) { .cols { grid-template-columns: minmax(0, 1fr); } .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: start; } }
+.wrap td :global(.field__input) { box-sizing: border-box; width: 100%; min-width: 0; padding-inline: var(--cell-px); }
+.wrap td [aria-invalid="true"] { border-color: var(--danger-solid); }
+.wrap td :is(input, select) { text-overflow: ellipsis; }
+/* A field that takes the focus stands clear of the sticky bar, with the tag or the two lines of an error under it. */
+.wrap tbody tr:last-child :is(input, select, button) { scroll-margin-block-end: calc(var(--space-6) * 4); }

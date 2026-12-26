@@ -5,7 +5,9 @@ summary: Edit an org-change draft, or move a scheduled change
 description: >-
   DRAFT or PRECHECKED: every edit returns the request to DRAFT, so a stored preflight receipt must be re-run before
   submit. APPROVED before its effective date (scheduled-change edit): only effectiveDate and reason move (a kind or proposal is 409
-  org_change_scheduled_content); moved to today it applies at once; under approval.policy.org_structure = route
+  org_change_scheduled_content). A new date is checked first: what would stop the change on that date but not on the
+  current one is 409 preflight_blocked with the blocker codes in error.reasons, and the response's preflight is what
+  the check found (not stored). Moved to today it applies at once; under approval.policy.org_structure = route
   only a caller holding org_change_apply may move it (403 org_change_scheduled_locked). Omitted fields are left
   unchanged.
 security:

@@ -17,7 +17,7 @@ const LeaveConsoleView = lazy(() => chunk(import("./leave-console-view")).then((
 
 export type View = "calendar" | "types" | "crews" | "holidays" | "public";
 export type Tab = "month" | "day" | "week" | "schedule" | "overtime" | "issues" | "close" | "import" | "leave";
-export type AttendanceSearch = { view?: View; kind?: ScopeKind; id?: string; month?: string; tab?: Tab; date?: string; wp?: string; unit?: string; person?: string; detail?: boolean; issues?: boolean; mark?: string; unscheduled?: boolean };
+export type AttendanceSearch = { view?: View; kind?: ScopeKind; id?: string; month?: string; tab?: Tab; date?: string; wp?: string; unit?: string; person?: string; detail?: boolean; issues?: boolean; mark?: string; unscheduled?: boolean; row?: string; from?: string; to?: string };
 
 const route = getRouteApi("/app/attendance");
 

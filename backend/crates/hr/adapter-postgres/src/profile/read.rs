@@ -11,7 +11,7 @@ use console_kernel_core::KernelError;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::{Postgres, Row};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -67,6 +67,14 @@ impl EmploymentFacts {
             .birth_date
             .map(|date| RevealField::BirthDate.masked(&date));
         self
+    }
+
+    /// The record tests and edits run on: its `employment` is the profile, with or without a type.
+    pub(crate) fn document(&self) -> Result<Value, HrError> {
+        let failed = |error: serde_json::Error| HrError::internal(error.to_string());
+        let mut doc = serde_json::to_value(self).map_err(failed)?;
+        doc["employment"] = serde_json::to_value(&self.employment).map_err(failed)?;
+        Ok(doc)
     }
 
     pub(crate) fn hire(&self) -> Option<Date> {

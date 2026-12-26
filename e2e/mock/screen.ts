@@ -155,6 +155,7 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
       holidays_loaded: true,
     },
   });
+  await mockRoute(page, "get", "/api/v1/attendance/me/month", { status: 200, json: { month: "2026-11", days: [], weeks: [], overtime: [], corrections: [] } });
   await mockRoute(page, "get", "/api/v1/attendance/me/exceptions", { status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } });
   await mockRoute(page, "get", "/api/v1/attendance/me/week52", { status: 200, json: { status: "not_available" } });
   await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", { status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } });

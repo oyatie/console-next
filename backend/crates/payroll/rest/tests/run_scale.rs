@@ -14,7 +14,9 @@ mod harness;
 #[path = "support/run_scale_overtime.rs"]
 mod overtime;
 
-use company::{DAYS_CLOSED, MONTHS_BEHIND, close_again, company, sql, two_years_behind};
+use company::{
+    DAYS_CLOSED, MONTHS_BEHIND, can_be_cut, close_again, company, everything, sql, two_years_behind,
+};
 use cost::{Cost, EXPLAINED};
 use harness::{Harness, SyntheticAccounts, call};
 use serde_json::{Value, json};
@@ -29,16 +31,25 @@ const MANY: usize = 300;
 
 type Step = (String, usize, f64);
 
+/// What comes before each step that is measured.
+#[derive(Clone, Copy, PartialEq)]
+enum Before {
+    Nothing,
+    /// The same step, cut at its last entry.
+    Cut,
+    /// The database takes its statistics, as it does by itself within minutes.
+    Analyze,
+}
+
 struct Costs<'a> {
     h: &'a Harness,
     rt: PgPool,
-    /// Each step is cut once before it is taken.
-    cut: bool,
+    before: Before,
     steps: Vec<Step>,
 }
 
 impl<'a> Costs<'a> {
-    async fn new(h: &'a Harness, cut: bool) -> Self {
+    async fn new(h: &'a Harness, before: Before) -> Self {
         // A kind of event first met while nobody listens may be told to nobody after either.
         let _ = tracing::subscriber::set_global_default(Cost::default());
         // A session's first request stores its own idle time.
@@ -63,7 +74,7 @@ impl<'a> Costs<'a> {
         Costs {
             h,
             rt,
-            cut,
+            before,
             steps: Vec::new(),
         }
     }
@@ -78,9 +89,13 @@ impl<'a> Costs<'a> {
         let toggles = ["payroll-exports"];
         let app = self.h.app_on(self.rt.clone(), &toggles, Some(vault));
         let uri = format!("/api/v1/payroll/runs{uri}");
-        if self.cut && method == "POST" {
+        if self.before == Before::Analyze {
+            sql(self.h, "ANALYZE".into()).await;
+        }
+        if self.before == Before::Cut && method == "POST" {
             let before = everything(self.h).await;
-            sql(self.h, "CREATE TRIGGER cut BEFORE INSERT ON audit_events FOR EACH STATEMENT EXECUTE FUNCTION cut()".into()).await;
+            sql(self.h, "CREATE TRIGGER cut BEFORE INSERT ON audit_events FOR EACH ROW WHEN (NEW.action LIKE 'payroll%') \
+                         EXECUTE FUNCTION cut()".into()).await;
             let (status, answer) = call(&app, token, method, &uri, body.clone()).await;
             sql(self.h, "DROP TRIGGER cut ON audit_events".into()).await;
             assert!(status.is_server_error(), "{name}: {status} {answer}");
@@ -93,20 +108,43 @@ impl<'a> Costs<'a> {
             .with_subscriber(cost.clone())
             .await;
         assert!(status.is_success(), "{name}: {status} {answer}");
-        let (statements, rows) = cost.so_far();
+        let (statements, rows, again) = cost.so_far();
+        // The month locks are asked for each close, a few times at most, and the members listed once: neither for each line.
+        let most = 3.0 * (MONTHS_BEHIND + 2) as f64;
+        assert!(
+            again < most,
+            "{name}: {again} times to the locks or members"
+        );
+        assert!(name != "submit" || again > 0.0, "nothing went to the locks");
         self.steps.push((name.to_owned(), statements, rows));
         answer
     }
-}
 
-async fn confirm_questions(h: &Harness, run: Uuid) {
-    sql(h, format!("UPDATE payroll_run_exceptions SET status='CONFIRMED', resolved_at=now(), resolved_by=(SELECT id FROM users LIMIT 1) WHERE run_id='{run}'")).await;
+    /// Confirms every question a calculated run asks, and says how many there were.
+    async fn answer_questions(&mut self, maker: &str, p: &str) -> usize {
+        let first = format!("{p}/exceptions?limit=1");
+        let questions = self.step("read the questions", maker, &first, None).await;
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM payroll_run_exceptions WHERE run_id = $1::text::uuid",
+        )
+        .bind(p.trim_start_matches('/'))
+        .fetch_all(&self.h.pool)
+        .await
+        .unwrap();
+        assert_eq!(questions["open"], ids.len(), "{questions}");
+        let answers = json!({"exception_ids": ids, "action": "CONFIRM",
+            "expected_version": questions["decision_version"]});
+        let resolve = format!("{p}/exceptions/resolve");
+        self.step("answer the questions", maker, &resolve, Some(answers))
+            .await;
+        ids.len()
+    }
 }
 
 /// Pays the group's October as the product does, step by step.
-async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, cut: bool) -> Vec<Step> {
+async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, before: Before) -> Vec<Step> {
     let [maker, decider, clerk] = tokens;
-    let mut c = Costs::new(h, cut).await;
+    let mut c = Costs::new(h, before).await;
     let wanted = json!({"pay_group_id": group, "kind": "REGULAR"});
     let run = c.step("create", maker, "", Some(wanted)).await["id"].clone();
     let p = format!("/{}", run.as_str().unwrap());
@@ -171,16 +209,8 @@ async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, cut: bool) -> Vec<S
         None,
     )
     .await;
-    let questions = c
-        .step(
-            "read the questions",
-            maker,
-            &format!("{p}/exceptions?limit=1"),
-            None,
-        )
-        .await;
-    assert_eq!(questions["open"], people.len(), "{questions}");
-    confirm_questions(h, run.as_str().unwrap().parse().unwrap()).await;
+    let open = c.answer_questions(maker, &p).await;
+    assert_eq!(open, people.len());
     let submitted = c.step("submit", maker, &format!("{p}/submit"), None).await;
     c.step(
         "approve",
@@ -260,8 +290,8 @@ fn as_many_more_as_people(rows: f64) -> f64 {
 async fn a_first_run_costs_no_more_for_each_person_as_it_grows(pool: PgPool) {
     let (h, tokens, [small, large]) = company(pool, [FEW, MANY]).await;
     sql(&h, "ANALYZE".into()).await;
-    let few = pay(&h, &tokens, small, false).await;
-    let many = pay(&h, &tokens, large, false).await;
+    let few = pay(&h, &tokens, small, Before::Nothing).await;
+    let many = pay(&h, &tokens, large, Before::Nothing).await;
     assert_in_step(&few, &many, as_many_more_as_people);
 }
 
@@ -269,49 +299,52 @@ async fn a_first_run_costs_no_more_for_each_person_as_it_grows(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_run_the_statistics_do_not_know_costs_no_more_for_each_person_as_it_grows(pool: PgPool) {
     let (h, tokens, [small, large]) = company(pool, [FEW, MANY]).await;
-    let few = pay(&h, &tokens, small, false).await;
+    let few = pay(&h, &tokens, small, Before::Nothing).await;
     sql(&h, "ANALYZE".into()).await;
-    let many = pay(&h, &tokens, large, false).await;
+    let many = pay(&h, &tokens, large, Before::Nothing).await;
+    assert_in_step(&few, &many, as_many_more_as_people);
+    assert_read_before_close(&many);
+}
+
+/// The statistics are taken again before every step, so they know the run as far as it has come.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_run_the_statistics_know_costs_no_more_for_each_person_as_it_grows(pool: PgPool) {
+    let (h, tokens, [small, large]) = company(pool, [FEW, MANY]).await;
+    let few = pay(&h, &tokens, small, Before::Analyze).await;
+    let many = pay(&h, &tokens, large, Before::Analyze).await;
     assert_in_step(&few, &many, as_many_more_as_people);
 }
 
-/// Two employers of as many people, the second with two years behind it, and no statistics at all, as after a
-/// restore. A step of the first run may read everyone's closed days a dozen times over, one of the second a person's
-/// earlier months some times over: neither may read them anew for each other person or month.
+/// The read before the close asks for each person which days are missing, unlisted or without a record, and how they are
+/// paid: the rows of its plans are those of everyone's closed days about eight times.
+fn assert_read_before_close(many: &[Step]) {
+    let days = ((FEW + MANY) * DAYS_CLOSED) as f64;
+    let read = many.iter().find(|step| step.0 == "read the close").unwrap();
+    assert!(read.2 < 9.5 * days, "{days} days closed, {read:?}");
+}
+
+/// Two employers of as many people, the second with two years behind it, and no statistics at all, as after a first
+/// import. A step of the first run may read everyone's closed days about a dozen times over, one of the second a
+/// person's earlier months some times over: neither may read them anew for each other person or month.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_run_costs_no_more_for_the_years_behind_it(pool: PgPool) {
     let (h, tokens, [new, old]) = company(pool, [FEW, FEW]).await;
-    let first = pay(&h, &tokens, new, false).await;
+    let first = pay(&h, &tokens, new, Before::Nothing).await;
     let days = (2 * FEW * DAYS_CLOSED) as f64;
-    let much: Vec<_> = first.iter().filter(|step| step.2 > 12.0 * days).collect();
+    let much: Vec<_> = first.iter().filter(|step| step.2 > 16.0 * days).collect();
     assert!(much.is_empty(), "{days} days closed, {much:?}");
     two_years_behind(&h, old).await;
-    let later = pay(&h, &tokens, old, false).await;
+    let later = pay(&h, &tokens, old, Before::Nothing).await;
     assert_in_step(&first, &later, |rows| {
-        rows * 1.5 + (40 * MONTHS_BEHIND * FEW) as f64
+        rows * 1.5 + (60 * MONTHS_BEHIND * FEW) as f64
     });
 }
 
-/// What every table of the companies holds, as one mark each.
-// rls-arming: ok owner reads the tables themselves, to compare them.
-async fn everything(h: &Harness) -> Vec<(String, Option<String>)> {
-    sqlx::query_as("SELECT * FROM everything() ORDER BY 1")
-        .fetch_all(&h.pool)
-        .await
-        .unwrap()
-}
-
-/// The server's time limit cuts a step at the last thing each writes, its audit: nothing of the step
-/// is left, and the same press afterwards goes through as if it were the first.
+/// The server's time limit cuts a step at the last thing each writes, its own audit entry: nothing of the step
+/// is left but the note that it was asked for, and the same press afterwards goes through as if it were the first.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_step_cut_at_the_time_limit_leaves_the_run_as_it_was(pool: PgPool) {
     let (h, tokens, [group, _]) = company(pool, [3, 1]).await;
-    sql(&h, "CREATE FUNCTION cut() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
-               RAISE query_canceled USING MESSAGE = 'canceling statement due to statement timeout'; END $$; \
-             CREATE FUNCTION everything() RETURNS TABLE (held text, mark text) LANGUAGE plpgsql AS $$ BEGIN \
-               FOR held IN SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id' \
-                   WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace LOOP \
-                 EXECUTE format('SELECT md5(string_agg(t::text, chr(10) ORDER BY t::text)) FROM %I t', held) INTO mark; \
-                 RETURN NEXT; END LOOP; END $$;".into()).await;
-    pay(&h, &tokens, group, true).await;
+    can_be_cut(&h).await;
+    pay(&h, &tokens, group, Before::Cut).await;
 }

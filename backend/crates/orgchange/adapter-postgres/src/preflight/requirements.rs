@@ -83,6 +83,7 @@ pub(crate) fn push_dependent(
             dependent_kind: Some(dependent_kind.to_owned()),
             count: Some(count),
             acknowledge: false,
+            changes: Vec::new(),
         });
     } else {
         blockers.push(PreflightBlocker {

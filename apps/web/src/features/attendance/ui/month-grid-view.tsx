@@ -8,14 +8,14 @@ import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
 import { toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, fillSchedule, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
 import { consoleCellContent } from "./month-console-cells";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 import type { useDrafts } from "./use-drafts";
-import { codeText } from "../../../lib/code-text";
+import { codeText, halfLeaveText } from "../../../lib/labels";
 
 const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
 const REST = new Set(["WEEKLY_HOLIDAY", "REST_DAY"]);
@@ -28,6 +28,7 @@ export type GridAct =
   | { kind: "void"; row: GridRow; day: number }
   | { kind: "assign"; row: GridRow }
   | { kind: "save" }
+  | { kind: "fill" }
   | { kind: "month"; step: -1 | 1 }
   | { kind: "note"; message: string };
 
@@ -39,7 +40,7 @@ type PendingPaste = { scope: string; month: string; people: PastePerson[]; plan:
  * Delete clears drafts or asks to void a saved cell, P the day sheet, ⌘S the save sheet, [ ] the month. The own row
  * and a closed month's rows are read-only. All four totals stay, a docked sheet or not (FE-2 restored).
  */
-export function MonthGridView({ rows, total, days, store, held = false, range, onRange, act, consoleOrder, activeRowId, tailGroupHeader, footerRows }: {
+export function MonthGridView({ rows, total, days, store, held = false, range, onArrived, onRange, act, consoleOrder, activeRowId, tailGroupHeader, footerRows }: {
   rows: readonly GridRow[];
   total: number;
   days: readonly string[];
@@ -47,6 +48,8 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   /** The rows are not the read asked for yet (another month or scope is being read): shown and moved through, never edited. */
   held?: boolean;
   range: Range | null;
+  /** A link brought the person to the selection: the grid takes the focus when its row is drawn, and says so. */
+  onArrived?: () => void;
   onRange: (r: Range) => void;
   act: (a: GridAct) => void;
   consoleOrder?: boolean;
@@ -192,11 +195,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       const d = drafts[keyAt(f.r, f.c)];
       if (d) store.set(fill(selected(), d.value, drafts).drafts);
     });
-    if (e.key === "=" && !mod) return run(() => {
-      const r = fillSchedule(selected(), drafts);
-      store.set(r.drafts);
-      act({ kind: "note", message: t("attendanceRecords.fill.done", { filled: r.filled, ...r.skipped }) });
-    });
+    if (e.key === "=" && !mod) return run(() => act({ kind: "fill" }));
     if (e.key === "Delete" || e.key === "Backspace") return run(() => {
       const cells = selected();
       if (cells.some((c) => drafts[c.key])) store.set(Object.fromEntries(Object.entries(drafts).filter(([k]) => !cells.some((c) => c.key === k))));
@@ -208,6 +207,13 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
 
   // ⌘V while the grid has focus: rows by employee number, one row across from the focused cell.
   const table = useRef<HTMLTableElement>(null);
+  const drawn = f !== null;
+  useEffect(() => {
+    if (!onArrived || !drawn) return;
+    // A row that a later page brings leaves the focus where the person has it by then.
+    if (!document.activeElement?.matches("button, a, input, select, textarea")) table.current?.focus({ preventScroll: true });
+    onArrived();
+  }, [drawn, onArrived]);
   const box = useRef({ rows, focus: f, held, heldNote });
   useEffect(() => {
     box.current = { rows, focus: f, held, heldNote };
@@ -305,7 +311,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
         const cell = cellOn(r, days[c]!);
         const marks = (cell?.marks ?? []).map((m) => t(`attendanceRecords.mark.${m}`)).join(", ");
         const counts = toneCounts(cell?.marks ?? [], cell?.entry_kind === "DECLARED");
-        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : "", marks, blocking: counts.blocking });
+        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : [...(cell?.half_leave ?? []).map(halfLeaveText), cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : ""].filter(Boolean).join(" "), marks, blocking: counts.blocking });
       }}
       range={range}
       onRange={onRange}

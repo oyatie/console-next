@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { t } from "@console/i18n";
-import { Tag } from "../../../ui/record/record-section";
+import { QueryState } from "../../../lib/react/query-state";
+import { SectionLine, Tag } from "../../../ui/record/record-section";
 import { RecordRows, type RowColumn } from "../../../ui/record/rows";
 import { ListAdd, RowActions } from "../../../ui/record-actions/record-actions";
 import { addRecord, correctRecord, type RecordEntry } from "../api/record";
@@ -10,6 +11,7 @@ import { RecordHistory } from "./record-history";
 import { RowEditor } from "./row-editor";
 import type { Card } from "./use-card";
 import { VoidBar } from "./void-bar";
+import s from "./card.module.css";
 
 /**
  * The personnel record's section entries (Form No.16: education, licences, military, languages, training, awards, family) with the record-actions grammar
@@ -21,8 +23,14 @@ export function useEntryRows(c: Card) {
   const [editing, setEditing] = useState<RecordEntry | null>(null);
   const [voiding, setVoiding] = useState<RecordEntry | null>(null);
   const [history, setHistory] = useState<{ entry: RecordEntry; name: string } | null>(null);
+  const known = c.records.data !== undefined;
   const entries = c.records.data?.items ?? [];
   const of = (sec: Segment) => entries.filter((x) => x.section === sec.toUpperCase());
+  /** A number of entries, empty until they have answered: an unknown number is not a zero. */
+  const count = (n: number) => (known ? n : "");
+  /** The line of an empty list: it keeps its place, unseen, until the entries have answered. */
+  const none = (text: string) => <div className={known ? undefined : s.hidden}><SectionLine>{text}</SectionLine></div>;
+  const failed = c.records.isError && <QueryState q={c.records} inline>{() => null}</QueryState>;
   const path = c.setup ? "setup" : "correction";
   const add = (sec: Segment) => c.editable && <ListAdd object={tx(`empRec.${sec}`)} onAdd={() => (setEditing(null), setAdding(sec))} />;
   const actions = (x: RecordEntry, name: string) =>
@@ -66,5 +74,5 @@ export function useEntryRows(c: Card) {
       {history && <RecordHistory c={c} entry={history.entry} name={history.name} onClose={() => setHistory(null)} />}
     </>
   );
-  return { of, add, rows, editor, overlays };
+  return { of, count, none, failed, add, rows, editor, overlays };
 }

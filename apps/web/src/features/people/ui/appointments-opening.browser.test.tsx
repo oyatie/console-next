@@ -34,7 +34,7 @@ beforeAll(async () => {
         const need = { domain:'hr_basic', level:'edit' };
         const root = createRootRoute(), app = createRoute({ getParentRoute:()=>root, id:'app' });
         const people = createRoute({ getParentRoute:()=>app, path:'people', validateSearch:search=>search, component:PeopleRoute,
-          beforeLoad:()=>({ peopleAccess:{ roster:need, team:need, appointments:need, notices:need, exits:need, unplaced:need } }) });
+          beforeLoad:async()=>{ await window.checking; return { peopleAccess:{ roster:need, team:need, appointments:need, notices:need, exits:need, unplaced:need } }; } });
         const router = createRouter({ routeTree:root.addChildren([app.addChildren([people])]), history:createMemoryHistory({ initialEntries:['/people'] }) });
         window.router = router;
         createRoot(document.getElementById('root')).render(h('div',{ style:{ position:'fixed', inset:0, display:'grid', gridTemplateRows:'72px minmax(0, 1fr) 24px' } }, h('header'),
@@ -52,7 +52,7 @@ beforeAll(async () => {
   browser = await browserEngine().launch();
   // A context per test: a page keeps the code it has read, and the second test wants it late. Each page is compiled and
   // loaded here, up to the roster that asks for the composer's code only with the first person ticked.
-  pages = [await open(), await open()];
+  pages = [await open(), await open(), await open()];
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
@@ -71,6 +71,8 @@ async function open() {
     if (url.pathname === "/api/v1/reason-codes") await read;
     const people = Array.from({ length: 3 }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE", hire_date: "2025-01-01", employment_type: "REGULAR" }));
     await route.fulfill({ json: url.pathname === "/api/v1/access/me" ? { is_ops: true, entries: [], decisions: { bulk_appointment: true } } : url.pathname === "/api/v1/org-structure" ? { entities: [] }
+      // Every server sends this one. Without it the page, in a development build, drew itself anew without end.
+      : url.pathname === "/api/v1/settings" ? { items: [{ key: "hr.contract_soon_days", value: 60 }] }
       : url.pathname === "/api/v1/employees" ? { total: 3, next_cursor: null, items: people } : { items: [] } });
   });
   await page.goto(`${server.resolvedUrls!.local[0]}appointments-opening-test`);
@@ -91,7 +93,7 @@ async function pick() {
     const frames: Frame[] = [];
     Object.assign(window, { frames });
     addEventListener("click", () => {
-      const next = () => { frames.push({ dock: at("[data-status-dock] > *"), bar: at("[data-sticky]"), steps: at("ol[aria-label]"), roster: !!at("[data-row-id]") }); requestAnimationFrame(next); };
+      const next = () => { frames.push({ dock: at("[data-status-dock] > *"), bar: at("[data-sticky]"), steps: at("ol[aria-label]"), titles: [...document.querySelectorAll("main :is(h1, h2)")].map(title => title.textContent), roster: !!at("[data-row-id]") }); requestAnimationFrame(next); };
       requestAnimationFrame(next);
     }, { capture: true, once: true });
   });
@@ -106,10 +108,7 @@ async function pick() {
     },
   };
 }
-type Frame = { dock: string; bar: string; steps: string; roster: boolean };
-
-/** The whole people page in a development build: ticking and opening alone take several seconds on GitHub, and up to twice that on a slow machine. */
-const WHOLE_PAGE = 30_000;
+type Frame = { dock: string; bar: string; steps: string; titles: string[]; roster: boolean };
 
 // A `lazy` composer showed its placeholder for 300 ms with its code already there, and only then its bar; the step line
 // above it was squeezed to half its height until the people were read.
@@ -126,7 +125,9 @@ test("the bulk composer stands with its commit bar and its steps in the frame th
   expect(after[0]!.bar).not.toBe("");
   expect([...new Set(after.map(frame => frame.bar))]).toEqual([after[0]!.bar]);
   expect([...new Set(after.map(frame => frame.steps))]).toEqual([after[0]!.steps]);
-}, WHOLE_PAGE);
+  // The people picked are counted before they are read, so the title does not say none first.
+  expect(after.filter(frame => !frame.titles.includes(t("bulk.page.titleNone", { n: 3 })))).toEqual([]);
+});
 
 // The composer's bar comes where the receipt of the last registration stands. On a slow line it lifted the receipt a
 // third of a second after the press, from under a press on its way to it.
@@ -144,4 +145,12 @@ test("with the composer's code late, the last receipt gives way with the press a
   expect(seen.filter(frame => !frame.roster && frame.dock)).toEqual([]);
   await page.evaluate(() => (window as unknown as { router: { navigate: (to: object) => Promise<void> } }).router.navigate({ to: "/people", search: {} }));
   await dom(receipt.getByRole("button", { name: t("uiReceipt.undoApplied") })).toBeVisible();
-}, WHOLE_PAGE);
+});
+
+// The tab changes with the press; the route's own checks can still be on their way.
+test("the last receipt gives way with the press, not once the route has been checked", async () => {
+  const { press, frames } = await pick();
+  await page.evaluate(() => { Object.assign(window, { checking: new Promise(() => {}) }); });
+  await press();
+  expect((await frames()).filter(frame => !frame.roster && frame.dock)).toEqual([]);
+});

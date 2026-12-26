@@ -54,7 +54,7 @@ test("일정 없음: warning → filtered people → assign one person; month sa
   await go(admin, `/attendance?tab=day&date=${date}`);
   await admin.getByRole("button", { name: "소정대로 기록", exact: true }).click();
   await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).toContainText("일정 없음 2");
-  await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).toContainText("잠긴 0");
+  await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).not.toContainText("잠김");
 
   // Once the scheduled record is saved, compact folds it; detail must restore the ledger population.
   await admin.getByRole("button", { name: "저장", exact: true }).click();

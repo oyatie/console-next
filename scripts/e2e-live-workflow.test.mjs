@@ -22,7 +22,7 @@ test("live E2E builds one candidate and runs at most four Chromium shards before
   const cargo = build.steps.find((step) => step.run?.includes("cargo build"));
   assert.match(cargo.run, /--release/);
   assert.match(cargo.run, /full,e2e-test-support/);
-  const artifact = build.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"));
+  const artifact = build.steps.find((step) => step.uses === "./.github/actions/upload");
   assert.ok(artifact);
   assert.deepEqual(chromium.needs, ["build"]);
   assert.deepEqual(firefox.needs, ["build", "chromium"]);
@@ -31,7 +31,7 @@ test("live E2E builds one candidate and runs at most four Chromium shards before
     assert.equal(job.strategy.matrix.shard, `\${{ fromJSON(needs.build.outputs.${job === chromium ? "chromium" : "firefox"}) }}`);
     assert.equal(job.strategy["max-parallel"], 4);
     assert.ok(job.services.postgres.image.includes("@sha256:"));
-    assert.ok(job.steps.some((step) => step.uses?.startsWith("actions/download-artifact@") && step.with.name === artifact.with.name));
+    assert.ok(job.steps.some((step) => step.uses === "./.github/actions/download" && step.with.name === artifact.with.name));
     const run = job.steps.find((step) => step.run?.includes("e2e-live-report.mjs"));
     assert.ok(run);
     assert.deepEqual(run.run.match(/--retries=\d+ --reporter/g), ["--retries=1 --reporter"], "a live test retries once and is reported as flaky by name");
@@ -281,7 +281,7 @@ test("route load publishes failed measurements against the served synthetic tena
   assert.equal(job.env.E2E_WORKERS, "1");
   const compose = yaml.load(read("deploy/dev/compose.e2e.yml"));
   assert.equal(job.services.postgres.image, compose.services.postgres.image);
-  assert.ok(job.steps.some(step => step.uses?.startsWith("actions/download-artifact@") && step.with.name === "route-load-runtime"));
+  assert.ok(job.steps.some(step => step.uses === "./.github/actions/download" && step.with.name === "route-load-runtime"));
   const probe = job.steps.find(step => step.run?.includes("--config=playwright.perf.config.ts"));
   assert.match(probe.run, /--project=parallel/);
   assert.match(probe.run, /--retries=0/);

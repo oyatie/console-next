@@ -14,6 +14,7 @@ use crate::authz::authorize_hr_case;
 use crate::exits::audit::exit_case_audit_event;
 use crate::exits::payloads::build_exit_approval_payload;
 use crate::exits::queries::load_exit_case_by_id;
+use crate::exits::seen_figures::refuse_unseen_in_tx;
 use crate::exits::settlement::with_ordinary_wage_basis;
 use crate::exits::settlement_store::{
     inputs_fingerprint, stale_inputs, upsert_exit_settlement_package,
@@ -53,6 +54,8 @@ impl HrService {
                     "exit approval draft requires HQ confirmation first",
                 )));
             }
+            let seen = body.expected_generated_at;
+            refuse_unseen_in_tx(tx, org_uuid, case_id, seen).await?;
 
             // A filed settlement means the employee has left: submit waits for
             // the exit to take effect (a SCHEDULED exit stays withdrawable by
@@ -190,6 +193,10 @@ impl HrService {
                 return Err(HrError::validation(
                     "exit settlement requires complete wage source fields before approval draft",
                 ));
+            }
+            // Figures this request computed itself were on no screen: they are not filed either.
+            if body.submit && body.settlement_input.is_none() {
+                refuse_unseen_in_tx(tx, org_uuid, case_id, seen).await?;
             }
 
             // Embed the ordinary wage basis into the filed approval document too (0093

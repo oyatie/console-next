@@ -104,7 +104,7 @@ jobs:
       - name: Link with the toolchain's LLD
         working-directory: backend
         run: echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld -C link-arg=-B$(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+      - uses: ./.github/actions/download
         if: needs.db-test-timing-source.outputs.run-id != ''
         with:
           name: db-test-timings
@@ -126,28 +126,28 @@ jobs:
       - name: Include the retention proof on shard one
         if: matrix.variant == 'default'
         run: mv "$RUNNER_TEMP/db-test-binaries/seaweedfs.tar.zst" "$RUNNER_TEMP/db-test-binaries/1/"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         with:
           name: db-test-binaries-${{ matrix.variant }}-1
           path: ${{ runner.temp }}/db-test-binaries/1/
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         with:
           name: db-test-binaries-${{ matrix.variant }}-2
           path: ${{ runner.temp }}/db-test-binaries/2/
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         with:
           name: db-test-binaries-${{ matrix.variant }}-3
           path: ${{ runner.temp }}/db-test-binaries/3/
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         with:
           name: db-test-binaries-${{ matrix.variant }}-4
           path: ${{ runner.temp }}/db-test-binaries/4/
@@ -218,7 +218,7 @@ jobs:
           echo "e1c85dbe02dcf5b963803b3f96f4f561757f5c37cab68c932411dea20d57284e  ${RUNNER_TEMP}/nextest.tar.gz" | sha256sum -c -
           tar -xzf "${RUNNER_TEMP}/nextest.tar.gz" -C "${RUNNER_TEMP}" cargo-nextest
           echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+      - uses: ./.github/actions/download
         if: needs.db-test-timing-source.outputs.run-id != ''
         with:
           name: db-test-timings
@@ -227,7 +227,7 @@ jobs:
           path: .cache/db-test-timings
       - name: Start archive transfer timer
         run: echo "TRANSFER_START=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+      - uses: ./.github/actions/download
         with:
           pattern: db-test-binaries-*-${{ matrix.shard }}
           merge-multiple: true
@@ -303,7 +303,7 @@ jobs:
             echo 'PostgreSQL tmpfs after database tests:'
             docker exec "$POSTGRES_CONTAINER" df -h /var/lib/postgresql || true
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: db-test-results-${{ matrix.shard }}
@@ -325,7 +325,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .node-version}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+      - uses: ./.github/actions/download
         with:
           pattern: db-test-results-*
           path: .cache/db-test-results
@@ -333,7 +333,7 @@ jobs:
         run: node scripts/backend-tests.mjs --collect .cache/db-test-results .cache/db-test-timings/timings.json
       - name: Verify payroll access, reconciliation and delivery cases
         run: node scripts/check-payroll-release-gate.mjs --database .cache/db-test-results
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && hashFiles('.cache/db-test-timings/timings.json') != '' }}
         with:
           name: db-test-timings

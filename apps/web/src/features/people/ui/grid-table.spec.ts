@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, mount, expectWindowAt, expectBoundedRows, gridActionBar, rowHeight } from "./grid-table-fixture.playwright";
+import { TAB, expect, test, mount, expectWindowAt, expectBoundedRows, gridActionBar, rowHeight } from "./grid-table-fixture.playwright";
 import { expectAxe } from "../../../../../../e2e/a11y";
 
 const unicode = "a \u3131";
@@ -18,7 +18,7 @@ test("focused row does not pin rendering during parent scrolling", async ({ page
   await expect.poll(() => page.locator("#grid-0-0 input").evaluate((el) => el === document.activeElement)).toBe(true);
   await page.locator("#scroller").evaluate((el, y) => { el.scrollTop = y; }, 1000 * await rowHeight(page));
   await expectWindowAt(page, 1000);
-  expect(await page.getByRole("grid").evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect(page.locator("#grid-0-0 input")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => page.locator("#grid-1-0 input").evaluate((el) => el === document.activeElement)).toBe(true);
   await page.locator("#scroller").evaluate((el, y) => { el.scrollTop = y; }, 200 * await rowHeight(page));
@@ -32,9 +32,10 @@ test("scrolling an edited cell out of view keeps its draft", async ({ page }) =>
   await page.locator("#grid-0-2 input").fill("Updated draft");
   await page.locator("#scroller").evaluate((el, y) => { el.scrollTop = y; }, 1000 * await rowHeight(page));
   await expectWindowAt(page, 1000);
-  expect(await page.getByRole("grid").evaluate((el) => el === document.activeElement)).toBe(true);
-  await page.locator("#scroller").evaluate((el) => { el.scrollTop = 0; });
-  await expect.poll(() => page.locator("#grid-0-2").textContent()).toBe("Updated draft");
+  await expect(page.locator("#grid-0-2 input")).toBeFocused();
+  await page.keyboard.type(" too");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#grid-0-2")).toHaveText("Updated draft too");
 });
 
 for (const bounded of [false, true]) {
@@ -63,9 +64,9 @@ test("Tab and navigation on a filtered-empty grid do not throw", async ({ page }
   await page.locator("#filter-empty").click();
   expect(await page.getByRole("rowheader").count()).toBe(0);
   await page.getByRole("grid").focus();
-  for (const key of ["ArrowDown", "Control+End", "Enter", "F2", "Delete", "F8", "Tab"]) await page.keyboard.press(key);
+  for (const key of ["ArrowDown", "Control+End", "Enter", "F2", "Delete", "F8", TAB]) await page.keyboard.press(key);
   expect(await page.locator("#after").evaluate((el) => el === document.activeElement)).toBe(true);
-  expect(await page.locator("#after").getAttribute("data-active")).toBe('{"r":0,"c":0}');
+  expect(await page.locator("#after").getAttribute("data-active")).toBe('{"row":"emp-1","col":"sex"}');
   expect(await page.locator("#after").getAttribute("data-active-changes")).toBe(activeChanges);
 });
 
@@ -90,7 +91,7 @@ for (const key of ["F2", "Enter", "typing"]) {
   test(`${key} at the grid tab stop accepts Unicode text`, async ({ page }) => {
     await mount(page, true);
     await page.locator("#filter-empty").focus();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(TAB);
     if (key !== "typing") await page.keyboard.press(key);
     await expect.poll(() => page.locator("#grid-0-0 input").count()).toBe(1);
     await page.keyboard.type(unicode);
@@ -145,12 +146,12 @@ test("Shift+Tab leaves the grid's single tab stop", async ({ page }) => {
   await mount(page, true);
   await page.locator("#grid-0-0").focus();
   await expect.poll(() => page.locator("#grid-0-0 input").evaluate((el) => el === document.activeElement)).toBe(true);
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${TAB}`);
   expect(await page.evaluate(() => document.activeElement?.closest('[role="grid"]'))).toBeNull();
   expect(await page.locator("#filter-empty").evaluate((el) => el === document.activeElement)).toBe(true);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(TAB);
   await expect.poll(() => page.locator("#grid-0-0 input").evaluate((el) => el === document.activeElement)).toBe(true);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(TAB);
   expect(await page.locator("#after").evaluate((el) => el === document.activeElement)).toBe(true);
 });
 
@@ -178,16 +179,16 @@ test("density changes keep virtual spacers aligned with rows", async ({ page }) 
   }
 });
 
-test("GridPage Paste focuses row one after it unmounts", async ({ page }) => {
+test("GridPage Paste goes back to the chosen cell after it scrolls away", async ({ page }) => {
   await mount(page, true, "page");
   await page.getByRole("grid").waitFor();
-  await page.locator("#grid-0-0").click();
-  await page.keyboard.press("Control+End");
-  await expect(page.locator("#grid-1999-2 input")).toBeFocused();
-  expect(await page.locator("#grid-0-0").count()).toBe(0);
+  await page.locator("#grid-3-1").click();
+  await page.mouse.wheel(0, 9000);
+  await expect(page.locator("#grid-3-1")).not.toBeInViewport();
   for (let i = 0; i < 2; i++) {
     await page.getByRole("button", { name: /^Paste/ }).click();
-    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="gridcell"]')?.id)).toBe("grid-0-0");
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="gridcell"]')?.id)).toBe("grid-3-1");
+    await expect(page.locator("#grid-3-1")).toBeInViewport();
   }
   await expectBoundedRows(page);
 });

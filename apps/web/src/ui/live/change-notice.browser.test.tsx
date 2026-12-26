@@ -122,18 +122,30 @@ for (const engine of engines) test(`${engine.name()}: notices stay fixed and sha
   }
 });
 
-test("a record's notice stays on every tab of that record; where a tab is a page of its own it goes and returns with it", async () => {
+test("a record's notice stays while the address names the record; one the address does not name goes and returns with its tab", async () => {
   const page = pages.get(engines[0]!.name())!;
   const notice = noticeOn(page);
-  const at = (path: string, tab?: string) => page.evaluate(detail => void window.dispatchEvent(new CustomEvent("page", { detail })), { path, tab });
+  const at = (href: string, tab?: string) => page.evaluate(detail => void window.dispatchEvent(new CustomEvent("page", { detail })), { href, tab });
+  const change = () => page.evaluate(() => window.dispatchEvent(new Event("record-change")));
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.ready === "true");
   await at("/people/person");
-  await page.evaluate(() => window.dispatchEvent(new Event("record-change")));
+  await change();
   await element(notice).toBeVisible();
-  await at("/people/person", "events");
+  await at("/people/person?tab=events", "events");
   await element(notice).toBeVisible();
-  await at("/people", "appointments");
+  // In the pane beside a list: the list without the pane shows no record that could have changed.
+  await at("/people?sel=person");
+  await change();
+  await element(notice).toBeVisible();
+  await at("/people");
+  await element(notice).toHaveCount(0);
+  await at("/people?tab=appointments", "appointments");
+  await at("/people");
+  await element(notice).toHaveCount(0);
+  await change();
+  await element(notice).toBeVisible();
+  await at("/people?tab=appointments", "appointments");
   await element(notice).toHaveCount(0);
   await at("/people");
   await element(notice).toBeVisible();

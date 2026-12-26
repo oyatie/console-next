@@ -102,6 +102,8 @@ pub fn exit_case_from_row(row: sqlx::postgres::PgRow) -> Result<EmployeeExitCase
             approval_payload,
             certification_status,
             generated_at: row.try_get("generated_at")?,
+            generated_by: row.try_get("generated_by")?,
+            generated_by_name: row.try_get("generated_by_name")?,
             submitted_by: row.try_get("submitted_by")?,
             submitted_at: row.try_get("submitted_at")?,
             figures_withheld: false,

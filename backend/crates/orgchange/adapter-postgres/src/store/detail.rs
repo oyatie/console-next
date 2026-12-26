@@ -95,9 +95,11 @@ pub(crate) async fn load_detail(
 
     let event_rows = sqlx::query(
         "SELECT e.actor, u.display_name AS actor_name, e.action, e.from_status, \
-         e.to_status, e.reason, e.created_at \
+         e.to_status, e.reason, e.reason_code, e.created_at \
          FROM org_change_events e LEFT JOIN person_accounts_current u ON u.id = e.actor \
-         WHERE e.request_id = $1 ORDER BY e.created_at, e.id",
+         WHERE e.request_id = $1 \
+         ORDER BY e.created_at, \
+           array_position(ARRAY['date.passed', 'effectuate'], e.action) NULLS FIRST, e.id",
     )
     .bind(id)
     .fetch_all(tx.as_mut())
@@ -112,6 +114,7 @@ pub(crate) async fn load_detail(
             from_status: event.try_get("from_status")?,
             to_status: event.try_get("to_status")?,
             reason: event.try_get("reason")?,
+            reason_code: event.try_get("reason_code")?,
         });
     }
 

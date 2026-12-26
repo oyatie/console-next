@@ -64,10 +64,13 @@ export function payrollErrorMessageKey(code: string): string | null {
     case "payroll_register_mismatch":
     case "payroll_earnings_mismatch":
     case "payroll_time_rate_mismatch":
+    case "payroll_upload_in_progress":
+    case "payroll_assessment_claimed":
     case "employer_insurance_year_unsupported":
     case "payroll.refuse.identity_unbound":
     case "no_deliverable_payslips":
     case "stale_version":
+    case "already_resolved":
       return `payrollRun.error.${code}`;
     // The approval screens already word these two; payroll reuses their copy.
     case "approval_head_unresolved":

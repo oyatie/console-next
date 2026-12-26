@@ -167,3 +167,9 @@ test("approval_run items participate in inline approval decisions and canonical 
   expect(isInlineApprovalDecidable({ ...leaveApproval, can_decide: false })).toBe(false);
   expect(worklistItemHref(leaveApproval)).toBe("/approvals/run-123");
 });
+
+test("a payroll run waiting for approval is opened from its row, not approved there", () => {
+  const run = sample({ kind: "payroll", links: [{ kind: "pay_run", id: "run-1" }] });
+  expect(inlineDecisionClass(run)).toBeNull();
+  expect(worklistItemHref(run)).toBe("/payroll/runs/run-1");
+});

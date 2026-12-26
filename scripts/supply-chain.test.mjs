@@ -79,8 +79,8 @@ test("pinned tools use trusted dev artifacts as a cache and never introduce a ne
   assert.match(job.env.CARGO_DENY_VERSION, /^\d+\.\d+\.\d+$/);
   assert.match(job.env.CARGO_AUDIT_VERSION, /^\d+\.\d+\.\d+$/);
   assert.ok(job.steps.some((s) => s.run === "node --test scripts/supply-chain-fixtures.test.mjs"));
-  const restore = job.steps.find((s) => s.uses?.startsWith("actions/download-artifact@"));
-  const save = job.steps.find((s) => s.uses?.startsWith("actions/upload-artifact@"));
+  const restore = job.steps.find((s) => s.uses === "./.github/actions/download");
+  const save = job.steps.find((s) => s.uses === "./.github/actions/upload");
   assert.ok(restore?.with["run-id"]);
   assert.match(save?.if, /github\.event_name == 'merge_group'/);
   assert.match(JSON.stringify(job), /cargo-security-.*CARGO_DENY_VERSION.*CARGO_AUDIT_VERSION/);
@@ -140,7 +140,7 @@ test("cached Rust tools run only when they match the digests recorded at build",
   const verify = job.steps.find((s) => s.name === "Verify recorded tool digests");
   assert.ok(verify && !verify.if && !verify["continue-on-error"], "every run verifies before the gates execute the tools");
   assert.ok(job.steps.indexOf(verify) < job.steps.findIndex((s) => s.run === "node --test scripts/supply-chain-fixtures.test.mjs"), "the fixture proof runs the tools too");
-  for (const upload of [job, workflow.jobs["dev-artifacts"]].map((j) => j.steps.find((s) => s.uses?.startsWith("actions/upload-artifact@") && s.with.path.includes("cargo-"))))
+  for (const upload of [job, workflow.jobs["dev-artifacts"]].map((j) => j.steps.find((s) => s.uses === "./.github/actions/upload" && s.with.path.includes("cargo-"))))
     assert.ok(path.matchesGlob("cargo-security.sha256", path.basename(upload.with.path)), `${upload.with.path} must carry the digest record`);
   const root = mkdtempSync(path.join(tmpdir(), "tool-digests-"));
   try {

@@ -7,8 +7,10 @@ import type { Card } from "./use-card";
 export function useCardRegister(c: Card) {
   const { e, d } = c;
   const r = c.register.data;
+  const end = (d.employment ?? d.pending_employment)?.contract_end_date;
   const careers = r?.careers ?? null;
-  const edu = (c.records.data?.items ?? []).filter((x) => x.section === "EDUCATION" && !x.voided).length;
+  // Empty until the entries have answered: an unknown number is not a zero.
+  const edu = c.records.data?.items.filter((x) => x.section === "EDUCATION" && !x.voided).length ?? "";
   const items = registerItems({
     name: e.name,
     sex: r?.sex,
@@ -29,7 +31,7 @@ export function useCardRegister(c: Card) {
       case "birth": case "address": return t("empCard.reg.masked");
       case "history": return t("empCard.reg.history", { careers: careers?.length ?? 0, edu });
       case "job": return e.job ?? "";
-      case "contract": return t("empCard.reg.contract", { date: fmtDate(e.hire_date), end: d.employment?.contract_end_date ? `~ ${fmtDate(d.employment.contract_end_date)}` : t("empCard.reg.noEnd") });
+      case "contract": return t("empCard.reg.contract", { date: fmtDate(e.hire_date), end: end ? `~ ${fmtDate(end)}` : t("empCard.reg.noEnd") });
       case "exit": return e.status === "EXITED" ? r?.exit_reason_label ?? "" : t("empCard.reg.na");
       case "note": return r?.register_note ? t("empCard.reg.note") : t("empCard.reg.noNote");
     }

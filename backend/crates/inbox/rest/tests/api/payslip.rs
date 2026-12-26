@@ -201,13 +201,13 @@ async fn enterprise_load(pool: PgPool, connections: u32) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=inbox; reason=isolated 1000-session load test; expires=2027-01-22"]
+#[ignore = "owner=inbox; reason=isolated 1000-session load test; kind=measurement"]
 async fn enterprise_issued_payslip_opens(pool: PgPool) {
     enterprise_load(pool, 4).await;
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-#[ignore = "owner=inbox; reason=isolated API connection pool comparison; expires=2027-01-25"]
+#[ignore = "owner=inbox; reason=isolated API connection pool comparison; kind=measurement"]
 async fn enterprise_api_pool_payslip_opens(pool: PgPool) {
     // Matches registry_defaults_size_the_a1_box in app/src/config/db_pool.rs.
     enterprise_load(pool, 14).await;

@@ -28,7 +28,7 @@ pub(super) async fn load(
         .execute(tx.as_mut())
         .await?;
     let limit = query.page_limit();
-    let bounds = super::filing_boundary::load(tx, *principal.org_id.as_uuid()).await?;
+    let bounds = super::filing_boundary::load(tx, *principal.org_id.as_uuid(), false).await?;
     let mut candidates = if query.kind.as_deref() == Some("AGE60") {
         Vec::new()
     } else {

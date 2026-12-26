@@ -69,7 +69,7 @@ export interface ShellLayoutProps {
 export function ShellFrame({ layout: Layout, children = <Outlet />, pending = false }: {
   layout: ComponentType<ShellLayoutProps>; children?: ReactNode; pending?: boolean;
 }) {
-  const { pathname, search } = useLocation();
+  const { pathname, search, href } = useLocation();
   const claims = useSyncExternalStore(session.subscribe, () => session.claims);
   const stream = useSyncExternalStore(streamReady.subscribe, streamReady.get);
   const railRevision = useSyncExternalStore(railRefreshed.subscribe, railRefreshed.get);
@@ -83,8 +83,8 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const platform = !!claims?.platform;
   useExperienceSync(!platform && active && !pending);
   const identity = useQuery({ ...meQuery, enabled: !platform && active && !pending });
-  // The directory needs the operating notice only. Home also needs the detailed checklist receipt.
-  const operatingSince = pathname === "/people" && identity.isSuccess && identity.isFetchedAfterMount && identity.data.tenant?.phase === "OPERATING"
+  // The directory and a person's record need the operating notice only. Home also needs the detailed checklist receipt.
+  const operatingSince = /^\/people(\/[0-9a-f-]{36})?$/.test(pathname) && identity.isSuccess && identity.isFetchedAfterMount && identity.data.tenant?.phase === "OPERATING"
     ? identity.data.tenant.go_live_at : undefined;
   const router = useRouter();
   useMainScrollRestoration(router);
@@ -235,7 +235,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WCAG 2.1.1 requires keyboard access to this named scroll container. */}
       <PageMain className="main" id="main" data-console-scope={scope} tabIndex={0} aria-label={t("shell.main")}>
         <SessionRecovery>
-        <ChangeNotice key={pathname} path={pathname} tab={search.tab} />
+        <ChangeNotice key={pathname} href={href} tab={search.tab} />
         <HeldNotice />
         <ReadFailureContext.Provider value={bannerRecovery}>
           {!platform && <DomainNotice />}{!platform && !((access.isError || me.isError || pageFailures > 0) && supportFault && !hasSupportNotice) && <ActiveSupportBanner />}

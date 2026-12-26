@@ -7,6 +7,8 @@ WITH source_bounds AS (
                effective_date::date AS last_on
         FROM employee_lifecycle_events WHERE org_id = $1
         UNION ALL
+        SELECT exit_on, exit_on FROM unnest($2::date[]) exit_on
+        UNION ALL
         SELECT anchor_on, anchor_on FROM insurance_filing_requests
         WHERE org_id = $1 AND filing_kind <> 'ACQUIRE_REQUESTED'
         UNION ALL

@@ -5,7 +5,7 @@ import { isMessageId, loadCatalog, t, type MessageId } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { failureText } from "../../lib/refusal";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
-import { payDateRule, payrollLifecycleError, periodRule, preflightNote, rateValue, referenceStatus, refusedSource, standardHoursText, uncoveredSpan } from "./present";
+import { payDateRule, payrollLifecycleError, periodRule, preflightLabel, preflightNote, rateValue, referenceStatus, refusedSource, standardHoursText, uncoveredSpan } from "./present";
 import { rate } from "../../../../../e2e/mock/payroll";
 beforeAll(() => loadCatalog("ko"));
 test("typed pay rules render every explicit choice without inferred dates", () => {
@@ -41,7 +41,7 @@ test("unknown quantities remain held even with a complete active citation", () =
 });
 test.each(["ko", "en"] as const)("every payroll lifecycle refusal and the provisional-rate refusal read from the %s catalog", async (locale) => {
   await loadCatalog(locale);
-  for (const code of ["no_deliverable_payslips", "stale_version", "approval_head_unresolved", "approval_delegation_sod_violation"]) {
+  for (const code of ["no_deliverable_payslips", "stale_version", "already_resolved", "approval_head_unresolved", "approval_delegation_sod_violation"]) {
     const key = payrollErrorMessageKey(code);
     expect(key, code).not.toBeNull();
     expect(isMessageId(key!), code).toBe(true);
@@ -88,6 +88,13 @@ test("close check notes read in words, and a note with no code stays unshown", (
   expect(preflightNote("snapshot_pending:2026-05,2026-06")).toBe(t("payrollRun.preflight.snapshotPending", { months: "2026-05, 2026-06" }));
   expect(preflightNote("pay_group_lock_at_close")).toBe(t("payrollRun.preflight.payGroupLock"));
   expect(preflightNote("unclosed_workplaces:2:2026-06")).toBe(t("payrollRun.preflight.unclosedWorkplaces", { count: 2, months: "2026-06" }));
+  const span = t("payrollRun.preflight.periodRange", { from: fmtDate("2027-01-21"), to: fmtDate("2027-01-29") });
+  expect(preflightNote("days_asked:2:7:2027-01-21:2027-01-29")).toBe(t("payrollRun.preflight.daysAsked", { count: 2, days: 7, span }));
+  expect(preflightNote("days_to_come:1:1:2027-01-29:2027-01-29")).toBe(t("payrollRun.preflight.daysToCome", { count: 1, days: 1, span: fmtDate("2027-01-29") }));
+  expect(preflightNote("days_in_monthly_pay:300:7:2027-01-21:2027-01-29")).toBe(t("payrollRun.preflight.daysInMonthlyPay", { count: 300, days: 7, span }));
+  expect(preflightNote("wage_unit_missing:3:7:2027-01-21:2027-01-29")).toBe(t("payrollRun.preflight.wageUnitMissing", { count: 3, days: 7, span }));
+  expect(preflightLabel({ key: "unrecorded_days", label_ko: "unrecorded_days" })).toBe(t("payrollRun.preflight.unrecordedDays"));
+  expect(preflightLabel({ key: "pending_leave", label_ko: "As sent" })).toBe("As sent");
   expect(preflightNote(null)).toBeUndefined();
   expect(preflightNote("legacy free text")).toBeUndefined();
 });

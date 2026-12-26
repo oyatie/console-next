@@ -37,8 +37,14 @@ pub(super) fn next_employee_attendance_state(
         ("CLOCKED_IN", "CLOCK_OUT") => Ok("OFF_DUTY"),
         ("OUT_FOR_WORK", "RETURNED") | ("BUSINESS_TRIP", "RETURNED") => Ok("CLOCKED_IN"),
         ("OUT_FOR_WORK", "CLOCK_OUT") | ("BUSINESS_TRIP", "CLOCK_OUT") => Ok("OFF_DUTY"),
-        (_, _) => Err(HrError::from_kernel(KernelError::invalid_transition(
-            "invalid employee attendance transition",
-        ))),
+        (state, _) => Err(HrError::from_kernel(
+            KernelError::invalid_transition("invalid employee attendance transition").with_code(
+                if state == "OFF_DUTY" {
+                    "attendance.refuse.no_open_shift"
+                } else {
+                    "attendance.refuse.already_clocked_in"
+                },
+            ),
+        )),
     }
 }

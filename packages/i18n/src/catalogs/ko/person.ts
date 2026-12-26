@@ -7,7 +7,7 @@ export const koPerson: Record<keyof typeof enPerson, string> = {
   "person.readOnly": "인사 발령은 인사 담당자가 기록합니다.",
   "person.verb.why.onLeave": "{verbs|은는} 휴직 중에는 할 수 없습니다.",
   "person.verb.why.exitScheduled": "{verbs|은는} {date} 퇴직 예정이라 할 수 없습니다.",
-  "person.verb.why.noEmployment": "{verbs|은는} 고용 정보가 없어 할 수 없습니다.",
+  "person.verb.why.noEmployment": "{verbs|은는} 고용형태가 입력되지 않아 할 수 없습니다.",
   "person.verb.why.generic": "{verbs|은는} 지금 상태에서는 할 수 없습니다.",
   "person.act.unavailable": "이 조치는 지금 할 수 없습니다.",
   "person.act.unavailable.forbidden": "이 조치를 할 권한이 없습니다. 인사 이력에서 기록을 확인하고 권한을 요청하십시오.",
