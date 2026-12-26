@@ -51,7 +51,10 @@ async fn an_undecided_request_waits_among_what_its_applicant_asked_for(owner: Pg
     let waiting = format!("leave_waiting:{request}");
     let question = format!("leave_other_days:{request}");
     let none = Vec::<String>::new();
-    assert_eq!(w.tab(&w.requester, "waiting").await, [waiting.clone()]);
+    assert_eq!(
+        w.tab(&w.requester, "waiting").await,
+        std::slice::from_ref(&waiting)
+    );
     assert_eq!(w.tab(&w.requester, "turn").await, none);
     // The count stands beside the other tab as well.
     let turn = w.to_dos(&w.requester, "?filter=turn").await;
@@ -63,8 +66,14 @@ async fn an_undecided_request_waits_among_what_its_applicant_asked_for(owner: Pg
 
     // Asked about its days it still waits for a decision, and the question is the applicant's turn.
     w.ask(&w.lead, &id, &json!(1), None).await;
-    assert_eq!(w.tab(&w.requester, "waiting").await, [waiting.clone()]);
-    assert_eq!(w.tab(&w.requester, "turn").await, [question.clone()]);
+    assert_eq!(
+        w.tab(&w.requester, "waiting").await,
+        std::slice::from_ref(&waiting)
+    );
+    assert_eq!(
+        w.tab(&w.requester, "turn").await,
+        std::slice::from_ref(&question)
+    );
     let told = [("ask_other_days", "TeamLead"), ("submit", "Requester")]
         .map(|(verb, name)| (verb.to_owned(), name.to_owned()));
     assert_eq!(w.activity(&w.requester, &question).await, told);
@@ -85,15 +94,17 @@ async fn an_undecided_request_waits_among_what_its_applicant_asked_for(owner: Pg
     assert_eq!(met, [question.clone(), waiting.clone()]);
 
     // A question put off leaves the tab; the request it is about does not.
-    let presets = &first["snooze_presets"][0];
-    let until = presets["until"].as_str().or(presets["date"].as_str());
+    let until = &first["snooze_presets"][0]["date"];
     let uri = format!("{INBOX}/items/{question}/snooze");
     let (status, body) = w
         .call(&w.requester, "POST", &uri, Some(json!({ "until": until })))
         .await;
-    assert!(status.is_success(), "{status} {body} {presets}");
+    assert!(status.is_success(), "{status} {body}");
     assert_eq!(w.tab(&w.requester, "turn").await, none);
-    assert_eq!(w.tab(&w.requester, "waiting").await, [waiting.clone()]);
+    assert_eq!(
+        w.tab(&w.requester, "waiting").await,
+        std::slice::from_ref(&waiting)
+    );
 
     w.keep(&id).await;
     let kept = w.activity(&w.requester, &waiting).await;
