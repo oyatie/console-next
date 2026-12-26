@@ -79,3 +79,24 @@ async fn an_early_start_is_listed_and_due_only_where_it_was_approved(owner: PgPo
         }
     }
 }
+
+/// The record says when the day ended, so a clock-out that is missing is named and leaves nothing to
+/// decide. For the person the day is what was recorded.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_missing_clock_out_beside_a_record_is_listed_without_a_figure(owner: PgPool) {
+    let (w, me) = linked(owner).await;
+    unlink_hr(&w).await;
+    record(&w, vec![cell(&w, 0, MONDAY, "=")]).await;
+    locked_on_monday(&w).await;
+    clocks(&w, 0, MONDAY, &[("CLOCK_IN", 535)]).await;
+    let (grid, marked) = board(&w).await;
+    let late = marked[0].2;
+    assert_eq!(
+        (late.owed, late.left_out_minutes, late.time_missing),
+        (false, None, true)
+    );
+    assert_eq!(grid.summary.unwrap().after_close_unpaid_minutes, 0);
+    let own = read(&w, me, "2026-09").await;
+    let own = on(&own, MONDAY);
+    assert_eq!((own.after_close, own.left_out_minutes), (false, Some(0)));
+}
