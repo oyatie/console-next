@@ -24748,7 +24748,7 @@ export interface components {
                 column: string;
                 /** @description The column's heading by the samples rule with no header, "••••" where that rule hides it - a row read as the header by mistake holds a person's data. */
                 heading: string;
-                /** @description The field the catalogue maps the heading to, whatever the memory or a person said of the column. Absent when it knows none, and for a column of registration numbers under another field's heading. */
+                /** @description The field the catalogue maps the heading to, whatever the memory or a person said of the column. Absent when it knows none, for a column of registration numbers under another field's heading, and for days and hours when the upload has no pay period. */
                 catalogue_target?: string;
             }[];
             header_row?: number;
