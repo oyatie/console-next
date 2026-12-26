@@ -60,8 +60,9 @@ pub(super) struct LeaveRow {
     pub others_away: Option<i64>,
 }
 
+/// An id begins with the time it was made, which requests of the same hours share; its end tells them apart.
 const DOCUMENT_NO: &str =
-    "'LV-' || to_char(lr.start_date, 'YYYY-MM') || '-' || upper(left(lr.id::text, 6))";
+    "'LV-' || to_char(lr.start_date, 'YYYY-MM') || '-' || upper(right(lr.id::text, 6))";
 
 /// A teammate `te` of the employee `e`: the same unit, or the same unit name where neither is linked.
 macro_rules! same_unit {

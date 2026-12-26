@@ -24,7 +24,10 @@ async fn a_request_reaches_its_approver_and_is_approved_in_one_decision(owner: P
         let items = page["items"].as_array().unwrap();
         items.iter().find(|item| item["id"] == *id).unwrap()
     };
-    let (row, shown) = (row(&id), &row(&half)["leave"]);
+    let (row, other) = (row(&id), row(&half));
+    let shown = &other["leave"];
+    // Both start in July and were filed within the same second.
+    assert_ne!(row["document_no"], other["document_no"]);
     assert_eq!(row["title"], "Requester");
     assert_eq!(row["revision"], 1);
     assert_eq!(row["decision_refusal"], Value::Null);
