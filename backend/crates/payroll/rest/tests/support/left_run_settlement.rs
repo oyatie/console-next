@@ -5,6 +5,9 @@
 use super::*;
 use console_platform_test_support::seed_branch;
 
+#[path = "left_run_together.rs"]
+mod together;
+
 const BASE: i64 = 2_000_000;
 const HOUR: i64 = 50_000;
 
@@ -23,6 +26,11 @@ struct Left {
 
 impl Left {
     async fn new(pool: PgPool) -> Self {
+        Self::closed_by(pool, async |shop, month| shop.close_month(month).await).await
+    }
+
+    /// The same, `close` closing the month.
+    async fn closed_by(pool: PgPool, close: impl AsyncFnOnce(&Shop, Date)) -> Self {
         let shop = shop(pool.clone()).await;
         let month = month_from_now(-1);
         let who = shop.w.people[0];
@@ -38,17 +46,7 @@ impl Left {
         .fetch_one(&pool)
         .await
         .unwrap();
-        let group = sqlx::query_scalar(
-            "INSERT INTO pay_groups (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, \
-               proration, channel, sensitive, pay_basis_allowed) \
-             SELECT org_id, gen_random_uuid(), $2, name, pay_date_rule, base_period, variable_period, proration, channel, \
-               sensitive, pay_basis_allowed FROM pay_groups WHERE id = $1 RETURNING id",
-        )
-        .bind(shop.group)
-        .bind(entity)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let group = together::group_like(&shop, entity).await;
         let hr = shop.w.hr();
         let hours = attendance::office("The same hours");
         let created = shop
@@ -85,7 +83,7 @@ impl Left {
         .unwrap();
         let hour = json!({"employee_id": who, "work_date": day.to_string(), "from_minutes": 1080, "to_minutes": 1140,
             "entry_id": entry, "evidence_kind": "DECISION", "evidence_id": approved_on(&shop.w, who, day).await});
-        shop.close_month(month).await;
+        close(&shop, month).await;
         let run = shop.run(month, last_of(month)).await;
         let left = Self {
             shop,
@@ -218,6 +216,11 @@ impl Left {
     async fn paid(&self, run: Uuid) {
         let (status, said) = self.approve(run).await;
         assert_eq!(status, StatusCode::OK, "{said}");
+        self.disbursed(run).await;
+    }
+
+    /// Pays out an approved run.
+    async fn disbursed(&self, run: Uuid) {
         let when = (OffsetDateTime::now_utc() + Duration::days(1)).format(&Rfc3339);
         let when = Some(json!({"scheduled_at": when.unwrap()}));
         let shop = &self.shop;
@@ -233,7 +236,12 @@ impl Left {
 
     /// Last month's run of the other company, its attendance closed.
     async fn elsewhere(&mut self) -> Uuid {
-        let own = std::mem::replace(&mut self.shop.group, self.group);
+        self.run_of(self.group).await
+    }
+
+    /// Last month's run of `group`, its attendance closed.
+    async fn run_of(&mut self, group: Uuid) -> Uuid {
+        let own = std::mem::replace(&mut self.shop.group, group);
         let run = self.shop.run(self.month, last_of(self.month)).await;
         self.shop.group = own;
         self.close(run).await;
