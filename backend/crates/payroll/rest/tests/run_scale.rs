@@ -187,11 +187,20 @@ async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, before: Before) -> 
         .step(
             "read the questions",
             maker,
-            &format!("{p}/exceptions?limit=1"),
+            &format!("{p}/exceptions?limit=500"),
             None,
         )
         .await;
     assert_eq!(questions["open"], people.len(), "{questions}");
+    // Each stands beside what the person's pay names for overtime: nothing.
+    let asked = questions["items"].as_array().unwrap();
+    assert_eq!(asked.len(), people.len());
+    assert!(
+        asked
+            .iter()
+            .all(|q| q.get("overtime_pay_won") == Some(&Value::Null)),
+        "{questions}"
+    );
     let ids: Vec<Uuid> =
         sqlx::query_scalar("SELECT id FROM payroll_run_exceptions WHERE run_id = $1::text::uuid")
             .bind(run.as_str())
@@ -253,7 +262,12 @@ async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, before: Before) -> 
         )
         .await;
     assert_eq!(sent["issued"], people.len(), "{sent}");
-    c.step("read the paid run", maker, &p, None).await;
+    let paid = c.step("read the paid run", maker, &p, None).await;
+    assert_eq!(
+        paid["overtime_without_pay"]["people"],
+        people.len(),
+        "{paid}"
+    );
     c.steps
 }
 

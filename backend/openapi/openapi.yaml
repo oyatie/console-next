@@ -66641,6 +66641,11 @@ components:
           - 'null'
           format: int64
           description: Whole KRW won. null when the delta is not derivable from a verified source.
+        overtime_pay_won:
+          type: [integer, 'null']
+          format: int64
+          description: On OVERTIME_ALLOWANCE for a calculated line, the whole KRW won that the last calculation has for overtime.
+            null when the pay names no overtime, which is not the same as 0. Absent otherwise, and from older servers.
         summary_ko:
           type: string
         detail:
@@ -67799,6 +67804,15 @@ components:
         exceptions_total:
           type: integer
           format: int64
+        overtime_without_pay:
+          type: [object, 'null']
+          description: Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because
+            the pay names no overtime or 0 won. null when there is none, and when scope_limited is true. Always sent; optional
+            for older servers.
+          required: [people, minutes]
+          properties:
+            people: { type: integer, format: int64 }
+            minutes: { type: integer, format: int64 }
         calculation:
           anyOf:
           - $ref: '#/components/schemas/PayrollRunCalcSummary'

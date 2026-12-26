@@ -63,6 +63,7 @@ mod employer_source;
 pub mod issuance;
 pub mod overtime;
 pub mod overtime_holds;
+pub mod overtime_pay;
 pub mod professional_release;
 mod recipients;
 mod release_gate;
@@ -84,6 +85,10 @@ pub struct PayrollException {
     pub kind: String,
     pub severity: String,
     pub amount_delta_won: Option<i64>,
+    /// What the line's last calculation names for overtime: `Some(None)` where it names none. Absent for another
+    /// question, and before the line is calculated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overtime_pay_won: Option<Option<i64>>,
     pub summary_ko: String,
     pub detail: Value,
     pub linked_refs: Value,
@@ -198,6 +203,7 @@ fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, L
         kind: row.try_get("kind")?,
         severity: row.try_get("severity")?,
         amount_delta_won: row.try_get("amount_delta_won")?,
+        overtime_pay_won: None,
         summary_ko: row.try_get("summary_ko")?,
         detail: row.try_get("detail")?,
         linked_refs: row.try_get("linked_refs")?,
@@ -253,10 +259,11 @@ pub async fn list_exceptions_in_tx(
     .bind(offset)
     .fetch_all(tx.as_mut())
     .await?;
-    let items = rows
+    let mut items = rows
         .iter()
         .map(exception_from_row)
         .collect::<Result<Vec<_>, _>>()?;
+    overtime_pay::attach_in_tx(tx, run_id, &mut items).await?;
     Ok(Some(ExceptionPage {
         decision_version,
         items,
@@ -320,7 +327,7 @@ pub async fn resolve_exceptions_in_tx(
         return Err(LifecycleError::AlreadyResolved);
     }
     overtime_holds::verify_resolutions(tx, run_id, &asked, action).await?;
-    sqlx::query(
+    let mut answered = sqlx::query(
         "WITH resolved AS (UPDATE payroll_run_exceptions \
              SET status = $3, resolved_by = $4, resolved_at = now(), resolved_reason = $5, \
                  updated_at = now() \
@@ -336,7 +343,9 @@ pub async fn resolve_exceptions_in_tx(
     .await?
     .iter()
     .map(exception_from_row)
-    .collect()
+    .collect::<Result<Vec<_>, _>>()?;
+    overtime_pay::attach_in_tx(tx, run_id, &mut answered).await?;
+    Ok(answered)
 }
 
 pub async fn exception_counts_in_tx(
