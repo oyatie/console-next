@@ -72,7 +72,7 @@ async fn hours_confirmed_without_a_pay_period_are_read_once_there_is_one(pool: P
     let number = synthetic_rrn("hours");
     let overtime =
         (EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter()).find(|f| f.target == "overtime_hours");
-    let heading = &*overtime.unwrap().aliases[0];
+    let heading = overtime.unwrap().aliases[0];
     let file = [table(
         "Staff",
         0,
