@@ -72,7 +72,7 @@ export function SheetEditor({ sheet, draft: d, targets, busy, onAnswer, onSave }
                   { header: t("importSheet.col.samples", { count: sampleRows.length, first: sampleRows[0], last: sampleRows.at(-1) }), cell: (c) => <span className="muted">{c.samples?.map((v) => v ?? t("importSheet.sample.empty")).join(" · ")}</span> },
                   { header: t("importSheet.col.target"), card: "action", cell: (c) => <Target c={c} sheet={sheet.name} targets={targets} onChange={(v) => onAnswer({ columns: { [c.column]: v } })} /> },
                   { header: t("importSheet.col.source"), fit: true, cell: (c) => <span className="muted">{c.source && sourceLabel(c.source)}</span> },
-                  { header: t("importSheet.col.how"), fit: true, cell: (c) => <How c={c} /> },
+                  { header: t("importSheet.col.how"), card: "status", fit: true, cell: (c) => <How c={c} /> },
                 ]}
                 footerRow={{ cells: [{ key: "tally", span: 6, card: "value", content: t("importSheet.map.tally", {
                   total: d.columns.length, mapped: d.columns.filter((c) => c.target).length, dropped: d.columns.filter((c) => !c.target).length,
