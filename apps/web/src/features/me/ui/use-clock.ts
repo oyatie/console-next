@@ -37,14 +37,6 @@ export function useClock(records: OwnClockRecords) {
     entry.domain === "attendance" && entry.enforcement === "ENFORCED" &&
     (entry.level === "edit" || entry.level === "approve"),
   ));
-  const read = records.error ? undefined : records.data;
-  const shift = read?.open_shift;
-  const latest = read?.items[0];
-  const nextKind = shift?.next ?? nextPunchKind(read?.items);
-  const clocksOut = nextKind === "CLOCK_OUT";
-  const barred = clocksOut && read?.console_clock_out !== true;
-  // So long after the clock-in the next one is offered, but whoever is still at work clocks out first.
-  const long = shift?.next === "CLOCK_IN" && canClock && read?.console_clock_out === true ? shift : undefined;
   const punch = useCommand<{ kind: AttendanceRecordKind; long_span_confirmed?: true }, OwnAttendanceRecord>({
     run: async (body, idempotency_key) => {
       const created = await createMyAttendanceRecord({ ...body, idempotency_key });
@@ -60,6 +52,17 @@ export function useClock(records: OwnClockRecords) {
       setReceipt(t("me.attendance.records.recorded", { kind: t(`me.attendance.recordKind.${created.kind}`) }));
     },
   });
+  const now = records.error ? undefined : records.data;
+  // Read again before the last press is over, they offer the next one only with its end: a button that named it earlier lost the press on it.
+  const [read, setRead] = useState(now);
+  if (!punch.isPending && read !== now) setRead(now);
+  const shift = read?.open_shift;
+  const latest = read?.items[0];
+  const nextKind = shift?.next ?? nextPunchKind(read?.items);
+  const clocksOut = nextKind === "CLOCK_OUT";
+  const barred = clocksOut && read?.console_clock_out !== true;
+  // So long after the clock-in the next one is offered, but whoever is still at work clocks out first.
+  const long = shift?.next === "CLOCK_IN" && canClock && read?.console_clock_out === true ? shift : undefined;
   /** One press is one record, also when the second one comes before the page has drawn the first as under way. */
   const record = (body: { kind: AttendanceRecordKind; long_span_confirmed?: true }) => { if (!punch.underWay()) punch.mutate(body); };
   return {
