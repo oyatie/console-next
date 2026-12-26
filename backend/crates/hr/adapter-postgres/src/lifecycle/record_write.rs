@@ -5,6 +5,10 @@ use super::{
     record::apply_lifecycle_head,
 };
 use crate::{HrError, cases::open::event_with_register, own_record::own_record_guard};
+use console_entity_adapter_postgres::{
+    employment_moves::MoveTarget,
+    employment_moves_many::{Move, move_many_in_tx},
+};
 use console_kernel_core::{
     AuditAction, AuditClassification, AuditEvent, ChangeMode, OrgId, TraceContext, UserId,
 };
@@ -14,14 +18,22 @@ use sqlx::Postgres;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// APPOINT hooks wrap one canonical head write for all applied records.
-pub(super) async fn apply_appointments_in_tx(
+/// The kinds whose whole effect is the head and the placement: [`apply_together_in_tx`] takes them.
+pub(super) fn applies_together(event_type: &str) -> bool {
+    matches!(event_type, "APPOINT" | "TRANSFER")
+}
+
+/// The hooks wrap one head write and one placement write for all applied records, which are of one
+/// day. Returns the people who cannot move, each with the refusal; the caller rolls back.
+pub(super) async fn apply_together_in_tx(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    org: Uuid,
+    (org, actor): (Uuid, Uuid),
     records: &[(Uuid, Uuid, &PreparedLifecycleEvent)],
     hooks: &LifecycleTrailHooks<'_>,
-) -> Result<(), HrError> {
+) -> Result<Vec<(Uuid, HrError)>, HrError> {
     use console_hr_application::lifecycle::hooks::LifecycleApplyHooks;
+    let mut moves = Vec::new();
+    let mut day = None;
     let mut heads = Vec::new();
     let mut events = Vec::new();
     for (id, employee, prepared) in records {
@@ -43,19 +55,39 @@ pub(super) async fn apply_appointments_in_tx(
             *employee,
             super::record::appointment_head(&prepared.transition, &prepared.target)?,
         ));
+        if let Some(to) = prepared.target.workplace {
+            day = Some(event.effective_date);
+            moves.push(Move {
+                employee_id: *employee,
+                command_id: *id,
+                to: MoveTarget {
+                    legal_entity_id: to.legal_entity_id,
+                    workplace_id: to.workplace_id,
+                    group_transfer_id: None,
+                },
+            });
+        }
         events.push(event);
     }
     console_ontology_canonical_adapter_postgres::employment::apply_appointment_heads_in_tx(
         tx, org, &heads,
     )
     .await?;
+    let refused = match day {
+        Some(day) => move_many_in_tx(tx.as_mut(), (org, actor), day, &moves).await,
+        None => Ok(Vec::new()),
+    }
+    .map_err(super::title_reason::coded)?;
     for event in events {
         hooks
             .after_apply(tx, &event)
             .await
             .map_err(super::title_reason::coded)?;
     }
-    Ok(())
+    Ok(refused
+        .into_iter()
+        .map(|(employee, refusal)| (employee, super::title_reason::coded(refusal)))
+        .collect())
 }
 
 /// A bulk action shares its loaded register through the caller's hooks.

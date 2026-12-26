@@ -23,6 +23,7 @@ pub mod employment_end;
 pub mod employment_hire;
 pub mod employment_hire_date;
 pub mod employment_moves;
+pub mod employment_moves_many;
 mod employment_rows;
 mod entity_batch;
 mod entity_batch_check;

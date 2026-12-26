@@ -201,18 +201,22 @@ pub(crate) async fn lines(
         .map_err(Into::into)
 }
 
+/// Marks lines done, each with the event that did it, if one did.
 pub(crate) async fn mark_done(
     tx: &mut Transaction<'_, Postgres>,
     job: Uuid,
-    seq: i32,
-    event: Option<Uuid>,
+    done: &[(i32, Option<Uuid>)],
 ) -> Result<(), HrError> {
-    sqlx::query("UPDATE workplace_close_lines SET done = true, lifecycle_event_id = COALESCE($3, lifecycle_event_id) WHERE job_id = $1 AND seq = $2")
-        .bind(job)
-        .bind(seq)
-        .bind(event)
-        .execute(tx.as_mut())
-        .await?;
+    let (seqs, events): (Vec<_>, Vec<_>) = done.iter().copied().unzip();
+    sqlx::query(
+        "UPDATE workplace_close_lines l SET done = true, lifecycle_event_id = COALESCE(r.event, l.lifecycle_event_id) \
+         FROM unnest($2::int[], $3::uuid[]) r(seq, event) WHERE l.job_id = $1 AND l.seq = r.seq",
+    )
+    .bind(job)
+    .bind(seqs)
+    .bind(events)
+    .execute(tx.as_mut())
+    .await?;
     Ok(())
 }
 

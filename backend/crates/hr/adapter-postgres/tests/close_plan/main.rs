@@ -99,6 +99,8 @@ async fn regression_a_staffed_workplace_closes_today_by_one_plan(owner: PgPool) 
     }
     let events: i64 = scalar(&owner, "SELECT count(*) FROM employee_lifecycle_events WHERE batch_id = $1 AND event_type = 'TRANSFER' AND state = 'APPLIED'", job.id).await;
     assert_eq!(events, 4);
+    let linked: i64 = scalar(&owner, "SELECT count(*) FROM workplace_close_lines c JOIN employee_lifecycle_events l ON l.id = c.lifecycle_event_id AND l.employee_id = c.employee_id WHERE c.job_id = $1 AND c.done", job.id).await;
+    assert_eq!(linked, 4, "each line names the transfer it became");
     let observed: i64 = scalar(&owner, "SELECT count(*) FROM lifecycle_cases c JOIN employee_lifecycle_events l ON l.org_id=c.org_id AND l.id=c.trigger_id JOIN lifecycle_case_items i ON i.org_id=c.org_id AND i.case_id=c.id WHERE l.batch_id=$1 AND i.item_key='R1' AND i.status='DONE_OBSERVED' AND i.observed_ref->>'id'=l.id::text", job.id).await;
     assert_eq!(
         observed, 4,

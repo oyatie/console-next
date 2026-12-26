@@ -219,3 +219,48 @@ async fn initial_placement_binding_failure_rolls_back_the_transfer_and_audits(po
     );
     nothing_written(&f).await;
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_bulk_move_moves_nobody_when_one_of_them_cannot_move(pool: PgPool) {
+    let mut f = fixture(pool, true).await;
+    let (entity, w) = f.entity(2).await;
+    f.place(entity, w[0]).await;
+    let movable = f.employee;
+    f.employee = sqlx::query_scalar(
+        "INSERT INTO employees (org_id,company,name,source_filename,source_sheet,source_row,source_key) \
+         VALUES ($1,'Co','오늘 온 직원','test','test',1,$2) RETURNING id",
+    )
+    .bind(f.org)
+    .bind(Uuid::new_v4().to_string())
+    .fetch_one(&f.owner)
+    .await
+    .unwrap();
+    f.place_from(entity, w[0], &day(0)).await;
+    let unit = f.unit_at(entity, w[1]).await;
+    let order = async |ids: &[Uuid]| {
+        f.hr.bulk_lifecycle_events(
+            f.principal.clone(),
+            Uuid::new_v4().to_string(),
+            request(ids, unit, &day(0)),
+        )
+        .await
+    };
+    let refused = order(&[movable, f.employee]).await.unwrap_err();
+    assert_eq!(
+        (refused.status.as_u16(), refused.code),
+        (409, "assignment_starts_on_move_date")
+    );
+    let at = async |workplace: Uuid| -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM employment_assignments \
+             WHERE workplace_id=$1 AND valid_to IS NULL AND superseded_at IS NULL",
+        )
+        .bind(workplace)
+        .fetch_one(&f.owner)
+        .await
+        .unwrap()
+    };
+    assert_eq!((at(w[0]).await, at(w[1]).await), (2, 0));
+    order(&[movable]).await.unwrap();
+    assert_eq!((at(w[0]).await, at(w[1]).await), (1, 1));
+}

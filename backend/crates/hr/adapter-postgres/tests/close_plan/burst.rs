@@ -1,7 +1,8 @@
 //! #28: a workplace of 2,000 people closes in one plan. The request answers well
 //! inside the 30 s request timeout (it checks the plan and schedules it); the
-//! tick applies it all-or-none in one transaction with no request deadline.
-//! Both times are printed for the READY note (measured, not hoped).
+//! tick applies it all-or-none in one transaction, which no request waits for but
+//! which the serving role ends after its limit. So what it asks of the database must
+//! not grow with the people. Both times are printed.
 
 use std::time::Instant;
 
@@ -35,6 +36,8 @@ async fn two_thousand_people_close_by_one_plan_the_tick_applies(owner: PgPool) {
     .execute(&owner)
     .await
     .unwrap();
+    // As in the product, where an import refreshes them and autovacuum the rest.
+    sqlx::raw_sql("ANALYZE").execute(&owner).await.unwrap();
     let view =
         s.hr.workplace_close_plan(s.planner(uuid::Uuid::new_v4()).org, s.w.branch)
             .await
@@ -75,6 +78,11 @@ async fn two_thousand_people_close_by_one_plan_the_tick_applies(owner: PgPool) {
     assert_eq!(s.tick(today()).with_subscriber(queries.clone()).await, 1);
     let statements = queries.statements();
     eprintln!("close tick statements: {}", statements.len());
+    assert!(
+        statements.len() < 150,
+        "the tick asks something of each person: {} statements",
+        statements.len()
+    );
     assert_eq!(
         queries.statutory_register_reads().len(),
         1,

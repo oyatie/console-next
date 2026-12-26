@@ -191,3 +191,96 @@ async fn a_bad_case_rule_retains_every_line_refusal_and_rolls_back(owner: PgPool
     assert_eq!(nothing_written(&owner).await, (0, 0, 0, 0));
     assert_eq!(queries.statutory_register_reads().len(), 1);
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn everyone_moved_together_is_still_judged_alone(owner: PgPool) {
+    let s = Site::new(&owner).await;
+    let on = |days| Some(today() + time::Duration::days(days));
+    // Assignments are never edited: what stood is superseded, and these stand instead.
+    let place = async |person: uuid::Uuid, stays: &[(uuid::Uuid, Option<_>, Option<_>)]| {
+        sqlx::query("UPDATE employment_assignments SET superseded_at = now() WHERE employee_id = $1 AND superseded_at IS NULL")
+            .bind(person)
+            .execute(&owner)
+            .await
+            .unwrap();
+        for (workplace, from, until) in stays {
+            sqlx::query(
+                "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, valid_from, valid_to, cause, actor_id, command_id) \
+                 VALUES ($1, $2, $3, $4, $5, $6, 'CORRECTION', $7, gen_random_uuid())",
+            )
+            .bind(crate::close_support::ORG)
+            .bind(person)
+            .bind(s.w.entity)
+            .bind(workplace)
+            .bind::<Option<time::Date>>(*from)
+            .bind::<Option<time::Date>>(*until)
+            .bind(s.w.actor.user.as_uuid())
+            .execute(&owner)
+            .await
+            .unwrap();
+        }
+    };
+    let own_record = async |person: Option<uuid::Uuid>| {
+        sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
+            .bind(s.w.actor.user.as_uuid())
+            .bind(person)
+            .execute(&owner)
+            .await
+            .unwrap();
+    };
+    let status = async |status: &str| {
+        sqlx::query("UPDATE employees SET employment_status = $2 WHERE id = $1")
+            .bind(s.kim)
+            .bind(status)
+            .execute(&owner)
+            .await
+            .unwrap();
+    };
+    // One is on leave, one goes elsewhere in ten days, one is the planner, and the last leaves in
+    // a month.
+    status("ON_LEAVE").await;
+    place(
+        s.lee,
+        &[(s.w.branch, on(-9), on(10)), (s.w.hq, on(10), None)],
+    )
+    .await;
+    own_record(Some(s.park)).await;
+    place(s.choi, &[(s.w.branch, on(-9), on(30))]).await;
+    let stays = async || -> Vec<(uuid::Uuid, Option<time::Date>)> {
+        sqlx::query_as(
+            "SELECT workplace_id, valid_to FROM employment_assignments \
+             WHERE employee_id = $1 AND superseded_at IS NULL ORDER BY valid_from",
+        )
+        .bind(s.choi)
+        .fetch_all(&owner)
+        .await
+        .unwrap()
+    };
+    let to = |person| json!({ "employee_id": person, "action": "TRANSFER", "to_org_unit_id": s.hr_team });
+    let plan = json!({
+        "closed_on": today().to_string(),
+        "units": [
+            { "org_unit_id": s.dev, "action": "MOVE", "to_parent_id": s.hq_unit },
+            { "org_unit_id": s.logistics, "action": "DISSOLVE" },
+        ],
+        "people": [to(s.kim), to(s.lee), to(s.park), to(s.choi)],
+    });
+    let e = s.plan(plan.clone()).await.unwrap_err();
+    assert_eq!((e.status.as_u16(), e.code), (422, "close_plan_refused"));
+    let mut want = vec![
+        (s.kim.to_string(), "invalid_transition".to_owned()),
+        (s.lee.to_string(), "assignment_after_move".to_owned()),
+        (s.park.to_string(), "own_record_forbidden".to_owned()),
+    ];
+    want.sort();
+    assert_eq!(named(&e), want);
+    assert_eq!(nothing_written(&owner).await, (0, 0, 0, 0));
+    assert_eq!(stays().await, [(s.w.branch, on(30))]);
+
+    status("ACTIVE").await;
+    place(s.lee, &[(s.w.branch, on(-9), None)]).await;
+    own_record(None).await;
+    assert_eq!(s.plan(plan).await.unwrap().state, "APPLIED");
+    // The end that was set goes along to the new workplace.
+    assert_eq!(stays().await, [(s.w.branch, on(0)), (s.w.hq, on(30))]);
+}

@@ -3037,7 +3037,7 @@
     },
     "update": {
      "st": "ok",
-     "via": "backend/crates/entity/adapter-postgres/src/employment_moves.rs:188 (HR lifecycle TRANSFER, group B)"
+     "via": "backend/crates/entity/adapter-postgres/src/employment_moves_many.rs:132 (HR lifecycle TRANSFER, group B)"
     },
     "lifecycle": {
      "st": "ok",

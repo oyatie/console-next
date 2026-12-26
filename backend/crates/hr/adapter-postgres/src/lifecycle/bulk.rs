@@ -20,7 +20,9 @@ use super::bulk_job::{BulkProgress, PROGRESS_EVERY};
 use super::bulk_plan::{BulkPlan, bulk_input, plan_bulk};
 use super::hooks::LifecycleTrailHooks;
 use super::insert::insert_lifecycle_rows;
-use super::record_write::{apply_record_in_tx, prepare_record_in_tx};
+use super::record_write::{
+    applies_together, apply_record_in_tx, apply_together_in_tx, prepare_record_in_tx,
+};
 use super::requests::{BulkEmployeeLifecycleEventRequest, BulkEmployeeLifecycleEventResponse};
 use super::rows::employee_lifecycle_event_from_row;
 use super::title_reason::coded;
@@ -120,15 +122,18 @@ impl HrService {
                     audits.push(event);
                 }
                 insert_lifecycle_rows(tx, (*org.as_uuid(), *actor.as_uuid(), Some(batch_id)), &records).await?;
-                let appointments = input.transition.event_type == "APPOINT";
-                if appointments {
-                    super::record_write::apply_appointments_in_tx(tx, *org.as_uuid(), &records, &hooks).await?;
+                let together = applies_together(&input.transition.event_type);
+                if together {
+                    let refused = apply_together_in_tx(tx, (*org.as_uuid(), *actor.as_uuid()), &records, &hooks).await?;
+                    if let Some((_, refusal)) = refused.into_iter().next() {
+                        return Err(refusal);
+                    }
                 }
                 for (n, (id, employee_id, event)) in records.iter().enumerate() {
                     if n > 0 && n % PROGRESS_EVERY == 0 {
                         step(&progress, "recording", n, employee_ids.len());
                     }
-                    if !appointments {
+                    if !together {
                         apply_record_in_tx(tx, (*org.as_uuid(), *id, *actor.as_uuid(), *employee_id), event, &hooks).await?;
                     }
                     let prepared = loaded.get(employee_id)

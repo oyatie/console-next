@@ -10,7 +10,6 @@
 
 use console_entity_adapter_postgres::OrgUnitSetupWritePort;
 use console_entity_adapter_postgres::workplace_close_plan::{self as entity, CloseActor};
-use console_hr_domain::lifecycle::classification::ClassificationChange;
 use console_kernel_core::{AuditEvent, OrgId, UserId};
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
@@ -18,14 +17,12 @@ use time::Date;
 use uuid::Uuid;
 
 use super::rows::{self, Head, Line};
+use super::transfers;
 use super::types::{entity_error, plan_refused};
 use crate::HrError;
-use crate::lifecycle::guards::{RecordGuards, check_record_guards};
-use crate::lifecycle::hooks::LifecycleTrailHooks;
-use crate::lifecycle::normalize::normalize_lifecycle_transition;
-use crate::lifecycle::prepare::prepare_lifecycle_event;
-use crate::lifecycle::record::record_lifecycle_event_with_hooks;
-use crate::lifecycle::requests::CreateEmployeeLifecycleEventRequest;
+
+/// The note on every transfer of a closing.
+pub(super) const NOTE: &str = "사업장 폐쇄";
 
 type Tx<'a, 'b> = &'a mut Transaction<'b, Postgres>;
 
@@ -65,36 +62,13 @@ pub(crate) async fn advance(
                 .await
                 .map_err(entity_error)?,
         );
-        rows::mark_done(tx, job.id, l.seq, None).await?;
+        rows::mark_done(tx, job.id, &[(l.seq, None)]).await?;
     }
-    let mut refusals = Vec::new();
-    let register = if lines.iter().any(|l| !l.done && l.action == "TRANSFER") {
-        Some(
-            console_platform_db::statutory_read::load_statutory_register(tx.as_mut())
-                .await
-                .map_err(|e| HrError::internal(e.to_string()))?,
-        )
-    } else {
-        None
-    };
-    let hooks = LifecycleTrailHooks {
-        register: register.as_ref(),
-        defer_cases: true,
-    };
-    let mut recorded = Vec::new();
-    for l in lines.iter().filter(|l| !l.done && l.action == "TRANSFER") {
-        match transfer(tx, org, job, l, today, &hooks).await? {
-            Ok((event_id, audit)) => {
-                recorded.push((l.employee_id.unwrap_or_default(), event_id));
-                events.push(audit);
-                rows::mark_done(tx, job.id, l.seq, Some(event_id)).await?;
-            }
-            Err(r) => refusals.push(r),
-        }
-    }
-    if let Some(register) = register.as_ref() {
-        refusals.extend(open_trails(tx, org, &recorded, register).await?);
-    }
+    let transfers: Vec<&Line> = lines
+        .iter()
+        .filter(|l| !l.done && l.action == "TRANSFER")
+        .collect();
+    let refusals = transfers::record(tx, org, job, &transfers, today, events).await?;
     if !refusals.is_empty() {
         return Err(plan_refused("close_plan_refused", refusals));
     }
@@ -115,7 +89,7 @@ pub(crate) async fn advance(
         .fetch_one(tx.as_mut())
         .await?;
         if gone {
-            rows::mark_done(tx, job.id, l.seq, None).await?;
+            rows::mark_done(tx, job.id, &[(l.seq, None)]).await?;
         } else {
             waiting.push(employee);
         }
@@ -129,7 +103,7 @@ pub(crate) async fn advance(
                 .await
                 .map_err(entity_error)?,
         );
-        rows::mark_done(tx, job.id, l.seq, None).await?;
+        rows::mark_done(tx, job.id, &[(l.seq, None)]).await?;
     }
     let scope = entity::scope(tx, job.workplace_id, true)
         .await
@@ -140,80 +114,7 @@ pub(crate) async fn advance(
     Ok(Advanced::Applied)
 }
 
-/// One transfer, as the single-event route records it; a client refusal is
-/// the line's (`Ok(Err)`), a fault the request's.
-async fn transfer(
-    tx: Tx<'_, '_>,
-    org: OrgId,
-    job: &Head,
-    l: &Line,
-    today: Date,
-    hooks: &LifecycleTrailHooks<'_>,
-) -> Result<Result<(Uuid, AuditEvent), Value>, HrError> {
-    let employee = l.employee_id.unwrap_or_default();
-    // A savepoint per line: a refusal raised by the database (a trigger)
-    // leaves the rest of the plan checkable.
-    let mut sp = sqlx::Acquire::begin(&mut *tx).await?;
-    let attempt = async {
-        let transition = normalize_lifecycle_transition(CreateEmployeeLifecycleEventRequest {
-            event_type: "TRANSFER".to_owned(),
-            to_status: None,
-            to_company: None,
-            to_org_unit: None,
-            to_org_unit_id: l.target_unit_id,
-            to_position: None,
-            expected_return_date: None,
-            contract_end_date: None,
-            leave_type: None,
-            to_job_title_id: None,
-            reason_code: Some("REORGANIZATION".to_owned()),
-            exception_id: None,
-            to_workplace_id: l.target_workplace_id,
-            group_transfer: None,
-            guards: RecordGuards::default(),
-            classify: ClassificationChange::default(),
-            effective_date: job.closed_on.to_string(),
-            comment: "사업장 폐쇄".to_owned(),
-            signoffs: Default::default(),
-        })?;
-        let org_uuid = *org.as_uuid();
-        let mut prepared =
-            prepare_lifecycle_event(&mut sp, org_uuid, employee, transition, today).await?;
-        check_record_guards(
-            &mut sp,
-            org,
-            employee,
-            &mut prepared,
-            &RecordGuards::default(),
-        )
-        .await?;
-        let (item, audit) = record_lifecycle_event_with_hooks(
-            &mut sp,
-            org,
-            UserId::from_uuid(job.actor_id),
-            employee,
-            &prepared,
-            Some(job.id),
-            hooks,
-        )
-        .await?;
-        Ok::<_, HrError>((item.id, audit))
-    };
-    let result = attempt.await;
-    match result {
-        Ok(done) => {
-            sp.commit().await?;
-            Ok(Ok(done))
-        }
-        Err(e) if e.status.is_client_error() => {
-            sp.rollback().await?;
-            Ok(Err(line_refusal(employee, e)))
-        }
-        Err(e) => Err(e),
-    }
-}
-
-fn line_refusal(employee: Uuid, e: HrError) -> Value {
+pub(super) fn line_refusal(employee: Uuid, e: HrError) -> Value {
     let mut r = json!({ "employee_id": employee, "code": e.code, "message": e.message });
     if let Some(field) = e
         .refusals
@@ -226,7 +127,7 @@ fn line_refusal(employee: Uuid, e: HrError) -> Value {
     r
 }
 
-async fn open_trails(
+pub(super) async fn open_trails(
     tx: Tx<'_, '_>,
     org: OrgId,
     recorded: &[(Uuid, Uuid)],

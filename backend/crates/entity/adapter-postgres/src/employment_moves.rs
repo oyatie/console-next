@@ -20,6 +20,7 @@ use sqlx::{PgConnection, Row};
 use time::Date;
 use uuid::Uuid;
 
+use crate::employment_moves_many::{Move, move_many_in_tx, placements_on};
 use crate::employment_rows::{copy_with_end, supersede};
 
 /// Who and which hr command a write belongs to (the row's `command_id`).
@@ -49,11 +50,11 @@ pub struct Placement {
     pub valid_to: Option<Date>,
 }
 
-fn internal(error: sqlx::Error) -> KernelError {
+pub(crate) fn internal(error: sqlx::Error) -> KernelError {
     KernelError::internal(format!("employment assignment write failed: {error}"))
 }
 
-fn placement(row: &sqlx::postgres::PgRow) -> Result<Placement, sqlx::Error> {
+pub(crate) fn placement(row: &sqlx::postgres::PgRow) -> Result<Placement, sqlx::Error> {
     Ok(Placement {
         id: row.try_get("id")?,
         legal_entity_id: row.try_get("legal_entity_id")?,
@@ -73,17 +74,9 @@ pub async fn placement_on(
     employee: Uuid,
     on: Date,
 ) -> Result<Option<Placement>, KernelError> {
-    let row = sqlx::query(
-        "SELECT id, legal_entity_id, workplace_id, valid_from, valid_to FROM employment_assignments WHERE org_id = $1 AND employee_id = $2 \
-         AND superseded_at IS NULL AND valid_from <= $3 AND (valid_to IS NULL OR valid_to > $3) FOR UPDATE",
-    )
-    .bind(org)
-    .bind(employee)
-    .bind(on)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(internal)?;
-    row.as_ref().map(placement).transpose().map_err(internal)
+    Ok(placements_on(conn, org, &[employee], on)
+        .await?
+        .remove(&employee))
 }
 
 /// The legal entity of an open workplace (neither closed nor voided, nor its legal entity), checked
@@ -151,31 +144,15 @@ pub async fn entity_label(
     .map_err(internal)
 }
 
-/// The workplace an org unit sits at today: its own open placement, else its
-/// nearest placed ancestor's (a department under a workplace's SITE unit has
-/// no placement of its own; UX-R1 PLACEMENT move-01/move-02).
-///
-/// # Errors
-/// Internal on a database fault.
-pub async fn unit_workplace(
-    conn: &mut PgConnection,
-    org: Uuid,
-    unit: Uuid,
-) -> Result<Option<Uuid>, KernelError> {
-    Ok(crate::employment_hire::unit_placement(conn, org, unit)
-        .await?
-        .map(|p| p.workplace_id))
-}
-
 async fn later_exists(
     conn: &mut PgConnection,
     w: MoveWrite,
     after: Date,
-    except: Option<Uuid>,
+    except: Uuid,
 ) -> Result<bool, KernelError> {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM employment_assignments WHERE org_id = $1 AND employee_id = $2 \
-         AND superseded_at IS NULL AND valid_from > $3 AND id IS DISTINCT FROM $4)",
+         AND superseded_at IS NULL AND valid_from > $3 AND id <> $4)",
     )
     .bind(w.org_id)
     .bind(w.employee_id)
@@ -186,7 +163,7 @@ async fn later_exists(
     .map_err(internal)
 }
 
-fn later_refusal() -> KernelError {
+pub(crate) fn later_refusal() -> KernelError {
     KernelError::conflict(
         "the employee has a later 법인 · 사업장 assignment; end it before this change",
     )
@@ -194,86 +171,22 @@ fn later_refusal() -> KernelError {
 }
 
 /// Move the employee to `to` from `on`, splitting the covering assignment.
-/// Returns the row the move ended.
 ///
 /// # Errors
-/// 409 `employee_unassigned` (no legal entity · workplace recorded on `on`), 409
-/// `assignment_after_move` (a later assignment exists), 409
-/// `assignment_starts_on_move_date` (the placement starts that day: correct
-/// it instead); internal on a database fault.
+/// The refusals of [`move_many_in_tx`]; internal on a database fault.
 pub async fn move_in_tx(
     conn: &mut PgConnection,
     w: MoveWrite,
     to: MoveTarget,
     on: Date,
-) -> Result<Placement, KernelError> {
-    let entity = open_workplace_entity(conn, w.org_id, to.workplace_id, Some(on)).await?;
-    if entity != to.legal_entity_id {
-        return Err(
-            KernelError::validation("the workplace belongs to another legal entity")
-                .with_code("workplace_of_other_entity"),
-        );
-    }
-    if later_exists(conn, w, on, None).await? {
-        return Err(later_refusal());
-    }
-    let covering = placement_on(conn, w.org_id, w.employee_id, on)
-        .await?
-        .filter(|p| p.legal_entity_id.is_some())
-        .ok_or_else(|| {
-            KernelError::conflict("record the employee's 법인 · 사업장 before moving them")
-                .with_code("employee_unassigned")
-        })?;
-    if covering.valid_from == on {
-        return Err(KernelError::conflict(
-            "the employee's 법인 · 사업장 placement starts that day; correct it instead of moving them",
-        )
-        .with_code("assignment_starts_on_move_date"));
-    }
-    if covering.valid_to.is_none() {
-        sqlx::query(
-            "UPDATE employment_assignments SET valid_to = $3 WHERE org_id = $1 AND id = $2",
-        )
-        .bind(w.org_id)
-        .bind(covering.id)
-        .bind(on)
-        .execute(&mut *conn)
-        .await
-        .map_err(internal)?;
-    } else {
-        // An end already set (an exit) stays with the moved row; the covering
-        // row is shortened by copy, under a fresh command id (one row per
-        // command and employee).
-        supersede(conn, w.org_id, covering.id).await?;
-        let split = MoveWrite {
-            command_id: Uuid::new_v4(),
-            ..w
-        };
-        copy_with_end(conn, split, covering.id, Some(on)).await?;
-    }
-    sqlx::query(
-        "INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
-           valid_from, valid_to, cause, group_transfer_id, actor_id, command_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-    )
-    .bind(w.org_id)
-    .bind(w.employee_id)
-    .bind(to.legal_entity_id)
-    .bind(to.workplace_id)
-    .bind(on)
-    .bind(covering.valid_to)
-    .bind(if to.group_transfer_id.is_some() {
-        "GROUP_TRANSFER"
-    } else {
-        "TRANSFER"
-    })
-    .bind(to.group_transfer_id)
-    .bind(w.actor_id)
-    .bind(w.command_id)
-    .execute(&mut *conn)
-    .await
-    .map_err(internal)?;
-    Ok(covering)
+) -> Result<(), KernelError> {
+    let one = Move {
+        employee_id: w.employee_id,
+        command_id: w.command_id,
+        to,
+    };
+    let mut refused = move_many_in_tx(conn, (w.org_id, w.actor_id), on, &[one]).await?;
+    refused.pop().map_or(Ok(()), |(_, refusal)| Err(refusal))
 }
 
 /// Reverse the move to `workplace` that started on `on` (the employee's
@@ -306,7 +219,7 @@ pub async fn undo_move_in_tx(
     let Some((moved, until)) = moved else {
         return Ok(());
     };
-    if later_exists(conn, w, on, Some(moved)).await? {
+    if later_exists(conn, w, on, moved).await? {
         return Err(later_refusal());
     }
     let ended: Option<Uuid> = sqlx::query_scalar(
