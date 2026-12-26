@@ -31621,7 +31621,7 @@ export interface components {
             exceptions_open: number;
             /** Format: int64 */
             exceptions_total: number;
-            /** @description Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because the pay names no overtime or 0 won. null when there is none, and when scope_limited is true. Always sent; optional for older servers. */
+            /** @description Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because the pay names no overtime or 0 won. Hours that the pay names as paid by another run are left out. null when there is none, and when scope_limited is true. Always sent; optional for older servers. */
             overtime_without_pay?: {
                 /** Format: int64 */
                 people: number;
