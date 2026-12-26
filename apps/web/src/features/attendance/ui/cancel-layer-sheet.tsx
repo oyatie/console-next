@@ -9,7 +9,10 @@ import { TextArea } from "../../../ui/field/text-area";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Sheet } from "../../../ui/sheet/sheet";
 import { cancelLayer, type Layer } from "../api";
-import { dateText, refusalText } from "../present";
+import { dateText, refusalText as scheduleRefusal } from "../present";
+
+/** The schedule's refusals, but a closed month is said for a cancellation: there is no start to move. */
+const refusalText = (code: string) => code === "schedule_month_closed" ? t("attendanceSchedule.cancel.monthClosed") : scheduleRefusal(code);
 
 /**
  * Cancel a work schedule before it takes effect. The layer stays in history as cancelled with the reason; once its start date
@@ -29,7 +32,7 @@ function CancelLayerSheetOpen({ layer, onClose, onCancelled }: { layer: Layer | 
       title={t("attendanceSchedule.cancel.title")}
       onClose={onClose}
       pending={run.isPending}
-      notice={<CommandError error={run.error} own={(code) => code === "schedule_month_closed" ? t("attendanceSchedule.cancel.monthClosed") : refusalText(code)} />}
+      notice={<CommandError error={run.error} own={refusalText} />}
       consequence={layer && t("attendanceSchedule.cancel.consequence", { scope: layer.scope_name, date: dateText(layer.effective_from) })}
       actions={
         <>
