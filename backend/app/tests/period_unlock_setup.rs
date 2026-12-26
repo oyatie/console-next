@@ -185,7 +185,7 @@ async fn setup_counts_only_reviewed_employee_bound_second_people(owner: PgPool) 
 /// wait for it. One of a month that has been reopened and is locked again does: it adds a lock.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_reopening_during_a_close_goes_through_or_names_the_close(owner: PgPool) {
-    // The serving role's own limit.
+    // A limit for a lock, so that the wait for the period ends as one.
     let limited = owner.connect_options().as_ref().clone();
     let limited = PgPool::connect_lazy_with(limited.options([("lock_timeout", "5s")]));
     let (service, issuer) = router(&limited).await;
