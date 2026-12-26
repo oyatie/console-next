@@ -12,6 +12,8 @@ mod charge;
 mod closing;
 #[path = "leave_approvals_api/decisions.rs"]
 mod decisions;
+#[path = "leave_approvals_api/filing.rs"]
+mod filing;
 #[path = "leave_approvals_api/inbox.rs"]
 mod inbox;
 #[path = "leave_approvals_api/moved.rs"]
