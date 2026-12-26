@@ -100,6 +100,15 @@ fn at_work(clock: &OwnClock, plan: &DayPlan, now: i64, long_span: u32) -> bool {
     open_clock_in(clock_in, end, long_span, now) == OpenClockIn::AtWork
 }
 
+/// What the person is paid for a day without a record.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct DayPay {
+    /// Fixed monthly pay, which holds the day's schedule. Pay by the hour or day holds none of it.
+    pub by_month: bool,
+    /// The halves of the day that are leave: two are the whole of it.
+    pub leave: u32,
+}
+
 /// What one clocked day leaves out of its record, or out of its schedule where it has none.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct LeftOut {
@@ -129,22 +138,27 @@ impl LeftOut {
     }
 
     /// What waits for HR in a company that takes notice of more than `notice` minutes. Without a record
-    /// fixed monthly pay holds `halves` of the day's schedule: both, one beside half a day of leave, or
-    /// none.
-    pub fn past(&self, notice: u32, halves: u32) -> AfterClose {
-        let leave = self.planned.filter(|_| halves == 1).unwrap_or(0) / 2;
+    /// fixed monthly pay holds the day's schedule less the leave.
+    pub fn past(&self, notice: u32, pay: DayPay) -> AfterClose {
+        let leave = |planned| planned * pay.leave / 2;
         // Where no schedule says how much of the day the pay holds, nobody knows what it leaves out.
-        let paid = if halves == 0 { Some(0) } else { self.planned };
-        let unpaid = |paid| self.worked.saturating_sub(paid - leave).max(self.outside);
+        let paid = if pay.by_month && pay.leave < 2 {
+            self.planned.map(|planned| planned - leave(planned))
+        } else {
+            Some(0)
+        };
+        let unpaid = |paid| self.worked.saturating_sub(paid).max(self.outside);
         let left_out = if self.unrecorded() {
             paid.map(unpaid)
         } else {
             Some(self.outside)
         };
-        let short_minutes = Some(self.short.saturating_sub(leave)).filter(|m| *m > notice);
+        let short = self.short.saturating_sub(self.planned.map_or(0, leave));
+        let short_minutes = Some(short).filter(|minutes| *minutes > notice);
+        let held = pay.by_month && pay.leave == 0;
         AfterClose {
             owed: self.always
-                || self.unrecorded() && halves < 2
+                || self.unrecorded() && !held
                 || short_minutes.is_some()
                 || self.due > notice,
             left_out_minutes: left_out.filter(|m| !self.after_close.time_missing || *m > 0),

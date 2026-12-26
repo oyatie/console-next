@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use super::one_day::DayPay;
 use super::{closed, left_outside};
 use crate::records::cells::Judged;
 use crate::records::clocks::stored_clocks;
@@ -55,7 +56,7 @@ pub(in crate::records) async fn show_left_out(
             let notice = then.unwrap_or(current).notice_minutes;
             let entry = after.entry.as_ref();
             let left = left_outside(date, stored, entry, &plan, current.long_span_minutes);
-            after.after_close = left.map(|left| left.past(notice, 2));
+            after.after_close = left.map(|left| left.past(notice, DayPay::default()));
         }
     }
     Ok(())

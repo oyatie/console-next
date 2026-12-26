@@ -23,6 +23,11 @@ fn plan(kind: DayKind, shift: Option<[u16; 4]>) -> DayPlan {
     }
 }
 
+const MONTHLY: DayPay = DayPay {
+    by_month: true,
+    leave: 0,
+};
+
 #[test]
 fn what_is_outside_the_schedule_is_what_the_recognition_of_the_day_says() {
     let shifts = [
@@ -129,7 +134,7 @@ fn record(text: &str) -> Option<EntryRead> {
 fn left(days: i64, plan: &DayPlan, held: &str, clocked: &str, notice: u32) -> Option<AfterClose> {
     let day = kst(OffsetDateTime::now_utc()).0 + Duration::days(days);
     let left = left_outside(day, &clock(clocked), record(held).as_ref(), plan, 960);
-    left.map(|left| left.past(notice, 2))
+    left.map(|left| left.past(notice, MONTHLY))
 }
 
 /// What a day leaves: whether pay may change, the minutes left out where they are known, the minutes
@@ -269,56 +274,35 @@ fn what_no_pay_holds_is_all_that_was_worked_past_what_monthly_pay_holds() {
     let holiday = plan(DayKind::PublicHoliday, Some([540, 1080, 720, 780]));
     let day = kst(OffsetDateTime::now_utc()).0 - Duration::days(2);
     let asked = |minutes| Some((true, Some(minutes), None, false));
+    let listed = |minutes| Some((false, Some(minutes), None, false));
+    let short = |minutes, by| Some((true, Some(minutes), Some(by), false));
+    let time_missing = |minutes| Some((true, minutes, None, true));
     let cases = [
-        (0, &office, "", "9-18", asked(480)),
-        (0, &office, "", "8:02-18", asked(538)),
-        (
-            0,
-            &office,
-            "",
-            "9-12",
-            Some((true, Some(180), Some(300), false)),
-        ),
-        (
-            0,
-            &office,
-            "",
-            "9-12 13-",
-            Some((true, Some(180), None, true)),
-        ),
-        (0, &unplanned, "", "9-18", asked(540)),
+        ((false, 0), &office, "", "9-18", asked(480)),
+        ((false, 0), &office, "", "8:02-18", asked(538)),
+        ((false, 0), &office, "", "9-12", short(180, 300)),
+        ((false, 0), &office, "", "9-12 13-", time_missing(Some(180))),
+        ((false, 0), &unplanned, "", "9-18", asked(540)),
         // The half worked is in monthly pay, and so is no minute of it left out.
-        (1, &office, "", "9-14", asked(0)),
-        (
-            1,
-            &office,
-            "",
-            "9-13",
-            Some((true, Some(0), Some(60), false)),
-        ),
-        (1, &office, "", "9-18", asked(240)),
-        (1, &office, "", "9-19", asked(300)),
-        (1, &office, "", "8:30-14", asked(30)),
-        (1, &office, "", "9-", Some((true, None, None, true))),
-        (1, &holiday, "", "9-18", asked(480)),
-        (2, &office, "", "9-18", Some((false, Some(0), None, false))),
+        ((true, 1), &office, "", "9-14", asked(0)),
+        ((true, 1), &office, "", "9-13", short(0, 60)),
+        ((true, 1), &office, "", "9-18", asked(240)),
+        ((true, 1), &office, "", "9-19", asked(300)),
+        ((true, 1), &office, "", "8:30-14", asked(30)),
+        ((true, 1), &office, "", "9-", time_missing(None)),
+        ((true, 1), &holiday, "", "9-18", asked(480)),
+        ((true, 0), &office, "", "9-18", listed(0)),
+        // Leave is no part of what is short, however the day is paid.
+        ((false, 1), &office, "", "9-14", asked(240)),
+        ((false, 1), &office, "", "9-13", short(180, 60)),
+        ((true, 2), &office, "", "9-12", asked(180)),
         // A record holds the hours, however they are paid.
-        (
-            0,
-            &office,
-            "9-18",
-            "8:02-18",
-            Some((false, Some(58), None, false)),
-        ),
+        ((false, 0), &office, "9-18", "8:02-18", listed(58)),
     ];
-    for (halves, plan, held, clocked, expected) in cases {
+    for ((by_month, leave), plan, held, clocked, expected) in cases {
         let left = left_outside(day, &clock(clocked), record(held).as_ref(), plan, 960);
-        let left = left.map(|left| left.past(10, halves));
-        assert_eq!(
-            shown(left),
-            expected,
-            "{held:?} beside {clocked:?}, {halves}"
-        );
+        let left = left.map(|left| left.past(10, DayPay { by_month, leave }));
+        assert_eq!(shown(left), expected, "{held:?} beside {clocked:?}");
     }
 }
 

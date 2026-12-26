@@ -24,20 +24,20 @@ use crate::schedule::{ScheduleStoreError, org::load_org};
 
 mod approved;
 mod closes;
+mod day_pay;
 mod keep;
 mod one_day;
 mod over_limit;
 mod preview;
-mod same_pay;
 use approved::approved;
 pub(super) use closes::payroll_lock;
 use closes::{closed, left_by_month};
+use day_pay::day_pay;
 pub(super) use keep::keep_written;
 use keep::kept_records;
 use one_day::left_outside;
 use over_limit::over_limit;
 pub(super) use preview::show_left_out;
-use same_pay::halves_paid;
 
 pub(super) type LateDays = BTreeMap<Date, LateDay>;
 
@@ -158,7 +158,7 @@ pub(super) async fn late_days(
     let unrecorded = found.iter().filter(|(_, _, _, left, _)| left.unrecorded());
     let unrecorded = unrecorded.map(|(person, day, ..)| (*person, *day));
     let unrecorded = unrecorded.filter(|day| closed.contains_key(day));
-    let paid = halves_paid(tx, org, unrecorded.collect()).await?;
+    let pay = day_pay(tx, org, unrecorded.collect()).await?;
     let (mut outside, mut same) = (Vec::new(), HashSet::new());
     for (person, day, clock, left, entity) in found {
         let on = (person, day);
@@ -166,7 +166,7 @@ pub(super) async fn late_days(
             continue;
         };
         let notice = settings.at(entity, close.at)?.notice_minutes;
-        let after_close = left.past(notice, paid.get(&on).copied().unwrap_or(0));
+        let after_close = left.past(notice, pay.get(&on).copied().unwrap_or_default());
         if !after_close.owed {
             if left.unrecorded() {
                 same.insert(on);

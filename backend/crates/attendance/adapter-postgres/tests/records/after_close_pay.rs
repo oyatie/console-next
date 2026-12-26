@@ -139,8 +139,9 @@ async fn a_day_as_scheduled_owes_nothing_only_to_monthly_pay(owner: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_day_with_leave_or_paid_by_the_hour_is_owed_beside_monthly_days(owner: PgPool) {
     let (w, _) = linked(owner).await;
-    as_scheduled(&w, 5).await;
+    as_scheduled(&w, 4).await;
     let day = |n| MONDAY + Duration::days(n);
+    clocks(&w, 0, day(4), &[("CLOCK_IN", 540), ("CLOCK_OUT", 840)]).await;
     let (org, admin, person) = (w.org, w.admin, w.people[0]);
     let leave = day(1);
     let sql = format!(
@@ -157,8 +158,15 @@ async fn a_day_with_leave_or_paid_by_the_hour_is_owed_beside_monthly_days(owner:
     );
     seed(&w.owner, sql).await;
     half_day(&w, day(2), "am", "approved").await;
+    half_day(&w, day(4), "pm", "approved").await;
     let marked = board(&w).await.1.into_iter();
-    let marked = marked.map(|(_, _, late)| (late.owed, late.left_out_minutes.unwrap()));
+    let marked = marked.map(|(_, _, late)| {
+        assert_eq!(
+            late.short_minutes, None,
+            "leave is no part of what is short"
+        );
+        (late.owed, late.left_out_minutes.unwrap())
+    });
     assert_eq!(
         marked.collect::<Vec<_>>(),
         [
@@ -166,9 +174,9 @@ async fn a_day_with_leave_or_paid_by_the_hour_is_owed_beside_monthly_days(owner:
             (true, 480),
             (true, 240),
             (true, 480),
-            (true, 480)
+            (true, 240)
         ],
-        "a day of work, annual leave, half a day, a leave of absence, the first by the hour"
+        "a day of work, annual leave, half a day, a leave of absence, the first by the hour and half of it off"
     );
 }
 

@@ -30,7 +30,7 @@ pub struct AfterClose {
     /// knows what comes on top of `left_out_minutes`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub time_missing: bool,
-    /// Planned and not clocked, away in between included, where no record can stay. None within the
+    /// Planned and not clocked, away in between included and leave left out, where no record can stay. None within the
     /// minutes the company takes notice of.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub short_minutes: Option<u32>,
