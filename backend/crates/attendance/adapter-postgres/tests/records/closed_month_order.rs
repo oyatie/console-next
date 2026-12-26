@@ -2,13 +2,15 @@
 //! the payroll lock key and then sees the month closed (att-closed-month-unlock). A window that
 //! ends by the clock writes nothing, so payroll's snapshot orders against the write itself.
 
+use console_attendance_application::CloseMonth;
 use console_attendance_domain::schedule::Level;
 use console_platform_test_support::overlap::overlap;
 use serde_json::json;
 use time::macros::date;
-use time::{Duration, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
+use uuid::Uuid;
 
-use super::close_snapshot::ensure;
+use super::close_snapshot::{ensure, record_october};
 use super::closed_month::{DAY, cells_refused, lock_september, unlock};
 use super::save::{cell, save, scheduled};
 use super::support::{World, assign, code, key, office, seed};
@@ -35,12 +37,14 @@ async fn relock_in_flight(w: &World) -> sqlx::Transaction<'static, sqlx::Postgre
 }
 
 /// Until PostgreSQL shows a session waiting on an advisory lock.
-async fn until_waiting(w: &World) {
+pub(super) async fn until_waiting(w: &World, lock: &str) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+            "SELECT count(*) FROM pg_locks WHERE locktype = $1 AND NOT granted \
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
         )
+        .bind(lock)
         .fetch_one(&w.owner)
         .await
         .unwrap();
@@ -49,7 +53,7 @@ async fn until_waiting(w: &World) {
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "the write must wait for the re-lock's payroll key"
+            "nobody waits for a lock of the kind {lock}"
         );
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
@@ -69,7 +73,7 @@ async fn a_write_into_a_reopened_month_orders_against_the_relock(owner: sqlx::Pg
     let relock = relock_in_flight(&w).await;
     let (store, hr, c) = (w.store.clone(), w.hr(), cell(&w, 0, DAY, "9-18"));
     let write = tokio::spawn(async move { store.save_entries(&hr, &key(), save(vec![c])).await });
-    until_waiting(&w).await;
+    until_waiting(&w, "advisory").await;
     assert!(!write.is_finished());
     relock.commit().await.unwrap();
     assert_eq!(
@@ -99,7 +103,7 @@ async fn a_schedule_into_a_reopened_month_orders_against_the_relock(owner: sqlx:
             )
             .await
     });
-    until_waiting(&w).await;
+    until_waiting(&w, "advisory").await;
     assert!(!write.is_finished());
     relock.commit().await.unwrap();
     assert_eq!(code(write.await.unwrap()), "schedule_month_closed");
@@ -111,9 +115,8 @@ async fn end_window(w: &World) {
     seed(&w.owner, ended.into()).await;
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_snapshot_waits_for_a_schedule_still_being_written(owner: sqlx::PgPool) {
-    let w = scheduled(owner).await;
+/// Half days of four hours, and a hold on them: a change that refers to them stops there, with the payroll key taken.
+async fn half_days_held(w: &World) -> (Uuid, sqlx::Transaction<'static, sqlx::Postgres>) {
     let half = json!({"kind": "WORK", "shift": {"start": 540, "end": 810, "breaks": [{"start": 660, "end": 690}]}});
     let mut half_days = office("half days");
     half_days.days = Some(
@@ -124,16 +127,62 @@ async fn a_snapshot_waits_for_a_schedule_still_being_written(owner: sqlx::PgPool
         .create_pattern(&w.hr(), &key(), half_days)
         .await
         .unwrap();
-    reopened_september(&w).await;
-    // Stops the change where it refers to the pattern, after it found the month open.
     let mut held = w.owner.begin().await.unwrap();
     sqlx::query("SELECT 1 FROM attendance_work_patterns WHERE id = $1 FOR UPDATE")
         .bind(pattern.id)
         .execute(held.as_mut())
         .await
         .unwrap();
+    (pattern.id, held)
+}
+
+/// What person 0 was to work on `day`, as payroll reads it.
+async fn scheduled_minutes(w: &World, day: Date) -> i32 {
+    sqlx::query_scalar(
+        "SELECT d.scheduled_minutes FROM attendance_close_snapshot_days d \
+         JOIN attendance_close_snapshots s ON s.id = d.snapshot_id \
+         WHERE s.superseded_at IS NULL AND d.employee_id = $1 AND d.work_date = $2",
+    )
+    .bind(w.people[0])
+    .bind(day)
+    .fetch_one(&w.owner)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_close_judges_the_schedule_it_waited_for(owner: sqlx::PgPool) {
+    let w = scheduled(owner).await;
+    record_october(&w).await;
+    // The one person without a schedule would hold the close.
+    let later = format!(
+        "UPDATE employees SET hire_on = '2026-11-01' WHERE id = '{}'",
+        w.people[2]
+    );
+    seed(&w.owner, later).await;
+    let (half_days, held) = half_days_held(&w).await;
+    let (hr, key, thursday) = (w.hr(), key(), date!(2026 - 10 - 15));
+    let change = assign(Level::Person, w.people[0], half_days, thursday);
+    let close = CloseMonth {
+        month: "2026-10".into(),
+        branch_scope: None,
+        attest: true,
+    };
+    let change = w.store.assign_schedule(&hr, &key, change);
+    let beside = overlap(&w.owner, held, change, w.store.close_month(&hr, close)).await;
+    assert!(beside.overlapped);
+    beside.first.expect("the month was open");
+    beside.second.expect("nothing stands in the way");
+    assert_eq!(scheduled_minutes(&w, thursday).await, 240);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_snapshot_waits_for_a_schedule_still_being_written(owner: sqlx::PgPool) {
+    let w = scheduled(owner).await;
+    reopened_september(&w).await;
+    let (half_days, held) = half_days_held(&w).await;
     let (hr, key) = (w.hr(), key());
-    let half_day = assign(Level::Person, w.people[0], pattern.id, DAY);
+    let half_day = assign(Level::Person, w.people[0], half_days, DAY);
     let change = w.store.assign_schedule(&hr, &key, half_day);
     let payroll = async {
         end_window(&w).await;
@@ -142,18 +191,9 @@ async fn a_snapshot_waits_for_a_schedule_still_being_written(owner: sqlx::PgPool
     let beside = overlap(&w.owner, held, change, payroll).await;
     assert!(beside.overlapped);
     beside.first.expect("the change began in the window");
-    let scheduled: i32 = sqlx::query_scalar(
-        "SELECT d.scheduled_minutes FROM attendance_close_snapshot_days d \
-         JOIN attendance_close_snapshots s ON s.id = d.snapshot_id \
-         WHERE s.superseded_at IS NULL AND d.employee_id = $1 AND d.work_date = $2",
-    )
-    .bind(w.people[0])
-    .bind(DAY)
-    .fetch_one(&w.owner)
-    .await
-    .unwrap();
     assert_eq!(
-        scheduled, 240,
+        scheduled_minutes(&w, DAY).await,
+        240,
         "payroll reads the schedule that was committed"
     );
 }

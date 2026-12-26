@@ -239,18 +239,12 @@ pub(crate) async fn lock_months(
 }
 
 /// A schedule or holiday write, whose months may be open-ended, orders against
-/// every payroll unlock and re-lock while any month is closed.
-pub(crate) async fn lock_closed_months(
+/// every close, a company's first too, and every payroll unlock and re-lock.
+pub(crate) async fn lock_out_closes(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
 ) -> Result<(), sqlx::Error> {
-    let any: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM attendance_month_closes)")
-        .fetch_one(tx.as_mut())
-        .await?;
-    if any {
-        lock_period_lock_key(tx, PeriodLockDomain::Payroll, org_id).await?;
-    }
-    Ok(())
+    lock_period_lock_key(tx, PeriodLockDomain::Payroll, org_id).await
 }
 
 pub(crate) fn month_label((y, m): (i32, u8)) -> String {

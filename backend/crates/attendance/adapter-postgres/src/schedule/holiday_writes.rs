@@ -17,7 +17,7 @@ use super::org::{load_org, load_roster};
 use super::preview::{authorize_scope, branch_of, reach};
 use super::universe::{Universe, today_kst};
 use super::{
-    ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_closed_months,
+    ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_out_closes,
     month_label,
 };
 use crate::PgAttendanceStore;
@@ -146,7 +146,7 @@ impl PgAttendanceStore {
         with_audits::<_, _, ScheduleStoreError>(&self.pool, OrgId::from_uuid(caller.org_id), move |tx| {
             Box::pin(async move {
                 let key = claim_key(tx, &caller, &key).await?;
-                lock_closed_months(tx, caller.org_id).await?;
+                lock_out_closes(tx, caller.org_id).await?;
                 let (u, preview) = plan(tx, &caller, &input).await?;
                 let prior: Option<(Uuid, String)> = sqlx::query_as("SELECT id, request_fingerprint FROM attendance_contractual_holidays WHERE idempotency_key = $1")
                     .bind(&key).fetch_optional(tx.as_mut()).await?;

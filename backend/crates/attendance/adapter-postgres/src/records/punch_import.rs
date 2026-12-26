@@ -13,7 +13,9 @@ use console_attendance_application::punch_import::{
 use console_attendance_application::records::{Evidence, EvidenceKind, MAX_CELLS};
 use console_attendance_application::records_read::MarkCounts;
 use console_kernel_core::OrgId;
-use console_platform_db::{with_audits, with_org_snapshot};
+use console_platform_db::{
+    AttendanceQueue, queue_attendance_change, with_audits, with_org_snapshot,
+};
 use serde_json::json;
 use time::Date;
 use uuid::Uuid;
@@ -217,10 +219,7 @@ impl PgAttendanceStore {
                         return Ok(((receipt, false), Vec::new()));
                     }
 
-                    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))")
-                        .bind(caller.org_id)
-                        .execute(tx.as_mut())
-                        .await?;
+                    queue_attendance_change(tx, caller.org_id, AttendanceQueue::Records).await?;
                     let people = people::load_people(tx, &rows).await?;
                     let current = resolve::load_current_for_rows(tx, &rows, &people).await?;
                     let (built, mut errors, held) =
