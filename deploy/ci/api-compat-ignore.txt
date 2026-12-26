@@ -87,3 +87,13 @@ POST /api/v1/leave/refusal-notices added the new required request property `trac
 # it back; released clients ask only for the fields they know. backend/app/tests/bank_account_vault.rs
 # covers the new field. Remove when no supported released baseline declares the closed list.
 POST /api/v1/me/profile/reveal added the new `BANK_ACCOUNT` enum value to the `field` response property for the response status `200`
+
+# Reviewed response change: a further page of the access log leaves out the month's totals and
+# filter choices only where the caller asked for rows only (`rows_only`, new in this release).
+# Released clients never send it and still get both on every page.
+# backend/crates/platform/access-rest/tests: access_log_filters.rs asks without the field,
+# access_log_rows_only.rs with it.
+# Keep these two exact lines together; other properties and endpoints remain errors. Remove when
+# no supported released baseline requires them.
+GET /api/v1/access/access-log the response property `filter_options` became optional for the status `200`
+GET /api/v1/access/access-log the response property `totals` became optional for the status `200`

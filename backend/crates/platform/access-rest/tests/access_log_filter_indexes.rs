@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod support;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::world;
 
@@ -45,9 +45,9 @@ async fn exact_filters_use_tenant_keyset_indexes(pool: PgPool) {
     ] {
         let mut sql = sqlx::QueryBuilder::new("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ");
         sql.push(
-            include_str!("../../access/src/log_review/search.sql").replace(
-                "{outcome}",
-                include_str!("../../access/src/log_review/outcome.sql"),
+            include_str!("../../access/src/log_review/page.sql").replace(
+                "{filters}",
+                include_str!("../../access/src/log_review/filters.sql"),
             ),
         );
         let plan: Value = sql
@@ -55,15 +55,11 @@ async fn exact_filters_use_tenant_keyset_indexes(pool: PgPool) {
             .bind(w.org)
             .bind(time::macros::datetime!(2026-08-31 15:00 UTC))
             .bind(time::macros::datetime!(2026-09-30 15:00 UTC))
+            .bind(None::<time::OffsetDateTime>)
+            .bind(None::<uuid::Uuid>)
+            .bind(200_i64)
             .bind(time::macros::datetime!(2026-11-01 0:00 UTC))
-            .bind(None::<String>)
-            .bind(Vec::<uuid::Uuid>::new())
-            .bind("Asia/Seoul")
-            .bind(actor)
-            .bind(action)
-            .bind(target)
-            .bind(Some("2026-09-10"))
-            .bind(Some("2026-09-10"))
+            .bind(json!({"time_zone":"Asia/Seoul","actor":actor,"action":action,"target_type":target,"from":"2026-09-10","to":"2026-09-10"}))
             .fetch_one(tx.as_mut())
             .await
             .unwrap();
