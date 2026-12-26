@@ -78,8 +78,11 @@ export function MeConsole({
   const modules = useQuery({ ...modulesQuery, enabled: !vendor });
   const recovery = useQuery({ ...tenantRecoveryQuery, enabled: !vendor });
   // Each of these answers sizes a section or a row, so the page is drawn once, when all have landed. A read that failed
-  // or is asked again shows it in its own section and holds the page no longer.
-  const arriving = [meProfile, leave, payslips, accessLog, modules, recovery].some(q => q.isLoading && !q.isFetched && !q.failureCount);
+  // or is asked again shows it in its own section and holds the page no longer. Once drawn the page stays: a read that
+  // starts later, as when the account is linked to an employee, must not take away what somebody is typing.
+  const [drawn, setDrawn] = useState(false);
+  const arriving = !drawn && !reads.error && [meProfile, leave, payslips, accessLog, modules, recovery].some(q => q.isLoading && !q.isFetched && !q.failureCount);
+  if (!drawn && !arriving && reads.data !== undefined) setDrawn(true);
   const passkeysUI = usePasskeysContent({
     ops: vendor ? false : u?.is_tenant_ops,
     passkeys: keys,
