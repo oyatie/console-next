@@ -39,7 +39,10 @@ describe("payrollErrorMessageKey", () => {
     expect(payrollErrorMessageKey("preflight_blocked")).toBe("payrollRun.error.preflight_blocked");
     expect(payrollErrorMessageKey("payroll.refuse.identity_unbound")).toBe("payrollRun.error.payroll.refuse.identity_unbound");
     expect(payrollErrorMessageKey("no_deliverable_payslips")).toBe("payrollRun.error.no_deliverable_payslips");
+    expect(payrollErrorMessageKey("payroll_upload_in_progress")).toBe("payrollRun.error.payroll_upload_in_progress");
+    expect(payrollErrorMessageKey("payroll_assessment_claimed")).toBe("payrollRun.error.payroll_assessment_claimed");
     expect(payrollErrorMessageKey("stale_version")).toBe("payrollRun.error.stale_version");
+    expect(payrollErrorMessageKey("already_resolved")).toBe("payrollRun.error.already_resolved");
     expect(payrollErrorMessageKey("approval_head_unresolved")).toBe("approvals.viewer.headUnresolved");
     expect(payrollErrorMessageKey("approval_delegation_sod_violation")).toBe("approvals.viewer.delegationSod");
     expect(payrollErrorMessageKey("unexpected_code")).toBeNull();

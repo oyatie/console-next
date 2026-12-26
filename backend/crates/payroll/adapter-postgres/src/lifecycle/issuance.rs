@@ -130,18 +130,19 @@ pub(crate) async fn register_calc_summary_in_tx(
     lines_total: i64,
     scope: Option<&crate::RegisterScope>,
 ) -> Result<Option<RunCalcSummary>, LifecycleError> {
-    let row = sqlx::query(
-        "SELECT version, MAX(created_at) AS calculated_at, COUNT(*)::BIGINT AS calculated_lines, \
-                BOOL_AND(payable) AS payable, SUM(gross_won)::BIGINT AS gross_sum, \
-                SUM(total_deductions_won)::BIGINT AS deductions_sum, \
-                SUM(net_won)::BIGINT AS net_sum \
-         FROM payroll_current_line_calculations \
-         WHERE run_id = $1 \
-         AND ($2::jsonb IS NULL OR line_id IN (
+    let row = sqlx::query(concat!(
+        "SELECT c.version, MAX(c.created_at) AS calculated_at, COUNT(*)::BIGINT AS calculated_lines, \
+                BOOL_AND(c.payable) AS payable, SUM(c.gross_won)::BIGINT AS gross_sum, \
+                SUM(c.total_deductions_won)::BIGINT AS deductions_sum, \
+                SUM(c.net_won)::BIGINT AS net_sum \
+         FROM payroll_draft_lines l JOIN ",
+        calculation_in_force!("$1"),
+        " WHERE l.run_id = $1 \
+         AND ($2::jsonb IS NULL OR l.id IN (
            SELECT line_id FROM payroll_register_lines($1,$2)
          ))
-         GROUP BY version",
-    )
+         GROUP BY c.version",
+    ))
     .bind(run_id)
     .bind(scope.map(sqlx::types::Json))
     .fetch_optional(tx.as_mut())
@@ -204,27 +205,26 @@ pub async fn load_payslip_issuance_in_tx(
         .into_iter()
         .map(|unpaid| unpaid.line_id)
         .collect();
-    let rows = sqlx::query(
-        "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
+    let rows = sqlx::query(concat!(
+        "SELECT c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
                 c.gross_won, c.deductions, c.total_deductions_won, c.net_won, c.tax_table_version, \
-                c.provisional_rate_codes, plc.retro_adjustment_won, plc.earning_items, \
+                c.provisional_rate_codes, c.retro_adjustment_won, c.earning_items, \
                 l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
-                CASE WHEN plc.labels_as_of IS NULL THEN COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) \
-                     ELSE plc.org_unit_label END AS org_unit, \
-                CASE WHEN plc.labels_as_of IS NULL THEN COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) \
-                     ELSE plc.position_label END AS position, \
-                COALESCE(plc.labels_as_of, entity_today()) AS labels_as_of, \
+                CASE WHEN c.labels_as_of IS NULL THEN COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) \
+                     ELSE c.org_unit_label END AS org_unit, \
+                CASE WHEN c.labels_as_of IS NULL THEN COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) \
+                     ELSE c.position_label END AS position, \
+                COALESCE(c.labels_as_of, entity_today()) AS labels_as_of, \
                 COALESCE(l.work_days_exact, l.work_days)::float8 AS work_days, COALESCE(l.paid_holiday_days_exact, l.paid_holiday_days)::float8 AS paid_holiday_days, \
                 COALESCE(ROUND(l.regular_minutes / 60.0, 2), l.regular_hours)::float8 AS regular_hours, COALESCE(ROUND(l.overtime_minutes / 60.0, 2), l.overtime_hours)::float8 AS overtime_hours, \
                 COALESCE(ROUND(l.night_minutes / 60.0, 2), l.night_hours)::float8 AS night_hours, COALESCE(ROUND(l.holiday_minutes / 60.0, 2), l.holiday_hours)::float8 AS holiday_hours, \
                 l.regular_minutes, l.overtime_minutes, l.night_minutes, l.holiday_minutes, \
                 COALESCE(l.leave_used_exact, l.leave_used)::float8 AS leave_used, COALESCE(l.leave_remaining_exact, l.leave_remaining)::float8 AS leave_remaining, \
                 l.bank_account_registered, u.id AS recipient_user_id \
-         FROM payroll_current_line_calculations c \
-         LEFT JOIN payroll_line_calculations plc ON plc.id = c.id \
-         JOIN payroll_draft_lines l ON l.org_id = c.org_id AND l.id = c.line_id \
-         JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \
+         FROM payroll_draft_lines l JOIN ",
+        calculation_in_force!("$1"),
+        " JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \
          LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
          LEFT JOIN LATERAL ( \
              SELECT r.attributes FROM org_unit_revisions r \
@@ -232,13 +232,10 @@ pub async fn load_payslip_issuance_in_tx(
              ORDER BY r.version DESC LIMIT 1 \
          ) ou ON e.org_unit_id IS NOT NULL \
          LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id \
-         WHERE c.run_id = $1 AND c.line_id <> ALL($2) \
-           AND NOT EXISTS ( \
-               SELECT 1 FROM payroll_payslip_deliveries d \
-               WHERE d.org_id = c.org_id AND d.run_id = c.run_id AND d.line_id = c.line_id \
-           ) \
-         ORDER BY c.line_id, c.version DESC",
-    )
+         WHERE l.run_id = $1 AND l.id <> ALL($2) \
+           AND l.id NOT IN (SELECT d.line_id FROM payroll_payslip_deliveries d WHERE d.run_id = $1) \
+         ORDER BY c.line_id",
+    ))
     .bind(run_id)
     .bind(&held)
     .fetch_all(tx.as_mut())

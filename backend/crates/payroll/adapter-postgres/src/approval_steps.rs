@@ -138,16 +138,18 @@ async fn decide_in_tx(
     let submitted_by: Option<Uuid> = run_row.try_get("submitted_by")?;
     let pay_date: Option<Date> = run_row.try_get("pay_date")?;
     if let Some(expected_version) = input.expected_version {
-        let (latest_decided, latest_calc): (Option<OffsetDateTime>, Option<i32>) = sqlx::query_as(
-            "SELECT (SELECT MAX(s.decided_at) FROM payroll_run_approval_steps s \
+        let (latest_decided, latest_calc): (Option<OffsetDateTime>, Option<i32>) =
+            sqlx::query_as(concat!(
+                "SELECT (SELECT MAX(s.decided_at) FROM payroll_run_approval_steps s \
                      WHERE s.org_id = $1 AND s.run_id = $2), \
-                    (SELECT MAX(c.version) FROM payroll_current_line_calculations c \
-                     WHERE c.run_id = $2)",
-        )
-        .bind(org_id)
-        .bind(input.run_id)
-        .fetch_one(tx.as_mut())
-        .await?;
+                    (SELECT MAX(c.version) FROM payroll_draft_lines l JOIN ",
+                calculation_in_force!("$2"),
+                " WHERE l.run_id = $2)",
+            ))
+            .bind(org_id)
+            .bind(input.run_id)
+            .fetch_one(tx.as_mut())
+            .await?;
         let current = payroll_decision_version(
             run_row.try_get("updated_at")?,
             run_row.try_get("submitted_at")?,

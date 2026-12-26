@@ -26,7 +26,7 @@ use console_payroll_domain::{DeductionCode, LineCalculationInput};
 #[path = "lifecycle_amounts.rs"]
 mod amounts;
 use crate::approval_steps::load_payroll_decision_version_in_tx;
-use amounts::{SourceAmounts, insert_line_calculation_in_tx, select_source_amounts};
+use amounts::{LineCalculation, SourceAmounts, insert_calculations_in_tx, select_source_amounts};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Row, Transaction};
@@ -267,17 +267,20 @@ pub async fn list_exceptions_in_tx(
     }))
 }
 
+/// Gives exceptions one answer, all of them or none; each is named once.
+///
 /// `expected_version`: the page's [`ExceptionPage::decision_version`]. A recalculation opens a resolved overtime review
-/// again under the same id with its new hours, so without it an old screen would confirm hours nobody had read.
-pub async fn resolve_exception_in_tx(
+/// again under the same id with its new hours, so without it an old screen would confirm hours nobody had read. It is
+/// read once for all of them: the run is locked, and an answer does not change it.
+pub async fn resolve_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-    exception_id: Uuid,
+    exceptions: impl IntoIterator<Item = Uuid>,
     actor: Uuid,
     action: &str,
     reason: Option<&str>,
     expected_version: &str,
-) -> Result<PayrollException, LifecycleError> {
+) -> Result<Vec<PayrollException>, LifecycleError> {
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
@@ -290,50 +293,50 @@ pub async fn resolve_exception_in_tx(
     }
     let new_status = match action {
         "CONFIRM" => "CONFIRMED",
-        "HOLD" => {
-            if reason.is_none_or(|r| r.trim().is_empty()) {
-                return Err(LifecycleError::Validation(
-                    "a reason is required to hold an exception to the next run".to_owned(),
-                ));
-            }
-            "HELD"
+        "HOLD" if reason.is_none_or(|r| r.trim().is_empty()) => {
+            return Err(LifecycleError::Validation(
+                "a reason is required to hold an exception to the next run".to_owned(),
+            ));
         }
+        "HOLD" => "HELD",
         other => {
             return Err(LifecycleError::Validation(format!(
                 "unknown resolve action: {other}"
             )));
         }
     };
-    let current: Option<String> = sqlx::query_scalar(
-        "SELECT status FROM payroll_run_exceptions WHERE id = $1 AND run_id = $2 FOR UPDATE",
+    let asked = Vec::from_iter(exceptions);
+    let found: Vec<String> = sqlx::query_scalar(
+        "SELECT status FROM payroll_run_exceptions WHERE run_id = $1 AND id = ANY($2) FOR UPDATE",
     )
-    .bind(exception_id)
     .bind(run_id)
-    .fetch_optional(tx.as_mut())
+    .bind(&asked)
+    .fetch_all(tx.as_mut())
     .await?;
-    match current.as_deref() {
-        None => return Err(LifecycleError::NotFound),
-        Some("OPEN") => {}
-        Some(_) => return Err(LifecycleError::AlreadyResolved),
+    if found.len() != asked.len() {
+        return Err(LifecycleError::NotFound);
     }
-    overtime_holds::verify_resolution(tx, run_id, exception_id, action).await?;
-    let row = sqlx::query(
-        "UPDATE payroll_run_exceptions \
-         SET status = $3, resolved_by = $4, resolved_at = now(), resolved_reason = $5, \
-             updated_at = now() \
-         WHERE id = $1 AND run_id = $2 \
-         RETURNING id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
-                   amount_delta_won, summary_ko, detail, linked_refs, status, resolved_by, \
-                   resolved_at, resolved_reason, carried_from_run_id, created_at",
+    if found.iter().any(|status| status != "OPEN") {
+        return Err(LifecycleError::AlreadyResolved);
+    }
+    overtime_holds::verify_resolutions(tx, run_id, &asked, action).await?;
+    sqlx::query(
+        "WITH resolved AS (UPDATE payroll_run_exceptions \
+             SET status = $3, resolved_by = $4, resolved_at = now(), resolved_reason = $5, \
+                 updated_at = now() \
+             WHERE run_id = $1 AND id = ANY($2) RETURNING *) \
+         SELECT * FROM resolved ORDER BY id",
     )
-    .bind(exception_id)
     .bind(run_id)
+    .bind(&asked)
     .bind(new_status)
     .bind(actor)
     .bind(reason)
-    .fetch_one(tx.as_mut())
-    .await?;
-    exception_from_row(&row)
+    .fetch_all(tx.as_mut())
+    .await?
+    .iter()
+    .map(exception_from_row)
+    .collect()
 }
 
 pub async fn exception_counts_in_tx(
