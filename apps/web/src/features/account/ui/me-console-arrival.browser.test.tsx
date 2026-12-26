@@ -97,7 +97,8 @@ test.each(Object.keys(own))("nothing on the page moves when %s answers last", as
   await dom(section(t("account.privacy.section")).getByRole("link")).toHaveCount(2);
   await dom(section(t("opsRecovery.title"))).toBeVisible();
   await mounted.page.waitForTimeout(300);
-  expect(await mounted.page.evaluate(() => window.__shifts!.map(shift => shift.nodes))).toEqual([]);
+  // Only Chromium records shifts; in another engine this checks the arrival alone.
+  expect(await mounted.page.evaluate(() => (window.__shifts ?? []).map(shift => shift.nodes))).toEqual([]);
 }, 30_000);
 
 test("a failed read is told in its own section, and neither its wait nor its retry takes the page away", async () => {
