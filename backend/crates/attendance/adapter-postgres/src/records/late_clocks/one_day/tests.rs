@@ -129,12 +129,18 @@ fn record(text: &str) -> Option<EntryRead> {
 fn left(days: i64, plan: &DayPlan, held: &str, clocked: &str, notice: u32) -> Option<AfterClose> {
     let day = kst(OffsetDateTime::now_utc()).0 + Duration::days(days);
     let left = left_outside(day, &clock(clocked), record(held).as_ref(), plan, 960);
-    left.map(|left| left.past(notice))
+    left.map(|left| left.past(notice, true))
 }
 
-/// The record, the clock, and what they leave: whether pay may change, the minutes left out where
-/// they are known, and the minutes short of the plan.
-type Case<'a> = (&'a str, &'a str, Option<(bool, Option<u32>, Option<u32>)>);
+/// What a day leaves: whether pay may change, the minutes left out where they are known, the minutes
+/// short of the plan, and whether a clock time is missing.
+type Left = Option<(bool, Option<u32>, Option<u32>, bool)>;
+/// The record, the clock, and what they leave.
+type Case<'a> = (&'a str, &'a str, Left);
+
+fn shown(left: Option<AfterClose>) -> Left {
+    left.map(|l| (l.owed, l.left_out_minutes, l.short_minutes, l.time_missing))
+}
 
 /// Every kind of record beside every way to clock a day, with the rest inside the planned hours,
 /// after them, before them, or apart from them.
@@ -146,10 +152,12 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
     let holiday = plan(DayKind::PublicHoliday, Some([540, 1080, 720, 780]));
     let off = plan(DayKind::WeeklyHoliday, None);
     let unplanned = plan(DayKind::NoSchedule, None);
-    let nothing = Some((false, Some(0), None));
-    let asked = |minutes| Some((true, Some(minutes), None));
-    let listed = |minutes| Some((false, Some(minutes), None));
-    let unknown = Some((true, None, None));
+    let nothing = Some((false, Some(0), None, false));
+    let asked = |minutes| Some((true, Some(minutes), None, false));
+    let listed = |minutes| Some((false, Some(minutes), None, false));
+    let unknown = Some((true, None, None, true));
+    // So much is known, and the stretch without an end comes on top.
+    let and_more = |minutes| Some((true, Some(minutes), None, true));
     let plans: [(&DayPlan, &[Case]); 6] = [
         (
             &office,
@@ -158,9 +166,9 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
                 ("", "8:55-18:05", listed(10)),
                 ("", "9-18:11", asked(11)),
                 ("", "8-18", listed(60)),
-                ("", "9-12", Some((true, Some(0), Some(300)))),
+                ("", "9-12", Some((true, Some(0), Some(300), false))),
                 ("", "9-", unknown),
-                ("", "8-12 13-", asked(60)),
+                ("", "8-12 13-", and_more(60)),
                 ("9-18", "9-18", None),
                 ("9-18", "8:55-18", listed(5)),
                 ("9-18", "9-19", asked(60)),
@@ -174,6 +182,7 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
                 ("9-18", "6-8 9-", asked(120)),
                 ("9-18", "9-", None),
                 ("9-18", "9-18 18:05-", unknown),
+                ("9-18", "6-8 9-18 18:05-", and_more(120)),
                 ("9-18", "-19", asked(60)),
                 ("9-12 13-18", "9-12 -18", None),
                 // Hours without clock times: only the totals are compared.
@@ -182,7 +191,12 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
                 ("8h", "8-18", listed(60)),
                 ("8h", "9-19", asked(60)),
                 ("8h", "9-", None),
+                ("8h", "-18", None),
                 ("8h", "8-17 18-", unknown),
+                // Three minutes late, and in again at 19:00: the total alone would hide the evening.
+                ("8h", "9:03-18", None),
+                ("8h", "9:03-18 19-", unknown),
+                ("8h", "6-8 9-", asked(120)),
                 ("elsewhere", "9-18", None),
                 ("elsewhere", "9-20", asked(120)),
                 ("absent", "13-18", asked(300)),
@@ -199,7 +213,7 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
                 ("14-22", "13-22", listed(60)),
             ],
         ),
-        (&night, &[("", "22-31", Some((true, Some(0), None)))]),
+        (&night, &[("", "22-31", Some((true, Some(0), None, false)))]),
         (
             &holiday,
             &[("", "9-18", asked(480)), ("9-18", "9-18", None)],
@@ -213,8 +227,11 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
     for (plan, cases) in plans {
         for (held, clocked, expected) in cases {
             let left = left(-2, plan, held, clocked, 10);
-            let shown = left.map(|l| (l.owed, l.left_out_minutes, l.short_minutes));
-            assert_eq!(shown, *expected, "{held:?} beside {clocked:?} of {plan:?}");
+            assert_eq!(
+                shown(left),
+                *expected,
+                "{held:?} beside {clocked:?} of {plan:?}"
+            );
             let stands = !matches!(*held, "" | "in");
             assert!(left.is_none_or(|l| l.entry_id.is_some() == stands));
         }
@@ -224,6 +241,26 @@ fn what_a_day_leaves_out_follows_from_its_stretches() {
         let back = |notice| left(-2, &office, held, "9-18 19-19:30", notice).unwrap();
         assert_eq!((back(30).owed, back(29).owed), (false, true), "{held:?}");
         assert_eq!(back(30).left_out_minutes, Some(30));
+    }
+}
+
+/// Pay by the hour or the day, and pay for a day of leave, hold nothing of a day without a record.
+#[test]
+fn all_that_was_worked_is_unpaid_where_monthly_pay_does_not_hold_the_day() {
+    let office = plan(DayKind::Work, Some([540, 1080, 720, 780]));
+    let day = kst(OffsetDateTime::now_utc()).0 - Duration::days(2);
+    let cases = [
+        ("", "9-18", Some((true, Some(480), None, false))),
+        ("", "8:02-18", Some((true, Some(538), None, false))),
+        ("", "9-12", Some((true, Some(180), Some(300), false))),
+        ("", "9-12 13-", Some((true, Some(180), None, true))),
+        // A record holds the hours, however they are paid.
+        ("9-18", "8:02-18", Some((false, Some(58), None, false))),
+    ];
+    for (held, clocked, expected) in cases {
+        let left = left_outside(day, &clock(clocked), record(held).as_ref(), &office, 960);
+        let left = left.map(|left| left.past(10, false));
+        assert_eq!(shown(left), expected, "{held:?} beside {clocked:?}");
     }
 }
 

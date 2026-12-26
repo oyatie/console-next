@@ -20,11 +20,15 @@ pub struct AfterClose {
     /// The record that leaves minutes out, if it can stay: a clock-in alone holds no hours.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entry_id: Option<Uuid>,
-    /// Clocked outside that record, so not counted while it stays as it is, or without one outside
-    /// the schedule. Where the last clock-in or clock-out is missing, only the stretches before it;
-    /// none when there are none.
+    /// Clocked and in no pay: outside that record, while it stays as it is. Without one, outside the
+    /// schedule where fixed monthly pay holds the day, else all of it. Breaks are left out. Where the
+    /// last clock-in or clock-out is missing, only the stretches before it; none when there are none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_out_minutes: Option<u32>,
+    /// The last clock-in or clock-out is missing, so nobody knows what comes on top of
+    /// `left_out_minutes`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub time_missing: bool,
     /// Planned and not clocked, away in between included, where no record can stay. None within the
     /// minutes the company takes notice of.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -64,4 +68,7 @@ pub struct KeptRecord {
     pub clocked_at: OffsetDateTime,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_out_minutes: Option<u32>,
+    /// As on [`AfterClose`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub time_missing: bool,
 }

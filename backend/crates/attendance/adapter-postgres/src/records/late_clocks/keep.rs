@@ -57,6 +57,7 @@ pub(super) async fn kept_records(
             at,
             clocked_at,
             left_out_minutes,
+            time_missing: false,
         };
         (entry, decision)
     });

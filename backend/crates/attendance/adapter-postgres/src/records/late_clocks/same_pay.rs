@@ -21,6 +21,9 @@ const MONTHLY_SQL: &str = concat!(
 );
 
 /// Those of `days` on which the person is paid by the month and has no leave of any kind.
+///
+/// shortcut: leave of half a day counts like leave of the whole day, so all that was worked beside it is
+/// named as in no pay. Read the half here if the total misleads.
 pub(super) async fn same_pay(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,

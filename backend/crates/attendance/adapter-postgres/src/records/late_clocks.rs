@@ -3,7 +3,7 @@
 //! like any other, and their days wait for HR until a record holds them or HR keeps the one there
 //! is: on its own, or by a save that names the clock events it was decided on.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use console_attendance_application::own_month::OwnClock;
 use console_attendance_application::records_read::{AfterClose, DayRead, KeptRecord};
@@ -56,11 +56,6 @@ impl LateDay {
     /// What still waits for HR.
     pub fn waiting(&self) -> Option<AfterClose> {
         self.kept.is_none().then_some(self.after_close)
-    }
-
-    /// No record can stay as it is: there is none, or only a clock-in.
-    fn unrecorded(&self) -> bool {
-        self.after_close.entry_id.is_none()
     }
 
     /// Whether pay may change by it and nobody has decided yet.
@@ -160,14 +155,23 @@ pub(super) async fn late_days(
         }
     }
     let closed = closed(tx, org, before).await?;
-    let mut outside = Vec::new();
+    let unrecorded = found.iter().filter(|(_, _, _, left, _)| left.unrecorded());
+    let unrecorded = unrecorded.map(|(person, day, ..)| (*person, *day));
+    let unrecorded = unrecorded.filter(|day| closed.contains_key(day));
+    let by_month = same_pay(tx, org, unrecorded.collect()).await?;
+    let (mut outside, mut same) = (Vec::new(), HashSet::new());
     for (person, day, clock, left, entity) in found {
-        let Some(close) = closed.get(&(person, day)) else {
+        let on = (person, day);
+        let Some(close) = closed.get(&on) else {
             continue;
         };
-        let after_close = left.past(settings.at(entity, close.at)?.notice_minutes);
-        if !after_close.owed && left.minutes.count() > 0 {
-            outside.push(((person, day), left.minutes));
+        let notice = settings.at(entity, close.at)?.notice_minutes;
+        let after_close = left.past(notice, by_month.contains(&on));
+        if !after_close.owed {
+            if left.unrecorded() {
+                same.insert(on);
+            }
+            outside.push((on, left.minutes));
         }
         let late_day = LateDay {
             clock,
@@ -177,21 +181,12 @@ pub(super) async fn late_days(
         };
         late.entry(person).or_default().insert(day, late_day);
     }
-    let as_scheduled = late.iter().flat_map(|(person, days)| {
-        let days = days
-            .iter()
-            .filter(|(_, late)| late.unrecorded() && !late.after_close.owed);
-        days.map(|(day, _)| (*person, *day))
-    });
-    let mut same = same_pay(tx, org, as_scheduled.collect()).await?;
-    let over = over_limit(tx, u, members, &same).await?;
-    same.retain(|day| !over.contains(day));
-    let approved = approved(tx, org, outside).await?;
+    outside.retain(|(_, minutes)| minutes.count() > 0);
+    let mut owed = over_limit(tx, u, members, &same).await?;
+    owed.extend(approved(tx, org, outside).await?);
     for (person, days) in &mut late {
         for (day, late) in days {
-            let day = (*person, *day);
-            let unpaid = late.unrecorded() && !same.contains(&day);
-            late.after_close.owed |= unpaid || approved.contains(&day);
+            late.after_close.owed |= owed.contains(&(*person, *day));
         }
     }
     let days = || late.values().flat_map(BTreeMap::values);
@@ -202,7 +197,11 @@ pub(super) async fn late_days(
             .after_close
             .entry_id
             .and_then(|entry| kept.remove(&entry));
-        day.kept = decided.filter(|k| k.clocked_at >= day.after_close.clocked_at);
+        let decided = decided.filter(|k| k.clocked_at >= day.after_close.clocked_at);
+        day.kept = decided.map(|kept| KeptRecord {
+            time_missing: day.after_close.time_missing,
+            ..kept
+        });
     }
     Ok(late)
 }

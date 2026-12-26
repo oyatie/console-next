@@ -97,6 +97,7 @@ pub(super) fn after_close(
         entry_id: None,
         left_out_minutes,
         short_minutes: None,
+        time_missing: left_out_minutes.is_none(),
     }
 }
 

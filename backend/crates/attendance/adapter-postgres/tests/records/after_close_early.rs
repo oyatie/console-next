@@ -54,7 +54,9 @@ async fn an_early_start_is_listed_and_due_only_where_it_was_approved(owner: PgPo
             .collect();
         // A record holds the hours of the second day, however they are paid.
         let second = due && !hourly;
-        let listed = [(MONDAY, due, Some(58)), (later(1), second, Some(58))];
+        // Without a record, pay by the hour holds nothing of the day.
+        let first = if hourly { 538 } else { 58 };
+        let listed = [(MONDAY, due, Some(first)), (later(1), second, Some(58))];
         assert_eq!(marked, listed, "{name}");
         let summary = grid.summary.unwrap();
         let as_scheduled = [due, second].iter().filter(|due| !**due).count();
@@ -64,7 +66,7 @@ async fn an_early_start_is_listed_and_due_only_where_it_was_approved(owner: PgPo
                 summary.after_close_as_scheduled_days,
                 summary.after_close_unpaid_minutes
             ),
-            (as_scheduled, 2 * 58),
+            (as_scheduled, i64::from(first) + 58),
             "{name}"
         );
         let own = read(&w, me, "2026-09").await;
