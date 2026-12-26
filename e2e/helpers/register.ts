@@ -26,7 +26,10 @@ export async function fillRegister(page: Page, p: Person, c: C = plain) {
   await s.getByRole("textbox", { name: /^이름/ }).fill(p.name);
   if (p.number) {
     await c.click(s.getByRole("radiogroup", { name: /^사번/ }).getByText("직접 입력", { exact: true }));
-    await s.getByLabel("사번 직접 입력").fill(p.number);
+    const typed = s.getByLabel("사번 직접 입력");
+    // The press leads to this field two frames later; a fill sooner lets that move take the next field's text.
+    await expect(typed).toBeFocused();
+    await typed.fill(p.number);
   }
   if (p.unit) {
     await s.getByRole("combobox", { name: "둘 곳" }).fill(p.unit);

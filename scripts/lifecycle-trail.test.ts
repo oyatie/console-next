@@ -6,6 +6,8 @@ test.each([
   "cases/dates.rs",
   "cases/open.rs",
   "statutory/filing_query.rs",
+  "statutory/filing_query_answers.rs",
+  "statutory/filing_query_parts.rs",
   "statutory/filing_read.rs",
   "statutory/filing_request.rs",
   "statutory/filing_write.rs",
