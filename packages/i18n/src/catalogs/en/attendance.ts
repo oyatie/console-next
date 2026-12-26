@@ -14,6 +14,8 @@ export const enAttendance = {
   "attendance.period.thisWeek": "This week",
   "attendance.period.thisYear": "This year",
   "attendance.title": "Attendance",
+  "attendance.fill.left": "{why, select, unscheduled {no schedule} rest {rest days} leave {on leave} recorded {already recorded} drafted {already typed} notOver {not over yet} other {locked}} {count, number}",
+  "attendance.fill.skipped": "{done} · left out: {reasons}",
   "attendance.phase.operating": "Operating · schedules apply from their start date; past schedules stay in history",
   "attendance.phase.setup": "Setup · schedules can be assigned before operations start",
   "attendance.tabs": "Attendance screens",

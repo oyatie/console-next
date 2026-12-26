@@ -7,8 +7,9 @@ mod retro_calc;
 use super::*;
 use crate::contract_source::{active_contract_terms_in_tx, apply_contract_terms_to_canonical_rows};
 use crate::retro::retro_totals_by_employee_in_tx;
-use helpers::{raise_run_exceptions_in_tx, record_overtime_exception_in_tx, write_line_blockers};
+use helpers::{overtime_review, raise_run_exceptions_in_tx, record_overtime_exceptions_in_tx};
 use retro_calc::compute_line_with_retro;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CalculateRunOptions {
@@ -54,9 +55,20 @@ pub async fn calculate_run_with_options_in_tx(
     let retro_by_employee = retro_totals_by_employee_in_tx(tx, run_id).await?;
     let lines = helpers::lock_calculation_lines(tx, run_id).await?;
 
-    let mut calculated: i64 = 0;
-    let mut blocked: i64 = 0;
-    let mut exceptions_created: i64 = 0;
+    let employees: Vec<Uuid> = lines
+        .iter()
+        .filter_map(|row| row.try_get("employee_id").transpose())
+        .collect::<Result<_, _>>()?;
+    let contracts = if options.use_contract_fallback {
+        active_contract_terms_in_tx(tx, &employees, run.period_start, run.period_end).await?
+    } else {
+        HashMap::new()
+    };
+    let imported = helpers::imported_pay_in_tx(tx, run_id).await?;
+    // Each line is worked out alone and then all are written at once, each kind in one statement.
+    let mut calculations = Vec::with_capacity(lines.len());
+    let mut held_back: Vec<(Uuid, Value)> = Vec::new();
+    let mut reviews = Vec::new();
 
     for row in &lines {
         let line_id: Uuid = row.try_get("id")?;
@@ -69,21 +81,8 @@ pub async fn calculate_run_with_options_in_tx(
         let import_row_ids: Vec<Uuid> = row.try_get("source_data_import_row_ids")?;
         let verified: Option<Value> = row.try_get("wage_source")?;
 
-        let contract_terms = if options.use_contract_fallback {
-            match employee_id {
-                Some(emp_id) => {
-                    active_contract_terms_in_tx(tx, emp_id, run.period_start, run.period_end)
-                        .await?
-                }
-                None => None,
-            }
-        } else {
-            None
-        };
-        let has_contract_base = contract_terms
-            .as_ref()
-            .and_then(|c| c.monthly_base_won)
-            .is_some();
+        let contract_terms = employee_id.and_then(|emp_id| contracts.get(&emp_id));
+        let has_contract_base = contract_terms.and_then(|c| c.monthly_base_won).is_some();
 
         let mut blockers = helpers::attendance_blockers(&changed.unheld, line_id);
         let (register, earning_items) = wage_sources::stored(verified.as_ref(), &mut blockers);
@@ -120,18 +119,14 @@ pub async fn calculate_run_with_options_in_tx(
             let source_result: Result<(Vec<Value>, &'static str), &'static str> =
                 if let Some(figures) = verified {
                     Ok((vec![json!({ "payroll": figures })], "WAGE_SOURCE_OVERRIDE"))
-                } else if import_row_ids.is_empty() {
-                    Ok((Vec::new(), "IMPORT_LEDGER"))
                 } else {
-                    let raw_rows: Vec<Value> = sqlx::query_scalar(
-                        "SELECT canonical_row FROM data_import_rows WHERE id = ANY($1)",
-                    )
-                    .bind(&import_row_ids)
-                    .fetch_all(tx.as_mut())
-                    .await?;
+                    let raw_rows: Vec<Value> = import_row_ids
+                        .iter()
+                        .filter_map(|id| imported.get(id).cloned())
+                        .collect();
                     if options.use_contract_fallback {
-                        apply_contract_terms_to_canonical_rows(raw_rows, contract_terms.as_ref())
-                            .map(|(enriched, used_contract)| {
+                        apply_contract_terms_to_canonical_rows(raw_rows, contract_terms).map(
+                            |(enriched, used_contract)| {
                                 (
                                     enriched,
                                     if used_contract {
@@ -140,7 +135,8 @@ pub async fn calculate_run_with_options_in_tx(
                                         "IMPORT_LEDGER"
                                     },
                                 )
-                            })
+                            },
+                        )
                     } else {
                         Ok((raw_rows, "IMPORT_LEDGER"))
                     }
@@ -152,7 +148,7 @@ pub async fn calculate_run_with_options_in_tx(
                         Ok(mut selected) => {
                             if options.use_contract_fallback
                                 && selected.base_pay_won.is_none()
-                                && let Some(contract) = contract_terms.as_ref()
+                                && let Some(contract) = contract_terms
                                 && contract.covers_full_period
                                 && let Some(base) = contract.monthly_base_won
                                 && base
@@ -193,12 +189,6 @@ pub async fn calculate_run_with_options_in_tx(
                 options.use_taxable_basis,
             ) {
                 Ok(computed) => {
-                    let breakdown = [
-                        computed.folded.base_pay_won,
-                        computed.folded.overtime_pay_won,
-                        meal_allowance_won,
-                        computed.folded.taxable_won,
-                    ];
                     let effective_annex_url = computed.resolved_annex_url.or(annex_url.as_deref());
                     let mut deductions: Vec<Value> = computed
                         .calc
@@ -217,7 +207,7 @@ pub async fn calculate_run_with_options_in_tx(
                             })
                         })
                         .collect();
-                    let provisional_rate_codes: Vec<&str> = computed
+                    let provisional_rate_codes = computed
                         .calc
                         .lines
                         .iter()
@@ -243,61 +233,52 @@ pub async fn calculate_run_with_options_in_tx(
                     if let Err(blocker) = checked {
                         blockers.push(blocker.to_owned());
                     } else {
-                        insert_line_calculation_in_tx(
-                            tx,
+                        calculations.push(LineCalculation {
                             line_id,
-                            version,
-                            computed.calc.gross_won,
-                            &deductions,
-                            computed.total_deductions_won,
-                            computed.net_won,
-                            &computed.calc.tax_table_version,
-                            breakdown,
-                            employer,
-                            earning_items.map(sqlx::types::Json),
-                            computed.folded.retro_adjustment_won,
+                            gross_won: computed.calc.gross_won,
+                            deductions,
+                            total_deductions_won: computed.total_deductions_won,
+                            net_won: computed.net_won,
+                            tax_table_version: computed.calc.tax_table_version,
+                            base_pay_won: computed.folded.base_pay_won,
+                            overtime_pay_won: computed.folded.overtime_pay_won,
+                            meal_allowance_won,
+                            taxable_won: computed.folded.taxable_won,
+                            employer_contributions: employer,
+                            retro_adjustment_won: computed.folded.retro_adjustment_won,
                             wage_source_kind,
-                            &provisional_rate_codes,
-                            (
-                                computed.insurance_basis_won,
-                                computed.pension_standard_monthly_income_won,
-                            ),
-                        )
-                        .await?;
-                        calculated += 1;
-                        sqlx::query(
-                            "UPDATE payroll_draft_lines SET calculation_status = 'READY_FOR_REVIEW', \
-                             blockers = '[]'::jsonb, updated_at = now() WHERE id = $1",
-                        )
-                        .bind(line_id)
-                        .execute(tx.as_mut())
-                        .await?;
+                            provisional_rate_codes,
+                            insurance_basis_won: computed.insurance_basis_won,
+                            pension_standard_monthly_income_won: computed
+                                .pension_standard_monthly_income_won,
+                            earning_items,
+                        });
                     }
                 }
                 Err(blocker) => blockers.push(blocker),
             }
         }
         if !blockers.is_empty() {
-            blocked += 1;
-            write_line_blockers(tx, line_id, &blockers).await?;
+            held_back.push((line_id, json!(blockers)));
         }
 
         // An overtime cell nobody could read still opens the review, its hours unknown, and
         // hours that fell to none open one that recorded some.
         if row.try_get::<bool, _>("overtime_review")? || flat_overtime {
-            exceptions_created += record_overtime_exception_in_tx(
-                tx,
+            reviews.push(overtime_review(
                 line_id,
                 employee_id,
                 &display_name,
                 overtime_tenths,
                 overtime_minutes,
                 flat_overtime,
-            )
-            .await?;
+            ));
         }
     }
 
+    insert_calculations_in_tx(tx, version, &calculations).await?;
+    helpers::write_line_results_in_tx(tx, &calculations, &held_back).await?;
+    let mut exceptions_created = record_overtime_exceptions_in_tx(tx, run_id, &reviews).await?;
     exceptions_created += raise_run_exceptions_in_tx(tx, run_id).await?;
 
     sqlx::query(
@@ -309,8 +290,8 @@ pub async fn calculate_run_with_options_in_tx(
 
     Ok(CalculationOutcome {
         version,
-        calculated_lines: calculated,
-        blocked_lines: blocked,
+        calculated_lines: i64::try_from(calculations.len()).unwrap_or(i64::MAX),
+        blocked_lines: i64::try_from(held_back.len()).unwrap_or(i64::MAX),
         exceptions_created,
         attendance: changed,
     })

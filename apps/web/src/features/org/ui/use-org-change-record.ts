@@ -35,14 +35,15 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
   const editable = Boolean(d && editableChange(d, me()));
   // The latest answer stays up while the draft is checked again.
   const [answer, setAnswer] = useState<Detail>();
-  const preflight = useCommand({ run: () => changeCommands(d!.id).preflight(), onSuccess: setAnswer });
+  // Every revision a check was asked on or answered for: read again later, it is not checked twice under a press on submit.
+  const checked = useRef(new Set<string>());
+  const preflight = useCommand({ run: () => changeCommands(d!.id).preflight(), onSuccess: (x) => { checked.current.add(x.updatedAt); setAnswer(x); } });
   const [asked, setAsked] = useState(false);
-  const checked = useRef<string>(undefined);
   const updatedAt = d?.updatedAt;
   // Before paint: the draft opens already being checked, so its submit button is never drawn and then moved by the answer.
   useLayoutEffect(() => {
-    if (!editable || !updatedAt || preflight.isPending || checked.current === updatedAt) return;
-    checked.current = updatedAt;
+    if (!editable || !updatedAt || preflight.isPending || checked.current.has(updatedAt)) return;
+    checked.current.add(updatedAt);
     setAsked(true);
     preflight.mutate(undefined);
   }, [editable, updatedAt, preflight]);

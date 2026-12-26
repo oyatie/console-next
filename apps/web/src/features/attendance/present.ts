@@ -4,6 +4,7 @@ import { useReleaseToggle } from "../../lib/release-toggles";
 import { fmtDate, fmtDateTime, fmtMinutes, fmtMonth, fmtWeekday } from "@console/i18n/format";
 import { commitLabel } from "../../ui/composer/actions";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
+import type { fillSchedule } from "./domain/grid";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
 import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
@@ -88,6 +89,13 @@ export function patternShape(p: Pick<Pattern, "kind" | "days" | "slots" | "start
   const span = first ? t("attendancePatterns.shift.span", { start: clockText(first.start), end: clockText(first.end) }) : "";
   if (p.kind === "STAGGERED") return t("attendancePatterns.shape.staggered", { starts: (p.start_choices ?? []).map(clock).join(" · "), days: working.length });
   return t("attendancePatterns.shape.weekly", { days: working.length, span });
+}
+
+/** What recording days as scheduled did: how many it drafted, then why it left the others, only the reasons there were. */
+export function fillText({ filled, skipped }: Pick<ReturnType<typeof fillSchedule>, "filled" | "skipped">) {
+  const done = t("attendanceRecords.fill.done", { filled });
+  const reasons = Object.entries(skipped).map(([why, count]) => t("attendance.fill.left", { why, count })).join(", ");
+  return reasons ? t("attendance.fill.skipped", { done, reasons }) : done;
 }
 
 /** The words for a server refusal this screen knows, else undefined (the generic failure text follows). */

@@ -27,20 +27,19 @@ pub async fn record_payslip_deliveries_in_tx(
     if deliveries.is_empty() {
         return Err(LifecycleError::NoDeliverablePayslips);
     }
-    for (line_id, employee_id, inbox_doc_id) in deliveries {
-        sqlx::query(
-            "INSERT INTO payroll_payslip_deliveries \
-             (org_id, run_id, line_id, employee_id, inbox_doc_id) \
-             SELECT r.org_id, r.id, $2, $3, $4 FROM payroll_draft_runs r WHERE r.id = $1 \
-             ON CONFLICT (org_id, run_id, line_id) DO NOTHING",
-        )
-        .bind(run_id)
-        .bind(line_id)
-        .bind(employee_id)
-        .bind(inbox_doc_id)
-        .execute(tx.as_mut())
-        .await?;
-    }
+    sqlx::query(
+        "INSERT INTO payroll_payslip_deliveries \
+         (org_id, run_id, line_id, employee_id, inbox_doc_id) \
+         SELECT r.org_id, r.id, d.* FROM payroll_draft_runs r \
+         CROSS JOIN unnest($2::uuid[], $3::uuid[], $4::uuid[]) d WHERE r.id = $1 \
+         ON CONFLICT (org_id, run_id, line_id) DO NOTHING",
+    )
+    .bind(run_id)
+    .bind(deliveries.iter().map(|d| d.0).collect::<Vec<_>>())
+    .bind(deliveries.iter().map(|d| d.1).collect::<Vec<_>>())
+    .bind(deliveries.iter().map(|d| d.2).collect::<Vec<_>>())
+    .execute(tx.as_mut())
+    .await?;
     if run.status == "PAID" {
         sqlx::query(
             "UPDATE payroll_draft_runs SET status = 'ISSUED', updated_at = now() WHERE id = $1",
@@ -63,11 +62,12 @@ pub async fn payslip_delivery_in_tx(
     }
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = offset.unwrap_or(0).max(0);
+    // The document is looked up for each payslip: joined, the inbox was read anew for each while the
+    // statistics did not know the run's.
     let counts = sqlx::query(
         "SELECT COUNT(*)::BIGINT AS issued, \
-                COUNT(i.confirmed_at)::BIGINT AS acknowledged \
+                COUNT((SELECT i.confirmed_at FROM inbox_docs i WHERE i.id = d.inbox_doc_id))::BIGINT AS acknowledged \
          FROM payroll_payslip_deliveries d \
-         LEFT JOIN inbox_docs i ON i.id = d.inbox_doc_id \
          WHERE d.run_id = $1",
     )
     .bind(run_id)
@@ -76,12 +76,12 @@ pub async fn payslip_delivery_in_tx(
     let issued: i64 = counts.try_get("issued")?;
     let acknowledged: i64 = counts.try_get("acknowledged")?;
     let rows = sqlx::query(
-        "SELECT d.line_id, d.employee_id, d.inbox_doc_id, d.issued_at, i.confirmed_at, \
+        "SELECT d.line_id, d.employee_id, d.inbox_doc_id, d.issued_at, \
+                (SELECT i.confirmed_at FROM inbox_docs i WHERE i.id = d.inbox_doc_id) AS confirmed_at, \
                 l.employee_display_name, e.employee_number \
          FROM payroll_payslip_deliveries d \
          JOIN payroll_draft_lines l ON l.org_id = d.org_id AND l.id = d.line_id \
          LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
-         LEFT JOIN inbox_docs i ON i.id = d.inbox_doc_id \
          WHERE d.run_id = $1 \
          ORDER BY d.issued_at, d.line_id \
          LIMIT $2 OFFSET $3",

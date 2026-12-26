@@ -30,7 +30,7 @@ use crate::directory::create_guard::{
 };
 use crate::directory::create_onboard::{RegistrationOnboard, record_registration_onboard};
 use crate::directory::create_rehire_input::{RehireEmployeeRequest, normalize_rehire};
-use crate::directory::normalize::normalize_phone_e164;
+use crate::directory::create_rehire_profile;
 use crate::directory::read_detail::detail_with_visible_warnings;
 use crate::directory::types::EmployeeDetailResponse;
 use crate::{HrError, HrService};
@@ -40,10 +40,10 @@ const REHIRE_COMMENT: &str = "Rehired through People & Workforce";
 struct ExitedHead {
     company: String,
     exit_date: Option<String>,
-    has_profile: bool,
+    has_typed_profile: bool,
 }
 
-/// company, status, exit date, merged into, has a profile.
+/// company, status, exit date, merged into, has a profile with an employment type.
 type ExitedRow = (String, String, Option<String>, Option<Uuid>, bool);
 
 async fn lock_exited_head(
@@ -54,14 +54,15 @@ async fn lock_exited_head(
     let row: Option<ExitedRow> = sqlx::query_as(
         "SELECT e.company, e.employment_status, e.exit_date::TEXT, e.merged_into_employee_id, \
                 EXISTS (SELECT 1 FROM employee_employment_profiles p \
-                        WHERE p.org_id = e.org_id AND p.employee_id = e.id) \
+                        WHERE p.org_id = e.org_id AND p.employee_id = e.id \
+                          AND p.employment_type IS NOT NULL) \
          FROM employees e WHERE e.org_id = $1 AND e.id = $2 FOR NO KEY UPDATE OF e",
     )
     .bind(org_uuid)
     .bind(employee_id)
     .fetch_optional(tx.as_mut())
     .await?;
-    let Some((company, status, exit_date, merged_into, has_profile)) = row else {
+    let Some((company, status, exit_date, merged_into, has_typed_profile)) = row else {
         return Err(HrError::from_kernel(KernelError::not_found(
             "employee was not found in this organization",
         )));
@@ -78,83 +79,8 @@ async fn lock_exited_head(
     Ok(ExitedHead {
         company,
         exit_date,
-        has_profile,
+        has_typed_profile,
     })
-}
-
-/// Writes the profile of the new period: the employment type and contract
-/// window replace the last period's, probation restarts empty.
-async fn write_rehire_profile(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    org_uuid: Uuid,
-    actor: UserId,
-    employee_id: Uuid,
-    request: &RehireEmployeeRequest,
-    head: &ExitedHead,
-    hash: &str,
-) -> Result<(), HrError> {
-    let contract_start = request
-        .contract_end_date
-        .as_ref()
-        .map(|_| request.hire_date.as_str());
-    if head.has_profile {
-        sqlx::query(
-            "UPDATE employee_employment_profiles SET employment_type = $3, \
-                    contract_start_date = $4::DATE, contract_end_date = $5::DATE, \
-                    probation_end_date = NULL, probation_confirmed_at = NULL, \
-                    probation_confirmed_by = NULL \
-             WHERE org_id = $1 AND employee_id = $2",
-        )
-        .bind(org_uuid)
-        .bind(employee_id)
-        .bind(&request.employment_type)
-        .bind(contract_start)
-        .bind(request.contract_end_date.as_deref())
-        .execute(tx.as_mut())
-        .await?;
-        return Ok(());
-    }
-    let phone = request
-        .phone
-        .clone()
-        .ok_or_else(|| {
-            HrError::validation("phone is required when the former employee has no profile")
-        })
-        .and_then(normalize_phone_e164)?;
-    let won = request.base_pay_won.ok_or_else(|| {
-        HrError::validation("base_pay_won is required when the former employee has no profile")
-    })?;
-    let contracts = crate::contract::load_rows(tx, org_uuid, employee_id).await?;
-    let hired = parse_yyyy_mm_dd(&request.hire_date)?;
-    let pay_unit = request.pay_unit.as_deref().or_else(|| {
-        console_hr_domain::contract::in_force(&contracts, hired)
-            .map(|contract| contract.terms.pay_unit.as_str())
-    });
-    if won < 0 {
-        return Err(HrError::validation("base_pay_won must not be negative"));
-    }
-    // Released clients can omit the unit; preserve the legacy amount without inventing a typed wage.
-    sqlx::query(
-        "INSERT INTO employee_employment_profiles (employee_id, org_id, employment_type, \
-             phone_e164, base_pay, base_pay_won, idempotency_key, request_hash, created_by, \
-             contract_start_date, contract_end_date, pay_unit) \
-         VALUES ($1, $2, $3, $4, $5::numeric, CASE WHEN $11::text IS NULL THEN NULL ELSE $5 END, \
-                 $6, $7, $8, $9::DATE, $10::DATE, $11)",
-    )
-    .bind(employee_id)
-    .bind(org_uuid)
-    .bind(&request.employment_type)
-    .bind(phone)
-    .bind(won)
-    .bind(&request.idempotency_key)
-    .bind(hash)
-    .bind(*actor.as_uuid())
-    .bind(contract_start)
-    .bind(request.contract_end_date.as_deref())
-    .bind(pay_unit)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
 }
 
 /// The REHIRE ledger row: EXITED → ACTIVE on the first day, or → PRE_HIRE
@@ -269,7 +195,7 @@ impl HrService {
                 rehire_in_tx(tx.as_mut(), write, request.org_unit_id, hired)
                     .await
                     .map_err(HrError::from_kernel)?;
-                write_rehire_profile(tx, org_uuid, actor, employee_id, &request, &head, &hash)
+                create_rehire_profile::write(tx, (org_uuid, *actor.as_uuid(), employee_id), &request, head.has_typed_profile, &hash)
                     .await?;
                 let effective = if pre_hire { &today } else { &request.hire_date };
                 record_rehire_event(tx, org_uuid, actor, employee_id, &head, &period, effective)

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+# actions/download-artifact fetches a file up to five times. Before that it asks which artifacts a run holds and where
+# each one lies, and it gives up when the network loses one of these requests; only the first question to another run is
+# repeated. The newest version does the same (https://github.com/actions/toolkit/issues/2579). Each download is tried once
+# more after half a minute. A second failure fails the step.
+name: Download artifacts
+description: actions/download-artifact with a second attempt. The inputs mean what they mean there; run-id is empty by default, which is this run.
+inputs:
+  name: {description: Name of the artifact}
+  pattern: {description: Pattern of the names of several artifacts}
+  merge-multiple: {description: Whether several artifacts go into one folder, default: "false"}
+  path: {description: Folder to download to, required: true}
+  run-id: {description: Another run to download from; needs github-token}
+  github-token: {description: Token to read another run with}
+runs:
+  using: composite
+  steps:
+    - id: first
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        merge-multiple: ${{ inputs.merge-multiple }}
+        path: ${{ inputs.path }}
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      run: sleep 30
+    - if: steps.first.outcome == 'failure'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        merge-multiple: ${{ inputs.merge-multiple }}
+        path: ${{ inputs.path }}
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}

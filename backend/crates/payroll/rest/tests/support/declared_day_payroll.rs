@@ -5,7 +5,7 @@
 use super::*;
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
 use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
-use console_payroll_adapter_postgres::lifecycle::resolve_exception_in_tx;
+use console_payroll_adapter_postgres::lifecycle::resolve_exceptions_in_tx;
 
 fn allow<'a>(_: &'a mut sqlx::Transaction<'_, sqlx::Postgres>) -> attendance::TestAccessFuture<'a> {
     Box::pin(async {
@@ -213,10 +213,10 @@ async fn confirms(rt: &PgPool, org: Uuid, run: Uuid, exception: Uuid, actor: Uui
         .unwrap()
         .unwrap();
     let result =
-        resolve_exception_in_tx(&mut tx, run, exception, actor, "CONFIRM", None, &version).await;
+        resolve_exceptions_in_tx(&mut tx, run, [exception], actor, "CONFIRM", None, &version).await;
     tx.rollback().await.unwrap();
     match result {
-        Ok(resolved) => resolved.status == "CONFIRMED",
+        Ok(resolved) => resolved[0].status == "CONFIRMED",
         Err(e) => {
             assert!(e.to_string().contains("approval of its minutes"), "{e}");
             false

@@ -929,7 +929,7 @@
       "body_type": "DraftEmployeeExitApprovalRequest",
       "body_struct_file": "backend/crates/hr/adapter-postgres/src/exits/types.rs",
       "body_struct": "DraftEmployeeExitApprovalRequest",
-      "schema_sha256": "52233ce95d82179b0ac1f3b40ed4ee0190edf064ef39ca4b774ae9751bbd2841",
+      "schema_sha256": "a042e51ee417d8f5cc9615d9cbb932958e0f5475abad36a3fd743a7fdac33654",
       "status": "resolved"
     },
     {

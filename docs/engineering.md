@@ -112,8 +112,9 @@ The database workflow display name is `Database tests` (formerly `db-tests`), an
 `Database tests · shard <number>` (formerly `db-tests (<number>)`). Its workflow filename, job IDs,
 artifact names and timing lookups remain stable. Repository settings are managed separately.
 
-A workflow uploads an artifact through `./.github/actions/upload`, which tries a second time when the first upload
-fails. A job without a checkout, such as `ci-ok`, writes out the same two tries.
+A workflow uploads an artifact through `./.github/actions/upload` and fetches one through
+`./.github/actions/download`. Each tries a second time when the first one fails. A job without a checkout, such as
+`ci-ok`, writes out the same two tries.
 
 | Touched | Run |
 |---|---|

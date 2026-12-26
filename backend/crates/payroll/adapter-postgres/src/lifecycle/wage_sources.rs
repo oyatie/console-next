@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+mod batch;
 mod earnings;
 pub(super) use earnings::stored;
 mod register;
@@ -116,6 +117,16 @@ pub async fn record_wage_sources_in_tx(
     let mut seen = HashSet::new();
     let mut ordered: Vec<_> = inputs.iter().collect();
     ordered.sort_by_key(|input| input.employee_id);
+    let stored = batch::Stored::load(tx, run_id, &ordered).await?;
+    // The month the wages were earned in, whatever month the run is named after.
+    let month = format!(
+        "{:04}-{:02}",
+        run.period_end.year(),
+        u8::from(run.period_end.month())
+    );
+    // Each person is checked alone, in the order of their ids, and then all are written at once.
+    let mut accepted = Vec::new();
+    let mut itemized = Vec::new();
     for input in ordered {
         let employee = input.employee_id;
         let number = input
@@ -132,17 +143,7 @@ pub async fn record_wage_sources_in_tx(
                 "invalid or repeated employee payroll source".into(),
             ));
         }
-        let active: Vec<(Option<Uuid>, Option<Uuid>, String)> = sqlx::query_as(
-            "SELECT l.legal_entity_id,l.workplace_id,l.employee_display_name FROM payroll_draft_lines l JOIN employees e ON
-             (e.org_id,e.id)=(l.org_id,l.employee_id) WHERE l.run_id=$1 AND l.employee_id=$2
-             AND ($3::text IS NULL OR e.employee_number=$3) AND l.calculation_status <> 'VOID'",
-        )
-        .bind(run_id)
-        .bind(employee)
-        .bind(number)
-        .fetch_all(tx.as_mut())
-        .await?;
-        let [(entity, workplace, name)] = active.as_slice() else {
+        let Some((placement, name)) = stored.line(employee, number) else {
             return Err(LifecycleError::Validation(
                 "employee must identify one active run line".into(),
             ));
@@ -151,14 +152,8 @@ pub async fn record_wage_sources_in_tx(
             .payroll
             .resolve()
             .map_err(|error| refused_for(employee, name.clone(), error))?;
-        // The month the wages were earned in, whatever month the run is named after.
-        let month = format!(
-            "{:04}-{:02}",
-            run.period_end.year(),
-            u8::from(run.period_end.month())
-        );
         if let Some(source) = &input.payroll.employer_insurance {
-            figures["employer_contributions"] = source.receipt(&(*entity, *workplace), &month)?;
+            figures["employer_contributions"] = source.receipt(placement, &month)?;
         }
         if let Some(facts) = input.payroll.resident_monthly_annex {
             // Use the resolved figures, including itemized meal amounts, so
@@ -194,22 +189,12 @@ pub async fn record_wage_sources_in_tx(
         if let Some(input) = &input.reconciliation {
             figures["reconciliation"] = serde_json::json!(input);
         }
-        let previous: Option<(i32, String, serde_json::Value)> = sqlx::query_as(
-            "SELECT revision,source_ref,figures FROM payroll_wage_sources WHERE run_id=$1
-             AND employee_id=$2 ORDER BY revision DESC LIMIT 1",
-        )
-        .bind(run_id)
-        .bind(employee)
-        .fetch_optional(tx.as_mut())
-        .await?;
-        let current = previous.as_ref().map_or(0, |row| row.0);
-        if previous
-            .as_ref()
-            .is_some_and(|row| row.1 == reference && row.2 == figures)
-        {
+        let previous = stored.source(employee);
+        let current = previous.map_or(0, |row| row.0);
+        if previous.is_some_and(|row| row.1 == reference && row.2 == figures) {
             continue;
         }
-        if let Some((_, _, replaced)) = &previous {
+        if let Some((_, _, replaced)) = previous {
             retained::check(replaced, input)?;
         }
         if input.expected_revision != current {
@@ -217,46 +202,32 @@ pub async fn record_wage_sources_in_tx(
                 "payroll source changed; reload its revision".into(),
             ));
         }
-        if input.payroll.employer_insurance.is_some() {
-            super::employer_source::claim_month(tx, run_id, employee, &month).await?;
-        }
-        sqlx::query(
-            "INSERT INTO payroll_wage_sources
-            (org_id,run_id,employee_id,revision,source_ref,figures,verified_by)
-            SELECT org_id,id,$2,$3+1,$4,$5,$6 FROM payroll_draft_runs WHERE id=$1",
-        )
-        .bind(run_id)
-        .bind(employee)
-        .bind(current)
-        .bind(reference)
-        .bind(&figures)
-        .bind(verifier)
-        .execute(tx.as_mut())
-        .await?;
+        accepted.push(batch::NewSource {
+            employee_id: employee,
+            revision: current + 1,
+            source_ref: reference,
+            figures,
+            insured: input.payroll.employer_insurance.is_some(),
+        });
         if let Some(reconciliation) = &input.reconciliation {
-            super::overtime::write(
-                tx,
-                run_id,
-                employee,
-                current + 1,
-                run.variable_period_end.unwrap_or(run.period_end),
-                gross,
-                premium,
-                reconciliation,
-            )
-            .await?;
+            itemized.push((employee, current + 1, gross, premium, reconciliation));
         }
-        sqlx::query("UPDATE payroll_run_exceptions SET status='OPEN',resolved_by=NULL,resolved_at=NULL,resolved_reason=NULL,
-           updated_at=now() WHERE run_id=$1 AND employee_id=$2 AND line_id IS NOT NULL AND kind='OVERTIME_ALLOWANCE' AND status IN ('CONFIRMED','HELD')")
-          .bind(run_id).bind(employee).execute(tx.as_mut()).await?;
-        sqlx::query(
-            "UPDATE payroll_draft_lines SET gross_pay_source_present=true,
-            nts_tax_row_status='VERIFIED_SOURCE_ROW', updated_at=now()
-            WHERE run_id=$1 AND employee_id=$2 AND calculation_status <> 'VOID'",
+    }
+    batch::write_in_tx(tx, run_id, verifier, &month, &accepted).await?;
+    // shortcut: two statements an itemized interval, at most 1,000 an upload, and more for each when
+    // the run is calculated and approved; settle them in one pass before a whole company itemizes.
+    for (employee, revision, gross, premium, reconciliation) in itemized {
+        let cutoff = run.variable_period_end.unwrap_or(run.period_end);
+        super::overtime::write(
+            tx,
+            run_id,
+            employee,
+            revision,
+            cutoff,
+            gross,
+            premium,
+            reconciliation,
         )
-        .bind(run_id)
-        .bind(employee)
-        .execute(tx.as_mut())
         .await?;
     }
     Ok(())
