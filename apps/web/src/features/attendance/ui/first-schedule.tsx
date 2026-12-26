@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { useCommand } from "../../../lib/react/command";
+import { REFUSED_BEFORE_WRITE, useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
@@ -49,7 +49,8 @@ export function FirstSchedule({ month, onDone }: { month: string; onDone: (messa
       >
         {t(entities.length > 0 ? "attendance.firstRun.month.standard" : "attendance.firstRun.month.reason")}
       </Banner>
-      <CommandError error={cmd.error} />
+      {/* Several writes: a busy one may follow others that were saved, so the general "this was not saved" would be wrong. */}
+      <CommandError error={cmd.error} own={code => REFUSED_BEFORE_WRITE.has(code) ? t("attendance.firstRun.standard.busy") : undefined} />
     </>
   );
 }

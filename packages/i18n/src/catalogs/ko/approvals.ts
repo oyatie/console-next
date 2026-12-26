@@ -95,6 +95,7 @@ export const koApprovals: Record<keyof typeof enApprovals, string> = {
   "approvals.bulk.refusedItem": "{name}: {reason}",
   "approvals.bulk.cap": "한 번에 최대 {max, number}건까지 승인할 수 있습니다.",
   "approvals.bulk.stepUpRequired": "추가 본인 확인 필요",
+  "approvals.bulk.busy": "다른 작업이 급여 기간 또는 회계 기간을 사용하고 있습니다. 잠시 후 다시 승인하십시오.",
   "approvals.bulk.disabled": "일괄 결재가 제한되어 있습니다",
   "approvals.payrollFact.pay_period": "급여 기간",
   "approvals.payrollFact.pay_date": "지급일",

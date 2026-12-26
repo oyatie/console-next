@@ -13,6 +13,8 @@ export const enCommon = {
   "common.failed.code.attendance_changed": "The closed attendance this run read has changed. Close the month again, then calculate the run again; withdraw it first if it is waiting for approval.",
   "common.failed.code.days_not_listed": "Since the last calculation, some days are paid by no payroll run. Calculate the run again to see whose; withdraw it first if it is waiting for approval.",
   "common.failed.code.month_closed": "This month's attendance is closed. To change it, request a period unlock.",
+  "common.failed.code.payroll_busy": "Payroll or attendance is being processed, so this was not saved.",
+  "common.failed.code.period_busy": "Another task is using the payroll or accounting period, so this was not saved.",
   "common.failed.code.bank_transfer_file_changed": "The bank transfer file submitted to the bank does not match this run’s approved net pay, so the run cannot be attested paid. Check what the bank paid against the downloaded file.",
   "common.failed.code.contract_terms_date_lost": "A replacement contract in the history moves its effective date earlier than the contract it replaces. Correct the contract history, then calculate again.",
   "common.failed.code.contract_schedule_invalid": "The contract's working day does not fit its week, or its paid hours off are more than its weekly hours. Correct its daily hours, working days a week and paid hours off, then try again.",

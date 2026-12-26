@@ -81,6 +81,7 @@ export const enAttendance = {
   "attendance.firstRun.standard.noun": "Standard week",
   "attendance.firstRun.standard.name": "Standard 09:00–18:00",
   "attendance.firstRun.standard.done": "Every legal entity works the standard week from {month}",
+  "attendance.firstRun.standard.busy": "Another task is using the payroll or accounting period, so the standard week is not fully assigned yet.",
   "attendance.firstRun.schedule.action": "Assign a schedule",
   "attendance.firstRun.pattern.action": "Add a work pattern",
   "attendance.level.PERSON": "Person",

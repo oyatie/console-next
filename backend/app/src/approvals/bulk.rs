@@ -59,7 +59,13 @@ pub(super) async fn post(
     // see that and flags a capacity read from the request.
     let mut results = Vec::new();
     for item in body.items {
-        let outcome = process_item(&state, &principal, item).await;
+        // An item that met somebody else's work says so itself, and nothing about the request:
+        // others are saved.
+        let (mut outcome, busy) =
+            console_platform_db::watch_busy(process_item(&state, &principal, item)).await;
+        if let Some(code) = busy.filter(|_| outcome["status"] == "REFUSED") {
+            outcome["error_code"] = json!(code);
+        }
         results.push(outcome);
     }
     Ok(Json(json!({ "results": results })))

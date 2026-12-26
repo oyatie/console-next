@@ -94,6 +94,7 @@ export const enApprovals = {
   "approvals.bulk.refusedItem": "{name}: {reason}",
   "approvals.bulk.cap": "You can approve up to {max, number} at a time.",
   "approvals.bulk.stepUpRequired": "Step-up verification required",
+  "approvals.bulk.busy": "Another task is using the payroll or accounting period. Approve it again shortly.",
   "approvals.bulk.disabled": "Bulk approval is disabled by tenant settings",
   "approvals.payrollFact.pay_period": "Pay period",
   "approvals.payrollFact.pay_date": "Pay date",
