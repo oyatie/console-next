@@ -20,6 +20,7 @@ struct World {
 }
 
 /// 7,000 events, fifty at a time with the same time, read over one connection so that its reads can be counted.
+/// Each also names the second one's account id as an employee's id, which makes none of them an event about that account.
 async fn world(owner: PgPool) -> World {
     let org = OrgId::new();
     let often = seed_org_and_super_admin(&owner, *org.as_uuid(), "own-log").await;
@@ -28,7 +29,7 @@ async fn world(owner: PgPool) -> World {
         *person = seed_active_user(&owner, *org.as_uuid(), "MEMBER", "named").await;
     }
     let [_, edge, old, _] = people;
-    sqlx::query("INSERT INTO audit_events(org_id,actor,action,target_type,target_id,trace_id,span_id,occurred_at,created_at,after_snap) SELECT $1,$2,'employee.read','employee','test',repeat('a',32),repeat('b',16),at,at,jsonb_build_object('self_read',false,'user_subject_ids',to_jsonb(array_remove(ARRAY[CASE WHEN n%40=0 THEN $2 END,CASE WHEN n BETWEEN 4975 AND 5024 THEN $3 END,CASE WHEN n>6900 THEN $4 END],NULL))) FROM generate_series(1,7000) n CROSS JOIN LATERAL (SELECT '2026-09-01T00:00:00Z'::timestamptz-(n+25)/50*interval '1 second' AS at) t")
+    sqlx::query("INSERT INTO audit_events(org_id,actor,action,target_type,target_id,trace_id,span_id,occurred_at,created_at,after_snap) SELECT $1,$2,'employee.read','employee','test',repeat('a',32),repeat('b',16),at,at,jsonb_build_object('self_read',false,'subject_ids',jsonb_build_array($3),'user_subject_ids',to_jsonb(array_remove(ARRAY[CASE WHEN n%40=0 THEN $2 END,CASE WHEN n BETWEEN 4975 AND 5024 THEN $3 END,CASE WHEN n>6900 THEN $4 END],NULL))) FROM generate_series(1,7000) n CROSS JOIN LATERAL (SELECT '2026-09-01T00:00:00Z'::timestamptz-(n+25)/50*interval '1 second' AS at) t")
         .bind(org.as_uuid()).bind(often.as_uuid()).bind(edge.as_uuid()).bind(old.as_uuid())
         .execute(&owner).await.unwrap();
     sqlx::raw_sql("ANALYZE audit_events")
