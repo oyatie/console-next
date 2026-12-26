@@ -14,6 +14,7 @@ pub mod starvable_pool;
 pub mod strict_json;
 use console_kernel_core::{BranchId, OrgId, UserId};
 use sqlx::{PgPool, postgres::PgPoolOptions};
+use tracing::{Dispatch, instrument::WithSubscriber};
 
 /// The limits this repository's database set-up gives every serving role. `SET ROLE` takes none of
 /// them over, so a test that switches to the role sets them itself.
@@ -23,16 +24,19 @@ pub const SERVING_LIMITS: &str = "SET statement_timeout = '30s'; SET lock_timeou
 /// A pool cloned from `owner_pool`'s connection settings, with every
 /// connection switched to the low-privilege `console_rt` role via `SET ROLE`.
 /// Build routers/stores from this pool so RLS applies to test requests.
+/// The set-up of a connection is hidden from whoever counts statements: the
+/// pool may open one in the middle of what is counted.
 pub async fn runtime_role_pool(owner_pool: &PgPool) -> PgPool {
     let options = owner_pool.connect_options().as_ref().clone();
     PgPoolOptions::new()
         .max_connections(4)
         .after_connect(|conn, _meta| {
-            Box::pin(async move {
+            let set_up = async move {
                 sqlx::raw_sql(SERVING_LIMITS).execute(&mut *conn).await?;
                 sqlx::query("SET ROLE console_rt").execute(conn).await?;
                 Ok(())
-            })
+            };
+            Box::pin(set_up.with_subscriber(Dispatch::none()))
         })
         .connect_with(options)
         .await

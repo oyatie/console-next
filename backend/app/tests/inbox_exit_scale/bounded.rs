@@ -236,12 +236,7 @@ async fn scoped_reported_authorization_is_flat_and_does_not_leak_other_departmen
                 .filter(|l| l.kind == "employee")
                 .all(|l| allowed.contains(&l.id.parse().unwrap()))
         );
-        // A new test-pool connection runs SET ROLE before executing the source queries.
-        let statements = queries
-            .statements()
-            .iter()
-            .filter(|sql| !sql.contains(r#"summary="SET ROLE console_rt""#))
-            .count();
+        let statements = queries.statements().len();
         counts.push(statements);
         eprintln!("hr_exit reported={count} statements={statements}");
         if count == 20 {

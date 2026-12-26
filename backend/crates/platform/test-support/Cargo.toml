@@ -13,6 +13,7 @@ serde = { workspace = true }
 console-platform-auth = { path = "../auth" }
 time = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
+tracing = { workspace = true }
 console-kernel-core = { workspace = true }
 sqlx = { workspace = true }
 uuid = { workspace = true }

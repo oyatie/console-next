@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use time::OffsetDateTime;
 use tower::ServiceExt;
+use tracing::instrument::WithSubscriber;
 use uuid::Uuid;
 
 #[path = "http_session.rs"]
@@ -225,14 +226,9 @@ pub async fn role_pool(
     session: Option<&'static str>,
 ) -> PgPool {
     PgPoolOptions::new()
-        // A request opens a second connection when the first comes back late. A test that counts its
-        // statements would then count that connection's own set-up.
-        .max_connections(match session {
-            Some(session) if session.contains("auto_explain") => 1,
-            _ => 8,
-        })
+        .max_connections(8)
         .after_connect(move |conn, _| {
-            Box::pin(async move {
+            let set_up = async move {
                 let statement = if role == "console_rt" {
                     "SET ROLE console_rt"
                 } else {
@@ -246,7 +242,9 @@ pub async fn role_pool(
                     sqlx::raw_sql(session).execute(&mut *conn).await?;
                 }
                 Ok(())
-            })
+            };
+            // Hidden from whoever counts statements: a connection may be opened in the middle of it.
+            Box::pin(set_up.with_subscriber(tracing::Dispatch::none()))
         })
         .connect_with(owner.connect_options().as_ref().clone())
         .await
