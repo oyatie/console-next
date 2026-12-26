@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { expect as browserExpect, type Locator, type Page, type Route } from "@playwright/test";
 import { t } from "@console/i18n";
-import { fmtMonth } from "@console/i18n/format";
+import { fmtDateTime, fmtMonth } from "@console/i18n/format";
 import { days, person, serveMonthTab, weekday, type Month } from "./month-tab.browser-harness";
 
 type Cell = Month["rows"][number]["cells"][number];
@@ -183,6 +183,19 @@ test.each([false, true])("a link to a person's days opens on them, from a later 
   await browserExpect(busy ? control : grid()).toBeFocused();
   await (busy ? page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true }).click() : page.keyboard.press("="));
   await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
+});
+
+// The list of days clocked after the close, read before the unlock, still has the person in a closed month.
+test("a link finds its person on a later page, and their month as it is now, beside an older list of days clocked after the close", async () => {
+  const lock_id = "00000000-0000-4000-8000-0000000000b1", relock_at = "2027-01-08T09:00:00Z";
+  const choi = { ...person("2026-12", 9, "Choi", "ZZ-0009", true) };
+  const second = { ...unrecorded("2026-12"), people_total: 3, rows: [{ ...choi, month_state: { state: "REOPENED" as const, lock_id, relock_at } }] };
+  const listed = { ...second, people_total: 1, rows: [{ ...choi, month_state: { state: "CLOSED" as const, lock_id } }] };
+  const { release } = await open(`arrival=clean&late=owed&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, undefined, (m, _, after) => (after ? listed : unrecorded(m)), second);
+  await browserExpect(async () => (release(), browserExpect(day("Choi", "2026-12-31")).toBeVisible({ timeout: 500 }))).toPass();
+  await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(4);
+  await browserExpect(page.getByText(t("attendanceRecords.month.reopened", { month: fmtMonth("2026-12"), at: fmtDateTime(relock_at) }))).toBeVisible();
+  await browserExpect(page.getByText(t("attendanceRecords.month.closed", { month: fmtMonth("2026-12") }))).toHaveCount(0);
 });
 
 // Last in the file: the clock these cases set stays on the page. Opened by the clock (KST), the tab shows its month; a step

@@ -50,8 +50,8 @@ export function serveMonthTab(cache: string) {
     await server?.close();
   });
 
-  /** The tab over a held server whose answers `read` draws: each month's first read answers at once; later ones, and the first of `heldMonth`, wait for `release`. */
-  async function open(search: string, width = 1280, heldMonth?: string, read = month, second?: Month) {
+  /** The tab over a held server whose answers `read` draws, for an after-close filter at once: each month's first read answers at once; later ones, and the first of `heldMonth`, wait for `release`. */
+  async function open(search: string, width = 1280, heldMonth?: string, read: (m: string, again: boolean, after: string | null) => Month = month, second?: Month) {
     await dropRoutes(page);
     await page.setViewportSize({ width, height: 720 });
     const reads: string[] = [];
@@ -59,13 +59,14 @@ export function serveMonthTab(cache: string) {
     const release = () => held.splice(0).forEach((go) => go());
     await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
     await page.route("**/api/v1/attendance/month?*", async (route: Route) => {
-      const asked = new URL(route.request().url()).searchParams, m = asked.get("month")!;
+      const asked = new URL(route.request().url()).searchParams, m = asked.get("month")!, after = asked.get("after_close");
+      if (after) return route.fulfill({ json: { ...read(m, false, after), next_cursor: null } });
       if (second && asked.has("cursor")) return route.fulfill({ json: { ...second, next_cursor: null } });
       reads.push(m);
       const again = reads.filter((r) => r === m).length > 1;
       if (again || m === heldMonth) await new Promise<void>((go) => held.push(go));
       // November's old read says it has a second page, which a kept December must not offer to load.
-      await route.fulfill({ json: { ...read(m, again), next_cursor: second || (m === "2026-11" && !again) ? "page-2" : null } });
+      await route.fulfill({ json: { ...read(m, again, null), next_cursor: second || (m === "2026-11" && !again) ? "page-2" : null } });
     });
     if (second) await page.route("**/api/v1/attendance/people/*/month?*", (route) => heldMonth === "person" ? void held.push(() => void route.fulfill({ json: {} })) : route.fulfill({ json: {} }));
     await page.route("**/month-tab-test*", (route) => route.fulfill({

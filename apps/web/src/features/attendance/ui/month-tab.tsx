@@ -81,14 +81,15 @@ export function MonthTab() {
   const lateFilter = afterCloseFilter(filter);
   const late = useInfiniteQuery({ ...monthGridPages(month, search.wp, search.unit, entityId, lateFilter ?? "owed"), enabled: !!lateFilter });
   const lateRows = useMemo(() => (held ? undefined : late.data?.pages.flatMap((p) => p.rows)), [held, late.data]);
-  // Drafts typed under that filter keep the name and plan of a person on a page not loaded yet.
+  // Drafts typed under that filter keep the name and plan of a person on a page not loaded yet. Once the filter is off
+  // it is an older read than the pages: what the month is now, and who is on them, comes from `loaded`.
   const rows: GridRow[] = useMemo(() => {
     const known = new Set(loaded.map((r) => r.employee_id));
     return [...loaded, ...(lateRows ?? []).filter((r) => !known.has(r.employee_id))];
   }, [loaded, lateRows]);
   const workPatternSummary = firstPage?.work_pattern_summary ?? null;
   const serverSummary = firstPage?.summary;
-  const monthState = useMemo(() => pageState(rows.map((r) => r.month_state)), [rows]);
+  const monthState = useMemo(() => pageState((lateFilter ? rows : loaded).map((r) => r.month_state)), [lateFilter, rows, loaded]);
   const store = useDrafts(`${shown}:${entityId ?? ""}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
   const online = useOnline();
   const declaredHours = useDeclaredHours();
@@ -97,7 +98,7 @@ export function MonthTab() {
 
   const [arriving, setArriving] = useState(asked !== null);
   const [linked] = useState(range);
-  const theirRow = asked?.focus.col.slice(0, 7) === shown ? rows.find((r) => r.employee_id === asked.focus.row) : undefined;
+  const theirRow = asked?.focus.col.slice(0, 7) === shown ? loaded.find((r) => r.employee_id === asked.focus.row) : undefined;
   const waiting = arriving && !theirRow && !held && grid.isSuccess && asked?.focus.col.slice(0, 7) === month;
   // One read of the person says whether they are here at all, before the pages are gone through for their row.
   // shortcut: 100 people a page; let the month read start at a person once companies of thousands come here often.

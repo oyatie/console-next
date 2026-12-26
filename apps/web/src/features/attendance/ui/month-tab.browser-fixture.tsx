@@ -18,6 +18,9 @@ await client.fetchQuery({ ...treeQuery(), queryFn: async () => ({ date: "2026-12
 const today = query.has("today");
 // The months as this tab last read them (the server's first answers): the one it opens on and the one before.
 await Promise.all((today ? [todayKst().slice(0, 7)] : ["2026-12", "2026-11"]).map((m) => client.prefetchInfiniteQuery(monthGridPages(m))));
+// `?late=owed`: the days clocked after a close were listed before, over everybody.
+const late = query.get("late");
+if (late === "owed") await client.prefetchInfiniteQuery(monthGridPages("2026-12", undefined, undefined, undefined, late));
 // What a command (a schedule assigned) does to every month: re-read now if shown, else marked stale.
 const changeMonth = () => invalidatePaths(client, ["/api/v1/attendance/month"]);
 // `?arrival=changed`: the month changed while no screen showed it.
