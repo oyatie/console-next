@@ -17807,7 +17807,8 @@ export interface components {
                 time_zone: string;
                 closed: boolean;
             };
-            totals: {
+            /** @description Left out only where the caller asked for rows only. */
+            totals?: {
                 events: number;
                 flagged: number;
                 by_flag: {
@@ -17816,8 +17817,8 @@ export interface components {
             };
             items: components["schemas"]["AccessLogEvent"][];
             next_cursor: string | null;
-            /** @description Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Action and target label keys resolve through the ko/en catalogs. */
-            filter_options: {
+            /** @description Left out only where the caller asked for rows only. Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Action and target label keys resolve through the ko/en catalogs. */
+            filter_options?: {
                 actors: {
                     /** Format: uuid */
                     id: string;
@@ -40650,6 +40651,8 @@ export interface operations {
                 period?: string;
                 flagged?: boolean;
                 cursor?: string;
+                /** @description For a further page, answers with the rows alone, without totals and filter_options, which the first page brought. An actor, action or target type nobody has then finds no rows instead of returning filter_invalid. */
+                rows_only?: boolean;
                 limit?: number;
             };
             header?: never;

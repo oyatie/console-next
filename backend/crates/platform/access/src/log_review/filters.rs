@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Options and exact filters share the authorized, snapshot-bounded month.
-use super::Prepared;
+use super::LogMonth;
 use crate::{AccessError, AccessResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime, macros::format_description};
+use uuid::Uuid;
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct Filters {
@@ -28,7 +29,7 @@ impl Filters {
     pub(in crate::log_review) fn validate(
         &self,
         period: &str,
-        options: &Value,
+        options: Option<&Value>,
     ) -> AccessResult<()> {
         let invalid = || {
             AccessError::invalid(
@@ -36,15 +37,23 @@ impl Filters {
                 "choose an available option and dates within the review month",
             )
         };
+        let offered = |value: &String, choices: &str| match options {
+            Some(options) => options[choices]
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|row| row["id"].as_str() == Some(value))),
+            // Rows only: a value nobody has finds nothing, it only has to be one the statement can read.
+            None if choices == "actors" => {
+                Uuid::parse_str(value).is_ok_and(|id| id.to_string() == *value)
+            }
+            None => !value.chars().any(char::is_control),
+        };
         for (value, choices) in [
             (&self.actor, "actors"),
             (&self.action, "actions"),
             (&self.target_type, "target_types"),
         ] {
             if let Some(value) = value
-                && !options[choices]
-                    .as_array()
-                    .is_some_and(|rows| rows.iter().any(|row| row["id"].as_str() == Some(value)))
+                && !offered(value, choices)
             {
                 return Err(invalid());
             }
@@ -65,6 +74,12 @@ impl Filters {
         }
         Ok(())
     }
+    /// The parameter `filters.sql` reads.
+    pub(in crate::log_review) fn value(&self, time_zone: &str) -> Value {
+        let mut value = json!(self);
+        value["time_zone"] = json!(time_zone);
+        value
+    }
     pub(in crate::log_review) fn fingerprint(&self) -> String {
         use sha2::{Digest, Sha256};
         if self.active() {
@@ -78,7 +93,7 @@ impl Filters {
     }
 }
 
-impl Prepared {
+impl LogMonth {
     pub(in crate::log_review) async fn filter_options(
         &self,
         conn: &mut PgConnection,
@@ -100,6 +115,6 @@ impl Prepared {
                FROM (SELECT DISTINCT action FROM events) a),'[]'::jsonb), \
              'target_types',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',target_type,'label_key','accessLog.target.'||target_type) ORDER BY target_type) \
                FROM (SELECT DISTINCT target_type FROM events) t),'[]'::jsonb))")
-            .bind(self.org.as_uuid()).bind(self.from).bind(self.to).bind(as_of).fetch_one(conn).await?)
+            .persistent(false).bind(self.org.as_uuid()).bind(self.from).bind(self.to).bind(as_of).fetch_one(conn).await?)
     }
 }

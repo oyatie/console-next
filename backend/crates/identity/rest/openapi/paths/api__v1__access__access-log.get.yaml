@@ -55,6 +55,12 @@ parameters:
   in: query
   schema:
     type: string
+- name: rows_only
+  in: query
+  description: For a further page, answers with the rows alone, without totals and filter_options, which the first page brought. An actor, action or target type nobody has then finds no rows instead of returning filter_invalid.
+  schema:
+    type: boolean
+    default: false
 - name: limit
   in: query
   schema:

@@ -12,7 +12,7 @@ export { ApiError } from "@console/api";
 
 export type AccessLogFilters = Pick<Query, "actor" | "action" | "target_type" | "from" | "to">;
 export type AccessLogPage = components["schemas"]["AccessLogPage"];
-export type AccessLogFilterOptions = AccessLogPage["filter_options"];
+export type AccessLogFilterOptions = NonNullable<AccessLogPage["filter_options"]>;
 
 export type AccessLogEvent = components["schemas"]["AccessLogEvent"];
 export type AccessLogFlag = AccessLogEvent["flags"][number];
@@ -20,10 +20,12 @@ export type AccessLogReview = components["schemas"]["AccessLogReview"];
 
 const path = "/api/v1/access/access-log";
 type Query = NonNullable<paths[typeof path]["get"]["parameters"]["query"]>;
-// Require advertised filter support so older servers cannot silently return unfiltered rows.
 const page = async (query: Query, signal?: AbortSignal) => {
-  const result = await unwrap(api.GET(path, { params: { query }, signal }));
-  if ((query.actor || query.action || query.target_type || query.from || query.to) && !result.filter_options) {
+  // The first page brought the totals and choices, and counting the month again is most of the wait.
+  const rows_only = query.cursor ? true : undefined;
+  const result = await unwrap(api.GET(path, { params: { query: { ...query, rows_only } }, signal }));
+  // Require advertised filter support so older servers cannot silently return unfiltered rows.
+  if (!rows_only && (query.actor || query.action || query.target_type || query.from || query.to) && !result.filter_options) {
     throw new Error("Structured access-log filters are unavailable");
   }
   return result;

@@ -32,7 +32,7 @@ test("access-log search partitions the cache and follows every cursor without ch
   await query.queryFn({ pageParam: "next" });
   expect(requests.map(url => Object.fromEntries(url.searchParams))).toEqual([
     { period: "2026-10", flagged: "true", search: "김민수", limit: "200" },
-    { period: "2026-10", flagged: "true", search: "김민수", cursor: "next", limit: "200" },
+    { period: "2026-10", flagged: "true", search: "김민수", cursor: "next", rows_only: "true", limit: "200" },
   ]);
   await accessLogPages(undefined, false).queryFn({ pageParam: undefined });
   expect(requests[2]!.searchParams.has("search")).toBe(false);
@@ -55,8 +55,18 @@ test("structured access-log filters partition the cache and stay bound to every 
   await query.queryFn({ pageParam: "next" });
   expect(requests.map(url => Object.fromEntries(url.searchParams))).toEqual([
     { ...filters, period: "2026-10", flagged: "true", limit: "200" },
-    { ...filters, period: "2026-10", flagged: "true", limit: "200", cursor: "next" },
+    { ...filters, period: "2026-10", flagged: "true", limit: "200", cursor: "next", rows_only: "true" },
   ]);
+});
+
+test.each([
+  ["only the rows", {}],
+  ["everything, as a server that does not know rows_only does", { totals: { events: 3, flagged: 1, by_flag: {} }, filter_options: { actors: [], actions: [], target_types: [] } }],
+])("a further page of a filtered log may bring %s", async (_name, more) => {
+  const items = [{ event_id: "one" }];
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ items, next_cursor: null, ...more }), { headers: { "content-type": "application/json" } }));
+  await expect(accessLogPages("2026-10", true, undefined, { action: "employee.export" }).queryFn({ pageParam: "next" }))
+    .resolves.toMatchObject({ items });
 });
 
 test.each(["actor", "action", "target_type", "from", "to"])("an older server cannot present unfiltered records as %s-filter results", async key => {
