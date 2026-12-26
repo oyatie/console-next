@@ -33,13 +33,20 @@ export function columnsAt(s: ImportSheet, row: number | null): DraftColumn[] {
   return (cand?.cells ?? []).map((c) => ({ column: c.column, label: c.label, target: null }));
 }
 
+/** The columns with every answer that was given for one beside the editor since the sheet was read. */
+const answered = (columns: DraftColumn[], held?: SheetMapping): DraftColumn[] =>
+  columns.map((c) => {
+    const target = held?.columns?.[c.column];
+    return target === undefined || target === c.target ? c : { ...c, target, source: "operator" };
+  });
+
 /**
  * The editor's starting point: the sheet as the server read it (or its likeliest header row when it read none), keeping
- * the base date for two-digit years the operator already approved for it.
+ * the base date for two-digit years and the columns the operator already answered for it.
  */
 export function draftOf(s: ImportSheet, held?: SheetMapping): Draft {
   const row = s.header_row ?? s.header_candidates?.[0]?.row ?? null;
-  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped", two_digit_year_base: held?.two_digit_year_base ?? null };
+  return { header_row: row, columns: answered(columnsAt(s, row), held?.header_row === row ? held : undefined), skip: s.status === "skipped", two_digit_year_base: held?.two_digit_year_base ?? null };
 }
 
 /** Moving the header row starts its columns over (another row's labels). */
@@ -100,7 +107,7 @@ const SAVED_SOURCES = new Set(["remembered", "form", "operator"]);
 export const savedMappingSheets = (sheets: readonly ImportSheet[], mapping: Mapping = {}) =>
   sheets.filter((s) => s.needs_confirmation && exitsAnswered(s, mapping) && s.header_row != null && (s.columns?.length ?? 0) > 0
     // A column that holds values under no header is never remembered: it is listed, mapped to nothing.
-    && s.columns!.every((c) => SAVED_SOURCES.has(c.source) || (c.label === "" && c.target == null)) && draftProblem(draftOf(s)) === null);
+    && s.columns!.every((c) => SAVED_SOURCES.has(c.source) || (c.label === "" && c.target == null)) && draftProblem(draftOf(s, mapping[s.name])) === null);
 
 /** The mapping that confirms those sheets exactly as they were read. */
 export const confirmingSaved = (mapping: Mapping, sheets: readonly ImportSheet[]): Mapping =>

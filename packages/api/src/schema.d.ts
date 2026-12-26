@@ -24730,6 +24730,15 @@ export interface components {
                     alone: number;
                 };
             }[];
+            /** @description In the response only (never stored) — the columns with a heading and values that are not imported, in the file's order. Absent when there are none. */
+            left_out?: {
+                /** @description Column letter. */
+                column: string;
+                /** @description The column's heading by the samples rule with no header, "••••" where that rule hides it - a row read as the header by mistake holds a person's data. */
+                heading: string;
+                /** @description The field the catalogue maps the heading to, whatever the memory or a person said of the column. Absent when it knows none, and for a column of registration numbers under another field's heading. */
+                catalogue_target?: string;
+            }[];
             header_row?: number;
             /** @description In the response only (never stored) — the rows (1-based) of the first data rows under the header, at most three, that each column's samples are read from. */
             sample_rows?: number[];

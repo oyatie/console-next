@@ -47,7 +47,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
   /** Ends the check when the user leaves this page. */
   signal?: AbortSignal;
   onRemap: (m: Mapping) => void;
-  /** An exit column was answered: kept in the mapping for the next reading. */
+  /** A column was answered: kept in the mapping for the next reading. */
   onAnswer: (m: Mapping) => void;
   /** Reads the file again with the mapping as it stands. */
   onReread: () => Promise<ImportPreview>;

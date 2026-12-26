@@ -1,20 +1,23 @@
 import { useState } from "react";
 import { t } from "@console/i18n";
+import { focusSoon } from "../../../lib/react/announce";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
-import { Toolbar } from "../../../ui/toolbar/toolbar";
 import type { ImportPreview, ImportSheet } from "../domain/contract";
 import { keepingExits } from "../domain/exit-columns";
-import { confirmingSaved, savedMappingSheets, sheetMapping, sheetsToMap, type Draft, type Mapping, type SheetMapping } from "../domain/mapping";
+import { draftOf, sheetMapping, sheetsToMap, type Draft, type Mapping, type SheetMapping } from "../domain/mapping";
 import { fieldLabel, importError, sourceLabel } from "../present";
 import { ColumnLabel } from "./column-label";
 import { IMPORT_SHEET_STATUS, labeled } from "../../../lib/labels";
 import { EnumValue } from "../../../ui/enum-value";
 import { ExitColumns } from "./exit-columns";
+import { SavedSheets } from "./saved-sheets";
 import { SheetEditor } from "./sheet-editor";
 import css from "./import.module.css";
+
+const headingId = (sheet: string) => `import-sheet-${encodeURIComponent(sheet)}`;
 
 /**
  * Every sheet of the workbook as the server read it: its status, header row and what each column became (and whether
@@ -27,7 +30,7 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAns
   busy: boolean;
   remapError?: unknown;
   onRemap: (m: Mapping) => void;
-  /** An exit column was answered: kept in the mapping for the next reading. */
+  /** A column was answered: kept in the mapping for the next reading. */
   onAnswer: (m: Mapping) => void;
 }) {
   const [open, setOpen] = useState<string | null>(() => sheetsToMap(preview.sheets)[0]?.name ?? null);
@@ -36,7 +39,6 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAns
   const unskip = (name: string) => onRemap({ ...mapping, [name]: { skip: false } });
   const needsMapping = preview.sheets.filter((s) => s.status === "needs_mapping" && !s.needs_confirmation).length;
   const needsConfirmation = preview.sheets.filter((s) => s.needs_confirmation).length;
-  const saved = savedMappingSheets(preview.sheets, mapping);
   return (
     <section className="card" aria-labelledby="import-sheets">
       <div className="section-head">
@@ -44,18 +46,10 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAns
       </div>
       {(needsMapping > 0 || needsConfirmation > 0) && <p className={`muted ${css.inset}`}>{t(needsMapping > 0 ? "importSheet.needs" : "importSheet.confirmation", { count: needsMapping || needsConfirmation })}</p>}
       <ExitColumns sheets={preview.sheets} mapping={mapping} busy={busy} onAnswer={onAnswer} />
-      {saved.length > 0 && (
-        <div className={css.inset}>
-          <Toolbar>
-            <Button variant="primary" disabled={busy} aria-describedby="import-sheets-saved" onClick={() => onRemap(confirmingSaved(mapping, saved))}>
-              {t("importSheet.confirmSaved", { count: saved.length })}
-            </Button>
-            <ul id="import-sheets-saved" aria-label={t("importSheet.confirmSaved.list")}>
-              {saved.map((s) => <li key={s.name}>{t("importSheet.confirmSaved.item", { name: s.name, count: (s.columns ?? []).filter((c) => c.target).length })}</li>)}
-            </ul>
-          </Toolbar>
-        </div>
-      )}
+      <SavedSheets sheets={preview.sheets} mapping={mapping} busy={busy} onAnswer={onAnswer} onConfirm={onRemap} onColumns={(name) => {
+        setOpen(name);
+        focusSoon(headingId(name));
+      }} />
       <CommandError error={remapError} own={importError} />
       {preview.sheets.map((s) => (
         <SheetRow key={s.name} s={s} held={mapping[s.name]} open={open === s.name} busy={busy} targets={preview.available_targets} onOpen={() => setOpen(open === s.name ? null : s.name)} onSave={(d) => save(s, d)} onUnskip={() => unskip(s.name)} />
@@ -77,12 +71,12 @@ function SheetRow({ s: sh, held, open, busy, targets, onOpen, onSave, onUnskip }
   const remembered = sh.status === "skipped" && sh.source === "remembered";
   // The form's own example sheet, with people typed on it.
   const readable = remembered || (sh.status === "skipped" && sh.source === "form");
-  const mapped = (sh.columns ?? []).filter((c) => c.target);
+  const mapped = draftOf(sh, held).columns.filter((c) => c.target);
   const title = t("importSheet.sheet", { name: sh.name });
   return (
     <section className={css.sheet} aria-label={title}>
       <div className={`toolbar ${css.sheetHead}`}>
-        <h3 className="toolbar__title">{title}</h3>
+        <h3 id={headingId(sh.name)} className="toolbar__title" tabIndex={-1}>{title}</h3>
         {remembered ? <Chip tone={labeled(IMPORT_SHEET_STATUS, sh.status).tone}>{t("importSheet.status.remembered")}</Chip> : <EnumValue e={IMPORT_SHEET_STATUS} value={sh.needs_confirmation ? "needs_confirmation" : sh.status} />}
         <span className="muted num">{t("importSheet.rows", { count: sh.rows })}</span>
         {sh.header_row != null && <span className="muted num">{t("importSheet.headerRow", { row: sh.header_row })}</span>}
@@ -98,7 +92,7 @@ function SheetRow({ s: sh, held, open, busy, targets, onOpen, onSave, onUnskip }
             { header: t("importSheet.col.column"), cell: (c) => <span className="code">{c.column}</span>, fit: true },
             { header: t("importSheet.col.label"), cell: (c) => <ColumnLabel label={c.label} hidden={c.hidden} /> },
             { header: t("importSheet.col.target"), cell: (c) => fieldLabel(c.target!) },
-            { header: t("importSheet.col.source"), cell: (c) => <Chip tone={c.source === "catalog" ? "neutral" : "info"}>{sourceLabel(c.source)}</Chip>, fit: true },
+            { header: t("importSheet.col.source"), cell: (c) => <Chip tone={c.source === "catalog" ? "neutral" : "info"}>{sourceLabel(c.source!)}</Chip>, fit: true },
           ]}
         />
       )}

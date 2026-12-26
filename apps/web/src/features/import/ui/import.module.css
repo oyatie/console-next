@@ -48,3 +48,5 @@
   .desktopOnly { display: none; }
 }
 .periodRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+/* What one click takes from each sheet and leaves out: beside its button where there is room, else above it. */
+.saved { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 calc(var(--panel-w) * 0.8); min-width: 0; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }

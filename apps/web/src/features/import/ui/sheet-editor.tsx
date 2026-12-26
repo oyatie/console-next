@@ -29,6 +29,12 @@ const SEALED = new Set(["rrn", "phone"]);
  */
 export function SheetEditor({ sheet, held, targets, busy, onSave }: { sheet: ImportSheet; held?: SheetMapping; targets: readonly string[]; busy: boolean; onSave: (d: Draft) => void }) {
   const [d, setD] = useState<Draft>(() => draftOf(sheet, held));
+  // A column answered beside the editor while it is open is answered here too; the rest of the draft stays.
+  const [seen, setSeen] = useState(held);
+  if (held !== seen) {
+    setSeen(held);
+    if (held?.header_row === d.header_row) setD(Object.entries(held?.columns ?? {}).reduce((next, [column, target]) => (seen?.columns?.[column] === target ? next : withTarget(next, column, target)), d));
+  }
   const rows = [...new Set([...(sheet.header_row != null ? [sheet.header_row] : []), ...(sheet.header_candidates ?? []).map((c) => c.row)])];
   const labelsAt = (row: number) => {
     const cells = row === sheet.header_row ? (sheet.columns ?? []) : (sheet.header_candidates?.find((c) => c.row === row)?.cells ?? []);
