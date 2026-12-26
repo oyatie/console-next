@@ -40,6 +40,7 @@ async fn an_applicant_takes_back_only_their_own_undecided_request(owner: PgPool)
         (&read["status"]["key"], &read["my_actions"]["kind"]),
         (&json!("CANCELLED"), &json!("none"))
     );
+    assert_eq!(read["route"][0]["state"], "waiting", "nobody decided it");
 
     // The command takes back only a request of the tenant its caller is in.
     let request = uuid::Uuid::parse_str(id.trim_start_matches("leave:")).unwrap();

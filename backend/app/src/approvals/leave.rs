@@ -106,7 +106,8 @@ impl LeaveRow {
                 "role_key": "leave_approve",
                 "step_kind": "APPROVE",
                 "assignee": self.decided_by_name.as_deref().unwrap_or_default(),
-                "state": if status == "IN_APPROVAL" { "current" } else { "done" },
+                // Nobody decided what was withdrawn.
+                "state": match status { "IN_APPROVAL" => "current", "CANCELLED" => "waiting", _ => "done" },
                 "decision": if status == "IN_APPROVAL" { "PENDING" } else { status },
                 "decided_at": self.decided_at.map(rfc3339),
             }],

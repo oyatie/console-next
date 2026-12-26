@@ -159,7 +159,7 @@ export function approvalRouteSteps(d: ApprovalDocument, delegates = false) {
             ? step.decision === "RETURNED"
               ? t("approvals.status.returned")
               : t("home.inbox.outcome.REJECTED")
-            : t("orgChange.settle.waiting");
+            : t(d.status.key === "CANCELLED" ? "requestOutcome.CANCELLED" : "orgChange.settle.waiting");
     return {
       key: step.id,
       who,
