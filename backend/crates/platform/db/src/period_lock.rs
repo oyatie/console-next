@@ -172,8 +172,9 @@ async fn check_open(
 /// closes the gap where a lock commits between a phase-1 read and the write's
 /// snapshot. It does NOT close the smaller gap where a lock commits after the
 /// write statement's snapshot but before the write commits: under READ
-/// COMMITTED the two inserts touch unrelated rows and both can commit. Both the
-/// lock creator and the gated writer must therefore take this same key first, so
+/// COMMITTED the two inserts touch unrelated rows and both can commit. The gated
+/// writer must therefore take this key before it reads the locks, and the lock
+/// creator at the latest before it commits, so
 /// the two are ordered strictly before-or-after each other and the writer either
 /// sees the committed lock (refused) or commits before the lock exists (a draft
 /// that predates the freeze). Transaction-scoped: released on commit/rollback.
@@ -196,7 +197,7 @@ pub async fn lock_period_lock_key(
 }
 
 /// Lets one close of the company at a time judge its month, and none of the changes that take
-/// [`lock_period_lock_key`] meanwhile. Clock-ins go on: what is judged has none of their times.
+/// [`lock_period_lock_key`] meanwhile. Clock-ins go on: what is judged and stored has none of their times.
 pub async fn lock_close_key(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
