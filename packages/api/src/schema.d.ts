@@ -8877,7 +8877,7 @@ export interface paths {
         put?: never;
         /**
          * Draft or submit employee exit approval documents
-         * @description Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then). Without settlement_input, the computed settlement is filed as it stands only while what it was computed from is unchanged; after a change to the contract in force on the exit date, the service dates or the wage figures it is 409 settlement_inputs_changed, and sending the settlement_input again computes it anew. A settlement computed before what it was computed from was kept is 409 settlement_inputs_unverified, and is computed anew the same way. A settlement that keeps no wage figures (severance not payable) is computed anew by a draft (submit=false) instead; a draft without settlement_input whose settlement then needs wage figures keeps it (NEEDS_SOURCE, listing them in missing_source_fields) and returns the case at HQ_CONFIRMED, recorded as employee.exit.settlement_recomputed rather than a draft. No contract is recorded for the employee while the settlement is computed or filed. The case's severance items (calculation, payment, withholding receipt) open once the figures show severance owed, and close as not applicable only once a settlement showing none is submitted. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
+         * @description Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then). Saving and filing name the settlement they were made from (expected_generated_at). One that somebody computed again since is 409 settlement_changed, nothing is saved, and the case shows the figures as they are now. Without settlement_input, the computed settlement is filed as it stands only while what it was computed from is unchanged; after a change to the contract in force on the exit date, the service dates or the wage figures it is 409 settlement_inputs_changed, and sending the settlement_input again computes it anew. A settlement computed before what it was computed from was kept is 409 settlement_inputs_unverified, and is computed anew the same way. A settlement that keeps no wage figures (severance not payable) is computed anew by a draft (submit=false) instead; a draft without settlement_input whose settlement then needs wage figures keeps it (NEEDS_SOURCE, listing them in missing_source_fields) and returns the case at HQ_CONFIRMED, recorded as employee.exit.settlement_recomputed rather than a draft. No contract is recorded for the employee while the settlement is computed or filed. The case's severance items (calculation, payment, withholding receipt) open once the figures show severance owed, and close as not applicable only once a settlement showing none is submitted. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
          */
         post: operations["draftEmployeeExitApproval"];
         delete?: never;
@@ -12598,7 +12598,7 @@ export interface paths {
         put?: never;
         /**
          * Abolish a used department and its empty sub-departments now (either phase)
-         * @description CRUD. History kept (a dissolved revision). Refused for a unit nobody ever used (org_unit_never_used, erase it instead), while anyone is placed in it or moving into it (org_unit_has_members), while an org change names it, and after go-live while org changes are routed. Audited org_unit.setup_dissolve per unit.
+         * @description CRUD. History kept (a dissolved revision). Refused for a unit nobody ever used (org_unit_never_used, erase it instead), while anyone is placed in it or moving into it (org_unit_has_members), while an org change names it, and after go-live while access is given on it or under it (org_unit_has_access) or org changes are routed; an org change closes it then. Audited org_unit.setup_dissolve per unit.
          */
         post: operations["dissolveOrgUnit"];
         delete?: never;
@@ -13354,7 +13354,7 @@ export interface paths {
         put?: never;
         /**
          * Verify run members’ wage sources and calculate draft payroll in one transaction.
-         * @description Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch.
+         * @description Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch. Refused with 409 payroll_upload_in_progress while another upload records some of the same people, and with 409 payroll_assessment_claimed once another run carries their employer insurance for the month; nothing is stored either.
          */
         post: operations["verifyPayrollWageSources"];
         delete?: never;
@@ -23356,6 +23356,8 @@ export interface components {
             note?: string | null;
             /** @description Required unless a complete settlement package already exists for the case. */
             settlement_input?: components["schemas"]["ExitSettlementInput"] | null;
+            /** @description The generated_at of the settlement_package on the screen, whose figures this replaces or files. Another one on record is refused with 409 settlement_changed and nothing is saved. A request that sends none is accepted as before; the next release requires it. */
+            expected_generated_at?: components["schemas"]["Timestamp"] | null;
         };
         /** @description BW-19: confirms a different person after 409 duplicate_candidate. Names every candidate; the answer itself is the reason, recorded as DIFFERENT_PERSON. A BW-07 reason_code of domain exception (OTHER needs note) is recorded instead when sent; a note needs one. Recorded as the governed exception DUPLICATE_NAME_CONFIRMED (low risk, no second person). */
         DuplicateOverride: {
@@ -23917,6 +23919,9 @@ export interface components {
             /** @enum {string} */
             certification_status: "UNCERTIFIED_DRAFT" | "CERTIFIED";
             generated_at: components["schemas"]["Timestamp"];
+            generated_by?: components["schemas"]["Uuid"];
+            /** @description Display name of `generated_by`, who computed these figures. Both are omitted when that is not on record, and when figures are withheld. */
+            generated_by_name?: string;
             submitted_by?: components["schemas"]["Uuid"];
             submitted_at?: components["schemas"]["Timestamp"];
             /** @description True when the reader lacks exit_settlement_manage over the case's branch (BW-26); every pay figure is then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false. */
@@ -24328,7 +24333,7 @@ export interface components {
                 /** @description MR-7: the workplace placed at from hire_date (its legal entity follows); null: unplaced. Never for a former employee. */
                 workplace_id?: components["schemas"]["Uuid"] | null;
                 /**
-                 * @description MR-7: the employment profile is created with it; null: no profile (information not entered).
+                 * @description MR-7: the employment profile is created with it; null: information not entered, and a profile only where the row gives a contract or probation end.
                  * @enum {string|null}
                  */
                 employment_type?: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE" | null;
@@ -65254,7 +65259,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description stale_revision, org_unit_never_used, org_unit_has_members, org_unit_change_open, org_change_routed, site_is_a_workplace; reasons[] names the remedy. */
+            /** @description stale_revision, org_unit_never_used, org_unit_has_members, org_unit_has_access, org_unit_change_open, org_change_routed, site_is_a_workplace; reasons[] names the remedy. */
             409: {
                 headers: {
                     [name: string]: unknown;

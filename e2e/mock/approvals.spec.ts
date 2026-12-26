@@ -23,7 +23,7 @@ const item = {
     { id: "executive", role_key: "executive", assignee: "정경영", state: "future" },
     { id: "last", role_key: "hr", assignee: "최인사", state: "future" },
   ],
-  viewer: { kind: "org_change", id: "change-1" },
+  viewer: { kind: "org_change", id: "change-1" }, revision: 1,
 } as const;
 
 const response = (box = "pending") => ({

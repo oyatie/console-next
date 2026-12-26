@@ -29,7 +29,7 @@ pub(crate) async fn acquisitions_due(
         .await?;
     let org = *principal.org_id.as_uuid();
     let register = load_statutory_register(tx.as_mut()).await?;
-    let bounds = filing_boundary::load(tx, org).await?;
+    let bounds = filing_boundary::load(tx, org, false).await?;
     let query = FilingQuery {
         kind: Some("ACQUIRE".into()),
         ..FilingQuery::default()

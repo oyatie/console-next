@@ -49,15 +49,14 @@ pub(super) async fn attach_in_tx(
     lines: &mut [PayrollLineSummary],
 ) -> Result<(), PgPayrollError> {
     let ids: Vec<Uuid> = lines.iter().map(|line| line.id).collect();
-    let rows: Vec<CalculatedItems> = sqlx::query_as(
-        "SELECT l.id, plc.earning_items, (SELECT w.figures->'earnings' FROM payroll_wage_sources w \
+    let rows: Vec<CalculatedItems> = sqlx::query_as(concat!(
+        "SELECT l.id, c.earning_items, (SELECT w.figures->'earnings' FROM payroll_wage_sources w \
                 WHERE (w.org_id,w.run_id,w.employee_id)=(l.org_id,l.run_id,l.employee_id) \
                 ORDER BY w.revision DESC LIMIT 1) \
-         FROM payroll_draft_lines l \
-         JOIN payroll_current_line_calculations c ON (c.org_id,c.run_id,c.line_id)=(l.org_id,l.run_id,l.id) \
-         JOIN payroll_line_calculations plc ON plc.id=c.id \
-         WHERE l.run_id=$1 AND l.id=ANY($2) AND plc.earning_items IS NOT NULL",
-    )
+         FROM payroll_draft_lines l JOIN ",
+        calculation_in_force!("$1"),
+        " WHERE l.run_id=$1 AND l.id=ANY($2) AND c.earning_items IS NOT NULL",
+    ))
     .bind(run_id)
     .bind(ids)
     .fetch_all(tx.as_mut())

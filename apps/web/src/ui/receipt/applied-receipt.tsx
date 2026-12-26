@@ -20,16 +20,18 @@ export function AppliedToast({ message, onUndo, onDismiss, undoing, undoWhy, war
   const saidId = useId();
   return (
     <div className={s.toast}>
-      {warns ? <TriangleAlert size={16} aria-hidden /> : <Check size={16} aria-hidden />}
-      <span id={saidId} className={s.grow}><WholeDates>{[message, undoWhy].filter(Boolean).join(" · ")}</WholeDates></span>
-      {onUndo && (
-        <button type="button" className={s.undo} onClick={undoWhy ? undefined : onUndo} disabled={undoing} aria-disabled={undoWhy ? true : undefined} aria-describedby={undoWhy && saidId}>
-          <Undo2 size={14} aria-hidden />
-          {t("uiReceipt.undoApplied")}
-        </button>
-      )}
-      {actions}
-      <button type="button" className={s.undo} onClick={onDismiss} aria-label={t("uiReceipt.dismiss")}>
+      <div className={s.said}>
+        {warns ? <TriangleAlert size={16} aria-hidden /> : <Check size={16} aria-hidden />}
+        <span id={saidId} className={s.grow}><WholeDates>{[message, undoWhy].filter(Boolean).join(" · ")}</WholeDates></span>
+        {onUndo && (
+          <button type="button" className={s.undo} onClick={undoWhy ? undefined : onUndo} disabled={undoing} aria-disabled={undoWhy ? true : undefined} aria-describedby={undoWhy && saidId}>
+            <Undo2 size={14} aria-hidden />
+            {t("uiReceipt.undoApplied")}
+          </button>
+        )}
+        {actions}
+      </div>
+      <button type="button" className={`${s.undo} ${s.close}`} onClick={onDismiss} aria-label={t("uiReceipt.dismiss")}>
         <X size={14} aria-hidden />
       </button>
     </div>

@@ -23,6 +23,7 @@ mod queries_service;
 mod reason;
 mod report;
 pub mod rows;
+mod seen_figures;
 pub mod settlement;
 pub mod settlement_store;
 pub mod store;

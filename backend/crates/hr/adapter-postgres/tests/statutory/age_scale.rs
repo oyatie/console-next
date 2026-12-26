@@ -44,6 +44,7 @@ pub async fn filing_periods(pool: &PgPool, org: Uuid) -> serde_json::Value {
         "../../src/statutory/filing_periods.sql"
     ))
     .bind(org)
+    .bind(Vec::<time::Date>::new())
     .fetch_all(pool)
     .await
     .unwrap();

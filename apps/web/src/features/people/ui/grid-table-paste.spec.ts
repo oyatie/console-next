@@ -197,6 +197,19 @@ for (const value of ["a  b", " leading", "in\tcell", "  line 1\nline 2"]) {
   });
 }
 
+test("pasted HTML gives its text only: nothing in it runs, loads or reaches the page", async ({ page }) => {
+  await mount(page, true);
+  const asked: string[] = [];
+  page.on("request", (request) => { if (request.url().includes("clipboard-probe")) asked.push(request.url()); });
+  await pasteClipboard(page.locator("#grid-0-0"), {
+    "text/html": `<table><tr><td>first<br style="mso-data-placement:same-cell">second<img src="/clipboard-probe.png" onerror="document.title='ran'"><svg onload="document.title='ran'"></svg><iframe src="/clipboard-probe"></iframe></td></tr></table><script>document.title = "ran"</script>`,
+    "text/plain": "first second",
+  });
+  expect(await page.locator("#grid-0-0").textContent()).toBe("first\nsecond");
+  await page.waitForTimeout(300);
+  expect([asked, await page.title() === "ran", await page.locator("img[src*=clipboard-probe], iframe[src*=clipboard-probe]").count()]).toEqual([[], false, 0]);
+});
+
 test("merged HTML cells reserve blank columns and rows", async ({ page }) => {
   await mount(page, true);
   const cells = await page.evaluate(async () => {

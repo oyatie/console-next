@@ -405,12 +405,15 @@ test("ordinary PRs including Dependabot Cargo updates stay below the runner allo
   assert.ok(peak("db-tests.yml") <= 4, "the standalone database harness must stay within its four workers");
 });
 
+// The cache of backend-cache is the one that calls the action itself.
+const isDownload = step => step.uses === "./.github/actions/download" || step.uses?.startsWith("actions/download-artifact@");
+
 test("push consumers import queue reports and caches without promoting backend binaries", () => {
   for (const name of ["states-timings", "backend-cache", "release-evidence"]) {
     const job = ci.jobs[name];
     assert.deepEqual(job.needs, ["affected"]);
     assert.match(job.if, /github.event_name == 'push'/);
-    for (const download of job.steps.filter(s => s.uses?.startsWith("actions/download-artifact@"))) {
+    for (const download of job.steps.filter(isDownload)) {
       assert.equal(download.with["run-id"], "${{ needs.affected.outputs.run-id }}");
       assert.equal(download.with["github-token"], "${{ github.token }}");
     }
@@ -630,7 +633,7 @@ test("queue producers cover every push consumer and every job gates ci-ok", () =
     .filter(s => s.uses === "./.github/actions/upload" || s.uses?.startsWith("actions/upload-artifact@") && !s.with.overwrite)
     .map(step => ({ job, definition, step, name: artifact(step.with.name, job) })));
   const consumers = Object.entries(ci.jobs).flatMap(([job, definition]) => (definition.steps ?? [])
-    .filter(s => s.uses?.startsWith("actions/download-artifact@") &&
+    .filter(s => isDownload(s) &&
       (s.with["run-id"]?.includes("needs.affected.outputs.run-id") || s.with.name === "ci-proof"))
     .map(step => ({ job, definition, step })));
   assert.ok(consumers.length > 10);

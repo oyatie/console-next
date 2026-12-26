@@ -177,7 +177,7 @@ pub(crate) async fn filings(
     let rows = sqlx::query("SELECT i.id,i.due_rule_ref,c.effective_date,c.trigger_id,c.exit_case_id,x.exit_lifecycle_event_id \
       FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id \
       LEFT JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
-      WHERE i.org_id=$1 AND c.id=ANY($2) AND i.kind='FIL' AND i.filing_obligation_id IS NULL AND i.status<>'NOT_APPLICABLE'")
+      WHERE i.org_id=$1 AND c.id=ANY($2) AND i.kind='FIL' AND i.filing_obligation_id IS NULL AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
         .bind(org).bind(cases).fetch_all(tx.as_mut()).await?;
     let mut links = Vec::with_capacity(rows.len());
     for row in rows {

@@ -29,7 +29,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use console_inbox_adapter_postgres::emit_inbox_doc_in_tx;
+use console_inbox_adapter_postgres::emit_inbox_docs_in_tx;
 use console_inbox_application::EmitInboxDocCommand;
 use console_inbox_domain::{InboxDocKind, NewInboxDoc};
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext, UserId};
@@ -343,7 +343,7 @@ pub(crate) async fn issue_payslips(
                 .map_err(RestError::from_lifecycle)?;
             let mut events = Vec::new();
             // Stable recipient/line keys preserve deduplication on retries.
-            let mut deliveries: Vec<(Uuid, Uuid, Uuid)> = Vec::with_capacity(lines.len());
+            let mut commands = Vec::with_capacity(lines.len());
             for line in &lines {
                 let payload = payslip_payload::build(run_id, &run, line);
                 let doc = NewInboxDoc::new(
@@ -359,21 +359,21 @@ pub(crate) async fn issue_payslips(
                     payload,
                 )
                 .map_err(RestError::from_kernel)?;
-                let (summary, emit_events) = emit_inbox_doc_in_tx(
-                    tx,
-                    org,
-                    EmitInboxDocCommand {
-                        actor: Some(actor),
-                        recipient: UserId::from_uuid(line.recipient_user_id),
-                        doc,
-                        dedup_key: Some(format!("payroll-run:{run_id}:line:{}", line.line_id)),
-                        trace: TraceContext::generate(),
-                        occurred_at: OffsetDateTime::now_utc(),
-                    },
-                )
+                commands.push(EmitInboxDocCommand {
+                    actor: Some(actor),
+                    recipient: UserId::from_uuid(line.recipient_user_id),
+                    doc,
+                    dedup_key: Some(format!("payroll-run:{run_id}:line:{}", line.line_id)),
+                    trace: TraceContext::generate(),
+                    occurred_at: OffsetDateTime::now_utc(),
+                });
+            }
+            let delivered = emit_inbox_docs_in_tx(tx, org, commands)
                 .await
                 .map_err(RestError::from_inbox)?;
-                events.extend(emit_events);
+            let mut deliveries: Vec<(Uuid, Uuid, Uuid)> = Vec::with_capacity(lines.len());
+            for (line, (summary, event)) in lines.iter().zip(delivered) {
+                events.extend(event);
                 deliveries.push((line.line_id, line.employee_id, *summary.id.as_uuid()));
             }
 
