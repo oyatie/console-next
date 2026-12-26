@@ -297,3 +297,18 @@ test.each([
   await expect(button(t("requestOutcome.check"))).toBeInViewport({ ratio: 1 });
   expect(await before.allTextContents()).toHaveLength(1);
 }, 60_000);
+
+test("a check that needs no reading takes what an earlier one was refused for off the page", async () => {
+  const server = await staffFile("refused-reading");
+  await button(t("importSheet.map.save", { name: "Staff" })).click();
+  await button(t("importSheet.remap", { name: "Staff" })).click();
+  await mobile().selectOption("phone");
+  server.lose = 422;
+  await run().click();
+  await expect(h.page.getByRole("alert")).toHaveCount(1);
+  await mobile().selectOption("");
+  server.dry = { json: rowsOf("run-2") };
+  await run().click();
+  await expect(button(t("import.apply", { insert: 2, update: 0 }))).toBeEnabled();
+  await expect(h.page.getByRole("alert")).toHaveCount(0);
+}, 60_000);

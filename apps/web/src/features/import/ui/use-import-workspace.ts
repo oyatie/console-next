@@ -81,7 +81,8 @@ export function useImportWorkspace() {
       onRead(p);
     },
   });
-  const restart = (row?: number) => (leave(), setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset(), reperiod.reset());
+  const forgetReading = () => (reread.reset(), reperiod.reset());
+  const restart = (row?: number) => (leave(), setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), forgetReading());
   const toSheets = () => (leave(), setDry(null));
   const navigate = useNavigate();
   const onApplied = useCallback((r: ImportReport) => {
@@ -132,6 +133,7 @@ export function useImportWorkspace() {
     at: AT[step],
     reread,
     reperiod,
+    forgetReading,
     restart,
     toSheets,
     onApplied,

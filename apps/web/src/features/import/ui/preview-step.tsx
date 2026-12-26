@@ -55,7 +55,7 @@ export type PreviewConsoleParts = {
  * How the server read the workbook: each sheet's header row and columns (set them where it could not tell), what
  * each column becomes, and sample rows; then the dry run. A sheet still to map keeps the dry run closed, with why.
  */
-export function PreviewStep({ preview, picks, mapping, rereading, reading = rereading, remapError, signal, onAnswer, onReread, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
+export function PreviewStep({ preview, picks, mapping, rereading, reading = rereading, remapError, signal, onAnswer, onReread, onCurrent, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   preview: ImportPreview;
   picks: Picks;
   mapping: Mapping;
@@ -70,6 +70,8 @@ export function PreviewStep({ preview, picks, mapping, rereading, reading = rere
   onAnswer: (m: Mapping) => void;
   /** Reads the file again with this mapping. */
   onReread: (m: Mapping) => Promise<ImportPreview>;
+  /** Nothing is left to read: what the last reading was refused for no longer matters. */
+  onCurrent?: () => void;
   /** Reads the file again with the pay period its days and hours worked belong to. */
   onPeriod?: (period: { start: string; end: string }) => void;
   onDryRun: (d: ImportDryRun) => void;
@@ -87,6 +89,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, reading = rere
   const check = () => {
     dry.reset();
     const read = answers.settled();
+    if (read === preview) onCurrent?.();
     void Promise.resolve(read).then((p) => { if (p && blocked(p) === null) dry.mutate(p.run_id); });
     return read instanceof Promise;
   };
