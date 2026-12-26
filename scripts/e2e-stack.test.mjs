@@ -80,9 +80,12 @@ if (process.env.STACK_MODE === "hold") setInterval(() => {}, 1000);
     children.push(child);
     return child;
   };
+  const record = path.join(dir, "cache/backend.json");
+  const recorded = () => existsSync(record) ? JSON.parse(readFileSync(record, "utf8")) : null;
+  // The API may run before its launcher has recorded it; a record of an earlier start does not count.
   const ready = async child => {
     const until = Date.now() + 10_000;
-    while (!existsSync(path.join(dir, "ready"))) {
+    while (!existsSync(path.join(dir, "ready")) || recorded()?.pid !== child.pid) {
       assert.equal(child.exitCode, null, child.output);
       assert.ok(Date.now() < until, child.output);
       await delay(20);
@@ -90,7 +93,7 @@ if (process.env.STACK_MODE === "hold") setInterval(() => {}, 1000);
   };
   return {
     start, ready, snapshot, network, other,
-    apiPid: () => JSON.parse(readFileSync(path.join(dir, "cache/backend.json"), "utf8")).apiPid,
+    apiPid: () => recorded().apiPid,
     seedLeftover() {
       writeFileSync(state, JSON.stringify({ ...snapshot(), networks: [network, `${other}_default`] }));
     },
