@@ -118,3 +118,21 @@ async fn a_selection_binds_each_shared_value_once_for_all_employees(pool: PgPool
         console_hr_adapter_postgres::digest::sha256_hex(canonical.to_string().as_bytes())
     );
 }
+
+/// No grid row and no selection takes an employment type away.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_employment_type_is_not_emptied_in_bulk(pool: PgPool) {
+    let w = world(&pool).await;
+    for empty in [json!(null), json!(""), json!(" ")] {
+        let changes = json!({ "employment_type": empty });
+        let body = json!({
+            "rows": [{ "employee_id": w.in_a, "changes": changes }],
+            "reason_code": "DATA_ENTRY_ERROR",
+        });
+        let p = preview(&w, &body, SECOND).await;
+        assert_eq!(row(&p, w.in_a).outcome, "REFUSED", "{empty}");
+        let all = super::request(selection(changes, &[]));
+        let all = w.hr.preview_bulk_correction(w.hr(w.hr_one), all, SECOND);
+        assert!(all.await.is_err(), "{empty}");
+    }
+}

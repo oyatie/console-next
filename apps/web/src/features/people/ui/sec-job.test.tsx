@@ -111,3 +111,15 @@ test("a workplace placement without a department never reads as unplaced", () =>
   expect(field(html, t("empCard.f.unit"))).toContain("—");
   expect(html).not.toContain(t("empCard.unplaced"));
 });
+
+test("a contract end and a probation recorded without an employment type are shown", () => {
+  const dates = { contract_end_date: "2027-03-03", probation_end_date: "2024-06-03", probation_state: "OVERDUE" };
+  const c = { ...card(), editable: true };
+  const untyped = { ...c, d: { ...c.d, employment: null, pending_employment: dates }, facts: { data: { employment: null, pending_employment: dates } } } as unknown as Card;
+  const html = render(untyped);
+  expect(field(html, t("empCard.f.type"))).toContain(t("empCard.type.missing"));
+  const end = field(html, t("empCard.f.contractEnd"));
+  expect(end).toContain(fmtDate(dates.contract_end_date));
+  expect(end, "a renewal needs the type first").not.toContain(t("empCard.verb.renew"));
+  expect(field(html, t("empCard.f.probation"))).toContain(fmtDate(dates.probation_end_date));
+});

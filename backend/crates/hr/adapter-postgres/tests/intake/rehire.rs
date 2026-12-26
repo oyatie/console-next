@@ -297,3 +297,5 @@ async fn released_rehire_without_pay_unit_uses_recorded_terms_or_keeps_unknown(p
 
 #[path = "rehire_stages.rs"]
 mod stages;
+#[path = "rehire_untyped.rs"]
+mod untyped;
