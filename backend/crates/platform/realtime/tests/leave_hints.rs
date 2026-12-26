@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Who may read a leave request is worked out beside the listener that serves every company: a slow answer
 //! holds up nothing else, and a hint outlives the connection that dropped while it was worked out.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
