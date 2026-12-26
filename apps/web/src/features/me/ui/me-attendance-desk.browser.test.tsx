@@ -89,6 +89,8 @@ async function open(width = 1440) {
   await app.page.setViewportSize({ width, height: 900 });
   await app.page.reload();
   await expectElement(app.page.getByText("Late in 2026-11")).toBeVisible();
+  // The held place of the next press gives way to its button when the grant is read, which a phone asks for only with its lists.
+  await expectElement(button(clocks[0]?.kind === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN")).toBeVisible();
 }
 /** Where everything in the page stands and what it says. */
 const drawn = (within = "main") => app.page.locator(within).locator("*").evaluateAll(all => all.map(el => {
@@ -158,14 +160,16 @@ test("on a phone the old month's lists stay until the next month's are there, an
   await open(390);
   const reads = ["exceptions 2026-12", "schedule 2026-12"];
   reads.forEach(read => held.set(read, []));
+  const scheduled = app.page.getByText(t("me.attendance.schedule.days"), { exact: true }).locator("..");
+  const days = (count: number) => t("me.attendance.schedule.daysValue", { count });
+  // The lists do not wait for the schedule.
+  await expectElement(scheduled).toContainText(days(21));
   const before = await drawn("[data-read-region]");
   await step("attendanceRecords.toolbar.nextMonth").click();
   await expect.poll(() => reads.map(read => held.get(read)!.length)).toEqual([1, 1]);
   const region = app.page.locator("main [data-read-region]").first();
   await expectElement(region).toHaveAttribute("aria-busy", "true");
   expect(await drawn("[data-read-region]")).toEqual(before);
-  const scheduled = app.page.getByText(t("me.attendance.schedule.days"), { exact: true }).locator("..");
-  const days = (count: number) => t("me.attendance.schedule.daysValue", { count });
   await expectElement(scheduled).toContainText(days(21));
   // The schedule answers last: by then nothing marks the month as loading any more.
   held.get(reads[0]!)![0]!();

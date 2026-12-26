@@ -77,6 +77,16 @@ async fn restore_returned_in_tx(
     .bind(&back)
     .execute(tx.as_mut())
     .await?;
+    // An answer given while they were off the run did not look at their pay: ask again.
+    sqlx::query(
+        "UPDATE payroll_run_exceptions e SET status = 'OPEN', resolved_at = NULL, resolved_by = NULL, \
+           resolved_reason = NULL, updated_at = now() FROM payroll_draft_lines l \
+         WHERE l.id = ANY($1) AND e.run_id = l.run_id AND e.employee_id = l.employee_id \
+           AND e.kind = 'OVERTIME_ALLOWANCE' AND e.status <> 'OPEN'",
+    )
+    .bind(&back)
+    .execute(tx.as_mut())
+    .await?;
     place_lines_in_tx(tx, org_id, run_id, Some(&back)).await?;
     Ok((back, paid))
 }
