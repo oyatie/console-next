@@ -20,7 +20,7 @@ beforeAll(async () => {
         import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
         import {createMemoryHistory,createRootRoute,createRouter,RouterContextProvider} from '@tanstack/react-router';
         import {loadCatalog} from '@console/i18n';
-        import {CaseSheet,TrailItems} from '/apps/web/src/features/people/ui/lifecycle-trail.tsx';
+        import {CaseSheet,LifecycleTrail,TrailItems} from '/apps/web/src/features/people/ui/lifecycle-trail.tsx';
         import ExitBoardGallery from '/apps/web/src/features/people/ui/exit-board.gallery.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
@@ -40,8 +40,8 @@ beforeAll(async () => {
                 observed_ref:recorded?{document:{name,url:'https://evidence.example/document.pdf'}}:null},
               {id:'next',kind:'REC',label:'후속 기록',status:'OPEN',basis:{},record_target:'birth_date'},
             ]}})))));
-        window.showCase=()=>flushSync(()=>root.render(createElement(QueryClientProvider,{client:new QueryClient(),key:Math.random()},
-          createElement(RouterContextProvider,{router},createElement(CaseSheet,{id:'held-case',onClose:()=>{}})))));
+        window.showCase=behind=>flushSync(()=>root.render(createElement(QueryClientProvider,{client:new QueryClient(),key:Math.random()},
+          createElement(RouterContextProvider,{router},behind&&createElement(LifecycleTrail,{employeeId:'person',exitCaseId:'held-case'}),createElement(CaseSheet,{id:'held-case',onClose:()=>{}})))));
       ` : undefined,
       configureServer: (vite) => { vite.middlewares.use((req, res, next) => {
         if (req.url !== "/trail-test") return next();
@@ -100,8 +100,8 @@ test.each([1440, 1200, 390])("the exit board gallery arranges six accessible leg
   expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth)).toBe(true);
 });
 
-/** Records the one item of an open case, which is read again a second later, as from a server; `closed` counts the closings. */
-async function recordItem() {
+/** Records the one item of an open case, which is read again a second later, as from a server; `closed` counts the closings. With `behind` the page under the sheet shows the same case. */
+async function recordItem(behind = false) {
   const asked = { recorded: false, closed: 0 };
   const value = () => ({ id: "held-case", employee_id: "person", kind: "CHANGE", state: asked.closed ? "CLOSED" : "OPEN", effective_date: "2026-10-25", version: 1, items: [{
     id: "paper", kind: "DOC", label: "Appointment paper", status: asked.recorded ? "DONE_ATTESTED" : "OPEN", basis: {}, version: 1, opens_in_days: null, completion_risk: "LOW",
@@ -117,8 +117,8 @@ async function recordItem() {
   await page.route("**/api/v1/lifecycle-cases/held-case/items/paper/complete", route => { asked.recorded = true; return route.fulfill({ json: {} }); });
   await page.route("**/api/v1/lifecycle-cases/held-case/close", route => { asked.closed++; return route.fulfill({ json: {} }); });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.evaluate(() => (window as unknown as { showCase: () => void }).showCase());
-  await page.getByRole("button", { name: t("lifecycle.trail.attest"), exact: true }).click();
+  await page.evaluate(behind => (window as unknown as { showCase: (behind: boolean) => void }).showCase(behind), behind);
+  await page.getByRole("dialog", { name: t("lifecycle.trail.title"), exact: true }).getByRole("button", { name: t("lifecycle.trail.attest"), exact: true }).click();
   const evidence = page.getByRole("dialog", { name: t("lifecycle.trail.attest"), exact: true });
   await evidence.getByLabel(t("lifecycle.trail.factDate")).fill("2026-10-25");
   await evidence.getByLabel(t("lifecycle.trail.documentName")).fill("Signed paper");
@@ -138,9 +138,9 @@ test("a press on closing the case counts as soon as the dialog that recorded an 
   await expect.poll(() => asked.closed).toBe(1);
 });
 
-test("the keyboard stays on the item once it is recorded, though the button that opened the dialog is gone", async () => {
-  await recordItem();
-  await expect.poll(() => page.evaluate(() => document.activeElement!.textContent)).toContain("Appointment paper");
+test.each([false, true])("the keyboard stays on the item once it is recorded, though the button that opened the dialog is gone (same case on the page behind: %s)", async behind => {
+  await recordItem(behind);
+  await expect.poll(() => page.evaluate(() => document.activeElement!.closest('[role="dialog"]') && document.activeElement!.textContent)).toContain("Appointment paper");
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement!.getAttribute("aria-label"))).toBe(t("uiField.copyUrl"));
 });
