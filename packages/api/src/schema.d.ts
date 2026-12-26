@@ -24650,6 +24650,18 @@ export interface components {
             } & {
                 [key: string]: unknown;
             }) | null;
+            /** @description What became of each sheet of the file. Only where one run is read, and never on a restricted receipt. */
+            sheets?: {
+                name: string;
+                /** @enum {string} */
+                status: "mapped" | "needs_mapping" | "empty" | "skipped";
+                /** @description The columns with a heading and values that were not imported, as the preview's left_out names them. Absent when there are none and on runs read before columns were counted. */
+                left_out?: {
+                    /** @description Column letter. */
+                    column: string;
+                    heading: string;
+                }[];
+            }[];
             /** Format: date-time */
             rolled_back_at: string | null;
             rolled_back_by: {
