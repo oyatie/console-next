@@ -40,6 +40,7 @@ pub use hub::{
     DisconnectNotice, DisconnectReason, PgRealtimeHub, PostgresBridgeHandle, RealtimeConnection,
     RealtimeHubConfig, RealtimePrincipal,
 };
+pub use leave::{LeaveReaders, LeaveReadersFuture};
 pub use notifier::{PostgresMessageNotifier, PostgresNotificationNotifier};
 pub use payload::{MessageAckNotifyPayload, MessageNotifyPayload, NotificationNotifyPayload};
 pub use stream::StreamFrom;

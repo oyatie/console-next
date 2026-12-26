@@ -13,7 +13,7 @@ use crate::filter::{ChangeRow, frames_for};
 use crate::hub::ReplayPlan;
 use crate::{
     PgRealtimeHub, REPLAY_PAGE_SIZE, RealtimeConnection, RealtimeError, RealtimeEvent,
-    RealtimePrincipal, changes, leave,
+    RealtimePrincipal, changes,
 };
 
 /// Where a stream resumes. Both cursors are optional; with neither the
@@ -89,7 +89,9 @@ impl PgRealtimeHub {
                         after = (*last_at, last.seq);
                         let full = page.len() >= usize::try_from(REPLAY_PAGE_SIZE).unwrap_or(0);
                         let rows: Vec<ChangeRow> = page.into_iter().map(|(_, row)| row).collect();
-                        let rows = leave::with_hints(pool, org, principal.user_id, rows).await?;
+                        let rows = self
+                            .with_leave_hints(pool, org, principal.user_id, rows)
+                            .await?;
                         let now = OffsetDateTime::now_utc();
                         let threshold = self.config.coalesce_threshold;
                         for frame in frames_for(&reader, &rows, threshold, now) {

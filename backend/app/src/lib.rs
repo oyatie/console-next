@@ -37,6 +37,7 @@ pub(crate) mod rrn_vault_tenant;
 pub use hr::apply_due_lifecycle_events;
 pub use hr::rrn_vault::EnvRrnVault;
 pub use wiring::bank_sole_holder::PgBankSoleHolderPort;
+pub use wiring::realtime::leave_readers;
 mod audit_api;
 mod config;
 mod error;

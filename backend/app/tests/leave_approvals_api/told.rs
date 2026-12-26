@@ -113,10 +113,11 @@ async fn leave_is_told_to_the_applicant_and_those_who_may_decide_it_now(owner: P
         ("product", product.0),
         ("sales", sales.0),
     ];
-    let hub = Arc::new(PgRealtimeHub::new(
+    let hub = PgRealtimeHub::new(
         role_pool(&w.owner, "console_rt").await,
         RealtimeHubConfig::default(),
-    ));
+    );
+    let hub = Arc::new(hub.with_leave_readers(console_app::leave_readers));
     let _listener = Arc::clone(&hub).start_postgres_listener().await.unwrap();
     let head: i64 = one(
         &w.owner,

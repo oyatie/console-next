@@ -166,6 +166,7 @@ pub struct PgRealtimeHub {
     pub(crate) limits: crate::limits::Limits,
     pub(crate) pool: Option<PgPool>,
     pub(crate) config: RealtimeHubConfig,
+    pub(crate) leave_readers: Option<crate::LeaveReaders>,
     pub(crate) connections: Mutex<HashMap<uuid::Uuid, ConnectionSlot>>,
     pub(crate) status_ping:
         Mutex<Option<tokio::sync::mpsc::Sender<tokio::sync::oneshot::Sender<bool>>>>,
@@ -178,6 +179,7 @@ impl PgRealtimeHub {
             pool: Some(pool),
             limits: Default::default(),
             config,
+            leave_readers: None,
             connections: Mutex::new(HashMap::new()),
             status_ping: Mutex::new(None),
         }
@@ -189,6 +191,7 @@ impl PgRealtimeHub {
             pool: None,
             limits: Default::default(),
             config,
+            leave_readers: None,
             connections: Mutex::new(HashMap::new()),
             status_ping: Mutex::new(None),
         }
