@@ -5,6 +5,7 @@ use serde_json::json;
 
 use super::own_sheet_tests::sheet;
 use super::*;
+use crate::import::run_record::sheets::run_sheets;
 use uuid::Uuid;
 
 /// The sheet as it is read after a file whose columns under `forgotten` were left out.
@@ -50,6 +51,11 @@ fn a_column_left_out_is_named_with_the_field_the_catalogue_knows() {
         read_again.sheets[0].get("left_out").is_none(),
         "never stored"
     );
+    assert_eq!(
+        run_sheets(&json!(read_again.sheets)),
+        json!([{ "name": "Staff", "status": "needs_mapping",
+                 "left_out": [left("B", "Mobile"), left("C", "Locker"), left("F", "Phone number")] }])
+    );
 
     // One column taken, the sheet still waits for a person and the others stay as they were.
     let taken = json!({ "sheets": { "Staff": { "header_row": 1, "columns": { "B": "phone" } } } });
@@ -79,4 +85,25 @@ fn no_number_is_named_and_no_other_field_is_offered_registration_numbers() {
         { "column": "C", "heading": "Registration number" }
     ]);
     assert_eq!(parsed.shown[0]["left_out"], left);
+    assert_eq!(run_sheets(&json!(parsed.sheets))[0]["left_out"], left);
+}
+
+/// A run stored before columns were counted names none of them; a sheet left out whole has none.
+#[test]
+fn a_run_names_no_column_it_did_not_count() {
+    let stored = json!([
+        { "name": "Old", "status": "mapped", "rows": 1, "columns": [
+            { "column": "A", "label": "name", "target": "name", "source": "operator" },
+            { "column": "B", "label": "Mobile", "target": null, "source": "operator" }
+        ] },
+        { "name": "Notes", "status": "skipped", "rows": 0 }
+    ]);
+    assert_eq!(
+        run_sheets(&stored),
+        json!([
+            { "name": "Old", "status": "mapped" },
+            { "name": "Notes", "status": "skipped" }
+        ])
+    );
+    assert_eq!(run_sheets(&Value::Null), json!([]));
 }

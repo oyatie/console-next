@@ -18,6 +18,8 @@ mod page;
 mod policy;
 #[path = "run_scoped.rs"]
 mod scoped;
+#[path = "run_sheets.rs"]
+pub(super) mod sheets;
 use policy::{ReadPolicy, policy_in_tx};
 
 const DEFAULT_PAGE: i64 = 20;
@@ -50,6 +52,9 @@ pub struct EmployeeImportRun {
     pub applied_at: Option<OffsetDateTime>,
     pub applied_by: Option<RunActor>,
     pub apply_summary: Option<Value>,
+    /// Only where one run is read whole: what became of each sheet of its file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sheets: Option<Value>,
     #[serde(with = "time::serde::rfc3339::option")]
     pub rolled_back_at: Option<OffsetDateTime>,
     pub rolled_back_by: Option<RunActor>,
@@ -192,6 +197,7 @@ fn record(row: PgRow, policy: &ReadPolicy) -> Result<EmployeeImportRun, HrError>
         applied_at,
         applied_by: actor("applied_by", "applied_by_name")?,
         apply_summary: row.try_get("apply_summary")?,
+        sheets: None,
         rolled_back_at: row.try_get("rolled_back_at")?,
         rolled_back_by: actor("rolled_back_by", "rolled_back_by_name")?,
         rollback_reason_code: row.try_get("rollback_reason_code")?,
@@ -234,14 +240,16 @@ impl HrService {
                     .pop()
                     .ok_or_else(not_found);
                 }
+                let org = *principal.org_id.as_uuid();
                 let row = sqlx::query(concat!(record_select!(), "AND r.id = $2"))
-                    .bind(*principal.org_id.as_uuid())
+                    .bind(org)
                     .bind(run)
                     .fetch_optional(tx.as_mut())
                     .await?
                     .ok_or_else(not_found)?;
-                let policy = policy_in_tx(tx, *principal.org_id.as_uuid()).await?;
-                record(row, &policy)
+                let mut whole = record(row, &policy_in_tx(tx, org).await?)?;
+                whole.sheets = sheets::read(tx, org, run).await?;
+                Ok(whole)
             })
         })
         .await
