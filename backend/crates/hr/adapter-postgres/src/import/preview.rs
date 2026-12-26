@@ -63,7 +63,7 @@ impl HrService {
             .filter(|note| note.reason == "sheet_needs_mapping")
             .count();
         let sealed = parsed.identities.len();
-        let preview = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
+        let mut preview = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
             let identities = parsed.identities.clone();
             let phones = parsed.phones.clone();
             let staged_facts = parsed.staged_facts.clone();
@@ -154,6 +154,8 @@ impl HrService {
         })
         .await?;
 
+        // The page asks for the pay period where a note says that it is missing.
+        preview.mapping_profile["notes"] = notes_json(&parsed.notes);
         metrics::counter!("hr_data_import_runs_total", "stage" => "preview").increment(1);
         Ok(EmployeeImportPreviewResponse {
             sheets: shown,

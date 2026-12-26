@@ -53,7 +53,7 @@ fn a_column_left_out_is_named_with_the_field_the_catalogue_knows() {
         "never stored"
     );
     assert_eq!(
-        run_sheets(&json!(read_again.sheets)),
+        run_sheets(&json!(read_again.sheets), true),
         json!([{ "name": "Staff", "status": "needs_mapping",
                  "left_out": [left("B", "Mobile"), left("C", "Locker"), left("F", "Phone number")] }])
     );
@@ -86,7 +86,7 @@ fn no_number_is_named_and_no_other_field_is_offered_registration_numbers() {
         { "column": "C", "heading": "Registration number" }
     ]);
     assert_eq!(parsed.shown[0]["left_out"], left);
-    assert_eq!(run_sheets(&json!(parsed.sheets))[0]["left_out"], left);
+    assert_eq!(run_sheets(&json!(parsed.sheets), true)[0]["left_out"], left);
 }
 
 /// The rows that an import left out come back on our form with the reason before each: that column is
@@ -119,7 +119,7 @@ fn our_own_column_of_why_a_row_was_left_out_is_not_named() {
         );
         assert!(parsed.shown[0].get("left_out").is_none(), "{source}");
         assert!(
-            run_sheets(&json!(parsed.sheets))[0]
+            run_sheets(&json!(parsed.sheets), true)[0]
                 .get("left_out")
                 .is_none()
         );
@@ -137,11 +137,11 @@ fn a_run_names_no_column_it_did_not_count() {
         { "name": "Notes", "status": "skipped", "rows": 0 }
     ]);
     assert_eq!(
-        run_sheets(&stored),
+        run_sheets(&stored, true),
         json!([
             { "name": "Old", "status": "mapped" },
             { "name": "Notes", "status": "skipped" }
         ])
     );
-    assert_eq!(run_sheets(&Value::Null), json!([]));
+    assert_eq!(run_sheets(&Value::Null, true), json!([]));
 }
