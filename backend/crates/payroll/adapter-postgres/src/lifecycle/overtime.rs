@@ -30,7 +30,7 @@ fn conflict(reason: &str) -> LifecycleError {
     LifecycleError::InvalidState(reason.to_owned())
 }
 
-/// Takes the people's locks in the order of their ids, so two requests never wait for each other.
+/// Takes the people's locks in the order of their ids, so two requests never block each other for good.
 async fn lock_employees(
     tx: &mut Transaction<'_, Postgres>,
     employees: BTreeSet<Uuid>,
