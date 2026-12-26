@@ -15,13 +15,26 @@ struct World {
     owner: PgPool,
     one: PgPool,
     org: OrgId,
-    reader: UserId,
+    /// Named in every fortieth event; in all fifty that share the time of the 5,000th; only in the last hundred; never.
+    people: [UserId; 4],
 }
 
-/// One connection, so that what it reads can be counted.
+/// 7,000 events, fifty at a time with the same time, read over one connection so that its reads can be counted.
 async fn world(owner: PgPool) -> World {
     let org = OrgId::new();
-    let reader = seed_org_and_super_admin(&owner, *org.as_uuid(), "own-log").await;
+    let often = seed_org_and_super_admin(&owner, *org.as_uuid(), "own-log").await;
+    let mut people = [often; 4];
+    for person in &mut people[1..] {
+        *person = seed_active_user(&owner, *org.as_uuid(), "MEMBER", "named").await;
+    }
+    let [_, edge, old, _] = people;
+    sqlx::query("INSERT INTO audit_events(org_id,actor,action,target_type,target_id,trace_id,span_id,occurred_at,created_at,after_snap) SELECT $1,$2,'employee.read','employee','test',repeat('a',32),repeat('b',16),at,at,jsonb_build_object('self_read',false,'user_subject_ids',to_jsonb(array_remove(ARRAY[CASE WHEN n%40=0 THEN $2 END,CASE WHEN n BETWEEN 4975 AND 5024 THEN $3 END,CASE WHEN n>6900 THEN $4 END],NULL))) FROM generate_series(1,7000) n CROSS JOIN LATERAL (SELECT '2026-09-01T00:00:00Z'::timestamptz-(n+25)/50*interval '1 second' AS at) t")
+        .bind(org.as_uuid()).bind(often.as_uuid()).bind(edge.as_uuid()).bind(old.as_uuid())
+        .execute(&owner).await.unwrap();
+    sqlx::raw_sql("ANALYZE audit_events")
+        .execute(&owner)
+        .await
+        .unwrap();
     let one = runtime_role_pool(&owner).await.options().clone();
     let one = one
         .max_connections(1)
@@ -32,40 +45,25 @@ async fn world(owner: PgPool) -> World {
         owner,
         one,
         org,
-        reader,
+        people,
     }
 }
 
 impl World {
-    /// `count` reads of these people's records, one a second, the last one `ago` seconds ago.
-    async fn reads(&self, people: &[Uuid], count: i64, ago: i64) {
-        sqlx::query("INSERT INTO audit_events(org_id,actor,action,target_type,target_id,trace_id,span_id,occurred_at,created_at,after_snap) SELECT $1,$2,'employee.read','employee','test',repeat('a',32),repeat('b',16),now(),now()-(n+$5)*interval '1 second',jsonb_build_object('self_read',false,'user_subject_ids',$3::jsonb) FROM generate_series(1,$4) n")
-            .bind(self.org.as_uuid()).bind(self.reader.as_uuid()).bind(serde_json::json!(people)).bind(count).bind(ago)
-            .execute(&self.owner).await.unwrap();
-    }
-
-    async fn log(&self, person: UserId) -> Vec<usize> {
-        let store = PgOrgStore::new(self.one.clone());
+    async fn page(
+        &self,
+        person: UserId,
+        limit: i64,
+        cursor: Option<String>,
+    ) -> (Vec<Uuid>, Option<String>) {
         let principal = Principal::new(person, self.org, Default::default(), BranchScope::All);
-        let (mut pages, mut seen, mut cursor) = (Vec::new(), Vec::new(), None);
-        loop {
-            let query = MyAccessLogQuery {
-                limit: None,
-                cursor,
-            };
-            let page = store.list_my_access_log(&principal, query).await.unwrap();
-            pages.push(page.items.len());
-            seen.extend(page.items.iter().map(|item| item.event_id));
-            cursor = page.next_cursor;
-            if cursor.is_none() {
-                break;
-            }
-        }
-        let all = seen.len();
-        seen.sort_unstable();
-        seen.dedup();
-        assert_eq!(seen.len(), all, "each event once");
-        pages
+        let limit = Some(limit);
+        let page = PgOrgStore::new(self.one.clone())
+            .list_my_access_log(&principal, MyAccessLogQuery { limit, cursor })
+            .await
+            .unwrap();
+        let ids = page.items.iter().map(|item| item.event_id).collect();
+        (ids, page.next_cursor)
     }
 
     /// How often everything about a person was collected.
@@ -80,37 +78,39 @@ impl World {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn pages_from_the_newest_events_are_the_pages_of_the_whole_log(pool: PgPool) {
+    let w = world(pool).await;
+    for (person, named) in w.people.into_iter().zip([175, 50, 100, 0]) {
+        let whole: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM audit_events WHERE org_id=$1 AND after_snap->'user_subject_ids' ? $2::text ORDER BY created_at DESC,id DESC")
+            .bind(w.org.as_uuid()).bind(person.as_uuid()).fetch_all(&w.owner).await.unwrap();
+        assert_eq!(whole.len(), named);
+        for limit in [3, 20, 100] {
+            let (mut read, mut cursor) = w.page(person, limit, None).await;
+            while cursor.is_some() {
+                let (page, next) = w.page(person, limit, cursor).await;
+                read.extend(page);
+                cursor = next;
+            }
+            assert_eq!(read, whole, "{named} events, {limit} on a page");
+        }
+    }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_page_among_the_newest_events_does_not_collect_the_whole_log(pool: PgPool) {
     let w = world(pool).await;
-    let org = *w.org.as_uuid();
-    let often = seed_active_user(&w.owner, org, "MEMBER", "often").await;
-    let rarely = seed_active_user(&w.owner, org, "MEMBER", "rarely").await;
-    let never = seed_active_user(&w.owner, org, "MEMBER", "never").await;
-    // Newest first: 45 about one person, then more about nobody than one look at the newest covers, then old ones.
-    w.reads(&[*often.as_uuid()], 45, 0).await;
-    w.reads(&[], 10_000, 100).await;
-    w.reads(&[*often.as_uuid(), *rarely.as_uuid()], 23, 20_000)
-        .await;
-    sqlx::raw_sql("ANALYZE audit_events")
-        .execute(&w.owner)
-        .await
-        .unwrap();
+    let [often, edge, old, never] = w.people;
     let before = w.collected().await;
-    let first = MyAccessLogQuery {
-        limit: Some(40),
-        cursor: None,
-    };
-    let principal = Principal::new(often, w.org, Default::default(), BranchScope::All);
-    let page = PgOrgStore::new(w.one.clone())
-        .list_my_access_log(&principal, first)
-        .await
-        .unwrap();
-    assert_eq!(page.items.len(), 40);
-    assert_eq!(w.collected().await, before);
-    assert_eq!(w.log(often).await, [20, 20, 20, 8]);
-    assert_eq!(w.log(rarely).await, [20, 3]);
-    assert!(w.collected().await > before, "see when all is collected");
-    assert_eq!(w.log(never).await, [0]);
+    // The second one's first page ends among the events that share the time of the 5,000th.
+    for (person, limit) in [(often, 100), (edge, 3)] {
+        w.page(person, limit, None).await;
+        assert_eq!(w.collected().await, before);
+    }
+    for person in [old, never] {
+        let before = w.collected().await;
+        w.page(person, 20, None).await;
+        assert!(w.collected().await > before, "see when all is collected");
+    }
 }
 
 fn loops(node: &serde_json::Value, table: &str) -> Vec<f64> {
@@ -127,7 +127,6 @@ fn loops(node: &serde_json::Value, table: &str) -> Vec<f64> {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn names_are_looked_up_for_the_rows_of_the_page_only(pool: PgPool) {
     let w = world(pool).await;
-    w.reads(&[*w.reader.as_uuid()], 300, 0).await;
     let mut tx = w.one.begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org',$1,true)")
         .bind(w.org.as_uuid().to_string())
@@ -138,7 +137,7 @@ async fn names_are_looked_up_for_the_rows_of_the_page_only(pool: PgPool) {
         .push(PAGE.replace("{events}", ALL))
         .build_query_scalar()
         .bind(w.org.as_uuid())
-        .bind(w.reader.as_uuid())
+        .bind(w.people[0].as_uuid())
         .bind(None::<Uuid>)
         .bind(None::<time::OffsetDateTime>)
         .bind(None::<Uuid>)

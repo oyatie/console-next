@@ -16,7 +16,7 @@ const NEWEST: &str = r#"(
         SELECT * FROM ordinary_audit_events
         WHERE org_id = $1 AND ($4::timestamptz IS NULL OR (created_at, id) < ($4, $5))
         ORDER BY created_at DESC, id DESC
-        LIMIT 10000
+        LIMIT 5000
     ) a
     WHERE (($3::uuid IS NOT NULL AND a.after_snap->'subject_ids' @> jsonb_build_array($3::uuid::text))
         OR (a.target_type = 'user' AND a.after_snap->'subject_ids' @> jsonb_build_array($2::uuid::text))
