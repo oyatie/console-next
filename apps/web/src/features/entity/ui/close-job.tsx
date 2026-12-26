@@ -8,7 +8,7 @@ import { todayKst } from "../../../lib/pure/today";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import type { CloseJob, ClosePlanView } from "../../../reference/close/api";
 import { jobCounts } from "../../../reference/close/domain/plan";
-import { refusedLines, subjectName, type CloseRefusal } from "../../../reference/close/present";
+import { refusedLines, subjectName, whyText, type CloseRefusal } from "../../../reference/close/present";
 import css from "../../../reference/org/ui/structure.module.css";
 
 /**
@@ -79,7 +79,7 @@ export function Refused({ view, refusals, past = false, code, plan = [] }: { vie
   return (
     <Banner tone="danger" live={code === undefined ? "polite" : undefined}>
       {code !== undefined && <p>{[
-        named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && t("workplace.close.why.other", { code }),
+        named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && whyText(code),
         all.exits + all.groups > 0 ? t("workplace.close.job.kept", { ...all, moves: done.moves, units: done.units }) : t("workplace.close.job.unchanged"),
       ].filter(Boolean).join(" · ")}</p>}
       {lines.length > 0 && <ul className={css.list}>

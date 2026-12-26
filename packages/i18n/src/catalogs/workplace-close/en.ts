@@ -101,6 +101,8 @@ export const enWorkplaceClose = {
   "workplace.close.why.period_was_locked": "was locked · choose another closing date",
   "workplace.close.why.exit_day_locked": "their exit on {day} falls in a locked period ({periods}) · unlock, or cancel or reject that exit",
   "workplace.close.why.exit_day_locked_for_others": "their exit on {day} falls in a locked period ({periods}) · a period lock manager can unlock, or you can cancel or reject that exit",
+  "workplace.close.why.org_unit_has_members": "People are still at this workplace · transfer them or report their exit",
+  "workplace.close.why.record_in_use": "People or departments are still at this workplace · transfer the people or report their exit, move or dissolve the departments",
   "workplace.close.lockedPeriod": "{domain} {period} ({day})",
   "workplace.close.exitOf": "{name}’s exit",
   "workplace.close.why.other": "cannot be applied ({code})",

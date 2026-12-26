@@ -102,6 +102,8 @@ export const koWorkplaceClose: Record<keyof typeof enWorkplaceClose, string> = {
   "workplace.close.why.period_was_locked": "기간이 잠겨 있었습니다 · 다른 폐쇄일을 선택하십시오",
   "workplace.close.why.exit_day_locked": "{day} 퇴직이 잠긴 기간({periods})에 있습니다 · 잠금을 해제하거나 그 퇴직 보고를 취소·반려하십시오",
   "workplace.close.why.exit_day_locked_for_others": "{day} 퇴직이 잠긴 기간({periods})에 있습니다 · 기간 잠금 권한자가 해제하거나, 그 퇴직 보고를 취소·반려하십시오",
+  "workplace.close.why.org_unit_has_members": "이 사업장에 아직 직원이 있습니다 · 전근 발령하거나 퇴직을 보고하십시오",
+  "workplace.close.why.record_in_use": "이 사업장에 아직 직원이나 부서가 있습니다 · 직원은 전근 발령하거나 퇴직을 보고하고, 부서는 이동하거나 폐지하십시오",
   "workplace.close.lockedPeriod": "{domain} {period}({day})",
   "workplace.close.exitOf": "{name}의 퇴직",
   "workplace.close.why.other": "적용할 수 없습니다 ({code})",

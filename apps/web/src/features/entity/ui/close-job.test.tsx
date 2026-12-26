@@ -62,11 +62,22 @@ test("whoever else could not go is still named beside a locked period", () => {
 
 test("a failure that is about nobody gives its reason, never a plan for nobody", () => {
   for (const refusals of [null, [{ fields: [], remedy: "none" }]]) {
-    const page = failed({ code: "workplace_not_open", refusals });
-    expect(page).toContain("workplace_not_open");
+    const page = failed({ code: "org_unit_write_refused", refusals });
+    expect(page).toContain("org_unit_write_refused");
     expect(page).toContain("Nothing changed. Plan again.");
     expect(page).not.toContain(people(0));
     expect(page).not.toContain(people(1));
+  }
+});
+
+test("a last step refused for what is still there says what it is and what to do, not the code", () => {
+  for (const [code, words] of [
+    ["org_unit_has_members", "People are still at this workplace · transfer them or report their exit · Nothing changed. Plan again."],
+    ["record_in_use", "People or departments are still at this workplace · transfer the people or report their exit, move or dissolve the departments · Nothing changed. Plan again."],
+  ] as const) {
+    const page = failed({ code, refusals: [{ fields: [], remedy: "move_people_first" }] });
+    expect(page).toContain(words);
+    expect(page).not.toContain(code);
   }
 });
 
