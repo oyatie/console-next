@@ -50,18 +50,28 @@ test("a column no field takes stays listed under its letter as not imported and 
   }
 });
 
-test("days and hours left out for want of a pay period offer the period to read the file again with", () => {
+const withClient = (use: (render: (p: ImportPreview) => string) => void) => {
   const client = new QueryClient();
-  const render = (p: ImportPreview) => renderToStaticMarkup(<QueryClientProvider client={client}>
-    <PreviewStep preview={p} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onAnswer={noop} onReread={() => Promise.reject(new Error())} onPeriod={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
-  </QueryClientProvider>);
   try {
-    const missing = render({ ...preview, mapping_profile: { notes: [{ reason: "work_period_missing", blocking: false, sheet: "근태" }] } });
-    expect(missing).toContain(t("importReview.reason.work_period_missing"));
-    expect(missing).toContain(t("import.period.reread"));
-    // A file with no days or hours, or one read with its period, asks for none.
-    expect(render(preview)).not.toContain(t("import.period.reread"));
+    use((p) => renderToStaticMarkup(<QueryClientProvider client={client}>
+      <PreviewStep preview={p} picks={initialPicks()} mapping={{}} rereading={false} onRemap={noop} onAnswer={noop} onReread={() => Promise.reject(new Error())} onPeriod={noop} onDryRun={noop} onExpired={noop} onRestart={noop} />
+    </QueryClientProvider>));
   } finally {
     client.clear();
   }
-});
+};
+
+test("sheets that only wait for the click are not said to have no columns", () => withClient((render) => {
+  const waits = { name: "Staff", status: "needs_mapping" as const, needs_confirmation: true, rows: 2, header_row: 1, columns: [{ column: "A", label: "Name", target: "name", source: "remembered" as const }] };
+  const unread = { name: "Notes", status: "needs_mapping" as const, needs_confirmation: false, rows: 2 };
+  expect(render({ ...preview, sheets: [waits] })).toContain(t("import.block.confirmation", { count: 1 }));
+  expect(render({ ...preview, sheets: [waits, unread] })).toContain(t("import.block.sheets", { count: 1 }));
+}));
+
+test("days and hours left out for want of a pay period offer the period to read the file again with", () => withClient((render) => {
+  const missing = render({ ...preview, mapping_profile: { notes: [{ reason: "work_period_missing", blocking: false, sheet: "근태" }] } });
+  expect(missing).toContain(t("importReview.reason.work_period_missing"));
+  expect(missing).toContain(t("import.period.reread"));
+  // A file with no days or hours, or one read with its period, asks for none.
+  expect(render(preview)).not.toContain(t("import.period.reread"));
+}));

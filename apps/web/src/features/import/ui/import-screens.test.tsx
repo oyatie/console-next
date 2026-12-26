@@ -95,11 +95,6 @@ test("preview keeps restricted columns sealed and undecided sheets block dry run
   expect(out).toContain("재직 상태");
   expect(out).toContain("열을 연결하지 않은 시트가 1개 있습니다");
   expect(html(renderPreview({ ...preview, sheets: preview.sheets.slice(0, 1), sheets_needing_mapping: 0 }))).not.toContain("열을 연결하지 않은 시트");
-  // A sheet whose columns are read and only wait for the click is not said to have none.
-  const waits = { ...preview.sheets[0]!, status: "needs_mapping" as const, needs_confirmation: true };
-  const stands = (sheets: ImportPreview["sheets"]) => html(renderPreview({ ...preview, sheets }));
-  expect(stands([waits])).toContain(t("import.block.confirmation", { count: 1 }));
-  expect(stands([waits, preview.sheets[1]!])).toContain(t("import.block.sheets", { count: 1 }));
 });
 
 const row = (over: Partial<ImportRow>): ImportRow => ({ source_key: `k${over.row ?? 2}`, sheet: "SheetA", row: 2, name: "Kim", outcome: "update", ...over });

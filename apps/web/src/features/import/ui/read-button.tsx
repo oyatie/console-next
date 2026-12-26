@@ -15,8 +15,7 @@ export function ReadButton({ busy, onClick, children, ...rest }: ComponentProps<
   }
   return (
     <Button {...rest} pending={busy} onClick={(e) => (setPressed(true), announce(t("import.reading")), onClick?.(e))}>
-      {children}
-      {pressed && busy && <b className={css.reading}>{t("importSheet.reading")}</b>}
+      {pressed && busy ? <><bdi className={css.words}>{children}</bdi><bdi className={css.reading}>{t("importSheet.reading")}</bdi></> : children}
     </Button>
   );
 }

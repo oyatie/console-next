@@ -165,7 +165,10 @@ function machine(seed: number, length: number): string | null {
   const arrive = () => {
     const before = opened();
     flushSync(page.arrive!);
-    for (const name of asked.names) (given[name] = {}), (left[name] = undefined);
+    for (const name of asked.names) {
+      given[name] = {};
+      left[name] = undefined;
+    }
     const next = before && !asked.names.includes(before) ? before : NAMES.find((n) => sheet(n).status === "needs_mapping");
     asked = { names: [] };
     return opened() === next ? null : `${opened()} is open and not ${next}`;
