@@ -4,9 +4,11 @@ import { fmtDate } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
 import { Chip } from "../../../ui/chip";
 import { WORKPLACE_CLOSE_STATE } from "../../../lib/labels";
+import { todayKst } from "../../../lib/pure/today";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import type { CloseJob, ClosePlanView } from "../../../reference/close/api";
 import { jobCounts } from "../../../reference/close/domain/plan";
-import { lockedOf, lockedText, namedOf, subjectName, whyText, type CloseRefusal } from "../../../reference/close/present";
+import { lockedOf, refusedLines, subjectName, whyText, type CloseRefusal } from "../../../reference/close/present";
 import css from "../../../reference/org/ui/structure.module.css";
 
 /**
@@ -20,8 +22,10 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
   const groups = job.lines.filter((l) => l.action === "GROUP_TRANSFER" && !l.done);
   const failure = job.failure as { code?: string; refusals?: CloseRefusal[] } | null;
   const refusals = failure?.refusals ?? [];
-  const named = namedOf(refusals);
-  const locked = lockedText(refusals);
+  const past = job.closed_on < todayKst();
+  const unlocks = useCan()("period_lock_manage", "tenant");
+  const lines = refusedLines(refusals, unlocks, past);
+  const named = lines.filter((l) => !l.subject).length;
   return (
     <section className={css.stack} aria-labelledby="close-job" role="status">
       <h3 id="close-job" className={css.secH}>
@@ -59,24 +63,14 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
       )}
       {job.state === "FAILED" && (
         <Banner tone="danger">
-          {locked && <p>{locked}</p>}
-          <UnlockLinks refusals={refusals} />
-          {named.length > 0 && <p>{t("workplace.close.job.failure", { count: named.length })}</p>}
-          {!locked && named.length === 0 && <p>{t("workplace.close.why.other", { code: failure?.code ?? "" })}</p>}
-          <RefusedLines view={view} refusals={refusals} />
+          <p>{named > 0 ? t("workplace.close.job.failure", { count: named }) : [lines.length === 0 && t("workplace.close.why.other", { code: failure?.code ?? "" }), t("workplace.close.job.unchanged")].filter(Boolean).join(" · ")}</p>
+          {lines.length > 0 && <ul className={css.list}>
+            {lines.map((r) => <li key={`${r.employee_id ?? r.org_unit_id}${r.code}`}>{t("workplace.close.refusedLine", { who: subjectName(view, r), why: whyText(r.code) })}</li>)}
+          </ul>}
+          {unlocks && !past && <UnlockLinks refusals={refusals} />}
         </Banner>
       )}
     </section>
-  );
-}
-
-/** Each person or department that could not go as planned, and why. */
-export function RefusedLines({ view, refusals }: { view: ClosePlanView; refusals: readonly CloseRefusal[] }) {
-  const named = namedOf(refusals);
-  return named.length > 0 && (
-    <ul className={css.list}>
-      {named.map((r) => <li key={`${r.employee_id ?? r.org_unit_id}${r.code}`}>{t("workplace.close.refusedLine", { who: subjectName(view, r), why: whyText(r.code ?? "") })}</li>)}
-    </ul>
   );
 }
 

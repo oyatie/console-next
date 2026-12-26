@@ -5,6 +5,8 @@
 //! goes the usual way (HR confirmation records the TERMINATE); the close
 //! waits for it.
 
+use std::collections::BTreeSet;
+
 use console_kernel_core::{AuditAction, AuditEvent, BranchId, OrgId, TraceContext, UserId};
 use console_settings_domain::code_lists::ReasonDomain;
 use serde_json::{Value, json};
@@ -12,6 +14,7 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::rows::NewLine;
 use crate::HrError;
 use crate::exits::store::resolve_exit_case_branch;
 use crate::lifecycle::title_reason::validate_reason_code;
@@ -60,6 +63,23 @@ pub(crate) async fn checked_reason(
         )),
         Err(e) => Err(e),
     }
+}
+
+/// The days on which HR still has to confirm the exits of `lines`. The confirmation ends the employment
+/// on the case's own date, which a joined case may have from before.
+pub(crate) async fn days_to_confirm(
+    tx: &mut Transaction<'_, Postgres>,
+    lines: &[NewLine],
+) -> Result<BTreeSet<Date>, HrError> {
+    let cases: Vec<Uuid> = lines.iter().filter_map(|l| l.exit_case_id).collect();
+    let days: Vec<Date> = sqlx::query_scalar(
+        "SELECT DISTINCT effective_exit_date FROM employee_exit_cases \
+         WHERE id = ANY($1) AND status = 'REPORTED'",
+    )
+    .bind(&cases)
+    .fetch_all(tx.as_mut())
+    .await?;
+    Ok(days.into_iter().collect())
 }
 
 /// Open (or join) the exit case of `employee` for a close on `closed_on`.

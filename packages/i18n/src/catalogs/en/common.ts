@@ -116,6 +116,7 @@ export const enCommon = {
   "common.failed.code.org_setup_date_before_current": "Not saved: the date is before this department’s current record. Choose a day on or after that record.",
   "common.failed.code.contract_overlap": "The period overlaps an existing contract. Correct the overlapping contract in contract history.",
   "common.failed.code.workplace_not_open_on_date": "Placement cannot start before the workplace or employer opened. Choose a date on or after opening, or another workplace.",
+  "common.failed.code.close_plan_refused": "The plan cannot be applied as it is. Nothing changed.",
   "common.failed.code.rehire_date_not_after_exit": "Choose a rehire date on or after the exit date.",
   "common.failed.code.filing_applicability_unverified": "Nothing was saved because filing applicability is unverified. Confirm the required facts, and correct a conflicting date of birth in the employee record.",
   "common.failed.code.support_reference_cross_tenant_denied": "This support reference belongs to another customer account.",

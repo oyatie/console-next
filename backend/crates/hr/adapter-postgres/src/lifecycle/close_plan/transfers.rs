@@ -4,6 +4,8 @@
 //! table. A workplace of thousands closes in one transaction, which the serving role ends after its
 //! limit, so the number of statements must not grow with the people.
 
+use std::collections::BTreeSet;
+
 use console_kernel_core::{AuditEvent, OrgId, UserId};
 use console_platform_authz::Feature::EmployeeDirectoryManage;
 use console_platform_db::PERIOD_LOCKED;
@@ -96,7 +98,7 @@ pub(super) async fn record(
     };
     let refused = match apply_together_in_tx(tx, (org_uuid, job.actor_id), &records, &hooks).await {
         Err(e) if e.code == PERIOD_LOCKED => {
-            let locked = locked_periods(tx, job.closed_on).await?;
+            let locked = locked_periods(tx, &BTreeSet::from([job.closed_on])).await?;
             // No refusal means applied, so one that names no period stays the fault it is.
             if locked.is_empty() {
                 return Err(e);

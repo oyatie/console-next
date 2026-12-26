@@ -171,13 +171,15 @@ impl HrService {
                 let people = entity::people_at(tx, workplace, &ids, today).await.map_err(entity_error)?;
                 let at = Holdings { scope: &scope, units: &units, people: &people };
                 let mut lines = check(tx, who.org, &at, &body).await?;
-                if lines.iter().any(|l| matches!(l.action, "TRANSFER" | "GROUP_TRANSFER")) {
-                    let locked = locked_periods(tx, on).await?;
-                    if !locked.is_empty() {
-                        return Err(plan_refused("close_plan_refused", locked));
-                    }
-                }
                 let mut events = open_exits(tx, &who, on, &mut lines).await?;
+                let mut days = exits::days_to_confirm(tx, &lines).await?;
+                if lines.iter().any(|l| matches!(l.action, "TRANSFER" | "GROUP_TRANSFER")) {
+                    days.insert(on);
+                }
+                let locked = locked_periods(tx, &days).await?;
+                if !locked.is_empty() {
+                    return Err(plan_refused("close_plan_refused", locked));
+                }
                 events.extend(group::record_group_transfers(tx, &who, on, today, &mut lines).await?);
                 let job = NewJob { id: Uuid::new_v4(), workplace_id: workplace, legal_entity_id: scope.legal_entity_id, closed_on: on,
                     reason_code: body.reason_code.as_deref(), actor_id: *who.user.as_uuid(), command_id: who.command };

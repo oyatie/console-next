@@ -39438,7 +39438,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
-          description: '`date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person; a locked payroll or accounting period on `closed_on` is named once, as `period_locked` with `domain`, `lock_id`, `period_start` and `period_end`, without a person).'
+          description: '`date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person; a locked payroll or accounting period on `closed_on`, or on the day an exit is confirmed for, is named once, as `period_locked` with `domain`, `lock_id`, `period_start` and `period_end`, without a person).'
           content:
             application/json:
               schema:

@@ -117,6 +117,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.org_setup_date_before_current": "이 부서의 현재 기록보다 이른 날짜라 저장하지 않았습니다. 현재 기록의 날짜 이후를 선택하십시오.",
   "common.failed.code.contract_overlap": "기존 계약과 기간이 겹칩니다. 계약 내역에서 겹치는 계약을 정정하십시오.",
   "common.failed.code.workplace_not_open_on_date": "사업장 또는 법인의 개설일 전에는 배치할 수 없습니다. 개설일 이후 날짜를 선택하거나 다른 사업장을 선택하십시오.",
+  "common.failed.code.close_plan_refused": "이 계획대로는 적용할 수 없어 아무것도 바뀌지 않았습니다.",
   "common.failed.code.rehire_date_not_after_exit": "재입사일은 퇴직일부터 선택하십시오.",
   "common.failed.code.filing_applicability_unverified": "신고 적용 사실을 확인하지 않아 저장하지 않았습니다. 신고 화면에 표시된 미확인 사실을 입력하고, 생년월일이 다르면 직원 기록에서 정정하십시오.",
   "common.failed.code.support_reference_cross_tenant_denied": "다른 고객 계정의 지원 참조 번호는 조회할 수 없습니다.",

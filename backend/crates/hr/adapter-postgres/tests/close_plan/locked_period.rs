@@ -13,7 +13,15 @@ use crate::group::{facts, other_entity};
 
 /// Locks the days around `day` and returns the one refusal it is told as.
 async fn lock(owner: &PgPool, domain: &str, day: Date) -> Value {
-    let (from, to) = (day - Duration::days(2), day + Duration::days(2));
+    lock_from(
+        owner,
+        domain,
+        (day - Duration::days(2), day + Duration::days(2)),
+    )
+    .await
+}
+
+async fn lock_from(owner: &PgPool, domain: &str, (from, to): (Date, Date)) -> Value {
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
          VALUES ($1, $2, $3, $4, 'Synthetic closed period') RETURNING id",
@@ -54,22 +62,88 @@ async fn a_locked_period_refuses_a_plan_once(owner: PgPool) {
     let exit = |id: Uuid| json!({ "employee_id": id, "action": "EXIT" });
     let elsewhere = json!({ "employee_id": s.kim, "action": "GROUP_TRANSFER", "to_org_unit_id": b_unit,
         "to_workplace_id": b, "group_transfer": facts() });
-    for (domain, body) in [
-        ("payroll", plan(transfer(s.kim), &transfer)),
-        ("accounting", plan(transfer(s.kim), &transfer)),
-        ("payroll", plan(elsewhere, &exit)),
+    // The last one locks the closing day alone, on which only the group transfer takes effect.
+    for (domain, around, body) in [
+        ("payroll", 2, plan(transfer(s.kim), &transfer)),
+        ("accounting", 2, plan(transfer(s.kim), &transfer)),
+        ("payroll", 2, plan(elsewhere.clone(), &exit)),
+        ("payroll", 0, plan(elsewhere, &exit)),
     ] {
-        let told = lock(&owner, domain, today()).await;
+        let around = Duration::days(around);
+        let told = lock_from(&owner, domain, (today() - around, today() + around)).await;
         let e = s.plan(body).await.unwrap_err();
         assert_eq!((e.status.as_u16(), e.code), (422, "close_plan_refused"));
         assert_eq!(*e.refusals.unwrap(), json!([told]));
         assert_eq!(nothing_written(&owner).await, (0, 0, 0, 0));
         unlock(&owner).await;
     }
-    // Nobody is moved by this one: the period does not concern it.
-    lock(&owner, "payroll", today()).await;
-    let job = s.plan(plan(exit(s.kim), &exit)).await.unwrap();
+}
+
+/// An exit ends the employment on its case's own date, and HR's confirmation is refused while that
+/// day is locked. The plan asks about the same days, so that nobody learns it only then.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_plan_asks_about_the_days_its_exits_are_confirmed_for(owner: PgPool) {
+    let s = Site::new(&owner).await;
+    let everybody =
+        [s.kim, s.lee, s.park, s.choi].map(|id| json!({ "employee_id": id, "action": "EXIT" }));
+    let plan = json!({
+        "closed_on": today().to_string(),
+        "units": [{ "org_unit_id": s.dev, "action": "DISSOLVE" }, { "org_unit_id": s.logistics, "action": "DISSOLVE" }],
+        "people": everybody,
+    });
+    let refused = async |told: &Value| {
+        let e = s.plan(plan.clone()).await.unwrap_err();
+        assert_eq!((e.status.as_u16(), e.code), (422, "close_plan_refused"));
+        assert_eq!(*e.refusals.unwrap(), json!([told]));
+    };
+    let last_day = today() - Duration::days(1);
+    let told = lock_from(&owner, "payroll", (last_day, last_day)).await;
+    refused(&told).await;
+    assert_eq!(nothing_written(&owner).await, (0, 0, 0, 0));
+    unlock(&owner).await;
+
+    // Nobody's employment changes on the closing day itself.
+    lock_from(&owner, "payroll", (today(), today())).await;
+    let job = s.plan(plan.clone()).await.unwrap();
     assert_eq!(job.state, "WAITING");
+
+    // The confirmation asks the same question.
+    let told = lock_from(&owner, "accounting", (last_day, last_day)).await;
+    let case: Uuid =
+        sqlx::query_scalar("SELECT id FROM employee_exit_cases WHERE employee_id = $1")
+            .bind(s.kim)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    let who = s.planner(Uuid::new_v4());
+    let confirm = serde_json::from_value(json!({
+        "signoffs": { "privacy_notice_ack": true, "korean_labor_law_ack": true, "payroll_cutoff_ack": true, "retirement_settlement_ack": true },
+        "notice_disposition": { "kind": "PAY_IN_LIEU" },
+        "dismissal_notice": { "reason_text": "Synthetic", "served_on": last_day.to_string(), "method": "CERTIFIED_MAIL", "evidence_ref": "synthetic" },
+    }))
+    .unwrap();
+    let confirmed =
+        s.hr.confirm_exit_case(who.principal, None, case, confirm)
+            .await;
+    assert_eq!(confirmed.unwrap_err().code, "period_locked");
+    let cancel = async || {
+        let who = s.planner(Uuid::new_v4());
+        s.hr.cancel_workplace_close(who, s.w.branch).await.unwrap()
+    };
+    cancel().await;
+    refused(&told).await;
+    unlock(&owner).await;
+
+    // A case from before the plan keeps its own date.
+    let earlier = today() - Duration::days(10);
+    sqlx::query("UPDATE employee_exit_cases SET effective_exit_date = $2 WHERE id = $1")
+        .bind(case)
+        .bind(earlier)
+        .execute(&owner)
+        .await
+        .unwrap();
+    let told = lock_from(&owner, "payroll", (earlier, earlier)).await;
+    refused(&told).await;
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
