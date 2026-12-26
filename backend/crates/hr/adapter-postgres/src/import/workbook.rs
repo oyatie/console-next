@@ -303,6 +303,10 @@ mod former_form_tests;
 #[path = "workbook_exit_day_tests.rs"]
 mod exit_day_tests;
 
+#[cfg(test)]
+#[path = "workbook_left_out_tests.rs"]
+mod left_out_tests;
+
 #[path = "workbook_report.rs"]
 mod report;
-pub use report::sheet_report;
+pub use report::{left_out, sheet_report};

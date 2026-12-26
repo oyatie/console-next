@@ -150,7 +150,7 @@ pub fn memory_key(label: &str) -> String {
 }
 
 /// A header label's suggestion: remembered exclusion, exact key, memory, synonyms.
-fn target_of(
+pub(super) fn target_of(
     label: &str,
     memory: &BTreeMap<String, Option<String>>,
 ) -> (Option<&'static str>, MappingSource) {
