@@ -31,7 +31,8 @@ properties:
       properties:
         field:
           type: string
-          enum: [job, position, worksite_name, worksite_address, birth_date, employment_type, company, workplace,
+          description: Known fields; a client must tolerate fields it does not know.
+          x-extensible-enum: [job, position, worksite_name, worksite_address, birth_date, employment_type, company, workplace,
             org_unit]
         from:
           type: [string, 'null']

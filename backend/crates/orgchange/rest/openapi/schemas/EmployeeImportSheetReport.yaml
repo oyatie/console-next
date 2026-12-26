@@ -15,10 +15,11 @@ properties:
     minimum: 0
   source:
     type: string
-    enum: [remembered, form]
+    x-extensible-enum: [remembered, form]
     description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form —
       the import form''s own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts
-      them; one with none is not listed). Send `skip: false` for the sheet to read it this time.'
+      them; one with none is not listed). Send `skip: false` for the sheet to read it this time. A client must
+      tolerate values it does not know.'
   place:
     type: object
     description: In the response only (never stored) — the legal entity and workplace the sheet names once above its
