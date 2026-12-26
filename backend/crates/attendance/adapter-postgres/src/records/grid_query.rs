@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What the month of attendance is asked for.
 
-use console_attendance_application::records_read::AfterCloseFilter;
+use console_attendance_application::records_read::ClockDifferenceFilter;
 use uuid::Uuid;
 
 use super::late_clocks::LateDays;
@@ -15,7 +15,7 @@ pub struct GridQuery {
     pub workplace_id: Option<Uuid>,
     pub unit_id: Option<Uuid>,
     /// Only people with such a day clocked after a close.
-    pub after_close: Option<AfterCloseFilter>,
+    pub clock_difference: Option<ClockDifferenceFilter>,
     pub cursor: Option<Uuid>,
     pub limit: usize,
 }
@@ -34,7 +34,7 @@ impl GridQuery {
     }
 
     pub(super) fn asks(&self, late: Option<&LateDays>) -> bool {
-        self.after_close.is_none_or(|filter| {
+        self.clock_difference.is_none_or(|filter| {
             let mut days = late.into_iter().flat_map(LateDays::values);
             days.any(|day| day.waiting().is_some_and(|late| filter.takes(late)))
         })

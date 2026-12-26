@@ -131,7 +131,13 @@ fn record(text: &str) -> Option<EntryRead> {
 }
 
 /// What a day `days` from today leaves out, and what waits for HR at a notice of `notice` minutes.
-fn left(days: i64, plan: &DayPlan, held: &str, clocked: &str, notice: u32) -> Option<AfterClose> {
+fn left(
+    days: i64,
+    plan: &DayPlan,
+    held: &str,
+    clocked: &str,
+    notice: u32,
+) -> Option<ClockDifference> {
     let day = kst(OffsetDateTime::now_utc()).0 + Duration::days(days);
     let left = left_outside(day, &clock(clocked), record(held).as_ref(), plan, 960);
     left.map(|left| left.past(notice, MONTHLY))
@@ -143,7 +149,7 @@ type Left = Option<(bool, Option<u32>, Option<u32>, bool)>;
 /// The record, the clock, and what they leave.
 type Case<'a> = (&'a str, &'a str, Left);
 
-fn shown(left: Option<AfterClose>) -> Left {
+fn shown(left: Option<ClockDifference>) -> Left {
     left.map(|l| (l.owed, l.left_out_minutes, l.short_minutes, l.time_missing))
 }
 

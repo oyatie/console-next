@@ -183,7 +183,7 @@ impl DaySource {
             let stands = stands.filter(|late| !late.owed && late.entry_id.is_some());
             OwnMonthDay {
                 missing_out,
-                after_close: late.is_some_and(LateDay::owed),
+                waits_for_hr: late.is_some_and(LateDay::owed),
                 kept: late.and_then(|l| l.kept.as_ref()).map(|kept| OwnKept {
                     left_out_minutes: kept.left_out_minutes,
                 }),
@@ -280,7 +280,7 @@ fn own_day(
         waiting_minutes: waiting(date, day, decisions).map_or(0, |w| w.minutes),
         marks: day.marks.clone(),
         missing_out: false,
-        after_close: false,
+        waits_for_hr: false,
         kept: None,
         left_out_minutes: None,
         off_work: day.off_work,

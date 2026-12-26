@@ -63,15 +63,15 @@ async fn an_early_start_is_listed_and_due_only_where_it_was_approved(owner: PgPo
         let as_scheduled = i64::try_from(as_scheduled).unwrap();
         assert_eq!(
             (
-                summary.after_close_as_scheduled_days,
-                summary.after_close_unpaid_minutes
+                summary.clock_difference_as_scheduled_days,
+                summary.clock_difference_unpaid_minutes
             ),
             (as_scheduled, i64::from(first) + 58),
             "{name}"
         );
         let own = read(&w, me, "2026-09").await;
         for (day, due) in days.into_iter().zip([due, second]) {
-            assert_eq!(on(&own, day).after_close, due, "the person's page: {name}");
+            assert_eq!(on(&own, day).waits_for_hr, due, "the person's page: {name}");
             let pressed = at(day, 1080) + Duration::seconds(30);
             let mut tx = org_tx(&w).await;
             let receipt = waits_for_hr(&mut tx, w.org, w.people[0], pressed).await;
@@ -95,8 +95,8 @@ async fn a_missing_clock_out_beside_a_record_is_listed_without_a_figure(owner: P
         (late.owed, late.left_out_minutes, late.time_missing),
         (false, None, true)
     );
-    assert_eq!(grid.summary.unwrap().after_close_unpaid_minutes, 0);
+    assert_eq!(grid.summary.unwrap().clock_difference_unpaid_minutes, 0);
     let own = read(&w, me, "2026-09").await;
     let own = on(&own, MONDAY);
-    assert_eq!((own.after_close, own.left_out_minutes), (false, Some(0)));
+    assert_eq!((own.waits_for_hr, own.left_out_minutes), (false, Some(0)));
 }

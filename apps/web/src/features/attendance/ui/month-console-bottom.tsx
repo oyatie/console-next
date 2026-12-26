@@ -12,7 +12,7 @@ import { outsideText, shortText } from "../present";
 import s from "./records.module.css";
 
 function markText({ mark }: OpenIssueRow) {
-  if (mark === "AFTER_CLOSE") return t("attendanceClose.after.kind");
+  if (mark === "CLOCK_DIFFERENCE") return t("attendanceClose.after.kind");
   return mark === "CLOCKED" ? t("me.attendance.desk.state.UNCOUNTED") : t(`attendanceRecords.mark.${mark}`);
 }
 
@@ -22,7 +22,7 @@ const summaryText = (item: OpenIssueRow) =>
 
 function recognitionSummary(item: OpenIssueRow): string {
   if (item.tone === "danger") return t("attendance.monthConsole.bottom.blocksClose");
-  if (item.mark === "AFTER_CLOSE" || item.mark === "CLOCKED") return t("attendanceClose.after.uncounted");
+  if (item.mark === "CLOCK_DIFFERENCE" || item.mark === "CLOCKED") return t("attendanceClose.after.uncounted");
   if (item.mark === "ABSENT") return t("attendance.monthConsole.bottom.notWorkedDay");
   return t("attendance.monthConsole.bottom.countedInRecognised");
 }

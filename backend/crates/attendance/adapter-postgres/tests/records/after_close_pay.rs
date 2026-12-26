@@ -2,7 +2,7 @@
 //! Whether a day clocked as scheduled after a close owes anything: only monthly pay already holds
 //! it, and only on a day without leave.
 use console_attendance_adapter_postgres::{GridQuery, waits_for_hr};
-use console_attendance_application::records_read::{AfterCloseFilter, PayrollLock};
+use console_attendance_application::records_read::{ClockDifferenceFilter, PayrollLock};
 use console_attendance_domain::records::Mark;
 use sqlx::PgPool;
 use time::macros::date;
@@ -125,7 +125,7 @@ async fn a_day_as_scheduled_owes_nothing_only_to_monthly_pay(owner: PgPool) {
         assert_eq!(asked(&w).await, [(owed, owed)], "HR's mark: {name}");
         let own = read(&w, me, "2026-09").await;
         assert_eq!(
-            on(&own, MONDAY).after_close,
+            on(&own, MONDAY).waits_for_hr,
             owed,
             "the person's page: {name}"
         );
@@ -189,15 +189,15 @@ async fn the_people_behind_each_count_are_found_beside_everybody(owner: PgPool) 
     clocks(&w, 1, MONDAY, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1080)]).await;
     let lock = locked(&w).await;
     for in_force in [true, false] {
-        for (after_close, people) in [
+        for (clock_difference, people) in [
             (None, 3),
-            (Some(AfterCloseFilter::Owed), 1),
-            (Some(AfterCloseFilter::AsScheduled), 1),
+            (Some(ClockDifferenceFilter::Owed), 1),
+            (Some(ClockDifferenceFilter::AsScheduled), 1),
         ] {
             let query = GridQuery {
                 month: "2026-09".into(),
                 limit: 1,
-                after_close,
+                clock_difference,
                 ..Default::default()
             };
             let grid = w.store.month_grid(&w.hr(), query).await.unwrap();
@@ -205,17 +205,20 @@ async fn the_people_behind_each_count_are_found_beside_everybody(owner: PgPool) 
             assert_eq!(grid.people_total, people);
             assert!(grid.rows[0].month_state.takes_writes());
             let found = (grid.rows[0].employee_id, grid.next_cursor.is_some());
-            match after_close {
-                Some(AfterCloseFilter::Owed) => assert_eq!(found, (w.people[0], false)),
-                Some(AfterCloseFilter::AsScheduled) => assert_eq!(found, (w.people[1], false)),
+            match clock_difference {
+                Some(ClockDifferenceFilter::Owed) => assert_eq!(found, (w.people[0], false)),
+                Some(ClockDifferenceFilter::AsScheduled) => assert_eq!(found, (w.people[1], false)),
                 None => assert!(found.1),
             }
             assert_eq!(
-                (summary.after_close_people, summary.after_close_days),
+                (
+                    summary.clock_difference_people,
+                    summary.clock_difference_days
+                ),
                 (1, 1)
             );
-            assert_eq!(summary.after_close_as_scheduled_days, 1);
-            let lock = summary.after_close_payroll_lock;
+            assert_eq!(summary.clock_difference_as_scheduled_days, 1);
+            let lock = summary.clock_difference_payroll_lock;
             assert_eq!(lock.is_some_and(|lock| lock.whole_month), in_force);
         }
         if in_force {
@@ -236,7 +239,7 @@ async fn the_next_page_goes_on_after_somebody_no_longer_asked_for(owner: PgPool)
         let query = GridQuery {
             month: "2026-09".into(),
             limit: 2,
-            after_close: Some(AfterCloseFilter::Owed),
+            clock_difference: Some(ClockDifferenceFilter::Owed),
             cursor,
             ..Default::default()
         };
@@ -282,7 +285,12 @@ async fn a_payroll_lock_says_whose_payroll_it_locks(owner: PgPool) {
     ];
     for (step, whole_month, pay_groups) in steps {
         seed(&w.owner, step.to_owned()).await;
-        let found = board(&w).await.0.summary.unwrap().after_close_payroll_lock;
+        let found = board(&w)
+            .await
+            .0
+            .summary
+            .unwrap()
+            .clock_difference_payroll_lock;
         let expected = PayrollLock {
             whole_month,
             pay_groups,
@@ -299,6 +307,6 @@ async fn a_payroll_lock_says_whose_payroll_it_locks(owner: PgPool) {
     let saved = w.store.save_entries(&hr, &key, recorded).await;
     saved.unwrap();
     let (grid, marked) = board(&w).await;
-    let lock = grid.summary.unwrap().after_close_payroll_lock;
+    let lock = grid.summary.unwrap().clock_difference_payroll_lock;
     assert_eq!((marked, lock), (vec![], None));
 }

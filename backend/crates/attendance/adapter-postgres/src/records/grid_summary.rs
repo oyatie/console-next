@@ -155,15 +155,15 @@ pub(super) fn summarize_month_grid(
                 .count(),
         )
         .unwrap_or(0),
-        after_close_people: late_count(
+        clock_difference_people: late_count(
             late.values()
                 .filter(|days| days.values().any(LateDay::owed)),
         ),
-        after_close_days: late_count(waiting().filter(|day| day.owed)),
-        after_close_as_scheduled_days: late_count(waiting().filter(|day| !day.owed)),
-        after_close_unpaid_minutes: days()
-            .map(|day| i64::from(day.after_close.left_out_minutes.unwrap_or(0)))
+        clock_difference_days: late_count(waiting().filter(|day| day.owed)),
+        clock_difference_as_scheduled_days: late_count(waiting().filter(|day| !day.owed)),
+        clock_difference_unpaid_minutes: days()
+            .map(|day| i64::from(day.clock_difference.left_out_minutes.unwrap_or(0)))
             .sum(),
-        after_close_payroll_lock: payroll_lock,
+        clock_difference_payroll_lock: payroll_lock,
     }
 }

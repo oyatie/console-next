@@ -16,10 +16,10 @@ test("a closed month counts the days that need a decision, and one press keeps t
       ...r,
       month_state: { state: "CLOSED", lock_id: "00000000-0000-4000-8000-0000000000b1" } as const,
       cells: r.cells.map((c) => (c.date !== "2026-12-28" ? { ...c, plan_kind: "WORK" as const, marks: [] } : {
-        ...c, plan_kind: "WORK" as const, marks: [], entry_id, entry_kind: "TIMES" as const, recognised: 420, ...(decided ? {} : { after_close: { owed: true, clocked_at: at, entry_id, ...left } }),
+        ...c, plan_kind: "WORK" as const, marks: [], entry_id, entry_kind: "TIMES" as const, recognised: 420, ...(decided ? {} : { clock_difference: { owed: true, clocked_at: at, entry_id, ...left } }),
       })),
     });
-    const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, after_close_people: 2, after_close_days: 2, after_close_as_scheduled_days: 5 };
+    const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, clock_difference_people: 2, clock_difference_days: 2, clock_difference_as_scheduled_days: 5 };
     return { ...month(m, true), rows: [row(kim, "e1", { left_out_minutes: 180 }), row(lee, "e2", { left_out_minutes: 60, time_missing: true })], ...(decided ? {} : { summary }) };
   };
   const page = tab.page();
@@ -57,17 +57,17 @@ test("a closed month counts the days that need a decision, and one press keeps t
 
 test("the counts of an open month under a payroll lock lead to their days, over everybody and not the pages loaded", async () => {
   const at = "2026-12-28T12:00:00Z";
-  const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, after_close_people: 1, after_close_days: 14, after_close_as_scheduled_days: 1, after_close_unpaid_minutes: 23, after_close_payroll_lock: { whole_month: false, pay_groups: ["Office"] } };
+  const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, clock_difference_people: 1, clock_difference_days: 14, clock_difference_as_scheduled_days: 1, clock_difference_unpaid_minutes: 23, clock_difference_payroll_lock: { whole_month: false, pay_groups: ["Office"] } };
   const page = tab.page();
   await tab.open("", 1280, undefined, (m) => ({ ...month(m, true), people_total: 102, summary }));
   // A third person, on a page of the month not loaded, has the days counted.
   const asked: (string | null)[] = [];
-  await page.route("**/api/v1/attendance/month?*after_close=*", (route: Route) => {
-    const filter = new URL(route.request().url()).searchParams.get("after_close");
+  await page.route("**/api/v1/attendance/month?*clock_difference=*", (route: Route) => {
+    const filter = new URL(route.request().url()).searchParams.get("clock_difference");
     asked.push(filter);
     const [kim] = month("2026-12", true).rows as [Month["rows"][number]];
     const days = filter === "owed" ? 14 : 1;
-    const choi = { ...kim, employee_id: "00000000-0000-4000-8000-000000000003", employee_number: "E-000103", name: "Choi", cells: kim.cells.map((c, i) => (i >= days ? c : { ...c, plan_kind: "WORK" as const, after_close: { owed: filter === "owed", clocked_at: at, ...(filter === "owed" ? { short_minutes: 300 } : { left_out_minutes: 23 }) } })) };
+    const choi = { ...kim, employee_id: "00000000-0000-4000-8000-000000000003", employee_number: "E-000103", name: "Choi", cells: kim.cells.map((c, i) => (i >= days ? c : { ...c, plan_kind: "WORK" as const, clock_difference: { owed: filter === "owed", clocked_at: at, ...(filter === "owed" ? { short_minutes: 300 } : { left_out_minutes: 23 }) } })) };
     return route.fulfill({ json: { month: "2026-12", people_total: 1, rows: [choi], summary, next_cursor: null } });
   });
   const payroll = page.getByText(t("attendanceClose.after.payrollLockedGroups", { month: fmtMonth("2026-12"), groups: "Office" }));

@@ -79,7 +79,7 @@ pub struct OwnMonthDay {
     pub missing_out: bool,
     /// Clocked after a close that no record has taken in, and pay may change by it: HR takes it over.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub after_close: bool,
+    pub waits_for_hr: bool,
     /// HR kept the record of the day beside these clock times.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kept: Option<OwnKept>,

@@ -86,7 +86,7 @@ async function desk({ records = [], shift, ended, clockOut = true, hold = [], fa
     }
     shift = undefined;
     items = [record(kind), ...items];
-    return route.fulfill({ json: { ...items[0], after_close: closed } });
+    return route.fulfill({ json: { ...items[0], waits_for_hr: closed } });
   });
   await page.goto(`${server.resolvedUrls!.local[0]}clock-test?${fast}`);
   const button = (kind: Kind) => page.getByRole("button", { name: label(kind), exact: true });
@@ -193,7 +193,7 @@ test.each([
 test("a press in a closed month is kept, and its receipt says that HR takes it over", async () => {
   const { sent, button } = await desk({ closed: true });
   await button("CLOCK_IN").click();
-  await expectElement(page.getByText(t("me.attendance.records.recordedAfterClose", { kind: t("me.attendance.recordKind.CLOCK_IN") }))).toBeVisible();
+  await expectElement(page.getByText(t("me.attendance.records.recordedWithHr", { kind: t("me.attendance.recordKind.CLOCK_IN") }))).toBeVisible();
   expect(sent).toEqual(["CLOCK_IN"]);
   await expectElement(button("CLOCK_OUT")).toBeVisible();
 });

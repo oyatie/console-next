@@ -22,18 +22,18 @@ pub(in crate::hr) struct ClockedResponse {
     #[serde(flatten)]
     pub(super) record: EmployeeAttendanceRecordResponse,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub(super) after_close: bool,
+    pub(super) waits_for_hr: bool,
 }
 
 impl ClockedResponse {
-    /// `after_close` while HR's marks show the day as one that pay may change by.
+    /// `waits_for_hr` while HR's marks show the day as one that pay may change by.
     pub(super) async fn of(
         tx: &mut sqlx::Transaction<'_, Postgres>,
         org: Uuid,
         record: EmployeeAttendanceRecordResponse,
     ) -> Result<Self, HrError> {
         #[cfg(feature = "attendance")]
-        let after_close = console_attendance_adapter_postgres::waits_for_hr(
+        let waits_for_hr = console_attendance_adapter_postgres::waits_for_hr(
             tx,
             org,
             record.employee_id,
@@ -42,10 +42,10 @@ impl ClockedResponse {
         .await
         .map_err(read_failed)?;
         #[cfg(not(feature = "attendance"))]
-        let after_close = false;
+        let waits_for_hr = false;
         Ok(Self {
             record,
-            after_close,
+            waits_for_hr,
         })
     }
 }

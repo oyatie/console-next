@@ -3,7 +3,7 @@
 //! whether money may be due for it. All of it follows from the stretches that were clocked.
 
 use console_attendance_application::own_month::OwnClock;
-use console_attendance_application::records_read::{AfterClose, EntryRead};
+use console_attendance_application::records_read::{ClockDifference, EntryRead};
 use console_attendance_domain::records::{
     EntryKind, Minutes, OpenClockIn, night_work_mask, open_clock_in, scheduled,
 };
@@ -115,7 +115,7 @@ pub(super) struct LeftOut {
     /// Where an approval may lie that makes pay due for the minutes.
     pub minutes: Minutes,
     /// But for what the company's notice and the person's pay decide.
-    after_close: AfterClose,
+    clock_difference: ClockDifference,
     /// Clocked outside the record, or without one outside the schedule. Like `worked` it holds complete
     /// stretches only.
     outside: u32,
@@ -134,12 +134,12 @@ pub(super) struct LeftOut {
 impl LeftOut {
     /// No record can stay as it is: there is none, or only a clock-in.
     pub fn unrecorded(&self) -> bool {
-        self.after_close.entry_id.is_none()
+        self.clock_difference.entry_id.is_none()
     }
 
     /// What waits for HR in a company that takes notice of more than `notice` minutes. Without a record
     /// fixed monthly pay holds the day's schedule less the leave.
-    pub fn past(&self, notice: u32, pay: DayPay) -> AfterClose {
+    pub fn past(&self, notice: u32, pay: DayPay) -> ClockDifference {
         let leave = |planned| planned * pay.leave / 2;
         // Where no schedule says how much of the day the pay holds, nobody knows what it leaves out.
         let paid = if pay.by_month && pay.leave < 2 {
@@ -158,14 +158,14 @@ impl LeftOut {
         // Beside half a day of leave it holds the other half, and nothing past it.
         let half = pay.leave == 1 && left_out.is_some_and(|minutes| minutes <= notice);
         let held = pay.by_month && (pay.leave == 0 || half);
-        AfterClose {
+        ClockDifference {
             owed: self.always
                 || self.unrecorded() && !held
                 || short_minutes.is_some()
                 || self.due > notice,
-            left_out_minutes: left_out.filter(|m| !self.after_close.time_missing || *m > 0),
+            left_out_minutes: left_out.filter(|m| !self.clock_difference.time_missing || *m > 0),
             short_minutes,
-            ..self.after_close
+            ..self.clock_difference
         }
     }
 }
@@ -252,7 +252,7 @@ pub(super) fn left_outside(
     let unplanned = entry.is_none() && (plan.kind == DayKind::NoSchedule || clocked.count() == 0);
     Some(LeftOut {
         minutes,
-        after_close: AfterClose {
+        clock_difference: ClockDifference {
             owed: false,
             clocked_at: stored.stored_at,
             entry_id: entry.map(|e| e.id),

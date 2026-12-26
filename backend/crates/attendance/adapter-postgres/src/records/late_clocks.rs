@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use console_attendance_application::own_month::OwnClock;
-use console_attendance_application::records_read::{AfterClose, DayRead, KeptRecord};
+use console_attendance_application::records_read::{ClockDifference, DayRead, KeptRecord};
 use console_attendance_domain::close::MonthState;
 use console_attendance_domain::records::{EntryKind, Mark};
 use sqlx::{Postgres, Transaction};
@@ -45,7 +45,7 @@ pub(super) type LateDays = BTreeMap<Date, LateDay>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct LateDay {
     pub clock: OwnClock,
-    pub after_close: AfterClose,
+    pub clock_difference: ClockDifference,
     /// HR's decision that the record stays, made on this clock event or a later one.
     pub kept: Option<KeptRecord>,
     /// The payroll lock in force that alone leaves it out: its attendance month has no close.
@@ -54,8 +54,8 @@ pub(super) struct LateDay {
 
 impl LateDay {
     /// What still waits for HR.
-    pub fn waiting(&self) -> Option<AfterClose> {
-        self.kept.is_none().then_some(self.after_close)
+    pub fn waiting(&self) -> Option<ClockDifference> {
+        self.kept.is_none().then_some(self.clock_difference)
     }
 
     /// Whether pay may change by it and nobody has decided yet.
@@ -87,7 +87,7 @@ pub(super) fn show_clocks(
         let Some(late) = late.remove(&day.date) else {
             continue;
         };
-        day.after_close = late.waiting();
+        day.clock_difference = late.waiting();
         day.clock = Some(late.clock);
         day.kept = late.kept;
         if let Some(kept) = day.kept.as_mut().filter(|_| !show_operators) {
@@ -166,8 +166,8 @@ pub(super) async fn late_days(
             continue;
         };
         let notice = settings.at(entity, close.at)?.notice_minutes;
-        let after_close = left.past(notice, pay.get(&on).copied().unwrap_or_default());
-        if !after_close.owed {
+        let clock_difference = left.past(notice, pay.get(&on).copied().unwrap_or_default());
+        if !clock_difference.owed {
             if left.unrecorded() {
                 same.insert(on);
             }
@@ -175,7 +175,7 @@ pub(super) async fn late_days(
         }
         let late_day = LateDay {
             clock,
-            after_close,
+            clock_difference,
             kept: None,
             payroll_lock: close.payroll_lock,
         };
@@ -186,20 +186,22 @@ pub(super) async fn late_days(
     owed.extend(approved(tx, org, outside).await?);
     for (person, days) in &mut late {
         for (day, late) in days {
-            late.after_close.owed |= owed.contains(&(*person, *day));
+            late.clock_difference.owed |= owed.contains(&(*person, *day));
         }
     }
     let days = || late.values().flat_map(BTreeMap::values);
-    let entries: Vec<Uuid> = days().filter_map(|day| day.after_close.entry_id).collect();
+    let entries: Vec<Uuid> = days()
+        .filter_map(|day| day.clock_difference.entry_id)
+        .collect();
     let mut kept = kept_records(tx, org, &entries).await?;
     for day in late.values_mut().flat_map(BTreeMap::values_mut) {
         let decided = day
-            .after_close
+            .clock_difference
             .entry_id
             .and_then(|entry| kept.remove(&entry));
-        let decided = decided.filter(|k| k.clocked_at >= day.after_close.clocked_at);
+        let decided = decided.filter(|k| k.clocked_at >= day.clock_difference.clocked_at);
         day.kept = decided.map(|kept| KeptRecord {
-            time_missing: day.after_close.time_missing,
+            time_missing: day.clock_difference.time_missing,
             ..kept
         });
     }
@@ -238,5 +240,6 @@ pub async fn waits_for_hr(
     let late = late_days(tx, org, &u, &members, range, &mut settings).await?;
     // After midnight it may have closed the night of the day before.
     let mut days = late.into_values().flatten();
-    Ok(days.any(|(day, late)| late.owed() && (day == on || late.after_close.clocked_at >= at)))
+    let since = |late: &LateDay| late.clock_difference.clocked_at >= at;
+    Ok(days.any(|(day, late)| late.owed() && (day == on || since(&late))))
 }

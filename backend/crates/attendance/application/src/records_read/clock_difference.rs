@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! What a day shows that was clocked after the close of its month.
+//! What was clocked on a day and what its record says differ, and what HR decided about it.
 
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// A day clocked after a close that no record has taken in: it has none, or one that leaves minutes out.
+/// What was clocked on the day and what its record says differ. Given for a day clocked after a close
+/// that no record has taken in: it has none, or one that leaves minutes out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct AfterClose {
+pub struct ClockDifference {
     /// Pay may change: the record leaves out more minutes than the company took notice of when the
     /// month was closed, or there is none and fixed monthly pay does not hold the day. It holds only
     /// a day that was clocked as scheduled: neither outside the schedule nor short of it by more than
@@ -40,13 +41,13 @@ pub struct AfterClose {
 /// Which of these days a list is asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AfterCloseFilter {
+pub enum ClockDifferenceFilter {
     Owed,
     AsScheduled,
 }
 
-impl AfterCloseFilter {
-    pub fn takes(self, late: AfterClose) -> bool {
+impl ClockDifferenceFilter {
+    pub fn takes(self, late: ClockDifference) -> bool {
         late.owed == (self == Self::Owed)
     }
 }
@@ -70,7 +71,7 @@ pub struct KeptRecord {
     pub clocked_at: OffsetDateTime,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_out_minutes: Option<u32>,
-    /// As on [`AfterClose`].
+    /// As on [`ClockDifference`].
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub time_missing: bool,
 }

@@ -14,7 +14,7 @@ test("the daily footer counts each day under its own date when a person joined i
 
 test("a day clocked after the close that needs a decision leads the list, and only another person's record can be kept", () => {
   const days = ["2026-12-01", "2026-12-02"];
-  const late = (owed: boolean, entry_id?: string) => ({ after_close: { owed, clocked_at: "2026-12-02T12:00:00Z", entry_id } });
+  const late = (owed: boolean, entry_id?: string) => ({ clock_difference: { owed, clocked_at: "2026-12-02T12:00:00Z", entry_id } });
   const row = (name: string, own: boolean, over: readonly object[]) => ({
     employee_id: name, employee_number: name, name, own,
     cells: days.map((date, i) => ({ date, plan_kind: "WORK", recognised: 0, unrecognised: 0, not_worked: 0, ...over[i] })),
@@ -26,7 +26,7 @@ test("a day clocked after the close that needs a decision leads the list, and on
     row("c", false, [late(false, "as scheduled"), {}]),
     row("d", false, [{}, late(true)]),
   ] as unknown as Parameters<typeof extractOpenIssues>[0];
-  expect(extractOpenIssues(rows).map(x => [x.name, x.mark])).toEqual([["b", "AFTER_CLOSE"], ["a", "AFTER_CLOSE"], ["d", "AFTER_CLOSE"], ["a", "NO_RECORD"]]);
+  expect(extractOpenIssues(rows).map(x => [x.name, x.mark])).toEqual([["b", "CLOCK_DIFFERENCE"], ["a", "CLOCK_DIFFERENCE"], ["d", "CLOCK_DIFFERENCE"], ["a", "NO_RECORD"]]);
   expect(filterMonthRows(rows, "issues").map(r => r.name)).toEqual(["a", "b", "d"]);
   // A count of the banner opens the days it counted, and only those.
   const counted = (filter: "owed" | "as_scheduled") => [filterMonthRows(rows, filter).map(r => r.name), extractOpenIssues(rows, filter).map(x => `${x.name} ${x.date}`)];
@@ -45,7 +45,7 @@ test("a day with clock times and no record is listed as such once it is over, wh
   const cells = plans.map(([plan_kind, marks], i) => ({ date: days[i], plan_kind, marks, clocked: true, recognised: 0, unrecognised: 0, not_worked: 0 }));
   const totals = { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 };
   const row = (name: string, own: readonly object[]) => ({ employee_id: name, employee_number: name, name, own: false, cells: own, totals });
-  const settled = { ...cells[1], after_close: { owed: false, clocked_at: "2026-12-03T00:00:00Z" } };
+  const settled = { ...cells[1], clock_difference: { owed: false, clocked_at: "2026-12-03T00:00:00Z" } };
   const rows = [row("a", cells), row("b", [cells[1]!]), row("c", [settled])] as unknown as Parameters<typeof extractOpenIssues>[0];
   const listed = extractOpenIssues(rows);
   expect(listed.map((x) => `${x.name} ${x.date.slice(8)} ${x.mark}`).sort()).toEqual(["a 01 CLOCKED", "a 02 CLOCKED", "a 03 NO_SCHEDULE", "b 02 CLOCKED"]);

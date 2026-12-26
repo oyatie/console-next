@@ -80,7 +80,7 @@ export function serveMonthTab(cache: string) {
     const release = () => held.splice(0).forEach((go) => go());
     await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
     await page.route("**/api/v1/attendance/month?*", async (route: Route) => {
-      const asked = new URL(route.request().url()).searchParams, m = asked.get("month")!, after = asked.get("after_close");
+      const asked = new URL(route.request().url()).searchParams, m = asked.get("month")!, after = asked.get("clock_difference");
       if (after) return route.fulfill({ json: { ...read(m, false, after), next_cursor: null } });
       if (second && asked.has("cursor")) return route.fulfill({ json: { ...second, next_cursor: null } });
       reads.push(m);

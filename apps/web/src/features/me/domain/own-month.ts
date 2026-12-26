@@ -72,7 +72,7 @@ export function dayState(day: OwnDay) {
   const clock = day.left_out_minutes === undefined ? day.clock : undefined;
   const open = clock ? clock.in_minutes !== undefined && clock.out_minutes === undefined : kind === "CLOCK_IN_ONLY";
   if (open) return day.missing_out ? "MISSING_OUT" : "WORKING";
-  if (clock) return day.after_close ? "AFTER_CLOSE" : "UNCOUNTED";
+  if (clock) return day.waits_for_hr ? "WITH_HR" : "UNCOUNTED";
   // Hours typed in need no schedule to be counted.
   const mark = day.marks.find(m => !OVERTIME_MARKS.has(m) && !(m === "NO_SCHEDULE" && kind === "DECLARED"));
   if (mark) return mark;

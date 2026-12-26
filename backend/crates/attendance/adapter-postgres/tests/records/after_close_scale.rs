@@ -89,7 +89,10 @@ async fn october(w: &World) -> October {
         statements: statements.len(),
         interval_lists: INTERVAL_LISTS.get() - lists,
         locked_days: locks.map(|s| s.1).sum(),
-        waiting: (summary.after_close_people, summary.after_close_days),
+        waiting: (
+            summary.clock_difference_people,
+            summary.clock_difference_days,
+        ),
     }
 }
 

@@ -6,7 +6,7 @@ import { fmtDate, fmtDateTime, fmtMinutes, fmtMonth, fmtWeekday } from "@console
 import { commitLabel } from "../../ui/composer/actions";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { Skipped } from "./domain/grid";
-import type { AfterCloseFilter } from "./domain/month-console-summary";
+import type { ClockDifferenceFilter } from "./domain/month-console-summary";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
 import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
@@ -245,7 +245,7 @@ export const closeRefusal = (error: unknown) => (code: string): string | undefin
 };
 
 /** What an after-close filter asks about. */
-export const afterCloseText = (filter: AfterCloseFilter) => t(filter === "owed" ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");
+export const clockDifferenceText = (filter: ClockDifferenceFilter) => t(filter === "owed" ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");
 
 /** How far a day clocked after the close falls short of its plan. */
 export const shortText = ({ short_minutes: short }: { short_minutes?: number }) => (short ? t("attendanceClose.after.short", { time: fmtMinutes(short) }) : undefined);
@@ -256,7 +256,7 @@ type Outside = { left_out_minutes?: number; time_missing?: boolean };
 export const outsideText = ({ entry_id, ...day }: Outside & { entry_id?: string }) => leftOutText([day], entry_id ? undefined : "attendanceClose.after.unpaid");
 
 /** Why days of an open month came after a close: the payroll of the company, of some of the days or of some pay groups is locked. */
-export function payrollLockText({ whole_month, pay_groups }: NonNullable<components["schemas"]["AttendanceMonthGridSummary"]["after_close_payroll_lock"]>, month: string) {
+export function payrollLockText({ whole_month, pay_groups }: NonNullable<components["schemas"]["AttendanceMonthGridSummary"]["clock_difference_payroll_lock"]>, month: string) {
   if (whole_month) return t("attendanceClose.after.payrollLocked", { month: monthText(month) });
   if (!pay_groups.length) return t("attendanceClose.after.payrollLockedPart", { month: monthText(month) });
   return t("attendanceClose.after.payrollLockedGroups", { month: monthText(month), groups: pay_groups.join(", ") });

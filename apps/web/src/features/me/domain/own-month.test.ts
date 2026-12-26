@@ -78,10 +78,10 @@ test("clock times with no record say so, and a clock-in alone is at work until i
   const clock = { in_minutes: 475, out_minutes: 1148 };
   expect(dayState(day("2026-11-09", { clock, marks: ["NO_RECORD"] }))).toBe("UNCOUNTED");
   expect(dayState(day("2026-11-09", { clock: { out_minutes: 1148 }, marks: ["NO_RECORD"] }))).toBe("UNCOUNTED");
-  expect(dayState(day("2026-11-09", { clock, marks: ["NO_RECORD"], after_close: true }))).toBe("AFTER_CLOSE");
+  expect(dayState(day("2026-11-09", { clock, marks: ["NO_RECORD"], waits_for_hr: true }))).toBe("WITH_HR");
   // Closed with the clock-in alone recorded, then clocked out.
   const entry = { kind: "CLOCK_IN_ONLY", segments: [{ start: 475, end: 476 }] } as OwnDay["entry"];
-  expect(dayState(day("2026-11-09", { entry, clock, marks: [], after_close: true }))).toBe("AFTER_CLOSE");
+  expect(dayState(day("2026-11-09", { entry, clock, marks: [], waits_for_hr: true }))).toBe("WITH_HR");
   // HR kept the record beside what was clocked after it.
   const recorded = { kind: "TIMES", segments: [{ start: 540, end: 1080 }] } as OwnDay["entry"];
   expect(dayState(day("2026-11-09", { entry: recorded, clock, marks: [], kept: {} }))).toBe("KEPT");

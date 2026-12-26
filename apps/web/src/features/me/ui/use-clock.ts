@@ -50,7 +50,7 @@ export function useClock(records: OwnClockRecords) {
     settle: true,
     onSuccess: created => {
       made.current = performance.now();
-      setReceipt(t(created.after_close ? "me.attendance.records.recordedAfterClose" : "me.attendance.records.recorded", { kind: t(`me.attendance.recordKind.${created.kind}`) }));
+      setReceipt(t(created.waits_for_hr ? "me.attendance.records.recordedWithHr" : "me.attendance.records.recorded", { kind: t(`me.attendance.recordKind.${created.kind}`) }));
     },
   });
   const now = records.error ? undefined : records.data;

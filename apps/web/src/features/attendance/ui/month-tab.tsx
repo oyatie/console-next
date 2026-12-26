@@ -18,12 +18,12 @@ import { shiftMonth } from "../domain/month";
 import { cellFacts, cellKey, draftState, fillSchedule, splitKey } from "../domain/grid";
 import { suggestFix } from "../domain/grammar";
 import { closed, pageState } from "../domain/month-state";
-import { adjustedText, afterCloseText, dayPaneHead, fillText, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
+import { adjustedText, clockDifferenceText, dayPaneHead, fillText, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { FirstSchedule } from "./first-schedule";
 import { KeepRecords, type KeepDay } from "./keep-records";
 import { MonthConsoleView } from "./month-console-view";
-import { afterCloseFilter, extractOpenIssues, filterMonthRows, recordsToKeep, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
+import { clockDifferenceFilter, extractOpenIssues, filterMonthRows, recordsToKeep, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
 import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
 import { SaveDock } from "./save-dock";
@@ -78,7 +78,7 @@ export function MonthTab() {
   const loaded: GridRow[] = useMemo(() => grid.data?.pages.flatMap((p) => p.rows) ?? [], [grid.data]);
   const total = firstPage?.people_total ?? 0;
   // A count of days clocked after the close is over everybody, so its days are read from the server, not from the pages loaded.
-  const lateFilter = afterCloseFilter(filter);
+  const lateFilter = clockDifferenceFilter(filter);
   const late = useInfiniteQuery({ ...monthGridPages(month, search.wp, search.unit, entityId, lateFilter ?? "owed"), enabled: !!lateFilter });
   const lateRows = useMemo(() => (held ? undefined : late.data?.pages.flatMap((p) => p.rows)), [held, late.data]);
   // Drafts typed under that filter keep the name and plan of a person on a page not loaded yet. Once the filter is off
@@ -187,7 +187,7 @@ export function MonthTab() {
     };
   }, [loaded, total, days, serverSummary]);
   const openIssues = useMemo(() => extractOpenIssues(loaded), [loaded]);
-  const lateDays = useMemo(() => (lateFilter ? { label: afterCloseText(lateFilter), days: extractOpenIssues(filteredRows, lateFilter) } : undefined), [filteredRows, lateFilter]);
+  const lateDays = useMemo(() => (lateFilter ? { label: clockDifferenceText(lateFilter), days: extractOpenIssues(filteredRows, lateFilter) } : undefined), [filteredRows, lateFilter]);
   const openIssue = (item: OpenIssueRow) => {
     setRange(at(item.employeeId, item.date));
     openDayDock(item.employeeId, item.date, item.own);

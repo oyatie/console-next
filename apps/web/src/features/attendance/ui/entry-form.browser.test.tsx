@@ -133,13 +133,13 @@ test("a day clocked after the close is decided with its record: the save names t
   const late = (left_out_minutes: number) => ({ owed: true, clocked_at, entry_id: ENTRY, left_out_minutes });
   await page.route("**/api/v1/attendance/people/*/month**", (route) => route.fulfill({ json: {
     employee_id: PERSON, name: "Kim", month: "2026-10", month_state: { state: "OPEN" }, history: [],
-    days: [{ date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: ["NO_RECORD"], recognition: {}, clock: { in_minutes: 540, out_minutes: 1260, clocked_minutes: 720 }, after_close: { owed: true, clocked_at } }],
+    days: [{ date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: ["NO_RECORD"], recognition: {}, clock: { in_minutes: 540, out_minutes: 1260, clocked_minutes: 720 }, clock_difference: { owed: true, clocked_at } }],
   } }));
   await page.route("**/api/v1/attendance/entries/preview", (route: Route) => {
     const { cells: [cell] } = route.request().postDataJSON() as { cells: [{ value: string; clocked_at: string }] };
     asked.push(cell.clocked_at);
     return route.fulfill({ json: {
-      cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: "OK", after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], recognition: {}, ...(cell.value === "9-18" ? { after_close: late(180) } : {}) } }],
+      cells: [{ employee_id: PERSON, work_date: "2026-10-06", status: "OK", after: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: [], recognition: {}, ...(cell.value === "9-18" ? { clock_difference: late(180) } : {}) } }],
       ok: 1, unchanged: 0, refused: 0, conflicts: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 },
     } });
   });
