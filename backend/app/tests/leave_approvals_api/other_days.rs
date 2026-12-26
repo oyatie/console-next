@@ -78,7 +78,12 @@ impl World {
             .call(&self.requester, "GET", "/api/v1/me/action-inbox", None)
             .await;
         assert_eq!(status, StatusCode::OK, "{page}");
-        page["items"].as_array().unwrap().clone()
+        let items = page["items"].as_array().unwrap().iter();
+        // The request itself stands among them too, waiting for others.
+        items
+            .filter(|i| i["kind"] != "leave_waiting")
+            .cloned()
+            .collect()
     }
 
     pub(crate) async fn file(&self, start: Date, end: Date) -> String {

@@ -26,6 +26,8 @@ mod other_days_race;
 mod other_days_refused;
 #[path = "leave_approvals_api/own.rs"]
 mod own;
+#[path = "leave_approvals_api/own_to_dos.rs"]
+mod own_to_dos;
 #[path = "../../test-support/person_fixtures.rs"]
 mod people;
 #[path = "leave_approvals_api/persons.rs"]

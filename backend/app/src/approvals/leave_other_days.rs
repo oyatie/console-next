@@ -19,27 +19,26 @@ pub(super) const MOVED_SQL: &str = "(SELECT jsonb_build_object('start_date', o.s
      (SELECT jsonb_build_object('id', 'leave:' || n.id, 'start_date', n.start_date, 'end_date', n.end_date) \
         FROM leave_requests n WHERE n.org_id = lr.org_id AND n.moved_from = lr.id) AS moved_to";
 
-/// One request of the caller's own whose days an approver asked about.
+/// One undecided request of the caller's own, with what an approver asked about its days.
 #[derive(sqlx::FromRow)]
-pub(crate) struct AskedLeave {
+pub(crate) struct OwnLeave {
     #[sqlx(flatten)]
     pub leave: PendingLeave,
-    pub asked_at: OffsetDateTime,
-    pub other_days: Json<Value>,
+    pub asked_at: Option<OffsetDateTime>,
+    pub other_days: Option<Json<Value>>,
 }
 
-pub(crate) async fn asked(
+pub(crate) async fn own(
     tx: &mut Transaction<'_, Postgres>,
     p: &Principal,
-) -> Result<Vec<AskedLeave>, KernelError> {
+) -> Result<Vec<OwnLeave>, KernelError> {
     let mut query = QueryBuilder::new(format!(
         "SELECT lr.id, lr.created_at, {} AS document_no, e.name, lr.subject_employee_id, lr.leave_type, \
                 lr.partial_day_period, lr.start_date, lr.end_date, lr.other_days_asked_at AS asked_at, \
                 {OTHER_DAYS_SQL} AS other_days \
            FROM leave_requests lr \
            JOIN person_employees_current e ON e.org_id = lr.org_id AND e.id = lr.subject_employee_id \
-          WHERE lr.status = 'pending' AND lr.other_days_asked_at IS NOT NULL \
-            AND lr.other_days_kept_at IS NULL AND lr.org_id = ",
+          WHERE lr.status = 'pending' AND lr.org_id = ",
         leave_query::DOCUMENT_NO
     ));
     query.push_bind(p.org_id.as_uuid());

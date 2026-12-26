@@ -40,7 +40,7 @@ impl InboxFilter {
             InboxFilter::Turn => source != S::TodoRequested,
             InboxFilter::Waiting => matches!(
                 source,
-                S::OrgChange | S::EntityCorrections | S::TodoRequested
+                S::OrgChange | S::EntityCorrections | S::Leave | S::TodoRequested
             ),
             InboxFilter::Scheduled => source == S::OrgChange,
             InboxFilter::Failures => source == S::HrLifecycle,
@@ -68,7 +68,6 @@ impl InboxFilter {
                     | S::HrLifecycle
                     | S::Setup
                     | S::GrantNotice
-                    | S::Leave
                     | S::Payroll
                     | S::Governance
                     | S::RegistrationChecks
@@ -330,6 +329,7 @@ mod tests {
             S::EntityCorrections,
             S::PrivacyRequests,
             S::AccountBindingReview,
+            S::Leave,
             S::SoleHolderReview,
             S::AccessMoves,
             S::TodoAssigned,
@@ -343,7 +343,12 @@ mod tests {
             (InboxFilter::Turn, &turn[..]),
             (
                 InboxFilter::Waiting,
-                &[S::OrgChange, S::EntityCorrections, S::TodoRequested][..],
+                &[
+                    S::OrgChange,
+                    S::EntityCorrections,
+                    S::Leave,
+                    S::TodoRequested,
+                ][..],
             ),
             (InboxFilter::Scheduled, &[S::OrgChange][..]),
             (InboxFilter::Failures, &[S::HrLifecycle][..]),

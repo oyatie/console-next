@@ -31,6 +31,7 @@ fn record_types(link_kind: &str) -> &'static [&'static str] {
         "access" => &["access_grants"],
         "exit_case" => &["employee_exit_case"],
         "todo" => &["todo"],
+        "my_leave" => &["leave_request"],
         _ => &[],
     }
 }
@@ -52,6 +53,12 @@ pub(super) struct ActivityPage {
 /// The verb of an audit action code (`change_request.decide`, `period_lock.unlock_request`,
 /// `org_change.apply.op`): the last known word after the domain prefix, else `other`.
 fn verb(action: &str) -> &'static str {
+    match action {
+        "leave_request.create" => return "submit",
+        "leave_request.other_days_ask" => return "ask_other_days",
+        "leave_request.other_days_keep" => return "keep_days",
+        _ => {}
+    }
     for segment in action
         .split('.')
         .skip(1)
@@ -164,7 +171,12 @@ pub(super) async fn list(
                     .unwrap_or_default()
                     .to_owned()
             };
-            (field("kind"), field("id"))
+            let (kind, id) = (field("kind"), field("id"));
+            // Leave to decide is linked by its approval document, which is the request itself.
+            match id.strip_prefix("leave:") {
+                Some(request) => ("my_leave".to_owned(), request.to_owned()),
+                None => (kind, id),
+            }
         }
         Resolved::Missing => {
             return Err(KernelError::not_found("no such inbox item")
@@ -243,6 +255,9 @@ mod tests {
             ("period_lock.unlock_approve", "approve"),
             ("period_lock.unlock_reject", "reject"),
             ("access.grant.notice", "confirm"),
+            ("leave_request.create", "submit"),
+            ("leave_request.other_days_ask", "ask_other_days"),
+            ("leave_request.other_days_keep", "keep_days"),
             ("employee.exit.report", "other"),
             ("", "other"),
         ] {

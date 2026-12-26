@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Leave waiting for the caller's decision, which is the approval inbox's own pending box, and the caller's own
-//! leave whose days an approver asked about.
+//! undecided leave: it waits for others, and what an approver asked about its days is the caller's to answer.
 use console_action_inbox_application::{
     ActionInboxLink, ActionInboxSourceItem, ActionInboxSourcePage, ActionInboxSourceQuery,
     page_source_items,
@@ -17,7 +17,7 @@ pub(crate) async fn page(
     query: ActionInboxSourceQuery,
 ) -> Result<ActionInboxSourcePage, KernelError> {
     let principal = principal.clone();
-    let (pending, asked) = console_platform_db::with_org_conn::<_, _, crate::error::AppError>(
+    let (pending, own) = console_platform_db::with_org_conn::<_, _, crate::error::AppError>(
         pool,
         principal.org_id,
         move |tx| {
@@ -27,10 +27,10 @@ pub(crate) async fn page(
                 let pending = crate::approvals::leave_query::pending(tx, &principal)
                     .await
                     .map_err(failed)?;
-                let asked = crate::approvals::leave_other_days::asked(tx, &principal)
+                let own = crate::approvals::leave_other_days::own(tx, &principal)
                     .await
                     .map_err(failed)?;
-                Ok((pending, asked))
+                Ok((pending, own))
             })
         },
     )
@@ -56,22 +56,28 @@ pub(crate) async fn page(
             }
         })
         .collect();
-    items.extend(asked.into_iter().map(|asked| {
-        let mut context = days(&asked.leave);
-        context["other_days"] = asked.other_days.0;
-        let asker = context["other_days"]["asked_by"].as_str();
-        let title = asker.unwrap_or(&asked.leave.document_no).to_owned();
-        ActionInboxSourceItem {
-            links: vec![link("my_leave", asked.leave.id.to_string())],
-            ..item(
-                "leave_other_days",
-                title,
-                &asked.leave,
-                context,
-                asked.asked_at,
-            )
+    for own in own {
+        let leave = &own.leave;
+        let mine = |kind, title, context, at| ActionInboxSourceItem {
+            links: vec![link("my_leave", leave.id.to_string())],
+            ..item(kind, title, leave, context, at)
+        };
+        items.push(mine(
+            "leave_waiting",
+            leave.name.clone(),
+            days(leave),
+            leave.created_at,
+        ));
+        if let (Some(at), Some(asked)) = (own.asked_at, own.other_days)
+            && asked["kept"] == false
+        {
+            let title = asked["asked_by"].as_str().unwrap_or(&leave.document_no);
+            let title = title.to_owned();
+            let mut context = days(leave);
+            context["other_days"] = asked.0;
+            items.push(mine("leave_other_days", title, context, at));
         }
-    }));
+    }
     let total = items.len();
     let (items, has_more) = page_source_items(items, &query);
     Ok(ActionInboxSourcePage {
