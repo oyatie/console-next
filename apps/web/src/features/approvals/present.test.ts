@@ -182,6 +182,8 @@ test("decisionRefusalText, approvalRouteSteps, and relatedApprovalLinks cover bu
   i18n.set("en");
   expect(decisionRefusalText("step_up_required")).toBe(t("approvals.bulk.stepUpRequired"));
   expect(decisionRefusalText("bulk_decision_disabled")).toBe(t("approvals.bulk.disabled"));
+  expect(decisionRefusalText("period_busy")).toBe(t("approvals.bulk.busy"));
+  expect(decisionRefusalText("payroll_busy")).toBe(t("approvals.bulk.busy"));
   expect(decisionRefusalText("approval_delegation_sod_violation")).toBe(t("approvals.viewer.delegationSod"));
 
   const doc: ApprovalDocument = {

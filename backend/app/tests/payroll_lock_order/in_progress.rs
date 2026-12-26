@@ -13,7 +13,7 @@ use time::macros::date;
 use tower::ServiceExt;
 
 /// A limit for a lock well below a statement's, so that the wait for a month ends as one.
-const LIMITS: Option<&str> = Some(
+pub(super) const LIMITS: Option<&str> = Some(
     "SET statement_timeout = '30s'; SET lock_timeout = '5s'; \
      SET idle_in_transaction_session_timeout = '30s'; SET transaction_timeout = '45s'",
 );

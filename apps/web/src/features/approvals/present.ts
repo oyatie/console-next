@@ -2,6 +2,7 @@
 import { t } from "@console/i18n";
 import { codeText } from "../../lib/labels";
 import { shortMonthDay } from "../../lib/pure/kst-day";
+import { REFUSED_BEFORE_WRITE } from "../../lib/react/command";
 import { catalogRefusal } from "../../lib/refusal";
 import { describeOp } from "../../reference/org/present";
 import type { ApprovalDocument, ApprovalItem, ApprovalPage, ApprovalViewer } from "./api";
@@ -20,6 +21,8 @@ export const decisionRefusalText = (code: string) =>
             ? t("approvals.viewer.delegationSod")
             : code === "bulk_decision_disabled"
               ? t("approvals.bulk.disabled")
+              : REFUSED_BEFORE_WRITE.has(code)
+                ? t("approvals.bulk.busy")
               : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, t("approvals.viewer.blockedHint"));
 
 /** The server decides at most this many items in one bulk request and refuses a larger batch whole. */

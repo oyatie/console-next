@@ -198,3 +198,5 @@ mod exit_settlement;
 mod hr_change;
 #[path = "payroll_lock_order/in_progress.rs"]
 mod in_progress;
+#[path = "payroll_lock_order/in_progress_bulk.rs"]
+mod in_progress_bulk;
