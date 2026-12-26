@@ -43,7 +43,7 @@ use self::apply::{Advanced, advance};
 use self::rows::{NewJob, NewLine};
 use self::types::{
     CloseJob, OpenExitCase, WorkplaceClosePlanRequest, WorkplaceClosePlanView, conflict,
-    entity_error, field,
+    entity_error, field, locked_periods, plan_refused,
 };
 use self::validate::{Holdings, check};
 use crate::clock::today_kst;
@@ -171,6 +171,12 @@ impl HrService {
                 let people = entity::people_at(tx, workplace, &ids, today).await.map_err(entity_error)?;
                 let at = Holdings { scope: &scope, units: &units, people: &people };
                 let mut lines = check(tx, who.org, &at, &body).await?;
+                if lines.iter().any(|l| matches!(l.action, "TRANSFER" | "GROUP_TRANSFER")) {
+                    let locked = locked_periods(tx, on).await?;
+                    if !locked.is_empty() {
+                        return Err(plan_refused("close_plan_refused", locked));
+                    }
+                }
                 let mut events = open_exits(tx, &who, on, &mut lines).await?;
                 events.extend(group::record_group_transfers(tx, &who, on, today, &mut lines).await?);
                 let job = NewJob { id: Uuid::new_v4(), workplace_id: workplace, legal_entity_id: scope.legal_entity_id, closed_on: on,
@@ -295,6 +301,6 @@ async fn open_exits(
     if refusals.is_empty() {
         Ok(events)
     } else {
-        Err(types::plan_refused("close_plan_refused", refusals))
+        Err(plan_refused("close_plan_refused", refusals))
     }
 }

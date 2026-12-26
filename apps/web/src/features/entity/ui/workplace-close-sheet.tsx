@@ -17,8 +17,8 @@ import { workplaceName } from "../domain/view";
 import type { Place, StructureAct } from "../../../reference/org/domain/structure";
 import { cancelClose, CLOSE_READS, closePlanQuery, planClose, refusalsOf, type CloseJob, type ClosePlanView } from "../../../reference/close/api";
 import { EMPTY, missing, request, type Draft, type Missing } from "../../../reference/close/domain/plan";
-import { CloseJobPanel } from "./close-job";
-import { subjectName, whyText } from "../../../reference/close/present";
+import { CloseJobPanel, RefusedLines, UnlockLinks } from "./close-job";
+import { lockedText } from "../../../reference/close/present";
 import { ClosePreview } from "./close-preview";
 import { PlanPeople } from "./close-plan-people";
 import { ClosePlan } from "./workplace-close-plan";
@@ -93,12 +93,9 @@ function Body({ e, view, place, onClose, onAct }: { e: LegalEntity; view: CloseP
       onClose={onClose}
       pending={plan.isPending}
       notice={
-        <CommandError error={plan.error}>
-          {refused.length > 0 && (
-            <ul className={css.list}>
-              {refused.map((r) => <li key={`${r.employee_id ?? r.org_unit_id}${r.code}`}>{t("workplace.close.refusedLine", { who: subjectName(view, r), why: whyText(r.code) })}</li>)}
-            </ul>
-          )}
+        <CommandError error={plan.error} own={() => lockedText(refused)}>
+          <UnlockLinks refusals={refused} />
+          <RefusedLines view={view} refusals={refused} />
         </CommandError>
       }
       consequence={

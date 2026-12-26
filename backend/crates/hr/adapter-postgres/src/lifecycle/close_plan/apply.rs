@@ -11,7 +11,7 @@
 use console_entity_adapter_postgres::OrgUnitSetupWritePort;
 use console_entity_adapter_postgres::workplace_close_plan::{self as entity, CloseActor};
 use console_kernel_core::{AuditEvent, OrgId, UserId};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
@@ -114,19 +114,6 @@ pub(crate) async fn advance(
     Ok(Advanced::Applied)
 }
 
-pub(super) fn line_refusal(employee: Uuid, e: HrError) -> Value {
-    let mut r = json!({ "employee_id": employee, "code": e.code, "message": e.message });
-    if let Some(field) = e
-        .refusals
-        .as_ref()
-        .and_then(|x| x.get(0))
-        .and_then(|x| x.get("field"))
-    {
-        r["field"] = field.clone();
-    }
-    r
-}
-
 pub(super) async fn open_trails(
     tx: Tx<'_, '_>,
     org: OrgId,
@@ -159,7 +146,7 @@ pub(super) async fn open_trails(
                     Ok(()) => sp.commit().await?,
                     Err(e) if e.status.is_client_error() => {
                         sp.rollback().await?;
-                        refusals.push(line_refusal(employee, e));
+                        refusals.push(e.naming(employee));
                     }
                     Err(e) => return Err(e),
                 }

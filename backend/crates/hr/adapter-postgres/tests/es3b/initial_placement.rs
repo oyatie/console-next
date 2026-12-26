@@ -228,7 +228,7 @@ async fn a_bulk_move_moves_nobody_when_one_of_them_cannot_move(pool: PgPool) {
     let movable = f.employee;
     f.employee = sqlx::query_scalar(
         "INSERT INTO employees (org_id,company,name,source_filename,source_sheet,source_row,source_key) \
-         VALUES ($1,'Co','오늘 온 직원','test','test',1,$2) RETURNING id",
+         VALUES ($1,'Co','Came today','test','test',1,$2) RETURNING id",
     )
     .bind(f.org)
     .bind(Uuid::new_v4().to_string())
@@ -248,8 +248,12 @@ async fn a_bulk_move_moves_nobody_when_one_of_them_cannot_move(pool: PgPool) {
     let refused = order(&[movable, f.employee]).await.unwrap_err();
     assert_eq!(
         (refused.status.as_u16(), refused.code),
-        (409, "assignment_starts_on_move_date")
+        (422, "bulk_lifecycle_refused")
     );
+    let named = refused.refusals.as_ref().unwrap().as_array().unwrap();
+    assert_eq!(named.len(), 1);
+    assert_eq!(named[0]["employee_id"], f.employee.to_string());
+    assert_eq!(named[0]["code"], "assignment_starts_on_move_date");
     let at = async |workplace: Uuid| -> i64 {
         sqlx::query_scalar(
             "SELECT count(*) FROM employment_assignments \

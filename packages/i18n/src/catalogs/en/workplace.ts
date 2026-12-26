@@ -219,6 +219,7 @@ export const enWorkplace = {
   "workplace.close.job.waitingList": "Exits still to confirm",
   "workplace.close.job.exits": "Open the exits list",
   "workplace.close.job.failure": "The plan for {count, number} people could not be applied on the day, so nothing changed. Plan again.",
+  "workplace.close.periodLocked": "The {periods} {count, plural, one {period is} other {periods are}} locked. Unlock {count, plural, one {it} other {them}} or choose another closing date.",
   "workplace.close.job.replan": "Plan again",
   "workplace.close.cancel": "Cancel the planned close",
   "workplace.close.cancelled": "The close of {name} was cancelled",

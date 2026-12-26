@@ -104,14 +104,12 @@ async fn bulk_appointments_keep_employee_pairs_and_refuse_a_frozen_date_before_w
         .await
         .unwrap();
     assert_eq!(result, replay);
-    assert_eq!(
-        queries
-            .statements()
-            .iter()
-            .filter(|sql| sql.contains("UPDATE employees"))
-            .count(),
-        1
-    );
+    let statements = queries.statements();
+    let count = |holds: &dyn Fn(&str) -> bool| statements.iter().filter(|sql| holds(sql)).count();
+    assert_eq!(count(&|sql| sql.contains("UPDATE employees")), 1);
+    // Nobody moves: locking the placements would only stand in the way of who does move them.
+    let locks_placements = |sql: &str| sql.contains("ORDER BY employee_id FOR UPDATE");
+    assert_eq!(count(&locks_placements), 0);
     for (id, company, position, version) in before {
         let head: (String, Option<String>, i32, Option<String>) =
             sqlx::query_as("SELECT company,position,head_version,job FROM employees WHERE id=$1")

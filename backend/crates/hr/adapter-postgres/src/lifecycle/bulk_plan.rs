@@ -10,7 +10,7 @@ use console_hr_domain::lifecycle::classification::ClassificationChange;
 use console_hr_domain::lifecycle::event::NormalizedEmployeeLifecycleTransition;
 use console_hr_domain::text::{normalize_enum_text, parse_yyyy_mm_dd};
 use console_kernel_core::OrgId;
-use serde_json::{Value, json};
+use serde_json::Value;
 use time::Date;
 use uuid::Uuid;
 
@@ -186,7 +186,12 @@ pub(super) async fn plan_bulk(
     let mut heads = load_employee_heads(tx, org_uuid, &employee_ids).await?;
     let mut schedules = load_schedules_many(tx, org_uuid, &employee_ids).await?;
     let on = parse_yyyy_mm_dd(&batch.effective_date)?;
-    let mut lookups = Lookups::of_people(tx, org_uuid, &employee_ids, on).await?;
+    // Only a transfer asks where they work, and locks it.
+    let mut lookups = if batch.event_type == "TRANSFER" {
+        Lookups::of_people(tx, org_uuid, &employee_ids, on).await?
+    } else {
+        Lookups::default()
+    };
     let (mut loaded, mut refusals) = (BTreeMap::new(), Vec::new());
     for employee_id in distinct {
         let transition = transition_for(&batch, &input.units, employee_id);
@@ -208,16 +213,7 @@ pub(super) async fn plan_bulk(
                 loaded.insert(employee_id, prepared);
             }
             Err(error) if error.status.is_client_error() => {
-                let mut refusal = json!({
-                    "employee_id": employee_id,
-                    "code": error.code,
-                    "message": error.message,
-                });
-                // The input the refusal names (TR-33 `transfer_cross_entity`).
-                if let Some(field) = error.refusals.as_ref().and_then(|r| r[0].get("field")) {
-                    refusal["field"] = field.clone();
-                }
-                refusals.push(refusal);
+                refusals.push(error.naming(employee_id));
             }
             Err(error) => return Err(error),
         }
@@ -268,9 +264,15 @@ async fn prepare_one(
         check_fixed_term_renewal(tx, org_uuid, employee_id, &prepared.transition, None).await?;
     }
     let on = parse_yyyy_mm_dd(&prepared.transition.effective_date)?;
-    let initial = match lookups.placement(tx, org_uuid, employee_id, on).await? {
-        Some(_) => None,
-        None => initial_placement(tx, org_uuid, employee_id, &prepared).await?,
+    let initial = if prepared.transition.event_type == "TRANSFER"
+        && lookups
+            .placement(tx, org_uuid, employee_id, on)
+            .await?
+            .is_none()
+    {
+        initial_placement(tx, org_uuid, employee_id, &prepared).await?
+    } else {
+        None
     };
     Ok(PreparedBulkEvent {
         event: prepared,

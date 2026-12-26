@@ -66,14 +66,16 @@ pub async fn move_many_in_tx(
     moves: &[Move],
 ) -> Result<Vec<(Uuid, KernelError)>, KernelError> {
     let mut entities = BTreeMap::new();
-    for workplace in moves.iter().map(|m| m.to.workplace_id) {
-        if !entities.contains_key(&workplace) {
-            let entity = match open_workplace_entity(conn, org, workplace, Some(on)).await {
-                Err(fault) if fault.kind == ErrorKind::Internal => return Err(fault),
-                judged => judged,
-            };
-            entities.insert(workplace, entity);
-        }
+    for workplace in moves
+        .iter()
+        .map(|m| m.to.workplace_id)
+        .collect::<BTreeSet<_>>()
+    {
+        let entity = match open_workplace_entity(conn, org, workplace, Some(on)).await {
+            Err(fault) if fault.kind == ErrorKind::Internal => return Err(fault),
+            judged => judged,
+        };
+        entities.insert(workplace, entity);
     }
     let employees: Vec<Uuid> = moves.iter().map(|m| m.employee_id).collect();
     let later: BTreeSet<Uuid> = sqlx::query_scalar(

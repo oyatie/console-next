@@ -9,7 +9,7 @@ use uuid::Uuid;
 /// The freeze domains §3.9.1 names — payroll close and accounting close. One list, mirroring
 /// the org-change adapter's `FREEZE_DOMAINS`, so an employment change and an org
 /// change can never freeze on a different set of windows.
-const EMPLOYMENT_FREEZE_DOMAINS: [PeriodLockDomain; 2] =
+pub const EMPLOYMENT_FREEZE_DOMAINS: [PeriodLockDomain; 2] =
     [PeriodLockDomain::Payroll, PeriodLockDomain::Accounting];
 
 /// The tenant business date (KST, UTC+9) of an instant, mirroring the org-change

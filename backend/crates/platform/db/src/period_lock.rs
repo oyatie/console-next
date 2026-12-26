@@ -14,6 +14,7 @@
 //! caller can render an actionable "period closed" error.
 
 use console_kernel_core::KernelError;
+use sqlx::postgres::PgRow;
 use sqlx::{Acquire, Postgres, Row, Transaction};
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
@@ -122,14 +123,33 @@ pub async fn assert_employee_payroll_period_open(
     check_open(tx, domain, date, date, &groups).await
 }
 
-async fn check_open(
+/// The locked period of `domain` that holds `date`: its lock, first and last day. For a refusal that
+/// names the period once instead of repeating the sentence of [`assert_period_open`].
+pub async fn locked_period(
+    tx: &mut Transaction<'_, Postgres>,
+    domain: PeriodLockDomain,
+    date: Date,
+) -> Result<Option<(Uuid, Date, Date)>, sqlx::Error> {
+    lock_over(tx, domain, date, date, &[])
+        .await?
+        .map(|lock| {
+            Ok((
+                lock.try_get("id")?,
+                lock.try_get("period_start")?,
+                lock.try_get("period_end")?,
+            ))
+        })
+        .transpose()
+}
+
+async fn lock_over(
     tx: &mut Transaction<'_, Postgres>,
     domain: PeriodLockDomain,
     start: Date,
     end: Date,
     groups: &[Uuid],
-) -> Result<(), KernelError> {
-    let lock = sqlx::query(
+) -> Result<Option<PgRow>, sqlx::Error> {
+    sqlx::query(
         "SELECT id, locked_by, locked_at, period_start, period_end FROM period_locks \
          WHERE domain = $1 AND (pay_group_id IS NULL OR pay_group_id = ANY($4)) AND period_lock_effective(period_locks) \
            AND period_start <= $3 AND period_end >= $2 \
@@ -141,7 +161,18 @@ async fn check_open(
     .bind(groups)
     .fetch_optional(tx.as_mut())
     .await
-    .map_err(|e| kernel_internal(DbError::Sqlx(e)))?;
+}
+
+async fn check_open(
+    tx: &mut Transaction<'_, Postgres>,
+    domain: PeriodLockDomain,
+    start: Date,
+    end: Date,
+    groups: &[Uuid],
+) -> Result<(), KernelError> {
+    let lock = lock_over(tx, domain, start, end, groups)
+        .await
+        .map_err(|e| kernel_internal(DbError::Sqlx(e)))?;
 
     if let Some(row) = lock {
         let lock_id: Uuid = row.try_get("id").map_err(sqlx_internal)?;

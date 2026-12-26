@@ -221,6 +221,7 @@ export const koWorkplace: Record<keyof typeof enWorkplace, string> = {
   "workplace.close.job.waitingList": "확인을 기다리는 퇴직",
   "workplace.close.job.exits": "퇴직 처리 목록 보기",
   "workplace.close.job.failure": "{count, number}명의 계획이 그날 적용되지 않아 아무것도 바뀌지 않았습니다. 계획을 다시 세웁니다.",
+  "workplace.close.periodLocked": "{periods} 기간이 잠겨 있습니다. 잠금을 해제하거나 다른 폐쇄일을 선택하십시오.",
   "workplace.close.job.replan": "계획 다시 수립",
   "workplace.close.cancel": "폐쇄 계획 취소",
   "workplace.close.cancelled": "{name} 폐쇄 계획을 취소했습니다",

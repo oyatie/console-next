@@ -125,8 +125,9 @@ impl HrService {
                 let together = applies_together(&input.transition.event_type);
                 if together {
                     let refused = apply_together_in_tx(tx, (*org.as_uuid(), *actor.as_uuid()), &records, &hooks).await?;
-                    if let Some((_, refusal)) = refused.into_iter().next() {
-                        return Err(refusal);
+                    if !refused.is_empty() {
+                        let refusals = refused.into_iter().map(|(person, e)| e.naming(person)).collect();
+                        return Err(HrError::bulk_refused(refusals, employee_ids.len()));
                     }
                 }
                 for (n, (id, employee_id, event)) in records.iter().enumerate() {

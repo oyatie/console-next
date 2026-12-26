@@ -9,7 +9,8 @@ use console_ontology_canonical_adapter_postgres::employment;
 use console_ontology_canonical_adapter_postgres::person::PersonError;
 use console_platform_db::DbError;
 use http::StatusCode;
-use serde_json::Value;
+use serde_json::{Value, json};
+use uuid::Uuid;
 
 #[derive(Debug)]
 pub struct HrError {
@@ -55,6 +56,16 @@ impl HrError {
             message: format!("{ack} is required for {event_type}"),
             refusals: None,
         }
+    }
+
+    /// This refusal as the entry of one person in a batch's `refusals`, with the input it names.
+    pub(crate) fn naming(self, employee: Uuid) -> Value {
+        let mut entry =
+            json!({ "employee_id": employee, "code": self.code, "message": self.message });
+        if let Some(field) = self.refusals.as_ref().and_then(|r| r.get(0)?.get("field")) {
+            entry["field"] = field.clone();
+        }
+        entry
     }
 
     /// 422 `bulk_lifecycle_refused`: some employees in an all-or-nothing batch

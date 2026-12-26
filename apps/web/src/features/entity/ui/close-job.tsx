@@ -6,7 +6,7 @@ import { Chip } from "../../../ui/chip";
 import { WORKPLACE_CLOSE_STATE } from "../../../lib/labels";
 import type { CloseJob, ClosePlanView } from "../../../reference/close/api";
 import { jobCounts } from "../../../reference/close/domain/plan";
-import { subjectName, whyText } from "../../../reference/close/present";
+import { lockedOf, lockedText, namedOf, subjectName, whyText, type CloseRefusal } from "../../../reference/close/present";
 import css from "../../../reference/org/ui/structure.module.css";
 
 /**
@@ -18,7 +18,10 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
   const date = fmtDate(job.closed_on);
   const waiting = job.lines.filter((l) => l.action === "EXIT" && !l.done);
   const groups = job.lines.filter((l) => l.action === "GROUP_TRANSFER" && !l.done);
-  const failed = ((job.failure as { refusals?: { employee_id?: string; org_unit_id?: string; code?: string }[] } | null)?.refusals ?? []);
+  const failure = job.failure as { code?: string; refusals?: CloseRefusal[] } | null;
+  const refusals = failure?.refusals ?? [];
+  const named = namedOf(refusals);
+  const locked = lockedText(refusals);
   return (
     <section className={css.stack} aria-labelledby="close-job" role="status">
       <h3 id="close-job" className={css.secH}>
@@ -56,12 +59,27 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
       )}
       {job.state === "FAILED" && (
         <Banner tone="danger">
-          <p>{t("workplace.close.job.failure", { count: failed.length })}</p>
-          <ul className={css.list}>
-            {failed.map((r) => <li key={`${r.employee_id ?? r.org_unit_id}`}>{t("workplace.close.refusedLine", { who: subjectName(view, r), why: whyText(r.code ?? "") })}</li>)}
-          </ul>
+          {locked && <p>{locked}</p>}
+          <UnlockLinks refusals={refusals} />
+          {named.length > 0 && <p>{t("workplace.close.job.failure", { count: named.length })}</p>}
+          {!locked && named.length === 0 && <p>{t("workplace.close.why.other", { code: failure?.code ?? "" })}</p>}
+          <RefusedLines view={view} refusals={refusals} />
         </Banner>
       )}
     </section>
   );
 }
+
+/** Each person or department that could not go as planned, and why. */
+export function RefusedLines({ view, refusals }: { view: ClosePlanView; refusals: readonly CloseRefusal[] }) {
+  const named = namedOf(refusals);
+  return named.length > 0 && (
+    <ul className={css.list}>
+      {named.map((r) => <li key={`${r.employee_id ?? r.org_unit_id}${r.code}`}>{t("workplace.close.refusedLine", { who: subjectName(view, r), why: whyText(r.code ?? "") })}</li>)}
+    </ul>
+  );
+}
+
+/** The way to each locked period, in a tab of its own: the plan on this sheet is not saved yet. */
+export const UnlockLinks = ({ refusals }: { refusals: readonly CloseRefusal[] }) =>
+  lockedOf(refusals).map((l) => <Link key={l.lock} className="link" to="/people/period-locks" search={{ unlock: l.lock }} target="_blank" rel="noopener noreferrer">{t("periodLocks.unlockOne", l)}</Link>);

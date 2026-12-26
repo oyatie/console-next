@@ -63,6 +63,6 @@ pub use governance_finding::{
 pub use period_lock::{
     AttendanceQueue, PERIOD_LOCKED, PeriodLockDomain, assert_employee_payroll_period_open,
     assert_period_open, assert_period_open_range, await_period_lock_key, lock_close_key,
-    lock_period_lock_key, queue_attendance_change,
+    lock_period_lock_key, locked_period, queue_attendance_change,
 };
 pub use versioning::{ObjectVersionRecord, ObjectVersions};

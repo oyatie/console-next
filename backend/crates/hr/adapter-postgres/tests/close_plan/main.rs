@@ -13,6 +13,7 @@ mod close_support;
 mod common;
 mod fixture;
 mod group;
+mod locked_period;
 mod refusals;
 mod scheduled;
 #[allow(dead_code)]

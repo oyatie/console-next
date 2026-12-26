@@ -3,9 +3,13 @@
 use console_entity_adapter_postgres::PgEntityError;
 use console_entity_adapter_postgres::workplace_close_plan::{ClosePerson, CloseScope, ScopeUnit};
 use console_kernel_core::ErrorKind;
+use console_ontology_canonical_adapter_postgres::employment::EMPLOYMENT_FREEZE_DOMAINS;
+use console_platform_db::{PERIOD_LOCKED, locked_period};
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sqlx::{Postgres, Transaction};
+use time::Date;
 use uuid::Uuid;
 
 use crate::HrError;
@@ -163,6 +167,24 @@ pub(crate) fn plan_refused(code: &'static str, refusals: Vec<Value>) -> HrError 
         ),
         refusals: Some(Box::new(Value::Array(refusals))),
     }
+}
+
+/// The locked payroll and accounting periods that hold `on`. Each is one refusal without a person:
+/// it holds for everybody the plan moves that day.
+pub(super) async fn locked_periods(
+    tx: &mut Transaction<'_, Postgres>,
+    on: Date,
+) -> Result<Vec<Value>, HrError> {
+    let mut locked = Vec::new();
+    for domain in EMPLOYMENT_FREEZE_DOMAINS {
+        if let Some((lock, from, to)) = locked_period(tx, domain, on).await? {
+            locked.push(
+                json!({ "code": PERIOD_LOCKED, "domain": domain.as_str(), "lock_id": lock,
+                "period_start": from.to_string(), "period_end": to.to_string() }),
+            );
+        }
+    }
+    Ok(locked)
 }
 
 pub(crate) fn conflict(code: &'static str, message: &str) -> HrError {

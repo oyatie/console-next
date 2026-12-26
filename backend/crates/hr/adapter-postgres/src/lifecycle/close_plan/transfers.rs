@@ -6,14 +6,16 @@
 
 use console_kernel_core::{AuditEvent, OrgId, UserId};
 use console_platform_authz::Feature::EmployeeDirectoryManage;
+use console_platform_db::PERIOD_LOCKED;
 use console_platform_db::statutory_read::load_statutory_register;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::apply::{NOTE, line_refusal, open_trails};
+use super::apply::{NOTE, open_trails};
 use super::rows::{self, Head, Line};
+use super::types::locked_periods;
 use crate::HrError;
 use crate::lifecycle::guards::{RecordGuards, check_record_guards_with_facts};
 use crate::lifecycle::hooks::LifecycleTrailHooks;
@@ -32,7 +34,7 @@ use crate::own_record::{
 type Tx<'a, 'b> = &'a mut Transaction<'b, Postgres>;
 
 /// Records the transfer of every line and marks it done. Returns the refused lines, each with its
-/// person: the caller rolls back unless there is none.
+/// person, and a locked period once: the caller rolls back unless there is none.
 pub(super) async fn record(
     tx: Tx<'_, '_>,
     org: OrgId,
@@ -63,7 +65,7 @@ pub(super) async fn record(
         let event = match prepare(tx, org, job, l, today, known, &mut lookups).await {
             Ok(event) => event,
             Err(e) if e.status.is_client_error() => {
-                refusals.push(line_refusal(person, e));
+                refusals.push(e.naming(person));
                 continue;
             }
             Err(e) => return Err(e),
@@ -74,7 +76,7 @@ pub(super) async fn record(
                 record_break_glass(tx, org, actor, person, EmployeeDirectoryManage).await?;
             }
             Some(OwnRecord::Refused) | None => {
-                refusals.push(line_refusal(person, own_record_forbidden()));
+                refusals.push(own_record_forbidden().naming(person));
                 continue;
             }
         }
@@ -92,12 +94,24 @@ pub(super) async fn record(
         register: Some(&register),
         defer_cases: true,
     };
-    for (person, e) in apply_together_in_tx(tx, (org_uuid, job.actor_id), &records, &hooks).await? {
+    let refused = match apply_together_in_tx(tx, (org_uuid, job.actor_id), &records, &hooks).await {
+        Err(e) if e.code == PERIOD_LOCKED => {
+            let locked = locked_periods(tx, job.closed_on).await?;
+            // No refusal means applied, so one that names no period stays the fault it is.
+            if locked.is_empty() {
+                return Err(e);
+            }
+            refusals.extend(locked);
+            return Ok(refusals);
+        }
+        applied => applied?,
+    };
+    for (person, e) in refused {
         if !e.status.is_client_error() {
             return Err(e);
         }
         prepared.retain(|(_, _, p, _)| *p != person);
-        refusals.push(line_refusal(person, e));
+        refusals.push(e.naming(person));
     }
     let done: Vec<_> = prepared
         .iter()

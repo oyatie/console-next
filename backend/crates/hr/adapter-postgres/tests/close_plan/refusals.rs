@@ -220,14 +220,6 @@ async fn everyone_moved_together_is_still_judged_alone(owner: PgPool) {
             .unwrap();
         }
     };
-    let own_record = async |person: Option<uuid::Uuid>| {
-        sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
-            .bind(s.w.actor.user.as_uuid())
-            .bind(person)
-            .execute(&owner)
-            .await
-            .unwrap();
-    };
     let status = async |status: &str| {
         sqlx::query("UPDATE employees SET employment_status = $2 WHERE id = $1")
             .bind(s.kim)
@@ -244,7 +236,12 @@ async fn everyone_moved_together_is_still_judged_alone(owner: PgPool) {
         &[(s.w.branch, on(-9), on(10)), (s.w.hq, on(10), None)],
     )
     .await;
-    own_record(Some(s.park)).await;
+    sqlx::query("UPDATE users SET employee_id = $2 WHERE id = $1")
+        .bind(s.w.actor.user.as_uuid())
+        .bind(s.park)
+        .execute(&owner)
+        .await
+        .unwrap();
     place(s.choi, &[(s.w.branch, on(-9), on(30))]).await;
     let stays = async || -> Vec<(uuid::Uuid, Option<time::Date>)> {
         sqlx::query_as(
@@ -279,8 +276,14 @@ async fn everyone_moved_together_is_still_judged_alone(owner: PgPool) {
 
     status("ACTIVE").await;
     place(s.lee, &[(s.w.branch, on(-9), None)]).await;
-    own_record(None).await;
+    // The one operator, whom nobody can stand in for, may move their own record: it is marked for review.
+    sqlx::query("UPDATE users SET is_tenant_ops = true WHERE id = $1")
+        .bind(s.w.actor.user.as_uuid())
+        .execute(&owner)
+        .await
+        .unwrap();
     assert_eq!(s.plan(plan).await.unwrap().state, "APPLIED");
+    assert_eq!(audits(&owner, "authz.own_record.break_glass").await, 1);
     // The end that was set goes along to the new workplace.
     assert_eq!(stays().await, [(s.w.branch, on(0)), (s.w.hq, on(30))]);
 }

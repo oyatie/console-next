@@ -32,7 +32,7 @@ properties:
     - FAILED
     - CANCELLED
   failure:
-    description: A FAILED apply's refusal (`code`, `message`, `refusals`).
+    description: A FAILED apply's refusal (`code`, `message`, `refusals`, as a refused plan names them).
     type:
     - object
     - 'null'

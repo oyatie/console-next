@@ -3,6 +3,7 @@ import { api, ApiError, assertPasskey, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { get, read, type PathPrefix } from "../../lib/query";
 import type { ClosePlanRequest } from "./domain/plan";
+import type { CloseRefusal } from "./present";
 import { submitExitJob } from "../bulk-job/api";
 
 export type { CloseJob, ClosePerson, ClosePlanRequest, ClosePlanView, CloseUnit } from "./domain/plan";
@@ -23,8 +24,8 @@ export const planClose = (key: string, workplaceId: string, body: ClosePlanReque
 export const cancelClose = (key: string, workplaceId: string) =>
   unwrap(api.POST("/api/v1/workplaces/{workplaceId}/close-plan/cancel", { params: { path: { workplaceId }, header: once(key) } }));
 
-/** The lines a refused plan names (a person or a department, and why), none for any other failure. */
-export const refusalsOf = (e: unknown): { employee_id?: string; org_unit_id?: string; code: string }[] => (e instanceof ApiError ? e.refusals : []);
+/** What a refused plan names (a person, a department or a locked period, and why), nothing for any other failure. */
+export const refusalsOf = (e: unknown): CloseRefusal[] => (e instanceof ApiError ? e.refusals : []);
 
 /** A legal entity's end options: its open exit cases among them (company-52). */
 export const entityEndQuery = (entityId: string) => get("/api/v1/legal-entities/{entityId}/end-options", { params: { path: { entityId } } });
