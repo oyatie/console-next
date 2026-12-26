@@ -19001,8 +19001,10 @@ export interface components {
              */
             clocked_at: string;
             entry_id?: components["schemas"]["Uuid"];
-            /** @description Clocked outside the record entry_id, planned breaks left out, so not counted while that stays as it is; where the record holds hours without clock times, the minutes beyond them. Without entry_id no record can stay, there being none or only a clock-in: clocked outside the schedule. Where the last clock-in or clock-out is missing, only the stretches before it; absent when there are none. */
+            /** @description Clocked outside the record entry_id, planned breaks left out, so not counted while that stays as it is; where the record holds hours without clock times, the minutes beyond them. Without entry_id no record can stay, there being none or only a clock-in: clocked outside the schedule where fixed monthly pay holds the day, else all of it. Where the last clock-in or clock-out is missing, only the stretches before it; absent when there are none. */
             left_out_minutes?: number;
+            /** @description The last clock-in or clock-out is missing, so nobody knows what comes on top of left_out_minutes. Absent when false. */
+            time_missing?: boolean;
             /** @description Planned and not clocked, away in between included, where no record can stay. Absent within the minutes the company takes notice of. */
             short_minutes?: number;
         };
@@ -19608,8 +19610,10 @@ export interface components {
              * @description The clock event it was decided on.
              */
             clocked_at: string;
-            /** @description Clocked outside the record. Absent while a clock-in or a clock-out was missing. */
+            /** @description Clocked outside the record. Absent where nothing but a stretch without its clock-in or clock-out was. */
             left_out_minutes?: number;
+            /** @description As on AttendanceAfterClose. */
+            time_missing?: boolean;
         };
         AttendanceLayerSummary: {
             layer_id: components["schemas"]["Uuid"];

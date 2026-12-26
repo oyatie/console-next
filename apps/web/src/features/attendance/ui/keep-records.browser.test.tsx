@@ -12,15 +12,15 @@ test("a closed month counts the days that need a decision, and one press keeps t
   const at = "2026-12-28T12:00:00Z";
   const late = (m: string): Month => {
     const [kim, lee] = month(m, true).rows as [Month["rows"][number], Month["rows"][number]];
-    const row = (r: Month["rows"][number], entry_id: string, left_out_minutes?: number) => ({
+    const row = (r: Month["rows"][number], entry_id: string, left: { left_out_minutes: number; time_missing?: boolean }) => ({
       ...r,
       month_state: { state: "CLOSED", lock_id: "00000000-0000-4000-8000-0000000000b1" } as const,
       cells: r.cells.map((c) => (c.date !== "2026-12-28" ? { ...c, plan_kind: "WORK" as const, marks: [] } : {
-        ...c, plan_kind: "WORK" as const, marks: [], entry_id, entry_kind: "TIMES" as const, recognised: 420, ...(decided ? {} : { after_close: { owed: true, clocked_at: at, entry_id, left_out_minutes } }),
+        ...c, plan_kind: "WORK" as const, marks: [], entry_id, entry_kind: "TIMES" as const, recognised: 420, ...(decided ? {} : { after_close: { owed: true, clocked_at: at, entry_id, ...left } }),
       })),
     });
     const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, after_close_people: 2, after_close_days: 2, after_close_as_scheduled_days: 5 };
-    return { ...month(m, true), rows: [row(kim, "e1", 180), row(lee, "e2")], ...(decided ? {} : { summary }) };
+    return { ...month(m, true), rows: [row(kim, "e1", { left_out_minutes: 180 }), row(lee, "e2", { left_out_minutes: 60, time_missing: true })], ...(decided ? {} : { summary }) };
   };
   const page = tab.page();
   const { readsOf, release } = await tab.open("", 1280, undefined, late);
@@ -37,9 +37,9 @@ test("a closed month counts the days that need a decision, and one press keeps t
   await browserExpect(cell).toHaveText("7");
   await browserExpect(cell).toHaveAccessibleName(new RegExp(t("attendanceClose.after.owed")));
   await cell.click();
-  const said = [t("attendanceClose.keep.action", { count: 2 }), t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) }), t("attendanceClose.keep.unknown", { count: 1 })];
+  const said = [t("attendanceClose.keep.action", { count: 2 }), t("attendanceClose.keep.leftOut", { time: fmtMinutes(240) }), t("attendanceClose.keep.unknown", { count: 1 })];
   const keep = page.getByRole("button", { name: said.join(" · ") });
-  await browserExpect(page.getByRole("button", { name: [t("attendanceClose.keep.action", { count: 1 }), said[1]].join(" · "), exact: true })).toBeVisible();
+  await browserExpect(page.getByRole("button", { name: [t("attendanceClose.keep.action", { count: 1 }), t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) })].join(" · "), exact: true })).toBeVisible();
   await page.keyboard.press("Shift+ArrowDown");
   await keep.click();
   await browserExpect.poll(() => readsOf("2026-12")).toBe(2);
@@ -73,8 +73,6 @@ test("the counts of an open month under a payroll lock lead to their days, over 
   const payroll = page.getByText(t("attendanceClose.after.payrollLockedGroups", { month: fmtMonth("2026-12"), groups: "Office" }));
   await browserExpect(payroll).toBeVisible();
   await browserExpect(payroll).toContainText(t("attendanceClose.after.unpaid", { time: fmtMinutes(23) }));
-  // The company sets once from here how many minutes past the end are asked about.
-  await browserExpect(page.getByRole("link", { name: t("attendanceClose.after.notice"), exact: true })).toHaveAttribute("href", /\/settings\?section=operations$/);
   const list = (key: "owed" | "scheduled") => page.getByRole("grid", { name: t(`attendanceClose.after.${key}`), exact: true }).getByRole("row", { name: /Choi/ });
   await page.getByRole("button", { name: t("attendanceClose.after.count", { people: 1, days: 14 }), exact: true }).click();
   await browserExpect(list("owed")).toHaveCount(12);
@@ -84,7 +82,7 @@ test("the counts of an open month under a payroll lock lead to their days, over 
   await browserExpect(page.getByRole("gridcell", { name: /^Kim 2026-12-01/ })).toHaveCount(0);
   await page.getByRole("button", { name: t("attendanceClose.after.countScheduled", { days: 1 }), exact: true }).click();
   await browserExpect(list("scheduled")).toHaveCount(1);
-  await browserExpect(list("scheduled")).toContainText(t("attendanceClose.after.outside", { time: fmtMinutes(23) }));
+  await browserExpect(list("scheduled")).toContainText(t("attendanceClose.after.unpaid", { time: fmtMinutes(23) }));
   await page.getByRole("button", { name: t("home.inbox.filter.all"), exact: true }).click();
   await browserExpect(page.getByRole("gridcell", { name: /^Kim 2026-12-01/ })).toBeVisible();
   expect(asked).toEqual(["owed", "as_scheduled"]);

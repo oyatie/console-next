@@ -16,8 +16,7 @@ import s from "./records.module.css";
  * change it: the period unlock of the lock behind the close, opened on the period locks page. Reopened takes writes
  * until its unlock locks again, at the time shown. Any month, one still open under a payroll lock too, counts the days
  * clocked after a close for which pay may change, until a record holds them or HR keeps the one there is (`keep`), and
- * then those clocked as scheduled or recorded. The minutes that no pay holds are of all of these, and of the records HR kept. A count is a press that shows its days (`onFilter`).
- * How many minutes past the end are asked about is the company's own number, set once from here.
+ * then those clocked as scheduled or recorded. The minutes that no pay holds are of all of these, and of the records HR kept. An open month where none of them waits says nothing. A count is a press that shows its days (`onFilter`).
  */
 export function MonthStateBanner({ state, month, days, summary, onFilter, keep }: {
   state: PageState;
@@ -30,7 +29,7 @@ export function MonthStateBanner({ state, month, days, summary, onFilter, keep }
 }) {
   const { after_close_people: people = 0, after_close_days: owed = 0, after_close_as_scheduled_days: scheduled = 0, after_close_unpaid_minutes: unpaid = 0, after_close_payroll_lock: lock } = summary ?? {};
   const open = state.state === "OPEN";
-  if (open && !owed && !scheduled && !unpaid) return keep ?? null;
+  if (open && !owed && !scheduled) return keep ?? null;
   const { text, link, unlock } = open
     ? { text: lock && payrollLockText(lock, month), link: t("attendanceRecords.month.locks"), unlock: undefined }
     : monthStateText(state, month);
@@ -42,7 +41,7 @@ export function MonthStateBanner({ state, month, days, summary, onFilter, keep }
     unpaid > 0 && t("attendanceClose.after.unpaid", { time: fmtMinutes(unpaid) }),
   ].filter(Boolean);
   return (
-    <Banner tone={owed > 0 || (!open && ATTENDANCE_MONTH_STATE.tone?.[state.state] === "warn") ? "warn" : "info"} actions={<>{keep}{owed > 0 && <Link to="/settings" search={{ section: "operations" }}>{t("attendanceClose.after.notice")}</Link>}<Link to="/people/period-locks" search={unlock ? { unlock, ...days } : {}}>{link}</Link></>}>
+    <Banner tone={owed > 0 || (!open && ATTENDANCE_MONTH_STATE.tone?.[state.state] === "warn") ? "warn" : "info"} actions={<>{keep}<Link to="/people/period-locks" search={unlock ? { unlock, ...days } : {}}>{link}</Link></>}>
       <div>{parts.flatMap((part, i) => (i ? [" · ", part] : [part]))}</div>
     </Banner>
   );

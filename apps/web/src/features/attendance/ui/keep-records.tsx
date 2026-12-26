@@ -8,7 +8,7 @@ import { Button } from "../../../ui/button/button";
 import { keepRecords, type Day } from "../api";
 import { leftOutText, refusalText } from "../present";
 
-export type KeepDay = components["schemas"]["AttendanceKeepInput"]["days"][number] & { left_out_minutes?: number };
+export type KeepDay = components["schemas"]["AttendanceKeepInput"]["days"][number] & { left_out_minutes?: number; time_missing?: boolean };
 
 /** What a save leaves out of the clock times on screen, as the server's preview counted it. */
 export function LeftOutLine({ after, pending }: { after: Pick<Day, "after_close"> | undefined; pending: boolean }) {

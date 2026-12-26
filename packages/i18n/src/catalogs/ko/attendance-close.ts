@@ -24,8 +24,6 @@ export const koAttendanceClose: Record<keyof typeof enAttendanceClose, string> =
   "attendanceClose.after.countScheduled": "그 밖의 {days, number}일은 일정이나 기록대로 출퇴근",
   "attendanceClose.after.countAllScheduled": "마감 후 기록 {days, number}일: 일정이나 기록대로 출퇴근",
   "attendanceClose.after.unpaid": "임금 미반영 {time}",
-  "attendanceClose.after.outside": "소정 밖 {time}",
-  "attendanceClose.after.notice": "초과근무 알림 기준",
   "attendanceClose.after.short": "계획보다 {time} 부족",
   "attendanceClose.after.payrollLocked": "{month} 급여는 잠겼고 근태는 아직 마감 전입니다",
   "attendanceClose.after.payrollLockedPart": "일부 날짜는 급여가 잠겼고 {month} 근태는 아직 마감 전입니다",

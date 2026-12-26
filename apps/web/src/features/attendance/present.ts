@@ -250,9 +250,10 @@ export const afterCloseText = (filter: AfterCloseFilter) => t(filter === "owed" 
 /** How far a day clocked after the close falls short of its plan. */
 export const shortText = ({ short_minutes: short }: { short_minutes?: number }) => (short ? t("attendanceClose.after.short", { time: fmtMinutes(short) }) : undefined);
 
-/** The minutes clocked after a close that its record leaves out, or, without one, outside the schedule. */
-export const outsideText = ({ entry_id, left_out_minutes: out }: { entry_id?: string; left_out_minutes?: number }) =>
-  out ? t(entry_id ? "attendanceClose.keep.leftOut" : "attendanceClose.after.outside", { time: fmtMinutes(out) }) : undefined;
+type Outside = { left_out_minutes?: number; time_missing?: boolean };
+
+/** The minutes clocked after a close that its record leaves out, or, without one, that are in no pay. */
+export const outsideText = ({ entry_id, ...day }: Outside & { entry_id?: string }) => leftOutText([day], entry_id ? undefined : "attendanceClose.after.unpaid");
 
 /** Why days of an open month came after a close: the payroll of the company, of some of the days or of some pay groups is locked. */
 export function payrollLockText({ whole_month, pay_groups }: NonNullable<components["schemas"]["AttendanceMonthGridSummary"]["after_close_payroll_lock"]>, month: string) {
@@ -261,11 +262,9 @@ export function payrollLockText({ whole_month, pay_groups }: NonNullable<compone
   return t("attendanceClose.after.payrollLockedGroups", { month: monthText(month), groups: pay_groups.join(", ") });
 }
 
-/** What stays out of the hours when these records are kept: said before the press that keeps them. */
-export function leftOutText(days: readonly { left_out_minutes?: number }[]) {
-  const known = days.flatMap((d) => d.left_out_minutes ?? []);
-  return [
-    known.length > 0 && t("attendanceClose.keep.leftOut", { time: fmtMinutes(known.reduce((a, b) => a + b, 0)) }),
-    known.length < days.length && t("attendanceClose.keep.unknown", { count: days.length - known.length }),
-  ].filter(Boolean).join(" · ");
+/** What stays out of the hours when these records are kept: said before the press that keeps them. The minutes that are known, and how many days miss a clock time beside them. */
+export function leftOutText(days: readonly Outside[], out: "attendanceClose.keep.leftOut" | "attendanceClose.after.unpaid" = "attendanceClose.keep.leftOut") {
+  const minutes = days.reduce((sum, d) => sum + (d.left_out_minutes ?? 0), 0);
+  const missing = days.filter((d) => d.time_missing).length;
+  return [minutes > 0 && t(out, { time: fmtMinutes(minutes) }), missing > 0 && t("attendanceClose.keep.unknown", { count: missing })].filter(Boolean).join(" · ");
 }

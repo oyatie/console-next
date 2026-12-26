@@ -23,8 +23,6 @@ export const enAttendanceClose = {
   "attendanceClose.after.countScheduled": "{days, plural, one {# other day} other {# other days}} clocked as scheduled or recorded",
   "attendanceClose.after.countAllScheduled": "{days, plural, one {# day} other {# days}} clocked after the close, as scheduled or recorded",
   "attendanceClose.after.unpaid": "{time} not in pay",
-  "attendanceClose.after.outside": "{time} outside the schedule",
-  "attendanceClose.after.notice": "Excessive work notice threshold",
   "attendanceClose.after.short": "{time} short of the plan",
   "attendanceClose.after.payrollLocked": "Payroll for {month} is locked; its attendance is still open",
   "attendanceClose.after.payrollLockedPart": "Payroll is locked for some of these days; attendance for {month} is still open",
