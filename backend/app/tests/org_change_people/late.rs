@@ -119,6 +119,7 @@ async fn asked(who: &Caller) -> Vec<(String, String)> {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_late_approval_moves_whoever_is_there_that_day_and_leaves_the_days_before(pool: PgPool) {
     let t = routed(pool).await;
+    t.apply_from_midnight().await;
     let [there, here] = t.workplaces;
     let team = t.dept("Team", t.sites[1]).await;
     let other = t.dept("Other", t.sites[1]).await;
@@ -235,6 +236,7 @@ async fn two_late_changes_to_one_department_apply_on_one_day_unless_they_move_th
     pool: PgPool,
 ) {
     let t = routed(pool).await;
+    t.apply_from_midnight().await;
     let [there, here] = t.workplaces;
     let team = t.dept("Team", t.sites[1]).await;
     let one = t.person("One", team, here, "ACTIVE").await;
