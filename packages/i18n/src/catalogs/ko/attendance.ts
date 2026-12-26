@@ -86,7 +86,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.firstRun.standard.noun": "표준 근무",
   "attendance.firstRun.standard.name": "표준 09:00–18:00",
   "attendance.firstRun.standard.done": "{month}부터 모든 법인이 표준 근무를 따릅니다",
-  "attendance.firstRun.standard.busy": "다른 작업이 급여 또는 회계 기간을 사용하는 중이라 모든 법인에 표준 근무를 지정하지는 못했습니다.",
+  "attendance.firstRun.standard.busy": "다른 작업이 급여 기간 또는 회계 기간을 사용하는 중이라 표준 근무를 아직 모두 지정하지 못했습니다.",
   "attendance.firstRun.schedule.action": "근무 일정 지정",
   "attendance.firstRun.pattern.action": "근무 유형 추가",
   // Levels, nearest first

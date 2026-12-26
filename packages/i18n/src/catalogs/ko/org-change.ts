@@ -187,6 +187,7 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.preflight.passed.APPROVAL_LINE": "모든 단계에 결재자 있음",
   "orgChange.preflight.at": "{at} 점검",
   "orgChange.preflight.rerun": "다시 점검",
+  "orgChange.preflight.busy": "다른 작업이 급여 기간 또는 회계 기간을 사용하는 중이라 점검하지 못했습니다.",
   "orgChange.preflight.rerunning": "다시 점검 중",
   "orgChange.preflight.fix.members": "구성원 {count, plural, other {#명}} 먼저 전보",
   "orgChange.preflight.fix.split": "나눠서 발령하려면 직원별 전보",

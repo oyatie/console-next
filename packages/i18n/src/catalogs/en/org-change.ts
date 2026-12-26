@@ -176,6 +176,7 @@ export const enOrgChange = {
   "orgChange.preflight.passed.APPROVAL_LINE": "Every step has an approver",
   "orgChange.preflight.at": "Checked {at}",
   "orgChange.preflight.rerun": "Check again",
+  "orgChange.preflight.busy": "The check could not run: another task is using the payroll or accounting period.",
   "orgChange.preflight.rerunning": "Checking again",
   "orgChange.preflight.fix.members": "Transfer {count, plural, one {# member} other {# members}} first",
   "orgChange.preflight.fix.split": "Transfer people one by one to split them",
