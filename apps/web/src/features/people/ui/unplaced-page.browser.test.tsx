@@ -208,8 +208,8 @@ test("a refused placement is shown at once, however long the lists take to be re
   });
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}unplaced-console-test`);
-    // Clicked, not pressed: the table moves the focus to its first row a frame after the box takes it, and a key sent in
-    // that frame is lost.
+    // Clicked, not pressed: the table gives the focus to its first row when a program focuses a box in its head, and
+    // Playwright focuses twice, so the key goes down on the box and up on the row.
     await page.locator("label").filter({ has: page.getByRole("checkbox") }).first().click();
     await page.getByRole("button", { name: /HR team/ }).click();
     await expect.poll(() => page.getByRole("list", { name: t("unplaced.refused.list", { n: 1 }), exact: true }).getByText(t("unplaced.why.stale_record")).count(), { timeout: 5000 }).toBe(1);
