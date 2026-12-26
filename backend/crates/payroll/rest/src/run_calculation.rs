@@ -83,17 +83,19 @@ async fn calculate(
                 )
                 .await
                 .map_err(RestError::from_lifecycle)?;
-                for claim in claims {
-                    if !verify_overtime(tx, *org.as_uuid(), &claim.work, &claim.pay_component)
-                        .await
-                        .map_err(RestError::from_lifecycle)?
-                    {
-                        return Err(RestError::from_lifecycle(
-                            lifecycle::LifecycleError::InvalidState(
-                                "overtime evidence no longer covers this work interval".into(),
-                            ),
-                        ));
-                    }
+                let claims: Vec<_> = claims
+                    .iter()
+                    .map(|claim| (&claim.work, claim.pay_component.as_str()))
+                    .collect();
+                if !verify_overtime(tx, *org.as_uuid(), &claims)
+                    .await
+                    .map_err(RestError::from_lifecycle)?
+                {
+                    return Err(RestError::from_lifecycle(
+                        lifecycle::LifecycleError::InvalidState(
+                            "overtime evidence no longer covers this work interval".into(),
+                        ),
+                    ));
                 }
                 input
                     .wage_sources
@@ -230,13 +232,15 @@ pub(crate) fn attendance_error(
 pub fn verify_overtime<'a, 'c>(
     tx: &'a mut sqlx::Transaction<'c, sqlx::Postgres>,
     org: Uuid,
-    work: &'a console_attendance_application::overtime::OvertimeWorkSource,
-    component: &'a str,
+    claims: &'a [(
+        &'a console_attendance_application::overtime::OvertimeWorkSource,
+        &'a str,
+    )],
 ) -> std::pin::Pin<
     Box<dyn std::future::Future<Output = Result<bool, lifecycle::LifecycleError>> + Send + 'a>,
 > {
     Box::pin(async move {
-        console_attendance_adapter_postgres::verify_overtime_component(tx, org, work, component)
+        console_attendance_adapter_postgres::verify_overtime_components(tx, org, claims)
             .await
             .map_err(attendance_error)
     })

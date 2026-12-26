@@ -144,14 +144,28 @@ async fn settlement_source_requires_current_entry_exact_decision_coverage_and_pa
         .execute(tx.as_mut())
         .await
         .unwrap();
-    for (component, valid) in [("OVERTIME", true), ("HOLIDAY", false), ("NIGHT", false)] {
+    let mut stale = source.clone();
+    stale.entry_id = Uuid::new_v4();
+    let mut unworked = source.clone();
+    unworked.work_date = date!(2026 - 09 - 08);
+    let paid = (&source, "OVERTIME");
+    for (claims, valid) in [
+        (vec![paid], true),
+        (vec![(&source, "HOLIDAY")], false),
+        (vec![(&source, "NIGHT")], false),
+        (vec![paid, paid], true),
+        (vec![paid, (&stale, "OVERTIME")], false),
+        (vec![(&stale, "OVERTIME"), paid], false),
+        (vec![(&unworked, "OVERTIME"), paid], false),
+    ] {
         assert_eq!(
-            console_attendance_adapter_postgres::verify_overtime_component(
-                &mut tx, w.org, &source, component
+            console_attendance_adapter_postgres::verify_overtime_components(
+                &mut tx, w.org, &claims
             )
             .await
             .unwrap(),
-            valid
+            valid,
+            "{claims:?}"
         );
     }
     tx.rollback().await.unwrap();

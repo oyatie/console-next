@@ -11,6 +11,8 @@ mod company;
 mod cost;
 #[path = "support/toggled_harness.rs"]
 mod harness;
+#[path = "support/run_scale_overtime.rs"]
+mod overtime;
 #[path = "support/run_scale_years.rs"]
 mod years;
 
@@ -46,7 +48,37 @@ struct Costs<'a> {
     steps: Vec<Step>,
 }
 
-impl Costs<'_> {
+impl<'a> Costs<'a> {
+    async fn new(h: &'a Harness, before: Before) -> Self {
+        // A kind of event first met while nobody listens may be told to nobody after either.
+        let _ = tracing::subscriber::set_global_default(Cost::default());
+        // A session's first request stores its own idle time.
+        sql(
+            h,
+            "UPDATE auth_refresh_token_families SET idle_timeout_minutes = 30".into(),
+        )
+        .await;
+        // One connection of the application: the plans come back on it.
+        // rls-arming: ok the module is loaded as owner; every request runs as console_rt.
+        let rt = PgPoolOptions::new()
+            .max_connections(1)
+            .after_connect(|connection, _| {
+                Box::pin(async move {
+                    sqlx::raw_sql(EXPLAINED).execute(connection).await?;
+                    Ok(())
+                })
+            })
+            .connect_with(h.pool.connect_options().as_ref().clone())
+            .await
+            .unwrap();
+        Costs {
+            h,
+            rt,
+            before,
+            steps: Vec::new(),
+        }
+    }
+
     async fn step(&mut self, name: &str, token: &str, uri: &str, body: Option<Value>) -> Value {
         let method = if name.starts_with("read") {
             "GET"
@@ -95,49 +127,38 @@ impl Costs<'_> {
         self.steps.push((name.to_owned(), statements, rows));
         answer
     }
+
+    /// Answers every question a calculated run asks, and says how many there were.
+    async fn answer_questions(&mut self, maker: &str, p: &str, action: &str) -> usize {
+        let first = format!("{p}/exceptions?limit=1");
+        let questions = self.step("read the questions", maker, &first, None).await;
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM payroll_run_exceptions WHERE run_id = $1::text::uuid",
+        )
+        .bind(p.trim_start_matches('/'))
+        .fetch_all(&self.h.pool)
+        .await
+        .unwrap();
+        assert_eq!(questions["open"], ids.len(), "{questions}");
+        let answers = json!({"exception_ids": ids, "action": action, "reason": "Seen",
+            "expected_version": questions["decision_version"]});
+        let resolve = format!("{p}/exceptions/resolve");
+        self.step("answer the questions", maker, &resolve, Some(answers))
+            .await;
+        ids.len()
+    }
 }
 
 /// Pays the group's October as the product does, step by step.
 async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, before: Before) -> Vec<Step> {
-    // A kind of event first met while nobody listens may be told to nobody after either.
-    let _ = tracing::subscriber::set_global_default(Cost::default());
     let [maker, decider, clerk] = tokens;
-    // A session's first request stores its own idle time.
-    sql(
-        h,
-        "UPDATE auth_refresh_token_families SET idle_timeout_minutes = 30".into(),
-    )
-    .await;
-    // One connection of the application: the plans come back on it.
-    // rls-arming: ok the module is loaded as owner; every request runs as console_rt.
-    let rt = PgPoolOptions::new()
-        .max_connections(1)
-        .after_connect(|connection, _| {
-            Box::pin(async move {
-                sqlx::raw_sql(EXPLAINED).execute(connection).await?;
-                Ok(())
-            })
-        })
-        .connect_with(h.pool.connect_options().as_ref().clone())
-        .await
-        .unwrap();
-    let mut c = Costs {
-        h,
-        rt,
-        before,
-        steps: Vec::new(),
-    };
+    let mut c = Costs::new(h, before).await;
     let wanted = json!({"pay_group_id": group, "kind": "REGULAR"});
     let run = c.step("create", maker, "", Some(wanted)).await["id"].clone();
     let p = format!("/{}", run.as_str().unwrap());
     c.step("read the new run", maker, &p, None).await;
-    c.step(
-        "read the close",
-        maker,
-        &format!("{p}/close-preflight"),
-        None,
-    )
-    .await;
+    let ready = format!("{p}/close-preflight");
+    c.step("read the close", maker, &ready, None).await;
     c.step(
         "close attendance",
         maker,
@@ -191,29 +212,8 @@ async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, before: Before) -> 
         None,
     )
     .await;
-    let questions = c
-        .step(
-            "read the questions",
-            maker,
-            &format!("{p}/exceptions?limit=1"),
-            None,
-        )
-        .await;
-    assert_eq!(questions["open"], people.len(), "{questions}");
-    let ids: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM payroll_run_exceptions WHERE run_id = $1::text::uuid")
-            .bind(run.as_str())
-            .fetch_all(&h.pool)
-            .await
-            .unwrap();
-    c.step(
-        "answer the questions",
-        maker,
-        &format!("{p}/exceptions/resolve"),
-        Some(json!({"exception_ids": ids, "action": "CONFIRM",
-            "expected_version": questions["decision_version"]})),
-    )
-    .await;
+    let open = c.answer_questions(maker, &p, "CONFIRM").await;
+    assert_eq!(open, people.len());
     let submitted = c.step("submit", maker, &format!("{p}/submit"), None).await;
     c.step(
         "approve",
