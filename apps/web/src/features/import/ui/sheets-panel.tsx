@@ -54,13 +54,12 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAns
   // r3:hire-18: a sheet skipped because an earlier import skipped it is read this time, in place.
   const unskip = (name: string) => send({ ...mapping, [name]: { skip: false } }, [name]);
   const needsMapping = preview.sheets.filter((s) => s.status === "needs_mapping" && !s.needs_confirmation).length;
-  const needsConfirmation = preview.sheets.filter((s) => s.needs_confirmation).length;
   return (
     <section className="card" aria-labelledby="import-sheets">
       <div className="section-head">
         <h2 id="import-sheets" className="toolbar__title" tabIndex={-1}>{t("importSheet.title", { count: preview.sheets.length })}</h2>
       </div>
-      {(needsMapping > 0 || needsConfirmation > 0) && <p className={`muted ${css.inset}`}>{t(needsMapping > 0 ? "importSheet.needs" : "importSheet.confirmation", { count: needsMapping || needsConfirmation })}</p>}
+      {needsMapping > 0 && <p className={`muted ${css.inset}`}>{t("importSheet.needs", { count: needsMapping })}</p>}
       <ExitColumns key={preview.run_id} sheets={preview.sheets} mapping={mapping} busy={busy} onAnswer={onAnswer} />
       <SavedSheets sheets={preview.sheets} mapping={mapping} busy={busy} draft={draft} onDraft={onDraft} onConfirm={confirm} onColumns={(name) => {
         setOpen(name);
