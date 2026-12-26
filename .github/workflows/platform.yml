@@ -24,7 +24,7 @@ jobs:
       contents: read
     steps:
       - &harden-runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
         with: {egress-policy: audit}
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -112,7 +112,7 @@ jobs:
       contents: read
       actions: write
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
@@ -156,7 +156,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
@@ -196,7 +196,7 @@ jobs:
       artifact: ${{ steps.artifact.outputs.reference }}
       image: ${{ steps.image.outputs.name }}@${{ steps.image.outputs.digest }}
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
@@ -351,7 +351,7 @@ jobs:
     timeout-minutes: 20
     permissions: {contents: read, packages: read}
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
@@ -441,7 +441,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false, ref: dev}
