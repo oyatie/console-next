@@ -7,6 +7,7 @@ import { bindAnnouncer } from "../../../lib/react/announce";
 import { Button } from "../../../ui/button/button";
 import { FormPattern } from "../../../ui/patterns/form";
 import { myLeaveQuery } from "../api";
+import { LeaveRequestPage } from "./leave-request-page";
 import { LeaveQuestions } from "./other-days-answer";
 import "../../../app.css";
 
@@ -20,5 +21,5 @@ export function Asked() {
   return <FormPattern q={q} head={{ title: t("leave.title"), titleId: "leave-request-title" }} summary={<LeaveQuestions items={q.data?.requests.items ?? []} />} sections={null} actions={<Button type="submit">{t("leave.title")}</Button>} onSubmit={() => { document.body.dataset.filed = "yes"; }} />;
 }
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Asked /></QueryClientProvider></StrictMode>,
+  <StrictMode><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{location.search ? <LeaveRequestPage /> : <Asked />}</QueryClientProvider></StrictMode>,
 );

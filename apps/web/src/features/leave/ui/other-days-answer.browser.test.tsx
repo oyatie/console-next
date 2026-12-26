@@ -86,3 +86,26 @@ test("an answer that comes too late is refused in words, and the card stays", as
   await element(page.getByText(t("common.failed.code.leave_other_days_ended"))).toBeVisible();
   await element(button("leave.otherDays.keep")).toBeVisible();
 }, 60_000);
+
+test("a request taken back after it had moved closes on the list that shows the moved one still waiting", async () => {
+  const [old, moved] = [request("one"), { ...request("four"), start_date: "2099-01-05", end_date: "2099-01-05" }];
+  let took = false;
+  await open(suggestion);
+  await page.route("**/api/v1/release-toggles", route => route.fulfill({ json: { enabled: ["leave-approval-grants"] } }));
+  await page.route("**/api/v1/users/me", route => route.fulfill({ json: { employee_link_status: "LINKED" } }));
+  await page.route(url => url.pathname === "/api/v2/me/leave", async route => {
+    // Slow enough that a dialog closing before the list is read again would be seen.
+    if (took) await new Promise(done => setTimeout(done, 300));
+    await route.fulfill({ json: { balance: { filing_state: "ready" }, requests: { items: took ? [moved, { ...old, status: "withdrawn" }] : [old], next_cursor: null } } });
+  });
+  await page.route("**/api/v2/leave/requests/one/withdraw", route => { took = true; return route.fulfill({ status: 204 }); });
+  await page.goto(`${harness.url}other-days-answer-test?page`);
+  const verb = t("composer.verb.withdraw");
+  await page.getByRole("button", { name: new RegExp(`^${verb}: `) }).click();
+  await page.getByRole("dialog").getByRole("button", { name: verb, exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  // Read once, without waiting: the moment the dialog is gone.
+  expect(await page.getByRole("button", { name: new RegExp(`^${verb}: `) }).evaluateAll(all => all.map(button => button.getAttribute("aria-label")))).toEqual([
+    `${verb}: ${t("leave.type.annual")} · ${fmtDateShortWeekday("2099-01-05")}`,
+  ]);
+}, 60_000);
