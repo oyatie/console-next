@@ -68,7 +68,7 @@ export const koWorkplaceClose: Record<keyof typeof enWorkplaceClose, string> = {
   "workplace.close.job.exits": "퇴직 처리 목록 보기",
   "workplace.close.job.failure": "{count, number}명의 계획이 그날 적용되지 않았습니다",
   "workplace.close.job.unchanged": "아무것도 바뀌지 않았습니다. 계획을 다시 세우십시오.",
-  "workplace.close.job.kept": "{count, plural, =0 {이미 처리한 내용은 그대로 유지됩니다.} other {이미 전근한 #명은 그대로 유지됩니다.}} 나머지 계획을 다시 세우십시오.",
+  "workplace.close.job.kept": "{moves, plural, =0 {전근은 처리되지 않았습니다} other {#명은 이미 전근했습니다}}{units, plural, =0 {} other { · 부서 #개는 이미 옮겼습니다}}{exits, plural, =0 {} other { · 이 계획의 퇴직 #명은 그대로입니다}}{groups, plural, =0 {} other { · 이 계획의 전적 #명은 그대로입니다}}. 나머지 계획을 다시 세우십시오.",
   "workplace.close.job.replan": "계획 다시 수립",
   "workplace.close.cancel": "폐쇄 계획 취소",
   "workplace.close.cancelled": "{name} 폐쇄 계획을 취소했습니다",

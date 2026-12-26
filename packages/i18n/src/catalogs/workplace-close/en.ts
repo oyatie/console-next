@@ -67,7 +67,7 @@ export const enWorkplaceClose = {
   "workplace.close.job.exits": "Open the exits list",
   "workplace.close.job.failure": "The plan for {count, number} people could not be applied on the day",
   "workplace.close.job.unchanged": "Nothing changed. Plan again.",
-  "workplace.close.job.kept": "{count, plural, =0 {What was already carried out stays.} one {# person already transferred stays transferred.} other {# people already transferred stay transferred.}} Plan the rest again.",
+  "workplace.close.job.kept": "{moves, plural, =0 {No transfers were made} one {# person was already transferred} other {# people were already transferred}}{units, plural, =0 {} one { · # department was already moved} other { · # departments were already moved}}{exits, plural, =0 {} one { · # exit of this plan stays as it is} other { · # exits of this plan stay as they are}}{groups, plural, =0 {} one { · # group transfer of this plan stays as it is} other { · # group transfers of this plan stay as they are}}. Plan the rest again.",
   "workplace.close.job.replan": "Plan again",
   "workplace.close.cancel": "Cancel the planned close",
   "workplace.close.cancelled": "The close of {name} was cancelled",
