@@ -83,7 +83,7 @@ test("a second refresh preserves newly held changes while the first refresh is a
   }
 });
 
-test.each(["employee", "leave"])("own-write %s echoes refresh the inbox without increasing a notice hold", async type => {
+test.each(["employee", "leave", "identifier_correction"])("own-write %s echoes refresh the inbox without increasing a notice hold", async type => {
   const release = holdLive(true);
   const invalidate = vi.spyOn(qc, "invalidateQueries");
   qc.getMutationCache().build(qc, {}).state.status = "pending";
