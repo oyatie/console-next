@@ -11,7 +11,9 @@ use tracing::{Event, Metadata, Subscriber};
 /// What a step cost: the statements it sent, the rows that went through their plans, the most times one of them went
 /// to the month locks or to a pay group's members, and the most passes one of them made over each of [`ONCE`].
 #[derive(Clone, Default)]
-pub struct Cost(Arc<Mutex<(usize, f64, f64, [f64; 3])>>);
+pub struct Cost(Arc<Mutex<Counted>>);
+
+type Counted = (usize, f64, f64, [f64; 3]);
 
 /// What a statement calls the calculations, lines and closed days it reads for a run and those behind it: read again
 /// for each earlier run or month, they are few rows while the statistics are right and whole tables while they are not.
@@ -19,7 +21,7 @@ pub const ONCE: [&str; 3] = ["calculated", "listed", "closed"];
 
 impl Cost {
     /// Every request reads something: nothing counted means that the counting is broken.
-    pub fn so_far(&self) -> (usize, f64, f64, [f64; 3]) {
+    pub fn so_far(&self) -> Counted {
         let (statements, rows, again, passes) = *self.0.lock().unwrap();
         assert!(
             statements > 0 && rows > 0.0,
