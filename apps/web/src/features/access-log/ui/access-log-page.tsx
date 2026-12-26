@@ -82,7 +82,7 @@ export function AccessLogPage() {
     { key: "from", label: t("accessLog.from"), value: from && fmtDate(from) },
     { key: "to", label: t("accessLog.to"), value: to && fmtDate(to) },
   ].filter(item => item.value);
-  const count = all ? first?.totals.events : first?.totals.flagged;
+  const count = all ? first?.totals?.events : first?.totals?.flagged;
   useEffect(() => {
     if (filtered && q.isSuccess && !q.isPlaceholderData && !q.isFetching && count !== undefined) announce(t("accessLog.searchCount", { count }));
   }, [filtered, count, q.isSuccess, q.isPlaceholderData, q.isFetching]);
@@ -152,7 +152,7 @@ export function AccessLogPage() {
         </div>
       }
       stats={
-        !filterInvalid && first && consoleRows.length > 0 ? (
+        !filterInvalid && first?.totals && consoleRows.length > 0 ? (
           <StatRow
             label={t("accessLog.summary")}
             items={[
@@ -175,7 +175,7 @@ export function AccessLogPage() {
             rows={consoleRows}
             rowId={row => row.event_id}
             activeRowId={effectiveSelected?.event_id}
-            total={all ? (first?.totals.events ?? consoleRows.length) : (first?.totals.flagged ?? consoleRows.length)}
+            total={count ?? consoleRows.length}
             hasMore={q.hasNextPage}
             loadingMore={q.isFetchingNextPage}
             onLoadMore={() => void q.fetchNextPage()}

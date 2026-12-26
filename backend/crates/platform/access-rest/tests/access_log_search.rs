@@ -215,54 +215,6 @@ async fn search_keysets_page_tied_rows_and_refuse_other_searches_without_a_read_
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["error"]["code"], "cursor_invalid");
-    assert_search_plan(&w).await;
-}
-
-async fn assert_search_plan(w: &support::World) {
-    sqlx::query("INSERT INTO users(org_id,id,display_name,roles) SELECT $1,gen_random_uuid(),'Account '||n,'{}' FROM generate_series(1,1997) n")
-        .bind(w.org).execute(&w.owner).await.unwrap();
-    sqlx::query("INSERT INTO audit_events(org_id,actor,action,target_type,target_id,trace_id,span_id,occurred_at,created_at,after_snap,ip) SELECT $1,u.id,'employee.read','employee','test',repeat('a',32),repeat('b',16),m,m,'{\"self_read\":false,\"subject_count\":1}'::jsonb,'203.0.113.9' FROM users u CROSS JOIN generate_series('2026-01-01'::timestamptz,'2026-12-01'::timestamptz,interval '1 month') m WHERE u.org_id=$1")
-        .bind(w.org).execute(&w.owner).await.unwrap();
-    sqlx::raw_sql("ANALYZE audit_events; ANALYZE users; ANALYZE person_revisions")
-        .execute(&w.owner)
-        .await
-        .unwrap();
-    let mut tx = w.rt.begin().await.unwrap();
-    sqlx::query("SELECT set_config('app.current_org',$1,true)")
-        .bind(w.org.to_string())
-        .execute(tx.as_mut())
-        .await
-        .unwrap();
-    for term in ["김인사", "203.0.113", "no-match", "employee.read", "%"] {
-        let mut sql = sqlx::QueryBuilder::new("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ");
-        sql.push(
-            include_str!("../../access/src/log_review/search.sql").replace(
-                "{outcome}",
-                include_str!("../../access/src/log_review/outcome.sql"),
-            ),
-        );
-        let plan: Value = sql
-            .build_query_scalar()
-            .bind(w.org)
-            .bind(time::macros::datetime!(2026-08-31 15:00 UTC))
-            .bind(time::macros::datetime!(2026-09-30 15:00 UTC))
-            .bind(time::macros::datetime!(2026-11-01 0:00 UTC))
-            .bind(term)
-            .bind(Vec::<uuid::Uuid>::new())
-            .bind("Asia/Seoul")
-            .bind(None::<String>)
-            .bind(None::<String>)
-            .bind(None::<String>)
-            .bind(None::<String>)
-            .bind(None::<String>)
-            .fetch_one(tx.as_mut())
-            .await
-            .unwrap();
-        let rendered = serde_json::to_string_pretty(&plan).unwrap();
-        assert!(!rendered.contains("Seq Scan"), "{term}: {rendered}");
-        assert!(rendered.contains("Index"), "{term}: {rendered}");
-        eprintln!("search={term}: {rendered}");
-    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

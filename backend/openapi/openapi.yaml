@@ -3223,6 +3223,12 @@ paths:
         in: query
         schema:
           type: string
+      - name: rows_only
+        in: query
+        description: For a further page, answers with the rows alone, without totals and filter_options, which the first page brought. An actor, action or target type nobody has then finds no rows instead of returning filter_invalid.
+        schema:
+          type: boolean
+          default: false
       - name: limit
         in: query
         schema:
@@ -41719,7 +41725,7 @@ components:
     AccessLogPage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [period, totals, items, next_cursor, filter_options]
+      required: [period, items, next_cursor]
       properties:
         period:
           type: object
@@ -41737,6 +41743,7 @@ components:
               type: boolean
         totals:
           type: object
+          description: Left out only where the caller asked for rows only.
           required: [events, flagged, by_flag]
           properties:
             events:
@@ -41759,7 +41766,7 @@ components:
           type: [string, 'null']
         filter_options:
           type: object
-          description: Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Action and target label keys resolve through the ko/en catalogs.
+          description: Left out only where the caller asked for rows only. Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Action and target label keys resolve through the ko/en catalogs.
           required: [actors, actions, target_types]
           properties:
             actors:

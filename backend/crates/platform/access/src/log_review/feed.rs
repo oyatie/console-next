@@ -12,7 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
-use super::{list, list::filters::Filters, record::require};
+use super::{
+    list::{self, filters::Filters, live::View},
+    record::require,
+};
 use crate::{AccessError, AccessResult, AccessService, Refusal};
 
 // Bound per-row substring work while allowing names, identifiers and export purposes.
@@ -31,6 +34,9 @@ pub struct Query {
     pub filters: Filters,
     #[serde(default)]
     pub flagged: bool,
+    /// A further page: its rows without the totals and choices, which the first page brought.
+    #[serde(default)]
+    pub rows_only: bool,
     pub cursor: Option<String>,
     pub limit: Option<i64>,
 }
@@ -99,7 +105,7 @@ impl Query {
     }
 }
 
-/// Read one month with stable `(created_at, id)` keyset paging and full-month totals.
+/// Read one month with stable `(created_at, id)` keyset paging, and full-month totals unless only rows are asked for.
 /// # Errors
 /// Cedar refusal, invalid period/limit/cursor, or failed database/access-record storage.
 pub async fn get(s: &AccessService, p: Principal, q: Query) -> AccessResult<Value> {
@@ -118,18 +124,14 @@ pub async fn get(s: &AccessService, p: Principal, q: Query) -> AccessResult<Valu
         let as_of = if let Some(c) = cursor { c.0 } else {
             sqlx::query_scalar("SELECT now()").fetch_one(tx.as_mut()).await?
         };
-        let mut prepared = list::prepare(tx.as_mut(), p.org_id, &period, false, Some(as_of)).await?;
-        let options = prepared.filter_options(tx.as_mut(), as_of).await?;
-        q.filters.validate(&period, &options)?;
-        if q.search().is_some() || q.filters.active() {
-            prepared.search(tx.as_mut(), q.search().as_deref(), as_of, &q.filters).await?;
-        }
-        let keys = list::page_at(tx.as_mut(), &prepared, cursor.map(|c| (c.1,c.2)), limit, q.flagged, Some(as_of)).await?;
-        let last = keys.last().map(|r| (r.created_at, r.event_id));
-        let more = if keys.len() == limit as usize {
-            !list::page_at(tx.as_mut(), &prepared, last, 1, q.flagged, Some(as_of)).await?.is_empty()
-        } else { false };
-        let next = last.filter(|_| more).map(|(at,id)| format!("{}{}~{}~{id}", q.prefix(p.org_id, &period), as_of.unix_timestamp_nanos(), at.unix_timestamp_nanos()));
+        let month = list::LogMonth::load(tx.as_mut(), p.org_id, &period).await?;
+        let options = if q.rows_only { None } else { Some(month.filter_options(tx.as_mut(), as_of).await?) };
+        q.filters.validate(&period, options.as_ref())?;
+        let view = View { as_of, search: q.search(), filters: &q.filters, flagged: q.flagged };
+        let (totals, mut keys) = month.read(tx.as_mut(), &view, cursor.map(|c| (c.1,c.2)), limit + 1, !q.rows_only).await?;
+        let more = keys.len() > limit as usize;
+        keys.truncate(limit as usize);
+        let next = keys.last().map(|r| (r.created_at, r.event_id)).filter(|_| more).map(|(at,id)| format!("{}{}~{}~{id}", q.prefix(p.org_id, &period), as_of.unix_timestamp_nanos(), at.unix_timestamp_nanos()));
         let ids: Vec<_> = keys.iter().map(|r| r.event_id).collect();
         let mut sql = sqlx::QueryBuilder::new(format!(
             "SELECT a.id,a.actor,a.created_at,a.occurred_at,COALESCE(a.actor_display,u.display_name,'') AS actor_name,\
@@ -141,7 +143,7 @@ pub async fn get(s: &AccessService, p: Principal, q: Query) -> AccessResult<Valu
             .bind(p.org_id.as_uuid()).bind(ids).fetch_all(tx.as_mut()).await?;
         let mut subjects = BTreeSet::new();
         // Month-wide actor names are personal data returned even on an empty result page.
-        for actor in options["actors"].as_array().ok_or_else(|| AccessError::internal("invalid actor options"))? {
+        for actor in options.iter().flat_map(|o| o["actors"].as_array()).flatten() {
             subjects.insert(serde_json::from_value::<Uuid>(actor["id"].clone()).map_err(AccessError::internal)?);
         }
         let mut items = Vec::with_capacity(rows.len());
@@ -164,6 +166,11 @@ pub async fn get(s: &AccessService, p: Principal, q: Query) -> AccessResult<Valu
         let subjects: Vec<_> = subjects.into_iter().collect();
         let audit = access_event(&p, AccessRecord {action:"access_log.review_read",target_type:"access_log",target_id:period.clone(),
             subject_ids:&subjects,reader_subject:Some(*p.user_id.as_uuid()),details:json!({"period":period,"flagged":q.flagged,"rows":items.len()})})?;
-        Ok((json!({"period":prepared.period(&period)?,"totals":prepared.totals(),"items":items,"next_cursor":next,"filter_options":options}),vec![audit]))
+        let mut page = json!({"period":month.period(&period)?,"items":items,"next_cursor":next});
+        if let (Some(totals), Some(options)) = (totals, options) {
+            page["totals"] = totals;
+            page["filter_options"] = options;
+        }
+        Ok((page,vec![audit]))
     })).await
 }
