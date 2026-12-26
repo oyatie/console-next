@@ -11,6 +11,80 @@ use uuid::Uuid;
 const DEFAULT_LIMIT: i64 = 20;
 const MAX_LIMIT: i64 = 100;
 
+/// The newest events of the company: whoever is on many lists has a page together after a few of them.
+const NEWEST: &str = r#"(
+        SELECT * FROM ordinary_audit_events
+        WHERE org_id = $1 AND ($4::timestamptz IS NULL OR (created_at, id) < ($4, $5))
+        ORDER BY created_at DESC, id DESC
+        LIMIT 10000
+    ) a
+    WHERE (($3::uuid IS NOT NULL AND a.after_snap->'subject_ids' @> jsonb_build_array($3::uuid::text))
+        OR (a.target_type = 'user' AND a.after_snap->'subject_ids' @> jsonb_build_array($2::uuid::text))
+        OR a.after_snap->'user_subject_ids' @> jsonb_build_array($2::uuid::text))"#;
+
+/// Every event about the person, for the page that the newest cannot fill.
+const ALL: &str = r#"public.me_access_log_subject_event_ids($1, $2, $3) s
+    JOIN ordinary_audit_events a ON a.org_id = $1 AND a.id = s.id
+    WHERE true"#;
+
+/// The page is cut before the names are looked up: a log grows without end.
+const PAGE: &str = r#"
+WITH page AS MATERIALIZED (
+    SELECT a.org_id, a.id, a.occurred_at, a.created_at, a.action, a.target_type, a.actor,
+           a.actor_display, a.actor_employer, a.after_snap, a.reason_code
+    FROM {events}
+      AND a.after_snap ? 'self_read'
+      AND CASE
+          WHEN jsonb_typeof(a.after_snap->'self_read') = 'boolean'
+          THEN (a.after_snap->>'self_read')::boolean
+          ELSE false
+      END = false
+      AND COALESCE(
+          a.outcome,
+          CASE
+              WHEN a.after_snap->>'denied' = 'true'
+                OR a.action ~ '([.]refused$|_refused$|[.]denied$)'
+              THEN 'DENIED'
+              ELSE 'ALLOWED'
+          END
+      ) = 'ALLOWED'
+      AND ($4::timestamptz IS NULL OR (a.created_at, a.id) < ($4, $5))
+    ORDER BY a.created_at DESC, a.id DESC
+    LIMIT $6
+)
+SELECT a.id, a.occurred_at, a.created_at, a.action, a.target_type,
+       COALESCE(NULLIF(a.actor_display, ''), u.display_name, '') AS actor_name,
+       COALESCE(
+           NULLIF(btrim(unit.unit_name), ''),
+           NULLIF(btrim(e.org_unit), ''),
+           NULLIF(btrim(u.team), ''),
+           NULLIF(btrim(a.actor_employer), '')
+       ) AS actor_team,
+       COALESCE(
+           NULLIF(a.after_snap->>'field', ''),
+           NULLIF(a.after_snap->>'section', '')
+       ) AS field,
+       COALESCE(
+           NULLIF(a.after_snap->>'reason_code', ''),
+           NULLIF(a.after_snap->>'purpose_code', ''),
+           NULLIF(a.after_snap->>'export_purpose', ''),
+           NULLIF(a.reason_code, '')
+       ) AS reason_code
+FROM page a
+LEFT JOIN person_accounts_current u
+       ON u.org_id = a.org_id AND u.id = a.actor
+LEFT JOIN employees e
+       ON e.org_id = u.org_id AND e.id = u.employee_id
+LEFT JOIN LATERAL (
+    SELECT r.attributes->>'name' AS unit_name
+    FROM org_unit_revisions r
+    WHERE r.org_id = e.org_id AND r.org_unit_id = e.org_unit_id
+    ORDER BY r.version DESC
+    LIMIT 1
+) unit ON e.org_unit_id IS NOT NULL
+ORDER BY a.created_at DESC, a.id DESC
+"#;
+
 fn scope_tag(org_id: OrgId, user_id: UserId) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in org_id
@@ -94,70 +168,26 @@ impl PgOrgStore {
                     None => (None, None),
                 };
 
-                let rows = sqlx::query(
-                    r#"
-                    SELECT a.id, a.occurred_at, a.created_at, a.action, a.target_type,
-                           COALESCE(NULLIF(a.actor_display, ''), u.display_name, '') AS actor_name,
-                           COALESCE(
-                               NULLIF(btrim(unit.unit_name), ''),
-                               NULLIF(btrim(e.org_unit), ''),
-                               NULLIF(btrim(u.team), ''),
-                               NULLIF(btrim(a.actor_employer), '')
-                           ) AS actor_team,
-                           COALESCE(
-                               NULLIF(a.after_snap->>'field', ''),
-                               NULLIF(a.after_snap->>'section', '')
-                           ) AS field,
-                           COALESCE(
-                               NULLIF(a.after_snap->>'reason_code', ''),
-                               NULLIF(a.after_snap->>'purpose_code', ''),
-                               NULLIF(a.after_snap->>'export_purpose', ''),
-                               NULLIF(a.reason_code, '')
-                           ) AS reason_code
-                    FROM public.me_access_log_subject_event_ids($1, $2, $3) s
-                    JOIN ordinary_audit_events a
-                      ON a.org_id = $1 AND a.id = s.id
-                    LEFT JOIN person_accounts_current u
-                           ON u.org_id = a.org_id AND u.id = a.actor
-                    LEFT JOIN employees e
-                           ON e.org_id = u.org_id AND e.id = u.employee_id
-                    LEFT JOIN LATERAL (
-                        SELECT r.attributes->>'name' AS unit_name
-                        FROM org_unit_revisions r
-                        WHERE r.org_id = e.org_id AND r.org_unit_id = e.org_unit_id
-                        ORDER BY r.version DESC
-                        LIMIT 1
-                    ) unit ON e.org_unit_id IS NOT NULL
-                    WHERE a.after_snap ? 'self_read'
-                      AND CASE
-                          WHEN jsonb_typeof(a.after_snap->'self_read') = 'boolean'
-                          THEN (a.after_snap->>'self_read')::boolean
-                          ELSE false
-                      END = false
-                      AND COALESCE(
-                          a.outcome,
-                          CASE
-                              WHEN a.after_snap->>'denied' = 'true'
-                                OR a.action ~ '([.]refused$|_refused$|[.]denied$)'
-                              THEN 'DENIED'
-                              ELSE 'ALLOWED'
-                          END
-                      ) = 'ALLOWED'
-                      AND ($4::timestamptz IS NULL OR (a.created_at, a.id) < ($4, $5))
-                    ORDER BY a.created_at DESC, a.id DESC
-                    LIMIT $6
-                    "#,
-                )
-                .bind(org_id.as_uuid())
-                .bind(user_id.as_uuid())
-                .bind(employee_id)
-                .bind(cursor_at)
-                .bind(cursor_id)
-                .bind(limit + 1)
-                .fetch_all(tx.as_mut())
-                .await?;
-
                 let limit_usize = usize::try_from(limit).unwrap_or(0);
+                let mut rows = Vec::new();
+                for events in [NEWEST, ALL] {
+                    rows = sqlx::QueryBuilder::new(PAGE.replace("{events}", events))
+                        .build()
+                        // Planned for each page: one plan for all of them reads from the newest event down to the page.
+                        .persistent(false)
+                        .bind(org_id.as_uuid())
+                        .bind(user_id.as_uuid())
+                        .bind(employee_id)
+                        .bind(cursor_at)
+                        .bind(cursor_id)
+                        .bind(limit + 1)
+                        .fetch_all(tx.as_mut())
+                        .await?;
+                    if rows.len() > limit_usize {
+                        break;
+                    }
+                }
+
                 let has_more = rows.len() > limit_usize;
                 let mut items = Vec::with_capacity(limit_usize.min(rows.len()));
                 let mut last_key: Option<(OffsetDateTime, Uuid)> = None;
@@ -191,3 +221,6 @@ impl PgOrgStore {
         .await
     }
 }
+
+#[cfg(test)]
+mod tests;
