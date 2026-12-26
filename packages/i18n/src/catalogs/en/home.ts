@@ -16,6 +16,7 @@ export const enHome = {
   "home.inbox.record.title": "Work item",
   "home.inbox.record.original": "Open original",
   "home.inbox.record.back": "Back to list",
+  "home.inbox.record.answerFrom": "Awaiting answer · {name}",
   "home.inbox.activity.title": "Activity",
   "home.inbox.activity.empty": "No activity recorded",
   "home.inbox.activity.system": "System",

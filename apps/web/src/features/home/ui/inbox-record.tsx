@@ -20,7 +20,7 @@ export function InboxRecord({ item, action, extra, focusAfter, onBack }: { item?
   const commentsEnabled = useReleaseToggle("inbox-comments");
   if (!item) return <EmptyState title={t("common.read.notFound.title")} reason={t("common.read.notFound.reason")} actions={<Button onClick={onBack}>{t("home.inbox.record.back")}</Button>} />;
   const facts = [
-    { key: "subject", label: t("home.inbox.column.subject"), value: <Subject item={item} /> },
+    { key: "subject", label: t(item.kind === "leave_other_days" ? "entityRecord.corrections.requester" : "home.inbox.column.subject"), value: <Subject item={item} /> },
     ...(item.who ? [{ key: "owner", label: t("home.inbox.column.owner"), value: item.kind.startsWith("org_change") ? label(APPROVAL_ROLE, item.who) : item.who }] : []),
   ];
   if (item.due) facts.push({ key: "due", label: t("home.inbox.column.due"), value: <>
@@ -34,7 +34,7 @@ export function InboxRecord({ item, action, extra, focusAfter, onBack }: { item?
   return <>
     <h3>{t(taskTitleKey(item))}</h3>
     <div className={s.recordFacts}>
-      <div><Chip tone={item.dueTone}>{t(`home.inbox.filter.${item.lane}`)}</Chip></div>
+      <div><Chip tone={item.dueTone}>{item.kind === "leave_answer_waiting" ? t("home.inbox.record.answerFrom", { name: item.who ?? "" }) : t(`home.inbox.filter.${item.lane}`)}</Chip></div>
       <KeyValue items={facts} />
       <div className="row">{action?.(item, focusAfter)}{recordAction(item, undefined, "home.inbox.record.original", focusAfter)}{extra?.(item)}</div>
     </div>

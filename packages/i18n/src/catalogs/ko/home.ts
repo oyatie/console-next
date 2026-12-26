@@ -18,6 +18,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.record.title": "업무 상세",
   "home.inbox.record.original": "원본 열기",
   "home.inbox.record.back": "목록으로",
+  "home.inbox.record.answerFrom": "답변 대기 · {name}",
   "home.inbox.activity.title": "활동 내역",
   "home.inbox.activity.empty": "기록된 활동이 없습니다",
   "home.inbox.activity.system": "시스템",
