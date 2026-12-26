@@ -222,18 +222,7 @@ async fn until_leave_approval_is_released_nobody_is_asked_who_may_read_and_nobod
         .execute(&w.owner)
         .await
         .unwrap();
-        let mut asked = false;
-        for _ in 0..if released { 500 } else { 50 } {
-            asked = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND relation = 'leave_requests'::regclass \
-                   AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))")
-                .fetch_one(&w.owner)
-                .await
-                .unwrap();
-            if asked {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        let asked = waits_for(&w, "leave_requests", if released { 500 } else { 50 }).await;
         assert_eq!(asked, released);
         held.rollback().await.unwrap();
         let hears: &[&str] = if released { &["lead"] } else { &[] };

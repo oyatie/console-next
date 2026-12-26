@@ -143,7 +143,7 @@ impl PgRealtimeHub {
         let rows = changes::transaction_rows(listener, &wake).await?;
         self.dispatch_changes(wake.org, &rows, tokio::time::Instant::now())
             .await;
-        self.tell_of_leave(wake.org, &rows).await;
+        self.tell_of_leave(wake.org, &rows);
         if pruned
             .get(&wake.org)
             .is_none_or(|at| at.elapsed() >= PRUNE_EVERY)

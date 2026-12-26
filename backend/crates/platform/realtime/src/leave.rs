@@ -2,17 +2,16 @@
 //! Leave on the change stream. Who may decide for a person follows from live grants and from where that
 //! person works now, which no door reads from a row: the app says it when the row is delivered.
 
-use std::collections::BTreeSet;
-use std::collections::hash_map::{Entry, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use console_kernel_core::{OrgId, UserId};
 use console_platform_db::with_org_conn;
 use sqlx::{PgPool, Postgres, Transaction};
-use tokio::sync::{Mutex, Semaphore};
-use tokio::time::{Instant, timeout_at};
+use tokio::sync::Semaphore;
+use tokio::time::{Instant, timeout};
 use uuid::Uuid;
 
 use crate::filter::ChangeRow;
@@ -47,7 +46,8 @@ fn requests(rows: &[ChangeRow]) -> Vec<(Uuid, i64)> {
 /// How long a hint may take, from the wake of its change until its readers hear of it.
 ///
 /// It goes out within this time or not at all, and a resume looks this much further back: so one that was still
-/// being worked out when a connection dropped is replayed, even past a cursor that had moved on.
+/// being worked out when a connection dropped is replayed, even past a cursor that had moved on. A round has half of it,
+/// so what waited for a round that took too long still has a whole one of its own.
 const HINT_TIME: Duration = Duration::from_secs(10);
 
 /// How many companies' hints are worked out at once, each on a connection of the pool that serves the requests.
@@ -75,6 +75,27 @@ impl Default for LeaveHints {
             readers: None,
             waiting: Mutex::default(),
             places: Semaphore::new(PLACES),
+        }
+    }
+}
+
+impl LeaveHints {
+    fn waiting(&self) -> MutexGuard<'_, HashMap<OrgId, Vec<Told>>> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The one task of a company in `waiting`, which its end takes out of there, even if it panics or is cancelled.
+struct Company {
+    hub: Arc<PgRealtimeHub>,
+    org: OrgId,
+    ended: bool,
+}
+
+impl Drop for Company {
+    fn drop(&mut self) {
+        if !self.ended {
+            self.hub.leave.waiting().remove(&self.org);
         }
     }
 }
@@ -142,7 +163,7 @@ impl PgRealtimeHub {
     }
 
     /// Has the leave readers of a woken transaction told, without keeping the listener.
-    pub(crate) async fn tell_of_leave(self: &Arc<Self>, org: OrgId, rows: &[ChangeRow]) {
+    pub(crate) fn tell_of_leave(self: &Arc<Self>, org: OrgId, rows: &[ChangeRow]) {
         let (Some(readers), Some(pool)) = (self.leave.readers, self.pool.clone()) else {
             return;
         };
@@ -154,53 +175,21 @@ impl PgRealtimeHub {
             requests,
             woken: Instant::now(),
         };
-        match self.leave.waiting.lock().await.entry(org) {
-            Entry::Occupied(mut company) => company.get_mut().push(told),
-            Entry::Vacant(company) => {
-                company.insert(vec![told]);
-                let hub = Arc::clone(self);
-                tokio::spawn(async move { hub.tell_company(readers, &pool, org).await });
-            }
-        }
-    }
-
-    async fn tell_company(&self, readers: LeaveReaders, pool: &PgPool, org: OrgId) {
-        while let Some(told) = self.next_told(org).await {
-            let by = told[0].woken + HINT_TIME;
-            let requests = told.iter().flat_map(|told| told.requests.clone()).collect();
-            let work = async {
-                let _place = self.leave.places.acquire().await;
-                let accounts = self.accounts_of(org).await;
-                hints(readers, pool, org, accounts, requests).await
+        // Let go of before the task starts: at a shutdown it ends at once, and its end takes the same lock.
+        let running = {
+            let mut waiting = self.leave.waiting();
+            let running = waiting.contains_key(&org);
+            waiting.entry(org).or_default().push(told);
+            running
+        };
+        if !running {
+            let company = Company {
+                hub: Arc::clone(self),
+                org,
+                ended: false,
             };
-            match timeout_at(by, work)
-                .await
-                .unwrap_or(Err(RealtimeError::ReadTimedOut))
-            {
-                Ok(hints) => {
-                    for Told { requests, woken } in told {
-                        let of =
-                            |hint: &&ChangeRow| requests.iter().any(|(_, seq)| *seq == hint.seq);
-                        let hints: Vec<_> = hints.iter().filter(of).cloned().collect();
-                        self.dispatch_changes(org, &hints, woken).await;
-                    }
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "nobody was told of a leave request's change");
-                }
-            }
+            tokio::spawn(company.tell(readers, pool));
         }
-    }
-
-    /// What arrived for the company since; nothing ends its task.
-    async fn next_told(&self, org: OrgId) -> Option<Vec<Told>> {
-        let mut waiting = self.leave.waiting.lock().await;
-        let told = std::mem::take(waiting.get_mut(&org)?);
-        if told.is_empty() {
-            waiting.remove(&org);
-            return None;
-        }
-        Some(told)
     }
 
     async fn accounts_of(&self, org: OrgId) -> Vec<Uuid> {
@@ -210,5 +199,50 @@ impl PgRealtimeHub {
             .filter(|slot| slot.principal.org_id == org && slot.reader.is_some());
         let accounts: BTreeSet<Uuid> = open.map(|slot| *slot.principal.user_id.as_uuid()).collect();
         accounts.into_iter().collect()
+    }
+}
+
+impl Company {
+    async fn tell(mut self, readers: LeaveReaders, pool: PgPool) {
+        while let Some(told) = self.next_told() {
+            let (hub, org) = (&self.hub, self.org);
+            let requests = told.iter().flat_map(|told| told.requests.clone()).collect();
+            let work = async {
+                let _place = hub.leave.places.acquire().await;
+                let accounts = hub.accounts_of(org).await;
+                hints(readers, &pool, org, accounts, requests).await
+            };
+            match timeout(HINT_TIME / 2, work)
+                .await
+                .unwrap_or(Err(RealtimeError::ReadTimedOut))
+            {
+                Ok(hints) => {
+                    for Told { requests, woken } in told {
+                        let of =
+                            |hint: &&ChangeRow| requests.iter().any(|(_, seq)| *seq == hint.seq);
+                        let hints: Vec<_> = hints.iter().filter(of).cloned().collect();
+                        hub.dispatch_changes(org, &hints, woken).await;
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "nobody was told of a leave request's change");
+                }
+            }
+        }
+    }
+
+    /// What arrived for the company since; without any, its task has ended.
+    fn next_told(&mut self) -> Option<Vec<Told>> {
+        let mut waiting = self.hub.leave.waiting();
+        let told = waiting
+            .get_mut(&self.org)
+            .map(std::mem::take)
+            .unwrap_or_default();
+        if told.is_empty() {
+            waiting.remove(&self.org);
+            self.ended = true;
+            return None;
+        }
+        Some(told)
     }
 }

@@ -317,3 +317,22 @@ impl World {
 pub(crate) fn code(body: &Value) -> &str {
     body["error"]["code"].as_str().unwrap_or_default()
 }
+
+/// Whether anybody comes to wait for a table that a test holds, looking this many times.
+pub async fn waits_for(w: &World, table: &str, looks: usize) -> bool {
+    for _ in 0..looks {
+        let waits: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND relation = $1::regclass \
+               AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))",
+        )
+        .bind(table)
+        .fetch_one(&w.owner)
+        .await
+        .unwrap();
+        if waits {
+            return true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    false
+}

@@ -8,23 +8,19 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 impl DecisionFacts {
-    /// The same nodes for another account of the tenant, for asking many accounts about one record.
+    /// Turns to another account of the tenant over the same nodes, for asking many accounts about one record.
     ///
     /// # Errors
-    /// As [`load_facts`].
-    pub async fn for_account(
-        self,
+    /// As [`load_facts`](super::load_facts), and then these facts stay the account's they were.
+    pub async fn turn_to(
+        &mut self,
         tx: &mut Transaction<'_, Postgres>,
         actor: Uuid,
-    ) -> Result<Self, KernelError> {
-        let (roles, employee_id, access) = account_facts(tx, self.org, actor, None).await?;
-        Ok(Self {
-            access,
-            roles,
-            employee_id,
-            actor,
-            ..self
-        })
+    ) -> Result<(), KernelError> {
+        (self.roles, self.employee_id, self.access) =
+            account_facts(tx, self.org, actor, None).await?;
+        self.actor = actor;
+        Ok(())
     }
 
     /// `resource` and what it lies in, up to the tenant: where a grant must stand to reach it.

@@ -170,6 +170,14 @@ struct Asked {
     placement: Json<EmployeePlacement>,
 }
 
+/// `None` for an account that was deactivated since it was listed, which leaves the others to be asked.
+fn still_active<T>(facts: Result<T, KernelError>) -> Result<Option<T>, KernelError> {
+    match facts {
+        Err(error) if error.kind == ErrorKind::Forbidden => Ok(None),
+        facts => facts.map(Some),
+    }
+}
+
 /// Who among `accounts` may read which of `requests` now, as (account, request): the person who asked, and
 /// whoever may decide for them.
 pub async fn readers(
@@ -216,11 +224,17 @@ pub async fn readers(
         found.extend(own.map(|asked| (reader.id, asked.id)));
     }
     readers.retain(|reader| reader.by_role || !reader.nodes.is_empty());
-    let Some(first) = readers.first() else {
+    // The company's nodes are the same for every account, so they are read once.
+    let mut facts = None;
+    for reader in &readers {
+        facts = still_active(load_facts(tx, org, reader.id).await)?;
+        if facts.is_some() {
+            break;
+        }
+    }
+    let Some(mut facts) = facts else {
         return Ok(found);
     };
-    // The company's nodes are the same for every account, so they are read once.
-    let mut facts = load_facts(tx, org, first.id).await?;
     let refused = |error: String| PgLeaveError::from(KernelError::internal(error));
     for reader in readers {
         let near: Vec<_> = requests
@@ -235,7 +249,9 @@ pub async fn readers(
         if near.is_empty() {
             continue;
         }
-        facts = facts.for_account(tx, reader.id).await?;
+        if still_active(facts.turn_to(tx, reader.id).await)?.is_none() {
+            continue;
+        }
         let roles: Vec<_> = facts.roles().iter().map(String::as_str).collect();
         for (asked, node) in near {
             let may = |feature: Feature| {

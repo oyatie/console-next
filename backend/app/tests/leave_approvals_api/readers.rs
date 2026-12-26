@@ -26,6 +26,14 @@ const NEST: [&str; 5] = [
       WHERE r.org_id = $1 AND r.attributes->>'name' = 'Product'",
 ];
 
+async fn ask(rt: PgPool, accounts: Vec<Uuid>, request: Uuid) -> Vec<(Uuid, Uuid)> {
+    with_org_conn::<_, _, PgLeaveError>(&rt, OrgId::one(), move |tx| {
+        Box::pin(async move { readers(tx, OrgId::one(), &accounts, &[request]).await })
+    })
+    .await
+    .unwrap()
+}
+
 async fn unit(w: &World, name: &str) -> Uuid {
     sqlx::query_scalar("SELECT DISTINCT org_unit_id FROM org_unit_revisions WHERE org_id = $1 AND attributes->>'name' = $2")
         .bind(OrgId::one().as_uuid())
@@ -116,11 +124,7 @@ async fn a_request_is_told_to_exactly_those_whose_list_holds_it(owner: PgPool) {
                 .await
                 .unwrap();
         let ids: Vec<Uuid> = all.iter().map(|(id, _)| *id).collect();
-        let told = with_org_conn::<_, _, PgLeaveError>(&rt, OrgId::one(), move |tx| {
-            Box::pin(async move { readers(tx, OrgId::one(), &ids, &[request_id]).await })
-        })
-        .await
-        .unwrap();
+        let told = ask(rt.clone(), ids, request_id).await;
         let mut told: Vec<&str> = told
             .iter()
             .map(|(account, _)| all.iter().find(|(id, _)| id == account).unwrap().1.as_str())
@@ -138,4 +142,36 @@ async fn a_request_is_told_to_exactly_those_whose_list_holds_it(owner: PgPool) {
             "{place}"
         );
     }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_account_deactivated_while_the_others_are_asked_is_left_out_alone(owner: PgPool) {
+    let w = world(owner).await;
+    let request = w
+        .request(&w.requester, "2026-07-06", "2026-07-06", None)
+        .await;
+    let request = Uuid::parse_str(request.trim_start_matches("leave:")).unwrap();
+    let mut accounts = Vec::new();
+    for name in ["stays", "gone", "gone too"] {
+        let (user, _) = w.unlinked_approver(name, &Scope::Tenant).await;
+        accounts.push(*user.as_uuid());
+    }
+    let rt = role_pool(&w.owner, "console_rt").await;
+    // The departments are read once, after the accounts were listed and the first of them was let in.
+    let mut held = w.owner.begin().await.unwrap();
+    sqlx::query("LOCK TABLE org_unit_revisions IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let asking = tokio::spawn(ask(rt, accounts.clone(), request));
+    assert!(waits_for(&w, "org_unit_revisions", 500).await);
+    sqlx::query("UPDATE users SET is_active = false WHERE id = ANY($1)")
+        .bind(&accounts[1..])
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    held.commit().await.unwrap();
+    let told = asking.await.unwrap();
+    assert!(told.contains(&(accounts[0], request)));
+    assert!(told.len() < accounts.len(), "{told:?}");
 }

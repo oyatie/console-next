@@ -3,141 +3,25 @@
 //! holds up nothing else, and a hint outlives the connection that dropped while it was worked out.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "leave_hints/answers.rs"]
+mod answers;
 #[allow(dead_code)] // The other change-stream tests use the rest.
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use common::{change, hello, next};
-use console_kernel_core::{BranchScope, OrgId, TraceContext, UserId};
+use answers::{Answers, changed, frame, hint, hub, open};
+use common::{hello, next};
+use console_kernel_core::{BranchScope, OrgId, TraceContext};
 use console_messenger_adapter_postgres::PgMessengerStore;
 use console_messenger_application::{CreateThreadCommand, SendMessageCommand};
 use console_messenger_domain::ThreadKind;
-use console_platform_authz::Principal;
-use console_platform_realtime::{
-    LeaveReaders, LeaveReadersFuture, PgRealtimeHub, PostgresMessageNotifier, RealtimeConnection,
-    RealtimeEvent, StreamFrom,
-};
-use console_platform_test_support::{
-    runtime_role_pool, seed_branch, seed_org_and_super_admin, seed_user,
-};
+use console_platform_realtime::{LeaveReadersFuture, PostgresMessageNotifier, RealtimeEvent};
+use console_platform_test_support::{seed_branch, seed_org_and_super_admin, seed_user};
 use sqlx::{PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
-use tokio::sync::Semaphore;
 use uuid::Uuid;
-
-/// Every account may read every request, once it is let through.
-struct Answers {
-    let_through: Semaphore,
-    asked: Mutex<Vec<(OrgId, Vec<Uuid>)>>,
-}
-
-impl Answers {
-    const fn new() -> Self {
-        Self {
-            let_through: Semaphore::const_new(0),
-            asked: Mutex::new(Vec::new()),
-        }
-    }
-
-    fn answer<'a>(
-        &'static self,
-        org: OrgId,
-        accounts: &'a [Uuid],
-        requests: &'a [Uuid],
-    ) -> LeaveReadersFuture<'a> {
-        self.asked.lock().unwrap().push((org, requests.to_vec()));
-        Box::pin(async move {
-            self.let_through.acquire().await?.forget();
-            let of = |account: &Uuid| {
-                let account = *account;
-                requests.iter().map(move |request| (account, *request))
-            };
-            Ok(accounts.iter().flat_map(of).collect())
-        })
-    }
-
-    /// What was asked, once it is this many times.
-    async fn asked(&self, times: usize) -> Vec<(OrgId, Vec<Uuid>)> {
-        for _ in 0..500 {
-            let asked = self.asked.lock().unwrap().clone();
-            if asked.len() >= times {
-                assert_eq!(asked.len(), times);
-                return asked;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!(
-            "asked {} times, not {times}",
-            self.asked.lock().unwrap().len()
-        );
-    }
-}
-
-async fn hub(owner: &PgPool, readers: LeaveReaders) -> Arc<PgRealtimeHub> {
-    let pool = runtime_role_pool(owner).await;
-    Arc::new(PgRealtimeHub::new(pool, Default::default()).with_leave_readers(readers))
-}
-
-async fn open(
-    hub: &Arc<PgRealtimeHub>,
-    org: OrgId,
-    user: UserId,
-    cursor: Option<i64>,
-) -> RealtimeConnection {
-    let session = Principal::new(user, org, Default::default(), BranchScope::All);
-    let from = StreamFrom {
-        last_message_id: None,
-        last_event_id: cursor,
-    };
-    hub.connect_stream(session, from).await
-}
-
-/// One transaction begun `ago` seconds before now that changed a leave request, or a row `user` always hears of.
-async fn changed(
-    owner: &PgPool,
-    org: OrgId,
-    ago: f64,
-    request: Option<Uuid>,
-    user: Option<UserId>,
-) -> i64 {
-    let rows = [
-        request.map(|id| ("leave_request", id)),
-        user.map(|user| ("workspace", *user.as_uuid())),
-    ];
-    let mut tx = owner.begin().await.unwrap();
-    let mut last = 0;
-    for (kind, id) in rows.into_iter().flatten() {
-        last = sqlx::query_scalar(
-            "INSERT INTO resource_changes (org_id, audit_event_id, resource_type, resource_id, created_at) \
-             VALUES ($1, gen_random_uuid(), $2, $3, now() - make_interval(secs => $4)) RETURNING seq",
-        )
-        .bind(org.as_uuid())
-        .bind(kind)
-        .bind(id.to_string())
-        .bind(ago)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    }
-    sqlx::query("SELECT pg_notify('resource_changed', json_build_object('org', $1, 'tx', pg_current_xact_id()::text)::text)")
-        .bind(org.as_uuid())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    last
-}
-
-async fn frame(connection: &mut RealtimeConnection) -> (i64, String) {
-    let (seq, kind, _) = change(&next(connection).await);
-    (seq, kind)
-}
-
-fn hint(seq: i64) -> (i64, String) {
-    (seq, "leave".into())
-}
 
 static SLOW: Answers = Answers::new();
 fn slow<'a>(
@@ -294,27 +178,68 @@ fn fails<'a>(
     accounts: &'a [Uuid],
     requests: &'a [Uuid],
 ) -> LeaveReadersFuture<'a> {
-    let first = FAILS.asked.lock().unwrap().is_empty();
+    let before = FAILS.asked.lock().unwrap().len();
     FAILS.let_through.add_permits(1);
     let answer = FAILS.answer(org, accounts, requests);
     Box::pin(async move {
-        if first {
-            return Err("no answer".into());
+        match before {
+            0 => Err("no answer".into()),
+            1 => panic!("not even that"),
+            _ => answer.await,
         }
-        answer.await
     })
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_answer_that_fails_does_not_silence_the_company(owner: PgPool) {
+async fn an_answer_that_fails_or_panics_does_not_silence_the_company(owner: PgPool) {
     let org = OrgId::one();
     let user = seed_org_and_super_admin(&owner, *org.as_uuid(), "reader").await;
     let hub = hub(&owner, fails).await;
     let _listener = hub.clone().start_postgres_listener().await.unwrap();
     let mut page = open(&hub, org, user, None).await;
     hello(&mut page).await;
-    changed(&owner, org, 0.0, Some(Uuid::new_v4()), None).await;
-    FAILS.asked(1).await;
+    for times in [1, 2] {
+        changed(&owner, org, 0.0, Some(Uuid::new_v4()), None).await;
+        FAILS.asked(times).await;
+    }
     let told = changed(&owner, org, 0.0, Some(Uuid::new_v4()), None).await;
+    assert_eq!(frame(&mut page).await, hint(told));
+}
+
+static STUCK: Answers = Answers::new();
+fn stuck<'a>(
+    _: &'a mut Transaction<'_, Postgres>,
+    org: OrgId,
+    accounts: &'a [Uuid],
+    requests: &'a [Uuid],
+) -> LeaveReadersFuture<'a> {
+    let first = STUCK.asked.lock().unwrap().is_empty();
+    let answer = STUCK.answer(org, accounts, requests);
+    Box::pin(async move {
+        if !first {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            STUCK.let_through.add_permits(1);
+        }
+        answer.await
+    })
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_that_waited_for_an_answer_that_never_came_has_time_for_its_own(owner: PgPool) {
+    let org = OrgId::one();
+    let user = seed_org_and_super_admin(&owner, *org.as_uuid(), "reader").await;
+    let hub = hub(&owner, stuck).await;
+    let _listener = hub.clone().start_postgres_listener().await.unwrap();
+    let mut page = open(&hub, org, user, None).await;
+    hello(&mut page).await;
+    changed(&owner, org, 0.0, Some(Uuid::new_v4()), None).await;
+    STUCK.asked(1).await;
+    let told = changed(&owner, org, 0.0, Some(Uuid::new_v4()), None).await;
+    for _ in 0..120 {
+        if STUCK.asked.lock().unwrap().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert_eq!(frame(&mut page).await, hint(told));
 }
