@@ -15,24 +15,9 @@ pub const PERIOD_TARGETS: [&str; 5] = [
     "holiday_hours",
 ];
 
-/// A stored sheet's columns as a run without a pay period imported them.
-#[must_use]
-pub fn without_period(columns: &Value) -> Value {
-    let mut columns = columns.clone();
-    for column in columns.as_array_mut().into_iter().flatten() {
-        let target = column["target"].as_str();
-        if target.is_some_and(|t| PERIOD_TARGETS.contains(&t)) {
-            column["target"] = Value::Null;
-        }
-    }
-    columns
-}
-
 /// A run without a pay period has no reader for a period's days and hours:
 /// they are left out of every row, typed value and stored cell alike, and one
-/// non-blocking note says so. Each sheet's report keeps the field that a column
-/// was read as: a sheet is confirmed as it was reported, so a field missing
-/// there would come back, and be remembered, as a column left out on purpose.
+/// non-blocking note says so.
 pub fn drop_period_values(parsed: &mut ParsedEmployeeImportWorkbook) {
     let headers: Vec<String> = parsed
         .columns
@@ -75,6 +60,16 @@ pub fn drop_period_values(parsed: &mut ParsedEmployeeImportWorkbook) {
         column.target = None;
         column.classification = "restricted".to_owned();
         column.preview_allowed = false;
+    }
+    for report in parsed.sheets.iter_mut().chain(&mut parsed.shown) {
+        for column in report["columns"].as_array_mut().into_iter().flatten() {
+            if column["target"]
+                .as_str()
+                .is_some_and(|t| PERIOD_TARGETS.contains(&t))
+            {
+                column["target"] = Value::Null;
+            }
+        }
     }
     if let Some(sheet) = sheet {
         parsed.notes.push(Note {

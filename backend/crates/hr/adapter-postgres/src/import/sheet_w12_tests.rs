@@ -304,14 +304,10 @@ fn without_a_pay_period_the_days_and_hours_are_not_kept() -> Result<(), String> 
             "{header}"
         );
     }
-    // The sheet's own report, which is confirmed as it stands, keeps what each column is.
-    for report in [&parsed.shown[0], &parsed.sheets[0]] {
-        let columns = &report["columns"];
-        assert_eq!(columns[2]["target"], "work_days");
-        assert_eq!(columns[4]["target"], "overtime_hours");
-        let left = crate::import::period::without_period(columns);
-        assert!(left[2]["target"].is_null() && left[4]["target"].is_null());
-        assert_eq!(left[0]["target"], "name");
-    }
+    let shown = serde_json::to_string(&parsed.shown).map_err(|e| e.to_string())?;
+    assert!(
+        !shown.contains("work_days") && !shown.contains("overtime_hours"),
+        "{shown}"
+    );
     Ok(())
 }
