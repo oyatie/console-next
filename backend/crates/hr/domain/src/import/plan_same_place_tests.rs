@@ -125,14 +125,17 @@ fn a_place_registered_under_the_text_goes_before_the_earlier_answer() {
         world.company_workplaces.get_mut(&key).unwrap().push(tower);
         let place = [vec!["workplace"], vec![]];
         assert_eq!(listed(&world, &both, &answers), place, "{setup}");
-        // A department of the text's name at another workplace is not what it means at theirs.
+        // A department of the text's name is what it means at the workplace the row names or at
+        // theirs, not at a third one.
         let force = Uuid::new_v4();
         world.units.insert(TEXTS.1.into(), vec![force]);
-        world.unit_workplaces.insert(force, tower);
+        world.unit_workplaces.insert(force, both[0].plant);
         assert_eq!(listed(&world, &both, &answers), place, "{setup}");
-        world.unit_workplaces.insert(force, both[0].office);
         let places = [vec!["org_unit", "workplace"], vec![]];
-        assert_eq!(listed(&world, &both, &answers), places, "{setup}");
+        for at in [tower, both[0].office] {
+            world.unit_workplaces.insert(force, at);
+            assert_eq!(listed(&world, &both, &answers), places, "{setup}");
+        }
     }
 }
 

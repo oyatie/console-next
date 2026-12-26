@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Whether the workplace and department texts of a row still mean the places a person on file
-//! is at. Somebody at a place that bears the text is where it says, whichever of two such places
-//! the text was answered to mean. Else what it means today goes first: this run's answer, or the
-//! place that bears the name. What an earlier import was answered, and what the place was called
-//! before, count only while no place bears it. A text that an earlier file left on the unplaced
-//! list is no change either, also once somebody was placed by hand, until a place bears it: one
-//! place or several, theirs or another one's.
-
-use std::collections::BTreeMap;
+//! Whether a row's workplace or department text says something new about a person on file.
+//!
+//! The text is read as an import of the row would read it today: in the row's own legal entity and
+//! workplace, with this run's answers. A place that is theirs says nothing new, nor does one of
+//! several that is; another place, or several others, is named. A text that means no place is
+//! named too, unless it waits already on the unplaced list, where an earlier file left it. A text
+//! that no place bears today still means what an earlier import was answered, or the place that
+//! bore it before.
 
 use uuid::Uuid;
 
@@ -16,37 +15,23 @@ use super::names::{answer_key, bound_name, org_name_key};
 use super::plan::{Decisions, ImportRow, OnFile, PlanFacts};
 use super::plan_place::{named_workplace, namesakes};
 
-/// `named`: the text is the name of the place `on_file`; `borne`: some place bears it; `once`:
-/// it meant the place before, by an earlier answer or as its earlier name; `waited`: [`waits`].
-fn means(
-    on_file: Uuid,
-    (named, borne): (bool, bool),
-    answer: Option<&Option<Uuid>>,
-    (once, waited): (bool, bool),
-) -> bool {
-    named
-        || match answer {
-            Some(Some(id)) => *id == on_file,
-            Some(None) => !borne && waited,
-            None => !borne && (once || waited),
-        }
-}
-
-/// Whether the text an earlier file left on the unplaced list (`left`) still says nothing new:
-/// this run's answer is "no place here", or there is none and nothing bears the text.
-fn waits(
-    left: Option<&String>,
-    text: &str,
-    answer: Option<&Option<Uuid>>,
-    borne: impl Fn() -> bool,
-) -> bool {
-    left.is_some_and(|left| left == text) && answer.map_or_else(|| !borne(), Option::is_none)
+/// The one rule for both texts. `here`: the person's place; `meant`: the places the text means
+/// today; `waits`: an earlier file left the text on the unplaced list.
+fn nothing_new(here: Option<Uuid>, meant: &[Uuid], waits: bool) -> bool {
+    match meant {
+        [] => waits,
+        _ => here.is_some_and(|here| meant.contains(&here)),
+    }
 }
 
 /// The workplaces of the person's own legal entity, those this run plans for it among them.
-fn own_places<'a>(row: &ImportRow, at: Uuid, facts: &PlanFacts<'a>) -> Option<&'a Vec<Uuid>> {
+fn own_places<'a>(
+    row: &ImportRow,
+    at: Option<Uuid>,
+    facts: &PlanFacts<'a>,
+) -> Option<&'a Vec<Uuid>> {
     (facts.company_workplaces.get(&company_key(row)))
-        .or_else(|| facts.company_workplaces.get(&workplace_entity_key(at)))
+        .or_else(|| facts.company_workplaces.get(&workplace_entity_key(at?)))
 }
 
 fn workplace_name<'a>(at: Option<Uuid>, facts: &PlanFacts<'a>) -> Option<&'a String> {
@@ -56,8 +41,51 @@ fn workplace_name<'a>(at: Option<Uuid>, facts: &PlanFacts<'a>) -> Option<&'a Str
         .map(|(name, _)| name)
 }
 
-/// Whether the row's workplace text means the workplace `person` is at. `entity_moves`: the row
-/// names another legal entity, so only the names are compared.
+/// The workplaces the row's text means today: those of the person's legal entity that bear it, else
+/// theirs by an earlier answer or name, else any other entity's. This run's answer goes before all
+/// of them, save that the name of their own workplace always means it.
+fn workplaces_meant(
+    row: &ImportRow,
+    text: &str,
+    person: &OnFile,
+    facts: &PlanFacts<'_>,
+    decisions: &Decisions,
+) -> Vec<Uuid> {
+    let here = person.workplace_id;
+    let own = own_places(row, here, facts);
+    let is_text = |name: &String| org_name_key(name) == org_name_key(text);
+    let bearing = |anyone: bool| {
+        let ids = |exact: bool| -> Vec<Uuid> {
+            (facts.workplaces.iter())
+                .filter(|(name, _)| if exact { *name == text } else { is_text(name) })
+                .flat_map(|(_, ids)| ids)
+                .filter(|id| anyone || own.is_none_or(|own| own.contains(id)))
+                .copied()
+                .collect()
+        };
+        let exact = ids(true);
+        if exact.is_empty() { ids(false) } else { exact }
+    };
+    let theirs = bearing(false);
+    if here.is_some_and(|here| theirs.contains(&here)) {
+        return theirs;
+    }
+    if let Some(answer) = decisions.workplace_map.get(&answer_key(row, text, false)) {
+        return Vec::from_iter(*answer);
+    }
+    if !theirs.is_empty() {
+        return theirs;
+    }
+    match here {
+        Some(at) if row.chosen_workplace == here || person.workplace_names.iter().any(is_text) => {
+            vec![at]
+        }
+        _ => bearing(true),
+    }
+}
+
+/// Whether the row's workplace text says nothing new about `person`. `entity_moves`: the row names
+/// another legal entity, so only the names are compared.
 pub(super) fn same_workplace(
     row: &ImportRow,
     text: &str,
@@ -65,41 +93,20 @@ pub(super) fn same_workplace(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> bool {
-    let answer = (decisions.workplace_map).get(&answer_key(row, text, false));
-    // Two places of one name bear it as one does: a new person's row is asked which it means.
-    let is_text = |name: &String| org_name_key(name) == org_name_key(text);
-    let left = person.unresolved_workplace.as_ref();
-    let waited = waits(left, text, answer, || facts.workplaces.keys().any(is_text));
-    let Some(at) = person.workplace_id else {
-        return waited;
-    };
-    let spelled = workplace_name(Some(at), facts)
-        .is_some_and(|here| org_name_key(here) == org_name_key(text));
     if entity_moves {
-        return spelled;
+        return workplace_name(person.workplace_id, facts)
+            .is_some_and(|here| org_name_key(here) == org_name_key(text));
     }
-    let own = own_places(row, at, facts);
-    let theirs = |id: &&Uuid| own.is_none_or(|own| own.contains(id));
-    let workplaces: BTreeMap<String, Vec<Uuid>> = (facts.workplaces.iter())
-        .map(|(name, ids)| (name.clone(), ids.iter().filter(theirs).copied().collect()))
-        .filter(|(_, ids): &(String, Vec<Uuid>)| !ids.is_empty())
-        .collect();
-    let bound = bound_name(text, &workplaces);
-    means(
-        at,
-        (
-            bound.map_or(spelled, |id| id == at),
-            workplaces.keys().any(is_text),
-        ),
-        answer,
-        (
-            row.chosen_workplace == Some(at) || person.workplace_names.iter().any(is_text),
-            waited,
-        ),
+    nothing_new(
+        person.workplace_id,
+        &workplaces_meant(row, text, person, facts, decisions),
+        person.unresolved_workplace.as_deref() == Some(text),
     )
 }
 
-/// Whether the row's department text means the department `person` is in.
+/// Whether the row's department text says nothing new about `person`. It means a department of the
+/// workplace the row names, or of theirs: one of the name elsewhere is another team. On a row
+/// that names no known workplace it means any of the legal entity's.
 pub(super) fn same_unit(
     row: &ImportRow,
     text: &str,
@@ -107,33 +114,37 @@ pub(super) fn same_unit(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> bool {
-    let spelled = person.org_unit.as_deref() == Some(text);
-    let answer = (decisions.unit_map).get(&answer_key(row, text, true));
-    // Compared by legal entity and full path.
+    let here = person.org_unit_id;
     let any = namesakes(row, text, (None, false), facts, decisions);
-    let waited = !entity_moves
-        && waits(person.unresolved_org_unit.as_ref(), text, answer, || {
-            !any.is_empty() || named_workplace(row, facts, decisions).is_some()
-        });
-    let Some(on_file) = person.org_unit_id.filter(|_| !entity_moves) else {
-        return spelled || waited;
+    let named = person.org_unit.as_deref() == Some(text);
+    if entity_moves {
+        return named;
+    }
+    // Whichever of its namesakes a new person's row was answered to mean.
+    if named || here.is_some_and(|here| any.contains(&here)) {
+        return true;
+    }
+    let at = (row.workplace.as_ref())
+        .map(|text| workplaces_meant(row, text, person, facts, decisions))
+        .and_then(|meant| <[Uuid; 1]>::try_from(meant).ok())
+        .map(|[at]| at);
+    let there = |id: &Uuid| {
+        let sits = facts.unit_workplaces.get(id).copied();
+        at.is_none() || sits.is_none() || sits == at || sits == person.workplace_id
     };
-    // On a row that names a workplace, a department only another workplace has is not what the
-    // text means at theirs.
-    let at = person.workplace_id.filter(|_| row.workplace.is_some());
-    let borne = any.iter().any(|id| {
-        at.is_none() || (facts.unit_workplaces.get(id)).is_none_or(|sits| Some(*sits) == at)
-    });
-    means(
-        on_file,
-        (spelled || any.contains(&on_file), borne),
-        answer,
+    let mut meant: Vec<Uuid> = any.into_iter().filter(there).collect();
+    if let Some(answer) = decisions.unit_map.get(&answer_key(row, text, true)) {
+        meant = Vec::from_iter(*answer);
+    } else if meant.is_empty()
         // shortcut: an older path is known by its earlier names only when it is the name alone.
-        (
-            row.chosen_unit == Some(on_file) || person.unit_names.iter().any(|name| name == text),
-            waited,
-        ),
-    )
+        && (row.chosen_unit == here || person.unit_names.iter().any(|name| name == text))
+    {
+        meant = Vec::from_iter(here);
+    }
+    // A cell that names a workplace, and no department, means that workplace.
+    let waits = person.unresolved_org_unit.as_deref() == Some(text)
+        && (at.is_some() || named_workplace(row, facts, decisions).is_none());
+    nothing_new(here, &meant, waits)
 }
 
 /// The change of a place: what is on file, what the row says, and whether that is a place of
@@ -152,7 +163,7 @@ fn sides(
 ) -> Sides {
     let across = || {
         let here = person.workplace_id.filter(|_| !entity_moves)?;
-        let own = own_places(row, here, facts)?;
+        let own = own_places(row, Some(here), facts)?;
         Some((here, at.filter(|at| !own.contains(at))?))
     };
     let Some((here, there)) = across() else {

@@ -128,9 +128,11 @@ async fn a_place_chosen_by_hand_is_no_change_on_the_next_upload(pool: PgPool) {
     let nothing: [Vec<String>; 2] = [vec![], vec![]];
     let (known, _) = again(&i, &[ONE, OTHER], decisions()).await;
     assert_eq!(known, nothing);
-    // Before go-live the new person's workplace is registered under the text, which means it now.
+    // Before go-live the new person's workplace and department are registered under the texts,
+    // which mean them now.
     let (known, new) = again(&i, &[ONE, OTHER, NEW], decisions()).await;
-    assert_eq!(known, [vec![TOWERED.to_owned()], vec![]]);
+    let both = [vec![FORCED.to_owned(), TOWERED.to_owned()], vec![]];
+    assert_eq!(known, both);
     assert!(new.is_some_and(|new| new != office), "{new:?}");
     // After it nothing is, and the new person's is asked about.
     i.operating().await;
@@ -240,7 +242,7 @@ async fn an_answer_is_not_recalled_once_a_place_has_the_name(pool: PgPool) {
     let nothing: [Vec<String>; 1] = [vec![]];
     let tower = sibling(&i, office, TOWER).await;
     let force = department(&i, &store, FORCE, tower).await;
-    let moved = [vec![TOWERED.to_owned()]];
+    let moved = [vec![FORCED.to_owned(), TOWERED.to_owned()]];
     for live in [false, true] {
         if live {
             i.operating().await;

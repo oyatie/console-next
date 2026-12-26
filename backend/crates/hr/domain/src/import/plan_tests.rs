@@ -51,6 +51,8 @@ mod held;
 mod same_place;
 #[path = "plan_second_upload_tests.rs"]
 mod second_upload;
+#[path = "plan_text_today_tests.rs"]
+mod text_today;
 #[path = "plan_world_tests.rs"]
 mod world;
 pub(super) use world::World;
