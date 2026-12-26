@@ -230,6 +230,19 @@ test("with a filter on, recording as scheduled drafts the days of the person sho
   await browserExpect(day("Kim", "2026-12-02")).not.toHaveAccessibleName(draftOf("="));
 });
 
+test("a link to a person in an open month speaks for them only while they are selected, then for the closed month of the others", async () => {
+  const kim = { ...person("2026-12", 1, "Kim", "E-000001", true), month_state: { state: "CLOSED" as const, lock_id: "00000000-0000-4000-8000-0000000000b1" } };
+  const choi = person("2026-12", 9, "Choi", "ZZ-0009", true);
+  await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-01&to=2026-12-02`, 1280, undefined, (m) => ({ ...unrecorded(m), rows: [kim, choi] }));
+  const unlock = page.getByRole("link", { name: t("attendanceRecords.month.requestUnlock"), exact: true });
+  await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(2);
+  await browserExpect(unlock).toHaveCount(0);
+  await day("Kim", "2026-12-02").click();
+  await browserExpect(unlock).toBeVisible();
+  await day("Choi", "2026-12-02").click();
+  await browserExpect(unlock).toHaveCount(0);
+});
+
 // Like the cases above from the first link on, these set the page's clock, which stays. Opened by the clock (KST), the tab shows its month; a step
 // back to a month not read yet keeps the clock's month drawn whole, its rows under its own days, until the month before
 // lands. Drawn under the new month's days, a row's cells shift when the right ones land (a mark widens a day), so a press

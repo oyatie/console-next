@@ -106,6 +106,8 @@ export function MonthTab() {
   const rect = rectIn(range, { rows: filteredRows.map((r) => r.employee_id), cols: days });
   const size = rectSize(rect);
   const picked = rect ? filteredRows.slice(rect.top, rect.bottom + 1) : [];
+  // The month's state above the grid is the linked person's only while they are the one selected.
+  const them = picked.length === 1 && picked[0] === theirRow ? theirRow : undefined;
   const asScheduled = () => {
     if (held) return setNote(t("attendanceRecords.grid.held"));
     const dates = rect ? days.slice(rect.left, rect.right + 1) : [];
@@ -180,7 +182,7 @@ export function MonthTab() {
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
       {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
-      <MonthStateBanner state={theirRow ? pageState([theirRow.month_state]) : monthState} month={shown} days={theirRow ? { row: theirRow.employee_id, from: search.from!, to: search.to! } : undefined} />
+      <MonthStateBanner state={them ? pageState([them.month_state]) : monthState} month={shown} days={them ? { row: them.employee_id, from: search.from!, to: search.to! } : undefined} />
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}
