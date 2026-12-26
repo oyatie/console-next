@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { expect as dom } from "@playwright/test";
-import type { QueryClient } from "@tanstack/react-query";
 import { loadCatalog, t } from "@console/i18n";
 import { clearShifts, recordShifts } from "../../../../../../e2e/stability";
 import { mountBrowserModule, type MountedGallery } from "../../../lib/gallery-browser-test";
@@ -47,6 +46,7 @@ beforeAll(async () => {
       import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
       import { configure } from '@console/api';
       import { loadCatalog } from '@console/i18n';
+      import { cachedQueriesWithPrefix, invalidatePaths } from '/apps/web/src/lib/query.ts';
       import { queryDefaults } from '/apps/web/src/lib/react/query-defaults.ts';
       import { MePage } from '/apps/web/src/features/account/ui/me-page.tsx';
       import '/apps/web/src/app.css';
@@ -54,15 +54,17 @@ beforeAll(async () => {
       await loadCatalog('ko');
       document.documentElement.dataset.experience = 'console';
       configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
-      let root;
+      let root, client;
+      window.readAgain = path => { void invalidatePaths(client, [path]); };
+      window.forget = path => { for (const q of cachedQueriesWithPrefix(client, path)) client.getQueryCache().remove(q); };
       window.openAccount = keep => {
         root?.unmount();
-        if (!keep) window.client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
+        if (!keep) client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
         root = createRoot(document.getElementById('root'));
         const top = createRootRoute();
         const account = createRoute({ getParentRoute: () => top, path: '/account', component: () => h(MePage, { locale: h('select', { id: 'acct-locale' }), singleKeys: null }) });
         const router = createRouter({ routeTree: top.addChildren([account]), history: createMemoryHistory({ initialEntries: ['/account'] }) });
-        root.render(h(QueryClientProvider, { client: window.client }, h(RouterProvider, { router })));
+        root.render(h(QueryClientProvider, { client }, h(RouterProvider, { router })));
       };
       document.getElementById('root').dataset.ready = '';
     `,
@@ -81,14 +83,14 @@ beforeAll(async () => {
 beforeEach(() => { held = new Map(); failing = new Map(); given = new Map(); landed = []; });
 afterAll(async () => { await mounted?.close(); });
 
-type Opened = { openAccount: (keep: boolean) => void; client: QueryClient };
+type Opened = { openAccount: (keep: boolean) => void; readAgain: (path: string) => void; forget: (path: string) => void };
 /** Opens the page as after a start, or with `keep` as on a way back to it, with what was read before. */
 const open = async (keep = false) => {
   await mounted.page.waitForTimeout(200);
   await mounted.page.evaluate(clearShifts);
   await mounted.page.evaluate(keep => (window as unknown as Opened).openAccount(keep), keep);
 };
-const readAgain = (path: string) => mounted.page.evaluate(path => (window as unknown as Opened).client.invalidateQueries({ queryKey: [path] }), path);
+const readAgain = (path: string) => mounted.page.evaluate(path => (window as unknown as Opened).readAgain(path), path);
 const section = (name: string) => mounted.page.getByRole("region", { name, exact: true });
 
 test.each(Object.keys(own))("nothing on the page moves when %s answers last", async last => {
@@ -148,7 +150,7 @@ test("an account that could not be read again opens on what is known of it, not 
   failing.set(ME, { status: 400 });
   await readAgain(ME);
   held.set(PROFILE, Promise.withResolvers<void>());
-  await mounted.page.evaluate(path => (window as unknown as Opened).client.removeQueries({ queryKey: [path] }), PROFILE);
+  await mounted.page.evaluate(path => (window as unknown as Opened).forget(path), PROFILE);
   await open(true);
   await dom(section(t("account.profile"))).toBeVisible();
   held.get(PROFILE)!.resolve();
