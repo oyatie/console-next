@@ -2,8 +2,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import type { PasteResult } from "../domain/grid";
+import { leftText, withLeft } from "../present";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 
 type SheetProps = { open: boolean; title: string; notice?: ReactNode; consequence: ReactNode; actions: ReactNode; children: ReactNode };
@@ -50,10 +51,10 @@ test("a closed-month row is shown as locked and cannot be accepted", () => {
 test("days left out for another reason than a lock are named by it and not counted among the days to add", () => {
   const plan = { ...preview, cells: ["2026-10-01", "2026-10-02"].map((date, c) => ({ r: 0, c, date, value: "=" })) };
   const some = render(plan, [{ ...people[0]!, left: (date) => (date === "2026-10-01" ? "clocked" : undefined) }]);
-  expect(some).toContain("전체 2칸 · 반영 1칸 · 잠김 0칸 · 제외: 출퇴근 시각만 있음 1");
-  expect(some).toContain("초안에 1칸 반영");
+  expect(some).toContain(withLeft(t("attendanceRecords.paste.preview.summary", { month: "2026-10", people: 1, cells: 2, writable: 1, locked: 0 }), { clocked: 1 }));
+  expect(some).toContain(t("attendanceRecords.paste.preview.accept", { cells: 1 }));
   const none = render(plan, [{ ...people[0]!, left: () => "leave" }]);
-  expect(none).toContain(">휴가·휴직 2</td>");
-  expect(none).not.toContain("잠김 · 반영 안 함");
-  expect(none).not.toMatch(/<button[^>]*>[^<]*초안에/);
+  expect(none).toContain(`>${leftText({ leave: 2 })}</td>`);
+  expect(none).not.toContain(t("attendanceRecords.paste.preview.locked"));
+  expect(none).not.toContain(t("attendanceRecords.paste.preview.accept", { cells: 2 }));
 });

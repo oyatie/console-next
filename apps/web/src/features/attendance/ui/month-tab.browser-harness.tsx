@@ -12,7 +12,7 @@ const [fixtureUrl] = Object.values(import.meta.glob<string>("./month-tab.browser
 
 export type Month = components["schemas"]["AttendanceMonthGrid"];
 export const days = (m: string) => Array.from({ length: new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate() }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`);
-export const weekday = (date: string) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
+const weekday = (date: string) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
 export const person = (m: string, n: number, name: string, number: string, scheduled: boolean): Month["rows"][number] => ({
   employee_id: `00000000-0000-4000-8000-00000000000${n}`, employee_number: number, name, own: false, month_state: { state: "OPEN" },
   cells: days(m).map((date) => scheduled
