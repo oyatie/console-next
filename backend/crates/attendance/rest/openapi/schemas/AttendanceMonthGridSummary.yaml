@@ -55,7 +55,11 @@ properties:
   after_close_as_scheduled_days:
     type: integer
     format: int64
-    description: The other days clocked after a close, as scheduled.
+    description: The other days clocked after a close, as scheduled or as recorded.
+  after_close_as_scheduled_minutes:
+    type: integer
+    format: int64
+    description: Clocked on after_close_as_scheduled_days outside their schedule or record, and in nobody's pay. Before the start, or no more past the end than the company takes notice of.
   after_close_payroll_lock:
     type: object
     description: Payroll locks in force alone leave some of these days out, their attendance month having no close.

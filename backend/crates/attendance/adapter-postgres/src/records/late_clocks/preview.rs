@@ -41,7 +41,8 @@ pub(in crate::records) async fn show_left_out(
         if let (Some(after), Some(stored), Some(placed)) = (&mut j.preview.after, stored, placed) {
             let (_, plan) = u.day(&placed, &u.layers_for(&placed), date);
             let settings = settings.for_entity(placed.legal_entity_id)?;
-            after.after_close = left_outside(date, stored, after.entry.as_ref(), &plan, settings);
+            let left = left_outside(date, stored, after.entry.as_ref(), &plan, settings);
+            after.after_close = left.map(|(late, _)| late);
         }
     }
     Ok(())

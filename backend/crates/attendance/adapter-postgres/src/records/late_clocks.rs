@@ -25,11 +25,13 @@ use super::weekly_limit::weeks;
 use crate::schedule::universe::Universe;
 use crate::schedule::{ScheduleStoreError, org::load_org};
 
+mod approved;
 mod closes;
 mod keep;
 mod over_limit;
 mod preview;
 mod same_pay;
+use approved::approved;
 pub(super) use closes::payroll_lock;
 use closes::{closed, left_by_month};
 pub(super) use keep::keep_written;
@@ -55,6 +57,11 @@ impl LateDay {
     /// What still waits for HR.
     pub fn waiting(&self) -> Option<AfterClose> {
         self.kept.is_none().then_some(self.after_close)
+    }
+
+    /// No record can stay as it is: there is none, or only a clock-in.
+    fn unrecorded(&self) -> bool {
+        self.after_close.entry_id.is_none()
     }
 
     /// Whether pay may change by it and nobody has decided yet.
@@ -101,22 +108,34 @@ fn last_minute(clock: &OwnClock) -> u16 {
     minutes.into_iter().flatten().max().unwrap_or(0)
 }
 
+/// The minutes of its date that were clocked, away in between left out; none while a clock-out or a
+/// clock-in is missing.
+fn clocked(stored: &StoredClock) -> Option<Minutes> {
+    stored.clock.in_minutes.and(stored.clock.out_minutes)?;
+    let stretches = stored.stretches.iter();
+    let stretches = stretches.map(|&(start, end)| Minutes::window(Window { start, end }));
+    Some(stretches.fold(Minutes::default(), Minutes::or))
+}
+
 /// Whether the clock alone leaves money due to someone with fixed monthly pay ([`same_pay`]).
-/// Overtime inside the schedule is looked for by [`over_limit`].
-fn owed(plan: &DayPlan, clock: &OwnClock, notice: u32) -> bool {
-    let window = clock.in_minutes.zip(clock.out_minutes);
-    let Some((start, end)) = window.filter(|(start, end)| start < end) else {
+/// Minutes before the planned start count only where they were [`approved`], and overtime inside
+/// the schedule is looked for by [`over_limit`].
+fn owed(plan: &DayPlan, clocked: Option<Minutes>, notice: u32) -> bool {
+    let Some(clocked) = clocked.filter(|clocked| clocked.count() > 0) else {
         return true;
     };
-    let worked = Minutes::window(Window { start, end });
-    let night = plan.shift.as_ref().map(scheduled).unwrap_or_default();
-    let night = night.and(night_work_mask()).and(worked);
-    plan.kind == DayKind::NoSchedule || outside_schedule(plan, worked) > notice || night.count() > 0
+    let shift = plan.shift.as_ref();
+    let night = shift.map(scheduled).unwrap_or_default();
+    let night = night.and(night_work_mask()).and(clocked);
+    let start = shift.filter(|_| plan.kind == DayKind::Work);
+    let start = start.map_or(0, |shift| shift.start);
+    let outside = outside_schedule(plan, clocked).after(start);
+    plan.kind == DayKind::NoSchedule || outside.count() > notice || night.count() > 0
 }
 
 /// `Recognition::outside_scheduled` of a day clocked like this, without the list of its intervals:
 /// a month of a large company asks for thousands of days.
-fn outside_schedule(plan: &DayPlan, worked: Minutes) -> u32 {
+fn outside_schedule(plan: &DayPlan, clocked: Minutes) -> Minutes {
     let regular_day = plan.kind == DayKind::Work;
     let shift = plan
         .shift
@@ -128,50 +147,31 @@ fn outside_schedule(plan: &DayPlan, worked: Minutes) -> u32 {
         .filter(|_| regular_day)
         .map(scheduled)
         .unwrap_or_default();
-    worked.minus(breaks).minus(planned).count()
+    clocked.minus(breaks).minus(planned)
 }
 
 /// The minutes of its date that a record holds: hours without clock times count from the clock-in,
 /// breaks included, and work done elsewhere is held as planned.
-fn held(entry: &EntryRead, clock: &OwnClock, shift: Option<&Shift>) -> (u32, u32) {
-    match entry.kind {
+fn held(entry: &EntryRead, clock: &OwnClock, shift: Option<&Shift>) -> Window {
+    let (start, end) = match entry.kind {
         EntryKind::Times | EntryKind::ClockInOnly => {
             let (first, last) = (entry.segments.first(), entry.segments.last());
-            (
-                first.map_or(0, |s| s.start.into()),
-                last.map_or(0, |s| s.end.into()),
-            )
+            (first.map_or(0, |s| s.start), last.map_or(0, |s| s.end))
         }
         EntryKind::OutsideWork | EntryKind::BusinessTrip => {
-            shift.map_or((0, 0), |s| (s.start.into(), s.end.into()))
+            shift.map_or((0, 0), |s| (s.start, s.end))
         }
         EntryKind::Declared => {
             let hours = entry.declared.unwrap_or_default();
             let breaks = shift.map_or(0, |s| s.end - s.start - s.minutes());
             let from = clock.in_minutes.max(shift.map(|s| s.start)).unwrap_or(0);
-            let from = u32::from(from);
-            (
-                from,
-                from + hours.total() + u32::from(hours.rest.max(breaks)),
-            )
+            let hours = hours.total() + u32::from(hours.rest.max(breaks));
+            let hours = u16::try_from(hours).unwrap_or(u16::MAX);
+            (from, from.saturating_add(hours))
         }
         EntryKind::Absent | EntryKind::Void => (0, 0),
-    }
-}
-
-/// The minutes clocked outside what a record holds; none while a clock-out or a clock-in is missing.
-fn left_out(stored: &StoredClock, (from, until): (u32, u32)) -> Option<u32> {
-    let OwnClock {
-        in_minutes,
-        out_minutes,
-        ..
-    } = stored.clock;
-    in_minutes.and(out_minutes)?;
-    let outside = stored.stretches.iter().map(|&(start, end)| {
-        let (start, end) = (u32::from(start), u32::from(end));
-        end.saturating_sub(start) - end.min(until).saturating_sub(start.max(from))
-    });
-    Some(outside.sum())
+    };
+    Window { start, end }
 }
 
 /// Whether the person is still at work: a clock-in of today or last night that nobody missed the
@@ -188,49 +188,56 @@ fn at_work(clock: &OwnClock, plan: &DayPlan, now: i64, long_span: u32) -> bool {
     open_clock_in(clock_in, end, long_span, now) == OpenClockIn::AtWork
 }
 
-/// The minutes of a planned day of work that were not clocked, away in between included; none while
-/// a clock-out or a clock-in is missing.
-fn short(plan: &DayPlan, stored: &StoredClock) -> Option<u32> {
+/// The minutes of a planned day of work that were not clocked, away in between included.
+fn short(plan: &DayPlan, clocked: Option<Minutes>) -> Option<u32> {
     let shift = plan.shift.as_ref().filter(|_| plan.kind == DayKind::Work)?;
-    stored.clock.in_minutes.and(stored.clock.out_minutes)?;
-    let clocked = stored.stretches.iter();
-    let clocked = clocked.map(|&(start, end)| Minutes::window(Window { start, end }));
-    let clocked = clocked.fold(Minutes::default(), Minutes::or);
-    Some(scheduled(shift).minus(clocked).count())
+    Some(scheduled(shift).minus(clocked?).count())
 }
 
-/// What a day clocked like `stored` leaves outside `entry`, its record if it has one. None where
-/// the record covers the clock events, while the person is still at work, and while whoever left
-/// early may come back before the planned end.
+/// What a day clocked like `stored` leaves outside `entry`, its record if it has one, and those
+/// minutes. None where the record covers them all, while the person is still at work, and while
+/// whoever left early may come back before the planned end.
 fn left_outside(
     day: Date,
     stored: &StoredClock,
     entry: Option<&EntryRead>,
     plan: &DayPlan,
     settings: Thresholds,
-) -> Option<AfterClose> {
-    let clock = &stored.clock;
+) -> Option<(AfterClose, Minutes)> {
+    let (clock, clocked) = (&stored.clock, clocked(stored));
     let held = entry.map(|e| held(e, clock, plan.shift.as_ref()));
-    let covers = |(_, until)| u32::from(last_minute(clock)) <= until + settings.notice_minutes;
-    let (today, minute) = kst(OffsetDateTime::now_utc());
-    let now = (today - day).whole_minutes() + minute;
-    if held.is_some_and(covers) || at_work(clock, plan, now, settings.long_span_minutes) {
-        return None;
-    }
     // A clock-in alone holds no minutes, like no record.
     let entry = entry.filter(|e| e.kind != EntryKind::ClockInOnly);
-    let short = short(plan, stored).filter(|m| entry.is_none() && *m > settings.notice_minutes);
+    let outside = clocked.map(|clocked| match held.filter(|_| entry.is_some()) {
+        Some(held) => clocked.minus(Minutes::window(held)),
+        None => outside_schedule(plan, clocked),
+    });
+    let past = |held: Window| {
+        u32::from(last_minute(clock)) > u32::from(held.end) + settings.notice_minutes
+    };
+    let past = held.is_none_or(past);
+    let (today, minute) = kst(OffsetDateTime::now_utc());
+    let now = (today - day).whole_minutes() + minute;
+    let covered = !past && outside.is_none_or(|minutes| minutes.count() == 0);
+    if covered || at_work(clock, plan, now, settings.long_span_minutes) {
+        return None;
+    }
+    let short = short(plan, clocked).filter(|m| entry.is_none() && *m > settings.notice_minutes);
     let end = plan.shift.as_ref().map_or(0, |s| s.end);
     if short.is_some() && now < end.into() {
         return None;
     }
-    Some(AfterClose {
-        owed: entry.is_some() || short.is_some() || owed(plan, clock, settings.notice_minutes),
+    let late = AfterClose {
+        owed: match entry {
+            Some(_) => past,
+            None => short.is_some() || owed(plan, clocked, settings.notice_minutes),
+        },
         clocked_at: stored.stored_at,
         entry_id: entry.map(|e| e.id),
-        left_out_minutes: entry.and(held).and_then(|held| left_out(stored, held)),
+        left_out_minutes: outside.map(Minutes::count),
         short_minutes: short,
-    })
+    };
+    Some((late, outside.unwrap_or_default()))
 }
 
 /// The days of `members` clocked after a close. The person's own page, HR's marks and the answer to
@@ -238,10 +245,13 @@ fn left_outside(
 ///
 /// A day without a record is one when its month was closed or locked before the day had ended or
 /// before its last clock event was stored. A recorded day is one when that event was stored after
-/// the close, and runs past the record by more than the minutes the company takes notice of: a
-/// record typed later does not show that anyone saw the clock events. Closing the month again
-/// changes neither, nor does opening it: what is clocked meanwhile is in no record either, and the
-/// month locks again by itself.
+/// the close, and the record leaves minutes out: a record typed later does not show that anyone saw
+/// the clock events. Closing the month again changes neither, nor does opening it: what is clocked
+/// meanwhile is in no record either, and the month locks again by itself.
+///
+/// Pay may change by minutes past the end of the plan or the record, more than the company takes
+/// notice of. The days with less, and with minutes before the start, are listed with them too:
+/// nothing is left out of pay unseen.
 ///
 /// `members` and `u` cover the [`weeks`] of `days`, and the members are not cut down to what the
 /// reader may see: whoever reads, the same days wait. A reader shows only the days it may.
@@ -261,6 +271,7 @@ pub(super) async fn late_days(
     let entities = members.iter().flat_map(|m| m.setting_entities());
     settings.add(tx, org, entities).await?;
     let mut before = Vec::new();
+    let mut outside = Vec::new();
     for month in months {
         let members = members.iter().filter(|m| month.people.contains(&m.id));
         let members: Vec<_> = members.collect();
@@ -274,9 +285,13 @@ pub(super) async fn late_days(
                 let settings = settings.for_entity(placed.legal_entity_id)?;
                 let entry = entries.get(&(m.id, *day));
                 let entry = entry.filter(|e| e.kind != EntryKind::Void);
-                let Some(after_close) = left_outside(*day, stored, entry, &plan, settings) else {
+                let left = left_outside(*day, stored, entry, &plan, settings);
+                let Some((after_close, minutes)) = left else {
                     continue;
                 };
+                if !after_close.owed && minutes.count() > 0 {
+                    outside.push(((m.id, *day), minutes));
+                }
                 let tomorrow = (*day + Duration::days(1)).midnight();
                 let ended = tomorrow.assume_offset(offset!(+9));
                 let stored_at = stored.stored_at;
@@ -302,15 +317,20 @@ pub(super) async fn late_days(
         !days.is_empty()
     });
     let as_scheduled = late.iter().flat_map(|(person, days)| {
-        let days = days.iter().filter(|(_, late)| !late.after_close.owed);
+        let days = days
+            .iter()
+            .filter(|(_, late)| late.unrecorded() && !late.after_close.owed);
         days.map(|(day, _)| (*person, *day))
     });
     let mut same = same_pay(tx, org, as_scheduled.collect()).await?;
     let over = over_limit(tx, u, members, &same).await?;
     same.retain(|day| !over.contains(day));
+    let approved = approved(tx, org, outside).await?;
     for (person, days) in &mut late {
         for (day, late) in days {
-            late.after_close.owed |= !same.contains(&(*person, *day));
+            let day = (*person, *day);
+            let unpaid = late.unrecorded() && !same.contains(&day);
+            late.after_close.owed |= unpaid || approved.contains(&day);
         }
     }
     let days = || late.values().flat_map(BTreeMap::values);

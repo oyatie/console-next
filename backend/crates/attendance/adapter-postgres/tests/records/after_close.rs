@@ -40,10 +40,9 @@ pub(super) async fn board(w: &World) -> (MonthGrid, Vec<(Uuid, Date, AfterClose)
     (grid, marked)
 }
 
-/// Without the id of the record it runs past, which is the day's own where there is one to keep.
+/// Without the id of the record that leaves minutes out, which is the day's own.
 fn unnamed(late: AfterClose, entry: Option<Uuid>) -> AfterClose {
-    let keeps = late.left_out_minutes.is_some();
-    assert_eq!(late.entry_id, entry.filter(|_| keeps));
+    assert!(late.entry_id.is_none() || late.entry_id == entry);
     AfterClose {
         entry_id: None,
         ..late
@@ -113,9 +112,13 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
     let counted = |grid: MonthGrid| {
         let summary = grid.summary.unwrap();
         let (people, days) = (summary.after_close_people, summary.after_close_days);
-        (people, days, summary.after_close_as_scheduled_days)
+        let as_scheduled = (
+            summary.after_close_as_scheduled_days,
+            summary.after_close_as_scheduled_minutes,
+        );
+        (people, days, as_scheduled)
     };
-    assert_eq!((counted(grid), marked), ((0, 0, 0), vec![]));
+    assert_eq!((counted(grid), marked), ((0, 0, (0, 0)), vec![]));
 
     // Pay may change where the clock runs past the schedule by more than the company takes notice
     // of, and where nobody knows.
@@ -126,10 +129,15 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
     assert_eq!(late, [false, false, true, true]);
     assert!(on(&own, MONDAY).clock.is_some());
     let person = w.people[0];
-    let days = [(1082, false), (1200, true), (540, true)].into_iter();
-    let days = days.zip(0..).map(|((last, owed), n)| {
+    // The minutes in nobody's pay are listed: five before the start and two past the end.
+    let days = [
+        (1082, false, Some(7)),
+        (1200, true, Some(120)),
+        (540, true, None),
+    ];
+    let days = days.into_iter().zip(0..).map(|((last, owed, out), n)| {
         let day = later(n);
-        (person, day, after_close(day, last, owed, None))
+        (person, day, after_close(day, last, owed, out))
     });
     let days: Vec<_> = days.collect();
     let (grid, marked) = board(&w).await;
@@ -143,17 +151,18 @@ async fn days_clocked_after_the_lock_are_named_until_they_are_recorded(owner: Pg
         [false, true],
         "nothing is left to record for one as scheduled"
     );
-    assert_eq!((counted(grid), marked), ((1, 2, 1), days.clone()));
+    assert_eq!((counted(grid), marked), ((1, 2, (1, 7)), days.clone()));
 
     // Reopened, they still wait for a record; the one recorded is a day like any other.
     unlock(&w, lock, OffsetDateTime::now_utc() + Duration::hours(1)).await;
     let (grid, marked) = board(&w).await;
     assert_eq!(marks(&grid), [true, true], "each can be recorded now");
-    assert_eq!((counted(grid), marked), ((1, 2, 1), days.clone()));
+    assert_eq!((counted(grid), marked), ((1, 2, (1, 7)), days.clone()));
     unlink_hr(&w).await;
     record(&w, vec![cell(&w, 0, later(1), "9:00-20:00")]).await;
     let (grid, marked) = board(&w).await;
-    assert_eq!((counted(grid), marked), ((1, 1, 1), vec![days[0], days[2]]));
+    let left = vec![days[0], days[2]];
+    assert_eq!((counted(grid), marked), ((1, 1, (1, 7)), left));
     assert!(!on(&read(&w, me, "2026-09").await, later(1)).after_close);
 }
 
@@ -179,7 +188,7 @@ async fn a_day_clocked_short_of_its_plan_is_not_as_scheduled(owner: PgPool) {
     let days = short.zip(0..).map(|((last, short_minutes), n)| {
         let late = AfterClose {
             short_minutes,
-            ..after_close(later(n), last, short_minutes.is_some(), None)
+            ..after_close(later(n), last, short_minutes.is_some(), Some(0))
         };
         (w.people[0], later(n), late)
     });
@@ -202,7 +211,7 @@ async fn a_press_from_before_the_lock_that_was_stored_after_it_waits(owner: PgPo
     clocks(&w, 0, wednesday, &[("CLOCK_IN", 540)]).await;
     clocks_stored(&w, 0, wednesday, &[("CLOCK_OUT", 1080)], 5 * 1440).await;
     locked_on_monday(&w).await;
-    let late = after_close(MONDAY, 1080, false, None);
+    let late = after_close(MONDAY, 1080, false, Some(0));
     assert_eq!(board(&w).await.1, [(w.people[0], wednesday, late)]);
     assert!(
         on(&read(&w, me, "2026-09").await, wednesday)
@@ -213,12 +222,12 @@ async fn a_press_from_before_the_lock_that_was_stored_after_it_waits(owner: PgPo
 
 /// One day of the first person's: its clock events, what was recorded for it and when, when the
 /// month was locked, all in minutes after its midnight, and, if it waits for HR, whether pay may change
-/// and how many minutes the record leaves out.
-type Late = Option<(bool, Option<u32>)>;
+/// and how many minutes the record leaves out, or the schedule where there is none.
+type Late = Option<(bool, u32)>;
 type Case<'a> = (&'a str, Date, [i64; 2], Option<(&'a str, i64)>, i64, Late);
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_day_waits_when_its_last_press_is_in_no_closed_record(owner: PgPool) {
+async fn a_day_waits_when_a_closed_record_leaves_minutes_out(owner: PgPool) {
     let (mut w, me) = linked(owner).await;
     paid_monthly(&w).await;
     unlink_hr(&w).await;
@@ -227,23 +236,24 @@ async fn a_day_waits_when_its_last_press_is_in_no_closed_record(owner: PgPool) {
     let day = |n| date!(2026 - 08 - 31) + Duration::days(n);
     let (planned, late) = ([540, 1080], [540, 1260]);
     #[rustfmt::skip]
-    let cases: [Case; 16] = [
-        ("as planned, left late", day(1), late, Some(("=", 570)), 600, Some((true, Some(180)))),
+    let cases: [Case; 17] = [
+        ("as planned, left late", day(1), late, Some(("=", 570)), 600, Some((true, 180))),
         ("as planned, left on time", day(2), planned, Some(("=", 570)), 600, None),
-        ("as planned, within the notice", day(3), [540, 1088], Some(("=", 570)), 600, None),
-        ("a night begun before the lock", day(4), [1320, 1860], None, 1740, Some((true, None))),
-        ("a clock-out remembered after the lock", day(7), [540, 1980], Some(("=", 1100)), 1920, Some((true, Some(900)))),
-        ("absent, came after all", day(8), [780, 1080], Some(("x", 570)), 600, Some((true, Some(300)))),
-        ("clocked in only, left later", day(9), planned, Some(("9-", 570)), 600, Some((false, None))),
+        ("as planned, within the notice", day(3), [540, 1088], Some(("=", 570)), 600, Some((false, 8))),
+        ("as planned, came an hour early", day(22), [480, 1080], Some(("=", 570)), 600, Some((false, 60))),
+        ("a night begun before the lock", day(4), [1320, 1860], None, 1740, Some((true, 540))),
+        ("a clock-out remembered after the lock", day(7), [540, 1980], Some(("=", 1100)), 1920, Some((true, 900))),
+        ("absent, came after all", day(8), [780, 1080], Some(("x", 570)), 600, Some((true, 300))),
+        ("clocked in only, left later", day(9), planned, Some(("9-", 570)), 600, Some((false, 0))),
         ("eight hours typed, left on time", day(10), planned, Some(("8h", 570)), 600, None),
-        ("eight hours typed, left late", day(11), late, Some(("8h", 570)), 600, Some((true, Some(180)))),
+        ("eight hours typed, left late", day(11), late, Some(("8h", 570)), 600, Some((true, 180))),
         ("at work elsewhere, left on time", day(14), planned, Some(("o", 570)), 600, None),
-        ("at work elsewhere, left late", day(15), late, Some(("o", 570)), 600, Some((true, Some(180)))),
-        ("no record, locked that evening", day(16), planned, None, 1140, Some((false, None))),
-        ("recorded since", day(17), late, Some(("=", 1300)), 600, Some((true, Some(180)))),
+        ("at work elsewhere, left late", day(15), late, Some(("o", 570)), 600, Some((true, 180))),
+        ("no record, locked that evening", day(16), planned, None, 1140, Some((false, 0))),
+        ("recorded since", day(17), late, Some(("=", 1300)), 600, Some((true, 180))),
         ("recorded since with all of it", day(21), late, Some(("9-21", 1300)), 600, None),
         ("left late before the lock", day(18), late, Some(("=", 570)), 1300, None),
-        ("a night across the month's end", day(30), [1320, 1860], None, 1740, Some((true, None))),
+        ("a night across the month's end", day(30), [1320, 1860], None, 1740, Some((true, 540))),
     ];
     let recorded = cases.iter().filter_map(|c| Some(cell(&w, 0, c.1, c.3?.0)));
     record(&w, recorded.collect()).await;
@@ -264,7 +274,7 @@ async fn a_day_waits_when_its_last_press_is_in_no_closed_record(owner: PgPool) {
         let short_minutes = (came == 1320).then_some(480);
         let expected = expected.map(|(owed, out)| AfterClose {
             short_minutes,
-            ..after_close(day, left, owed, out)
+            ..after_close(day, left, owed, Some(out))
         });
         let marked = board(&w).await.1;
         let marked = marked.iter().find(|x| (x.0, x.1) == (w.people[0], day));

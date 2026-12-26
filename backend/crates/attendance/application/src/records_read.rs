@@ -312,8 +312,10 @@ pub struct MonthGridSummary {
     /// due, and those days.
     pub after_close_people: i64,
     pub after_close_days: i64,
-    /// The other days clocked after a close: as scheduled.
+    /// The other days clocked after a close: as scheduled, or as recorded.
     pub after_close_as_scheduled_days: i64,
+    /// Clocked on those outside their schedule or record, and in nobody's pay.
+    pub after_close_as_scheduled_minutes: i64,
     /// Payroll locks in force alone leave some of them out: their attendance has no close.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_close_payroll_lock: Option<PayrollLock>,

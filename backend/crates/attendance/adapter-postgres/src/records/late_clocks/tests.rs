@@ -32,6 +32,7 @@ fn money_may_be_due_past_the_schedule_and_for_night_and_holiday_minutes_inside_i
         ("as planned", &office, 540, Some(1080), false),
         ("within the notice", &office, 535, Some(1085), false),
         ("past the notice", &office, 540, Some(1091), true),
+        ("an hour before the start", &office, 480, Some(1085), false),
         ("a night as planned", &night, 1320, Some(1860), true),
         (
             "minutes of the night, within the notice",
@@ -46,12 +47,8 @@ fn money_may_be_due_past_the_schedule_and_for_night_and_holiday_minutes_inside_i
         ("no clock-out", &office, 540, None, true),
     ];
     for (name, plan, came, left, due) in cases {
-        let clock = OwnClock {
-            in_minutes: Some(came),
-            out_minutes: left,
-            ..OwnClock::default()
-        };
-        assert_eq!(owed(plan, &clock, 10), due, "{name}");
+        let clocked = left.map(|end| Minutes::window(Window { start: came, end }));
+        assert_eq!(owed(plan, clocked, 10), due, "{name}");
     }
 }
 
@@ -85,7 +82,7 @@ fn what_is_outside_the_schedule_is_what_the_recognition_of_the_day_says() {
                     (&[], &[], &[]),
                 );
                 assert_eq!(
-                    outside_schedule(&plan, Minutes::window(worked)),
+                    outside_schedule(&plan, Minutes::window(worked)).count(),
                     whole.1.outside_scheduled,
                     "{start} to {end} of {plan:?}"
                 );
@@ -115,7 +112,7 @@ fn a_day_is_short_only_once_its_planned_end_has_passed() {
     let (today, _) = kst(OffsetDateTime::now_utc());
     let on = |days| {
         let day = today + Duration::days(days);
-        left_outside(day, &stored, None, &office, settings)
+        left_outside(day, &stored, None, &office, settings).map(|x| x.0)
     };
     assert_eq!(on(1), None);
     let late = on(-1).unwrap();
@@ -123,7 +120,7 @@ fn a_day_is_short_only_once_its_planned_end_has_passed() {
 }
 
 /// What was clocked, what the record holds, and the minutes between.
-type Outside<'a> = (&'a str, &'a [(u16, u16)], (u32, u32), u32);
+type Outside<'a> = (&'a str, &'a [(u16, u16)], (u16, u16), u32);
 
 #[test]
 fn a_record_leaves_out_only_what_was_clocked_outside_it() {
@@ -146,7 +143,7 @@ fn a_record_leaves_out_only_what_was_clocked_outside_it() {
         ("only after it", &[(1100, 1160)], nine_to_six, 60),
         ("an absence", &[(780, 1080)], (0, 0), 300),
     ];
-    for (name, stretches, held, minutes) in cases {
+    for (name, stretches, (start, end), minutes) in cases {
         let stored = StoredClock {
             clock: OwnClock {
                 in_minutes: Some(stretches[0].0),
@@ -156,6 +153,8 @@ fn a_record_leaves_out_only_what_was_clocked_outside_it() {
             stretches: stretches.to_vec(),
             stored_at: OffsetDateTime::UNIX_EPOCH,
         };
-        assert_eq!(left_out(&stored, held), Some(minutes), "{name}");
+        let clocked = clocked(&stored).unwrap();
+        let left_out = clocked.minus(Minutes::window(Window { start, end }));
+        assert_eq!(left_out.count(), minutes, "{name}");
     }
 }
