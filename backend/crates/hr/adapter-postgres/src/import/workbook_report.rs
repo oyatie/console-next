@@ -3,6 +3,7 @@
 
 use console_hr_domain::import::detect::SheetDetection;
 use console_hr_domain::import::detect_values::catalogue_target;
+use console_hr_domain::import::form::is_reason_heading;
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::samples::{SAMPLE_ROWS, SampleColumn};
 use serde_json::{Value, json};
@@ -107,10 +108,13 @@ pub fn sheet_report(
 
 /// The headings of a sheet's reported columns that hold values and are not imported, as a sample is
 /// shown: a row read as the header by mistake holds a person's data. A column that was not counted
-/// is not named.
+/// is not named, nor is our own form's column of why a row was left out.
 #[must_use]
 pub fn left_out(columns: &Value) -> Vec<Value> {
-    let heading = |c: &Value| SampleColumn::new("", None).sample(c["label"].as_str()?);
+    let heading = |c: &Value| {
+        let label = c["label"].as_str().filter(|l| !is_reason_heading(l))?;
+        SampleColumn::new("", None).sample(label)
+    };
     (columns.as_array().into_iter().flatten())
         .filter(|c| c["target"].is_null() && c["filled"].as_u64().is_some_and(|n| n > 0))
         .filter_map(|c| Some(json!({ "column": c["column"], "heading": heading(c)? })))

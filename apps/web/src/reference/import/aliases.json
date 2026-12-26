@@ -98,5 +98,9 @@
       "workplace",
       "workplace_name"
     ]
-  }
+  },
+  "repeats": [
+    "exit_date",
+    "qualifications"
+  ]
 }

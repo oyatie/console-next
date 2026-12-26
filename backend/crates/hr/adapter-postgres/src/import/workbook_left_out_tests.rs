@@ -3,9 +3,10 @@
 #![allow(clippy::unwrap_used)]
 use serde_json::json;
 
-use super::own_sheet_tests::sheet;
+use super::own_sheet_tests::{self, sheet};
 use super::*;
 use crate::import::run_record::sheets::run_sheets;
+use console_hr_domain::import::form::{MARKER_SHEET, marker_rows_with_reason};
 use uuid::Uuid;
 
 /// The sheet as it is read after a file whose columns under `forgotten` were left out.
@@ -86,6 +87,43 @@ fn no_number_is_named_and_no_other_field_is_offered_registration_numbers() {
     ]);
     assert_eq!(parsed.shown[0]["left_out"], left);
     assert_eq!(run_sheets(&json!(parsed.sheets))[0]["left_out"], left);
+}
+
+/// The rows that an import left out come back on our form with the reason before each: that column is
+/// ours, however the sheet was confirmed.
+#[test]
+fn our_own_column_of_why_a_row_was_left_out_is_not_named() {
+    let marker = marker_rows_with_reason(false);
+    let head: Vec<String> = (marker.iter().filter(|row| row[0] == "column"))
+        .map(|row| row[2].clone())
+        .collect();
+    let mut row = vec![String::new(); head.len()];
+    row[0] = "No hire date".to_owned();
+    row[1] = "Kim One".to_owned();
+    let file = [
+        sheet(&marker[1][1], &[head, row]),
+        sheet(MARKER_SHEET, &marker),
+    ];
+    for (mapping, source) in [
+        (json!({}), "form"),
+        (
+            json!({ "sheets": { &marker[1][1]: { "header_row": 1, "columns": { "A": null, "B": "name" } } } }),
+            "operator",
+        ),
+    ] {
+        let parsed = own_sheet_tests::read(&file, mapping);
+        let first = &parsed.sheets[0]["columns"][0];
+        assert_eq!(
+            (&first["source"], &first["filled"]),
+            (&json!(source), &json!(1))
+        );
+        assert!(parsed.shown[0].get("left_out").is_none(), "{source}");
+        assert!(
+            run_sheets(&json!(parsed.sheets))[0]
+                .get("left_out")
+                .is_none()
+        );
+    }
 }
 
 /// A run stored before columns were counted names none of them; a sheet left out whole has none.
