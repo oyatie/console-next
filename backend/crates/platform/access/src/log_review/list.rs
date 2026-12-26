@@ -20,6 +20,10 @@ use uuid::Uuid;
 use super::{FLAG_CODES, SENSITIVE_READS};
 use crate::{AccessError, AccessResult};
 
+// Every statement that reads a month of the log, or a page of it, is `persistent(false)`: planned for its own values. A kept
+// one may get a single plan after five runs on a connection. A page then sorts the whole month, and the flags compare
+// every event with every person on every day, which takes over a minute for a large month.
+
 /// Prepared once at start, to be stored in the append-only review evidence.
 /// Flagged pages reuse the exact frozen keyset, including row-level attribution.
 #[derive(Debug, Serialize, Deserialize)]
@@ -198,6 +202,7 @@ pub(super) async fn prepare(
             FROM unnest($6::text[]) code LEFT JOIN flagged f ON true GROUP BY code) counts)) AS totals FROM flagged"#);
     let row = sql
         .build()
+        .persistent(false)
         .bind(org.as_uuid())
         .bind(from)
         .bind(to)
@@ -272,6 +277,7 @@ pub(super) async fn page_at(
          AND ($7::timestamptz IS NULL OR created_at < $7) \
          AND ($8::uuid[] IS NULL OR id=ANY($8)) ORDER BY created_at,id LIMIT $6",
     )
+    .persistent(false)
     .bind(prepared.org.as_uuid())
     .bind(prepared.from)
     .bind(prepared.to)
