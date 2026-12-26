@@ -100,6 +100,6 @@ impl Prepared {
                FROM (SELECT DISTINCT action FROM events) a),'[]'::jsonb), \
              'target_types',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',target_type,'label_key','accessLog.target.'||target_type) ORDER BY target_type) \
                FROM (SELECT DISTINCT target_type FROM events) t),'[]'::jsonb))")
-            .bind(self.org.as_uuid()).bind(self.from).bind(self.to).bind(as_of).fetch_one(conn).await?)
+            .persistent(false).bind(self.org.as_uuid()).bind(self.from).bind(self.to).bind(as_of).fetch_one(conn).await?)
     }
 }
