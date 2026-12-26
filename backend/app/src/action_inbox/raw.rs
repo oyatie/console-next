@@ -71,8 +71,13 @@ impl ActionInboxSourcePort for Raw<'_> {
                     sources::leave::page(&sources.pool, &sources.principal, query).await
                 }
                 ActionInboxSource::SoleHolderReview => {
-                    sources::sole_holder_review::page(&sources.pool, &sources.principal, query)
-                        .await
+                    sources::sole_holder_review::page(
+                        &sources.pool,
+                        &sources.principal,
+                        query,
+                        sources.leave_approval,
+                    )
+                    .await
                 }
                 ActionInboxSource::SupportAccess => {
                     sources::support_access::page(

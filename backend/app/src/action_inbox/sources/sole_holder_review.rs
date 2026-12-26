@@ -11,6 +11,7 @@ pub(crate) async fn page(
     pool: &sqlx::PgPool,
     principal: &Principal,
     query: ActionInboxSourceQuery,
+    leave_released: bool,
 ) -> Result<ActionInboxSourcePage, KernelError> {
     let principal = principal.clone();
     let as_of = query.as_of;
@@ -20,7 +21,7 @@ pub(crate) async fn page(
         crate::approvals::sole_holder_review::ReviewError,
     >(pool, principal.org_id, move |tx| {
         Box::pin(async move {
-            crate::approvals::sole_holder_review::items(tx, &principal, as_of)
+            crate::approvals::sole_holder_review::items(tx, &principal, as_of, leave_released)
                 .await
                 .map_err(Into::into)
         })

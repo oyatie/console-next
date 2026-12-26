@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The only person who can decide leave decides their own on the record, and nobody else does.
-use crate::support::role_pool;
+use crate::support::{call_json, role_pool};
 use crate::{people, step_up::Keys, world::*};
 use console_kernel_core::{OrgId, UserId};
 use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind};
@@ -167,6 +167,18 @@ async fn another_approver_ends_the_offer_and_reviews_what_was_approved_alone(own
         waiting[0]["links"][0],
         json!({ "kind": "approval_run", "id": first })
     );
+    // While leave approval is not released its document does not open, so the review waits with it.
+    let held = router(
+        role_pool(&w.owner, "console_rt").await,
+        role_pool(&w.owner, "console_leave_cmd").await,
+        &w.keys,
+        "approvals",
+    );
+    let path = "/api/v1/me/action-inbox";
+    let (status, _, home) = call_json(held, "GET", path, Some(&second), None, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{home}");
+    assert!(!home.to_string().contains("leave_sole_holder"), "{home}");
+
     let exception = Uuid::parse_str(waiting[0]["links"][1]["id"].as_str().unwrap()).unwrap();
     let path = format!("/api/v1/approvals/leave_sole_holder:{exception}/sole-holder-review");
     for ((token, user), expected) in [

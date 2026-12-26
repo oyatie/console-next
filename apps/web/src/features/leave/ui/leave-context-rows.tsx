@@ -2,6 +2,7 @@
 import { Fragment } from "react";
 import { ArrowRight, Users } from "lucide-react";
 import { t } from "@console/i18n";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { FormSection } from "../../../ui/patterns/form-section";
 import type { ApprovalPreviewStep } from "../api";
 import { formatApprovalSteps } from "../present";
@@ -19,6 +20,7 @@ export function LeaveContextRows({
   previewError: boolean;
   approvalSteps: readonly ApprovalPreviewStep[];
 }) {
+  const released = useReleaseToggle("leave-approval-grants");
   return (
     <>
       {(overlapError || overlapSummary) && (
@@ -48,7 +50,7 @@ export function LeaveContextRows({
             <div className={`${s.metaChain} t-sm muted num`}>
               {previewError
                 ? t("leave.approval.unavailable")
-                : formatApprovalSteps(approvalSteps).map((who, index) => (
+                : formatApprovalSteps(approvalSteps, released).map((who, index) => (
                     <Fragment key={index}>
                       {index > 0 && <ArrowRight size={14} aria-hidden="true" />}
                       <strong className="t-semibold t-ink">{who}</strong>

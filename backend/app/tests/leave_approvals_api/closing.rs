@@ -236,7 +236,7 @@ async fn a_close_counts_where_the_person_works_on_the_day(owner: PgPool) {
 }
 
 /// The one legal entity pays by a group called `name`.
-async fn pay(w: &World, name: &str) {
+pub(crate) async fn pay(w: &World, name: &str) {
     sqlx::query("INSERT INTO pay_groups (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, proration, channel, sensitive, pay_basis_allowed) \
         SELECT org_id, gen_random_uuid(), id, $2, '{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}', \
                '{\"start_day\":\"FIRST\",\"month_offset\":0}', '{\"start_day\":\"FIRST\",\"month_offset\":0}', 'CALENDAR_DAYS', 'ATTESTATION_ONLY', false, '{MONTHLY}' \
@@ -244,8 +244,15 @@ async fn pay(w: &World, name: &str) {
         .bind(OrgId::one().as_uuid()).bind(name).execute(&w.owner).await.unwrap();
 }
 
+/// `group` pays the person called `name` from one day until before another.
+pub(crate) async fn place(w: &World, name: &str, group: &str, from: &str, until: Option<&str>) {
+    sqlx::query("INSERT INTO employee_pay_group_assignments (org_id, employee_id, pay_group_id, effective_from, effective_to_exclusive) \
+        SELECT g.org_id, e.id, g.id, $4::text::date, $5::text::date FROM pay_groups g JOIN employees e ON e.org_id = g.org_id AND e.name = $2 WHERE g.org_id = $1 AND g.name = $3")
+        .bind(OrgId::one().as_uuid()).bind(name).bind(group).bind(from).bind(until).execute(&w.owner).await.unwrap();
+}
+
 /// Payroll of July is locked for the one group there is so far.
-const LOCK_JULY: &str = "INSERT INTO period_locks (org_id, domain, pay_group_id, period_start, period_end, reason) \
+pub(crate) const LOCK_JULY: &str = "INSERT INTO period_locks (org_id, domain, pay_group_id, period_start, period_end, reason) \
      SELECT org_id, 'payroll', id, '2026-07-01', '2026-07-31', 'Closed' FROM pay_groups WHERE org_id = $1";
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -282,14 +289,8 @@ async fn a_locked_pay_group_closes_the_days_a_person_was_in_it(owner: PgPool) {
     pay(&w, "Monthly").await;
     set(&w.owner, LOCK_JULY).await;
     pay(&w, "Daily").await;
-    for (group, from, to) in [
-        ("Monthly", "2026-01-01", Some("2026-07-15")),
-        ("Daily", "2026-07-15", None),
-    ] {
-        sqlx::query("INSERT INTO employee_pay_group_assignments (org_id, employee_id, pay_group_id, effective_from, effective_to_exclusive) \
-            SELECT g.org_id, e.id, g.id, $3::text::date, $4::text::date FROM pay_groups g JOIN employees e ON e.org_id = g.org_id AND e.name = 'Requester' WHERE g.org_id = $1 AND g.name = $2")
-            .bind(OrgId::one().as_uuid()).bind(group).bind(from).bind(to).execute(&w.owner).await.unwrap();
-    }
+    place(&w, "Requester", "Monthly", "2026-01-01", Some("2026-07-15")).await;
+    place(&w, "Requester", "Daily", "2026-07-15", None).await;
     let refusal = async |id: &str| w.open(&w.lead, id).await["decision_refusal"].clone();
     assert_eq!(refusal(&before).await, "leave_period_closed");
     assert_eq!(
