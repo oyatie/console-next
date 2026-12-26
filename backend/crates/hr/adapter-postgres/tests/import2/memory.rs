@@ -254,45 +254,79 @@ async fn what_an_exit_column_holds_is_asked_in_every_file(pool: PgPool) {
     assert_eq!(column["asked"]["day_before"], "2026-02-28");
 }
 
+/// Reads a file with `headings` beside the person, confirmed as `answers` where they are given: the
+/// field of each heading, and whether every column counts as saved, which the one click asks for.
+async fn read_headings(
+    i: &crate::harness::Importer,
+    headings: &[&str],
+    answers: Option<&[Option<&str>]>,
+) -> (Vec<Option<String>>, bool) {
+    let rrn = synthetic_rrn("headings");
+    let head = [&[HEADER, "name"][..], headings].concat();
+    let row = [
+        &[&*rrn, "Synthetic"][..],
+        &vec!["Synthetic"; headings.len()],
+    ]
+    .concat();
+    let mapping = answers.map(|answers| {
+        let all = [&[Some("rrn"), Some("name")][..], answers].concat();
+        let columns = ["A", "B", "C", "D"].iter().zip(all);
+        let columns = columns.map(|(at, to)| ((*at).to_owned(), to.map(str::to_owned)));
+        sheet_mapping("People", columns.collect())
+    });
+    let mapping = mapping.unwrap_or_default();
+    let file = [table("People", 0, &[&head, &row])];
+    let read = i.preview_unconfirmed("a.xlsx", &file, &mapping).await;
+    let sheets = read.unwrap().sheets;
+    let columns = sheets[0]["columns"].as_array().unwrap();
+    let field = |c: &serde_json::Value| c["target"].as_str().map(str::to_owned);
+    let saved = columns.iter().all(|c| c["source"] == "remembered");
+    (columns[2..].iter().map(field).collect(), saved)
+}
+
 /// A heading that stands twice is remembered with its field, not with the column that was left out
 /// because the field was taken. What a person left out in every column with the heading stays out.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_heading_that_stands_twice_is_remembered_with_its_field(pool: PgPool) {
     let i = importer(pool).await;
-    let rrn = synthetic_rrn("twice");
     let mut fields = EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter();
     let phone = fields.find(|f| f.target == "phone").unwrap();
+    let field = || Some("phone".to_owned());
     // The field's own key, and a heading of the catalogue.
     for heading in [phone.target, phone.aliases[2]] {
-        // Reads a file with the heading so many times; with an answer for each, it is confirmed so.
-        let read = async |times: usize, confirm: Option<&[Option<&str>]>| {
-            let head = [&[HEADER, "name"][..], &vec![heading; times]].concat();
-            let row = [&[&*rrn, "Synthetic"][..], &vec!["010-1234-5678"; times]].concat();
-            let mapping = confirm.map(|phones| {
-                let all = [&[Some("rrn"), Some("name")][..], phones].concat();
-                let columns = ["A", "B", "C", "D"].iter().zip(all);
-                let columns = columns.map(|(at, to)| ((*at).to_owned(), to.map(str::to_owned)));
-                sheet_mapping("People", columns.collect())
-            });
-            let mapping = mapping.unwrap_or_default();
-            let file = [table("People", 0, &[&head, &row])];
-            let read = i.preview_unconfirmed("a.xlsx", &file, &mapping);
-            let sheets = read.await.unwrap().sheets;
-            let columns = sheets[0]["columns"].as_array().unwrap();
-            let target = |c: &serde_json::Value| c["target"].as_str().map(str::to_owned);
-            columns[2..].iter().map(target).collect::<Vec<_>>()
-        };
-        let field = || Some("phone".to_owned());
-        read(1, Some(&[Some("phone")])).await;
+        let (one, two) = ([heading], [heading; 2]);
+        read_headings(&i, &one, Some(&[Some("phone")])).await;
         // The second one finds its field taken. The sheet is confirmed as it was read.
-        assert_eq!(read(2, None).await, [field(), None], "{heading}");
-        read(2, Some(&[Some("phone"), None])).await;
-        assert_eq!(read(1, None).await, [field()], "{heading}");
+        let read = read_headings(&i, &two, None).await;
+        assert_eq!(read, (vec![field(), None], false), "{heading}");
+        read_headings(&i, &two, Some(&[Some("phone"), None])).await;
+        let read = read_headings(&i, &one, None).await;
+        assert_eq!(read, (vec![field()], true), "{heading}");
         // Left out by a person: in the only column with it, then in both.
-        read(1, Some(&[None])).await;
-        assert_eq!(read(1, None).await, [None], "{heading}");
-        read(1, Some(&[Some("phone")])).await;
-        read(2, Some(&[None, None])).await;
-        assert_eq!(read(1, None).await, [None], "{heading}");
+        read_headings(&i, &one, Some(&[None])).await;
+        let read = read_headings(&i, &one, None).await;
+        assert_eq!(read, (vec![None], true), "{heading}");
+        read_headings(&i, &one, Some(&[Some("phone")])).await;
+        read_headings(&i, &two, Some(&[None, None])).await;
+        let read = read_headings(&i, &two, None).await;
+        assert_eq!(read, (vec![None, None], true), "{heading}");
     }
+}
+
+/// The memory knows a heading, not which of two columns with it: no such sheet counts as saved, so
+/// a person looks at its columns. Two headings that were each saved do.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn two_columns_of_one_heading_are_no_saved_choice(pool: PgPool) {
+    let i = importer(pool).await;
+    for (heading, answers) in [
+        ("mobile", [None, Some("phone")]),
+        ("title", [Some("job"), Some("position")]),
+    ] {
+        read_headings(&i, &[heading; 2], Some(&answers)).await;
+        let (_, saved) = read_headings(&i, &[heading; 2], None).await;
+        assert!(!saved, "{heading}");
+    }
+    let read = read_headings(&i, &["mobile", "title"], None).await;
+    let fields = ["phone", "position"].map(|field| Some(field.to_owned()));
+    assert_eq!(read, (fields.to_vec(), true));
 }

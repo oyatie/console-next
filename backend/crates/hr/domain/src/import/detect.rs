@@ -217,8 +217,12 @@ fn plan_row(
             if label.is_empty() && target.is_none() && !operator.contains_key(&column) {
                 return None;
             }
-            // A second column of one target keeps its cells, mapped to nothing.
-            let target = target.filter(|t| repeats(t) || !taken.contains(t));
+            // A second column of one target keeps its cells, mapped to nothing. Which of the two has it
+            // is nobody's saved choice, so a person looks at the sheet.
+            let (target, source) = match target {
+                Some(t) if !repeats(t) && taken.contains(&t) => (None, MappingSource::Catalog),
+                _ => (target, source),
+            };
             taken.extend(target);
             Some(ColumnPlan {
                 column,
