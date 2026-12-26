@@ -482,7 +482,8 @@ jobs:
       SQLX_OFFLINE: "true"
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
-      MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      # A pull request is checked out merged into dev, and the first parent is that dev. The base its event names can be behind it.
+      MIGRATION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha }}
     steps:
       - *backend-harden
       - *backend-checkout

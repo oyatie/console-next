@@ -208,7 +208,7 @@ test("access-log explains an unavailable server filter @ui-state", async ({ page
     await page.route(url => url.pathname === "/api/v1/access/access-log", route => new URL(route.request().url()).searchParams.get("actor") === "unavailable" ? route.fulfill({
       status: 422, json: { error: { code: "filter_invalid", message: "choose an available option" } },
     }) : route.fallback());
-    await page.goto("/audit/access-log?actor=unavailable");
+    await page.goto("/audit/access-log?period=2026-10&actor=unavailable");
     await expect(page.getByText("필터의 선택 항목과 기간을 확인한 뒤 다시 조회하십시오.", { exact: true })).toBeVisible();
     await expect(page.getByRole("grid")).toHaveCount(0);
     await fits(page, "audit filter refusal");
