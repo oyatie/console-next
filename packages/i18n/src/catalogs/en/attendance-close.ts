@@ -18,7 +18,7 @@ export const enAttendanceClose = {
   "attendanceClose.after.kind": "Clocked after the close",
   "attendanceClose.after.owed": "Clocked after the close · needs a decision",
   "attendanceClose.after.scheduled": "Clocked after the close · as scheduled",
-  "attendanceClose.after.uncounted": "Not in the recognized hours",
+  "attendanceClose.after.uncounted": "Not in the recognised hours",
   "attendanceClose.after.count": "{days, plural, one {# day} other {# days}} of {people, plural, one {# person} other {# people}} clocked after the close: pay may change",
   "attendanceClose.after.countScheduled": "{days, plural, one {# other day} other {# other days}} clocked as scheduled",
   "attendanceClose.after.countAllScheduled": "{days, plural, one {# day} other {# days}} clocked after the close, as scheduled",
