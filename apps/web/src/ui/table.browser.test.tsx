@@ -53,10 +53,6 @@ beforeAll(async () => {
           if (mode.startsWith('empty')) return h('main', null, h(Card, { title: 'Permissions', flush: true }, h(Table, { label: 'Empty permissions', rows: [], mobileLayout: mode === 'empty-rows' ? 'rows' : undefined, rowId: r => r.id, columns: [{ header: 'Domain', cell: r => r.name }] })));
           if (mode === 'forced-rows') return h('main', null, h(Table, { label: 'Preview rows', rows: item, rowId: r => r.id, mobileLayout: 'rows', columns: wideCols }));
           if (mode === 'compact-wide') return h('main', null, h('div', { style: { width: '600px', maxWidth: '100%' } }, h(Table, { label: 'Compact wide', rows: item, mobileLayout: 'compact', rowId: r => r.id, columns: wideCols.map((c, i) => ({ ...c, cell: r => h('span', { style: { whiteSpace: 'nowrap' } }, i === 0 ? r.name : 'Long column value that clips above 480px ' + i) })) })));
-          if (mode === 'held') return h('main', null, h('fieldset', { style: { width: '600px' } }, h(Table, { label: 'Held', rows: item, rowId: r => r.id, columns: [
-            { header: 'Field', cell: () => h('select', { 'aria-label': 'Field' }) },
-            ...wideCols.map(c => ({ ...c, cell: () => h('span', { style: { whiteSpace: 'nowrap' } }, 'Long column value that clips above 480px') })),
-          ] })));
           if (mode === 'editor') return h('main', null, h(Table, { label: 'Editor', rows: item, rowId: r => r.id, columns: [
             ...wideCols.slice(0, 4), { header: 'Edit', cell: () => h('input', { 'aria-label': 'Editor value', defaultValue: 'Kept' }) },
           ] }));
@@ -204,20 +200,6 @@ test("read-only forced-row tables expose keyboard scroll and a clipping cue only
   await page.setViewportSize({ width: 1440, height: 844 });
   await expectElement(table).not.toHaveAttribute("tabindex", /.+/);
   await expectElement(cue).toHaveCount(0);
-});
-
-test("a wide table takes the keyboard while the fields in it are held", async () => {
-  await page.setViewportSize({ width: 1440, height: 844 });
-  await page.goto("about:blank");
-  await page.goto(`${server.resolvedUrls!.local[0]}table-test#held`);
-  const table = page.getByRole("table", { name: "Held", exact: true });
-  const hold = (held: boolean) => page.locator("fieldset").evaluate((el, disabled) => Object.assign(el, { disabled }), held);
-  await expectElement(page.locator("[data-scroll-cue]")).toBeVisible();
-  await expectElement(table).not.toHaveAttribute("tabindex", /.+/);
-  await hold(true);
-  await expectElement(table).toHaveAttribute("tabindex", "0");
-  await hold(false);
-  await expectElement(table).not.toHaveAttribute("tabindex", /.+/);
 });
 
 test("compact tables scroll cleanly with a cue above 480px when overflowing and collapse without cues at 390px", async () => {

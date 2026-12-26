@@ -123,8 +123,7 @@ export function Table<R>({ label, rows, columns, rowId, rowAttrs, selected, onSe
       const scroller = scrollerRef.current;
       const overflows = Boolean(scroller && scroller.scrollWidth > scroller.clientWidth + 1);
       const clipped = Boolean(overflows && scroller && scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1);
-      const held = editor && !table.querySelector('tbody :is(input, select, textarea, [contenteditable]):not(:disabled)');
-      const focusable = editor && !held || Boolean(table.querySelector('a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])'));
+      const focusable = editor || Boolean(table.querySelector('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'));
       setScrollState(prev =>
         prev.overflows === overflows && prev.clipped === clipped && prev.focusable === focusable && prev.phone === phone
           ? prev
@@ -133,9 +132,6 @@ export function Table<R>({ label, rows, columns, rowId, rowAttrs, selected, onSe
     };
     const observer = new MutationObserver(sync);
     observer.observe(table, { childList: true, subtree: true });
-    // A form that is sent holds its fields: until then they, not the table, take the keys that scroll it.
-    const form = table.closest("fieldset");
-    if (form) observer.observe(form, { attributeFilter: ["disabled"] });
     const resize = new ResizeObserver(sync);
     resize.observe(table);
     if (containerRef.current) resize.observe(containerRef.current);
