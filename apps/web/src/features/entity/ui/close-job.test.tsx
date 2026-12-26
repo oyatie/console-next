@@ -35,7 +35,8 @@ test("a locked period is told once, as the period and the way to unlock it, not 
   expect(page).toContain("l1");
   expect(page).not.toContain(people(0));
   expect(page).not.toContain(people(2));
-  expect(page).toContain("Nothing changed. Plan again.");
+  // The list gives the reason, so the sentence above it gives none.
+  expect(page).toContain("<p>Nothing changed. Plan again.</p>");
 });
 
 test("after the closing day only another date helps, so nobody is sent to unlock", () => {
@@ -91,6 +92,7 @@ test("a failed close with exits or group transfers says what stays, never that n
   const page = refused(line("TRANSFER"), line("MOVE"), line("EXIT"), line("GROUP_TRANSFER"));
   expect(page).toContain("No transfers were made · 1 exit of this plan stays as it is · 1 group transfer of this plan stays as it is. Plan the rest again.");
   expect(page).not.toContain("Nothing changed");
+  expect(refused(line("GROUP_TRANSFER"))).toContain("No transfers were made · 1 group transfer of this plan stays as it is. Plan the rest again.");
   expect(refused(line("TRANSFER"), line("MOVE"))).toContain("Nothing changed. Plan again.");
 });
 
