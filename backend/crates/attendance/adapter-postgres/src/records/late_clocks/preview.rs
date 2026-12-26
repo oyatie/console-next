@@ -55,7 +55,7 @@ pub(in crate::records) async fn show_left_out(
             let notice = then.unwrap_or(current).notice_minutes;
             let entry = after.entry.as_ref();
             let left = left_outside(date, stored, entry, &plan, current.long_span_minutes);
-            after.after_close = left.map(|left| left.past(notice, true));
+            after.after_close = left.map(|left| left.past(notice, 2));
         }
     }
     Ok(())

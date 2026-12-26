@@ -187,7 +187,7 @@ impl DaySource {
                 kept: late.and_then(|l| l.kept.as_ref()).map(|kept| OwnKept {
                     left_out_minutes: kept.left_out_minutes,
                 }),
-                left_out_minutes: stands.and_then(|late| late.left_out_minutes),
+                left_out_minutes: stands.map(|late| late.left_out_minutes.unwrap_or(0)),
                 ..own_day(*date, day, entry.clone(), clock, decisions, today)
             }
         });

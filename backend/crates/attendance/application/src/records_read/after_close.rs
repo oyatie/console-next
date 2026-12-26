@@ -20,13 +20,14 @@ pub struct AfterClose {
     /// The record that leaves minutes out, if it can stay: a clock-in alone holds no hours.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entry_id: Option<Uuid>,
-    /// Clocked and in no pay: outside that record, while it stays as it is. Without one, outside the
-    /// schedule where fixed monthly pay holds the day, else all of it. Breaks are left out. Where the
-    /// last clock-in or clock-out is missing, only the stretches before it; none when there are none.
+    /// Clocked and in no pay: outside that record, while it stays as it is. Without one, what fixed
+    /// monthly pay does not hold of the day: it holds the schedule, or half of it beside half a day of
+    /// leave. Breaks are left out. Where the last clock-in or clock-out is missing, only the stretches
+    /// before it; none when there are none, and where monthly pay holds a day without a schedule.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_out_minutes: Option<u32>,
-    /// The last clock-in or clock-out is missing, so nobody knows what comes on top of
-    /// `left_out_minutes`.
+    /// The last clock-in or clock-out is missing and the record does not answer for it, so nobody
+    /// knows what comes on top of `left_out_minutes`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub time_missing: bool,
     /// Planned and not clocked, away in between included, where no record can stay. None within the

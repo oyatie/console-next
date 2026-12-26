@@ -157,10 +157,17 @@ async fn a_day_with_leave_or_paid_by_the_hour_is_owed_beside_monthly_days(owner:
     );
     seed(&w.owner, sql).await;
     half_day(&w, day(2), "am", "approved").await;
-    let owed = asked(&w).await.into_iter().map(|day| day.0);
+    let marked = board(&w).await.1.into_iter();
+    let marked = marked.map(|(_, _, late)| (late.owed, late.left_out_minutes.unwrap()));
     assert_eq!(
-        owed.collect::<Vec<_>>(),
-        [false, true, true, true, true],
+        marked.collect::<Vec<_>>(),
+        [
+            (false, 0),
+            (true, 480),
+            (true, 240),
+            (true, 480),
+            (true, 480)
+        ],
         "a day of work, annual leave, half a day, a leave of absence, the first by the hour"
     );
 }

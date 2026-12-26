@@ -84,7 +84,7 @@ pub struct OwnMonthDay {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kept: Option<OwnKept>,
     /// Clocked after a close outside the record, which stands without a decision: the minutes are few,
-    /// or came before the planned start.
+    /// or came before the planned start. Zero where only a clock time is missing beside it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_out_minutes: Option<u32>,
     /// Recognised minutes; absent without a record, and while a record cannot be counted yet

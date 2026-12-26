@@ -37,7 +37,7 @@ use keep::kept_records;
 use one_day::left_outside;
 use over_limit::over_limit;
 pub(super) use preview::show_left_out;
-use same_pay::same_pay;
+use same_pay::halves_paid;
 
 pub(super) type LateDays = BTreeMap<Date, LateDay>;
 
@@ -158,7 +158,7 @@ pub(super) async fn late_days(
     let unrecorded = found.iter().filter(|(_, _, _, left, _)| left.unrecorded());
     let unrecorded = unrecorded.map(|(person, day, ..)| (*person, *day));
     let unrecorded = unrecorded.filter(|day| closed.contains_key(day));
-    let by_month = same_pay(tx, org, unrecorded.collect()).await?;
+    let paid = halves_paid(tx, org, unrecorded.collect()).await?;
     let (mut outside, mut same) = (Vec::new(), HashSet::new());
     for (person, day, clock, left, entity) in found {
         let on = (person, day);
@@ -166,7 +166,7 @@ pub(super) async fn late_days(
             continue;
         };
         let notice = settings.at(entity, close.at)?.notice_minutes;
-        let after_close = left.past(notice, by_month.contains(&on));
+        let after_close = left.past(notice, paid.get(&on).copied().unwrap_or(0));
         if !after_close.owed {
             if left.unrecorded() {
                 same.insert(on);
