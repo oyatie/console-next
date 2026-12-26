@@ -14,10 +14,13 @@ pub(crate) async fn refresh_many(
     if cases.is_empty() {
         return Ok(());
     }
+    // The exits still to come are found first, by key: joined to the items of a transaction that has
+    // just opened thousands of cases, each item read every one of them.
     sqlx::query("UPDATE lifecycle_case_items i SET status='PENDING_TRIGGER',status_code=NULL,version=i.version+1 \
-      FROM lifecycle_cases c JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
-      JOIN employee_lifecycle_events l ON l.org_id=c.org_id AND l.id=x.exit_lifecycle_event_id \
-      WHERE i.org_id=$1 AND c.org_id=i.org_id AND c.id=i.case_id AND c.id=ANY($2) AND l.state='SCHEDULED' \
+      WHERE i.org_id=$1 AND i.case_id=ANY(ARRAY(SELECT c.id FROM lifecycle_cases c \
+        CROSS JOIN LATERAL (SELECT l.state FROM employee_exit_cases x JOIN employee_lifecycle_events l \
+          ON l.org_id=x.org_id AND l.id=x.exit_lifecycle_event_id WHERE x.org_id=c.org_id AND x.id=c.exit_case_id OFFSET 0) l \
+        WHERE c.org_id=$1 AND c.id=ANY($2) AND l.state='SCHEDULED')) \
       AND i.status IN ('OPEN','BLOCKED') AND i.requested_on IS NULL")
         .bind(org).bind(cases).execute(tx.as_mut()).await?;
     super::applicability::apply(tx, org, cases, register).await?;
@@ -115,8 +118,9 @@ async fn observe(
     cases: &[Uuid],
 ) -> Result<(), HrError> {
     sqlx::query("UPDATE lifecycle_case_items i SET status='DONE_OBSERVED',observed_ref=jsonb_build_object('table','employee_lifecycle_events','id',l.id),\
-      done_at=now(),version=i.version+1 FROM lifecycle_cases c LEFT JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
-      JOIN employee_lifecycle_events l ON l.org_id=c.org_id AND l.id=COALESCE(x.exit_lifecycle_event_id,c.trigger_id) \
+      done_at=now(),version=i.version+1 FROM lifecycle_cases c CROSS JOIN LATERAL (SELECT l.id,l.state FROM employee_lifecycle_events l \
+        WHERE l.org_id=c.org_id AND l.id=COALESCE((SELECT x.exit_lifecycle_event_id FROM employee_exit_cases x \
+          WHERE x.org_id=c.org_id AND x.id=c.exit_case_id),c.trigger_id) OFFSET 0) l \
       WHERE i.org_id=$1 AND c.org_id=i.org_id AND c.id=i.case_id AND c.id=ANY($2) AND i.item_key IN ('R1','X1','X2') \
       AND i.mode='OBSERVED' AND i.status IN ('OPEN','PENDING_TRIGGER') AND l.state='APPLIED'")
         .bind(org).bind(cases).execute(tx.as_mut()).await?;
