@@ -101,6 +101,49 @@ test.each(["section", "aside"])("keyboard focus in a wizard's %s stays clear of 
   });
 }, 45_000);
 
+// Only what ends behind a bar that grew is scrolled clear: a click on the blank part of a section taller than the page
+// gives that section the focus, and the page stays where it was read.
+test("a docked bar that grows moves a field it covers in part, never a section that runs on past it", async () => {
+  const { page } = mounted;
+  await setConsoleViewport(page, 1440, 420);
+  const scrolled = await page.evaluate(async () => {
+    const wizard = document.querySelector("[data-pattern=wizard]")!;
+    const bar = wizard.querySelector<HTMLElement>("[data-pinned-bar]")!;
+    const main = Object.assign(wizard.parentElement!, { id: "main" });
+    main.style.cssText = "height: calc(100dvh - var(--frame-top) - var(--frame-bottom)); overflow: auto";
+    const tall = Object.assign(document.createElement("section"), { tabIndex: -1 });
+    tall.style.height = "900px";
+    const field = document.createElement("input");
+    const after = document.createElement("div");
+    after.style.height = "900px";
+    wizard.querySelector("section")!.append(tall, field, after);
+    const ends = (el: Element) => el.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+    // The bar grows by a 20 px line over `el`, which ended `gap` px below the bar's top edge: how far the page moved.
+    const grow = async (el: HTMLElement, gap: number) => {
+      el.focus({ preventScroll: true });
+      main.scrollTop += ends(el) - gap;
+      const from = main.scrollTop;
+      const line = document.createElement("div");
+      line.style.height = "20px";
+      bar.append(line);
+      for (let n = 0; n < 4; n++) await new Promise(requestAnimationFrame);
+      const seen = { moved: Math.round(main.scrollTop - from), behind: Math.round(ends(el)) };
+      line.remove();
+      for (let n = 0; n < 4; n++) await new Promise(requestAnimationFrame);
+      return seen;
+    };
+    // The section starts 100 px above the bar, in view: the case a scroll into view throws to the page's top.
+    const seen = { tall: await grow(tall, 800), field: await grow(field, -5) };
+    [tall, field, after].forEach(el => el.remove());
+    main.removeAttribute("style");
+    return seen;
+  });
+  expect(scrolled.tall.moved).toBe(0);
+  expect(scrolled.tall.behind).toBeGreaterThan(800);
+  expect(scrolled.field.moved).toBeGreaterThanOrEqual(15);
+  expect(scrolled.field.behind).toBeLessThanOrEqual(0);
+}, 45_000);
+
 // At phone width the Console draws a wizard's actions in the flow after its body: docked, the wrapped full-width
 // buttons would cover the small viewport's content.
 test("at phone width a wizard's actions stay in the flow after a body that runs past the viewport", async () => {

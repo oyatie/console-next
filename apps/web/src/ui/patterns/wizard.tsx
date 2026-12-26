@@ -8,7 +8,8 @@ import type { WizardPatternProps } from "./wizard-contract";
 import s from "./wizard.module.css";
 
 // The docked foot's height, as --wizard-foot on the document: keyboard focus stops above the bar. A bar that grows over
-// the control in use (a refusal's line) scrolls the page until it is clear again.
+// the end of the control in use (a refusal's line) scrolls the page until it is clear again. What runs on past the bar,
+// a section taller than the page, stays where it is: a page never moves under somebody reading it.
 const holdClear = (foot: HTMLDivElement | null) => {
   if (!foot) return;
   const root = document.documentElement.style;
@@ -17,7 +18,7 @@ const holdClear = (foot: HTMLDivElement | null) => {
     const inUse = document.activeElement;
     if (!inUse || foot.contains(inUse) || !foot.parentElement!.contains(inUse)) return;
     const [at, bar] = [inUse.getBoundingClientRect(), foot.getBoundingClientRect()];
-    if (at.bottom > bar.top && at.top < bar.bottom) inUse.scrollIntoView({ block: "nearest" });
+    if (at.bottom > bar.top && at.bottom <= bar.bottom) inUse.scrollIntoView({ block: "nearest" });
   });
   ro.observe(foot);
   return () => { ro.disconnect(); root.removeProperty("--wizard-foot"); };
