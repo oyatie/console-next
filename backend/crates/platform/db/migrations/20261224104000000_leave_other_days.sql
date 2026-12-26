@@ -213,6 +213,7 @@ CREATE FUNCTION leave_api.move_request(
 DECLARE
     v_request public.leave_requests%ROWTYPE;
     v_new UUID;
+    v_subject UUID;
     v_repeat BOOLEAN;
 BEGIN
     IF p_org_id::TEXT IS DISTINCT FROM pg_catalog.current_setting('app.current_org', true) THEN
@@ -235,13 +236,17 @@ BEGIN
         PERFORM leave_api.check_other_days(p_org_id, p_request_id, p_start, p_end, p_charge_micros);
         PERFORM leave_api.withdraw_request(p_org_id, p_request_id, p_requester, p_trace_id, p_span_id);
     END IF;
-    SELECT c.request_id INTO v_new
+    SELECT c.request_id, c.subject_employee_id INTO v_new, v_subject
       FROM leave_api.create_request(p_org_id, p_new_id, p_requester, v_request.leave_type, p_start, p_end,
            v_request.partial_day_period, p_review_reasons, p_evidence_home_branch_id, p_date_charges,
            p_calendar_revision_ref, p_policy_revision_ref, p_supporting_source_refs, p_submission_key,
            p_trace_id, p_span_id) c;
     IF v_repeat THEN
         RETURN v_new;
+    END IF;
+    -- The account may have been linked to another record since; the question was about this one's leave.
+    IF v_subject IS DISTINCT FROM v_request.subject_employee_id THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'leave_create.self_employee_required';
     END IF;
     -- A key that already filed something else names no new request to link.
     IF v_new <> p_new_id THEN

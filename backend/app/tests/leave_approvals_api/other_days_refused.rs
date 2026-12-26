@@ -8,6 +8,13 @@ use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 use time::Duration;
+use uuid::Uuid;
+
+/// The requester's account goes over to the teammate's record.
+const RELINK: [&str; 2] = [
+    "UPDATE users SET employee_id = NULL WHERE org_id = $1 AND employee_id IN (SELECT id FROM employees WHERE name IN ('Requester', 'Teammate'))",
+    "UPDATE users SET employee_id = (SELECT id FROM employees WHERE org_id = $1 AND name = 'Teammate') WHERE org_id = $1 AND display_name = 'Requester'",
+];
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_suggested_day_is_refused_when_it_is_sent_as_filing_it_would_be(owner: PgPool) {
@@ -79,4 +86,27 @@ async fn nobody_is_asked_once_the_leave_has_begun_or_where_nobody_could_answer(o
         w.ask(&w.lead, &ahead, &json!(1), None).await,
         "leave_other_days_nobody_to_answer",
     );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_account_linked_to_another_record_since_moves_nobody(owner: PgPool) {
+    let w = world(owner).await;
+    let monday = monday(&w).await;
+    let next = (monday + Duration::days(1), monday + Duration::days(1));
+    let id = w.file(monday, monday).await;
+    w.ask(&w.lead, &id, &json!(1), Some(next)).await;
+    for sql in RELINK {
+        set(&w.owner, sql).await;
+    }
+    let (status, body) = w.move_to(&id, next, Uuid::new_v4()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(w.status(&id).await, ("pending".into(), 0));
+    let filed: i64 = one(
+        &w.owner,
+        "SELECT count(*) FROM leave_requests WHERE org_id = $1",
+    )
+    .await;
+    assert_eq!(filed, 1);
+    // Only for the request of the first record: the one it is linked to now can file those days itself.
+    w.file(next.0, next.1).await;
 }
