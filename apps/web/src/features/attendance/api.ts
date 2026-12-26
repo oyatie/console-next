@@ -2,6 +2,7 @@ import { ApiError, api, unwrap } from "@console/api";
 import type { components, operations } from "@console/api/schema";
 import { cursorPages, get } from "../../lib/query";
 import { addDays, isDate, nextMonday } from "../../ui/date/days";
+import type { AfterCloseFilter } from "./domain/month-console-summary";
 export { ApiError, session } from "@console/api";
 
 type S = components["schemas"];
@@ -132,7 +133,6 @@ export const dayBoardQuery = (
     }
   } };
 };
-export type AfterCloseFilter = NonNullable<operations["readAttendanceMonthGrid"]["parameters"]["query"]["after_close"]>;
 /** The month grid, 100 people a page by keyset (useInfiniteQuery). */
 export const monthGridPages = (month: string, workplace_id?: string, unit_id?: string, legal_entity_id?: string, after_close?: AfterCloseFilter) =>
   cursorPages("/api/v1/attendance/month", { month, workplace_id, unit_id, ...(legal_entity_id ? { legal_entity_id } : {}), ...(after_close ? { after_close } : {}), limit: 100 });

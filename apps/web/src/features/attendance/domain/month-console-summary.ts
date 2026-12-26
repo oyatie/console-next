@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { components } from "@console/api/schema";
-import type { AfterCloseFilter } from "../api";
+import type { components, operations } from "@console/api/schema";
 import { markTone } from "./day";
 import { cellOn } from "./grid";
 
@@ -8,6 +7,7 @@ type GridRow = components["schemas"]["AttendanceGridRow"];
 type Mark = components["schemas"]["AttendanceMark"];
 type AfterClose = components["schemas"]["AttendanceAfterClose"];
 
+export type AfterCloseFilter = NonNullable<operations["readAttendanceMonthGrid"]["parameters"]["query"]["after_close"]>;
 export type MonthFilter = "all" | "issues" | "overtime" | AfterCloseFilter;
 
 /** The filters that ask the server for the days clocked after a close, whoever is loaded. */

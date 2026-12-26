@@ -6,9 +6,10 @@ import { fmtDate, fmtDateTime, fmtMinutes, fmtMonth, fmtWeekday } from "@console
 import { commitLabel } from "../../ui/composer/actions";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { Skipped } from "./domain/grid";
+import type { AfterCloseFilter } from "./domain/month-console-summary";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import { closeBlockedOf, type AfterCloseFilter, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
+import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
 import { declaredText, markTone } from "./domain/day";
 import { BUCKETS, totals, typedHours, type BucketKey } from "./domain/buckets";
 

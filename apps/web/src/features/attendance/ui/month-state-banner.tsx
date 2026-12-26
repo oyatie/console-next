@@ -5,7 +5,7 @@ import { t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
-import type { AfterCloseFilter } from "../api";
+import type { AfterCloseFilter } from "../domain/month-console-summary";
 import type { PageState } from "../domain/month-state";
 import { monthStateText, payrollLockText } from "../present";
 import s from "./records.module.css";
