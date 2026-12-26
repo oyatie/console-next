@@ -184,11 +184,11 @@ const answerExit = (day: "last_day" | "day_after") => h.page.getByText(t("import
 const run = () => button(t("import.dryRun"));
 
 /** The page with that file read once. `reads`: what every further reading was sent; `lose` takes the answer of the next ones. */
-async function staffFile(at: string) {
+async function staffFile(at: string, viewport = { width: 1200, height: 700 }) {
   const server = { reads: [] as Sent[], checked: [] as string[], lose: undefined as undefined | "connection" | 500, dry: { status: 409, json: { code: "conflict", message: "conflict" } } as object };
   h.page.setDefaultTimeout(10_000);
   await dropRoutes(h.page);
-  await h.page.setViewportSize({ width: 1200, height: 700 });
+  await h.page.setViewportSize(viewport);
   await h.page.route("**/api/v1/**", (route) => route.fulfill({ json: { items: [] } }));
   await h.page.route("**/api/v1/requests/*", (route) => route.fulfill({ status: 404, json: { error: { code: "request_not_found", message: "none" } } }));
   await h.page.route("**/api/v1/employees/import/*/dry-run", (route) => {
@@ -208,8 +208,8 @@ async function staffFile(at: string) {
   return server;
 }
 
-test.each(["connection", 500] as const)("a reading that is lost (%s) says so in view, and the button does not go on saying that it reads", async (lose) => {
-  const server = await staffFile(`lost-${lose}`);
+test.each([["connection", 1200], [500, 1200], ["connection", 390]] as const)("a reading that is lost (%s, %i wide) says so in view, and the button does not go on saying that it reads", async (lose, width) => {
+  const server = await staffFile(`lost-${lose}-${width}`, { width, height: 700 });
   await mobile().selectOption("phone");
   server.lose = lose;
   const save = button(t("importSheet.map.save", { name: "Staff" }));

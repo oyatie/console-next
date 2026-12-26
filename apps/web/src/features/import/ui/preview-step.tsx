@@ -28,6 +28,9 @@ type Sample = ImportPreview["sample_rows"][number];
 /** A sample cell as text: the server sends JSON values (numbers and dates included), masked where it must. */
 const cell = (v: unknown) => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
+/** What happened comes into view once, as it appears: on a phone the bar that holds it is not docked. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+
 /** Why the rows of a reading cannot be checked yet, or nothing. */
 function blocked({ sheets, candidate_rows }: ImportPreview): string | null {
   const toMap = sheetsToMap(sheets);
@@ -162,11 +165,13 @@ export function PreviewStep({ preview, picks, mapping, rereading, reading = rere
       />
     </Card>
   ) : null;
-  // Beside the button that is always in view, whichever sheet's button was pressed.
-  const notice = <>
-    {remapError != null && <CommandError error={remapError} own={importError} />}
-    {dry.error != null && !runExpired(dry.error) && <CommandError error={dry.error} own={(code) => (rowLimitOf(dry.error) ? t("import.error.rowLimit", rowLimitOf(dry.error)!) : importError(code))} />}
-  </>;
+  // Beside the check, whichever sheet's button was pressed.
+  const notice = remapError != null || (dry.error != null && !runExpired(dry.error)) ? (
+    <div ref={intoView}>
+      <CommandError error={remapError} own={importError} />
+      <CommandError error={dry.error} own={(code) => (rowLimitOf(dry.error) ? t("import.error.rowLimit", rowLimitOf(dry.error)!) : importError(code))} />
+    </div>
+  ) : null;
   const actionButtons = (
     <>
       <Button onClick={() => onRestart()}>{restartLabel}</Button>
