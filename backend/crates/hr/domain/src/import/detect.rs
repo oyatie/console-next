@@ -163,7 +163,14 @@ fn target_of(
         return (None, MappingSource::Remembered);
     }
     if let Some(target) = known_target(label) {
-        return (Some(target), MappingSource::Catalog);
+        // A field's own key always means that field; a person may have confirmed it all the same.
+        let confirmed = remembered.and_then(Option::as_deref) == Some(target);
+        let source = if confirmed {
+            MappingSource::Remembered
+        } else {
+            MappingSource::Catalog
+        };
+        return (Some(target), source);
     }
     if let Some(remembered) = remembered {
         let target = remembered.as_deref().and_then(known_target);

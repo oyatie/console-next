@@ -173,7 +173,7 @@ impl Importer {
         .await
     }
 
-    async fn preview_unconfirmed_for(
+    pub async fn preview_unconfirmed_for(
         &self,
         file: &str,
         sheets: &[GridSheet],

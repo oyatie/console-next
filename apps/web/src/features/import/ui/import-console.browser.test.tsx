@@ -3,7 +3,8 @@ import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { openBrowserTestPage, startHarness } from "../../../lib/browser-test";
+import { dropRoutes, openBrowserTestPage, startHarness } from "../../../lib/browser-test";
+import recorded from "../../../../../../backend/crates/hr/adapter-postgres/tests/import2/exit_column_answers.json";
 
 // The answers about the exit columns on screen are the ones the rows are checked by: one changed after the file was read
 // has it read again before the check.
@@ -101,4 +102,62 @@ test("an answer changed after the file was read has it read again, and that read
   await expect.poll(() => checked).toEqual(["run-2", "run-3"]);
   expect(reads).toEqual([{}, { Jan: "last_day", Feb: "not_exit" }, { Jan: "day_after", Feb: "day_after" }]);
   await expect(question.getByRole("radio", { name: dayAfter })).toBeChecked();
+}, 60_000);
+
+// The server's own answers for one person's exit column, file after file (a database test keeps the recording true): the
+// page sends exactly what they were given to.
+test("the next file with an answered heading takes one click, and text that is no date one more", async () => {
+  const steps = [...recorded];
+  h.page.setDefaultTimeout(10_000);
+  await dropRoutes(h.page);
+  await h.page.route("**/api/v1/**", (route) => route.fulfill({ json: { items: [] } }));
+  await h.page.route(/\/api\/v1\/employees\/import\/(preview|[^/]+\/(dry-run|cells))$/, (route) => {
+    const request = route.request();
+    const body = request.postDataBuffer()!.toString("utf8");
+    const step = steps.shift()!;
+    const sent = step.to === "preview" ? /\{"sheets":.*\}/.exec(body)?.[0] ?? '{"sheets":{}}' : body;
+    expect(request.url().endsWith(`/${step.to}`)).toBe(true);
+    expect(JSON.parse(sent)).toEqual(step.sent);
+    // The recording leaves out the list of every field.
+    return route.fulfill({ json: { ...step.answer, ...(step.to === "preview" ? { available_targets: ["name", "rrn", "phone", "exit_date"] } : {}) } });
+  });
+  const button = (name: string) => h.page.getByRole("button", { name, exact: true });
+  const pick = button(t("uiFileDrop.pick"));
+  await openBrowserTestPage(h.page, `${h.url}?exits#/people/import`, pick);
+  const upload = async () => {
+    const chooser = h.page.waitForEvent("filechooser");
+    await pick.click();
+    await (await chooser).setFiles({ name: "synthetic.xlsx", mimeType: "application/zip", buffer: Buffer.from("PK\u0003\u0004") });
+    await button(t("import.preview")).click();
+  };
+  const sheet = "Synthetic roster";
+  const question = h.page.getByRole("radiogroup", { name: t("importSheet.exit.question", { label: "exit date", sheets: sheet }) });
+  const answer = async (label: string) => {
+    await expect(question.getByRole("radio", { checked: true })).toHaveCount(0);
+    await question.getByText(label, { exact: true }).click();
+  };
+  const saved = button(t("importSheet.confirmSaved", { count: 1 }));
+  const restart = button(t("import.otherFile"));
+  await upload();
+  await answer(t("importSheet.exit.example", { day: t("importSheet.exit.day_after"), name: "Synthetic person", date: fmtDate("2026-02-28") }));
+  // The columns were never confirmed: they are looked at first.
+  await expect(saved).toHaveCount(0);
+  await button(t("importSheet.map.save", { name: sheet })).click();
+  await expect.poll(() => steps.length).toBe(recorded.length - 2);
+  await restart.click();
+  await upload();
+  await answer(t("importSheet.exit.not_exit"));
+  await saved.click();
+  await expect.poll(() => steps.length).toBe(recorded.length - 4);
+  await restart.click();
+  await upload();
+  await answer(t("importSheet.exit.last_day"));
+  await saved.click();
+  await button(t("import.dryRun")).click();
+  const cells = h.page.getByRole("grid", { name: t("importSheet.exit.cells") });
+  await cells.getByRole("row").filter({ hasText: "still here" }).click();
+  await button(t("importSheet.exit.noneExit", { text: "still here", count: 1 })).click();
+  await expect(cells.getByText(t("importChanges.route.not_exit"))).toHaveCount(1);
+  await expect(cells.getByRole("row").filter({ hasText: "still here" })).toHaveCount(0);
+  expect(steps).toEqual([]);
 }, 60_000);

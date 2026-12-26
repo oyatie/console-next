@@ -1,0 +1,961 @@
+[
+  {
+    "to": "preview",
+    "exit_date": "2026-03-01",
+    "sent": {
+      "sheets": {}
+    },
+    "answer": {
+      "run_id": "run-1",
+      "entity_type": "employee_hr",
+      "source_filename": "synthetic.xlsx",
+      "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input_rows": 0,
+      "candidate_rows": 0,
+      "preserved_rows": 0,
+      "columns": [],
+      "sample_rows": [],
+      "mapping_profile": null,
+      "sheets": [
+        {
+          "name": "Synthetic roster",
+          "status": "needs_mapping",
+          "rows": 1,
+          "header_row": 1,
+          "sample_rows": [
+            2
+          ],
+          "columns": [
+            {
+              "column": "A",
+              "label": "name",
+              "target": "name",
+              "source": "catalog",
+              "filled": 1,
+              "samples": [
+                "Synthetic person"
+              ]
+            },
+            {
+              "column": "B",
+              "label": "rrn",
+              "target": "rrn",
+              "source": "catalog",
+              "filled": 1,
+              "samples": [
+                "••••••-•••••••"
+              ]
+            },
+            {
+              "column": "C",
+              "label": "phone",
+              "target": "phone",
+              "source": "catalog",
+              "filled": 1,
+              "samples": [
+                "••••"
+              ]
+            },
+            {
+              "column": "D",
+              "label": "exit date",
+              "target": "exit_date",
+              "source": "catalog",
+              "filled": 1,
+              "samples": [
+                "2026-03-01"
+              ]
+            }
+          ],
+          "needs_confirmation": true,
+          "exit_columns": [
+            {
+              "column": "D",
+              "label": "exit date",
+              "day": null,
+              "asked": {
+                "name": "Synthetic person",
+                "date": "2026-03-01",
+                "day_before": "2026-02-28",
+                "alone": 0
+              }
+            }
+          ]
+        }
+      ],
+      "sheets_needing_mapping": 1,
+      "available_targets": null,
+      "sealed_identities": 0
+    }
+  },
+  {
+    "to": "preview",
+    "exit_date": "2026-03-01",
+    "sent": {
+      "sheets": {
+        "Synthetic roster": {
+          "header_row": 1,
+          "columns": {
+            "A": "name",
+            "B": "rrn",
+            "C": "phone",
+            "D": "exit_date"
+          },
+          "exit_day": {
+            "D": "day_after"
+          }
+        }
+      }
+    },
+    "answer": {
+      "run_id": "run-2",
+      "entity_type": "employee_hr",
+      "source_filename": "synthetic.xlsx",
+      "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input_rows": 1,
+      "candidate_rows": 1,
+      "preserved_rows": 0,
+      "columns": [
+        {
+          "source_header": "exit date",
+          "normalized_header": "exitdate",
+          "column": "D",
+          "target": "exit_date",
+          "classification": "canonical",
+          "preview_allowed": true
+        },
+        {
+          "source_header": "name",
+          "normalized_header": "name",
+          "column": "A",
+          "target": "name",
+          "classification": "canonical",
+          "preview_allowed": true
+        },
+        {
+          "source_header": "phone",
+          "normalized_header": "phone",
+          "column": "C",
+          "target": "phone",
+          "classification": "restricted",
+          "preview_allowed": false
+        },
+        {
+          "source_header": "rrn",
+          "normalized_header": "rrn",
+          "column": "B",
+          "target": "rrn",
+          "classification": "restricted",
+          "preview_allowed": false
+        }
+      ],
+      "sample_rows": [
+        {
+          "source_sheet": "Synthetic roster",
+          "source_row": 2,
+          "row_status": "CANDIDATE",
+          "values": {
+            "exitdate": "2026-03-01",
+            "name": "Synthetic person"
+          }
+        }
+      ],
+      "mapping_profile": null,
+      "sheets": [
+        {
+          "name": "Synthetic roster",
+          "status": "mapped",
+          "rows": 1,
+          "header_row": 1,
+          "sample_rows": [
+            2
+          ],
+          "columns": [
+            {
+              "column": "A",
+              "label": "name",
+              "target": "name",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "Synthetic person"
+              ]
+            },
+            {
+              "column": "B",
+              "label": "rrn",
+              "target": "rrn",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "••••••-•••••••"
+              ]
+            },
+            {
+              "column": "C",
+              "label": "phone",
+              "target": "phone",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "••••"
+              ]
+            },
+            {
+              "column": "D",
+              "label": "exit date",
+              "target": "exit_date",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "2026-03-01"
+              ]
+            }
+          ],
+          "exit_columns": [
+            {
+              "column": "D",
+              "label": "exit date",
+              "day": "day_after",
+              "asked": {
+                "name": "Synthetic person",
+                "date": "2026-03-01",
+                "day_before": "2026-02-28",
+                "alone": 0
+              }
+            }
+          ]
+        }
+      ],
+      "sheets_needing_mapping": 0,
+      "available_targets": null,
+      "sealed_identities": 1
+    }
+  },
+  {
+    "to": "preview",
+    "exit_date": "2026-04-01",
+    "sent": {
+      "sheets": {}
+    },
+    "answer": {
+      "run_id": "run-3",
+      "entity_type": "employee_hr",
+      "source_filename": "synthetic.xlsx",
+      "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input_rows": 0,
+      "candidate_rows": 0,
+      "preserved_rows": 0,
+      "columns": [],
+      "sample_rows": [],
+      "mapping_profile": null,
+      "sheets": [
+        {
+          "name": "Synthetic roster",
+          "status": "needs_mapping",
+          "rows": 1,
+          "header_row": 1,
+          "sample_rows": [
+            2
+          ],
+          "columns": [
+            {
+              "column": "A",
+              "label": "name",
+              "target": "name",
+              "source": "remembered",
+              "filled": 1,
+              "samples": [
+                "Synthetic person"
+              ]
+            },
+            {
+              "column": "B",
+              "label": "rrn",
+              "target": "rrn",
+              "source": "remembered",
+              "filled": 1,
+              "samples": [
+                "••••••-•••••••"
+              ]
+            },
+            {
+              "column": "C",
+              "label": "phone",
+              "target": "phone",
+              "source": "remembered",
+              "filled": 1,
+              "samples": [
+                "••••"
+              ]
+            },
+            {
+              "column": "D",
+              "label": "exit date",
+              "target": "exit_date",
+              "source": "remembered",
+              "filled": 1,
+              "samples": [
+                "2026-04-01"
+              ]
+            }
+          ],
+          "needs_confirmation": true,
+          "exit_columns": [
+            {
+              "column": "D",
+              "label": "exit date",
+              "day": null,
+              "asked": {
+                "name": "Synthetic person",
+                "date": "2026-04-01",
+                "day_before": "2026-03-31",
+                "alone": 0
+              }
+            }
+          ]
+        }
+      ],
+      "sheets_needing_mapping": 1,
+      "available_targets": null,
+      "sealed_identities": 0
+    }
+  },
+  {
+    "to": "preview",
+    "exit_date": "2026-04-01",
+    "sent": {
+      "sheets": {
+        "Synthetic roster": {
+          "header_row": 1,
+          "columns": {
+            "A": "name",
+            "B": "rrn",
+            "C": "phone",
+            "D": "exit_date"
+          },
+          "exit_day": {
+            "D": "not_exit"
+          }
+        }
+      }
+    },
+    "answer": {
+      "run_id": "run-4",
+      "entity_type": "employee_hr",
+      "source_filename": "synthetic.xlsx",
+      "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input_rows": 1,
+      "candidate_rows": 1,
+      "preserved_rows": 0,
+      "columns": [
+        {
+          "source_header": "exit date",
+          "normalized_header": "exitdate",
+          "column": "D",
+          "target": "exit_date",
+          "classification": "canonical",
+          "preview_allowed": true
+        },
+        {
+          "source_header": "name",
+          "normalized_header": "name",
+          "column": "A",
+          "target": "name",
+          "classification": "canonical",
+          "preview_allowed": true
+        },
+        {
+          "source_header": "phone",
+          "normalized_header": "phone",
+          "column": "C",
+          "target": "phone",
+          "classification": "restricted",
+          "preview_allowed": false
+        },
+        {
+          "source_header": "rrn",
+          "normalized_header": "rrn",
+          "column": "B",
+          "target": "rrn",
+          "classification": "restricted",
+          "preview_allowed": false
+        }
+      ],
+      "sample_rows": [
+        {
+          "source_sheet": "Synthetic roster",
+          "source_row": 2,
+          "row_status": "CANDIDATE",
+          "values": {
+            "exitdate": "2026-04-01",
+            "name": "Synthetic person"
+          }
+        }
+      ],
+      "mapping_profile": null,
+      "sheets": [
+        {
+          "name": "Synthetic roster",
+          "status": "mapped",
+          "rows": 1,
+          "header_row": 1,
+          "sample_rows": [
+            2
+          ],
+          "columns": [
+            {
+              "column": "A",
+              "label": "name",
+              "target": "name",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "Synthetic person"
+              ]
+            },
+            {
+              "column": "B",
+              "label": "rrn",
+              "target": "rrn",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "••••••-•••••••"
+              ]
+            },
+            {
+              "column": "C",
+              "label": "phone",
+              "target": "phone",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "••••"
+              ]
+            },
+            {
+              "column": "D",
+              "label": "exit date",
+              "target": "exit_date",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "2026-04-01"
+              ]
+            }
+          ],
+          "exit_columns": [
+            {
+              "column": "D",
+              "label": "exit date",
+              "day": "not_exit",
+              "asked": {
+                "name": "Synthetic person",
+                "date": "2026-04-01",
+                "day_before": "2026-03-31",
+                "alone": 0
+              }
+            }
+          ]
+        }
+      ],
+      "sheets_needing_mapping": 0,
+      "available_targets": null,
+      "sealed_identities": 1
+    }
+  },
+  {
+    "to": "preview",
+    "exit_date": "still here",
+    "sent": {
+      "sheets": {}
+    },
+    "answer": {
+      "run_id": "run-5",
+      "entity_type": "employee_hr",
+      "source_filename": "synthetic.xlsx",
+      "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input_rows": 0,
+      "candidate_rows": 0,
+      "preserved_rows": 0,
+      "columns": [],
+      "sample_rows": [],
+      "mapping_profile": null,
+      "sheets": [
+        {
+          "name": "Synthetic roster",
+          "status": "needs_mapping",
+          "rows": 1,
+          "header_row": 1,
+          "sample_rows": [
+            2
+          ],
+          "columns": [
+            {
+              "column": "A",
+              "label": "name",
+              "target": "name",
+              "source": "remembered",
+              "filled": 1,
+              "samples": [
+                "Synthetic person"
+              ]
+            },
+            {
+              "column": "B",
+              "label": "rrn",
+              "target": "rrn",
+              "source": "remembered",
+              "filled": 1,
+              "samples": [
+                "••••••-•••••••"
+              ]
+            },
+            {
+              "column": "C",
+              "label": "phone",
+              "target": "phone",
+              "source": "remembered",
+              "filled": 1,
+              "samples": [
+                "••••"
+              ]
+            },
+            {
+              "column": "D",
+              "label": "exit date",
+              "target": "exit_date",
+              "source": "remembered",
+              "filled": 1,
+              "samples": [
+                "still here"
+              ]
+            }
+          ],
+          "needs_confirmation": true,
+          "exit_columns": [
+            {
+              "column": "D",
+              "label": "exit date",
+              "day": null,
+              "asked": {
+                "name": null,
+                "date": null,
+                "day_before": null,
+                "alone": 0
+              }
+            }
+          ]
+        }
+      ],
+      "sheets_needing_mapping": 1,
+      "available_targets": null,
+      "sealed_identities": 0
+    }
+  },
+  {
+    "to": "preview",
+    "exit_date": "still here",
+    "sent": {
+      "sheets": {
+        "Synthetic roster": {
+          "header_row": 1,
+          "columns": {
+            "A": "name",
+            "B": "rrn",
+            "C": "phone",
+            "D": "exit_date"
+          },
+          "exit_day": {
+            "D": "last_day"
+          }
+        }
+      }
+    },
+    "answer": {
+      "run_id": "run-6",
+      "entity_type": "employee_hr",
+      "source_filename": "synthetic.xlsx",
+      "source_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input_rows": 1,
+      "candidate_rows": 1,
+      "preserved_rows": 0,
+      "columns": [
+        {
+          "source_header": "exit date",
+          "normalized_header": "exitdate",
+          "column": "D",
+          "target": "exit_date",
+          "classification": "canonical",
+          "preview_allowed": true
+        },
+        {
+          "source_header": "name",
+          "normalized_header": "name",
+          "column": "A",
+          "target": "name",
+          "classification": "canonical",
+          "preview_allowed": true
+        },
+        {
+          "source_header": "phone",
+          "normalized_header": "phone",
+          "column": "C",
+          "target": "phone",
+          "classification": "restricted",
+          "preview_allowed": false
+        },
+        {
+          "source_header": "rrn",
+          "normalized_header": "rrn",
+          "column": "B",
+          "target": "rrn",
+          "classification": "restricted",
+          "preview_allowed": false
+        }
+      ],
+      "sample_rows": [
+        {
+          "source_sheet": "Synthetic roster",
+          "source_row": 2,
+          "row_status": "CANDIDATE",
+          "values": {
+            "exitdate": "still here",
+            "name": "Synthetic person"
+          }
+        }
+      ],
+      "mapping_profile": null,
+      "sheets": [
+        {
+          "name": "Synthetic roster",
+          "status": "mapped",
+          "rows": 1,
+          "header_row": 1,
+          "sample_rows": [
+            2
+          ],
+          "columns": [
+            {
+              "column": "A",
+              "label": "name",
+              "target": "name",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "Synthetic person"
+              ]
+            },
+            {
+              "column": "B",
+              "label": "rrn",
+              "target": "rrn",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "••••••-•••••••"
+              ]
+            },
+            {
+              "column": "C",
+              "label": "phone",
+              "target": "phone",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "••••"
+              ]
+            },
+            {
+              "column": "D",
+              "label": "exit date",
+              "target": "exit_date",
+              "source": "operator",
+              "filled": 1,
+              "samples": [
+                "still here"
+              ]
+            }
+          ],
+          "exit_columns": [
+            {
+              "column": "D",
+              "label": "exit date",
+              "day": "last_day",
+              "asked": {
+                "name": null,
+                "date": null,
+                "day_before": null,
+                "alone": 0
+              }
+            }
+          ]
+        }
+      ],
+      "sheets_needing_mapping": 0,
+      "available_targets": null,
+      "sealed_identities": 1
+    }
+  },
+  {
+    "to": "dry-run",
+    "sent": {
+      "decisions": {
+        "company_map": {},
+        "unit_map": {},
+        "workplace_map": {},
+        "employment_type_map": {},
+        "identity": {},
+        "exclusions": {},
+        "status_map": {},
+        "leave_type_map": {},
+        "employee_numbers": {},
+        "group_exclusions": {},
+        "group_answers": {}
+      }
+    },
+    "answer": {
+      "run_id": "run-6",
+      "input_rows": 1,
+      "candidate_rows": 1,
+      "preserved_rows": 0,
+      "insert_candidates": 0,
+      "update_candidates": 0,
+      "unchanged_rows": 0,
+      "excluded_rows": 0,
+      "unsettled_rows": 1,
+      "companies": [
+        {
+          "company": "",
+          "input_rows": 1,
+          "inserted": 0,
+          "updated": 0,
+          "skipped": 1
+        }
+      ],
+      "org_unit_bound_rows": 0,
+      "org_unit_unbound_rows": 0,
+      "unresolved_org_units": [],
+      "dry_run_digest": "90b9ae6a5e93cdd0971d5c7687d07247a42d6d50bee3c93c530f50c98d1194a4",
+      "decisions": {
+        "company_map": {},
+        "unit_map": {},
+        "workplace_map": {},
+        "employment_type_map": {},
+        "identity": {},
+        "exclusions": {},
+        "status_map": {},
+        "leave_type_map": {},
+        "employee_numbers": {}
+      },
+      "rows": [
+        {
+          "source_key": "filename:synthetic.xlsx|sheet:Synthetic roster|row:2",
+          "sheet": "Synthetic roster",
+          "row": 2,
+          "name": "Synthetic person",
+          "outcome": "refused",
+          "refusal_code": "invalid_date",
+          "refusal_field": "exit_date",
+          "exit_cells": [
+            {
+              "column": "D",
+              "label": "exit date",
+              "text": "still here",
+              "day": "last_day",
+              "last": null
+            }
+          ]
+        }
+      ],
+      "review": {
+        "count": 1,
+        "blocking": 1,
+        "items": [
+          {
+            "id": "filename:synthetic.xlsx|sheet:Synthetic roster|row:2#invalid_date:exit_date",
+            "reason": "invalid_date",
+            "blocking": true,
+            "sheet": "Synthetic roster",
+            "row": 2,
+            "cell": "D2",
+            "field": "exit_date",
+            "rows": 1,
+            "resolution": {
+              "decision": "exclusions",
+              "key": "filename:synthetic.xlsx|sheet:Synthetic roster|row:2",
+              "choices": []
+            }
+          }
+        ],
+        "groups": []
+      },
+      "remembered": [],
+      "auto_mapped": [],
+      "employment_type_empty_rows": 0,
+      "unplaced": {
+        "rows": 0,
+        "by_reason": {}
+      },
+      "phone_unstored_rows": 0
+    }
+  },
+  {
+    "to": "cells",
+    "sent": {
+      "cells": {
+        "filename:synthetic.xlsx|sheet:Synthetic roster|row:2": {
+          "exit_date:D": "not_exit"
+        }
+      }
+    },
+    "answer": {
+      "run_id": "run-6",
+      "repaired_rows": 1,
+      "cells": {
+        "filename:synthetic.xlsx|sheet:Synthetic roster|row:2": {
+          "exit_date:D": "not_exit"
+        }
+      }
+    }
+  },
+  {
+    "to": "dry-run",
+    "sent": {
+      "decisions": {
+        "company_map": {},
+        "unit_map": {},
+        "workplace_map": {},
+        "employment_type_map": {},
+        "identity": {},
+        "exclusions": {},
+        "status_map": {},
+        "leave_type_map": {},
+        "employee_numbers": {},
+        "group_exclusions": {},
+        "group_answers": {}
+      }
+    },
+    "answer": {
+      "run_id": "run-6",
+      "input_rows": 1,
+      "candidate_rows": 1,
+      "preserved_rows": 0,
+      "insert_candidates": 1,
+      "update_candidates": 0,
+      "unchanged_rows": 0,
+      "excluded_rows": 0,
+      "unsettled_rows": 0,
+      "companies": [
+        {
+          "company": "",
+          "input_rows": 1,
+          "inserted": 1,
+          "updated": 0,
+          "skipped": 0
+        }
+      ],
+      "org_unit_bound_rows": 0,
+      "org_unit_unbound_rows": 1,
+      "unresolved_org_units": [],
+      "dry_run_digest": "4b2708ea13aa8ce621f91b5ba47490fdcff55bdadc219ad82af1c710f9e0aac7",
+      "decisions": {
+        "company_map": {},
+        "unit_map": {},
+        "workplace_map": {},
+        "employment_type_map": {},
+        "identity": {},
+        "exclusions": {},
+        "status_map": {},
+        "leave_type_map": {},
+        "employee_numbers": {},
+        "cells": {
+          "filename:synthetic.xlsx|sheet:Synthetic roster|row:2": {
+            "exit_date:D": "not_exit"
+          }
+        }
+      },
+      "rows": [
+        {
+          "source_key": "filename:synthetic.xlsx|sheet:Synthetic roster|row:2",
+          "sheet": "Synthetic roster",
+          "row": 2,
+          "name": "Synthetic person",
+          "outcome": "insert",
+          "employee_number": "E-000001",
+          "deferred": [
+            {
+              "field": "exit_date",
+              "from": "exit date",
+              "to": "still here",
+              "route": "not_exit"
+            }
+          ],
+          "new_person": {
+            "employee_number": "E-000001",
+            "status": "ACTIVE",
+            "hire_date": null,
+            "exit_date": null,
+            "birth_date": null,
+            "org_unit": null,
+            "org_unit_id": null,
+            "migrated_former": false,
+            "workplace_id": null,
+            "employment_type": null,
+            "unresolved_org_unit": null,
+            "employee_number_source": "rule",
+            "unplaced_reason": "no_place",
+            "sex": "FEMALE",
+            "id_type": "RRN",
+            "data_health_flags": [
+              "missing_hire_date"
+            ]
+          },
+          "exit_cells": [
+            {
+              "column": "D",
+              "label": "exit date",
+              "text": "still here",
+              "day": "last_day",
+              "answer": "not_exit",
+              "last": null
+            }
+          ]
+        }
+      ],
+      "review": {
+        "count": 1,
+        "blocking": 0,
+        "items": [
+          {
+            "id": "filename:synthetic.xlsx|sheet:Synthetic roster|row:2#missing_hire_date:hire_date",
+            "reason": "missing_hire_date",
+            "blocking": false,
+            "sheet": "Synthetic roster",
+            "row": 2,
+            "field": "hire_date",
+            "rows": 1,
+            "resolution": {
+              "decision": "cells",
+              "key": "filename:synthetic.xlsx|sheet:Synthetic roster|row:2",
+              "choices": []
+            },
+            "expected_format": "YYYY-MM-DD"
+          }
+        ],
+        "groups": []
+      },
+      "remembered": [],
+      "auto_mapped": [],
+      "employment_type_empty_rows": 1,
+      "unplaced": {
+        "rows": 1,
+        "by_reason": {
+          "no_place": 1
+        }
+      },
+      "phone_unstored_rows": 0
+    }
+  }
+]

@@ -54,6 +54,12 @@ fn exact_column_key_wins_over_remembered_mapping() {
         target_of("name", &memory),
         (Some("name"), MappingSource::Catalog)
     );
+    // Confirmed as the field it names, it is a saved column like any other.
+    let memory = BTreeMap::from([(memory_key("name"), Some("name".into()))]);
+    assert_eq!(
+        target_of("name", &memory),
+        (Some("name"), MappingSource::Remembered)
+    );
 }
 
 #[test]
