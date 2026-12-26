@@ -3,6 +3,7 @@
 //! period does with them.
 use console_hr_domain::import::review::Note;
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 use crate::import::parsed::ParsedEmployeeImportWorkbook;
 use crate::import::workbook::left_out;
@@ -19,7 +20,8 @@ pub const PERIOD_TARGETS: [&str; 5] = [
 /// A run without a pay period has no reader for a period's days and hours:
 /// they are left out of every row, typed value and stored cell alike, and one
 /// non-blocking note says so. Their headings are named among those left out, with no
-/// field to import them as. Nobody chose that, so the memory keeps what it reads them as.
+/// field to import them as. Nobody chose that, so the memory keeps what it reads them as,
+/// except where a person chose a field for the heading in another column or sheet.
 pub fn drop_period_values(parsed: &mut ParsedEmployeeImportWorkbook) {
     let headers: Vec<String> = parsed
         .columns
@@ -76,8 +78,12 @@ pub fn drop_period_values(parsed: &mut ParsedEmployeeImportWorkbook) {
     for report in &mut parsed.shown {
         name_left_out(report);
     }
+    let chosen: BTreeSet<String> = (parsed.remembered.iter())
+        .filter(|(_, target)| target.is_some())
+        .map(|(key, _)| key.clone())
+        .collect();
     for (key, target) in &mut parsed.remembered {
-        if target.is_none() {
+        if target.is_none() && !chosen.contains(key) {
             *target = parsed.period_headings.get(key).cloned();
         }
     }

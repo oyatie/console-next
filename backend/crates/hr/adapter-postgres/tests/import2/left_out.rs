@@ -178,3 +178,58 @@ async fn hours_without_a_pay_period_are_named_as_left_out_and_nothing_is_learned
     read(as_read(&staff), None).await;
     assert_eq!(remembered(overtime).await, Some(None));
 }
+
+/// A field that somebody chose for a heading of days or hours is remembered, wherever the heading
+/// stands a second time and is left out: in a sheet before or after, or in the same one.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_field_chosen_for_an_hours_heading_outlives_the_sheets_that_leave_it_out(pool: PgPool) {
+    let i = importer(pool).await;
+    let number = synthetic_rrn("hours");
+    let overtime = (EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter())
+        .find(|f| f.target == "overtime_hours")
+        .unwrap()
+        .aliases[0];
+    let once: [&[&str]; 2] = [&["name", "rrn", overtime], &["Synthetic", &number, "3"]];
+    let twice: [&[&str]; 2] = [
+        &["name", "rrn", overtime, overtime],
+        &["Synthetic", &number, "3", "3"],
+    ];
+    let file = [
+        table("Jan", 0, &once),
+        table("Feb", 0, &once),
+        table("Mar", 0, &twice),
+    ];
+    // Left out everywhere, the heading keeps what it is read as.
+    let cases = [
+        ("", "", "overtime_hours"),
+        ("Jan", "C", "position"),
+        ("Feb", "C", "position"),
+        ("Mar", "C", "position"),
+        ("Mar", "D", "position"),
+    ];
+    for (sheet, column, kept) in cases {
+        let mut asked = json!({ "sheets": {} });
+        for name in ["Jan", "Feb", "Mar"] {
+            asked["sheets"][name] =
+                json!({ "header_row": 1, "columns": { "A": "name", "B": "rrn", "C": null } });
+        }
+        asked["sheets"]["Mar"]["columns"]["D"] = Value::Null;
+        if !sheet.is_empty() {
+            asked["sheets"][sheet]["columns"][column] = json!("position");
+        }
+        let mapping: WorkbookMappingRequest = serde_json::from_value(asked).unwrap();
+        i.preview_unconfirmed_for("months.xlsx", &file, &mapping, None)
+            .await
+            .unwrap();
+        let target: Option<String> = sqlx::query_scalar(
+            "UPDATE import_column_memory now SET target = 'overtime_hours' FROM import_column_memory was
+             WHERE now.header_key = $1 AND (was.org_id, was.header_key) = (now.org_id, now.header_key)
+             RETURNING was.target",
+        )
+        .bind(memory_key(overtime))
+        .fetch_one(&i.owner)
+        .await
+        .unwrap();
+        assert_eq!(target.as_deref(), Some(kept), "{sheet} {column}");
+    }
+}
