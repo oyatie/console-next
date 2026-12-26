@@ -28,8 +28,8 @@ macro_rules! unrecorded {
 macro_rules! calculated_on {
     ($run:literal) => {
         concat!(
-            "COALESCE((SELECT (max(k.created_at) AT TIME ZONE 'Asia/Seoul')::date FROM payroll_line_calculations k \
-               WHERE k.org_id = ", $run, ".org_id AND k.run_id = ", $run, ".id), entity_today())"
+            "COALESCE((SELECT (max(calculated.created_at) AT TIME ZONE 'Asia/Seoul')::date FROM payroll_line_calculations calculated \
+               WHERE calculated.org_id = ", $run, ".org_id AND calculated.run_id = ", $run, ".id), entity_today())"
         )
     };
 }
@@ -82,9 +82,11 @@ macro_rules! uncounted_days {
     "answered AS MATERIALIZED (", answered_days!(), "
     ), latest AS MATERIALIZED (
         SELECT DISTINCT ON (r.id = c.id) r.id, r.org_id, g.legal_entity_id, r.period_start, r.period_end, r.attribution_month,
-               COALESCE(r.variable_period_start, r.period_start) AS first, COALESCE(r.variable_period_end, r.period_end) AS last, ",
-    calculated_on!("c"),
-    " AS calculated_on
+               COALESCE(r.variable_period_start, r.period_start) AS first, COALESCE(r.variable_period_end, r.period_end) AS last,
+               (SELECT ",
+    // Asked once and for run $1 alone: beside the runs it was asked again for each the group ever had.
+    calculated_on!("own"),
+    " FROM payroll_draft_runs own WHERE own.id = $1) AS calculated_on
         FROM payroll_draft_runs c JOIN payroll_draft_runs r ON ",
     asked_runs!(),
     " JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id

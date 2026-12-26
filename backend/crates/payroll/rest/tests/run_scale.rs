@@ -11,11 +11,11 @@ mod company;
 mod cost;
 #[path = "support/toggled_harness.rs"]
 mod harness;
+#[path = "support/run_scale_years.rs"]
+mod years;
 
-use company::{
-    DAYS_CLOSED, MONTHS_BEHIND, can_be_cut, close_again, company, everything, sql, two_years_behind,
-};
-use cost::{Cost, EXPLAINED};
+use company::{DAYS_CLOSED, MONTHS_BEHIND, can_be_cut, close_again, company, everything, sql};
+use cost::{Cost, EXPLAINED, ONCE};
 use harness::{Harness, SyntheticAccounts, call};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -76,7 +76,7 @@ impl Costs<'_> {
             .with_subscriber(cost.clone())
             .await;
         assert!(status.is_success(), "{name}: {status} {answer}");
-        let (statements, rows, again) = cost.so_far();
+        let (statements, rows, again, passes) = cost.so_far();
         // The month locks are asked for each close, a few times at most, and the members listed once: neither for each line.
         let most = 3.0 * (MONTHS_BEHIND + 2) as f64;
         assert!(
@@ -84,6 +84,14 @@ impl Costs<'_> {
             "{name}: {again} times to the locks or members"
         );
         assert!(name != "submit" || again > 0.0, "nothing went to the locks");
+        assert!(
+            passes.iter().all(|passes| *passes <= 1.0),
+            "{name}: {passes:?} passes over {ONCE:?}"
+        );
+        assert!(
+            name != "calculate" || passes.iter().all(|passes| *passes == 1.0),
+            "{passes:?} passes over {ONCE:?}: 0 where a statement no longer calls it by that name"
+        );
         self.steps.push((name.to_owned(), statements, rows));
         answer
     }
@@ -316,23 +324,6 @@ fn assert_read_before_close(many: &[Step]) {
     let days = ((FEW + MANY) * DAYS_CLOSED) as f64;
     let read = many.iter().find(|step| step.0 == "read the close").unwrap();
     assert!(read.2 < 9.5 * days, "{days} days closed, {read:?}");
-}
-
-/// Two employers of as many people, the second with two years behind it, and no statistics at all, as after a first
-/// import. A step of the first run may read everyone's closed days about a dozen times over, one of the second a
-/// person's earlier months some times over: neither may read them anew for each other person or month.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_run_costs_no_more_for_the_years_behind_it(pool: PgPool) {
-    let (h, tokens, [new, old]) = company(pool, [FEW, FEW]).await;
-    let first = pay(&h, &tokens, new, Before::Nothing).await;
-    let days = (2 * FEW * DAYS_CLOSED) as f64;
-    let much: Vec<_> = first.iter().filter(|step| step.2 > 16.0 * days).collect();
-    assert!(much.is_empty(), "{days} days closed, {much:?}");
-    two_years_behind(&h, old).await;
-    let later = pay(&h, &tokens, old, Before::Nothing).await;
-    assert_in_step(&first, &later, |rows| {
-        rows * 1.5 + (60 * MONTHS_BEHIND * FEW) as f64
-    });
 }
 
 /// The server's time limit cuts a step at the last thing each writes, its own audit entry: nothing of the step
