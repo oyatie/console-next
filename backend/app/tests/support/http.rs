@@ -239,6 +239,9 @@ pub async fn role_pool(
                     "SET ROLE console_leave_cmd"
                 };
                 sqlx::query(statement).execute(&mut *conn).await?;
+                sqlx::raw_sql(console_platform_test_support::SERVING_LIMITS)
+                    .execute(&mut *conn)
+                    .await?;
                 if let Some(session) = session {
                     sqlx::raw_sql(session).execute(&mut *conn).await?;
                 }
