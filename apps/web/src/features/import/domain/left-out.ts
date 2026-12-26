@@ -4,7 +4,7 @@ import type { ImportSheet } from "./contract";
 import { draftOf, type Mapping, type SheetMapping } from "./mapping";
 
 /** A left-out heading whose field the catalogue knows and no other column has: `taken` once a person imports it all the same. */
-export type KnownHeading = { column: string; heading: string; field: string; taken: boolean };
+type KnownHeading = { column: string; heading: string; field: string; taken: boolean };
 
 /** The headings left out, those of a field that nothing else brings first, and the ones that can be taken after all. */
 export function leftOut(s: ImportSheet, held?: SheetMapping): { headings: string[]; known: KnownHeading[] } {
