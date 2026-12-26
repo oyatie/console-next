@@ -138,6 +138,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.passkey_step_up_failed": "패스키 확인을 통과하지 못했습니다. 패스키로 다시 본인 확인하십시오.",
   "common.failed.code.step_up_failed": "패스키 확인을 통과하지 못했습니다. 패스키로 다시 본인 확인하십시오.",
   "common.failed.code.step_up_required": "패스키로 다시 본인 확인한 뒤 실행하십시오.",
+  "common.failed.code.employee_correction_sole_holder_refused": "혼자서는 정정할 수 없는 항목입니다. 확인할 다른 담당자가 필요합니다.",
   "common.failed.code.approval_return_not_allowed": "이 결재선은 보완 요청을 허용하지 않습니다. 승인하거나 반려하십시오.",
   "common.failed.code.reason_code_required": "목록에서 사유를 선택한 뒤 다시 시도하십시오.",
   "common.failed.code.reason_code_invalid": "선택한 사유는 이 작업에 쓸 수 없습니다. 다른 사유를 선택한 뒤 다시 시도하십시오.",

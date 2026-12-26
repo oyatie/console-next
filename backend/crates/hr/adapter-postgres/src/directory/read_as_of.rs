@@ -184,6 +184,31 @@ pub(crate) fn push_as_of_lifecycle_join(builder: &mut QueryBuilder<Postgres>, da
     );
     builder.push_bind(date);
     builder.push("::date, ep.hire_on, ep.exit_on, ep.period_status) END AS status) ao ON TRUE ");
+    push_as_of_worksite_join(builder, date);
+}
+
+/// Joins `aw`: the recorded place of work and its address on `date`, both from one row: the last
+/// transfer by then that named one, else what the first one after it replaced, else today's.
+fn push_as_of_worksite_join(builder: &mut QueryBuilder<Postgres>, date: Date) {
+    let named = format!(
+        "FROM employee_lifecycle_events l WHERE {LIVE_EVENT} AND l.to_worksite_name IS NOT NULL \
+         AND {NOT_VOIDED} AND entity_try_iso_date(l.effective_date)"
+    );
+    builder.push(format!(
+        " LEFT JOIN LATERAL (SELECT w.name, w.address FROM ( \
+         (SELECT 1 AS pick, l.to_worksite_name AS name, l.to_worksite_address AS address {named} <= "
+    ));
+    builder.push_bind(date);
+    builder.push(format!(
+        "::date ORDER BY l.effective_date DESC, l.created_at DESC, l.id DESC LIMIT 1) \
+         UNION ALL (SELECT 2, l.from_worksite_name, l.from_worksite_address {named} > "
+    ));
+    builder.push_bind(date);
+    builder.push(
+        "::date ORDER BY l.effective_date, l.created_at, l.id LIMIT 1) \
+         UNION ALL SELECT 3, e.worksite_name, e.worksite_address) w \
+         ORDER BY w.pick LIMIT 1) aw ON TRUE ",
+    );
 }
 
 /// Joins `ea`: legal entity and workplace assignment resolved as of `date` (requires `ao`).
@@ -224,8 +249,8 @@ pub(crate) fn push_employee_row_select(builder: &mut QueryBuilder<Postgres>, as_
     };
     builder.push(
         "SELECT e.id, e.company, e.name, console_employee_person(e.org_id,e.id) AS person_id, \
-         e.employee_number, ao.org_unit, ao.org_unit_id, e.job, ao.position, e.worksite_name, \
-         e.worksite_address, to_char(ao.hire_on, 'YYYY-MM-DD') AS hire_date, \
+         e.employee_number, ao.org_unit, ao.org_unit_id, e.job, ao.position, \
+         aw.name AS worksite_name, aw.address AS worksite_address, to_char(ao.hire_on, 'YYYY-MM-DD') AS hire_date, \
          CASE WHEN ao.exit_on <= ",
     );
     builder.push_bind(date);
@@ -285,8 +310,8 @@ pub(crate) fn push_export_select(
     match layout {
         ExportLayout::Standard => {
             builder.push(
-                "SELECT e.company, e.name, e.employee_number, ao.org_unit, e.worksite_name, \
-                 e.job, ao.position, to_char(ao.hire_on, 'YYYY-MM-DD') AS hire_date, \
+                "SELECT e.company, e.name, e.employee_number, ao.org_unit, \
+                 aw.name AS worksite_name, e.job, ao.position, to_char(ao.hire_on, 'YYYY-MM-DD') AS hire_date, \
                  CASE WHEN ao.exit_on <= ",
             );
             builder.push_bind(date);

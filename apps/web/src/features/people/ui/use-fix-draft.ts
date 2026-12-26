@@ -3,6 +3,7 @@ import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
 import type { AddressValue } from "../../../ui/address-field/address-field";
+import { reasonLabel } from "../../../lib/reason-codes";
 import { jobTitlesQuery, type CorrectionChanges } from "../api";
 import { CATALOG_FIELD, correctionField, normalizeDate, type FixField } from "../domain/fix";
 import { tx } from "../present";
@@ -30,6 +31,9 @@ export function currentOf(c: Card, field: FixField): { raw: string | null; text:
     case "employee_number": return { raw: c.e.employee_number ?? null, text: c.e.employee_number ?? t("empCard.missing"), first: !c.e.employee_number };
     case "birth_date": return masked(c.facts.data?.birth_date);
     case "hire_date": return date(c.e.hire_date);
+    case "exit_date": return date(c.e.exit_date);
+    // The register names the reason, a tenant's own code included.
+    case "exit_reason": return { raw: r?.exit_reason_code ?? null, text: r?.exit_reason_label ?? t("empCard.missing"), first: r !== undefined && !r.exit_reason_code };
     case "group_service_start_date": return date(c.personal.data?.group_service_start_date, Boolean(c.personal.data));
     case "probation_end_date": {
       const f = c.facts.data;
@@ -50,6 +54,7 @@ export function draftText(field: FixField, v: Draft, c: Card): string {
   if (field in CATALOG_FIELD) return c.title(v) ?? v;
   if (field === "sex") return tx(`empCard.sex.${v}`);
   if (field === "employment_type") return label(EMPLOYMENT_TYPE, v);
+  if (field === "exit_reason") return reasonLabel("exit_reason", v);
   if (field.endsWith("date")) return normalizeDate(v) ? fmtDate(normalizeDate(v)!) : v;
   return v;
 }

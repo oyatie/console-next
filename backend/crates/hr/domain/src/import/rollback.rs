@@ -58,6 +58,8 @@ pub enum BlockerKind {
 pub struct Dependencies {
     /// `None` is a record that no import run wrote.
     pub work_record_runs: Vec<Option<Uuid>>,
+    /// The run gave this person on file their place: later work stands on it as on a registration.
+    pub placed: bool,
     pub changed_since: bool,
     pub later_run: bool,
     pub account_linked: bool,
@@ -68,7 +70,7 @@ impl Dependencies {
     pub fn kinds(&self, run: Uuid, inserted: bool) -> Vec<BlockerKind> {
         [
             (
-                inserted
+                (inserted || self.placed)
                     && self
                         .work_record_runs
                         .iter()
@@ -124,6 +126,8 @@ pub struct InverseRow {
 pub struct Blocker {
     pub employee_id: Uuid,
     pub employee_number: Option<String>,
+    /// Filled once every blocker is known.
+    pub employee_name: Option<String>,
     pub kind: BlockerKind,
     pub field: Option<String>,
     pub record: String,

@@ -39,6 +39,7 @@ impl SheetPlace {
                     sheet: sheet.name.clone(),
                     row: None,
                     cell: Some(labelled.label_cell),
+                    rows: 1,
                 });
             }
             value

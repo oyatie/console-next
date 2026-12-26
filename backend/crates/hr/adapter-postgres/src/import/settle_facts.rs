@@ -5,16 +5,22 @@
 //! - every person the run inserted gets the employment profile when the file
 //!   gave an employment type, a contract end or a probation end, and a current
 //!   one is placed at their workplace (the first legal entity and workplace
-//!   assignment, through the entity owner) unless unplaced;
+//!   assignment, through the entity owner) unless unplaced; so is a person on
+//!   file nobody had placed whose place the file fills in, and their head takes it;
 //! - every change the run made to a person on file is a row of the BW-18
-//!   correction ledger naming the run, and an employment type the person had
-//!   none of creates their profile or fills the one that has none.
+//!   correction ledger naming the run; an employment type, a contract end or a
+//!   probation end creates the profile of a person who has none, and the type
+//!   fills one that is without it.
 //!
 //! Each write is skipped when already there, so a replayed settle (a second
 //! apply, or one after a failure here) completes the run without doubling.
 
+use std::collections::BTreeMap;
+
 use console_entity_adapter_postgres::employment_hire::hire_all_in_tx;
-use console_hr_domain::{import::facts::STAGED_FACTS, text::parse_yyyy_mm_dd};
+use console_hr_domain::import::{plan::PLACE_FIELDS, setup_org::SetupOrg};
+use console_hr_domain::text::parse_yyyy_mm_dd;
+use console_ontology_canonical_adapter_postgres::employment::{PlaceHead, write_place_heads_in_tx};
 use serde_json::{Value, json};
 use sqlx::Postgres;
 use uuid::Uuid;
@@ -117,90 +123,20 @@ async fn ledger(
     Ok(inserted.is_some())
 }
 
-/// The roster facts a planned row records (`facts`: `{field, from, to}`), each written to
-/// the person's personal facts or register with its ledger row, once per run: a value is
-/// written only when its ledger row is new, so a replayed settle changes nothing a later
-/// correction made.
-async fn record_facts(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    (org, actor, run): (Uuid, Uuid, Uuid),
-    employee: Uuid,
-    facts: &[Recordable],
-) -> Result<usize, HrError> {
-    // The ledger's old value is the record's own, read here.
-    let personal = crate::personal_facts::store::load_in_tx(tx, org, employee).await?;
-    let register = crate::register_facts::store::load_in_tx(tx, org, employee).await?;
-    let mut ledgered = 0;
-    for (field, to, staged) in facts {
-        let (field, to) = (field.as_str(), to.as_deref());
-        let old = register.stored(field).or_else(|| personal.stored(field));
-        // An address or email the uploader cannot read is never overwritten: one recorded
-        // since the plan stays as it is.
-        if *staged && field != "register_note" && old.is_some() {
-            continue;
-        }
-        let change = json!({
-            "field": field,
-            "from": crate::corrections::ledger_value(field, old),
-            "to": crate::corrections::ledger_value(field, to),
-        });
-        if !ledger(tx, org, actor, run, employee, &change).await? {
-            continue;
-        }
-        ledgered += 1;
-        let item = [(field, to)];
-        if field == "emergency_contacts" {
-            crate::personal_facts::store::write_imported_contacts(tx, org, employee, actor, to)
-                .await?;
-        } else if crate::register_facts::is_register_field(field) {
-            crate::register_facts::store::write_in_tx(tx, org, employee, &item, actor, None)
-                .await?;
-        } else {
-            crate::personal_facts::store::write_in_tx(tx, org, employee, &item, actor).await?;
-        }
-    }
-    Ok(ledgered)
-}
-
-/// A fact to record: its field, its stored form, and whether its value came from the stage.
-type Recordable = (String, Option<String>, bool);
-
-/// A planned row's facts to record: the plan's own, and the staged ones it names with their
-/// values from the stage (one already taken, or never staged, records nothing).
-fn recordable(
-    row: &Value,
-    source_key: &str,
-    staged: &std::collections::BTreeMap<(String, String), String>,
-) -> Vec<Recordable> {
-    let planned = (row["facts"].as_array().into_iter().flatten()).filter_map(|fact| {
-        let field = fact["field"].as_str()?;
-        (!STAGED_FACTS.contains(&field)).then(|| {
-            (
-                field.to_owned(),
-                fact["to"].as_str().map(str::to_owned),
-                false,
-            )
-        })
-    });
-    let named = row["staged_facts"].as_array().into_iter().flatten();
-    let from_stage = named.filter_map(Value::as_str).filter_map(|field| {
-        let value = staged.get(&(source_key.to_owned(), field.to_owned()))?;
-        Some((field.to_owned(), Some(value.clone()), true))
-    });
-    planned.chain(from_stage).collect()
-}
-
 /// The first assignment of each current person the plan placed who has none
 /// yet, in one write, with its `placed` effect; how many were placed. A
 /// workplace closed after the apply re-planned (which re-checks it) leaves its
-/// people unplaced rather than a settle that can never finish.
+/// people unplaced rather than a settle that can never finish. The place of a
+/// person on file (`first`) is also written on their head, which an insert has
+/// already.
 async fn place(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     (org, actor, run): (Uuid, Uuid, Uuid),
     people: &[(Uuid, &Value)],
+    first: &[(Uuid, &Value)],
 ) -> Result<usize, HrError> {
     let mut hires = Vec::with_capacity(people.len());
-    for (employee, person) in people {
+    for (employee, person) in people.iter().chain(first) {
         let workplace = Uuid::parse_str(person["workplace_id"].as_str().unwrap_or_default())
             .map_err(|_| HrError::internal("stored import plan has a malformed workplace id"))?;
         // Without a hire date the placement starts on the day of the apply, as the
@@ -215,6 +151,34 @@ async fn place(
         .await
         .map_err(coded)?;
     super::effects::record_all(tx, org, run, "placed", &assigned).await?;
+    let placed: BTreeMap<Uuid, Uuid> = hires.iter().map(|h| (h.0, h.1)).collect();
+    let (mut names, mut heads) = (BTreeMap::new(), Vec::new());
+    for (employee, place) in first {
+        // Placed by an earlier settle of this run: the head has it.
+        if !assigned.iter().any(|(id, _)| id == employee) {
+            continue;
+        }
+        let company = match (place["first_entity"].as_bool(), placed.get(employee)) {
+            (Some(true), Some(at)) => {
+                if !names.contains_key(at) {
+                    let setup = SetupOrg::default();
+                    let name = super::company::entity_name(tx, org, *at, &setup).await?;
+                    names.insert(*at, name);
+                }
+                names.get(at).cloned()
+            }
+            _ => None,
+        };
+        let text = |key: &str| place[key].as_str().map(str::to_owned);
+        let unit = place["org_unit_id"].as_str().and_then(|id| id.parse().ok());
+        heads.push(PlaceHead {
+            employee_id: *employee,
+            company,
+            department: unit.map(|unit: Uuid| (Some(unit), text("org_unit"))),
+            unresolved: text("unresolved_org_unit"),
+        });
+    }
+    write_place_heads_in_tx(tx, org, &heads).await?;
     Ok(assigned.len())
 }
 
@@ -244,25 +208,33 @@ pub async fn record_import_facts(
     let phones = crate::import::phones::take(tx, org, run, keys).await?;
     // The staged home address, personal email and note of these rows, taken (deleted) as
     // they are recorded; a held or refused row's are taken and never written.
-    let staged = crate::import::staged_facts::take(tx, org, run, keys).await?;
+    let mut staged = crate::import::staged_facts::take(tx, org, run, keys).await?;
+    // A person on file takes the phone the plan names as they take a staged fact.
+    for (source_key, _, outcome, _) in &rows {
+        if outcome != "INSERTED"
+            && let Some(phone) = phones.get(source_key)
+        {
+            staged.insert((source_key.clone(), "phone".into()), phone.clone());
+        }
+    }
     let mut recorded = Recorded::default();
-    let mut placing = Vec::new();
+    let (mut placing, mut first_places) = (Vec::new(), Vec::new());
     let mut sexes = Vec::new();
     let mut with_facts = Vec::new();
+    let mut created = Vec::new();
     for (source_key, employee, outcome, row) in &rows {
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
         let key = format!("import:{run}:{source_key}");
         let facts = recordable(row, source_key, &staged);
+        let dated = facts.iter().any(|(field, ..)| field.ends_with("_end_date"));
         if !facts.is_empty() {
             with_facts.push((*employee, facts));
         }
         if outcome == "INSERTED" {
             let person = &row["new_person"];
             if settle_profile::first(tx, who, (phone, person), &key).await? {
-                super::effects::record(tx, org, run, *employee, "profile_created", *employee)
-                    .await?;
-                recorded.profiles += 1;
+                created.push((*employee, *employee));
             }
             if let Some(sex) = person["sex"].as_str() {
                 sexes.push((*employee, sex));
@@ -272,14 +244,20 @@ pub async fn record_import_facts(
             }
             continue;
         }
-        for change in row["diff"].as_array().into_iter().flatten() {
+        if row["first_place"].is_object() {
+            first_places.push((*employee, &row["first_place"]));
+        }
+        let changes = (row["diff"].as_array().into_iter().flatten()).filter(|c| {
+            c["field"]
+                .as_str()
+                .is_none_or(|f| !PLACE_FIELDS.contains(&f))
+        });
+        for change in changes {
             if change["field"] == "employment_type"
                 && let Some(kind) = change["to"].as_str()
             {
                 if settle_profile::create(tx, who, Some(kind), (None, &Value::Null), &key).await? {
-                    super::effects::record(tx, org, run, *employee, "profile_created", *employee)
-                        .await?;
-                    recorded.profiles += 1;
+                    created.push((*employee, *employee));
                 } else if !settle_profile::fill_type(tx, who, kind).await? {
                     continue;
                 }
@@ -288,13 +266,20 @@ pub async fn record_import_facts(
                 recorded.ledgered += 1;
             }
         }
+        // The two dates need a profile too, as a new person's do.
+        if dated && settle_profile::create(tx, who, None, (None, &Value::Null), &key).await? {
+            created.push((*employee, *employee));
+        }
     }
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
     // After the first register records: a fact write creates the register row the sex insert keys on.
     for (employee, facts) in with_facts {
         recorded.ledgered += record_facts(tx, (org, actor, run), employee, &facts).await?;
     }
-    recorded.placed = place(tx, (org, actor, run), &placing).await?;
+    // With what the facts wrote on them: an undo compares each profile with this.
+    super::effects::record_all(tx, org, run, "profile_created", &created).await?;
+    recorded.profiles = created.len();
+    recorded.placed = place(tx, (org, actor, run), &placing, &first_places).await?;
     Ok(recorded)
 }
 
@@ -306,3 +291,7 @@ pub fn recorded_json(recorded: &Recorded) -> Value {
         "corrections_recorded": recorded.ledgered,
     })
 }
+
+#[path = "settle_person_facts.rs"]
+mod person_facts;
+use person_facts::{record_facts, recordable};

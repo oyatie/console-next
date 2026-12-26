@@ -8,7 +8,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { excludeReasonsQuery, runQuery, type ImportRun } from "../api";
 import { entitiesRef } from "../../../reference/entity/api";
 import { rulesQuery } from "../../../reference/identifiers/api";
-import type { ImportReport } from "../domain/contract";
+import type { ImportPreview, ImportReport } from "../domain/contract";
 import { DoneStep } from "./done-step";
 import { ImportConsole } from "./import-console";
 
@@ -62,6 +62,13 @@ test.each([[false, false], [false, true], [true, false], [true, true]] as const)
   for (const label of labels()) expect(card.includes(`>${label}</a>`), label).toBe(!shell);
   expect(card.includes(t("import.downloadSkippedCsv", { count: 1 }))).toBe(skipped);
   expect(card.includes("form__actions"), "an empty action row").toBe(!shell || skipped);
+});
+
+test("while the page holds the uploaded file, the rows left out come back in it instead of as a list", async () => {
+  const uploaded = { file: new Blob(), preview: { sheets: [] } as unknown as ImportPreview };
+  const { card } = await applied(() => <DoneStep runId={appliedRun.id} report={skippedReport} uploaded={uploaded} />);
+  expect(card).toContain(t("importReview.downloadSkipped", { count: 1 }));
+  expect(card).not.toContain(t("import.downloadSkippedCsv", { count: 1 }));
 });
 
 /** The first screen's markup, with its reference reads answered. */

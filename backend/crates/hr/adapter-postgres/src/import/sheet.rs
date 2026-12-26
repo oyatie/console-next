@@ -13,13 +13,15 @@ use console_hr_domain::import::classification::{
     normalize_header_label,
 };
 use console_hr_domain::import::detect::ColumnPlan;
-use console_hr_domain::import::facts::{STAGED_FACTS, read_staged};
-use console_hr_domain::import::grid::{Cell, GridRow, GridSheet, cell_ref, column_letter};
+use console_hr_domain::import::exit_day::{self, EXIT_DATE};
+use console_hr_domain::import::facts::STAGED_FACTS;
+use console_hr_domain::import::grid::{Cell, GridSheet, cell_ref, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{import_phone, is_summary_row};
+use console_hr_domain::import::rrn::is_rrn_value;
 use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn};
 
-use crate::import::sheet_canonical::{DECIMAL_TARGETS, Targets, canonical};
+use crate::import::sheet_canonical::{DECIMAL_TARGETS, DatesRead, Targets, canonical};
 use crate::import::sheet_identity::extract_row_identity;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -49,6 +51,8 @@ pub struct SheetRows {
     pub phones: Vec<(String, String)>,
     /// The rows' home address, personal email and note, staged apart like the phone.
     pub staged_facts: Vec<crate::import::staged_facts::StagedFact>,
+    /// The legal entity and workplace the sheet names above its header, null without either.
+    pub place: Value,
 }
 
 /// Where the cells of one row come from.
@@ -109,7 +113,7 @@ pub fn sheet_rows(
     header_row: u32,
     plans: &[ColumnPlan],
     source: &str,
-    two_digit_year_base: Option<time::Date>,
+    (base, exits): DatesRead<'_>,
 ) -> SheetRows {
     let plans: Vec<ColumnPlan> = plans
         .iter()
@@ -135,6 +139,7 @@ pub fn sheet_rows(
         .map(|c| c.normalized_header.as_str())
         .collect();
     let targets = Targets(&plans);
+    let today = crate::clock::today_kst();
     let mut out = SheetRows {
         columns: columns.clone(),
         ..SheetRows::default()
@@ -145,6 +150,7 @@ pub fn sheet_rows(
         sheet: sheet.name.clone(),
         row,
         cell,
+        rows: 1,
     };
     let place = crate::import::sheet_place::SheetPlace::read(
         sheet,
@@ -155,6 +161,11 @@ pub fn sheet_rows(
         ),
         &mut out.notes,
     );
+    let (company, workplace) = (&place.company, &place.workplace);
+    if company.is_some() || workplace.is_some() {
+        let text = |value: &Option<(String, String)>| value.as_ref().map(|(text, _)| text.clone());
+        out.place = json!({ "company": text(company), "workplace": text(workplace) });
+    }
     let mut unavailable = false;
     for row in sheet
         .rows
@@ -190,6 +201,15 @@ pub fn sheet_rows(
                 }
             }
         }
+        // A registration number typed in another field is never read as that field: said, not shown.
+        let misplaced = (plans.iter())
+            .filter(|p| name.is_some() && p.target.is_some_and(|t| !matches!(t, "rrn" | "name")))
+            .filter(|p| is_rrn_value(&row.text(p.column)));
+        for plan in misplaced {
+            let at = cell_ref(plan.column, row.index);
+            out.notes
+                .push(note("fact_invalid", Some(source_row), Some(at)));
+        }
         if name.is_some() {
             for target in STAGED_FACTS {
                 let cell = match (targets.column(target), targets.text(row, target)) {
@@ -221,6 +241,10 @@ pub fn sheet_rows(
             .map(|(t, c)| (t, cell_ref(c, row.index)))
             .collect();
         place.cells(&mut cells);
+        let exits = exits.cells(|column| targets.exit(row, column, base), today);
+        let shown = exit_day::shown(&exits).map(|cell| format!("{}{source_row}", cell.column));
+        cells.retain(|target, _| *target != EXIT_DATE);
+        cells.extend(shown.map(|cell| (EXIT_DATE, cell)));
         let formal = crate::import::sheet_company::formal(row, &plans, targets.column("company"));
         let extracted = extract_row_identity(
             ctx,
@@ -260,7 +284,7 @@ pub fn sheet_rows(
         out.rows.push(ParsedEmployeeImportRow {
             company,
             canonical: name.as_ref().map(|_| {
-                let mut fields = canonical(row, &targets, extracted, two_digit_year_base);
+                let mut fields = canonical(row, &targets, extracted, (base, exit_day::staged(&exits)));
                 if let Some((text, _)) = &place.workplace {
                     fields.workplace = Some(text.clone());
                 }
@@ -294,6 +318,8 @@ pub fn sheet_rows(
                 })),
                 "dropped_restricted_columns": dropped,
                 "cells": cells,
+                // The dry run reads the exit date from these.
+                "exit_cells": exits,
             }),
         });
     }
@@ -311,41 +337,6 @@ mod tests;
 #[path = "sheet_w12_tests.rs"]
 mod w12_tests;
 
-/// A staged fact cell in the form the record keeps: an address through the register's
-/// own address check.
-fn staged_value(target: &str, text: &str) -> Option<String> {
-    let value = read_staged(target, text)?;
-    let value = if target == "address" {
-        let checked =
-            crate::register_facts::normalize("address", &serde_json::Value::String(value))
-                .ok()??;
-        crate::import::fact_catalogs::canonical_address(&checked)?
-    } else {
-        value
-    };
-    // The stage's own bound (data_import_row_facts.value).
-    (value.chars().count() <= 2000).then_some(value)
-}
-
-/// An emergency contact in three columns (name, relation, phone), read as its one cell.
-fn contact_columns(targets: &Targets<'_>, row: &GridRow) -> Option<(u32, String)> {
-    let (name, phone) = (
-        targets.text(row, "emergency_contact_name"),
-        targets.text(row, "emergency_contact_phone"),
-    );
-    let column = (targets.column("emergency_contact_name"))
-        .or_else(|| targets.column("emergency_contact_phone"))?;
-    (name.is_some() || phone.is_some()).then(|| {
-        let relation = targets
-            .text(row, "emergency_contact_relation")
-            .unwrap_or_default();
-        (
-            column,
-            format!(
-                "{}/{relation}/{}",
-                name.unwrap_or_default(),
-                phone.unwrap_or_default()
-            ),
-        )
-    })
-}
+#[path = "sheet_staged.rs"]
+mod staged;
+use staged::{contact_columns, staged_value};

@@ -108,16 +108,16 @@ fn regression_a_phone_not_stored_is_counted_never_silent() {
     let rows = [typed, untyped, none];
     let plan = world.plan(&rows, &Decisions::default());
     // A new person's phone is stored with or without an employment type.
-    assert_eq!(phone_unstored_rows(&rows, &plan), 0);
+    assert_eq!(phone_unstored_rows(&plan), 0);
 
-    // A person on file keeps their phone (personnel card): counted, never silent.
+    // A person on file takes the sheet's; one kept off the record is counted, never silent.
     let world = World::new(vec![super::person("E-9", "김구", "ACTIVE")]);
     let mut on_file = row("d", Some("E-9"), "김구");
     on_file.has_phone = true;
-    let rows = [on_file];
-    let plan = world.plan(&rows, &Decisions::default());
-    assert_eq!(plan[0].outcome, "unchanged");
-    assert_eq!(phone_unstored_rows(&rows, &plan), 1);
+    let mut plan = world.plan(&[on_file], &Decisions::default());
+    assert_eq!(phone_unstored_rows(&plan), 0);
+    plan[0].staged_kept = std::mem::take(&mut plan[0].staged_facts);
+    assert_eq!(phone_unstored_rows(&plan), 1);
 }
 
 /// The count names everyone the unplaced list shows: a person at a workplace whose

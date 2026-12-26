@@ -103,5 +103,7 @@ pub use lookups::{ensure_job_position_exists, ensure_org_unit_exists};
 pub use model::{EmploymentAttributes, EmploymentCommand, EmploymentQuery};
 pub use port::PgEmploymentPort;
 pub use projection::{EmploymentEffectiveProjection, EmploymentEffectiveStatus, EmploymentHead};
-pub use unplace::{repoint_open_employments_in_tx, unplace_from_units_in_tx};
+pub use unplace::{
+    PlaceHead, repoint_open_employments_in_tx, unplace_from_units_in_tx, write_place_heads_in_tx,
+};
 pub use write::write_in_tx;

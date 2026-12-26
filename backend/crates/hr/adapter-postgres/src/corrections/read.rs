@@ -30,6 +30,7 @@ const DIRECTORY_READ_FIELDS: &[&str] = &[
     "hire_date",
     "exit_date",
     "employment_type",
+    "contract_end_date",
     "position_id",
     "position",
     "worksite_name",

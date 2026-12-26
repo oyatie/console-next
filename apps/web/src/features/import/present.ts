@@ -1,4 +1,5 @@
 import { ID_TYPE, IMPORT_OUTCOME, LEAVE_TYPE, label } from "../../lib/labels";
+import { fieldLabel } from "../../reference/import/present";
 // Words for the import contract's codes. Every enum on screen goes through here, never the raw code.
 import { i18n, isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
@@ -7,8 +8,7 @@ import type { Classification, ImportDeferred, ImportOutcome, ImportRow, ReasonCa
 /** A code's words when the catalog has them; otherwise the code (a value the server added after this build). */
 const known = (id: string, code: string) => (isMessageId(id) ? t(id) : code);
 
-/** A target, diff or deferred field, worded as the employee field it fills. */
-export const fieldLabel = (field: string) => field === "home_branch_id" ? t("importRollback.homeBranch") : known(`import.target.${field}`, field);
+export { fieldLabel };
 
 export const classLabel = (c: Classification) => t(`import.class.${c}`);
 
@@ -17,7 +17,8 @@ export const outcomeLabel = (o: ImportOutcome) => label(IMPORT_OUTCOME, o);
 export const sourceLabel = (s: string) => known(`importSheet.source.${s}`, s);
 export const candidateBasisLabel = (basis: string) => known(`importValues.basis.${basis}`, basis);
 
-export const routeLabel = (r: ImportDeferred["route"]) => known(`import.route.${r}`, r);
+// Nothing plans the route `employment_type` any more, but a file checked by the release before still shows it: its words may go one release after this.
+export const routeLabel = (r: ImportDeferred["route"]) => known(`import.route.${r}`, known(`importChanges.route.${r}`, r));
 export const refusalLabel = (code: string) =>
   known(`import.refusal.${code}`, known(`importReview.refusal.${code}`, code));
 export const employmentTypeLabel = (code: string) => known(`enum.employmentType.${code}`, code);
@@ -58,7 +59,7 @@ export const importError = (code: string) => {
 /** A value before or after a change; a blank one is said, never left as an empty gap. */
 export const shown = (v?: string | null) => (v == null || v === "" ? t("import.rows.blank") : v);
 
-/** A roster fact's value in words: a date as a date, a code by its name, a list of names joined. */
+/** A field's value in words: a date as a date, a code by its name, a list of names joined. */
 export function factText(field: string, v: unknown): string {
   // The plan carries qualifications in their stored form, a JSON list of names.
   if (field === "qualifications" && typeof v === "string" && v.startsWith("[")) {
@@ -67,11 +68,27 @@ export function factText(field: string, v: unknown): string {
   if (Array.isArray(v)) return v.length ? v.join(", ") : shown(null);
   const raw = v == null ? null : String(v);
   if (!raw) return shown(raw);
-  if (field === "first_hire_date" || field === "leave_base_date" || field === "severance_interim_date") return fmtDate(raw);
+  // A date the server could not read stays as the file has it.
+  if (field.endsWith("_date") && /^\d{4}-\d{2}-\d{2}$/.test(raw)) return fmtDate(raw);
+  if (field === "employment_type") return employmentTypeLabel(raw);
+  if (field === "employment_status") return employeeStatusLabel(raw);
+  if (field === "leave_type") return leaveTypeLabel(raw);
+  if (field === "id_type") return idTypeLabel(raw);
   if (field === "leave_settlement_basis") return known(`rosterFacts.leaveBasis.${raw}`, raw);
   if (field === "work_arrangement") return known(`attendancePatterns.kind.${raw}`, raw);
   return raw;
 }
+
+/** What a change writes; a phone whose mask stays the same differs in the digits the mask hides. */
+export const changedTo = (c: { field: string; from?: unknown; to?: unknown }) =>
+  c.field === "phone" && c.from === c.to ? t("importChanges.phoneMiddle", { phone: factText("phone", c.to) }) : factText(c.field, c.to);
+
+type Held = { field: string; from?: string | null; to?: string | null; route?: string };
+/** What a change is of: the field, or the file's own heading of a cell that is not the exit date taken. */
+export const heldName = (c: Held) => ((c.route === "not_exit" && c.from) || fieldLabel(c.field));
+/** The two sides of a change; one named without either (never sent to this page) is a dash, not a blank. */
+export const heldSides = (c: Held): [string, string] =>
+  c.from == null && c.to == null ? ["—", "—"] : [factText(c.field, c.route === "not_exit" ? null : c.from), changedTo(c)];
 
 /** A reason code's words: a tenant code carries its own label, a system code its catalog entry. */
 export const reasonLabel = (domain: string, r: ReasonCatalogEntry) =>

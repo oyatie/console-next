@@ -283,6 +283,8 @@
         "퇴사일자",
         "퇴직일",
         "보험상실일",
+        "마지막 근무일",
+        "last_working_day",
         "exit_date",
         "exitdate",
         "end_date",

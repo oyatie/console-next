@@ -31,12 +31,16 @@ use crate::authz::authorize_hr_org_wide;
 use crate::corrections::{SecondPersonContext, refusal};
 use crate::lifecycle::title_reason::validate_reason_code;
 
+use super::setup_removals::setup_removals;
+
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
 use crate::{HrError, HrService};
 use console_settings_domain::code_lists::ReasonDomain;
 
 struct Loaded {
     heads: std::collections::BTreeMap<Uuid, crate::corrections::LockedEmployee>,
+    /// The heads as they were before the run gave people on file their first place.
+    unplaced: Vec<console_ontology_canonical_adapter_postgres::employment::PlaceHead>,
     preview: RollbackPreview,
     routed: bool,
 }
@@ -72,14 +76,30 @@ pub struct RollbackPreview {
     /// During setup: what the run created for the organisation and removes with its people.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removes: Option<SetupRemovals>,
+    /// What the run created and the rollback leaves, one entry per kind.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stays: Vec<SetupStay>,
 }
 
-/// The legal entities, workplaces and departments a setup run created that still stand.
+/// The legal entities, workplaces and departments a setup run created that go with its people.
 #[derive(Debug, Default, Serialize)]
 pub struct SetupRemovals {
     pub legal_entities: Vec<Named>,
     pub workplaces: Vec<Named>,
     pub departments: Vec<Named>,
+}
+
+/// Records of one kind that stay because people are placed there whom the rollback leaves.
+/// Departments go or stay together, but for those that go with a workplace of the run.
+#[derive(Debug, Serialize)]
+pub struct SetupStay {
+    /// `legal_entity`, `workplace` or `department`.
+    pub kind: &'static str,
+    pub records: Vec<Named>,
+    /// How many people hold them; none when the departments changed after the import.
+    pub people: i64,
+    /// The first three of them by name.
+    pub held_by: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -174,10 +194,15 @@ impl HrService {
         let start = std::time::Instant::now();
         let result = with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
-                let mut preview = plan::load(tx, &principal, run, None, false).await?.preview;
+                let loaded = plan::load(tx, &principal, run, None, false).await?;
+                let mut preview = loaded.preview;
                 if preview.mode == "SETUP" {
-                    let org = *principal.org_id.as_uuid();
-                    preview.removes = super::setup_removals::setup_removals(tx, org, run).await?;
+                    let gone = preview.rows.iter().filter(|r| r.inserted);
+                    let mut leaving: Vec<_> = gone.map(|r| (r.employee_id, true)).collect();
+                    let unplaced = loaded.unplaced.iter();
+                    leaving.extend(unplaced.map(|h| (h.employee_id, h.department.is_some())));
+                    (preview.removes, preview.stays) =
+                        setup_removals(tx, principal.org_id, run, &leaving).await?;
                 }
                 Ok(preview)
             })

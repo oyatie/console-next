@@ -8,6 +8,7 @@ import { FieldMark, FieldRow } from "../../../ui/record/field-row";
 import { RecordSection, Tag } from "../../../ui/record/record-section";
 import { todayKst } from "../../../lib/pure/today";
 import type { LifecycleEvent } from "../api";
+import { sides } from "../domain/move";
 import { daysBetween } from "../domain/roster";
 import { EmploymentPlacement } from "./employment-placement";
 import { EmploymentRecord } from "./employment-record";
@@ -19,7 +20,7 @@ import { RosterFieldSection } from "./roster-field-section";
 
 /** The latest applied event of `type`: a fact's "since" line. */
 const since = (items: readonly LifecycleEvent[], type: LifecycleEvent["event_type"]) =>
-  items.filter((x) => x.event_type === type && x.state === "APPLIED").sort((a, b) => b.effective_date.localeCompare(a.effective_date))[0];
+  items.filter((x) => x.event_type === type && x.state === "APPLIED" && sides(x).unit).sort((a, b) => b.effective_date.localeCompare(a.effective_date))[0];
 
 /**
  * 2 employment and placement (E2): employment status (a result of acts, locked), company, workplace, department (changed only by a personnel action), grade, position, duty title ·
@@ -65,7 +66,7 @@ export function SecJob({ c, calm = false, onFix, onAct, onTab, onContract }: { c
       <FieldRow label={t("empCard.f.unit")} sub={moved && t("empCard.unit.since", { date: fmtDate(moved.effective_date), from: moved.from_org_unit ?? "—" })} mark={verb(t("empCard.f.unit"), t("empCard.verb.unit"), "TRANSFER")}>
         {c.place.path.join(" › ") || e.org_unit || "—"}
       </FieldRow>
-      {e.worksite_name && <FieldRow label={t("import.target.worksite_name")}>{e.worksite_name}</FieldRow>}
+      {e.worksite_name && <FieldRow label={t("import.target.worksite_name")} mark={verb(t("import.target.worksite_name"), t("empCard.verb.unit"), "TRANSFER")}>{e.worksite_name}</FieldRow>}
       {/* The employer and workplace by date (the assignments split on each change's effective date, so a unit's move carries the person). */}
       <FieldRow wide label={t("empCard.f.placements")}>
         <EmploymentPlacement employeeId={e.id} className={s.placements} />

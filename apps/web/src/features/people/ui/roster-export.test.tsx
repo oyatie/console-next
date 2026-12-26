@@ -11,7 +11,7 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
   return [n === 0 ? state.layout : initial, vi.fn()];
 } }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => state.navigate }));
-vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ mutate: state.mutate, reset: vi.fn(), isPending: false }) }));
+vi.mock("../../../lib/react/download", () => ({ useDownload: () => ({ start: state.mutate, isPending: false, error: null }) }));
 vi.mock("../../../ui/dialog", () => ({ Dialog: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("../../../ui/button/button", async original => ({ ...await original<typeof import("../../../ui/button/button")>(), Form: ({ children, onSubmit }: { children: ReactNode; onSubmit: () => void }) => { state.submit = onSubmit; return <div>{children}</div>; } }));
 beforeAll(() => loadCatalog("ko"));

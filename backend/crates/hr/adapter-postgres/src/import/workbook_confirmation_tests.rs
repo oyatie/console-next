@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use serde_json::json;
+
 use super::*;
 use console_hr_domain::import::grid::{Cell, GridRow};
 use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};

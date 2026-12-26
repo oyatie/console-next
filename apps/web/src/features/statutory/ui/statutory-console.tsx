@@ -18,6 +18,7 @@ import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useExport } from "../../../lib/react/download";
 import { readGroup, type ReadState } from "../../../lib/react/query-view";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -155,19 +156,17 @@ export function StatutoryConsole() {
   // The former register stays on screen while the next one is read; only the one asked for here can be exported.
   const register = registerRead.isPlaceholderData ? undefined : registerRead.data;
   // A file is named after what was asked for: another workplace may be open by the time it arrives.
-  const exportCmd = useCommand({
-    run: (asked: { register: RegisterPage; format: "xlsx" | "pdf"; purpose: string }) =>
-      exportRegister(asked.register.workplace_id, asked.register.as_of, asked.format, asked.purpose),
-    onSuccess: (file, { register: { workplace_name: site, as_of, total } }) => {
-      if (file instanceof Blob) saveFile(file, t("statutory.file", { site, date: as_of }));
-      else printRegisterConsole(file);
-      setExportedCount(total);
-    },
+  const exporting = useExport(async (asked: { register: RegisterPage; format: "xlsx" | "pdf"; purpose: string }) => {
+    const { workplace_id, workplace_name: site, as_of, total } = asked.register;
+    const file = await exportRegister(workplace_id, as_of, asked.format, asked.purpose);
+    if (file instanceof Blob) saveFile(file, t("statutory.file", { site, date: as_of }));
+    else printRegisterConsole(file);
+    setExportedCount(total);
   });
 
   const runExport = (format: "xlsx" | "pdf") => {
     setTriedExport(true);
-    if (purpose && register) exportCmd.mutate({ register, format, purpose });
+    if (purpose && register) exporting.start({ register, format, purpose });
   };
 
   const handleEdiExport = () => {
@@ -258,7 +257,7 @@ export function StatutoryConsole() {
             purpose={purpose}
             onPurposeChange={setPurpose}
             triedExport={triedExport}
-            pending={exportCmd.isPending || !register}
+            pending={exporting.isPending || !register}
             onExport={runExport}
           />
         ) : undefined
@@ -268,7 +267,7 @@ export function StatutoryConsole() {
           <CommandError error={undo.error} recover={false}>
             {undo.isChecking ? <Button onClick={() => undo.check()}>{t("common.retry")}</Button> : null}
           </CommandError>
-          <CommandError error={exportCmd.error} />
+          <CommandError error={exporting.error} read />
         </>
       }
       list={

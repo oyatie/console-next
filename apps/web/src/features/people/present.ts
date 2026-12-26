@@ -13,6 +13,7 @@ import type { Kind, Row } from "./domain/bulk";
 import { reasonLabel } from "../../lib/reason-codes";
 import { continuityShape } from "./domain/group-transfer";
 import { daysBetween, type VerbWhy } from "./domain/lifecycle";
+import { relocates, sides } from "./domain/move";
 import { tenure, type NextItem } from "./domain/roster";
 import type { WorkRow } from "./domain/data-health";
 import { retirementDate } from "./domain/employment";
@@ -31,7 +32,6 @@ const coded = (x: LifecycleEvent, comment: string) => {
 };
 
 /** A transfer that moves the person to another workplace of their legal entity is a relocation, told as one. */
-const relocates = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => x.event_type === "TRANSFER" && Boolean(x.to_workplace_id);
 /** The receipt line a recorded lifecycle action reads with. */
 export const receiptKey = <K extends string>(kind: K, out: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => relocates(out) ? "lifecycle.receipt.RELOCATE" as const : `lifecycle.receipt.${kind}` as const;
 
@@ -40,11 +40,12 @@ export const receiptKey = <K extends string>(kind: K, out: Pick<LifecycleEvent, 
  * the record a correction or rescission names (BW-11), and the record that voided this one.
  */
 export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string) => LifecycleEvent | undefined = () => undefined): { title: string; detail: string; state?: Labeled } {
+  const moved = sides(x);
   const v = {
     actor: actor(x.created_by_name),
     name,
-    from: x.from_org_unit ?? "—",
-    to: x.to_org_unit ?? "—",
+    from: moved.from || "—",
+    to: moved.to || "—",
     fromPosition: x.from_position ?? "—",
     toPosition: x.to_position ?? "—",
     returnDate: fmtDate(x.expected_return_date),
@@ -63,7 +64,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
   const kind = scheduledKinds.find((k) => k === x.event_type);
   const verb = relocates(x) ? "RELOCATE" : kind;
   // A department moved to another workplace keeps its people's unit: name it once, as where they went.
-  const once = relocates(x) && x.from_org_unit === x.to_org_unit;
+  const once = relocates(x) && v.from === v.to;
   if (x.state !== "APPLIED" && kind) {
     const detail =
       x.state === "SCHEDULED" ? t("people.event.detail.scheduled", { date, comment })
@@ -229,7 +230,7 @@ export function eventWhat(x: LifecycleEvent, title: (id: string | null | undefin
   const what =
     x.event_type === "APPOINT" ? arrow(title(x.from_position_kind_id), title(x.to_position_kind_id)) || x.to_job || ""
     : x.event_type === "PROMOTE" ? x.to_grade_id ? t("empCard.spine.grade", { change: arrow(title(x.from_grade_id), title(x.to_grade_id)) }) : arrow(x.from_position, x.to_position)
-    : x.event_type === "TRANSFER" ? arrow(x.from_org_unit, x.to_org_unit)
+    : x.event_type === "TRANSFER" ? arrow(sides(x).from, sides(x).to)
     : x.event_type === "GROUP_TRANSFER" ? arrow(x.from_company, x.to_company)
     : x.event_type === "LEAVE_OF_ABSENCE" ? [x.leave_type && label(LEAVE_TYPE, x.leave_type), x.expected_return_date && t("empCard.spine.back", { date: fmtDate(x.expected_return_date) })].filter(Boolean).join(" → ")
     : x.event_type === "EMPLOYMENT_TYPE_CHANGE" ? arrow(x.from_employment_type && label(EMPLOYMENT_TYPE, x.from_employment_type), x.to_employment_type && label(EMPLOYMENT_TYPE, x.to_employment_type))
@@ -246,6 +247,8 @@ export function eventLine(x: LifecycleEvent, title: (id: string | null | undefin
 
 /** The field an act changed, as the card names it (unit, grade, duty title, status…); null for an act that is not one field. */
 export function eventField(x: LifecycleEvent): string | null {
+  const { unit, place } = sides(x);
+  if (place && !unit) return t(`import.target.worksite_${place}`);
   const key =
     x.event_type === "TRANSFER" || x.event_type === "GROUP_TRANSFER" ? "unit"
     : x.event_type === "PROMOTE" ? (x.to_grade_id ? "grade" : "position")

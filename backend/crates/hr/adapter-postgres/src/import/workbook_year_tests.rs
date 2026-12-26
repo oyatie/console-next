@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A two-digit year is read against the base date the mapping approves, else the upload day.
 #![allow(clippy::unwrap_used)]
+use serde_json::json;
+
 use super::*;
 use console_hr_domain::import::cells::read_two_digit_year;
 use console_hr_domain::import::grid::{Cell, GridRow};
@@ -37,7 +39,8 @@ fn two_digit_years_are_read_against_the_approved_base_else_the_upload_day() {
     };
     let mapping = |base: Option<&str>| -> WorkbookMappingRequest {
         let mut sheet = json!({
-            "header_row": 1, "columns": {"A": "name", "B": "hire_date", "C": "exit_date"}
+            "header_row": 1, "columns": {"A": "name", "B": "hire_date", "C": "exit_date"},
+            "exit_day": {"C": "last_day"}
         });
         if let Some(base) = base {
             sheet["two_digit_year_base"] = base.into();

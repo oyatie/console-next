@@ -176,3 +176,9 @@ test("a bulk job's people are re-read by that job's own frames only", () => {
   // The caller's list of jobs still follows every batch.
   expect(matchChange("bulk_job_own", null)("/api/v1/employees/bulk-jobs", null)).toBe(true);
 });
+
+// In setup an import registers the places its file names, and its rollback takes them back.
+test("an import run re-reads the legal entities, workplaces and departments", () => {
+  for (const read of ["/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/org-units", "/api/v1/org-structure"])
+    expect(matchChange("import_run", "r1")(read, null), read).toBe(true);
+});

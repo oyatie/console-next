@@ -39,8 +39,20 @@ pub(super) fn person(number: &str, name: &str, status: &str) -> OnFile {
     }
 }
 
+#[path = "plan_exit_tests.rs"]
+mod exit;
 #[path = "plan_facts_tests.rs"]
 mod facts;
+#[path = "plan_first_place_tests.rs"]
+mod first_place;
+#[path = "plan_held_tests.rs"]
+mod held;
+#[path = "plan_same_place_tests.rs"]
+mod same_place;
+#[path = "plan_second_upload_tests.rs"]
+mod second_upload;
+#[path = "plan_text_today_tests.rs"]
+mod text_today;
 #[path = "plan_world_tests.rs"]
 mod world;
 pub(super) use world::World;
@@ -62,32 +74,6 @@ fn a_known_number_is_that_person_whatever_its_place_in_the_file() {
     assert_eq!(plan[1].employee_id, Some(world.people[0].id));
     assert_eq!(plan[2].employee_id, Some(world.people[1].id));
     assert!(plan[1..].iter().all(|r| r.outcome == "unchanged"));
-}
-
-#[test]
-fn import_never_moves_status_unit_or_exit_it_defers_them() {
-    let mut on_leave = person("E-1", "김일", "ON_LEAVE");
-    on_leave.job = Some("회계".into());
-    let world = World::new(vec![on_leave]);
-    let mut changed = row("f|r2", Some("E-1"), "김일");
-    changed.job = Some("인사".into());
-    changed.org_unit = Some("총무팀".into());
-    changed.exit_date = Some("2026-09-30".into());
-    let plan = &world.plan(&[changed], &Decisions::default())[0];
-    assert_eq!(plan.outcome, "update");
-    assert_eq!(plan.diff.len(), 1);
-    assert_eq!(
-        (plan.diff[0].field, plan.diff[0].to.as_str()),
-        ("job", "인사")
-    );
-    let routes: Vec<_> = plan.deferred.iter().map(|d| (d.field, d.route)).collect();
-    assert_eq!(
-        routes,
-        [
-            ("org_unit", "lifecycle_transfer"),
-            ("exit_date", "exit_case")
-        ]
-    );
 }
 
 #[test]

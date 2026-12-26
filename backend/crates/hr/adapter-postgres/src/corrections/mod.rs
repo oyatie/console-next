@@ -34,6 +34,7 @@ use crate::requests::{ChangeRequestResponse, reason_code};
 pub use apply::apply_requested_correction_in_tx;
 pub(crate) use fields::normalize_value;
 pub(crate) use head::{LockedEmployee, lock_employee, read_employee};
+pub(crate) use profile::{PROFILE_FIELDS, update_in_tx as update_profile_in_tx};
 pub(crate) use write::{
     FieldValue, LedgerMeta, apply_fields_in_tx, check_against_record, ledger_value,
 };

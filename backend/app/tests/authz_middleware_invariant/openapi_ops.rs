@@ -21,6 +21,8 @@ pub(super) const PUBLIC_OPERATIONS: &[(Method, &str)] = &[
     (Method::GET, "/.well-known/assetlinks.json"),
     (Method::POST, "/api/v1/client-errors"),
     (Method::GET, "/api/v1/release-toggles"),
+    // The import form with no company's names, so a client can prepare the file first.
+    (Method::GET, "/api/v1/employees/import/form/general"),
     (Method::GET, "/api/v1/status/events"),
     (Method::GET, "/api/v1/status/evidence"),
     (Method::POST, "/api/v1/auth/otp/redeem"),

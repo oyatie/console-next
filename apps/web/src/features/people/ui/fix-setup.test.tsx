@@ -33,12 +33,12 @@ const correct = (setup: boolean) => renderToStaticMarkup(<FixCorrect c={card(set
 
 test("in setup a correction asks no reason", () => {
   expect(correct(true)).not.toContain(t("empFix.why"));
-  expect(renderToStaticMarkup(<FixMulti c={card(true)} onClose={noop} onDone={noop} onAct={noop} />)).not.toContain(t("empFix.multi.why"));
+  expect(renderToStaticMarkup(<FixMulti c={card(true)} onClose={noop} onDone={noop} onAct={noop} onExitCase={noop} />)).not.toContain(t("empFix.multi.why"));
 });
 
 test("after go-live a correction still asks why", () => {
   expect(correct(false)).toContain(t("empFix.why"));
-  expect(renderToStaticMarkup(<FixMulti c={card(false)} onClose={noop} onDone={noop} onAct={noop} />)).toContain(t("empFix.multi.why"));
+  expect(renderToStaticMarkup(<FixMulti c={card(false)} onClose={noop} onDone={noop} onAct={noop} onExitCase={noop} />)).toContain(t("empFix.multi.why"));
 });
 
 test("in setup a field only a correction can fix opens the correction with no change-or-correct choice", () => {

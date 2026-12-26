@@ -212,8 +212,15 @@ pub(crate) fn register_cells(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use std::collections::BTreeMap;
+
+    use console_hr_domain::import::detect::{SheetDetection, detect};
+    use console_hr_domain::import::exit_day::{ExitColumns, ExitDay};
+    use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
+
     use super::*;
+    use crate::directory::read_export::CSV_HEADER;
 
     #[test]
     fn register_header_matches_its_columns_and_dates_derive() {
@@ -229,5 +236,33 @@ mod tests {
             ExportLayout::Register
         );
         assert!(ExportLayout::parse(Some("payroll")).is_err());
+    }
+
+    /// The register heads the last working day with the form's own words, so that column is read
+    /// without a question. Every other exit column of our exports is asked about, as any system's.
+    #[test]
+    fn an_export_imported_again_takes_the_last_working_day() {
+        let register = vec![(12, Some(ExitDay::LastDay)), (13, None)];
+        for (header, exits) in [(REGISTER_HEADER, register), (CSV_HEADER, vec![(8, None)])] {
+            let cells = (0..).zip(header.trim_end().split(','));
+            let row = GridRow {
+                index: 0,
+                cells: cells
+                    .map(|(c, text)| (c, Cell::Text(text.into())))
+                    .collect(),
+            };
+            let sheet = GridSheet {
+                hidden_columns: Vec::new(),
+                name: "Export".into(),
+                rows: vec![row],
+            };
+            let found = detect(&sheet, &BTreeMap::new(), None).unwrap();
+            let SheetDetection::Mapped { columns, .. } = found else {
+                panic!("{header} was not read");
+            };
+            let read = ExitColumns::of(&columns, &BTreeMap::new()).0;
+            let read: Vec<_> = read.iter().map(|exit| (exit.column, exit.day)).collect();
+            assert_eq!(read, exits);
+        }
     }
 }

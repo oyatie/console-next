@@ -10,7 +10,7 @@ use super::plan::{Decisions, Exclusion, PlannedRow};
 use super::review::{Resolution, ReviewItem};
 
 /// The row-level reasons a group answer may name.
-pub const GROUP_REASONS: [&str; 22] = [
+pub const GROUP_REASONS: [&str; 24] = [
     "invalid_date",
     "two_digit_year",
     "hire_date_required",
@@ -25,6 +25,8 @@ pub const GROUP_REASONS: [&str; 22] = [
     "leave_start_required",
     "leave_return_required",
     "exit_date_required",
+    "exit_dates_differ",
+    "end_before_contract_start",
     "former_load_closed",
     "unresolved_identity",
     "not_issued_requires_pre_hire",

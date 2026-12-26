@@ -6,8 +6,11 @@ import { unitPath } from "../../../reference/org/present";
 import { IDS_PER_READ, NUMBERS_PER_READ, byIdsQuery, byNumbersQuery } from "../api";
 import { parsePaste, resolvePaste, selectionRows, type Kind, type Row, type SheetTarget, type UnitRef } from "../domain/bulk";
 
-/** Who the batch is for: a paste keyed by employee number, or a roster selection (id → the name seen at the pick). */
-export type Source = { paste: string } | { picked: ReadonlyMap<string, string> };
+/**
+ * Who the batch is for: a paste keyed by employee number (typed here, or handed over filled in with its kind), or a
+ * roster selection (id → the name seen at the pick).
+ */
+export type Source = { paste: string; kind?: Kind } | { picked: ReadonlyMap<string, string> };
 
 /**
  * The batch's lines matched against the server's records, re-read so the hints and names reflect the records now,

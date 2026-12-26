@@ -31,6 +31,7 @@ fn facts<'a>(
         units: names,
         unit_paths: names,
         unit_workplaces: sites,
+        entity_names: const { &BTreeMap::new() },
         workplaces: names,
         today: day(2026, 11, 22),
         former_load_open: true,
@@ -252,7 +253,14 @@ fn regression_case_insensitive_not_issued_uniqueness_and_no_active_poisoning() {
     lower_on_file.name = "alex kim".into();
     lower_on_file.birth_date = Some("1995-05-05".into());
     lower_on_file.id_type = Some("NOT_ISSUED".into());
-    let plan = plan_rows(&[lower_on_file], &facts, &Decisions::default());
+    // The person of that name and birth date is asked about first; "someone new" is still a duplicate.
+    let row = std::slice::from_ref(&lower_on_file);
+    let plan = plan_rows(row, &facts, &Decisions::default());
+    assert_eq!(plan[0].outcome, "unresolved_identity");
+    let mut answered = Decisions::default();
+    let pick = crate::import::plan::IdentityPick { employee_id: None };
+    answered.identity.insert("r_case_on_file".into(), pick);
+    let plan = plan_rows(row, &facts, &answered);
     assert_eq!(plan[0].outcome, "refused");
     assert_eq!(plan[0].refusal_code, Some("duplicate_in_file"));
 

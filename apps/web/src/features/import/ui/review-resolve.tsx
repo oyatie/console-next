@@ -12,17 +12,22 @@ import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { Chip } from "../../../ui/chip";
 import type { ImportDryRun, ImportRow, ReviewItem } from "../domain/contract";
 import { heldAnswer, placeOf, repairableCellField, canRecordRowIdentifier, resolveKind, rowOf, soleCompanyCandidate } from "../domain/review";
+import { asksExit } from "../domain/exit-cells";
 import { withChoice, type Picks } from "../domain/steps";
 import { choiceLabel, fieldLabel, itemValue, reviewReasonLabel, routeLabel, undatedOpening } from "../present";
+import { PersonName } from "./person-name";
 import s from "./import.module.css";
 
 // The identity fields a person's card corrects (a registration number has its own screen).
 const CORRECTABLE = new Set(["name", "birth_date", "hire_date"]);
+// A cell that does not read: nothing of it is saved.
+const LEFT_OUT = new Set(["fact_invalid", "phone_invalid", "number_invalid"]);
 const Identity = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.Identity })));
 const ExcludeRow = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ExcludeRow })));
 const NumberAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.NumberAnswer })));
 const ValuePick = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ValuePick })));
 const CellRepairControl = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.CellRepairControl })));
+const ExitDates = lazy(() => chunk(import("./exit-cells")).then(m => ({ default: m.ExitDates })));
 const RowIdentifierControl = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.RowIdentifierControl })));
 
 /**
@@ -61,8 +66,8 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
       <p className="muted">
         {item.reason === "remembered" ? t("importReview.remembered.why") : item.reason === "auto_mapped" ? t("importReview.autoWhy") : where}
         {itemValue(item, row) != null && <> · {t("importReview.valueOf", { field: item.source_column ?? (item.field ? fieldLabel(item.field) : ""), value: itemValue(item, row) })}</>}
-        {row && <> · {row.name}</>}
-        {item.rows > 1 && <> · {t("importReview.rows", { count: item.rows })}</>}
+        {row && <> · <PersonName id={row.employee_id} name={row.name} /></>}
+        {item.rows > 1 && item.reason !== "form_rows_unread" && <> · {t("importReview.rows", { count: item.rows })}</>}
       </p>
       {kind === "choices" && res && (
         <div className={s.choices} role="group" aria-label={t("importReview.choose", { value: item.value ?? "" })}>
@@ -75,12 +80,16 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
       )}
       <Suspense fallback={<Skeleton bones={["block"]} label={t("common.loading")} />}>
         {kind === "identity" && res && row && <Identity item={item} row={row} picks={picks} busy={busy} onResolve={onResolve} />}
-        {kind === "cells" && row && repairField && onDryRun && (
+        {/* A date against the stated employment status: either may be the wrong one. */}
+        {row && onDryRun && asksExit(item, row) && (
+          <ExitDates key={`${item.id}:exit`} row={row} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
+        )}
+        {kind === "cells" && row && repairField && repairField !== "exit_date" && onDryRun && (
           <CellRepairControl key={`${item.id}:${row.source_key}:${repairField}`} item={item} row={row} field={repairField} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
         )}
         {kind === "exclude" && res && row && (
           <>
-            {repairField && onDryRun && (
+            {repairField && repairField !== "exit_date" && onDryRun && (
               <CellRepairControl key={`${item.id}:${row.source_key}:${repairField}`} item={item} row={row} field={repairField} runId={dry.run_id} picks={picks} busy={busy} onDryRun={onDryRun} onExpired={onExpired ?? (() => undefined)} />
             )}
             <ExcludeRow item={item} row={row} picks={picks} busy={busy} onResolve={onResolve} />
@@ -94,11 +103,6 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         )}
         {kind === "number" && res && row && <NumberAnswer sourceKey={res.key} name={row.name} picks={picks} busy={busy} onResolve={onResolve} />}
       </Suspense>
-      {kind === "mapping" && (
-        <>
-          <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>
-        </>
-      )}
       {/* After go-live a different name or date is the person's correction: open it beside this run. A refused row names
           nobody itself; the person its number found is its candidate. */}
       {item.reason === "identity_mismatch" && found && CORRECTABLE.has(item.field ?? "") && (
@@ -109,6 +113,7 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
         </Toolbar>
       )}
       {kind === "info" && <p>{info(item, row)}</p>}
+      {(kind === "mapping" || item.reason === "form_rows_unread") && <Button variant="primary" onClick={onSheets}>{t("importReview.toSheets")}</Button>}
       {/* Set up in another tab: this run stays open here and is checked again without a new upload. A row's company label
           may name an entity not set up yet, so it is offered there too. */}
       {setup && (
@@ -129,6 +134,8 @@ function info(item: ReviewItem, row?: ImportRow) {
   if (undatedOpening(item, row)) return t("importReview.info.workplace_not_open_on_date_undated", { date: item.value ?? "" });
   if (item.reason === "workplace_not_open_on_date") return t("importReview.info.workplace_not_open_on_date", { date: item.value ?? "" });
   if (item.reason === "deferred_change" && route) return t("importReview.info.deferred", { route: routeLabel(route) });
+  if (item.reason === "form_rows_unread") return t("importReview.info.form_rows_unread", { row: item.row ?? 1, count: item.rows });
   const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored", "staged_fact_kept"] as const).find((r) => r === item.reason);
+  if (LEFT_OUT.has(item.reason)) return t("importReview.info.leftOut");
   return t(own ? `importReview.info.${own}` : "importReview.info.other");
 }

@@ -5,6 +5,7 @@ import { fmtNumber } from "@console/i18n/format";
 import { downloadCsv } from "../../../lib/csv-download";
 import { useCommand } from "../../../lib/react/command";
 import { checklistRef } from "../../../reference/entity/api";
+import { STRUCTURE_READS } from "../../../reference/org/api";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
@@ -25,6 +26,7 @@ import { isValueItem, unitToCreate, valueItem } from "../domain/values";
 import { importError, outcomeLabel } from "../present";
 import { ChangedCells } from "./changed-cells";
 import { DryRows } from "./dry-rows";
+import { ExitCells } from "./exit-cells";
 import { ReviewGroups } from "./review-groups";
 import { ReviewQueue } from "./review-queue";
 import { NewDepartments } from "./new-departments";
@@ -79,9 +81,18 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   const [triage, setTriage] = useState<TriageBucket>("all");
   const [skipAck, setSkipAck] = useState<string[]>([]);
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(() => firstActionableRowKey(dry));
+  // The dry run in which a person with nothing to answer was chosen: they stand alone until the next one, which goes on
+  // with a question that it has about them, else with one that blocks; with neither they stay, to see their answer.
+  const [alone, setAlone] = useState<ImportDryRun | null>(null);
   const asked = [...dry.review.items.filter(isValueItem), ...dry.review.items.filter((i) => !isValueItem(i))];
-  const sel = (chosen && (asked.some((i) => i.id === chosen) || /^(remembered|auto):/.test(chosen)) ? chosen : null) ?? (asked.find((i) => i.blocking) ?? asked[0])?.id ?? null;
+  const questionOf = (key: string | null) => {
+    const row = dry.rows.find((r) => r.source_key === key);
+    return row && asked.find((i) => i.sheet === row.sheet && i.row === row.row);
+  };
+  const theirs = alone ? questionOf(selectedRowKey)?.id : undefined;
+  const sel = alone === dry ? null : theirs ?? (chosen && (asked.some((i) => i.id === chosen) || /^(remembered|auto):/.test(chosen)) ? chosen : null) ?? (asked.find((i) => i.blocking) ?? (alone ? undefined : asked[0]))?.id ?? null;
   const selectItem = (id: string) => {
+    setAlone(null);
     setChosen(id);
     const match = asked.find((i) => i.id === id);
     const matchedRow = match ? rowOf(dry, match) : undefined;
@@ -89,9 +100,9 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   };
   const selectRow = (key: string) => {
     setSelectedRowKey(key);
-    const row = dry.rows.find((r) => r.source_key === key);
-    const match = row ? asked.find((i) => i.sheet === row.sheet && i.row === row.row) : undefined;
-    if (match) setChosen(match.id);
+    const question = questionOf(key);
+    setChosen(question?.id ?? null);
+    setAlone(question ? null : dry);
   };
   const block = applyBlockers(dry, picks);
   const skipUnresolved = block.canSkip && skipAck.includes("skip");
@@ -116,7 +127,8 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
         return { changed: rows };
       }
     },
-    invalidates: ["/api/v1/employees", "/api/v1/employment-assignments", "/api/v1/onboarding", "/api/v1/org-units", "/api/v1/workplaces"],
+    // In setup an apply registers the legal entities, workplaces and departments the file names.
+    invalidates: [...STRUCTURE_READS, "/api/v1/employment-assignments"],
     announce: (r) => ("report" in r ? t("import.done.announce", { inserted: r.report.inserted, updated: r.report.updated }) : "job" in r ? t("importJob.started") : t("import.changed", { count: r.changed })),
     onSuccess: (r) => ("report" in r ? onApplied(r.report) : "job" in r ? (keepJob({ runId: dry.run_id, digest: dry.dry_run_digest }), onJob(r.job)) : setChanged(r.changed)),
   });
@@ -154,12 +166,14 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   // A value question as the value table groups it (its answer covers every row with its key), remembered and catalog-matched
   // ones included; else a queue item.
   const currentItem = valueItem(dry, sel) ?? asked.find((i) => i.id === sel);
+  // One person at a time: whoever the open question is about, else the chosen one.
   const activeRow =
-    (selectedRowKey ? dry.rows.find((r) => r.source_key === selectedRowKey) : undefined)
-    ?? (currentItem ? rowOf(dry, currentItem) : undefined)
+    (currentItem ? rowOf(dry, currentItem) : undefined)
+    ?? dry.rows.find((r) => r.source_key === selectedRowKey)
     ?? (dry.rows.find((r) => r.source_key === firstActionableRowKey(dry)))
     ?? dry.rows[0];
 
+  const exitCells = <ExitCells dry={dry} picks={picks} busy={rerun.isPending} onDryRun={onDryRun} onExpired={onExpired} person={activeRow?.source_key} onPerson={selectRow} />;
   const noDepartment = withoutDepartment(dry.rows);
   const consequenceBlock = (
     <>
@@ -248,6 +262,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
       <>
         {summary}
         <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
+        {exitCells}
         <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
         <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
         <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
@@ -295,6 +310,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
         </div>
       </section>
       <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
+      {exitCells}
       <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />
       <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
       <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />

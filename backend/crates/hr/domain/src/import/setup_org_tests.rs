@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::{EntityOnFile, SetupOrg, setup_plan};
 use crate::import::company_review::{SOLE_ENTITY_KEY, append_company_review};
 use crate::import::numbering::Numbering;
-use crate::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
+use crate::import::plan::{Decisions, ENTITY_UNDECIDED, ImportRow, OnFile, PlanFacts, PlannedRow};
 use crate::import::review::{ReviewQueue, review_queue};
 
 #[derive(Default)]
@@ -22,6 +22,7 @@ pub(super) struct Console {
     unit_workplaces: BTreeMap<Uuid, Uuid>,
     workplaces: BTreeMap<String, Vec<Uuid>>,
     operating: bool,
+    people: Vec<OnFile>,
 }
 
 impl Console {
@@ -84,10 +85,11 @@ impl Console {
         let numbering = Numbering::default();
         let facts = PlanFacts {
             company_workplaces: &self.company_workplaces,
-            people: &[],
+            people: &self.people,
             units: &self.units,
             unit_paths: &unit_paths,
             unit_workplaces: &self.unit_workplaces,
+            entity_names: &BTreeMap::new(),
             workplaces: &self.workplaces,
             today: date!(2026 - 10 - 05),
             former_load_open: true,
@@ -290,39 +292,5 @@ fn spellings_of_one_corporate_name_are_one_new_legal_entity() {
     assert_eq!(alone.legal_entities[0].id, setup.legal_entities[0].id);
 }
 
-#[test]
-fn a_closed_legal_entitys_name_plans_no_open_duplicate() {
-    let (mut console, _, _) =
-        Console::default().with("Synthetic One Co.", "Head office", "Sales 1");
-    console.entities[0].closed = true;
-    let rows = [row(
-        0,
-        "Synthetic One Co.",
-        Some("Head office"),
-        Some("Sales 1"),
-    )];
-    let (plan, setup, _) = console.plan(&rows, Uuid::new_v4());
-    assert!(setup.is_empty(), "{setup:?}");
-    assert_eq!(placed(&plan), [(None, None)]);
-}
-
-#[test]
-fn a_row_naming_no_legal_entity_is_not_put_in_the_one_on_file_while_another_is_created() {
-    let (mut console, at, _) =
-        Console::default().with("Synthetic One Co.", "Head office", "Sales 1");
-    console
-        .company_workplaces
-        .insert(SOLE_ENTITY_KEY.into(), vec![at]);
-    let blank = [row(0, "", None, None)];
-    assert_eq!(
-        placed(&console.plan(&blank, Uuid::new_v4()).0),
-        [(Some(at), None)]
-    );
-    let rows = [
-        blank[0].clone(),
-        row(1, "Synthetic Two Co.", Some("Head office"), None),
-    ];
-    let (plan, setup, _) = console.plan(&rows, Uuid::new_v4());
-    assert_eq!(setup.legal_entities.len(), 1);
-    assert_eq!(placed(&plan)[0], (None, None));
-}
+#[path = "setup_org_existing_tests.rs"]
+mod existing;

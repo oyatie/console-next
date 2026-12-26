@@ -38,7 +38,8 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   employee: { detail: "/api/v1/employees", paths: ["/api/v1/org-structure", "/api/v1/legal-entities", ...EMPLOYEE_READS, "/api/v1/org-units", "/api/v1/onboarding", "/api/v1/workplaces", "/api/v1/employee-import-runs"] },
   exit_case: { detail: "/api/v1/hr/exit-cases", paths: [...EMPLOYEE_READS, "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/employee-import-runs"] },
   change_request: { paths: ["/api/v1/change-requests", ...EMPLOYEE_READS, "/api/v1/employee-import-runs"] },
-  import_run: { paths: [...EMPLOYEE_READS, "/api/v1/employee-import-runs", "/api/v1/org-units", "/api/v1/onboarding"] },
+  // In setup a run registers, and its rollback removes, the places its file names.
+  import_run: { paths: [...EMPLOYEE_READS, "/api/v1/employee-import-runs", "/api/v1/legal-entities", ...STRUCTURE_READS] },
   // A bulk job's batch: its progress, the caller's list of jobs the roster follows it by, and the people it changed (their
   // own employee events land inside the submitting tab's echo window while the job's do not).
   bulk_job: { detail: "/api/v1/employees/bulk-jobs", paths: [...EMPLOYEE_READS, "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces"] },

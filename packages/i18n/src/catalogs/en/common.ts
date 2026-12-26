@@ -137,6 +137,7 @@ export const enCommon = {
   "common.failed.code.passkey_step_up_failed": "The passkey check did not pass. Confirm with your passkey again.",
   "common.failed.code.step_up_failed": "The passkey check did not pass. Confirm with your passkey again.",
   "common.failed.code.step_up_required": "Confirm with your passkey again to continue.",
+  "common.failed.code.employee_correction_sole_holder_refused": "This cannot be corrected alone. Another person has to confirm it.",
   "common.failed.code.approval_return_not_allowed": "This approval route does not allow requesting changes. Approve or reject the document instead.",
   "common.failed.code.reason_code_required": "Choose a reason from the list, then try again.",
   "common.failed.code.reason_code_invalid": "The chosen reason is not offered for this action. Choose another reason, then try again.",

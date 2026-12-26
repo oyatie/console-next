@@ -17,7 +17,8 @@ description: 'BW-10 6: one planned row per candidate row — insert, update (fie
   Identity is the employee number (or an alias of an earlier employee number), then the resident or alien
   registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates
   rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are
-  candidates only when their stored number does not differ; an employee number and an RRN naming two people is
+  candidates only when their stored number does not differ, and so is a person of the same name and birth date when the
+  row''s employee number is nobody''s; an employee number and an RRN naming two people is
   identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a
   registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a
   declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file

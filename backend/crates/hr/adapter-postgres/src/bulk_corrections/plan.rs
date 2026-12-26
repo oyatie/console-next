@@ -9,21 +9,19 @@ use console_hr_domain::corrections::bulk::{FieldPath, RowOutcome, field_path};
 use console_hr_domain::corrections::{CorrectionRoute, route_for_current};
 use console_hr_domain::profile::mask::RevealField;
 use http::StatusCode;
-use serde::Serialize;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::select::{ResolvedRows, RowInput};
 use super::{
-    BulkCorrectionCounts, BulkCorrectionField, BulkCorrectionPreview, BulkCorrectionPreviewRow,
-    BulkCorrectionRefusal, SharedCorrectionField, row_refusal,
+    BulkCorrectionField, BulkCorrectionPreviewRow, BulkCorrectionRefusal, SharedCorrectionField,
+    row_refusal,
 };
 use crate::HrError;
 use crate::corrections::{
     FieldValue, LockedEmployee, SecondPersonContext, check_against_record, in_setup, read_employee,
     refusal,
 };
-use crate::digest::json_sha256_hex;
 
 /// One employee's plan: the preview row, and for CHANGE / PENDING the record
 /// read and the differing values with their path.
@@ -93,8 +91,16 @@ async fn record_refusals(
     Ok(refusals)
 }
 
+/// What a row writes, and its fields the organization lets nobody correct alone.
+type RowPlan<'a> = (
+    LockedEmployee,
+    Vec<(&'a FieldValue, FieldPath)>,
+    Vec<BulkCorrectionRefusal>,
+);
+
 /// The values of `input` that differ from the record, each with its path;
-/// `Err` lists every refusal of the row (a field's, or the row's).
+/// `Err` lists every refusal of the row (a field's, or the row's). A field nobody
+/// may correct alone leaves the row's other fields to be written.
 async fn plan_row<'a>(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -102,10 +108,7 @@ async fn plan_row<'a>(
     holders: SecondPersonContext,
     setup: bool,
     numbers: &mut BTreeSet<String>,
-) -> Result<
-    Result<(LockedEmployee, Vec<(&'a FieldValue, FieldPath)>), Vec<BulkCorrectionRefusal>>,
-    HrError,
-> {
+) -> Result<Result<RowPlan<'a>, Vec<BulkCorrectionRefusal>>, HrError> {
     let head = match read_employee(tx, org, input.employee_id).await {
         Ok(head) => head,
         Err(error) => return Ok(Err(vec![row_refusal(None, error)?])),
@@ -149,6 +152,7 @@ async fn plan_row<'a>(
     refusals.extend(record_refusals(tx, org, input.employee_id, &head, &values).await?);
     let high = holders.path();
     let mut writes = Vec::with_capacity(checked.len());
+    let mut alone = Vec::new();
     for change in checked {
         let pair = &change.value;
         // In SETUP a high-risk field applies now, as a single correction does.
@@ -164,16 +168,17 @@ async fn plan_row<'a>(
                     "employee_correction_sole_holder_refused",
                     "no second person can approve this correction and the organization refuses sole-holder corrections",
                 );
-                refusals.push(row_refusal(Some(&pair.0), sole)?);
+                alone.push(row_refusal(Some(&pair.0), sole)?);
             }
         }
     }
-    if !refusals.is_empty() {
+    if !refusals.is_empty() || (writes.is_empty() && !alone.is_empty()) {
+        refusals.extend(alone);
         return Ok(Err(refusals));
     }
     // Reserved only by a row that passed: a refused row takes no number.
     numbers.extend(number.cloned());
-    Ok(Ok((head, writes)))
+    Ok(Ok((head, writes, alone)))
 }
 
 /// Plans every input in order. A client error is the row's refusal; a server
@@ -216,7 +221,8 @@ pub(super) async fn plan<'a>(
             refusals: Vec::new(),
         };
         match plan_row(tx, org, input, holders, setup, &mut numbers).await? {
-            Ok((head, writes)) => {
+            Ok((head, writes, alone)) => {
+                row.refusals = alone;
                 row.name = Some(head.name.clone());
                 row.employee_number = head.employee_number.clone();
                 row.updated_at = Some(head.updated_at);
@@ -267,66 +273,10 @@ pub(super) async fn plan<'a>(
     preview(planned, shared_fields, reason, note)
 }
 
-pub(super) struct CorrectionPlan<'a> {
-    pub preview: BulkCorrectionPreview,
-    pub records: Vec<PlannedWrites<'a>>,
-}
-
-/// Move the planned rows into the preview and retain the writes for commit.
-fn preview<'a>(
-    planned: Vec<PlannedRow<'a>>,
-    shared_fields: BTreeMap<String, SharedCorrectionField>,
-    reason_code: &str,
-    note: Option<&str>,
-) -> Result<CorrectionPlan<'a>, HrError> {
-    let (rows, records): (Vec<_>, Vec<_>) = planned.into_iter().map(|p| (p.row, p.record)).unzip();
-    let mut counts = BulkCorrectionCounts {
-        selected: rows.len(),
-        ..BulkCorrectionCounts::default()
-    };
-    for row in &rows {
-        match row.outcome {
-            "CHANGE" => counts.change += 1,
-            "PENDING" => counts.pending += 1,
-            "UNCHANGED" => counts.unchanged += 1,
-            _ => counts.refused += 1,
-        }
-    }
-    // Grid previews keep their existing digest when there are no shared fields.
-    #[derive(Serialize)]
-    struct CanonicalPreview<'a> {
-        reason_code: &'a str,
-        note: Option<&'a str>,
-        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-        shared_fields: &'a BTreeMap<String, SharedCorrectionField>,
-        rows: &'a [BulkCorrectionPreviewRow],
-    }
-    let digest = json_sha256_hex(&CanonicalPreview {
-        reason_code,
-        note,
-        shared_fields: &shared_fields,
-        rows: &rows,
-    })
-    .map_err(|error| HrError::internal(format!("cannot serialize correction preview: {error}")))?;
-    let preview_id = Uuid::parse_str(&digest[..32])
-        .map_err(|_| HrError::internal("preview digest is not hex"))?;
-    let step_up_required = records.iter().any(|p| {
-        p.writes
-            .iter()
-            .any(|(_, path)| *path == FieldPath::SoleHolderReview)
-    });
-    Ok(CorrectionPlan {
-        preview: BulkCorrectionPreview {
-            preview_id,
-            preview_digest: digest,
-            counts,
-            step_up_required,
-            shared_fields,
-            rows,
-        },
-        records,
-    })
-}
+#[path = "plan_preview.rs"]
+mod shown;
+pub(super) use shown::CorrectionPlan;
+use shown::preview;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

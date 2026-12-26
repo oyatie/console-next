@@ -23,14 +23,17 @@ properties:
     description: update/unchanged — the person's updated_at the plan saw.
   diff:
     type: array
-    description: update — the fields this row changes.
+    description: update — the fields this row changes. company, workplace and org_unit are the first place of a person
+      on file nobody had placed (first_place).
     items:
       type: object
       required: [field, to]
       properties:
         field:
           type: string
-          enum: [job, position, worksite_name, worksite_address, birth_date, employment_type]
+          description: Known fields; a client must tolerate fields it does not know.
+          x-extensible-enum: [job, position, worksite_name, worksite_address, birth_date, employment_type, company, workplace,
+            org_unit]
         from:
           type: [string, 'null']
         to:
@@ -38,7 +41,7 @@ properties:
   facts:
     type: array
     description: insert or update — the roster facts this row records (a new person's first values, or an existing
-      person's changed ones), each written with a correction ledger row and undone by the import's rollback.
+      person's changed ones), and a contract or probation end written for a person on file, each written with a correction ledger row and undone by the import's rollback.
     items:
       type: object
       required: [field, to]
@@ -46,9 +49,11 @@ properties:
         field:
           type: string
           x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
-            work_arrangement, qualifications, severance_interim_date, register_note]
+            work_arrangement, qualifications, severance_interim_date, contract_end_date, probation_end_date,
+            register_note, phone]
           description: register_note - the note a row changes, its current and new text, in the dry-run answer alone
-            and only to a caller who reads the note on the record; never stored with the run.
+            and only to a caller who reads the note on the record; never stored with the run. phone - the recorded and
+            the new number as their masks, in the dry-run answer alone.
         from:
           type: [string, 'null']
           description: The recorded value.
@@ -57,37 +62,44 @@ properties:
           description: The stored form; qualifications is a JSON list of names.
   staged_facts:
     type: array
-    description: insert or update — the home address, personal email and note this row records, by name alone, each
-      written with a correction ledger row and undone by the import's rollback. A person on file takes them at the
-      uploader's read level - the note only when it differs from the record; an address or email only while the
-      record has none.
+    description: insert or update — the home address, personal email and note this row records, and the mobile phone of
+      a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A
+      person on file takes the note and the phone only when they differ from the record; an address or email only
+      while the record has none. rrn names the first registration number recorded for a person on file.
     items:
       type: string
-      x-extensible-enum: [address, personal_email, register_note, emergency_contacts]
+      x-extensible-enum: [address, personal_email, register_note, emergency_contacts, phone, rrn]
   staged_kept:
     type: array
     description: The home address or personal email the person's record already holds, which the uploader cannot read
-      - kept as it is and never compared with the file (review reason staged_fact_kept).
+      - kept as it is and never compared with the file (review reason staged_fact_kept). phone - the uploader's own
+      differs, and an import never changes their own record (review reason phone_unstored).
     items:
       type: string
-      x-extensible-enum: [address, personal_email, emergency_contacts]
+      x-extensible-enum: [address, personal_email, emergency_contacts, phone]
   facts_unread:
     type: array
-    description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
-      status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's
-      own record; nothing is recorded for them and the row still imports.
+    description: Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence
+      status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the
+      row still imports.
     items:
       type: string
   deferred:
     type: array
-    description: Differences import never writes for an existing person, with the flow that does them.
+    description: Values the import does not write, with the flow that does them. For a person on file every difference
+      it leaves as it is - a position and a recorded worksite wait for an order, and a recorded contract or probation
+      end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go
+      through a leave order. For a new person the cells that need another one (leave dates and type without the status
+      on leave).
     items:
       type: object
       required: [field, route]
       properties:
         field:
           type: string
-          x-extensible-enum: [org_unit, exit_date, employment_status, employment_type, employee_number, company, hire_date]
+          x-extensible-enum: [org_unit, workplace, exit_date, employment_status, employment_type, employee_number, company, hire_date,
+            id_type, position, worksite_name, worksite_address, contract_end_date, probation_end_date, leave_start_date,
+            leave_type, leave_return_date]
           description: 'company (r3:worst-case-22): the file names a legal entity other than the person''s; routed entity_transfer.'
         from:
           type: [string, 'null']
@@ -96,9 +108,85 @@ properties:
         route:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-            employee_number_change, entity_transfer]
+            employee_number_change, entity_transfer, placement, former, own_record, employment_type,
+            started, pre_hire, not_exit]
           description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
-            personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.'
+            personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
+            On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading
+            `legal entity > place`.
+            placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people, and not named again while the same text waits there. former — the record of someone who
+            left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note
+            is named without its value. employment_type — only in a run checked by an earlier release, where a contract or
+            probation end needed the employment type first. started — the file has a pending hire who has already started: no order undoes a start.
+            pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the
+            exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the
+            heading it stands under in the file, with its column letter if another has the same, and `to` its text.'
+  first_place:
+    type: object
+    description: update — where a person on file whom nobody had placed is placed, as a new person is; undone by the
+      import's rollback. A legal entity, workplace or department already recorded is never replaced.
+    required: [workplace_id, first_entity]
+    properties:
+      workplace_id:
+        $ref: '#/components/schemas/Uuid'
+      hire_date:
+        type: [string, 'null']
+        format: date
+        description: 'The day the place starts; null: the day of the apply.'
+      org_unit_id:
+        description: 'The department they join; null: the file names none that is known, or they are in one already.'
+        oneOf:
+        - $ref: '#/components/schemas/Uuid'
+        - type: 'null'
+      org_unit:
+        type: [string, 'null']
+      org_unit_path:
+        type: array
+        items:
+          type: string
+      unresolved_org_unit:
+        type: string
+        description: The file's department that bound none, kept on the person for the unplaced list.
+      unplaced_reason:
+        type: string
+        enum: [unit_unknown, unit_ambiguous, unit_left_unplaced]
+      first_entity:
+        type: boolean
+        description: Nobody had decided their legal entity; it becomes the workplace's.
+      org_unit_id_before:
+        $ref: '#/components/schemas/Uuid'
+      unresolved_before:
+        type: string
+        description: The department text an earlier file left for the unplaced list, which the rollback puts back.
+  exit_cells:
+    type: array
+    description: The filled exit cells of a row that is not excluded, for a person to answer each through the run's cell
+      repairs.
+    items:
+      type: object
+      required: [column, label, text, day, last]
+      properties:
+        column:
+          type: string
+          description: Column letter; empty for a last working day given for the person beside the file.
+        label:
+          type: string
+          description: The heading, with the letter if another exit column has the same; the letter without one.
+        text:
+          type: string
+          description: The cell's text as the file has it.
+        day:
+          type: string
+          enum: [last_day, day_after, not_exit]
+          description: What its column holds.
+        answer:
+          type: string
+          description: What a person put in the cell's place, a date or `not_exit`; absent while the file's text stands.
+        last:
+          type: [string, 'null']
+          format: date
+          description: The last working day it means. null — no exit, or text that is no date, which a day more than 50
+            years ahead is too (9999-12-31).
   new_person:
     type: object
     required: [status, hire_date, migrated_former]
@@ -196,13 +284,17 @@ properties:
     type: string
     x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
       workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
-      exit_date_required, leave_start_required, leave_type_unmapped, leave_return_required,
+      exit_date_required, exit_dates_differ, end_before_contract_start, leave_start_required, leave_type_unmapped, leave_return_required,
       not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
       id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
   refusal_field:
     type: string
     x-extensible-enum: [employee_number, name, hire_date, exit_date, birth_date, worksite_name, rrn, id_type, employment_status,
       leave_start_date, leave_type, leave_return_date, contract_end_date, probation_end_date]
+  refusal_recorded:
+    type: string
+    format: date
+    description: '`end_before_contract_start`: the contract start on record.'
   matched_by:
     type: string
     enum: [employee_number, alias, rrn, pick]

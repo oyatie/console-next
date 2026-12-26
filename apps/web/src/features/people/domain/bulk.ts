@@ -15,7 +15,8 @@ export const selectionActs = (setup: boolean): SelectionAct[] => (setup ? ["/peo
 /** One pasted line, after duplicates of its employee number were merged into it (`merged` holds their line numbers). */
 export type PasteLine = { line: number; number: string; target: string; name: string; merged: number[]; issue?: "conflict" };
 
-const same = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
+const plain = (v: string) => v.replace(/\s+/g, "");
+const same = (a: string, b: string) => plain(a) === plain(b);
 
 /**
  * Tab-separated (a spreadsheet copy) or comma-separated lines. A first line without a digit in its first cell is a
@@ -44,13 +45,13 @@ export function parsePaste(text: string): PasteLine[] {
   return out;
 }
 
-/** A unit a line may name: its own name, or its full path as the org chart shows it ("HQ › HR"). */
+/** A unit a line may name: its own name, or its path as the org chart shows it, from the top or from any level ("HQ › HR", "HR › Hiring"). */
 export type UnitRef = { id: string; name: string; path: string };
 
-/** Exact name first, then exact path; never a partial match. */
+/** Exact name first, then the whole path, then a path that starts lower down; a name is never matched in part. */
 export function matchUnit(text: string, units: readonly UnitRef[]): UnitRef[] {
-  const byName = units.filter((u) => same(u.name, text));
-  return byName.length ? byName : units.filter((u) => same(u.path, text));
+  const by = [(u: UnitRef) => same(u.name, text), (u: UnitRef) => same(u.path, text), (u: UnitRef) => plain(u.path).endsWith(`›${plain(text)}`)];
+  return by.map((f) => units.filter(f)).find((hits) => hits.length) ?? [];
 }
 
 /** Stops the line: fix the paste or take the line out. */

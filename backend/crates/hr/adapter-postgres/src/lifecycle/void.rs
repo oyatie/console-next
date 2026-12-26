@@ -201,7 +201,8 @@ pub(super) async fn restore_head(
     {
         employment::set_employee_org_unit(tx, org, employee, head.org_unit_id, None).await?;
     }
-    write_restored(tx, org, employee, &original.event_type, &head).await?;
+    let undone = (original.event_type.as_str(), &original.before.0);
+    write_restored(tx, org, employee, undone, &head).await?;
     if let Some(workplace) = original.to_workplace_id {
         let (actor, command) = undo;
         let on = &original.effective_date;

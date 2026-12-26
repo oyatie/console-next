@@ -25,23 +25,23 @@ createRoot(document.getElementById('root')).render(
 );
 `;
 
-const run = (id: string, skipped: number) => ({
+const run = (id: string, skipped: number, held = 0) => ({
   id, allowed: [], rollback: { pending_request: null, refusal_code: null, job: null, window_days: 7, window_until: null, mode: "GOVERNED" },
   status: "APPLIED", source_filename: "synthetic.xlsx", apply_job_state: "done", applied_at: "2026-10-01T02:00:00Z", applied_by: null,
   created_at: "2026-10-01T02:00:00Z", rolled_back_at: null, rolled_back_by: null, rollback_reason_code: null, rollback_note: null,
-  apply_summary: { input_rows: 3, inserted: 3 - skipped, updated: 0, skipped, companies: [] },
+  apply_summary: { input_rows: 3, inserted: 3 - skipped, updated: 0, skipped, ...(held && { held_changes: held }), companies: [] },
 });
 
-/** Opens the result of a run that held back `skipped` rows; returns how many times it read the apply job. */
-async function open(id: string, skipped: number) {
+/** Opens the result of a run that held back `skipped` rows and `held` changes; returns how many times it read the apply job. */
+async function open(id: string, skipped: number, held = 0) {
   let reads = 0;
   await dropRoutes(h.page);
   // Routes added later answer first: every other read is refused, then the run and its job are served.
   await h.page.route("**/api/v1/**", (r) => r.fulfill({ status: 404, json: { code: "not_found", message: "not found" } }));
-  await h.page.route(`**/api/v1/employee-import-runs/${id}`, (r) => r.fulfill({ json: run(id, skipped) }));
+  await h.page.route(`**/api/v1/employee-import-runs/${id}`, (r) => r.fulfill({ json: run(id, skipped, held) }));
   await h.page.route(`**/api/v1/employees/import/${id}/apply`, (r) => {
     reads++;
-    return r.fulfill({ json: { run_id: id, state: "done", total: 3, done: 3, report: { input_rows: 3, inserted: 3 - skipped, updated: 0, skipped, companies: [], skipped_rows: Array.from({ length: skipped }, (_, i) => ({ sheet: "S1", row: i + 2, source_key: `S1:${i + 2}`, outcome: "skipped" })) } } });
+    return r.fulfill({ json: { run_id: id, state: "done", total: 3, done: 3, report: { input_rows: 3, inserted: 3 - skipped, updated: 0, skipped, companies: [], skipped_rows: Array.from({ length: skipped }, (_, i) => ({ sheet: "S1", row: i + 2, source_key: `S1:${i + 2}`, outcome: "skipped" })), held_changes: Array.from({ length: held }, (_, i) => ({ source_key: `S1:${i + 2}`, name: `Person ${i}`, field: "org_unit", from: "Sales", to: "Finance", route: "lifecycle_transfer" })) } } });
   });
   await openBrowserTestPage(h.page, `${h.url}?run=${id}`, h.page.locator("#import-done"));
   // An apply read would start as the run is drawn: a second is enough for it to show.
@@ -66,6 +66,11 @@ test("a finished run that held no rows is drawn without reading its apply job", 
 test("a finished run that held rows reads its apply job to list them", async () => {
   expect(await open("run-held", 2)).toBeGreaterThan(0);
   await expect(h.page.getByText(t("import.done.skipped", { count: 2 }), { exact: false }).first()).toBeVisible();
+}, 60_000);
+
+test("a finished run that wrote every row but held a change reads its apply job to list it", async () => {
+  expect(await open("run-changes", 0, 1)).toBeGreaterThan(0);
+  await expect(h.page.getByText("Sales → Finance")).toBeVisible();
 }, 60_000);
 
 test("a finished run's result lets this browser's kept job of it go", async () => {

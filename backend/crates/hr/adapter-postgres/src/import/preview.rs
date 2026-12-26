@@ -171,7 +171,7 @@ pub fn notes_json(notes: &[Note]) -> Value {
             .iter()
             .map(|n| json!({
                 "reason": n.reason, "blocking": n.blocking, "sheet": n.sheet,
-                "row": n.row, "cell": n.cell,
+                "row": n.row, "cell": n.cell, "rows": n.rows,
             }))
             .collect::<Vec<_>>()
     )
@@ -179,7 +179,7 @@ pub fn notes_json(notes: &[Note]) -> Value {
 
 /// The stored notes back (unknown reasons are skipped).
 pub fn notes_from(profile: &Value) -> Vec<Note> {
-    const KNOWN: [&str; 9] = [
+    const KNOWN: [&str; 11] = [
         "sheet_needs_mapping",
         // The entity or workplace label above the header has nothing beside it.
         "file_company_missing",
@@ -189,6 +189,10 @@ pub fn notes_from(profile: &Value) -> Vec<Note> {
         // W12: non-blocking notes of the parse.
         "summary_row_skipped",
         "phone_invalid",
+        // A home address, personal email or note that does not read.
+        "fact_invalid",
+        // Rows of the form's own guide or example sheet that the form did not write.
+        "form_rows_unread",
         // A number cell that is not one; days and hours without a pay period.
         "number_invalid",
         "work_period_missing",
@@ -207,6 +211,7 @@ pub fn notes_from(profile: &Value) -> Vec<Note> {
                 sheet: n["sheet"].as_str()?.to_owned(),
                 row: n["row"].as_i64().and_then(|r| i32::try_from(r).ok()),
                 cell: n["cell"].as_str().map(ToOwned::to_owned),
+                rows: (n["rows"].as_u64()).map_or(1, |n| usize::try_from(n).unwrap_or(1)),
             })
         })
         .collect()

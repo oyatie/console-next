@@ -127,6 +127,7 @@ pub(super) fn bulk_input(body: BulkEmployeeLifecycleEventRequest) -> Result<Bulk
                 to_job: body.to_job,
                 to_job_family_id: body.to_job_family_id,
                 to_employment_type: body.to_employment_type,
+                ..ClassificationChange::default()
             },
             effective_date: body.effective_date,
             comment: body.comment,

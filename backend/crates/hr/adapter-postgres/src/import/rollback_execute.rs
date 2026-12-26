@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One transaction: reverse effects, preserve provenance, append audits and mark the batch.
 
+use console_entity_adapter_postgres::employment_hire::withdraw_in_tx;
+use console_hr_domain::import::plan::PLACE_FIELDS;
+use console_hr_domain::import::rollback::InverseRow;
 use console_kernel_core::AuditEvent;
 use console_ontology_canonical_adapter_postgres::employee_void::VoidMark;
+use console_ontology_canonical_adapter_postgres::employment::write_place_heads_in_tx;
 use console_platform_authz::Principal;
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
@@ -34,11 +38,24 @@ pub(super) async fn apply(
     let actor = *principal.user_id.as_uuid();
     let p = &loaded.preview;
     let mut audits = Vec::new();
+    if p.mode == "SETUP" {
+        // Before go-live later work goes back with the run: a probation it dated reads open again.
+        let dated = |r: &&InverseRow| r.fields.iter().any(|f| f.field == "probation_end_date");
+        let dated: Vec<Uuid> = (p.rows.iter().filter(dated).map(|r| r.employee_id)).collect();
+        sqlx::query(
+            "UPDATE employee_employment_profiles SET probation_confirmed_at=NULL, probation_confirmed_by=NULL \
+             WHERE org_id=$1 AND employee_id=ANY($2) AND probation_confirmed_at IS NOT NULL",
+        )
+        .bind(org)
+        .bind(&dated)
+        .execute(tx.as_mut())
+        .await?;
+    }
     for row in p.rows.iter().filter(|r| !r.inserted) {
         let fields: Vec<_> = row
             .fields
             .iter()
-            .filter(|f| f.field != "home_branch_id")
+            .filter(|f| f.field != "home_branch_id" && !PLACE_FIELDS.contains(&f.field.as_str()))
             .map(|f| (f.field.clone(), f.before.clone()))
             .collect();
         if fields.is_empty() {
@@ -59,6 +76,12 @@ pub(super) async fn apply(
         };
         apply_fields_in_tx(tx, org, row.employee_id, head, &fields, &meta).await?;
     }
+    // The first place the run gave someone on file goes, with the head that shows it.
+    let unplaced: Vec<Uuid> = loaded.unplaced.iter().map(|h| h.employee_id).collect();
+    withdraw_in_tx(tx.as_mut(), org, &unplaced)
+        .await
+        .map_err(crate::lifecycle::title_reason::coded)?;
+    write_place_heads_in_tx(tx, org, &loaded.unplaced).await?;
     // A setup leave is immutable: append its rescission instead of deleting history.
     sqlx::query("INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,from_status,to_status,effective_date, \
         comment,reason_code,signoffs,created_by,voids_event_id) \

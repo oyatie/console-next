@@ -80,3 +80,28 @@ pub async fn set_employee_classification(
     .await
     .map(|_| ())
 }
+
+/// The recorded place of work and its address (display text), as a TRANSFER that names
+/// them leaves them or a rescission restores them.
+///
+/// # Errors
+/// The driver error verbatim.
+pub async fn set_employee_worksite(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    employee_id: Uuid,
+    name: Option<&str>,
+    address: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE employees SET worksite_name = $3, worksite_address = $4 \
+         WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org_id)
+    .bind(employee_id)
+    .bind(name)
+    .bind(address)
+    .execute(tx.as_mut())
+    .await
+    .map(|_| ())
+}

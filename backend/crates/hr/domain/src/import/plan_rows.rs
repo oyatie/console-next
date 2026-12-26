@@ -5,14 +5,19 @@
 //!    one person, are refused (`duplicate_in_file`): nobody guesses which row
 //!    wins.
 //! 3. An employee number on file is that person: an update of the fields
-//!    import may write (duties, title, work location, an empty date of birth or
-//!    employment type), never of name, status, exit date, department or legal
-//!    entity — those come back as `deferred` with the flow that does them. A
+//!    import may write (duties, mobile phone, an empty date of birth, employment
+//!    type, contract end or probation end), never of name, status, exit date,
+//!    leave dates, department or legal entity — those come back as `deferred` with
+//!    the flow that does them, and once live so do the title, a changed work
+//!    location and a changed contract or probation end. Someone nobody had placed
+//!    takes the legal entity, workplace and department the row names, as a new
+//!    person does (`plan_first_place`). A
 //!    name, date of birth or hire date that contradicts the person on file is
 //!    `identity_mismatch` (a correction request, BW-17).
 //! 4. A row without an employee number that resembles people on file waits
-//!    for the operator's pick (`unresolved_identity`); never an automatic name
-//!    match.
+//!    for the operator's pick (`unresolved_identity`), and so does one whose
+//!    number nobody has when someone on file has its name and birth date; never
+//!    an automatic name match.
 //! 5. A new person's hire date is optional (flagged `missing_hire_date` when
 //!    absent, never refused); a future one is pending hire
 //!    (PRE_HIRE); an exit date loads a former employee as EXITED only while no
@@ -29,10 +34,11 @@
 
 use std::collections::BTreeMap;
 
-use super::plan::{Decisions, ImportRow, NewPerson, PlanFacts, PlannedRow};
+use super::exit_day;
+use super::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
     apply_cell_overrides, is_pre_hire_not_issued_candidate, new_identity_refusal,
-    not_issued_key_counts, parse_plan_date, resolve_new_person_id_type, validate_row_id_precheck,
+    not_issued_key_counts, parse_plan_date, validate_row_id_precheck,
 };
 use super::plan_group;
 use super::plan_identity::{Identity, candidate, identify};
@@ -48,7 +54,7 @@ pub fn plan_rows(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> Vec<PlannedRow> {
-    let rows = apply_cell_overrides(rows, decisions);
+    let rows = apply_cell_overrides(rows, decisions, facts.today);
     let mut numbers: BTreeMap<&str, usize> = BTreeMap::new();
     let mut identity_numbers: BTreeMap<&[u8], usize> = BTreeMap::new();
     for row in &rows {
@@ -91,7 +97,9 @@ pub fn plan_rows(
                             .unwrap_or(0)
                             > 1
                     });
-            plan_row(row, (twice, rrn_twice, dup_pre_hire), facts, decisions)
+            let mut planned = plan_row(row, (twice, rrn_twice, dup_pre_hire), facts, decisions);
+            exit_day::name_unused(row, &mut planned);
+            planned
         })
         .collect();
     // Two rows that resolve to one person (an employee number and a pick, or two picks).
@@ -132,8 +140,10 @@ fn plan_row(
         diff: Vec::new(),
         deferred: Vec::new(),
         new_person: None,
+        first_place: None,
         refusal_code: None,
         refusal_field: None,
+        refusal_recorded: None,
         unit_name: None,
         workplace_name: None,
         candidates: Vec::new(),
@@ -143,6 +153,7 @@ fn plan_row(
         facts_unread: row.facts_unread.clone(),
         staged_facts: Vec::new(),
         staged_kept: Vec::new(),
+        exit_cells: Vec::new(),
     };
     if let Some(excluded) = decisions.exclusions.get(&row.source_key) {
         return PlannedRow {
@@ -175,6 +186,9 @@ fn plan_row(
                 Err((code, f)) => return refused(base, code, f),
             }
         }
+    }
+    if let Some(code) = row.exit_unread {
+        return refused(base, code, exit_day::EXIT_DATE);
     }
     let [hire, exit, birth] = dates;
     if birth.is_some_and(|birth| birth > facts.today) {
@@ -212,137 +226,10 @@ fn plan_row(
     }
 }
 
-fn new_person(
-    base: PlannedRow,
-    row: &ImportRow,
-    (hire, exit, birth): (Option<time::Date>, Option<time::Date>, Option<time::Date>),
-    facts: &PlanFacts<'_>,
-    decisions: &Decisions,
-) -> PlannedRow {
-    // r3:hire-16: the profile's dated ends, as typed dates or refused.
-    let mut ends = [None, None];
-    for (slot, (field, raw)) in ends.iter_mut().zip([
-        ("contract_end_date", &row.contract_end_date),
-        ("probation_end_date", &row.probation_end_date),
-    ]) {
-        if let Some(raw) = raw {
-            match parse_plan_date(raw, field) {
-                Ok(date) if hire.is_none_or(|h| date >= h) => *slot = Some(date.to_string()),
-                Err((code, f)) => return refused(base, code, f),
-                _ => return refused(base, "invalid_date", field),
-            }
-        }
-    }
-    let [contract_end_date, probation_end_date] = ends;
-    let (status, leave) = match plan_status::new_status(row, (hire, exit), facts, decisions) {
-        Ok(status) => status,
-        Err((code, field)) => return refused(base, code, field),
-    };
-    let id_type = match resolve_new_person_id_type(row, status, birth, facts, decisions) {
-        Ok(id_type) => id_type.map(|t| t.as_str().to_owned()),
-        Err((code, field)) => return refused(base, code, field),
-    };
-    let (kind, unmapped) =
-        super::plan_people::employment_type(row.employment_type.as_ref(), decisions);
-    // A former employee keeps the unit text of the file and is bound to no
-    // unit; r3:hire-22: the workplace of their work location (or unit) is their
-    // workplace at exit, so their legal entity is known (none when the two
-    // disagree: no guess).
-    // A current one is bound and placed (MR-7).
-    let mut left = false;
-    let (org_unit, org_unit_id, unresolved, workplace, workplace_name) = if status == "EXITED" {
-        let theirs = plan_place::entity_workplaces(row, facts, decisions, true);
-        let read = theirs.as_ref().map(|workplaces| PlanFacts {
-            workplaces,
-            ..*facts
-        });
-        let read = read.as_ref().unwrap_or(facts);
-        let (unit, _) = plan_place::unit_in_place(row, read, decisions);
-        let at_exit = plan_place::workplace(row, unit, read, decisions)
-            .ok()
-            .and_then(|(workplace, _)| workplace)
-            .or_else(|| plan_place::named_workplace(row, facts, decisions))
-            .filter(|w| {
-                row.company.is_empty() && row.company_brn.is_none()
-                    || facts
-                        .company_workplaces
-                        .get(&super::company_review::company_key(row))
-                        .is_some_and(|places| places.contains(w))
-            })
-            // Naming no workplace, their employer's: its one workplace, else its primary.
-            .or_else(|| {
-                let (primary, places) = super::plan_employer::employer(row, facts, decisions);
-                let one = places.and_then(|p| (p.len() == 1).then(|| p[0]));
-                row.workplace.is_none().then(|| one.or(primary)).flatten()
-            });
-        (row.org_unit.clone(), None, None, at_exit, None)
-    } else {
-        let Ok(at) = plan_place::current_place(row, facts, decisions) else {
-            return refused(base, "workplace_conflict", "workplace");
-        };
-        left = at.left;
-        (
-            // A path the file gives records the department under its own name.
-            (row.org_unit.as_deref())
-                .filter(|_| at.unit.is_some())
-                .map(|text| super::unit_path::unit_name(text, facts.units).to_owned()),
-            at.unit,
-            at.unresolved,
-            at.workplace,
-            at.named,
-        )
-    };
-    // Read within the employer once it is confirmed: not unknown yet, so not asked about.
-    let waiting = plan_place::awaits_employer(row, decisions);
-    let (first, held) = super::facts::first_records(row, hire);
-    PlannedRow {
-        new_person: Some(NewPerson {
-            employee_number: row.employee_number.clone(),
-            employee_number_source: row.employee_number.as_ref().map(|_| "file"),
-            status,
-            hire_date: hire.map(|d| d.to_string()),
-            exit_date: exit.map(|d| d.to_string()),
-            birth_date: birth.map(|d| d.to_string()),
-            org_unit,
-            org_unit_id,
-            migrated_former: status == "EXITED",
-            workplace_id: workplace,
-            employment_type: kind,
-            data_health_flags: plan_status::backfill(
-                row,
-                hire.is_none(),
-                facts.setup && leave.is_some(),
-                facts.setup && unmapped.is_some(),
-            ),
-            unresolved_org_unit: unresolved.clone(),
-            org_unit_path: (row.org_unit.as_deref())
-                .map(|text| super::unit_path::unit_path(text, facts.units))
-                .unwrap_or_default(),
-            leave,
-            unplaced_reason: if left {
-                Some("unit_left_unplaced")
-            } else {
-                (status != "EXITED")
-                    .then(|| {
-                        plan_place::unplaced_reason(row, org_unit_id, workplace, facts, decisions)
-                    })
-                    .flatten()
-            },
-            sex: row.sex.clone(),
-            contract_end_date,
-            probation_end_date,
-            id_type,
-        }),
-        facts: first,
-        facts_unread: held,
-        staged_facts: row.staged_facts.clone(),
-        unit_name: unresolved.filter(|_| !left && !waiting),
-        workplace_name: workplace_name.filter(|_| !waiting),
-        deferred: unmapped.into_iter().collect(),
-        ..base
-    }
-}
-
 #[cfg(test)]
 #[path = "plan_tests.rs"]
 mod tests;
+
+#[path = "plan_new_person.rs"]
+mod new_person;
+use new_person::new_person;
