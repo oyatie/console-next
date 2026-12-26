@@ -173,7 +173,12 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
     }
     const policyChange = d.type === "role" || d.type === "user";
     if (policyChange) refreshGrants();
-    // Imports and bulk jobs keep running, recovery and leave have other actors: a recent write cannot suppress their next step.
+    // Leave has other actors, so nothing is left out; but beside this tab's own press it is shown at once, not offered as news.
+    if (d.type === "leave" && ownWrite(qc)) {
+      void invalidateWhere(qc, matchChange(d.type, str(d.id)), true);
+      return;
+    }
+    // Imports and bulk jobs keep running, recovery has another actor: a recent write cannot suppress their next step.
     if (d.type !== "import_run" && d.type !== "bulk_job" && d.type !== "bulk_job_own" && d.type !== "leave" && d.type !== "ops_recovery" && d.type !== "identifier_correction" && ownWrite(qc)) {
       const changed = matchChange(d.type, str(d.id));
       // An approver can decide before the drafter's submit leaves its echo window.
