@@ -24577,12 +24577,25 @@ export interface components {
                 record: string;
                 since: string;
             }[];
-            /** @description During setup, the legal entities, workplaces and departments the run created that still stand. The rollback removes them with its people; one someone else is placed in stays. */
+            /** @description During setup, the legal entities, workplaces and departments the run created that still stand and that the rollback removes with its people. */
             removes?: {
                 legal_entities: components["schemas"]["EmployeeImportRollbackRemoval"][];
                 workplaces: components["schemas"]["EmployeeImportRollbackRemoval"][];
                 departments: components["schemas"]["EmployeeImportRollbackRemoval"][];
             };
+            /** @description During setup, what the run created and the rollback leaves, one entry per kind: people whom it leaves are placed there. Absent when nothing stays. */
+            stays?: {
+                /** @enum {string} */
+                kind: "legal_entity" | "workplace" | "department";
+                records: components["schemas"]["EmployeeImportRollbackRemoval"][];
+                /**
+                 * Format: int64
+                 * @description How many people are placed there. 0 for departments that changed after the import or have departments added under them.
+                 */
+                people: number;
+                /** @description The first three of them by name. */
+                held_by: string[];
+            }[];
         };
         EmployeeImportRollbackRemoval: {
             id: components["schemas"]["Uuid"];

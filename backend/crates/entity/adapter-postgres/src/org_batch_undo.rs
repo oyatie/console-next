@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use console_entity_application::{Actor, OrgSetupReceipt};
 use console_entity_domain::Refusal;
-use console_kernel_core::{AuditEvent, WriteClass};
+use console_kernel_core::{AuditEvent, OrgId, WriteClass};
 use console_platform_db::with_audits;
 use serde_json::json;
 use sqlx::Row;
@@ -25,7 +25,7 @@ use crate::entity_batch_list::uuid;
 use crate::org_batch::{Run, Step};
 use crate::org_tree;
 use crate::org_units::OrgUnitSetupWritePort;
-use crate::undo_order::ensure_last;
+use crate::undo_order::{ensure_last, waits};
 use crate::{PgEntityError, PgEntityStore, Tx, admit, today_kst};
 
 /// A replayed command's receipt, re-read from its batch row.
@@ -82,6 +82,21 @@ impl PgEntityStore {
         })
         .await
     }
+}
+
+/// Whether more than the people placed in what `batch` added stands in the way of its undo: a
+/// later change to it, or a department added under it.
+///
+/// # Errors
+/// Database faults.
+pub async fn org_setup_batch_changed_in_tx(
+    tx: &mut Tx<'_>,
+    org: OrgId,
+    batch: Uuid,
+) -> Result<bool, PgEntityError> {
+    let waits = waits(tx, org, None, &[batch]).await?;
+    // People are said only when nothing before them is in the way.
+    Ok(waits.get(&batch).is_some_and(|w| w.reason != "PEOPLE"))
 }
 
 /// [`PgEntityStore::undo_org_setup_batch`] inside the caller's transaction.

@@ -300,6 +300,7 @@ pub(super) async fn load(
             blockers,
             preview_digest: digest,
             removes: None,
+            stays: Vec::new(),
         },
     })
 }

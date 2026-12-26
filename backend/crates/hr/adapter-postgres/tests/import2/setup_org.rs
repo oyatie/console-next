@@ -17,10 +17,10 @@ use uuid::Uuid;
 use crate::harness::synthetic_identity::synthetic_rrn;
 use crate::harness::{Importer, importer, table};
 
-const FIRST: &str = "Synthetic One Co.";
-const SECOND: &str = "Synthetic Two Co.";
-const SITE: &str = "Head office";
-const TEAM: &str = "Sales 1";
+pub(crate) const FIRST: &str = "Synthetic One Co.";
+pub(crate) const SECOND: &str = "Synthetic Two Co.";
+pub(crate) const SITE: &str = "Head office";
+pub(crate) const TEAM: &str = "Sales 1";
 
 /// Four people: three in the sales team (two of the first legal entity), one with no team.
 pub(crate) fn roster(first_number: usize) -> Vec<Vec<String>> {
