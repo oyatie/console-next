@@ -37449,7 +37449,7 @@ export interface components {
             reason_code: string | null;
             /** @enum {string} */
             state: "SCHEDULED" | "WAITING" | "APPLIED" | "FAILED" | "CANCELLED";
-            /** @description A FAILED apply's refusal (`code`, `message`, `refusals`). */
+            /** @description A FAILED apply's refusal (`code`, `message`, `refusals`, as a refused plan names them). */
             failure: Record<string, never> | null;
             /** Format: date-time */
             created_at: string;
@@ -75175,7 +75175,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person). */
+            /** @description `date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person; a locked payroll or accounting period on `closed_on` is named once, as `period_locked` with `domain`, `lock_id`, `period_start` and `period_end`, without a person). */
             422: {
                 headers: {
                     [name: string]: unknown;
