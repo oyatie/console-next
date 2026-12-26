@@ -5,16 +5,24 @@ import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { MonthGridBottomSplit, MonthGridEmptyCell } from "../../../ui/patterns/month-grid-parts";
 import { Table } from "../../../ui/table";
+import { halfLeaveText } from "../../../lib/labels";
 import { GLYPH } from "../domain/day";
 import type { OpenIssueRow } from "../domain/month-console-summary";
 import { shortText } from "../present";
 import s from "./records.module.css";
 
-const markText = ({ mark }: OpenIssueRow) => (mark === "AFTER_CLOSE" ? t("attendanceClose.after.kind") : t(`attendanceRecords.mark.${mark}`));
+function markText({ mark }: OpenIssueRow) {
+  if (mark === "AFTER_CLOSE") return t("attendanceClose.after.kind");
+  return mark === "CLOCKED" ? t("me.attendance.desk.state.UNCOUNTED") : t(`attendanceRecords.mark.${mark}`);
+}
+
+/** Why a press that records many days left this one, where its kind does not say so, then what it does to the hours. */
+const summaryText = (item: OpenIssueRow) =>
+  [...(item.half_leave ?? []).map(halfLeaveText), item.clocked && item.mark !== "CLOCKED" && t("me.attendance.desk.state.UNCOUNTED"), recognitionSummary(item), shortText(item)].filter(Boolean).join(" · ");
 
 function recognitionSummary(item: OpenIssueRow): string {
-  if (item.mark === "AFTER_CLOSE") return [t("attendanceClose.after.uncounted"), shortText(item)].filter(Boolean).join(" · ");
   if (item.tone === "danger") return t("attendance.monthConsole.bottom.blocksClose");
+  if (item.mark === "AFTER_CLOSE" || item.mark === "CLOCKED") return t("attendanceClose.after.uncounted");
   if (item.mark === "ABSENT") return t("attendance.monthConsole.bottom.notWorkedDay");
   return t("attendance.monthConsole.bottom.countedInRecognised");
 }
@@ -100,7 +108,7 @@ export function MonthConsoleBottom({
               {
                 header: t("attendance.monthConsole.bottom.recognitionCol"),
                 wide: true,
-                cell: item => <bdi className="t-xs muted">{recognitionSummary(item)}</bdi>,
+                cell: item => <bdi className="t-xs muted">{summaryText(item)}</bdi>,
               },
               {
                 header: t("attendance.col.state"),

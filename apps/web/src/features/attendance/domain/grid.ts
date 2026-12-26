@@ -64,14 +64,15 @@ export type Skip = "locked" | "drafted" | "notOver" | "clocked" | "unscheduled" 
 export type Skipped = Partial<Record<Skip, number>>;
 export const tally = (skipped: Skipped, why: Skip, days = 1) => { skipped[why] = (skipped[why] ?? 0) + days; };
 
-/** Why a day is left when `value` is put on many days at once. The planned hours leave each day that needs a look first: typed already, not over, clocked without a record, or on leave for some of it. */
+/** Why a day is left when `value` is put on many days at once. The planned hours leave each day that needs a look first: typed already, not over, clocked without a record, on leave for some of it, or recorded, maybe with overtime. */
 export function leftOut(c: CellFacts, value: string, drafts: Drafts): Skip | undefined {
   if (c.own || c.closed) return "locked";
   if (!plannedHours(value)) return undefined;
   if (c.key in drafts) return "drafted";
   if (c.notOver) return "notOver";
   if (c.clocked) return "clocked";
-  return c.offWork ? "leave" : undefined;
+  if (c.offWork) return "leave";
+  return c.entryId ? "recorded" : undefined;
 }
 
 /** One value into every cell of a selection that takes it (⌘↵, fill down); the others are counted by their reason, except one already drafted with that value. */
@@ -93,7 +94,6 @@ export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts,
 export const fillSchedule = (cells: readonly CellFacts[], drafts: Drafts) => fill(cells, "=", drafts, (c) =>
   c.unscheduled ? "unscheduled"
     : c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE" ? "rest"
-    : c.entryId ? "recorded"
     // An unscheduled day without the mark is a day of a leave of absence, off work by right.
     : c.planKind !== "WORK" ? "leave" : undefined);
 

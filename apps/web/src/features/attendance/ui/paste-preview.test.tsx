@@ -53,6 +53,9 @@ test("days left out for another reason than a lock are named by it and not count
   const some = render(plan, [{ ...people[0]!, left: (date) => (date === "2026-10-01" ? "clocked" : undefined) }]);
   expect(some).toContain(withLeft(t("attendanceRecords.paste.preview.summary", { month: "2026-10", people: 1, cells: 2, writable: 1, locked: 0 }), { clocked: 1 }));
   expect(some).toContain(t("attendanceRecords.paste.preview.accept", { cells: 1 }));
+  expect(some).toContain(`>${withLeft(t("attendanceRecords.paste.preview.writable"), { clocked: 1 })}</td>`);
+  const away = render(plan, [{ ...people[0]!, on: (date) => date === "2026-10-01" }]);
+  expect(away).toContain(`>${withLeft(t("attendanceRecords.paste.preview.writable"), { locked: 1 })}</td>`);
   const none = render(plan, [{ ...people[0]!, left: () => "leave" }]);
   expect(none).toContain(`>${leftText({ leave: 2 })}</td>`);
   expect(none).not.toContain(t("attendanceRecords.paste.preview.locked"));

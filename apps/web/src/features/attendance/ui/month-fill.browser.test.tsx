@@ -2,6 +2,7 @@
 import { beforeAll, test } from "vitest";
 import { expect as browserExpect, type Page } from "@playwright/test";
 import { t } from "@console/i18n";
+import { halfLeaveText } from "../../../lib/labels";
 import type { Skip } from "../domain/grid";
 import { fillText, withLeft } from "../present";
 import { december, noRecord, person, serveMonthTab, unrecorded, type Cell } from "./month-tab.browser-harness";
@@ -32,6 +33,8 @@ const says = (note: string) => browserExpect(page.getByRole("status").filter({ h
 test.each<[Skip, Partial<Cell>]>([
   ["clocked", { clocked: true, after_close: { owed: true, clocked_at: "2026-12-02T09:00:00Z", short_minutes: 300 } }],
   ["leave", { half_leave: ["PM"] }],
+  // Three hours of overtime are recorded with the day: a drag of the sign over it would take them off again.
+  ["recorded", { entry_kind: "TIMES", entry_id: "0f0f0f0f-0000-4000-8000-000000000001", recognised: 660, marks: [] }],
   ["drafted", {}],
 ])("no way of recording many days as scheduled takes a day that needs a look: %s", async (why, cell) => {
   await page.clock.setFixedTime(new Date("2026-12-30T09:00:00+09:00"));
@@ -70,6 +73,19 @@ test.each<[Skip, Partial<Cell>]>([
   await page.keyboard.type("=");
   await page.keyboard.press("Enter");
   await browserExpect(day("Lee", "2026-12-01")).toHaveAccessibleName(draftOf("="));
+});
+
+test("a day that a press leaves is found by its reason, in the timesheet and in the list", async () => {
+  await page.clock.setFixedTime(new Date("2026-12-30T09:00:00+09:00"));
+  await open("arrival=clean", 1280, undefined, december({ Kim: { ...noRecord, half_leave: ["AM"] }, Lee: { ...noRecord, clocked: true } }));
+  const words = t("me.attendance.desk.state.UNCOUNTED"), missing = t("attendanceRecords.mark.NO_RECORD");
+  await browserExpect(day("Lee", "2026-12-01")).toHaveAccessibleName(new RegExp(words));
+  await browserExpect(day("Lee", "2026-12-01")).not.toHaveAccessibleName(new RegExp(missing));
+  await browserExpect(day("Kim", "2026-12-01")).toHaveAccessibleName(new RegExp(missing));
+  const listed = (name: string) => page.getByRole("row").filter({ hasText: name }).filter({ hasText: "12-01" });
+  await browserExpect(listed("Lee")).toContainText(words);
+  await browserExpect(listed("Kim")).not.toContainText(words);
+  await browserExpect(listed("Kim")).toContainText(halfLeaveText("AM"));
 });
 
 test("neither fill nor paste records a day still to come as scheduled", async () => {

@@ -115,15 +115,15 @@ test("fill as scheduled leaves the days after today", () => {
 });
 
 test("the planned hours, put on many days at once, leave each day that needs a look", () => {
-  const looks = { clocked: { clocked: true }, leave: { offWork: true }, notOver: { notOver: true } };
+  const looks = { clocked: { clocked: true }, leave: { offWork: true }, notOver: { notOver: true }, recorded: { entryId: "e1" } };
   const cells = [cell("a|1", "WORK"), ...Object.entries(looks).map(([key, facts]) => ({ ...cell(key, "WORK"), ...facts })), cell("typed", "WORK")];
   const typed = { typed: { value: "9-12", base: null } };
-  const skipped = { clocked: 1, leave: 1, notOver: 1, drafted: 1 };
+  const skipped = { clocked: 1, leave: 1, notOver: 1, recorded: 1, drafted: 1 };
   expect(fillSchedule(cells, typed)).toEqual({ drafts: { ...typed, "a|1": { value: "=", base: null } }, filled: 1, skipped });
   // The word for as scheduled, and overtime on top of the planned hours, like the sign.
   for (const value of ["=", "\u{c18c}\u{c815}", "+2"]) expect(fill(cells, value, typed), value).toEqual({ drafts: { ...typed, "a|1": { value, base: null } }, filled: 1, skipped });
   // Times somebody typed are put on such days like on any other.
-  expect(fill(cells, "9-13", typed)).toMatchObject({ filled: 5, skipped: {} });
+  expect(fill(cells, "9-13", typed)).toMatchObject({ filled: 6, skipped: {} });
 });
 
 test("one value fills a selection with each cell's base, skipping the own row", () => {

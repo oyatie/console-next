@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { extractOpenIssues, filterMonthRows, recordsToKeep, summarizeDailyFooter } from "./month-console-summary";
 
 test("the daily footer counts each day under its own date when a person joined in the middle of the month", () => {
@@ -34,4 +34,20 @@ test("a day clocked after the close that needs a decision leads the list, and on
   expect(counted("as_scheduled")).toEqual([["c"], ["c 2026-12-01"]]);
   expect(recordsToKeep(rows, days).map(x => x.entry_id)).toEqual(["kept"]);
   expect(recordsToKeep(rows, days.slice(0, 1))).toEqual([]);
+});
+
+afterEach(() => { vi.useRealTimers(); });
+// Work on a day off that was only clocked carries no mark of the server, and is in no hours: nothing else names it.
+test("a day with clock times and no record is listed as such once it is over, whatever was planned", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-04T12:00:00+09:00") });
+  const plans = [["WORK", ["NO_RECORD"]], ["WEEKLY_HOLIDAY", []], ["NO_SCHEDULE", ["NO_SCHEDULE"]], ["WORK", []]] as const;
+  const days = plans.map((_, i) => `2026-12-0${i + 1}`);
+  const cells = plans.map(([plan_kind, marks], i) => ({ date: days[i], plan_kind, marks, clocked: true, recognised: 0, unrecognised: 0, not_worked: 0 }));
+  const totals = { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 };
+  const row = (name: string, own: readonly object[]) => ({ employee_id: name, employee_number: name, name, own: false, cells: own, totals });
+  const settled = { ...cells[1], after_close: { owed: false, clocked_at: "2026-12-03T00:00:00Z" } };
+  const rows = [row("a", cells), row("b", [cells[1]!]), row("c", [settled])] as unknown as Parameters<typeof extractOpenIssues>[0];
+  expect(extractOpenIssues(rows).map((x) => `${x.name} ${x.date.slice(8)} ${x.mark}`)).toEqual(["a 01 CLOCKED", "a 02 CLOCKED", "b 02 CLOCKED", "a 03 NO_SCHEDULE"]);
+  expect(filterMonthRows(rows, "issues").map((r) => r.name)).toEqual(["a", "b"]);
+  expect(summarizeDailyFooter(rows, days).issueCount).toBe(4);
 });

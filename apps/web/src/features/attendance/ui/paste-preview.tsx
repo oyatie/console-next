@@ -23,6 +23,12 @@ const refusalKey: Record<PasteRefusal, MessageId> = {
   noCells: "attendanceRecords.paste.refusal.noCells",
 };
 
+/** Whether a person's days are taken, and how many of them are left out and why. */
+const statusText = ({ writable, skipped }: PreviewRow) => {
+  if (writable) return withLeft(t("attendanceRecords.paste.preview.writable"), skipped);
+  return Object.keys(skipped).some((why) => why !== "locked") ? leftText(skipped) : t("attendanceRecords.paste.preview.locked");
+};
+
 const takes = (person: PastePerson | undefined, date: string) => Boolean(person && !person.own && !person.closed && (person.on?.(date) ?? true));
 
 /** Every attendance paste stops here until the user reviews the target people, dates, values, and skipped input. */
@@ -41,7 +47,7 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
     const identity = identities.get(cell.r);
     const row = groups.get(person.employee_id) ?? { key: person.employee_id, employeeNumber: person.employee_number, name: person.name, sourceName: identity?.name || null, department: identity?.department || null, writable: false, skipped: {}, values: {} };
     row.writable ||= !why;
-    if (why && why !== "locked") tally(row.skipped, why);
+    if (why) tally(row.skipped, why);
     row.values[cell.date] = cell.value;
     groups.set(person.employee_id, row);
   }
@@ -53,7 +59,7 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
     { header: t("attendanceRecords.grid.number"), cell: (row) => row.employeeNumber ?? "–", fit: true },
     { header: t("attendanceRecords.paste.preview.name"), cell: (row) => row.sourceName && row.sourceName !== row.name ? `${row.sourceName} → ${row.name}` : row.name },
     { header: t("attendanceRecords.paste.preview.department"), cell: (row) => row.department ?? "–" },
-    { header: t("attendanceRecords.paste.preview.status"), cell: (row) => row.writable ? t("attendanceRecords.paste.preview.writable") : leftText(row.skipped) || t("attendanceRecords.paste.preview.locked"), fit: true },
+    { header: t("attendanceRecords.paste.preview.status"), cell: statusText, fit: true },
     ...dates.map((date) => ({ header: date.slice(5), cell: (row: PreviewRow) => row.values[date] ?? "–", fit: true })),
   ];
   return (

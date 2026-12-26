@@ -14,7 +14,8 @@ use super::closed_month::{lock_september, unlock};
 use super::half_leave::half_day;
 use super::own_month::{linked, on, read};
 use super::own_uncounted::clocks;
-use super::support::{TestReads, World, seed};
+use super::save::{cell, save};
+use super::support::{TestReads, World, key, seed};
 
 const MONDAY: Date = date!(2026 - 09 - 14);
 
@@ -273,4 +274,16 @@ async fn a_payroll_lock_says_whose_payroll_it_locks(owner: PgPool) {
         };
         assert_eq!(found, Some(expected), "after {step}");
     }
+
+    // The attendance month is open, so the day is settled by recording it, for the whole company too.
+    let whole = "UPDATE period_locks SET pay_group_id = NULL, period_end = '2026-09-30'";
+    seed(&w.owner, whole.to_owned()).await;
+    assert_eq!(board(&w).await.1.len(), 1);
+    let (hr, key) = (w.hr(), key());
+    let recorded = save(vec![cell(&w, 0, MONDAY, "=")]);
+    let saved = w.store.save_entries(&hr, &key, recorded).await;
+    saved.unwrap();
+    let (grid, marked) = board(&w).await;
+    let lock = grid.summary.unwrap().after_close_payroll_lock;
+    assert_eq!((marked, lock), (vec![], None));
 }

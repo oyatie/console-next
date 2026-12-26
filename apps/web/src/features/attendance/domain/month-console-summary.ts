@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components, operations } from "@console/api/schema";
+import { todayKst } from "../../../lib/pure/today";
 import { markTone } from "./day";
 import { cellOn } from "./grid";
 
@@ -21,12 +22,15 @@ export type OpenIssueRow = {
   name: string;
   own: boolean;
   date: string;
-  mark: Mark | "AFTER_CLOSE";
+  /** `CLOCKED`: it has clock times and no record. */
+  mark: Mark | "AFTER_CLOSE" | "CLOCKED";
   tone: "danger" | "warn" | "info";
   recognised: number;
   unrecognised: number;
   notWorked: number;
   short_minutes?: number;
+  clocked?: boolean;
+  half_leave?: string[];
 };
 
 const HOLIDAY_KINDS = new Set([
@@ -65,8 +69,10 @@ function primaryMark(marks: readonly Mark[], declared: boolean): { mark: Mark; t
 /** Whether a day waits for the decision that `filter` asks about. */
 const waits = (cell: GridRow["cells"][number], filter: AfterCloseFilter) => cell.after_close?.owed === (filter === "owed");
 
-const hasIssue = (r: GridRow) =>
-  r.totals.blocking + r.totals.decision > 0 || r.cells.some(c => c.after_close?.owed || (c.marks?.length ?? 0) > 0);
+/** The server marks no work on a day off that was only clocked, and it is in no hours. Today may still be worked. */
+const onlyClocked = (c: GridRow["cells"][number]) => Boolean(c.clocked && !c.after_close && !c.marks?.length && c.date < todayKst());
+const isOpen = (c: GridRow["cells"][number]) => Boolean(c.after_close?.owed || c.marks?.length || onlyClocked(c));
+const hasIssue = (r: GridRow) => r.totals.blocking + r.totals.decision > 0 || r.cells.some(isOpen);
 
 /** Pay may change by the day, and its record can stay as it is. */
 export const toKeep = (late: AfterClose | undefined) =>
@@ -162,10 +168,10 @@ export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseF
   const items: OpenIssueRow[] = [];
   for (const row of rows) {
     for (const cell of row.cells) {
-      const marks = cell.marks ?? [];
-      const late = filter ? waits(cell, filter) : cell.after_close?.owed;
-      if (!late && (filter || marks.length === 0)) continue;
-      const { mark, tone } = late ? { mark: "AFTER_CLOSE" as const, tone: filter === "as_scheduled" ? "info" as const : "warn" as const } : primaryMark(marks, cell.entry_kind === "DECLARED");
+      if (!(filter ? waits(cell, filter) : isOpen(cell))) continue;
+      const late = filter || cell.after_close?.owed;
+      const { mark, tone } = late ? { mark: "AFTER_CLOSE" as const, tone: filter === "as_scheduled" ? "info" as const : "warn" as const }
+        : onlyClocked(cell) ? { mark: "CLOCKED" as const, tone: "info" as const } : primaryMark(cell.marks ?? [], cell.entry_kind === "DECLARED");
       items.push({
         key: `${row.employee_id}|${cell.date}`,
         employeeId: row.employee_id,
@@ -173,12 +179,14 @@ export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseF
         name: row.name,
         own: row.own,
         date: cell.date,
-        mark,
+        mark: cell.clocked && mark === "NO_RECORD" ? "CLOCKED" : mark,
         tone,
         recognised: cell.recognised,
         unrecognised: cell.unrecognised,
         notWorked: cell.not_worked,
         short_minutes: cell.after_close?.short_minutes,
+        clocked: cell.clocked,
+        half_leave: cell.half_leave,
       });
     }
   }
@@ -210,7 +218,7 @@ export function summarizeDailyFooter(rows: readonly GridRow[], days: readonly st
       const cell = cellOn(row, date);
       if (!cell) continue;
       if (cell.recognised > 0) workedCount[c]! += 1;
-      if (cell.after_close?.owed || (cell.marks?.length ?? 0) > 0) issueCount += 1;
+      if (isOpen(cell)) issueCount += 1;
       const isHolidayOrRest = cell.plan_kind !== "WORK" && cell.plan_kind !== "NO_SCHEDULE";
       const approved = isHolidayOrRest
         ? Math.max(0, cell.recognised - cell.unrecognised)
