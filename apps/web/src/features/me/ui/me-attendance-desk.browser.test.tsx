@@ -89,6 +89,8 @@ async function open(width = 1440) {
   await app.page.setViewportSize({ width, height: 900 });
   await app.page.reload();
   await expectElement(app.page.getByText("Late in 2026-11")).toBeVisible();
+  // The held place of the next press gives way to its button when the records are read, which can be after the lists.
+  await expectElement(button(clocks[0]?.kind === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN")).toBeVisible();
 }
 /** Where everything in the page stands and what it says. */
 const drawn = (within = "main") => app.page.locator(within).locator("*").evaluateAll(all => all.map(el => {
