@@ -9,9 +9,10 @@ use uuid::Uuid;
 
 /// Selects the `people` of the run `$run` with confirmed overtime that its last calculation pays nothing for, and
 /// their `minutes`. A line that is not calculated yet says nothing either way and is left out, and so are the held
-/// hours of an earlier run: those are confirmed only once a pay has them. An hour of the run's own days that the
-/// pay names as paid by another run already gets nothing here and is not missing.
-/// shortcut: hours that no reader could read are not in the sum, until an answer states them.
+/// hours of an earlier run: those are confirmed only once a pay has them.
+/// shortcut: of whole pays, not of hours. Any amount for overtime counts as all hours paid, and an hour that another
+/// run has paid counts as unpaid, until the entries of a pay are held against the closed hours of each day. Hours
+/// that no reader could read are not in the sum, until an answer states them.
 #[macro_export]
 macro_rules! overtime_without_pay {
     ($run:literal) => {
@@ -24,15 +25,7 @@ macro_rules! overtime_without_pay {
              SELECT count(DISTINCT COALESCE(e.employee_id, e.line_id)) AS people, \
                     COALESCE(sum(h.minutes), 0)::bigint AS minutes \
              FROM payroll_run_exceptions e CROSS JOIN LATERAL (SELECT COALESCE( \
-               (e.detail->>'overtime_minutes')::bigint, round((e.detail->>'overtime_hours')::numeric * 60)::bigint) \
-               - CASE WHEN e.line_id IS NULL THEN 0 ELSE (SELECT COALESCE(sum(o.to_minutes - o.from_minutes), 0) \
-                 FROM payroll_overtime_settlements o JOIN payroll_draft_runs own ON own.id = o.run_id \
-                 WHERE o.run_id = ",
-            $run,
-            " AND o.employee_id = e.employee_id AND o.pay_component = 'OVERTIME' AND o.prior_won > 0 \
-                 AND o.work_date BETWEEN COALESCE(own.variable_period_start, own.period_start) AND COALESCE(own.variable_period_end, own.period_end) \
-                 AND o.revision = (SELECT max(s.revision) FROM payroll_wage_sources s \
-                   WHERE (s.org_id, s.run_id, s.employee_id) = (o.org_id, o.run_id, o.employee_id))) END AS minutes) h \
+               (e.detail->>'overtime_minutes')::bigint, round((e.detail->>'overtime_hours')::numeric * 60)::bigint) AS minutes) h \
              WHERE e.run_id = ",
             $run,
             " AND e.kind = 'OVERTIME_ALLOWANCE' AND e.status = 'CONFIRMED' AND h.minutes > 0 \

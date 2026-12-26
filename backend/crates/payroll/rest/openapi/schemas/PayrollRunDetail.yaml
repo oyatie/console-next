@@ -52,8 +52,8 @@ properties:
   overtime_without_pay:
     type: [object, 'null']
     description: Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because
-      the pay names no overtime or 0 won. Hours that the pay names as paid by another run are left out. null when there
-      is none, and when scope_limited is true. Always sent; optional for older servers.
+      the pay names no overtime or 0 won. null when there is none, and when scope_limited is true. Always sent; optional
+      for older servers.
     required: [people, minutes]
     properties:
       people: { type: integer, format: int64 }
