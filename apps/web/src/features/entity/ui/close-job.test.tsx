@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 
 const view = { people: [{ employee_id: "p1", name: "Kim" }], units: [] } as unknown as ClosePlanView;
-const failed = (failure: object) => html(<CloseJobPanel view={view} job={{ state: "FAILED", closed_on: "2026-12-31", lines: [], failure } as unknown as CloseJob} />);
+const failed = (failure: object, lines: object[] = []) => html(<CloseJobPanel view={view} job={{ state: "FAILED", closed_on: "2026-12-31", lines, failure } as unknown as CloseJob} />);
 const locked = (domain: string, lock_id: string) => ({ code: "period_locked", day: "2026-12-31", domain, lock_id, period_start: "2026-12-01", period_end: "2026-12-31" });
 const people = (count: number) => t("workplace.close.job.failure", { count });
 
@@ -56,7 +56,7 @@ test("who may not unlock a period reads who can, and gets no link", () => {
 test("whoever else could not go is still named beside a locked period", () => {
   const page = failed({ code: "close_plan_refused", refusals: [{ employee_id: "p1", code: "assignment_after_move" }, locked("payroll", "l1")] });
   expect(page).toContain("Payroll December 2026 (12/31/2026): locked");
-  expect(page).toContain(people(1));
+  expect(page).toContain(`${people(1)} · Nothing changed. Plan again.`);
   expect(page.match(/<li [^>]*>Kim:/g)).toHaveLength(1);
 });
 
@@ -68,6 +68,18 @@ test("a failure that is about nobody gives its reason, never a plan for nobody",
     expect(page).not.toContain(people(0));
     expect(page).not.toContain(people(1));
   }
+});
+
+test("a close refused after it had waited says what stays, never that nothing changed", () => {
+  const line = (action: string, done: boolean) => ({ action, done });
+  const refused = (...lines: object[]) => failed({ code: "org_unit_has_members", refusals: null }, lines);
+  const left = line("DISSOLVE", false);
+  // Moved departments and people who left are no transfers: the number counts the transferred only.
+  expect(refused(line("TRANSFER", true), line("TRANSFER", true), line("MOVE", true), line("EXIT", true), left)).toContain("2 people already transferred stay transferred. Plan the rest again.");
+  expect(refused(line("TRANSFER", true), left)).toContain("1 person already transferred stays transferred. Plan the rest again.");
+  expect(refused(line("MOVE", true), left)).toContain("What was already carried out stays. Plan the rest again.");
+  expect(refused(line("TRANSFER", true), left)).not.toContain("Nothing changed");
+  expect(refused(line("TRANSFER", false), left)).toContain("Nothing changed. Plan again.");
 });
 
 test("an exit from before the plan is named with its own day, and another closing date is not offered", () => {
