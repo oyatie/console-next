@@ -4,54 +4,17 @@ import { expect as browserExpect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { mountBrowserModule, scanWcag22Matrix, type MountedGallery } from "../../../lib/gallery-browser-test";
 
+const [fixture] = Object.values(import.meta.glob<string>("./saved-sheets.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let mounted: MountedGallery;
 
-// Three sheets, in Console, on a phone. Two have all their columns as saved; the first of them leaves out headings of
-// fields that no other column brings, and more than are named. The third was never confirmed. What is sent is read as the
-// server reads it: a sheet all of whose columns are given is confirmed, another one waits as before.
+// In Console, on a phone. A sheet all of whose columns are given is confirmed, another one waits as before.
 beforeAll(async () => {
   await loadCatalog("ko");
   mounted = await mountBrowserModule({
     slug: "import-saved-sheets-test",
     readySelector: "#import-sheets-saved",
     viewport: { width: 390, height: 844 },
-    moduleCode: `
-      import React, { useState } from 'react';
-      import { createRoot } from 'react-dom/client';
-      import { loadCatalog } from '@console/i18n';
-      import { SheetsPanel } from '/apps/web/src/features/import/ui/sheets-panel.tsx';
-      import '/apps/web/src/app.css';
-      await loadCatalog('ko');
-      document.documentElement.dataset.experience = 'console';
-      const column = (letter, label, target = null, source = 'remembered') => ({ column: letter, label, target, source, filled: 2 });
-      const sheet = (name, columns, known = {}) => ({
-        name, status: 'needs_mapping', needs_confirmation: true, rows: 2, header_row: 1, columns: [column('A', 'Name', 'name'), ...columns],
-        left_out: columns.filter(c => c.label && !c.target).map(c => ({ column: c.column, heading: c.label, catalogue_target: known[c.column] })),
-      });
-      const first = [
-        sheet('Staff', ['Mobile', 'Locker', 'Size', 'Licence 1', 'Licence 2', 'Bus', ''].map((label, i) => column('BCDEFGH'[i], label)), { B: 'phone', E: 'qualifications', F: 'qualifications' }),
-        sheet('Site', [column('B', 'Phone')], { B: 'phone' }),
-        sheet('New', [column('B', 'Team', 'org_unit', 'catalog')]),
-      ];
-      const read = (sheets, m) => sheets.map(s => {
-        if (m[s.name]?.skip) return { name: s.name, status: 'skipped', source: 'operator', rows: 0 };
-        const given = m[s.name]?.columns;
-        return given ? { ...s, status: 'mapped', needs_confirmation: false, left_out: [], columns: s.columns.map(c => ({ ...c, target: given[c.column], source: 'operator' })) } : s;
-      });
-      window.sent = [];
-      const Panel = () => {
-        const [mapping, setMapping] = useState({});
-        const [preview, setPreview] = useState({ run_id: 'run-1', sheets: first, available_targets: ['name', 'phone', 'job', 'org_unit', 'qualifications'] });
-        const onRemap = m => {
-          window.sent.push(m);
-          if (window.refuse) return;
-          setMapping(m);
-          setPreview({ ...preview, run_id: 'run-' + (window.sent.length + 1), sheets: read(preview.sheets, m) });
-        };
-        return React.createElement(SheetsPanel, { preview, mapping, busy: false, onRemap, onAnswer: setMapping });
-      };
-      createRoot(document.getElementById('root')).render(React.createElement('main', { style: { overflowX: 'auto' } }, React.createElement(Panel)));
-    `,
+    moduleCode: `import ${JSON.stringify(fixture)};`,
   });
 }, 60_000);
 
@@ -76,7 +39,7 @@ const sent = () => mounted.page.evaluate(() => (window as unknown as { sent: unk
 
 test("the one click names what it leaves out, and a heading of a known field is taken there in one press", async () => {
   await says("Staff", 1, "Mobile, Licence 1, Licence 2, Locker");
-  await says("Site", 1, "Phone");
+  await says("Site", 1, "Phone, Locker");
   await browserExpect(mounted.page.locator("#import-sheets-saved > li")).toHaveCount(2);
   expect(await mounted.page.locator("main").evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
   await take("Staff", "Mobile", "phone").check();
@@ -90,7 +53,7 @@ test("the one click names what it leaves out, and a heading of a known field is 
   await confirm(2).click();
   expect(await sent()).toEqual([{
     Staff: { header_row: 1, columns: { A: "name", B: "phone", C: null, D: null, E: null, F: null, G: null, H: null } },
-    Site: { header_row: 1, columns: { A: "name", B: null } },
+    Site: { header_row: 1, columns: { A: "name", B: null, C: null } },
   }]);
 }, 60_000);
 
@@ -107,14 +70,14 @@ test("what is chosen in a sheet's columns stands beside the button and is what i
   await button(t("importSheet.map", { name: "Site" })).click();
   await browserExpect(field("Staff", "D", "Size")).toHaveCount(0);
   await field("Site", "B", "Phone").selectOption("phone");
-  await says("Site", 2);
+  await says("Site", 2, "Locker");
   await browserExpect(take("Site", "Phone", "phone")).toBeChecked();
   await button(t("importSheet.map", { name: "Staff" })).click();
   await browserExpect(field("Staff", "D", "Size")).toHaveValue("job");
   await confirm(2).click();
   expect(await sent()).toEqual([{
     Staff: { header_row: 1, columns: { A: "name", B: "phone", C: null, D: "job", E: null, F: null, G: null, H: null } },
-    Site: { header_row: 1, columns: { A: "name", B: "phone" } },
+    Site: { header_row: 1, columns: { A: "name", B: "phone", C: null } },
   }]);
 }, 60_000);
 
@@ -130,7 +93,7 @@ test("a sheet saved alone sends nothing of the others and takes nothing from the
   await page.evaluate(() => Object.assign(window, { refuse: false }));
   await button(t("importSheet.map.save", { name: "Site" })).click();
 
-  const site = { header_row: 1, columns: { A: "name", B: "phone" } };
+  const site = { header_row: 1, columns: { A: "name", B: "phone", C: null } };
   await browserExpect(item("Site")).toHaveCount(0);
   expect(await sent()).toEqual([{ Site: site }, { Site: site }]);
   // The first sheet that waits is open, with its choice and every column, the one without a heading too.
@@ -142,17 +105,32 @@ test("a sheet saved alone sends nothing of the others and takes nothing from the
 }, 60_000);
 
 test("a sheet that cannot be sent as it stands says why in its place, and the others can still be confirmed", async () => {
-  await field("Staff", "D", "Size").selectOption("name");
-  await browserExpect(item("Staff")).toContainText(`Staff · ${t("importSheet.map.problem.duplicate")}`);
+  const { page } = mounted;
+  await take("Staff", "Mobile", "phone").check();
+  await field("Staff", "D", "Size").selectOption("phone");
+  const twice = `${t("importSheet.map.problem.duplicate", { field: t("import.target.phone"), count: 2 })}: Mobile, Size`;
+  await browserExpect(item("Staff")).toContainText(`Staff · ${twice}`);
+  await browserExpect(item("Staff").locator('[data-tone="warn"] > svg')).toBeVisible();
   await confirm(1).click();
   await browserExpect(item("Site")).toHaveCount(0);
-  await browserExpect(item("Staff")).toContainText(t("importSheet.map.problem.duplicate"));
+  await browserExpect(item("Staff")).toContainText(twice);
   await browserExpect(confirm(1)).toHaveCount(0);
+  // Each name leads to its column, also when another sheet's columns are open.
+  await button(t("importSheet.map", { name: "New" })).click();
+  await item("Staff").getByRole("button", { name: "Size", exact: true }).click();
+  await browserExpect(field("Staff", "D", "Size")).toBeFocused();
+  await browserExpect(page.getByRole("region", { name: t("importSheet.sheet", { name: "Staff" }), exact: true })).toContainText(twice);
+  await field("Staff", "A", "Name").selectOption("");
+  await button(t("importSheet.map.problem.name")).click();
+  await browserExpect(page.getByRole("heading", { name: t("importSheet.sheet", { name: "Staff" }) })).toBeFocused();
+  await field("Staff", "A", "Name").selectOption("name");
   await field("Staff", "D", "Size").selectOption("");
   await browserExpect(confirm(1)).toBeVisible();
   await mounted.page.getByRole("checkbox", { name: t("importSheet.map.skip", { name: "Staff" }) }).check();
   await browserExpect(item("Staff")).toHaveText(`Staff · ${t("importSheet.status.skipped")}`);
-  await confirm(1).click();
+  // Nothing is left to confirm beside it.
+  await browserExpect(confirm(1)).toHaveCount(0);
+  await button(t("importSheet.map.save", { name: "Staff" })).click();
   // What was sent is done with: the sheet stands as it was read, and is read anew from there.
   await button(t("importSheet.remap", { name: "Staff" })).click();
   await mounted.page.getByRole("checkbox", { name: t("importSheet.map.skip", { name: "Staff" }) }).uncheck();
@@ -169,5 +147,15 @@ test("the count of the rest opens the sheet's columns", async () => {
 }, 60_000);
 
 test("the list reads in both themes, on a phone and a desktop", async () => {
+  await field("Staff", "D", "Size").selectOption("name");
+  await browserExpect(item("Staff").locator('[data-tone="warn"]')).toBeVisible();
   expect(await scanWcag22Matrix(mounted.page)).toEqual([]);
+}, 60_000);
+
+test("whatever is answered, in whatever order the readings come, the list, the columns and the click say the same", async () => {
+  const wrong = await mounted.page.evaluate(() => {
+    const { machine } = window as unknown as { machine: (seed: number, steps: number) => string | null };
+    return Array.from({ length: 150 }, (_, i) => machine(i * 7_919 + 1, 40)).filter(Boolean).slice(0, 3);
+  });
+  expect(wrong).toEqual([]);
 }, 60_000);

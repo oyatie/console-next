@@ -6,8 +6,8 @@ import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
 import type { ImportPreview, ImportSheet } from "../domain/contract";
-import { confirmingSaved, draftIn, draftOf, sheetsToMap, type Draft, type Drafts, type Mapping } from "../domain/mapping";
-import { fieldLabel, importError, sourceLabel } from "../present";
+import { answer, confirmingSaved, draftOf, sheetsToMap, unsentAfter, type Answers, type Draft, type Mapping, type Unsent } from "../domain/mapping";
+import { columnFieldId, fieldLabel, importError, sourceLabel } from "../present";
 import { ColumnLabel } from "./column-label";
 import { IMPORT_SHEET_STATUS, labeled } from "../../../lib/labels";
 import { EnumValue } from "../../../ui/enum-value";
@@ -23,9 +23,10 @@ const headingId = (sheet: string) => `import-sheet-${encodeURIComponent(sheet)}`
  * the built-in labels, the tenant's memory or the operator said so). A sheet whose header it could not find is
  * opened for mapping at once; any sheet can be remapped or skipped. Saving reads the same file again.
  *
- * What is chosen for a sheet is one draft, whether in its columns or beside the button, and stays while the page is open:
- * another sheet opened, or another reading of the file, takes nothing from it until it was sent itself. It is not kept in
- * the mapping, which the server takes for a person's confirmation once it names every column that has a field.
+ * A sheet stands as the last reading has it, under what a person answered since, in its columns or beside the button. An
+ * answer stays until a reading was made with it, whichever sheet is opened or saved and whenever the reading comes. It is
+ * not kept in the mapping before that: the server takes a sheet for confirmed once the mapping names every column that has
+ * a field.
  */
 export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAnswer }: {
   preview: ImportPreview;
@@ -38,21 +39,22 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAns
 }) {
   const waiting = () => sheetsToMap(preview.sheets)[0]?.name ?? null;
   const [open, setOpen] = useState(waiting);
-  const [drafts, setDrafts] = useState<Drafts>(new Map());
+  const [unsent, setUnsent] = useState<Unsent>(new Map());
   const [run, setRun] = useState(preview.run_id);
-  const [sent, setSent] = useState<{ mapping: Mapping; sheets: readonly string[] }>({ mapping: {}, sheets: [] });
   if (run !== preview.run_id) {
     setRun(preview.run_id);
-    setOpen(waiting);
-    // The drafts that this reading was made with are done with.
-    setDrafts(new Map([...drafts].filter(([name]) => !(sent.sheets.includes(name) && sent.mapping[name] === mapping[name]))));
+    const left = unsentAfter(unsent, mapping);
+    setUnsent(left);
+    // A sheet that was read has no line beside the button any more: an answer that this reading missed shows in its columns.
+    const missed = preview.sheets.find((s) => s.status === "mapped" ? left.has(s.name) : s.status === "skipped" && left.get(s.name)?.skip === false);
+    const answering = sheetsToMap(preview.sheets).find((s) => s.name === open && left.has(s.name));
+    setOpen((missed ?? answering)?.name ?? waiting);
   }
-  const draft = (s: ImportSheet) => draftIn(drafts, s, mapping);
-  const onDraft = (s: ImportSheet, d: Draft) => setDrafts((all) => new Map(all).set(s.name, d));
-  const send = (next: Mapping, sheets: readonly string[]) => (setSent({ mapping: next, sheets }), onRemap(next));
-  const confirm = (sheets: readonly ImportSheet[]) => send(confirmingSaved(mapping, sheets, drafts), sheets.map((s) => s.name));
+  const draft = (s: ImportSheet) => draftOf(s, mapping[s.name], unsent.get(s.name));
+  const onAnswerFor = (s: ImportSheet, a: Answers) => setUnsent((all) => new Map(all).set(s.name, answer(all.get(s.name), a)));
+  const confirm = (sheets: readonly ImportSheet[]) => onRemap(confirmingSaved(mapping, sheets, unsent));
   // r3:hire-18: a sheet skipped because an earlier import skipped it is read this time, in place.
-  const unskip = (name: string) => send({ ...mapping, [name]: { skip: false } }, [name]);
+  const unskip = (s: ImportSheet) => (onAnswerFor(s, { skip: false }), onRemap({ ...mapping, [s.name]: { skip: false } }));
   const needsMapping = preview.sheets.filter((s) => s.status === "needs_mapping" && !s.needs_confirmation).length;
   return (
     <section className="card" aria-labelledby="import-sheets">
@@ -61,26 +63,26 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap, onAns
       </div>
       {needsMapping > 0 && <p className={`muted ${css.inset}`}>{t("importSheet.needs", { count: needsMapping })}</p>}
       <ExitColumns key={preview.run_id} sheets={preview.sheets} mapping={mapping} busy={busy} onAnswer={onAnswer} />
-      <SavedSheets sheets={preview.sheets} mapping={mapping} busy={busy} draft={draft} onDraft={onDraft} onConfirm={confirm} onColumns={(name) => {
+      <SavedSheets sheets={preview.sheets} mapping={mapping} busy={busy} draft={draft} onAnswer={onAnswerFor} onConfirm={confirm} onColumns={(name, column) => {
         setOpen(name);
-        focusSoon(headingId(name));
+        focusSoon(column ? columnFieldId(name, column) : headingId(name));
       }} />
       <CommandError error={remapError} own={importError} />
       {preview.sheets.map((s) => (
-        <SheetRow key={s.name} s={s} d={draft(s)} open={open === s.name} busy={busy} targets={preview.available_targets} onOpen={() => setOpen(open === s.name ? null : s.name)} onDraft={(d) => onDraft(s, d)} onSave={() => confirm([s])} onUnskip={() => unskip(s.name)} />
+        <SheetRow key={s.name} s={s} d={draft(s)} open={open === s.name} busy={busy} targets={preview.available_targets} onOpen={() => setOpen(open === s.name ? null : s.name)} onAnswer={(a) => onAnswerFor(s, a)} onSave={() => confirm([s])} onUnskip={() => unskip(s)} />
       ))}
     </section>
   );
 }
 
-function SheetRow({ s: sh, d, open, busy, targets, onOpen, onDraft, onSave, onUnskip }: {
+function SheetRow({ s: sh, d, open, busy, targets, onOpen, onAnswer, onSave, onUnskip }: {
   s: ImportSheet;
   d: Draft;
   open: boolean;
   busy: boolean;
   targets: readonly string[];
   onOpen: () => void;
-  onDraft: (d: Draft) => void;
+  onAnswer: (a: Answers) => void;
   onSave: () => void;
   onUnskip: () => void;
 }) {
@@ -114,7 +116,7 @@ function SheetRow({ s: sh, d, open, busy, targets, onOpen, onDraft, onSave, onUn
         />
       )}
       {!open && sh.status === "empty" && <p className={`muted ${css.inset}`}>{t("importSheet.empty")}</p>}
-      {open && <div className={css.edge}><SheetEditor sheet={sh} draft={d} targets={targets} busy={busy} onDraft={onDraft} onSave={onSave} /></div>}
+      {open && <div className={css.edge}><SheetEditor sheet={sh} draft={d} targets={targets} busy={busy} onAnswer={onAnswer} onSave={onSave} /></div>}
     </section>
   );
 }

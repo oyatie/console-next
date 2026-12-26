@@ -15,6 +15,8 @@ export const classLabel = (c: Classification) => t(`import.class.${c}`);
 export const outcomeLabel = (o: ImportOutcome) => label(IMPORT_OUTCOME, o);
 /** Where a column's meaning came from: the built-in labels, the tenant's memory, or the operator just now. */
 export const sourceLabel = (s: string) => known(`importSheet.source.${s}`, s);
+/** The page's id of the choice that says what a sheet's column is. */
+export const columnFieldId = (sheet: string, column: string) => `import-column-${encodeURIComponent(sheet)}-${column}`;
 export const candidateBasisLabel = (basis: string) => known(`importValues.basis.${basis}`, basis);
 
 // Nothing plans the route `employment_type` any more, but a file checked by the release before still shows it: its words may go one release after this.

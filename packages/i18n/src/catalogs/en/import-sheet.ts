@@ -45,7 +45,7 @@ export const enImportSheet = {
   "importSheet.map.save": "Read {name} again with this mapping",
   "importSheet.map.problem.header": "Choose the header row",
   "importSheet.map.problem.name": "Choose one name column",
-  "importSheet.map.problem.duplicate": "The same employee field is chosen for two columns; keep one",
+  "importSheet.map.problem.duplicate": "{field} is on {count, number} columns",
   "importSheet.map.problem.restricted": "Restricted columns cannot be mapped to ordinary employee fields",
   "importSheet.map.problem.yearBase": "Enter the day two-digit years are read as on or before",
   "importSheet.exit.question": "The day in the {label} column · {sheets}",

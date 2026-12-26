@@ -7,7 +7,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { loadCatalog } from "@console/i18n";
 import { queryDefaults } from "../../../lib/react/query-defaults";
 import type { ImportDryRun, ImportSheet } from "../domain/contract";
-import { draftOf } from "../domain/mapping";
+import { answer, draftOf, type Answers } from "../domain/mapping";
 import { initialPicks } from "../domain/steps";
 import { ImportCrews } from "./import-crews";
 import { NewDepartments } from "./new-departments";
@@ -34,8 +34,8 @@ const sheet = {
 } as ImportSheet;
 /** A sheet's mapping with a hire date column, so the two-digit-year approval is offered. */
 export const Sheet = () => {
-  const [draft, onDraft] = useState(() => draftOf(sheet));
-  return <SheetEditor sheet={sheet} draft={draft} targets={["name", "hire_date"]} busy={false} onDraft={onDraft} onSave={() => undefined} />;
+  const [own, setOwn] = useState<Answers>({});
+  return <SheetEditor sheet={sheet} draft={draftOf(sheet, undefined, own)} targets={["name", "hire_date"]} busy={false} onAnswer={(a) => setOwn((before) => answer(before, a))} onSave={() => undefined} />;
 };
 
 const component = new URLSearchParams(location.search).has("sheet") ? Sheet : Screen;
