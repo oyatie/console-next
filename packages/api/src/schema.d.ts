@@ -19005,7 +19005,7 @@ export interface components {
             left_out_minutes?: number;
             /** @description The last clock-in or clock-out is missing, and the record does not answer for it, so nobody knows what comes on top of left_out_minutes. Absent when false. */
             time_missing?: boolean;
-            /** @description Planned and not clocked, away in between included and half a day of leave left out, where no record can stay. Absent within the minutes the company takes notice of. */
+            /** @description Planned and not clocked, away in between included and approved leave left out, where no record can stay. Absent within the minutes the company takes notice of. */
             short_minutes?: number;
         };
         AttendanceBoardGroup: {
@@ -19753,7 +19753,7 @@ export interface components {
             after_close_as_scheduled_days?: number;
             /**
              * Format: int64
-             * @description Clocked after a close and in nobody's pay, left_out_minutes of the days together. All days, those that need a decision and those whose record HR kept too. Minutes that nobody knows, for want of a clock-in or a clock-out, are not in it.
+             * @description Clocked after a close and in nobody's pay, left_out_minutes of the days together. All days, those that need a decision and those whose record HR kept too. Minutes that nobody knows are not in it, for want of a clock-in or a clock-out, or of a schedule that says what fixed monthly pay holds of the day.
              */
             after_close_unpaid_minutes?: number;
             /** @description Payroll locks in force alone leave some of these days out, their attendance month having no close. */
