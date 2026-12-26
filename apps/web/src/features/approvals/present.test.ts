@@ -265,6 +265,12 @@ test("bulk select all stops at the server's batch limit and skips rows it cannot
   expect(all).not.toContain("org_change:bulk-0");
 });
 
+test("a payroll run is not approved in bulk: its row does not show the amounts", () => {
+  const run = bulkRow(1, { id: "payroll_run:run-1", source: { key: "payroll", label: "Payroll" }, viewer: { kind: "payroll_run", id: "run-1" } });
+  expect(bulkEligible(run)).toBe(false);
+  expect(Object.keys(bulkSelectAll([run, bulkRow(2)]))).toEqual(["org_change:bulk-2"]);
+});
+
 test("a row past the batch limit stays unchecked and unchecking frees a place", () => {
   const full = Object.fromEntries(Array.from({ length: MAX_BULK_APPROVALS }, (_, i) => [`id-${i}`, 1]));
   const extra = { id: "id-extra", revision: 2 };
