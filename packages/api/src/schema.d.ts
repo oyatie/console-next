@@ -19206,7 +19206,7 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
-            /** @description On a person's month: clock events no record of the day has taken in, or that the record was kept beside. Absent otherwise. */
+            /** @description On a person's month: clock events no record of the day has taken in, or that the record was kept beside. On the day board: those of a day without a record. Absent otherwise. */
             clock?: {
                 /** @description The first clock-in, in minutes of the date. */
                 in_minutes?: number;
@@ -19379,6 +19379,8 @@ export interface components {
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
             after_close?: components["schemas"]["AttendanceAfterClose"];
+            /** @description The person clocked on the day and no record holds the times, so nothing may record the day as scheduled unseen. Absent when not. */
+            clocked?: boolean;
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];

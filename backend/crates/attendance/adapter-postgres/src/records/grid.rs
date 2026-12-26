@@ -13,7 +13,7 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
-use super::clocks::clocks;
+use super::clocks::{clocks, unrecorded};
 use super::day::{add, as_shown, day_read, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
@@ -114,6 +114,7 @@ impl PgAttendanceStore {
                     let part_time = PartTime::load(tx, &ids, lead, last).await?;
                     let closes = Closes::load(tx).await?;
                     let positions = load_positions(tx, &ids).await?;
+                    let clocks = clocks(tx, &ids, first, last).await?;
                     let work_pattern_summary =
                         summarize_work_patterns(&u, page, today.clamp(first, last));
                     let rows = page
@@ -143,8 +144,10 @@ impl PgAttendanceStore {
                             .map(|(d, _, mut e, entry)| {
                                 settle(late(d), month_state, &mut e.marks);
                                 add(&mut totals, &e);
+                                let clock = clocks.get(&m.id).and_then(|days| days.get(&d));
                                 GridCell {
                                     after_close: late(d).and_then(LateDay::waiting),
+                                    clocked: unrecorded(clock.copied(), entry.as_ref()).is_some(),
                                     ..grid_cell(d, &e, entry.as_ref())
                                 }
                             })

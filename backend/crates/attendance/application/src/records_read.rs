@@ -249,6 +249,9 @@ pub struct GridCell {
     pub half_leave: Vec<HalfLeave>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_close: Option<AfterClose>,
+    /// Clocked, with no record that holds the times: only somebody who looks at them may record it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub clocked: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]

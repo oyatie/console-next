@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::own_month::OwnClock;
+use console_attendance_application::records_read::EntryRead;
+use console_attendance_domain::records::EntryKind;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
@@ -26,6 +28,11 @@ pub(super) fn kst(at: OffsetDateTime) -> (Date, i64) {
         at.date(),
         i64::from(at.hour()) * 60 + i64::from(at.minute()),
     )
+}
+
+/// The clock of a day whose `entry` holds nothing of it: there is none, or it is void.
+pub(super) fn unrecorded(clock: Option<OwnClock>, entry: Option<&EntryRead>) -> Option<OwnClock> {
+    clock.filter(|_| entry.is_none_or(|e| e.kind == EntryKind::Void))
 }
 
 /// Each person's first clock-in and last clock-out of each date. What follows a clock-in belongs

@@ -261,6 +261,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         off_work: e.off_work,
         half_leave: e.half_leave.clone(),
         after_close: None,
+        clocked: false,
     }
 }
 

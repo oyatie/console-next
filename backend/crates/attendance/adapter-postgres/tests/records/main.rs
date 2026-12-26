@@ -6,6 +6,7 @@ mod after_close_pay;
 mod after_close_scale;
 mod after_close_sequences;
 mod both_halves;
+mod clocked_days;
 mod close_marks;
 mod close_snapshot;
 mod close_snapshot_race;

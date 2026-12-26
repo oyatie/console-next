@@ -17,7 +17,7 @@ use time::macros::offset;
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::clocks::{StoredClock, kst, stored_clocks};
+use super::clocks::{StoredClock, kst, stored_clocks, unrecorded};
 use super::entries::current;
 use super::roster::{Member, load_members};
 use super::thresholds::RecordSettings;
@@ -79,9 +79,7 @@ pub(super) fn show_clocks(
     show_operators: bool,
 ) {
     for day in days {
-        let clock = clocks.remove(&day.date);
-        let free = |e: &EntryRead| e.kind == EntryKind::Void;
-        day.clock = clock.filter(|_| day.entry.as_ref().is_none_or(free));
+        day.clock = unrecorded(clocks.remove(&day.date), day.entry.as_ref());
         let Some(late) = late.remove(&day.date) else {
             continue;
         };
