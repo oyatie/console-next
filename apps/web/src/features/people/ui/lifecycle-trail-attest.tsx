@@ -16,7 +16,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { completeCaseItem, trailPayloadHash, LIFECYCLE_CASE_READS, type CaseItem, type CompleteItem } from "../api/lifecycle-trail";
 import { lifecycleTrailError, trailItemLabel } from "../present";
 
-export function AttestSheet({ caseId, item, onClose }: { caseId: string; item: CaseItem; onClose: () => void }) {
+export function AttestSheet({ caseId, item, rowId, onClose }: { caseId: string; rowId: string; item: CaseItem; onClose: () => void }) {
   const [date, setDate] = useState("");
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -28,7 +28,7 @@ export function AttestSheet({ caseId, item, onClose }: { caseId: string; item: C
     invalidates: LIFECYCLE_CASE_READS,
     settle: true,
     // The button that opened this is gone by then: the focus goes to the item it recorded.
-    onSuccess: () => { onClose(); focusSoon(`trail-${item.id}`); },
+    onSuccess: () => { onClose(); focusSoon(rowId); },
   });
   const ready = isDate(date) && name.trim() && URL.canParse(url) && new URL(url).protocol === "https:" && code && (!needsNote || note.trim());
   const [hash, setHash] = useState("");

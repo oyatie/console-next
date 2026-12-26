@@ -12,12 +12,12 @@ import { lifecycleTrailError } from "../present";
 
 const AttestSheet = lazy(() => chunk(import("./lifecycle-trail-attest")).then(m => ({ default: m.AttestSheet })));
 
-export function CaseItemAction({ caseId, item }: { caseId: string; item: CaseItem }) {
+export function CaseItemAction({ caseId, item, rowId }: { caseId: string; item: CaseItem; rowId: string }) {
   const [open, setOpen] = useState(false);
   if (!["OPEN", "BLOCKED", "PENDING_TRIGGER"].includes(item.status) || !item.owner_line || !item.completion_rule_ref) return null;
   const future = item.status === "PENDING_TRIGGER" || (item.opens_in_days !== null && item.opens_in_days > 0);
   return <><Button disabled={future} onClick={() => setOpen(true)}>{t("lifecycle.trail.attest")}</Button>
-    <Suspense fallback={null}>{open && <AttestSheet caseId={caseId} item={item} onClose={() => setOpen(false)} />}</Suspense></>;
+    <Suspense fallback={null}>{open && <AttestSheet caseId={caseId} item={item} rowId={rowId} onClose={() => setOpen(false)} />}</Suspense></>;
 }
 
 

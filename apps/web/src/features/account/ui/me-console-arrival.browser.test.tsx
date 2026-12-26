@@ -5,10 +5,10 @@ import { loadCatalog, t } from "@console/i18n";
 import { clearShifts, recordShifts } from "../../../../../../e2e/stability";
 import { mountBrowserModule, type MountedGallery } from "../../../lib/gallery-browser-test";
 
-const PROFILE = "/api/v1/me/profile", LOG = "/api/v1/me/access-log", RECOVERY = "/api/v1/tenant/ops-recovery";
+const ME = "/api/v1/users/me", PROFILE = "/api/v1/me/profile", LOG = "/api/v1/me/access-log", RECOVERY = "/api/v1/tenant/ops-recovery";
 const AT = "2026-11-26T00:00:00Z";
 const answers: Record<string, unknown> = {
-  "/api/v1/users/me": {
+  [ME]: {
     id: "u-1", display_name: "Kim", sign_in_id: "kim@saeon", employee_id: "e-1", employee_name: "Kim", employee_number: "NB-0001", employee_org_unit: "HR",
     employee_position: "Staff", employee_grade: "Staff", employee_hire_date: "2026-11-26", employee_employment_status: "ACTIVE", employee_link_status: "LINKED", is_tenant_ops: false,
   },
@@ -30,6 +30,7 @@ const own: Record<string, unknown> = {
 let mounted: MountedGallery;
 let held: Map<string, PromiseWithResolvers<void>>;
 let failing: Map<string, { status: number; headers?: Record<string, string> }>;
+let given: Map<string, unknown>;
 let landed: string[];
 beforeAll(async () => {
   await loadCatalog("ko");
@@ -45,6 +46,7 @@ beforeAll(async () => {
       import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
       import { configure } from '@console/api';
       import { loadCatalog } from '@console/i18n';
+      import { cachedQueriesWithPrefix, invalidatePaths } from '/apps/web/src/lib/query.ts';
       import { queryDefaults } from '/apps/web/src/lib/react/query-defaults.ts';
       import { MePage } from '/apps/web/src/features/account/ui/me-page.tsx';
       import '/apps/web/src/app.css';
@@ -52,14 +54,17 @@ beforeAll(async () => {
       await loadCatalog('ko');
       document.documentElement.dataset.experience = 'console';
       configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
-      let root;
-      window.openAccount = () => {
+      let root, client;
+      window.readAgain = path => { void invalidatePaths(client, [path]); };
+      window.forget = path => { for (const q of cachedQueriesWithPrefix(client, path)) client.getQueryCache().remove(q); };
+      window.openAccount = keep => {
         root?.unmount();
+        if (!keep) client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
         root = createRoot(document.getElementById('root'));
         const top = createRootRoute();
         const account = createRoute({ getParentRoute: () => top, path: '/account', component: () => h(MePage, { locale: h('select', { id: 'acct-locale' }), singleKeys: null }) });
         const router = createRouter({ routeTree: top.addChildren([account]), history: createMemoryHistory({ initialEntries: ['/account'] }) });
-        root.render(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: queryDefaults } }) }, h(RouterProvider, { router })));
+        root.render(h(QueryClientProvider, { client }, h(RouterProvider, { router })));
       };
       document.getElementById('root').dataset.ready = '';
     `,
@@ -71,18 +76,21 @@ beforeAll(async () => {
     await held.get(path)?.promise;
     const failure = failing.get(path);
     await route.fulfill({ status: failure?.status ?? 200, headers: failure?.headers, contentType: "application/json",
-      body: JSON.stringify(failure ? { error: { code: "refused", message: "refused" } } : answers[path] ?? own[path] ?? { items: [] }) });
+      body: JSON.stringify(failure ? { error: { code: "refused", message: "refused" } } : given.get(path) ?? answers[path] ?? own[path] ?? { items: [] }) });
     landed.push(path);
   });
 }, 60_000);
-beforeEach(() => { held = new Map(); failing = new Map(); landed = []; });
+beforeEach(() => { held = new Map(); failing = new Map(); given = new Map(); landed = []; });
 afterAll(async () => { await mounted?.close(); });
 
-const open = async () => {
+type Opened = { openAccount: (keep: boolean) => void; readAgain: (path: string) => void; forget: (path: string) => void };
+/** Opens the page as after a start, or with `keep` as on a way back to it, with what was read before. */
+const open = async (keep = false) => {
   await mounted.page.waitForTimeout(200);
   await mounted.page.evaluate(clearShifts);
-  await mounted.page.evaluate(() => (window as unknown as { openAccount: () => void }).openAccount());
+  await mounted.page.evaluate(keep => (window as unknown as Opened).openAccount(keep), keep);
 };
+const readAgain = (path: string) => mounted.page.evaluate(path => (window as unknown as Opened).readAgain(path), path);
 const section = (name: string) => mounted.page.getByRole("region", { name, exact: true });
 
 test.each(Object.keys(own))("nothing on the page moves when %s answers last", async last => {
@@ -114,5 +122,37 @@ test("a failed read is told in its own section, and neither its wait nor its ret
   await dom(retry).toHaveCount(0);
   await dom(section(t("account.profile"))).toBeVisible();
   again.resolve();
+  await dom(section(t("account.selfEdit.title")).getByRole("listitem")).toHaveCount(4);
+}, 30_000);
+
+test("an account that is linked to an employee while its page is open keeps the page and what is being typed", async () => {
+  given.set(ME, { ...answers[ME] as object, employee_id: null, employee_link_status: "UNLINKED" });
+  await open();
+  await mounted.page.getByRole("button", { name: t("account.name.edit"), exact: true }).click();
+  const name = mounted.page.getByRole("dialog").getByRole("textbox");
+  await name.fill("Kim L");
+  const profile = Promise.withResolvers<void>();
+  held.set(PROFILE, profile);
+  given.clear();
+  await readAgain(ME);
+  await expect.poll(() => landed).toContain(LOG);
+  await mounted.page.waitForTimeout(300);
+  await dom(name).toHaveValue("Kim L");
+  profile.resolve();
+  await expect.poll(() => landed).toContain(PROFILE);
+  await dom(name).toHaveValue("Kim L");
+}, 30_000);
+
+test("an account that could not be read again opens on what is known of it, not on a failure", async () => {
+  await open();
+  await dom(section(t("account.selfEdit.title")).getByRole("listitem")).toHaveCount(4);
+  // Refused, so it is not asked again on its own.
+  failing.set(ME, { status: 400 });
+  await readAgain(ME);
+  held.set(PROFILE, Promise.withResolvers<void>());
+  await mounted.page.evaluate(path => (window as unknown as Opened).forget(path), PROFILE);
+  await open(true);
+  await dom(section(t("account.profile"))).toBeVisible();
+  held.get(PROFILE)!.resolve();
   await dom(section(t("account.selfEdit.title")).getByRole("listitem")).toHaveCount(4);
 }, 30_000);

@@ -71,6 +71,8 @@ async function open() {
     if (url.pathname === "/api/v1/reason-codes") await read;
     const people = Array.from({ length: 3 }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE", hire_date: "2025-01-01", employment_type: "REGULAR" }));
     await route.fulfill({ json: url.pathname === "/api/v1/access/me" ? { is_ops: true, entries: [], decisions: { bulk_appointment: true } } : url.pathname === "/api/v1/org-structure" ? { entities: [] }
+      // Every server sends this one. Without it the page, in a development build, drew itself anew without end.
+      : url.pathname === "/api/v1/settings" ? { items: [{ key: "hr.contract_soon_days", value: 60 }] }
       : url.pathname === "/api/v1/employees" ? { total: 3, next_cursor: null, items: people } : { items: [] } });
   });
   await page.goto(`${server.resolvedUrls!.local[0]}appointments-opening-test`);
@@ -108,9 +110,6 @@ async function pick() {
 }
 type Frame = { dock: string; bar: string; steps: string; titles: string[]; roster: boolean };
 
-/** The whole people page in a development build: ticking and opening alone take several seconds on GitHub, and up to twice that on a slow machine. */
-const WHOLE_PAGE = 30_000;
-
 // A `lazy` composer showed its placeholder for 300 ms with its code already there, and only then its bar; the step line
 // above it was squeezed to half its height until the people were read.
 test("the bulk composer stands with its commit bar and its steps in the frame that leaves the roster", async () => {
@@ -128,7 +127,7 @@ test("the bulk composer stands with its commit bar and its steps in the frame th
   expect([...new Set(after.map(frame => frame.steps))]).toEqual([after[0]!.steps]);
   // The people picked are counted before they are read, so the title does not say none first.
   expect(after.filter(frame => !frame.titles.includes(t("bulk.page.titleNone", { n: 3 })))).toEqual([]);
-}, WHOLE_PAGE);
+});
 
 // The composer's bar comes where the receipt of the last registration stands. On a slow line it lifted the receipt a
 // third of a second after the press, from under a press on its way to it.
@@ -146,7 +145,7 @@ test("with the composer's code late, the last receipt gives way with the press a
   expect(seen.filter(frame => !frame.roster && frame.dock)).toEqual([]);
   await page.evaluate(() => (window as unknown as { router: { navigate: (to: object) => Promise<void> } }).router.navigate({ to: "/people", search: {} }));
   await dom(receipt.getByRole("button", { name: t("uiReceipt.undoApplied") })).toBeVisible();
-}, WHOLE_PAGE);
+});
 
 // The tab changes with the press; the route's own checks can still be on their way.
 test("the last receipt gives way with the press, not once the route has been checked", async () => {
@@ -154,4 +153,4 @@ test("the last receipt gives way with the press, not once the route has been che
   await page.evaluate(() => { Object.assign(window, { checking: new Promise(() => {}) }); });
   await press();
   expect((await frames()).filter(frame => !frame.roster && frame.dock)).toEqual([]);
-}, WHOLE_PAGE);
+});
