@@ -17,6 +17,8 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.period.thisWeek": "이번 주",
   "attendance.period.thisYear": "올해",
   "attendance.title": "근태",
+  "attendance.fill.left": "{why, select, unscheduled {일정 없음} rest {휴일·휴무} leave {휴가·휴직} recorded {이미 기록} drafted {이미 입력} notOver {끝나지 않은 날} clocked {출퇴근 시각만 있음} other {잠김}} {count, number}",
+  "attendance.fill.skipped": "{done} · 제외: {reasons}",
   "attendance.phase.operating": "운영 중 · 근무 일정은 적용 시작일부터 반영되고, 지난 일정은 이력에 남습니다",
   "attendance.phase.setup": "설정 단계 · 근무 일정은 운영 시작 전에도 지정할 수 있습니다",
   "attendance.tabs": "근태 화면",

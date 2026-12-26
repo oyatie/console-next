@@ -3,9 +3,8 @@ import { beforeAll, expect, test } from "vitest";
 import { expect as browserExpect, type Locator, type Page, type Route } from "@playwright/test";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtMonth } from "@console/i18n/format";
-import { days, person, serveMonthTab, weekday, type Month } from "./month-tab.browser-harness";
+import { days, december, excess, person, saved, serveMonthTab, unrecorded } from "./month-tab.browser-harness";
 
-type Cell = Month["rows"][number]["cells"][number];
 const tab = serveMonthTab(".cache/vite-month-tab-test");
 const { open } = tab;
 let page: Page;
@@ -74,26 +73,6 @@ test("stepping onto a month a command changed keeps the month on screen until it
   await browserExpect(day("Kim", "2026-11-02")).not.toHaveAccessibleName(unscheduled());
   expect(readsOf("2026-11")).toBe(2);
 });
-
-// December as the server answers it: Kim and Lee each with no record on the 1st and 2nd (blocking), with those 1sts
-// saved, or with Kim's 1st kept past the schedule unapproved (a decision, and time outside the schedule).
-const noRecord: Partial<Cell> = { marks: ["NO_RECORD"] };
-const saved: Partial<Cell> = { entry_id: "00000000-0000-4000-8000-0000000000e1", entry_kind: "TIMES", segments: [{ start: 540, end: 1080 }], recognised: 480 };
-const excess: Partial<Cell> = { ...saved, segments: [{ start: 540, end: 1152 }], unrecognised: 72, marks: ["UNAPPROVED_EXCESS"] };
-const december = (first: { Kim: Partial<Cell>; Lee: Partial<Cell> }) => (m: string): Month => ({
-  month: m, people_total: 2, work_pattern_summary: "Office 09-18",
-  rows: (["Kim", "Lee"] as const).map((name, i) => {
-    const on: Record<string, Partial<Cell>> = { [`${m}-01`]: first[name], [`${m}-02`]: noRecord };
-    const cells = days(m).map((date) => ({ date, plan_kind: weekday(date) ? "WORK" : "WEEKLY_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0, ...on[date] }) as Cell);
-    const sum = (k: "recognised" | "unrecognised") => cells.reduce((n, c) => n + c[k], 0);
-    const marked = (mark: string) => cells.filter((c) => c.marks?.includes(mark as never)).length;
-    return {
-      employee_id: `00000000-0000-4000-8000-00000000000${i + 1}`, employee_number: ["E-000001", "GN-0101"][i], name, own: false, month_state: { state: "OPEN" }, cells,
-      totals: { recognised: sum("recognised"), approved: 0, unrecognised: sum("unrecognised"), not_worked: 0, blocking: marked("NO_RECORD"), decision: marked("UNAPPROVED_EXCESS") },
-    };
-  }),
-});
-const unrecorded = december({ Kim: noRecord, Lee: noRecord });
 
 /** Answers a save, its preview and its batch undo at once: the two records close their blocking marks. */
 async function answerSaves() {
@@ -174,6 +153,7 @@ test("a save and its batch undo answer only once the month re-read is drawn, and
 // A payroll question leads here by a link: the person may be on a later page, and the next key acts on their days.
 // Whoever has gone on to a control before the row arrives keeps it.
 test.each([false, true])("a link to a person's days opens on them, from a later page too, with the grid ready for a key (person at a control: %s)", async (busy) => {
+  await page.clock.setFixedTime(new Date("2026-12-31T09:00:00+09:00"));
   const choi = { ...person("2026-12", 9, "Choi", "ZZ-0009", true) };
   const control = page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true });
   const { release } = await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-28&to=2026-12-31`, 1280, busy ? "person" : undefined, unrecorded, { ...unrecorded("2026-12"), people_total: 3, rows: [choi] });
@@ -183,37 +163,6 @@ test.each([false, true])("a link to a person's days opens on them, from a later 
   await browserExpect(busy ? control : grid()).toBeFocused();
   await (busy ? page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true }).click() : page.keyboard.press("="));
   await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
-});
-
-// Somebody clocked from 9 to 12 on a day planned from 9 to 18: recorded as scheduled it is paid whole, and nobody looks at
-// it any more. Left out, the day keeps its question.
-test("no way of recording many days as scheduled takes a day with clock times and no record", async () => {
-  const clocked: Partial<Cell> = { ...noRecord, clocked: true, after_close: { owed: true, clocked_at: "2026-12-02T09:00:00Z", short_minutes: 300 } };
-  await open("arrival=clean", 1280, undefined, december({ Kim: noRecord, Lee: clocked }));
-  const left = t("attendance.fill.clocked", { count: 1 });
-  const only = async (note: string) => {
-    await browserExpect(page.getByRole("status").filter({ hasText: new RegExp(`^${note}`) })).toBeVisible();
-    await browserExpect(grid().getByRole("gridcell", { name: t("attendanceRecords.grid.draftOf", { value: "=" }) })).toHaveCount(1);
-    await browserExpect(day("Kim", "2026-12-01")).toHaveAccessibleName(new RegExp(t("attendanceRecords.grid.draftOf", { value: "=" })));
-  };
-  await day("Kim", "2026-12-01").click();
-  await page.keyboard.press("Shift+ArrowDown");
-  await page.keyboard.press("=");
-  await only(`${t("attendanceRecords.fill.done", { filled: 1, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 })} · ${left}`);
-  await page.keyboard.press("ControlOrMeta+d");
-  await only(left);
-  await day("Lee", "2026-12-01").click();
-  await page.keyboard.press("Shift+ArrowUp");
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await only(left);
-  await day("Kim", "2026-12-01").click();
-  await page.evaluate(() => {
-    const e = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(e, "clipboardData", { value: { getData: (type: string) => (type === "text/plain" ? "E-000001\t=\nGN-0101\t=" : "") } });
-    document.activeElement?.dispatchEvent(e);
-  });
-  await page.getByRole("button", { name: t("attendanceRecords.paste.preview.accept", { cells: 2 }), exact: true }).click();
-  await only(`${t("attendanceRecords.paste.matched", { rows: 2, matched: 2, missing: 0, locked: 0 })} · ${left}`);
 });
 
 // The list of days clocked after the close, read before the unlock, still has the person in a closed month.
@@ -229,7 +178,20 @@ test("a link finds its person on a later page, and their month as it is now, bes
   await browserExpect(page.getByText(t("attendanceRecords.month.closed", { month: fmtMonth("2026-12") }))).toHaveCount(0);
 });
 
-// Last in the file: the clock these cases set stays on the page. Opened by the clock (KST), the tab shows its month; a step
+test("a link to a person in an open month speaks for them only while they are selected, then for the closed month of the others", async () => {
+  const kim = { ...person("2026-12", 1, "Kim", "E-000001", true), month_state: { state: "CLOSED" as const, lock_id: "00000000-0000-4000-8000-0000000000b1" } };
+  const choi = person("2026-12", 9, "Choi", "ZZ-0009", true);
+  await open(`arrival=clean&row=${choi.employee_id}&from=2026-12-01&to=2026-12-02`, 1280, undefined, (m) => ({ ...unrecorded(m), rows: [kim, choi] }));
+  const unlock = page.getByRole("link", { name: t("attendanceRecords.month.requestUnlock"), exact: true });
+  await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(2);
+  await browserExpect(unlock).toHaveCount(0);
+  await day("Kim", "2026-12-02").click();
+  await browserExpect(unlock).toBeVisible();
+  await day("Choi", "2026-12-02").click();
+  await browserExpect(unlock).toHaveCount(0);
+});
+
+// Like the cases above from the first link on, these set the page's clock, which stays. Opened by the clock (KST), the tab shows its month; a step
 // back to a month not read yet keeps the clock's month drawn whole, its rows under its own days, until the month before
 // lands. Drawn under the new month's days, a row's cells shift when the right ones land (a mark widens a day), so a press
 // aimed at one day lands on its neighbour, and a draft typed meanwhile is dated in a month the cell does not show.

@@ -121,6 +121,8 @@ export function MonthTab() {
   const picked = rect ? filteredRows.slice(rect.top, rect.bottom + 1) : [];
   const pickedDays = rect ? days.slice(rect.left, rect.right + 1) : [];
   const toKeep = held ? [] : recordsToKeep(picked, pickedDays);
+  // The month's state above the grid is the linked person's only while they are the one selected.
+  const them = picked.length === 1 && picked[0]!.employee_id === theirRow?.employee_id ? theirRow : undefined;
   const asScheduled = () => {
     if (held) return setNote(t("attendanceRecords.grid.held"));
     const done = fillSchedule(picked.flatMap((r) => pickedDays.map((d) => cellFacts(cellKey(r.employee_id, d), r, closed(r.month_state)))), store.drafts);
@@ -196,7 +198,7 @@ export function MonthTab() {
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
       {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
       <KeepRecords days={toKeep} onDone={setKept} within={(keep) => (
-        <MonthStateBanner state={theirRow ? pageState([theirRow.month_state]) : monthState} month={shown} days={theirRow ? { row: theirRow.employee_id, from: search.from!, to: search.to! } : undefined} summary={serverSummary} onFilter={setFilter} keep={keep} />
+        <MonthStateBanner state={them ? pageState([them.month_state]) : monthState} month={shown} days={them ? { row: them.employee_id, from: search.from!, to: search.to! } : undefined} summary={serverSummary} onFilter={setFilter} keep={keep} />
       )} />
       {lateFilter && <CommandError error={late.error} own={refusalText} />}
       {focusDraft && focusState && !focusState.ok && (

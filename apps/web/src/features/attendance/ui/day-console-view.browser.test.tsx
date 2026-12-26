@@ -7,6 +7,7 @@ import { createServer, type ViteDevServer } from "vite";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Browser, type Page, platformFromAddress } from "../../../lib/browser-test";
+import { fillText } from "../present";
 
 const [fixture] = Object.values(import.meta.glob<string>("./day-console-view.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 const marks = { blocking: 1, decision: 0, info: 0 };
@@ -101,8 +102,7 @@ test("the press that records a group as scheduled leaves out a person with clock
   const field = (name: string) => page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name }), exact: true });
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field("Kim"));
   await page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true }).click();
-  const done = t("attendanceRecords.fill.done", { filled: 1, unscheduled: 0, rest: 0, leave: 0, recorded: 1, locked: 0 });
-  await element(page.getByRole("status").filter({ hasText: `${done} · ${t("attendance.fill.clocked", { count: 1 })}` })).toBeVisible();
+  await element(page.getByRole("status").filter({ hasText: fillText({ filled: 1, skipped: { clocked: 1, recorded: 1 } }) })).toBeVisible();
   await element(field("Kim")).toHaveValue("=");
   await element(field("Choi")).toHaveValue("");
   await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: board }));
@@ -132,4 +132,20 @@ test("the save chord pressed on the board while a correction is open keeps the c
   await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toHaveCount(0);
   await element(reason).toHaveValue("Clock-out written on the paper sheet");
   await element(page.locator("body")).toHaveAttribute("data-prevented", "true");
+}, 60_000);
+
+// Last in the file: its board stays on the page. Half of Choi's day is approved leave, and Han's hours are typed already.
+test("the press that records a group as scheduled leaves half a day of leave and a day already typed", async () => {
+  const [group] = board.groups, kim = group!.rows[0]!;
+  const choi = { ...kim, employee_id: "00000000-0000-4000-8000-000000000003", employee_number: "E-3", name: "Choi", day: { ...kim.day, half_leave: ["AM"] } };
+  const han = { ...kim, employee_id: "00000000-0000-4000-8000-000000000004", employee_number: "E-4", name: "Han" };
+  await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: { ...board, groups: [{ ...group, people: 3, rows: [kim, choi, han] }] } }));
+  const field = (name: string) => page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field("Kim"));
+  await field("Han").fill("9-12");
+  await page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true }).click();
+  await element(page.getByRole("status").filter({ hasText: fillText({ filled: 1, skipped: { leave: 1, drafted: 1 } }) })).toBeVisible();
+  await element(field("Kim")).toHaveValue("=");
+  await element(field("Choi")).toHaveValue("");
+  await element(field("Han")).toHaveValue("9-12");
 }, 60_000);

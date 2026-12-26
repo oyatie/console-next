@@ -27,11 +27,19 @@ export const draftState = (d: Draft, planKind: string | undefined, hours = false
  */
 export const baseOf = (drafts: Drafts, key: string, current: string | null) => (key in drafts ? drafts[key]!.base : current);
 
-/** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). `clocked`: it has clock times and no record. */
-export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; clocked?: boolean };
+/** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). `offWork`: on leave for the whole day or half of it. `clocked`: it has clock times and no record. */
+export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; notOver?: boolean; clocked?: boolean };
 
 /** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
 export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
+
+type DayRead = Partial<Pick<components["schemas"]["AttendanceDay"], "off_work" | "half_leave" | "marks" | "plan">>;
+/** What keeps a day from being filled as scheduled, one answer for the month grid and the day board: leave, no schedule, or a planned shift still to end. The month's read has no shift, so there today counts as over. */
+export const dayFacts = (date: string, day?: DayRead) => ({
+  offWork: Boolean(day?.off_work || day?.half_leave?.length),
+  unscheduled: shortOfSchedule(day?.marks),
+  notOver: Date.parse(`${date}T00:00:00+09:00`) + (day?.plan?.shift?.end ?? 0) * 60_000 > Date.now(),
+});
 
 type GridRow = Pick<components["schemas"]["AttendanceGridRow"], "cells">;
 /** A row's cell for a date. A row carries only the days its person was on the sheet (hired, left or moved mid-month), so a day is never found by its place in the row. */
@@ -42,8 +50,9 @@ export const cellOn = (row: GridRow, date: string) => {
 
 /** A month-grid cell as the selection's actions read it: short of a schedule by its mark, never its plan. A day the person was not on the sheet takes nothing, like a closed one. */
 export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], closed: boolean): CellFacts {
-  const cell = cellOn(row, splitKey(key).work_date);
-  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks), clocked: cell?.clocked };
+  const { work_date } = splitKey(key);
+  const cell = cellOn(row, work_date);
+  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, ...dayFacts(work_date, cell), clocked: cell?.clocked };
 }
 
 /** A value that records the planned hours, alone or with overtime on top. */
@@ -67,21 +76,27 @@ export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts)
   return { drafts: next, skipped, clocked };
 }
 
-/** Fill as scheduled (A3-fill): only empty work days; days with clock times, rest days, holidays, days off by right, saved days, own and closed cells are skipped. */
+type Skip = "locked" | "drafted" | "notOver" | "clocked" | "unscheduled" | "rest" | "recorded" | "leave";
+/** Fill as scheduled (A3-fill): only empty work days already over. Every other day is left and counted by its reason, except one already drafted as scheduled. */
 export function fillSchedule(cells: readonly CellFacts[], drafts: Drafts) {
   const next: Record<string, Draft> = { ...drafts };
-  const skipped = { rest: 0, leave: 0, recorded: 0, locked: 0, unscheduled: 0, clocked: 0 };
+  const skipped: Partial<Record<Skip, number>> = {};
+  const skip = (why: Skip) => { skipped[why] = (skipped[why] ?? 0) + 1; };
   let filled = 0;
   for (const c of cells) {
-    if (c.own || c.closed) skipped.locked += 1;
-    else if (leftForHr("=", c)) skipped.clocked += 1;
-    else if (c.unscheduled) skipped.unscheduled += 1;
-    else if (c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE") skipped.rest += 1;
-    else if (c.entryId) skipped.recorded += 1;
+    const drafted = drafts[c.key]?.value;
+    if (c.own || c.closed) skip("locked");
+    else if (drafted !== undefined) {
+      if (drafted !== "=") skip("drafted");
+    } else if (c.notOver) skip("notOver");
+    else if (leftForHr("=", c)) skip("clocked");
+    else if (c.unscheduled) skip("unscheduled");
+    else if (c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE") skip("rest");
+    else if (c.entryId) skip("recorded");
     // An unscheduled day without the mark is a day of a leave of absence, off work by right.
-    else if (c.offWork || c.planKind !== "WORK") skipped.leave += 1;
+    else if (c.offWork || c.planKind !== "WORK") skip("leave");
     else {
-      next[c.key] = { value: "=", base: baseOf(drafts, c.key, null) };
+      next[c.key] = { value: "=", base: null };
       filled += 1;
     }
   }

@@ -27,6 +27,27 @@ export const month = (m: string, assigned: boolean): Month => ({
   rows: [person(m, 1, "Kim", "E-000001", assigned), person(m, 2, "Lee", "GN-0101", false)],
 });
 
+export type Cell = Month["rows"][number]["cells"][number];
+// December as the server answers it: Kim and Lee each with no record on the 1st and 2nd (blocking), with those 1sts
+// saved, or with Kim's 1st kept past the schedule unapproved (a decision, and time outside the schedule).
+export const noRecord: Partial<Cell> = { marks: ["NO_RECORD"] };
+export const saved: Partial<Cell> = { entry_id: "00000000-0000-4000-8000-0000000000e1", entry_kind: "TIMES", segments: [{ start: 540, end: 1080 }], recognised: 480 };
+export const excess: Partial<Cell> = { ...saved, segments: [{ start: 540, end: 1152 }], unrecognised: 72, marks: ["UNAPPROVED_EXCESS"] };
+export const december = (first: { Kim: Partial<Cell>; Lee: Partial<Cell> }) => (m: string): Month => ({
+  month: m, people_total: 2, work_pattern_summary: "Office 09-18",
+  rows: (["Kim", "Lee"] as const).map((name, i) => {
+    const on: Record<string, Partial<Cell>> = { [`${m}-01`]: first[name], [`${m}-02`]: noRecord };
+    const cells = days(m).map((date) => ({ date, plan_kind: weekday(date) ? "WORK" : "WEEKLY_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0, ...on[date] }) as Cell);
+    const sum = (k: "recognised" | "unrecognised") => cells.reduce((n, c) => n + c[k], 0);
+    const marked = (mark: string) => cells.filter((c) => c.marks?.includes(mark as never)).length;
+    return {
+      employee_id: `00000000-0000-4000-8000-00000000000${i + 1}`, employee_number: ["E-000001", "GN-0101"][i], name, own: false, month_state: { state: "OPEN" }, cells,
+      totals: { recognised: sum("recognised"), approved: 0, unrecognised: sum("unrecognised"), not_worked: 0, blocking: marked("NO_RECORD"), decision: marked("UNAPPROVED_EXCESS") },
+    };
+  }),
+});
+export const unrecorded = december({ Kim: noRecord, Lee: noRecord });
+
 /** Serves the month tab to a browser for the tests of one file, over months of two people. `cache` is the file's own. */
 export function serveMonthTab(cache: string) {
   let server: ViteDevServer;

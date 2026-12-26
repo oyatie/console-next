@@ -92,6 +92,13 @@ export function patternShape(p: Pick<Pattern, "kind" | "days" | "slots" | "start
   return t("attendancePatterns.shape.weekly", { days: working.length, span });
 }
 
+/** What recording days as scheduled did: how many it drafted, then why it left the others, only the reasons there were. */
+export function fillText({ filled, skipped }: Pick<ReturnType<typeof fillSchedule>, "filled" | "skipped">) {
+  const done = t("attendanceRecords.fill.done", { filled });
+  const reasons = Object.entries(skipped).map(([why, count]) => t("attendance.fill.left", { why, count })).join(", ");
+  return reasons ? t("attendance.fill.skipped", { done, reasons }) : done;
+}
+
 /** The words for a server refusal this screen knows, else undefined (the generic failure text follows). */
 export const refusalText = (code: string) => {
   const id = [`attendance.refusal.${code}`, `attendanceRecords.refusal.${code}`, `attendanceClose.refusal.${code}`, `crud.refused.${code}`].find(isMessageId);
@@ -234,10 +241,8 @@ export const closeRefusal = (error: unknown) => (code: string): string | undefin
   return checks.length > 0 ? t("attendanceClose.refused", { checks: checks.map(closeCheckLabel).join(", ") }) : undefined;
 };
 
-/** What was put on many days at once, and how many of them were left for HR because the person clocked. */
+/** What was put on many days at once by hand, and how many of them were left for HR because the person clocked. */
 export const withClocked = (done: string, count: number) => (count ? `${done} · ${t("attendance.fill.clocked", { count })}` : done);
-export const fillText = ({ filled, skipped: { clocked, ...skipped } }: ReturnType<typeof fillSchedule>) =>
-  withClocked(t("attendanceRecords.fill.done", { filled, ...skipped }), clocked);
 
 /** What an after-close filter asks about. */
 export const afterCloseText = (filter: AfterCloseFilter) => t(filter === "owed" ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");
