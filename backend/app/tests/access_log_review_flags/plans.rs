@@ -94,13 +94,13 @@ async fn no_page_reads_the_months_beside_its_own(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    // Whole-table reads so far: the log's and the accounts', and the log's by index.
+    // Whole-table reads so far, of the log and of the accounts, and the rows of the log read by index.
     let scans = async || -> (i64, i64, i64) {
         sqlx::query("SELECT pg_stat_force_next_flush()")
             .execute(&one)
             .await
             .unwrap();
-        sqlx::query_as("SELECT sum(seq_scan) FILTER(WHERE relname='audit_events')::bigint,sum(seq_scan) FILTER(WHERE relname='users')::bigint,sum(idx_scan) FILTER(WHERE relname='audit_events')::bigint FROM pg_stat_user_tables")
+        sqlx::query_as("SELECT sum(seq_scan) FILTER(WHERE relname='audit_events')::bigint,sum(seq_scan) FILTER(WHERE relname='users')::bigint,sum(idx_tup_fetch) FILTER(WHERE relname='audit_events')::bigint FROM pg_stat_user_tables")
             .fetch_one(&one).await.unwrap()
     };
     for search in [
@@ -118,7 +118,9 @@ async fn no_page_reads_the_months_beside_its_own(pool: PgPool) {
             feed::get(&service, principal.clone(), query).await.unwrap();
             let after = scans().await;
             assert_eq!(after.0, before.0, "{search:?} {rows_only} {flagged}");
-            assert!(after.2 > before.2, "see how the log is read");
+            // A page goes through its month of 2,000 events up to three times; the year has 24,000.
+            let rows = after.2 - before.2;
+            assert!((1..12_000).contains(&rows), "{search:?} {rows} rows");
             // The choices of the first page name every account that acted.
             assert!(after.1 == before.1 || !rows_only, "{search:?} {flagged}");
         }
