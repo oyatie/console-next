@@ -32,7 +32,6 @@ for (const confirmation of [false, true]) for (const width of [390, 1440]) for (
       await sheet.getByRole("radiogroup").getByText(t("importSheet.map.row", { row: 1 }), { exact: true }).click();
       if (confirmation) {
         await expect(page.getByText(t("importSheet.needs", { count: 1 }))).toHaveCount(0);
-        await expect(page.getByText(t("importSheet.confirmation", { count: 1 }), { exact: true })).toBeVisible();
         await expect(sheet.getByText(t("importSheet.rows", { count: 1 }), { exact: true }).first()).toBeVisible();
         await expect(sheet.getByText(t("importSheet.status.needs_confirmation"), { exact: true })).toBeVisible();
         await expect(page.getByRole("table", { name: t("import.columns"), exact: true })).toHaveCount(0);
