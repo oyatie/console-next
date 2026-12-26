@@ -37,12 +37,14 @@ async fn relock_in_flight(w: &World) -> sqlx::Transaction<'static, sqlx::Postgre
 }
 
 /// Until PostgreSQL shows a session waiting on an advisory lock.
-async fn until_waiting(w: &World) {
+pub(super) async fn until_waiting(w: &World, lock: &str) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+            "SELECT count(*) FROM pg_locks WHERE locktype = $1 AND NOT granted \
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
         )
+        .bind(lock)
         .fetch_one(&w.owner)
         .await
         .unwrap();
@@ -51,7 +53,7 @@ async fn until_waiting(w: &World) {
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "the write must wait for the re-lock's payroll key"
+            "nobody waits for a lock of the kind {lock}"
         );
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
@@ -71,7 +73,7 @@ async fn a_write_into_a_reopened_month_orders_against_the_relock(owner: sqlx::Pg
     let relock = relock_in_flight(&w).await;
     let (store, hr, c) = (w.store.clone(), w.hr(), cell(&w, 0, DAY, "9-18"));
     let write = tokio::spawn(async move { store.save_entries(&hr, &key(), save(vec![c])).await });
-    until_waiting(&w).await;
+    until_waiting(&w, "advisory").await;
     assert!(!write.is_finished());
     relock.commit().await.unwrap();
     assert_eq!(
@@ -101,7 +103,7 @@ async fn a_schedule_into_a_reopened_month_orders_against_the_relock(owner: sqlx:
             )
             .await
     });
-    until_waiting(&w).await;
+    until_waiting(&w, "advisory").await;
     assert!(!write.is_finished());
     relock.commit().await.unwrap();
     assert_eq!(code(write.await.unwrap()), "schedule_month_closed");

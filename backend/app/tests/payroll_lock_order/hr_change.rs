@@ -15,7 +15,7 @@ pub(super) struct World {
     pub(super) t: Tenant,
     pub(super) run: Uuid,
     pub(super) person: Uuid,
-    sites: [Uuid; 2],
+    pub(super) sites: [Uuid; 2],
     branches: [Uuid; 2],
 }
 

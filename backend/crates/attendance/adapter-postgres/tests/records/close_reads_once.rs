@@ -13,9 +13,12 @@ use tracing::{Event, Metadata, Subscriber};
 use super::close_snapshot::{day, record_october};
 use super::save::scheduled;
 
-/// How often the records of a month's days were read.
+/// The records of a month's days, and the clock times of whom they are about.
+const READ: [&str; 2] = ["FROM attendance_entries e", "employee_attendance_records"];
+
+/// How often each of [`READ`] was read.
 #[derive(Clone, Default)]
-struct Readings(Arc<Mutex<usize>>);
+struct Readings(Arc<Mutex<[usize; 2]>>);
 
 impl Subscriber for Readings {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
@@ -36,8 +39,10 @@ impl Subscriber for Readings {
 impl Visit for Readings {
     fn record_debug(&mut self, _: &Field, _: &dyn std::fmt::Debug) {}
     fn record_str(&mut self, field: &Field, text: &str) {
-        if field.name() == "db.statement" && text.contains("FROM attendance_entries e") {
-            *self.0.lock().unwrap() += 1;
+        if field.name() == "db.statement" {
+            for (times, read) in self.0.lock().unwrap().iter_mut().zip(READ) {
+                *times += usize::from(text.contains(read));
+            }
         }
     }
 }
@@ -66,5 +71,11 @@ async fn a_close_checks_and_freezes_the_month_from_one_reading(owner: sqlx::PgPo
         closed.checks
     );
     assert_eq!(day(&w, 0, date!(2026 - 10 - 16)).await, (480, 0));
-    assert_eq!(*readings.0.lock().unwrap(), 1);
+    let [days, clock_times] = *readings.0.lock().unwrap();
+    assert_eq!(days, 1, "a close judges the days once");
+    assert_eq!(
+        clock_times, 0,
+        "a close reads clock times now, and people go on clocking in while it judges the days: under the payroll key, \
+         before it writes, it must find whose clock times of the month changed since it began, and judge them again"
+    );
 }

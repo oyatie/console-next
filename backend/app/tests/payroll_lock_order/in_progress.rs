@@ -38,6 +38,12 @@ fn post(what: &'static str, uri: &str, body: Value) -> Ask {
     }
 }
 
+fn save(person: Uuid, day: &str) -> Ask {
+    let body = json!({"cells":[{"employee_id":person,"work_date":day,"value":"9-13"}],
+        "source":"MANUAL","evidence":{"kind":"PAPER_SHEET"}});
+    post("save attendance", "/api/v1/attendance/entries", body)
+}
+
 impl Ask {
     /// The status, and of a refusal its code and when to try again.
     async fn send(&self, clerk: &http::Ctx) -> (StatusCode, String) {
@@ -78,7 +84,9 @@ async fn everything(pool: &PgPool) -> Vec<Option<String>> {
            (6, (SELECT string_agg(t::text, '|' ORDER BY id) FROM attendance_month_closes t)), \
            (7, (SELECT string_agg(t::text, '|' ORDER BY id) FROM period_locks t)), \
            (8, (SELECT string_agg(t::text, '|' ORDER BY id) FROM employees t)), \
-           (9, (SELECT string_agg(t::text, '|' ORDER BY id) FROM audit_events t \
+           (9, (SELECT string_agg(t::text, '|' ORDER BY id) FROM attendance_schedule_layers t)), \
+           (10, (SELECT string_agg(t::text, '|' ORDER BY id) FROM attendance_contractual_holidays t)), \
+           (11, (SELECT string_agg(t::text, '|' ORDER BY id) FROM audit_events t \
               WHERE t.target_type <> 'command_outcome'))) held (n, rows) ORDER BY n",
     )
     .fetch_all(pool)
@@ -108,12 +116,7 @@ async fn waiting(pool: &PgPool) -> (World, http::Ctx, [Ask; 4]) {
                   "nts_tax_row":{"table_version":"verified","monthly_income_tax_won":74350,"local_income_tax_won":7430}}}]}),
         ),
         post("calculate", &format!("{run}/calculate"), json!({})),
-        post(
-            "save attendance",
-            "/api/v1/attendance/entries",
-            json!({"cells":[{"employee_id":w.person,"work_date":"2026-11-03","value":"9-13"}],
-                "source":"MANUAL","evidence":{"kind":"PAPER_SHEET"}}),
-        ),
+        save(w.person, "2026-11-03"),
         post(
             "close the month",
             "/api/v1/attendance/closes",
@@ -211,6 +214,54 @@ async fn a_period_in_progress_is_named_and_nothing_is_saved(pool: PgPool) {
         assert_eq!(answers, all(sent, PERIOD_BUSY));
         again(&clerk, sent).await;
     }
+}
+
+/// A company that never closed a month before has its schedules kept as they are by its first close too. Changes queue
+/// for each other: whoever is behind one that waits for the close or the month waits for the same, and is told so.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn whoever_queues_behind_a_waiting_change_is_told_the_same(pool: PgPool) {
+    let w = world(pool.clone()).await;
+    let clerk = fixtures::ctx(&pool, w.t.org, w.t.maker, &["SUPER_ADMIN"], LIMITS).await;
+    // Every day is worked in the fixture, without a break; a schedule that is assigned needs both.
+    let work =
+        json!({"kind":"WORK","shift":{"start":540,"end":780,"breaks":[{"start":660,"end":690}]}});
+    let week = json!({"kind":"WEEKLY","days":[work, work, work, work, work, {"kind":"REST_DAY"}, {"kind":"WEEKLY_HOLIDAY"}]});
+    let pattern: Uuid =
+        sqlx::query_scalar("UPDATE attendance_work_patterns SET spec = $1 RETURNING id")
+            .bind(week)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let schedule = |from| {
+        let body = json!({"targets":[{"scope_kind":"WORKPLACE","scope_id":w.sites[0]}],
+            "pattern_id":pattern,"effective_from":from,"reason":"STANDARD"});
+        let layers = "/api/v1/attendance/schedule/layers";
+        post("change the schedule", layers, body)
+    };
+    let holiday = json!({"name":"Founding day","rule_kind":"DATE","on_date":"2027-05-03","start_year":2027,
+        "paid":true,"scope_kind":"WORKPLACE","scope_id":w.sites[0],"basis_kind":"WORK_RULES","basis_ref":"Article 1"});
+    let schedules = [
+        schedule("2026-12-07"),
+        schedule("2026-12-14"),
+        schedule("2026-12-21"),
+        post("add a holiday", "/api/v1/attendance/holidays", holiday),
+    ];
+    let mut held = pool.begin().await.unwrap();
+    lock_period_lock_key(&mut held, PeriodLockDomain::Payroll, w.t.org)
+        .await
+        .unwrap();
+    let answers = meanwhile(&pool, &clerk, &schedules, held).await;
+    assert_eq!(answers, all(&schedules, PERIOD_BUSY));
+    again(&clerk, &schedules).await;
+
+    let saves = ["2026-11-03", "2026-11-04", "2026-11-05"].map(|day| save(w.person, day));
+    let mut held = pool.begin().await.unwrap();
+    lock_attendance_month(&mut held, w.t.org, date!(2026 - 11 - 01))
+        .await
+        .unwrap();
+    let answers = meanwhile(&pool, &clerk, &saves, held).await;
+    assert_eq!(answers, all(&saves, MONTH_BUSY));
+    again(&clerk, &saves).await;
 }
 
 /// Only these two waits are ones to repeat: any other that ends is a fault, as before.

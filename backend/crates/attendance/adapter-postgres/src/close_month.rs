@@ -18,6 +18,7 @@ impl PgAttendanceStore {
         with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let last = month_after(range.from)? - Duration::days(1);
+                let checks = close_checks(tx, caller_org, range.from, branch_scope).await?;
                 let marks = records::close_marks::blocking_marks(
                     tx,
                     caller_org,
@@ -27,7 +28,7 @@ impl PgAttendanceStore {
                 )
                 .await
                 .map_err(close_checks::unavailable)?;
-                let checks = close_checks(tx, caller_org, range.from, branch_scope, marks).await?;
+                let checks = judged(tx, range.from, branch_scope, checks, marks).await?;
                 Ok(ClosePreflightRead {
                     month: range.from,
                     branch_id: branch_scope,
@@ -61,24 +62,15 @@ impl PgAttendanceStore {
         with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
             close_month_lock(tx, caller.org_id, month).await?;
             if branch.is_none() {
-                // Serialize the payroll period-lock CREATE with the drain's
-                // gated staging write: both take this per-org advisory lock, so
-                // a lock cannot commit between the staging INSERT's snapshot and
-                // its commit (the READ COMMITTED gap the NOT EXISTS alone cannot
-                // close). Taken before the days are judged: a schedule or HR change
-                // holds this key only, and none may commit between judging and storing.
-                console_platform_db::lock_period_lock_key(
-                    tx,
-                    console_platform_db::PeriodLockDomain::Payroll,
-                    caller.org_id,
-                )
-                .await?;
+                // No schedule or HR change may commit between judging the days and storing them.
+                console_platform_db::lock_close_key(tx, caller.org_id).await?;
             }
+            let checks = close_checks(tx, caller.org_id, month, branch).await?;
             // The month's rule, read before this close exists: a new close has no snapshot yet.
             let rule = records::weekly_limit::FirstRuleMonths::load(tx).await?.rule(month);
             let row = records::snapshot::CloseRef { id, month, branch };
             let days = records::snapshot::evaluate(tx, caller.org_id, row, rule).await.map_err(close_checks::unavailable)?;
-            let checks = close_checks(tx, caller.org_id, month, branch, days.blocking.clone()).await?;
+            let checks = judged(tx, month, branch, checks, days.blocking.clone()).await?;
             if !checks.ready() {
                 return Err(AttendanceStoreError::CloseBlocked(checks.read().into_iter().filter(|c| !c.ok).collect()));
             }
@@ -89,6 +81,17 @@ impl PgAttendanceStore {
             let (lock_id, created_period_lock) = if branch.is_some() {
                 (None, false)
             } else {
+                // Serialize the payroll period-lock CREATE with the drain's
+                // gated staging write: both take this per-org advisory lock, so
+                // a lock cannot commit between the staging INSERT's snapshot and
+                // its commit (the READ COMMITTED gap the NOT EXISTS alone cannot
+                // close). Clock-ins ask for it too, so a close has it for the write alone.
+                console_platform_db::lock_period_lock_key(
+                    tx,
+                    console_platform_db::PeriodLockDomain::Payroll,
+                    caller.org_id,
+                )
+                .await?;
                 let existing: Option<Uuid> = sqlx::query_scalar(
                     "SELECT id FROM period_locks WHERE domain='payroll' AND pay_group_id IS NULL AND unlocked_at IS NULL AND period_start = $1 AND period_end = $2 ORDER BY locked_at DESC LIMIT 1",
                 ).bind(month).bind(last).fetch_optional(tx.as_mut()).await?;

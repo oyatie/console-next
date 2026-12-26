@@ -240,7 +240,7 @@ pub(crate) async fn lock_months(
 
 /// A schedule or holiday write, whose months may be open-ended, orders against
 /// every close, a company's first too, and every payroll unlock and re-lock.
-pub(crate) async fn lock_closed_months(
+pub(crate) async fn lock_out_closes(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
 ) -> Result<(), sqlx::Error> {

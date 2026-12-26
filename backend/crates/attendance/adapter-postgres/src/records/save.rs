@@ -8,7 +8,9 @@ use console_attendance_application::records::{
 use console_attendance_application::records_read::{SavePreview, SaveReceipt};
 use console_attendance_domain::schedule::Window;
 use console_kernel_core::{AuditEvent, OrgId};
-use console_platform_db::{with_audits, with_org_snapshot};
+use console_platform_db::{
+    AttendanceQueue, queue_attendance_change, with_audits, with_org_snapshot,
+};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
@@ -287,7 +289,7 @@ impl PgAttendanceStore {
                 // one tenant-wide lock serialises saves so the If-Match
                 // check and the insert see the same state; per person-month
                 // advisory locks if two HR workers ever queue behind each other.
-                sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
+                queue_attendance_change(tx, caller.org_id, AttendanceQueue::Records).await?;
                 let judged = judge(tx, &caller, input.cells, Judging::Save, hours).await?;
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);

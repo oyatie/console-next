@@ -180,17 +180,43 @@ async fn check_open(
 ///
 /// Returns the raw driver error so both callers (`StageDraftError::Db`,
 /// `AttendanceStoreError::Sql`) can convert it with their existing `From` impls.
+///
+/// The order of the locks around a payroll period, the same for every request: attendance months, the
+/// earliest first; the key of a close; this key. A change waits for a close at the close's own key: in
+/// line for this one, it would hold up every clock-in that comes after it.
 pub async fn lock_period_lock_key(
     tx: &mut Transaction<'_, Postgres>,
     domain: PeriodLockDomain,
     org_id: Uuid,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(period_lock_key(domain, org_id))
-        .execute(tx.as_mut())
-        .await
-        .map(drop)
-        .inspect_err(|error| mark_busy(error, PERIOD_BUSY))
+    if domain == PeriodLockDomain::Payroll {
+        lock_key("pg_advisory_xact_lock_shared", tx, close_key(org_id)).await?;
+    }
+    lock_key("pg_advisory_xact_lock", tx, period_lock_key(domain, org_id)).await
+}
+
+/// Lets one close of the company at a time judge its month, and none of the changes that take
+/// [`lock_period_lock_key`] meanwhile. Clock-ins go on: what is judged has none of their times.
+pub async fn lock_close_key(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    lock_key("pg_advisory_xact_lock", tx, close_key(org_id)).await
+}
+
+async fn lock_key(
+    lock: &'static str,
+    tx: &mut Transaction<'_, Postgres>,
+    key: String,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {lock}(hashtextextended($1, 0))"
+    )))
+    .bind(key)
+    .execute(tx.as_mut())
+    .await
+    .map(drop)
+    .inspect_err(|error| mark_busy(error, PERIOD_BUSY))
 }
 
 /// Waits until every write that has the key now, or asked for it before, has ended, and keeps
@@ -211,16 +237,49 @@ async fn share_period_lock_key(
     domain: PeriodLockDomain,
     org_id: Uuid,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
-        .bind(period_lock_key(domain, org_id))
-        .execute(tx.as_mut())
-        .await
-        .map(drop)
-        .inspect_err(|error| mark_busy(error, PERIOD_BUSY))
+    lock_key(
+        "pg_advisory_xact_lock_shared",
+        tx,
+        period_lock_key(domain, org_id),
+    )
+    .await
 }
 
 /// A period of either domain, whoever has it: a lock, a close, an HR change.
 const PERIOD_BUSY: &str = "period_busy";
+/// An attendance month that a calculation, a close or another save works on.
+const MONTH_BUSY: &str = "payroll_busy";
+
+/// The changes of a company's attendance that go one at a time, each kind with the seed of its key.
+#[derive(Clone, Copy)]
+pub enum AttendanceQueue {
+    Schedules = 7319,
+    Records = 7320,
+}
+
+/// Waits for the change before this one. It may itself be waiting for a close or for a month, and whoever gives up
+/// behind it has waited for the same.
+pub async fn queue_attendance_change(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    queue: AttendanceQueue,
+) -> Result<(), sqlx::Error> {
+    let busy = match queue {
+        AttendanceQueue::Schedules => PERIOD_BUSY,
+        AttendanceQueue::Records => MONTH_BUSY,
+    };
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, $2))")
+        .bind(org_id)
+        .bind(queue as i64)
+        .execute(tx.as_mut())
+        .await
+        .map(drop)
+        .inspect_err(|error| mark_busy(error, busy))
+}
+
+fn close_key(org: Uuid) -> String {
+    format!("console.attendance-close|{org}")
+}
 
 fn period_lock_key(domain: PeriodLockDomain, org: Uuid) -> String {
     format!("console.period-lock|{domain}|{org}")
@@ -246,5 +305,5 @@ pub async fn lock_attendance_month(
         .execute(tx.as_mut())
         .await
         .map(drop)
-        .inspect_err(|error| mark_busy(error, "payroll_busy"))
+        .inspect_err(|error| mark_busy(error, MONTH_BUSY))
 }

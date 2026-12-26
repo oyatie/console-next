@@ -6,7 +6,7 @@ use console_attendance_application::schedule::{
 };
 use console_attendance_domain::schedule::{Level, PatternSpec, ScheduleRefusal, check_cancel};
 use console_kernel_core::OrgId;
-use console_platform_db::{with_audits, with_org_conn};
+use console_platform_db::{AttendanceQueue, queue_attendance_change, with_audits, with_org_conn};
 use serde_json::json;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
@@ -15,7 +15,7 @@ use super::org::{load_org, load_roster};
 use super::preview::{authorize_scope, branch_of, preview, reach};
 use super::universe::{Universe, today_kst};
 use super::{
-    ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_closed_months,
+    ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_out_closes,
 };
 use crate::PgAttendanceStore;
 use crate::records::day::owing_no_schedule;
@@ -127,8 +127,8 @@ impl PgAttendanceStore {
                 let key = claim_key(tx, &caller, &key).await?;
                 let prior: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, request_fingerprint FROM attendance_schedule_layers WHERE idempotency_key = $1")
                     .bind(&key).fetch_all(tx.as_mut()).await?;
-                sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7319))").bind(caller.org_id).execute(tx.as_mut()).await?;
-                lock_closed_months(tx, caller.org_id).await?;
+                queue_attendance_change(tx, caller.org_id, AttendanceQueue::Schedules).await?;
+                lock_out_closes(tx, caller.org_id).await?;
                 let (u, preview) = plan(tx, &caller, &input).await?;
                 if let Some((_, f)) = prior.first() {
                     if *f != print {
