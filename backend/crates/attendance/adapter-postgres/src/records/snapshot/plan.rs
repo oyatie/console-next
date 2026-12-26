@@ -26,13 +26,14 @@ pub async fn fill_planned_minutes(
     last: Date,
 ) -> Result<(), ScheduleStoreError> {
     let unsaid: Vec<(Uuid, Uuid, Date)> = sqlx::query_as(
-        "SELECT d.snapshot_id, d.employee_id, d.work_date \
-         FROM attendance_close_snapshots s \
-         JOIN attendance_close_snapshot_days d ON d.org_id = s.org_id AND d.snapshot_id = s.id \
-         WHERE s.month BETWEEN date_trunc('month', $1::date)::date AND $2 AND d.planned_minutes IS NULL \
-           AND d.day_kind NOT IN ('WORK', 'WEEKLY_HOLIDAY', 'REST_DAY', 'NO_SCHEDULE') \
-           AND d.entry_kind IS NULL AND d.off_work IS NULL \
-         ORDER BY d.snapshot_id, d.employee_id, d.work_date FOR UPDATE OF d",
+        "SELECT closed.snapshot_id, closed.employee_id, closed.work_date \
+         FROM attendance_close_snapshot_days closed \
+         WHERE closed.snapshot_id = ANY(ARRAY(SELECT s.id FROM attendance_close_snapshots s \
+                                         WHERE s.month BETWEEN date_trunc('month', $1::date)::date AND $2)) \
+           AND closed.planned_minutes IS NULL \
+           AND closed.day_kind NOT IN ('WORK', 'WEEKLY_HOLIDAY', 'REST_DAY', 'NO_SCHEDULE') \
+           AND closed.entry_kind IS NULL AND closed.off_work IS NULL \
+         ORDER BY closed.snapshot_id, closed.employee_id, closed.work_date FOR UPDATE",
     )
     .bind(first)
     .bind(last)

@@ -8,20 +8,24 @@ use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
 
-/// What a step cost: the statements it sent, the rows that went through their plans, and the most times one of them went
-/// to the month locks or to a pay group's members.
+/// What a step cost: the statements it sent, the rows that went through their plans, the most times one of them went
+/// to the month locks or to a pay group's members, and the most passes one of them made over each of [`ONCE`].
 #[derive(Clone, Default)]
-pub struct Cost(Arc<Mutex<(usize, f64, f64)>>);
+pub struct Cost(Arc<Mutex<(usize, f64, f64, [f64; 3])>>);
+
+/// What a statement calls the calculations, lines and closed days it reads for a run and those behind it: read again
+/// for each earlier run or month, they are few rows while the statistics are right and whole tables while they are not.
+pub const ONCE: [&str; 3] = ["calculated", "listed", "closed"];
 
 impl Cost {
     /// Every request reads something: nothing counted means that the counting is broken.
-    pub fn so_far(&self) -> (usize, f64, f64) {
-        let (statements, rows, again) = *self.0.lock().unwrap();
+    pub fn so_far(&self) -> (usize, f64, f64, [f64; 3]) {
+        let (statements, rows, again, passes) = *self.0.lock().unwrap();
         assert!(
             statements > 0 && rows > 0.0,
             "{statements} statements, {rows} rows"
         );
-        (statements, rows, again)
+        (statements, rows, again, passes)
     }
 }
 
@@ -55,6 +59,9 @@ impl Visit for Cost {
             for name in ["period_locks", "members"] {
                 cost.2 = cost.2.max(times_to(&plan["Plan"], name));
             }
+            for (name, most) in ONCE.iter().zip(&mut cost.3) {
+                *most = most.max(passes_over(&plan["Plan"], name));
+            }
         }
     }
 }
@@ -65,6 +72,15 @@ fn times_to(node: &Value, name: &str) -> f64 {
     let below = node["Plans"].as_array().into_iter().flatten();
     f64::from(here) * node["Actual Loops"].as_f64().unwrap_or(0.0)
         + below.map(|node| times_to(node, name)).sum::<f64>()
+}
+
+/// The most passes a node made over what the statement calls so; the plan numbers a name it meets again.
+fn passes_over(node: &Value, name: &str) -> f64 {
+    let alias = node["Alias"].as_str().unwrap_or("");
+    let alias = alias.trim_end_matches(|c: char| c == '_' || c.is_ascii_digit());
+    let here = f64::from(alias == name) * node["Actual Loops"].as_f64().unwrap_or(0.0);
+    let below = node["Plans"].as_array().into_iter().flatten();
+    below.fold(here, |most, node| most.max(passes_over(node, name)))
 }
 
 /// The rows a plan's node gave or threw away in all its passes, and those of the nodes under it.
