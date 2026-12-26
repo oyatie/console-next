@@ -24198,8 +24198,8 @@ export interface components {
             observed?: string;
             /** @description update — the fields this row changes. company, workplace and org_unit are the first place of a person on file nobody had placed (first_place). */
             diff?: {
-                /** @enum {string} */
-                field: "job" | "position" | "worksite_name" | "worksite_address" | "birth_date" | "employment_type" | "company" | "workplace" | "org_unit";
+                /** @description Known fields; a client must tolerate fields it does not know. */
+                field: string;
                 from?: string | null;
                 to: string;
             }[];
@@ -24697,11 +24697,8 @@ export interface components {
             /** @description When true, a detected header awaits operator confirmation; status is needs_mapping and no values have been staged. */
             needs_confirmation?: boolean;
             rows: number;
-            /**
-             * @description W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form — the import form's own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts them; one with none is not listed). Send `skip: false` for the sheet to read it this time.
-             * @enum {string}
-             */
-            source?: "remembered" | "form";
+            /** @description W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form — the import form's own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts them; one with none is not listed). Send `skip: false` for the sheet to read it this time. A client must tolerate values it does not know. */
+            source?: string;
             /** @description In the response only (never stored) — the legal entity and workplace the sheet names once above its header, which every row without its own takes. */
             place?: {
                 company?: string | null;
