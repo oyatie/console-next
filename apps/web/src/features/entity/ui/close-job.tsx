@@ -64,7 +64,8 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
 
 /**
  * What refused a close, each line with the ways that help beside it, each in a tab of its own: a plan on the sheet is not
- * saved yet. With `code` it is a planned close that failed on its day, which changed nothing and has to be planned again.
+ * saved yet. With `code` it is a planned close that failed on its day, which changed nothing and has to be planned again;
+ * without, it answers a press and is read out.
  */
 export function Refused({ view, refusals, past = false, code }: { view: ClosePlanView; refusals: readonly CloseRefusal[]; past?: boolean; code?: string }) {
   const unlocks = useCan()("period_lock_manage", "tenant");
@@ -72,7 +73,7 @@ export function Refused({ view, refusals, past = false, code }: { view: ClosePla
   const named = lines.filter((l) => !l.subject).length;
   const own = { target: "_blank", rel: "noopener noreferrer", className: "link" };
   return (
-    <Banner tone="danger">
+    <Banner tone="danger" live={code === undefined ? "polite" : undefined}>
       {code !== undefined && <p>{named > 0 ? t("workplace.close.job.failure", { count: named }) : [lines.length === 0 && t("workplace.close.why.other", { code }), t("workplace.close.job.unchanged")].filter(Boolean).join(" · ")}</p>}
       {lines.length > 0 && <ul className={css.list}>
         {lines.map((l) => (

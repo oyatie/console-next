@@ -71,18 +71,26 @@ test("a failure that is about nobody gives its reason, never a plan for nobody",
 });
 
 test("an exit from before the plan is named with its own day, and another closing date is not offered", () => {
-  const refusals = [{ ...locked("payroll", "l1"), code: "exit_day_locked", employee_id: "p1", exit_case_id: "c1", day: "2026-12-20" }];
+  const refusals = [locked("payroll", "l1"), locked("accounting", "l2")].map((l) => ({ ...l, code: "exit_day_locked", employee_id: "p1", exit_case_id: "c1", day: "2026-12-20" }));
   let page = html(<Refused view={view} refusals={refusals} />);
-  expect(page).toContain("Kim: their exit on 12/20/2026 falls in Payroll December 2026, which is locked · unlock it, or cancel or reject that exit");
+  expect(page).toContain("Kim: their exit on 12/20/2026 falls in a locked period (Payroll December 2026, Accounting December 2026) · unlock, or cancel or reject that exit");
+  expect(page.match(/<li /g)).toHaveLength(1);
   expect(page).toContain("Unlock Payroll December 2026");
-  expect(page).toMatch(/exits[^>]*c1/);
+  expect(page).toContain("Unlock Accounting December 2026");
+  expect(page.match(/exits[^>]*c1/g)).toHaveLength(1);
   expect(page).not.toContain("closing date");
   expect(page).not.toContain("Nothing changed");
   unlocks.allowed = false;
   page = html(<Refused view={view} refusals={refusals} />);
-  expect(page).toContain("a period lock manager can unlock it, or cancel or reject that exit");
+  expect(page).toContain("a period lock manager can unlock, or you can cancel or reject that exit");
   expect(page).not.toContain("l1");
   expect(page).toMatch(/exits[^>]*c1/);
+});
+
+test("the reason and the unlock that answer a press are read out; what a page opens with is not", () => {
+  const refusals = [locked("payroll", "l1")];
+  expect(html(<Refused view={view} refusals={refusals} />)).toMatch(/^<div[^>]*role="status"[^>]*>.*locked · unlock.*Unlock Payroll December 2026.*<\/div>$/s);
+  expect(failed({ code: "close_plan_refused", refusals })).toMatch(/<div class="[^"]*banner[^"]*" data-tone="danger" data-placement="inline">/);
 });
 
 test("each way out stands in the line that asks for it", () => {

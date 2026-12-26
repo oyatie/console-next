@@ -14,20 +14,23 @@ type Period = { lock: string; domain: string; period: string };
 export type RefusedLine = { employee_id?: string; org_unit_id?: string; subject?: string; why: string; locks: Period[]; exit?: string };
 
 const periodOf = (r: CloseRefusal): Period => ({ lock: r.lock_id!, domain: domainText(r.domain!), period: periodText({ periodStart: r.period_start!, periodEnd: r.period_end! }) });
-/** A list's lines: the locked periods as one, then each person or department. After the closing day (`past`) unlocking no longer helps. */
+/** A list's lines: the locked periods as one, then each person with an earlier exit, then every other person or department. After the closing day (`past`) unlocking no longer helps. */
 export function refusedLines(refusals: readonly CloseRefusal[], unlocks: boolean, past = false): RefusedLine[] {
   const locked = refusals.filter((r) => r.lock_id && !r.employee_id);
   const locks = locked.map(periodOf);
+  const exits = new Map<string, CloseRefusal[]>();
+  for (const r of refusals) if (r.lock_id && r.employee_id) exits.set(r.employee_id, [...(exits.get(r.employee_id) ?? []), r]);
   return [
     ...(locks.length ? [{
       subject: locks.map((l, i) => t("workplace.close.lockedPeriod", { ...l, day: fmtDate(locked[i]!.day!) })).join(", "),
       why: whyText(past ? "period_was_locked" : unlocks ? "period_locked" : "period_locked_for_others"), locks,
     }] : []),
-    ...refusals.filter((r) => r.employee_id || r.org_unit_id).map(({ employee_id, org_unit_id, exit_case_id, ...r }) => ({
-      employee_id, org_unit_id, ...(r.lock_id
-        ? { why: t(`workplace.close.why.exit_day_locked${unlocks ? "" : "_for_others"}`, { ...periodOf(r), day: fmtDate(r.day!) }), locks: [periodOf(r)], exit: exit_case_id }
-        : { why: whyText(r.code ?? ""), locks: [] }),
-    })),
+    ...[...exits].map(([employee_id, held]) => {
+      const periods = held.map(periodOf);
+      const why = t(`workplace.close.why.exit_day_locked${unlocks ? "" : "_for_others"}`, { day: fmtDate(held[0]!.day!), periods: periods.map((p) => `${p.domain} ${p.period}`).join(", ") });
+      return { employee_id, why, locks: periods, exit: held[0]!.exit_case_id };
+    }),
+    ...refusals.filter((r) => !r.lock_id && (r.employee_id || r.org_unit_id)).map((r) => ({ employee_id: r.employee_id, org_unit_id: r.org_unit_id, why: whyText(r.code ?? ""), locks: [] })),
   ];
 }
 
