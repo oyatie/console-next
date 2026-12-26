@@ -68,10 +68,11 @@ const OVERTIME_MARKS: ReadonlySet<string> = new Set(["UNAPPROVED_EXCESS", "WORK_
 export function dayState(day: OwnDay) {
   const kind = day.entry?.kind;
   if (day.kept) return "KEPT";
-  // Clock times shown beside a record came after it.
-  const open = day.clock ? day.clock.in_minutes !== undefined && day.clock.out_minutes === undefined : kind === "CLOCK_IN_ONLY";
+  // Clock times shown beside a record came after it. Where the record stands all the same, the day is what was recorded.
+  const clock = day.left_out_minutes === undefined ? day.clock : undefined;
+  const open = clock ? clock.in_minutes !== undefined && clock.out_minutes === undefined : kind === "CLOCK_IN_ONLY";
   if (open) return day.missing_out ? "MISSING_OUT" : "WORKING";
-  if (day.clock) return day.after_close ? "AFTER_CLOSE" : "UNCOUNTED";
+  if (clock) return day.after_close ? "AFTER_CLOSE" : "UNCOUNTED";
   // Hours typed in need no schedule to be counted.
   const mark = day.marks.find(m => !OVERTIME_MARKS.has(m) && !(m === "NO_SCHEDULE" && kind === "DECLARED"));
   if (mark) return mark;

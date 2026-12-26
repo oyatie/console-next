@@ -16,7 +16,7 @@ import s from "./records.module.css";
  * change it: the period unlock of the lock behind the close, opened on the period locks page. Reopened takes writes
  * until its unlock locks again, at the time shown. Any month, one still open under a payroll lock too, counts the days
  * clocked after a close for which pay may change, until a record holds them or HR keeps the one there is (`keep`), and
- * then those clocked as scheduled or recorded, with their minutes that no pay holds. A count is a press that shows its days (`onFilter`).
+ * then those clocked as scheduled or recorded. The minutes that no pay holds are of all of these, and of the records HR kept. A count is a press that shows its days (`onFilter`).
  * How many minutes past the end are asked about is the company's own number, set once from here.
  */
 export function MonthStateBanner({ state, month, days, summary, onFilter, keep }: {
@@ -28,9 +28,9 @@ export function MonthStateBanner({ state, month, days, summary, onFilter, keep }
   onFilter?: (filter: AfterCloseFilter) => void;
   keep?: ReactNode;
 }) {
-  const { after_close_people: people = 0, after_close_days: owed = 0, after_close_as_scheduled_days: scheduled = 0, after_close_as_scheduled_minutes: unpaid = 0, after_close_payroll_lock: lock } = summary ?? {};
+  const { after_close_people: people = 0, after_close_days: owed = 0, after_close_as_scheduled_days: scheduled = 0, after_close_unpaid_minutes: unpaid = 0, after_close_payroll_lock: lock } = summary ?? {};
   const open = state.state === "OPEN";
-  if (open && !owed && !scheduled) return keep ?? null;
+  if (open && !owed && !scheduled && !unpaid) return keep ?? null;
   const { text, link, unlock } = open
     ? { text: lock && payrollLockText(lock, month), link: t("attendanceRecords.month.locks"), unlock: undefined }
     : monthStateText(state, month);

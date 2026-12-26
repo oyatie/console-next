@@ -57,7 +57,7 @@ test("a closed month counts the days that need a decision, and one press keeps t
 
 test("the counts of an open month under a payroll lock lead to their days, over everybody and not the pages loaded", async () => {
   const at = "2026-12-28T12:00:00Z";
-  const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, after_close_people: 1, after_close_days: 14, after_close_as_scheduled_days: 1, after_close_as_scheduled_minutes: 23, after_close_payroll_lock: { whole_month: false, pay_groups: ["Office"] } };
+  const summary = { scheduled_days: 23, weekday_holidays: 0, recognised_minutes: 0, outside_minutes: 0, unapproved_minutes: 0, blocking_count: 0, decision_count: 0, issue_people_count: 0, overtime_people_count: 0, after_close_people: 1, after_close_days: 14, after_close_as_scheduled_days: 1, after_close_unpaid_minutes: 23, after_close_payroll_lock: { whole_month: false, pay_groups: ["Office"] } };
   const page = tab.page();
   await tab.open("", 1280, undefined, (m) => ({ ...month(m, true), people_total: 102, summary }));
   // A third person, on a page of the month not loaded, has the days counted.

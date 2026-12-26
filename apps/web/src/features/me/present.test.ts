@@ -38,6 +38,7 @@ test("leave of half a day names its half beside the shift", () => {
 test("a record that HR kept says what it leaves out, and beside any record stand the times clocked since", () => {
   expect(leftOutText(day({ kept: { left_out_minutes: 180 } }))).toBe(t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) }));
   expect(leftOutText(day({ kept: {} }))).toBeUndefined();
+  expect(leftOutText(day({ left_out_minutes: 5 }))).toBe(t("attendanceClose.keep.leftOut", { time: fmtMinutes(5) }));
   const entry: OwnEntry = { kind: "TIMES", segments: [{ start: 540, end: 1080 }] };
   const clock = { in_minutes: 540, out_minutes: 1260 };
   const nine = t("me.attendance.desk.week.clocked", { time: "09:00" });
