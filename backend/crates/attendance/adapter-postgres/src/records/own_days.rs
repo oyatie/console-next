@@ -22,7 +22,7 @@ use super::late_clocks::{LateDay, LateDays, late_days};
 use super::own_decisions::waiting;
 use super::roster::Member;
 use super::thresholds::RecordSettings;
-use super::weekly_limit::{FirstRuleMonths, PartTime, PersonDay, lead, person_days};
+use super::weekly_limit::{FirstRuleMonths, PartTime, PersonDay, lead, person_days, weeks};
 use crate::AttendanceStoreError;
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::{OrgModel, Person};
@@ -59,7 +59,7 @@ pub(crate) struct OwnDays {
 }
 
 impl DaySource {
-    /// `members`: the people of `ids` who are placed, from [`lead`] of the first day on.
+    /// `members`: the people of `ids` who are placed, over the [`weeks`] of the days.
     pub async fn load<'m>(
         tx: &mut Transaction<'_, Postgres>,
         org: Uuid,
@@ -68,13 +68,13 @@ impl DaySource {
         members: impl Iterator<Item = &'m Member>,
         (from, to): (Date, Date),
     ) -> Result<Self, AttendanceStoreError> {
-        let lead = lead(from);
+        let (lead, end) = weeks(from, to);
         // The company's own settings too, for a day the person was placed nowhere.
         let members: Vec<_> = members.collect();
         let entities = members.iter().flat_map(|m| m.setting_entities());
         let entities: Vec<_> = entities.chain([None]).collect();
         let (today, minute) = kst(OffsetDateTime::now_utc());
-        let universe = Universe::load(tx, model, (lead.year(), to.year())).await?;
+        let universe = Universe::load(tx, model, (lead.year(), end.year())).await?;
         let mut settings = RecordSettings::load(tx, org, entities).await?;
         Ok(Self {
             late: late_days(tx, org, &universe, &members, (from, to), &mut settings).await?,

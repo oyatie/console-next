@@ -21,6 +21,7 @@ use super::clocks::{StoredClock, kst, stored_clocks, unrecorded};
 use super::entries::current;
 use super::roster::{Member, load_members};
 use super::thresholds::RecordSettings;
+use super::weekly_limit::weeks;
 use crate::schedule::universe::Universe;
 use crate::schedule::{ScheduleStoreError, org::load_org};
 
@@ -241,6 +242,9 @@ fn left_outside(
 /// record typed later does not show that anyone saw the clock events. Closing the month again
 /// changes neither, nor does opening it: what is clocked meanwhile is in no record either, and the
 /// month locks again by itself.
+///
+/// `members` and `u` cover the [`weeks`] of `days`, and the members are not cut down to what the
+/// reader may see: whoever reads, the same days wait. A reader shows only the days it may.
 pub(super) async fn late_days(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -322,12 +326,13 @@ pub(super) async fn late_days(
     Ok(late)
 }
 
-/// The company's members of `people` and its schedules over these days.
+/// The company's members of `people` and its schedules over the weeks of these days.
 async fn load(
     tx: &mut Transaction<'_, Postgres>,
     people: &[Uuid],
     (first, last): (Date, Date),
 ) -> Result<(Vec<Member>, Universe), ScheduleStoreError> {
+    let (first, last) = weeks(first, last);
     let members = load_members(tx, first, last, Some(people)).await?;
     let model = load_org(tx).await?;
     let u = Universe::load(tx, model, (first.year(), last.year())).await?;

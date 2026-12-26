@@ -19,7 +19,7 @@ use super::support::{TestReads, World, seed};
 const MONDAY: Date = date!(2026 - 09 - 14);
 
 /// The person's wage as payroll keeps it, from a date on.
-fn wage(w: &World, who: usize, kind: &str, from: Date) -> String {
+pub(super) fn wage(w: &World, who: usize, kind: &str, from: Date) -> String {
     format!(
         "INSERT INTO employee_contract_wages (org_id, employee_id, effective_from, wage_kind, amount_won, monthly_standard_hours, created_by) \
          VALUES ('{}', '{}', '{from}', '{kind}', 12000, 209, '{}');",

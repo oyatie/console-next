@@ -22,7 +22,7 @@ use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_p
 use super::late_clocks::{LateDay, LateDays, late_days, payroll_lock, settle, show_clocks};
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
-use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
+use super::weekly_limit::{FirstRuleMonths, PartTime, person_days, weeks};
 use super::{BoardAccessFuture, BoardReadTarget, RECORDS_PAGE_LIMIT, once_per_target};
 use crate::PgAttendanceStore;
 use crate::schedule::org::load_org;
@@ -50,10 +50,10 @@ impl PgAttendanceStore {
             move |tx| {
                 Box::pin(async move {
                     let (first, last) = month_range(&q.month)?;
-                    let lead = lead(first);
+                    let (lead, end) = weeks(first, last);
                     let today = today_kst();
                     let org = load_org(tx).await?;
-                    let u = Universe::load(tx, org, (lead.year(), first.year())).await?;
+                    let u = Universe::load(tx, org, (lead.year(), end.year())).await?;
                     let rules = FirstRuleMonths::load(tx).await?;
                     let access = once_per_target(load_access(tx).await?);
                     super::authorize_filters(
@@ -70,7 +70,7 @@ impl PgAttendanceStore {
                     let mut members = Vec::new();
                     // The week counts every day the person worked, whatever the reader may see.
                     let mut whole = HashMap::new();
-                    for mut member in load_members(tx, lead, last, None).await? {
+                    for mut member in load_members(tx, lead, end, None).await? {
                         whole.insert(member.id, member.clone());
                         if !member.restrict_to_grants(&access, first, last, false)? {
                             continue;
@@ -88,11 +88,16 @@ impl PgAttendanceStore {
                             members.push(member);
                         }
                     }
-                    let shown: Vec<_> = members.iter().collect();
+                    let shown: Vec<_> = members.iter().map(|m| &whole[&m.id]).collect();
                     let mut settings = RecordSettings::default();
-                    let late =
+                    let mut late =
                         late_days(tx, caller.org_id, &u, &shown, (first, last), &mut settings)
                             .await?;
+                    for m in &members {
+                        if let Some(days) = late.get_mut(&m.id) {
+                            days.retain(|day, _| m.on(*day).is_some());
+                        }
+                    }
                     // Whoever the last page ended with may no longer be asked for: the place is found
                     // among everybody.
                     let read = q
@@ -204,7 +209,8 @@ impl PgAttendanceStore {
                     let (first, last) = month_range(&month)?;
                     let today = today_kst();
                     let org = load_org(tx).await?;
-                    let u = Universe::load(tx, org, (first.year() - 1, first.year())).await?;
+                    let (lead, end) = weeks(first, last);
+                    let u = Universe::load(tx, org, (lead.year(), end.year())).await?;
                     let access = once_per_target(load_access(tx).await?);
                     let mut m = load_members(tx, first, last, Some(&[employee]))
                         .await?
@@ -218,11 +224,10 @@ impl PgAttendanceStore {
                     let show_operators = access(BoardReadTarget::Person { workplace: None })?;
                     let mut days = Vec::new();
                     let mut totals = GridTotals::default();
-                    let lead = lead(first);
                     let mut records =
                         DayRecords::load(tx, caller.org_id, lead, last, &[employee]).await?;
                     // The week counts every day the person worked, whatever the reader may see.
-                    let whole = load_members(tx, lead, last, Some(&[employee]))
+                    let whole = load_members(tx, lead, end, Some(&[employee]))
                         .await?
                         .pop()
                         .unwrap_or_else(|| m.clone());
@@ -230,9 +235,15 @@ impl PgAttendanceStore {
                         RecordSettings::load(tx, caller.org_id, whole.setting_entities()).await?;
                     let rules = FirstRuleMonths::load(tx).await?;
                     let part_time = PartTime::load(tx, &[employee], lead, last).await?;
-                    let mut late =
-                        late_days(tx, caller.org_id, &u, &[&m], (first, last), &mut settings)
-                            .await?;
+                    let mut late = late_days(
+                        tx,
+                        caller.org_id,
+                        &u,
+                        &[&whole],
+                        (first, last),
+                        &mut settings,
+                    )
+                    .await?;
                     let late = late.remove(&employee).unwrap_or_default();
                     let placed = (first.to_julian_day()..=last.to_julian_day())
                         .filter_map(|d| m.on(Date::from_julian_day(d).ok()?));
