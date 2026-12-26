@@ -2,6 +2,7 @@
 import { api, ApiError, assertBoundPasskey, assertPasskey, session, unwrap } from "@console/api";
 import { hrWaterfallApi } from "@console/api/hr-waterfall";
 import { get, read } from "../../lib/query";
+import { REFUSED_BEFORE_WRITE } from "../../lib/react/command";
 import type { components, paths } from "@console/api/schema";
 import { unknownOutcome } from "./domain/accounts";
 import { canonical } from "./domain/canonical";
@@ -95,7 +96,7 @@ export const onAccountChange = (f: () => void) => {
 export const problemOf = (e: unknown) =>
   e instanceof ApiError ? { status: e.status, code: e.code, message: e.message, errors: e.errors, refusals: e.refusals as unknown as ScheduleRefusal[] } : null;
 /** No answer, or a server fault: the command may have been recorded, so it is looked up before anything is resent. */
-export const unanswered = (e: unknown) => !(e instanceof ApiError) || (e.status === 0 || e.status >= 500);
+export const unanswered = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || (e.status >= 500 && !REFUSED_BEFORE_WRITE.has(e.code));
 
 /** Creates an account, linked to its employee record when one is given, under one idempotency key per intent. */
 export const createAccount = (body: { display_name: string; employee_id?: string; roles: string[]; branch_ids: string[]; sign_in_id?: string }, key: string) =>
@@ -225,12 +226,12 @@ export const NUMBERS_PER_READ = 500;
 export const byNumbersQuery = (numbers: string[]) => get("/api/v1/employees", { params: { query: { employee_number: numbers, limit: NUMBERS_PER_READ } } });
 
 /**
- * How a failed command ended: the server refused named employees, or answered otherwise (4xx: nothing was
- * recorded), or the outcome is unknown (no response, or a 5xx) and must be checked before anything is changed.
+ * How a failed command ended: the server refused named employees, or answered otherwise (nothing was recorded), or
+ * the outcome is unknown and must be checked before anything is changed.
  */
 export type Failure = { kind: "refused"; code: string; refusals: { employee_id: string; code: string; message: string }[] } | { kind: "answered" } | { kind: "lost" };
 export const failureOf = (e: unknown): Failure =>
-  !(e instanceof ApiError) || (e.status === 0 || e.status >= 500) ? { kind: "lost" } : e.refusals.length ? { kind: "refused", code: e.code, refusals: e.refusals } : { kind: "answered" };
+  !(e instanceof ApiError) || unanswered(e) ? { kind: "lost" } : e.refusals.length ? { kind: "refused", code: e.code, refusals: e.refusals } : { kind: "answered" };
 
 // --- BW-17 change requests to HR, BW-18 corrections of employee master data and identity resolution ---
 

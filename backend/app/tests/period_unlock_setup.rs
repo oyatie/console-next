@@ -223,8 +223,8 @@ async fn a_reopening_during_a_close_goes_through_or_names_the_close(owner: PgPoo
         .unwrap();
         later.commit().await.unwrap();
     }
-    let in_progress = (StatusCode::CONFLICT, json!("payroll_in_progress"));
-    assert_eq!(answers, [(StatusCode::OK, json!(null)), in_progress]);
+    let busy = (StatusCode::SERVICE_UNAVAILABLE, json!("period_busy"));
+    assert_eq!(answers, [(StatusCode::OK, json!(null)), busy]);
     let locks: i64 = sqlx::query_scalar("SELECT count(*) FROM period_locks")
         .fetch_one(&owner)
         .await

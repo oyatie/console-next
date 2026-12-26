@@ -19,7 +19,7 @@ use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::error::{DbError, mark_payroll_in_progress};
+use crate::error::{DbError, mark_busy};
 
 mod request;
 mod unlock;
@@ -190,7 +190,7 @@ pub async fn lock_period_lock_key(
         .execute(tx.as_mut())
         .await
         .map(drop)
-        .inspect_err(mark_payroll_in_progress)
+        .inspect_err(|error| mark_busy(error, PERIOD_BUSY))
 }
 
 /// Waits until every write that has the key now, or asked for it before, has ended, and keeps
@@ -216,8 +216,11 @@ async fn share_period_lock_key(
         .execute(tx.as_mut())
         .await
         .map(drop)
-        .inspect_err(mark_payroll_in_progress)
+        .inspect_err(|error| mark_busy(error, PERIOD_BUSY))
 }
+
+/// A period of either domain, whoever has it: a lock, a close, an HR change.
+const PERIOD_BUSY: &str = "period_busy";
 
 fn period_lock_key(domain: PeriodLockDomain, org: Uuid) -> String {
     format!("console.period-lock|{domain}|{org}")
@@ -243,5 +246,5 @@ pub async fn lock_attendance_month(
         .execute(tx.as_mut())
         .await
         .map(drop)
-        .inspect_err(mark_payroll_in_progress)
+        .inspect_err(|error| mark_busy(error, "payroll_busy"))
 }

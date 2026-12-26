@@ -3,11 +3,14 @@
 //! whoever else needs it is told so and may try again, and nothing of theirs is saved.
 use super::hr_change::{World, world};
 use super::*;
+use ::http::{Request, header};
+use axum::body::{Body, to_bytes};
 use console_platform_db::period_lock::{
     PeriodLockDomain, lock_attendance_month, lock_period_lock_key,
 };
 use futures::future::join_all;
 use time::macros::date;
+use tower::ServiceExt;
 
 /// A limit for a lock well below a statement's, so that the wait for a month ends as one.
 const LIMITS: Option<&str> = Some(
@@ -15,8 +18,53 @@ const LIMITS: Option<&str> = Some(
      SET idle_in_transaction_session_timeout = '30s'; SET transaction_timeout = '45s'",
 );
 
-const IN_PROGRESS: &str = "409 Conflict \"payroll_in_progress\" \
-     \"Payroll or attendance is being processed. Nothing was saved. Try again shortly.\"";
+/// One intent: sent a second time, it is the same request with the same Idempotency-Key.
+struct Ask {
+    what: &'static str,
+    method: &'static str,
+    uri: String,
+    body: Value,
+    key: Uuid,
+}
+
+fn post(what: &'static str, uri: &str, body: Value) -> Ask {
+    let (uri, key) = (uri.to_owned(), Uuid::new_v4());
+    Ask {
+        what,
+        method: "POST",
+        uri,
+        body,
+        key,
+    }
+}
+
+impl Ask {
+    /// The status, and of a refusal its code and when to try again.
+    async fn send(&self, clerk: &http::Ctx) -> (StatusCode, String) {
+        let request = Request::builder()
+            .method(self.method)
+            .uri(&self.uri)
+            .header(header::AUTHORIZATION, format!("Bearer {}", clerk.token))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("Idempotency-Key", self.key.to_string())
+            .body(Body::from(self.body.to_string()))
+            .unwrap();
+        let response = clerk.service.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let again = response.headers().get(header::RETRY_AFTER);
+        let again = again.map_or("no time".to_owned(), |after| {
+            format!("{} seconds", after.to_str().unwrap())
+        });
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let answer: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        let code = answer["error"]["code"].as_str().unwrap_or("no code");
+        (status, format!("{status}, {code}, again after {again}"))
+    }
+}
+
+const MONTH_BUSY: &str = "503 Service Unavailable, payroll_busy, again after 5 seconds";
+const PERIOD_BUSY: &str = "503 Service Unavailable, period_busy, again after 5 seconds";
+const FAULT: &str = "500 Internal Server Error, internal, again after no time";
 
 /// What the requests could have changed, as one mark for each table. That each was asked for stays on record.
 async fn everything(pool: &PgPool) -> Vec<Option<String>> {
@@ -40,7 +88,7 @@ async fn everything(pool: &PgPool) -> Vec<Option<String>> {
 
 /// The October run with its closed attendance, a clerk whose requests give up soon, and what
 /// waits for October or November when it is sent.
-async fn waiting(pool: &PgPool) -> (World, http::Ctx, [(&'static str, String, Value); 4]) {
+async fn waiting(pool: &PgPool) -> (World, http::Ctx, [Ask; 4]) {
     let w = world(pool.clone()).await;
     let (status, body) = w.close_october().await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -52,23 +100,23 @@ async fn waiting(pool: &PgPool) -> (World, http::Ctx, [(&'static str, String, Va
         .await);
     let clerk = fixtures::ctx(pool, w.t.org, w.t.maker, &["SUPER_ADMIN"], LIMITS).await;
     let sent = [
-        (
+        post(
             "upload",
-            format!("{run}/wage-sources"),
+            &format!("{run}/wage-sources"),
             json!({"wage_sources":[{"employee_id":w.person,"source_ref":"VERIFIED","expected_revision":0,
                 "payroll":{"monthly_gross_pay_won":3000000,"base_pay_won":3000000,
                   "nts_tax_row":{"table_version":"verified","monthly_income_tax_won":74350,"local_income_tax_won":7430}}}]}),
         ),
-        ("calculate", format!("{run}/calculate"), json!({})),
-        (
+        post("calculate", &format!("{run}/calculate"), json!({})),
+        post(
             "save attendance",
-            "/api/v1/attendance/entries".to_owned(),
+            "/api/v1/attendance/entries",
             json!({"cells":[{"employee_id":w.person,"work_date":"2026-11-03","value":"9-13"}],
                 "source":"MANUAL","evidence":{"kind":"PAPER_SHEET"}}),
         ),
-        (
+        post(
             "close the month",
-            "/api/v1/attendance/closes".to_owned(),
+            "/api/v1/attendance/closes",
             json!({"month":"2026-11","attest":true}),
         ),
     ];
@@ -79,14 +127,13 @@ async fn waiting(pool: &PgPool) -> (World, http::Ctx, [(&'static str, String, Va
 async fn meanwhile(
     pool: &PgPool,
     clerk: &http::Ctx,
-    sent: &[(&'static str, String, Value)],
+    sent: &[Ask],
     held: Transaction<'static, Postgres>,
 ) -> Vec<String> {
     let before = everything(pool).await;
-    let answers = join_all(sent.iter().map(|(what, uri, body)| async move {
-        let (status, answer) = clerk.call("POST", uri, Some(body.clone())).await;
-        let error = &answer["error"];
-        format!("{what}: {status} {} {}", error["code"], error["message"])
+    let answers = join_all(sent.iter().map(|ask| async move {
+        let (_, answer) = ask.send(clerk).await;
+        format!("{}: {answer}", ask.what)
     }))
     .await;
     assert!(
@@ -97,8 +144,8 @@ async fn meanwhile(
     answers
 }
 
-fn all(sent: &[(&'static str, String, Value)], answer: &str) -> Vec<String> {
-    let wanted = sent.iter().map(|(what, ..)| format!("{what}: {answer}"));
+fn all(sent: &[Ask], answer: &str) -> Vec<String> {
+    let wanted = sent.iter().map(|ask| format!("{}: {answer}", ask.what));
     wanted.collect()
 }
 
@@ -112,38 +159,50 @@ async fn a_month_in_progress_is_named_and_nothing_is_saved(pool: PgPool) {
             .unwrap();
     }
     let answers = meanwhile(&pool, &clerk, &sent, held).await;
-    assert_eq!(answers, all(&sent, IN_PROGRESS));
-    // The same requests again, once the month is free.
-    for (what, uri, body) in &sent[..3] {
-        let (status, answer) = clerk.call("POST", uri, Some(body.clone())).await;
-        assert!(status.is_success(), "{what}: {status} {answer}");
+    assert_eq!(answers, all(&sent, MONTH_BUSY));
+    // The very same requests again, once the month is free.
+    for ask in &sent[..3] {
+        let (status, answer) = ask.send(&clerk).await;
+        assert!(status.is_success(), "{}: {answer}", ask.what);
     }
 }
 
-/// A month being closed has the payroll period as well, for as long as its records are read.
+/// A month being closed has the payroll period as well, for as long as its records are read. An
+/// accounting period is another one, and neither is called payroll or attendance.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_payroll_period_in_progress_is_named_and_nothing_is_saved(pool: PgPool) {
+async fn a_period_in_progress_is_named_and_nothing_is_saved(pool: PgPool) {
     let (w, clerk, _) = waiting(&pool).await;
-    let mut held = pool.begin().await.unwrap();
-    lock_period_lock_key(&mut held, PeriodLockDomain::Payroll, w.t.org)
-        .await
-        .unwrap();
+    let person = format!("/api/v1/employees/{}", w.person);
+    let (_, read) = clerk.call("GET", &person, None).await;
+    let lock = |what, domain| {
+        let body = json!({"domain":domain,"periodStart":"2026-06-01","periodEnd":"2026-06-30",
+            "reasonCode":"MONTHLY_PAYROLL_CLOSE"});
+        post(what, "/api/v1/period-locks", body)
+    };
+    let correction = json!({"changes":{"hire_date":"2026-01-02"},"reason_code":"DATA_ENTRY_ERROR",
+        "expected_updated_at":read["employee"]["updated_at"]});
     let sent = [
-        (
+        post(
             "promote",
-            format!("/api/v1/employees/{}/lifecycle-events", w.person),
+            &format!("{person}/lifecycle-events"),
             json!({"event_type":"PROMOTE","effective_date":http::today_kst(),
                 "comment":"promotion","to_position":"Lead"}),
         ),
-        (
-            "lock a period",
-            "/api/v1/period-locks".to_owned(),
-            json!({"domain":"payroll","periodStart":"2026-06-01","periodEnd":"2026-06-30",
-                "reasonCode":"MONTHLY_PAYROLL_CLOSE"}),
-        ),
+        Ask {
+            method: "PATCH",
+            ..post("correct a hire date", &person, correction)
+        },
+        lock("lock a payroll period", "payroll"),
+        lock("lock an accounting period", "accounting"),
     ];
+    let mut held = pool.begin().await.unwrap();
+    for domain in [PeriodLockDomain::Accounting, PeriodLockDomain::Payroll] {
+        lock_period_lock_key(&mut held, domain, w.t.org)
+            .await
+            .unwrap();
+    }
     let answers = meanwhile(&pool, &clerk, &sent, held).await;
-    assert_eq!(answers, all(&sent, IN_PROGRESS));
+    assert_eq!(answers, all(&sent, PERIOD_BUSY));
 }
 
 /// Only these two waits are ones to repeat: any other that ends is a fault, as before.
@@ -154,10 +213,8 @@ async fn any_other_wait_that_ends_stays_a_server_error(pool: PgPool) {
         w.t.holding("LOCK TABLE payroll_draft_lines, attendance_entries IN ACCESS EXCLUSIVE MODE")
             .await;
     // One after the other: an upload keeps the month while it waits for the table.
-    for (_, uri, body) in &sent[..3] {
-        let (status, answer) = clerk.call("POST", uri, Some(body.clone())).await;
-        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{answer}");
-        assert_eq!(answer["error"]["code"], "internal", "{answer}");
+    for ask in &sent[..3] {
+        assert_eq!(ask.send(&clerk).await.1, FAULT, "{}", ask.what);
     }
     held.rollback().await.unwrap();
     // The month this time, but it is the statement's own limit that ends the wait.
@@ -173,9 +230,6 @@ async fn any_other_wait_that_ends_stays_a_server_error(pool: PgPool) {
     lock_attendance_month(&mut held, w.t.org, date!(2026 - 11 - 01))
         .await
         .unwrap();
-    let (_, uri, body) = &sent[3];
-    let (status, answer) = hurried.call("POST", uri, Some(body.clone())).await;
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{answer}");
-    assert_eq!(answer["error"]["code"], "internal", "{answer}");
+    assert_eq!(sent[3].send(&hurried).await.1, FAULT);
     held.rollback().await.unwrap();
 }
