@@ -88,6 +88,8 @@ test("clock times with no record say so, and a clock-in alone is at work until i
   // Five minutes early beside a record that stands: the day is what was recorded, its late mark too.
   const stands = { entry: recorded, clock, left_out_minutes: 5 };
   expect(dayState(day("2026-11-09", { ...stands, marks: [] }))).toBe("DONE");
+  // Only a clock time is missing beside it.
+  expect(dayState(day("2026-11-09", { ...stands, clock: { in_minutes: 535 }, left_out_minutes: 0, marks: [] }))).toBe("DONE");
   expect(dayState(day("2026-11-09", { ...stands, marks: ["LATE"] }))).toBe("LATE");
   // A night shift is still at work on the date after its own.
   expect(dayState(day("2026-11-09", { clock: { in_minutes: 1320 } }))).toBe("WORKING");
