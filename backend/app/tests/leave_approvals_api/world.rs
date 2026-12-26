@@ -30,13 +30,8 @@ pub(crate) enum Scope {
     Unit(Uuid),
 }
 
-pub(crate) fn router(
-    rt: PgPool,
-    leave_cmd: PgPool,
-    (priv_pem, pub_pem): &(String, String),
-    toggles: &str,
-) -> axum::Router {
-    let config = AppConfig::from_pairs([
+pub(crate) fn config((priv_pem, pub_pem): &(String, String), toggles: &str) -> AppConfig {
+    AppConfig::from_pairs([
         ("CONSOLE_JWT_ISSUER", "console-platform-auth".into()),
         ("CONSOLE_JWT_AUDIENCE", "console-api".into()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", pub_pem.to_owned()),
@@ -49,9 +44,17 @@ pub(crate) fn router(
         ),
         ("CONSOLE_RELEASE_TOGGLES", toggles.to_owned()),
     ])
-    .unwrap();
+    .unwrap()
+}
+
+pub(crate) fn router(
+    rt: PgPool,
+    leave_cmd: PgPool,
+    keys: &(String, String),
+    toggles: &str,
+) -> axum::Router {
     build_router(
-        AppState::new(config, DatabaseDependency::Postgres(rt))
+        AppState::new(config(keys, toggles), DatabaseDependency::Postgres(rt))
             .unwrap()
             .with_leave_command_database(leave_cmd),
     )
