@@ -8,7 +8,7 @@ import { todayKst } from "../../../lib/pure/today";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import type { CloseJob, ClosePlanView } from "../../../reference/close/api";
 import { jobCounts } from "../../../reference/close/domain/plan";
-import { refusedLines, subjectName, type CloseRefusal } from "../../../reference/close/present";
+import { refusedLines, subjectName, whyText, type CloseRefusal } from "../../../reference/close/present";
 import css from "../../../reference/org/ui/structure.module.css";
 
 /**
@@ -57,26 +57,30 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
           </ul>
         </>
       )}
-      {job.state === "FAILED" && <Refused view={view} refusals={refusals} past={job.closed_on < todayKst()} code={failure?.code} done={job.lines.filter((l) => l.done)} />}
+      {job.state === "FAILED" && <Refused view={view} refusals={refusals} past={job.closed_on < todayKst()} code={failure?.code} plan={job.lines} />}
     </section>
   );
 }
 
 /**
  * What refused a close, each line with the ways that help beside it, each in a tab of its own: a plan on the sheet is not
- * saved yet. With `code` it is a planned close that failed and has to be planned again: the attempt changed nothing, but
- * what an earlier one carried out before it waited (`done`) stays. Without, it answers a press and is read out.
+ * saved yet. With `code` it is a planned close that failed, with the lines of its `plan`, and has to be planned again;
+ * without, it answers a press and is read out.
  */
-export function Refused({ view, refusals, past = false, code, done = [] }: { view: ClosePlanView; refusals: readonly CloseRefusal[]; past?: boolean; code?: string; done?: CloseJob["lines"] }) {
+export function Refused({ view, refusals, past = false, code, plan = [] }: { view: ClosePlanView; refusals: readonly CloseRefusal[]; past?: boolean; code?: string; plan?: CloseJob["lines"] }) {
   const unlocks = useCan()("period_lock_manage", "tenant");
   const lines = refusedLines(refusals, unlocks, past);
   const named = lines.filter((l) => !l.subject).length;
+  // Exits and group transfers are recorded when a close is planned and may have taken effect, whatever `done` says; only a
+  // close without them is applied or refused in one go.
+  const all = jobCounts(plan);
+  const done = jobCounts(plan.filter((l) => l.done));
   const own = { target: "_blank", rel: "noopener noreferrer", className: "link" };
   return (
     <Banner tone="danger" live={code === undefined ? "polite" : undefined}>
       {code !== undefined && <p>{[
-        named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && t("workplace.close.why.other", { code }),
-        done.length > 0 ? t("workplace.close.job.kept", { count: jobCounts(done).moves }) : t("workplace.close.job.unchanged"),
+        named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && whyText(code),
+        all.exits + all.groups > 0 ? t("workplace.close.job.kept", { ...all, moves: done.moves, units: done.units }) : t("workplace.close.job.unchanged"),
       ].filter(Boolean).join(" · ")}</p>}
       {lines.length > 0 && <ul className={css.list}>
         {lines.map((l) => (

@@ -62,24 +62,36 @@ test("whoever else could not go is still named beside a locked period", () => {
 
 test("a failure that is about nobody gives its reason, never a plan for nobody", () => {
   for (const refusals of [null, [{ fields: [], remedy: "none" }]]) {
-    const page = failed({ code: "workplace_not_open", refusals });
-    expect(page).toContain("workplace_not_open");
+    const page = failed({ code: "org_unit_write_refused", refusals });
+    expect(page).toContain("org_unit_write_refused");
     expect(page).toContain("Nothing changed. Plan again.");
     expect(page).not.toContain(people(0));
     expect(page).not.toContain(people(1));
   }
 });
 
-test("a close refused after it had waited says what stays, never that nothing changed", () => {
-  const line = (action: string, done: boolean) => ({ action, done });
-  const refused = (...lines: object[]) => failed({ code: "org_unit_has_members", refusals: null }, lines);
-  const left = line("DISSOLVE", false);
-  // Moved departments and people who left are no transfers: the number counts the transferred only.
-  expect(refused(line("TRANSFER", true), line("TRANSFER", true), line("MOVE", true), line("EXIT", true), left)).toContain("2 people already transferred stay transferred. Plan the rest again.");
-  expect(refused(line("TRANSFER", true), left)).toContain("1 person already transferred stays transferred. Plan the rest again.");
-  expect(refused(line("MOVE", true), left)).toContain("What was already carried out stays. Plan the rest again.");
-  expect(refused(line("TRANSFER", true), left)).not.toContain("Nothing changed");
-  expect(refused(line("TRANSFER", false), left)).toContain("Nothing changed. Plan again.");
+test("a last step refused for what is still there says what it is and what to do, not the code", () => {
+  for (const [code, words] of [
+    ["org_unit_has_members", "People are still at this workplace · transfer them or report their exit · Nothing changed. Plan again."],
+    ["record_in_use", "People or departments are still at this workplace · transfer the people or report their exit, move or dissolve the departments · Nothing changed. Plan again."],
+  ] as const) {
+    const page = failed({ code, refusals: [{ fields: [], remedy: "move_people_first" }] });
+    expect(page).toContain(words);
+    expect(page).not.toContain(code);
+  }
+});
+
+test("a failed close with exits or group transfers says what stays, never that nothing changed", () => {
+  const line = (action: string, done = false) => ({ action, done });
+  const refused = (...lines: object[]) => failed({ code: "org_unit_has_members", refusals: null }, [...lines, line("DISSOLVE")]);
+  // It had waited for the exits: the others were transferred, one with their department.
+  expect(refused(line("TRANSFER", true), line("TRANSFER", true), line("MOVE", true), line("EXIT", true), line("EXIT")))
+    .toContain("2 people were already transferred · 1 department was already moved · 2 exits of this plan stay as they are. Plan the rest again.");
+  // Refused at once, or its last attempt rolled back: no line is done, yet the exit and the group transfer are recorded.
+  const page = refused(line("TRANSFER"), line("MOVE"), line("EXIT"), line("GROUP_TRANSFER"));
+  expect(page).toContain("No transfers were made · 1 exit of this plan stays as it is · 1 group transfer of this plan stays as it is. Plan the rest again.");
+  expect(page).not.toContain("Nothing changed");
+  expect(refused(line("TRANSFER"), line("MOVE"))).toContain("Nothing changed. Plan again.");
 });
 
 test("an exit from before the plan is named with its own day, and another closing date is not offered", () => {
