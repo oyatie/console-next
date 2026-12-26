@@ -170,6 +170,8 @@ test("a long name and department leave the dates of a request on one line and ev
   await page.locator("html").evaluate(html => { html.dataset.experience = "console"; document.querySelector("main")!.style.fontSize = "var(--text-body)"; });
   // As wide as the text gets in another system's fonts, so a machine with narrow ones proves it too.
   const wide = await page.addStyleTag({ content: "main * { letter-spacing: .03em }" });
+  // Measured in the app's own font: on a busy machine the text stands in the system's until that one has loaded.
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
   const row = page.locator("tbody tr[data-id]");
   await expect(row).toContainText("NGUYEN THI PHUONG THAO");
   const place = page.getByTitle("Synthetic Plant Number Two › Outbound Logistics Quality Section", { exact: true });
