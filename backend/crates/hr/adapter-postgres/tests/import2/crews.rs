@@ -17,18 +17,23 @@ use uuid::Uuid;
 use crate::file_place::set_up;
 use crate::harness::{Importer, importer, table};
 
-const SITE: &str = "Synthetic Site";
+pub(crate) const SITE: &str = "Synthetic Site";
 
-async fn crew(i: &Importer, site: Uuid, name: &str) -> Uuid {
+pub(crate) async fn crew(
+    db: impl sqlx::PgExecutor<'_>,
+    i: &Importer,
+    site: Uuid,
+    name: &str,
+) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query("INSERT INTO attendance_crews (id, org_id, workplace_id, name, created_by, idempotency_key, request_fingerprint) VALUES ($1, $2, $3, $4, $5, $6, $7)")
         .bind(id).bind(i.org()).bind(site).bind(name).bind(i.f.principal.user_id.as_uuid())
         .bind(format!("synthetic-crew-{id}")).bind("0".repeat(64))
-        .execute(&i.owner).await.unwrap();
+        .execute(db).await.unwrap();
     id
 }
 
-fn summary(c: &ImportCrew) -> (&str, bool, usize, usize, Vec<(&str, &str)>) {
+pub(crate) fn summary(c: &ImportCrew) -> (&str, bool, usize, usize, Vec<(&str, &str)>) {
     let held = c
         .held
         .iter()
@@ -62,8 +67,8 @@ async fn the_crews_a_roster_names_are_made_joined_and_held_after_apply(pool: PgP
     i.apply(run, &plan.dry_run_digest).await.unwrap();
 
     // The workplace already has a night crew, and Casey is in another crew.
-    let night = crew(&i, site, "night crew").await;
-    let other = crew(&i, site, "Other Crew").await;
+    let night = crew(&i.owner, &i, site, "night crew").await;
+    let other = crew(&i.owner, &i, site, "Other Crew").await;
     let casey = i.person("Casey Moore").await.0;
     sqlx::query("INSERT INTO attendance_crew_members (org_id, crew_id, employee_id, valid_from, created_by) VALUES ($1, $2, $3, DATE '2025-01-01', $4)")
         .bind(i.org()).bind(other).bind(casey).bind(i.f.principal.user_id.as_uuid())
@@ -222,86 +227,4 @@ async fn a_crew_at_a_workplace_outside_the_callers_crew_scope_is_refused(pool: P
         0
     );
     let _ = site;
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn two_runs_making_the_same_crew_at_once_both_join_it(pool: PgPool) {
-    let i = importer(pool).await;
-    set_up(&i, SITE).await;
-    let mut runs = Vec::new();
-    for name in ["Avery Stone", "Blair Hart"] {
-        let sheet = table(
-            "Roster",
-            0,
-            &[
-                &["Employee Name", "Hire Date", "Workplace", "Crew"],
-                &[name, "2024-03-04", SITE, "Day Crew"],
-            ],
-        );
-        let run = i
-            .preview("crew.xlsx", &[sheet], &WorkbookMappingRequest::default())
-            .await
-            .unwrap()
-            .run_id;
-        let plan = i.dry_run(run, Decisions::default()).await;
-        i.apply(run, &plan.dry_run_digest).await.unwrap();
-        runs.push(run);
-    }
-
-    // Both commands read the workplace's crews, find none, and wait to make it until both are there.
-    let mut gate = i.owner.begin().await.unwrap();
-    sqlx::query("LOCK TABLE attendance_crews IN SHARE MODE")
-        .execute(&mut *gate)
-        .await
-        .unwrap();
-    let open = async {
-        for _ in 0..600 {
-            let waiting: i64 = sqlx::query_scalar(
-                "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation \
-                 WHERE c.relname = 'attendance_crews' AND NOT l.granted \
-                 AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())",
-            )
-            .fetch_one(&i.owner)
-            .await
-            .unwrap();
-            if waiting == 2 {
-                return gate.commit().await.unwrap();
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        panic!("the two commands never both waited to make the crew");
-    };
-    let command = |run: Uuid, key: &str| {
-        i.f.hr
-            .import_crews(i.f.principal.clone(), run, Some(key.to_owned()))
-    };
-    let (first, second, ()) = tokio::join!(
-        command(runs[0], "import-crews-race-0001"),
-        command(runs[1], "import-crews-race-0002"),
-        open
-    );
-    let (first, second) = (first.unwrap(), second.unwrap());
-    let made = [&first, &second].map(|done| {
-        let crew = &done.crews[0];
-        (crew.created, crew.joined, crew.crew_id.unwrap())
-    });
-    assert_eq!(
-        made.map(|(created, ..)| created)
-            .iter()
-            .filter(|c| **c)
-            .count(),
-        1,
-        "one makes the crew, the other joins it: {made:?}"
-    );
-    assert_eq!(made[0].2, made[1].2);
-    assert_eq!(made.map(|(_, joined, _)| joined), [1, 1]);
-    assert_eq!(
-        (
-            i.count("SELECT count(*) FROM attendance_crews WHERE org_id = $1")
-                .await,
-            i.count("SELECT count(*) FROM attendance_crew_members WHERE org_id = $1")
-                .await
-        ),
-        (1, 2)
-    );
 }

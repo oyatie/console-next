@@ -5,7 +5,7 @@ use console_attendance_application::calendar::{
     ContractualHoliday, HolidayInput, HolidayOverlap, HolidayPreview, HolidayRetireInput,
 };
 use console_attendance_application::schedule::Refusal;
-use console_attendance_domain::schedule::Level;
+use console_attendance_domain::schedule::{Level, month_of};
 use console_kernel_core::OrgId;
 use console_platform_db::{with_audits, with_org_conn};
 use serde_json::json;
@@ -14,7 +14,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::org::{load_org, load_roster};
-use super::preview::{authorize_scope, branch_of, reach};
+use super::preview::{authorize_scope, reached_branches};
 use super::universe::{Universe, today_kst};
 use super::{
     ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_out_closes,
@@ -60,11 +60,7 @@ async fn plan(
     let u = Universe::load(tx, org, (first.year(), first.year() + 1)).await?;
     let roster = load_roster(tx, first, None).await?;
     authorize_scope(caller, &u, &roster, level, input.scope_id)?;
-    let reached: Vec<_> = roster
-        .iter()
-        .filter(|p| reach(&u, p, level, input.scope_id).is_some())
-        .collect();
-    let branches: Vec<_> = reached.iter().map(|p| branch_of(&u, p)).collect();
+    let branches = reached_branches(&u, &roster, level, input.scope_id);
     let month = (first.year(), u8::from(first.month()));
     let closed: Vec<String> = closed_months(tx, &branches)
         .await?
@@ -95,7 +91,7 @@ async fn plan(
             })
         })
         .collect();
-    let people = i64::try_from(reached.len()).unwrap_or(i64::MAX);
+    let people = i64::try_from(branches.len()).unwrap_or(i64::MAX);
     Ok((
         u,
         HolidayPreview {
@@ -198,6 +194,7 @@ impl PgAttendanceStore {
             OrgId::from_uuid(caller.org_id),
             move |tx| {
                 Box::pin(async move {
+                    lock_out_closes(tx, caller.org_id).await?;
                     let h = load_contractual(tx)
                         .await?
                         .into_iter()
@@ -206,7 +203,8 @@ impl PgAttendanceStore {
                     let org = load_org(tx).await?;
                     let today = today_kst();
                     let u = Universe::load(tx, org, (today.year(), today.year())).await?;
-                    authorize_scope(&caller, &u, &[], level_of(&h.scope_kind)?, h.scope_id)?;
+                    let level = level_of(&h.scope_kind)?;
+                    authorize_scope(&caller, &u, &[], level, h.scope_id)?;
                     let from = input.from_year;
                     if i32::from(from) < today.year()
                         || from < h.start_year
@@ -215,6 +213,14 @@ impl PgAttendanceStore {
                         return Err(ScheduleStoreError::Invalid(
                             codes::HOLIDAY_RETIRE_YEAR_INVALID,
                         ));
+                    }
+                    // Next year's too: a close does not wait for its month to begin.
+                    for day in (i32::from(from)..=today.year() + 1).filter_map(|y| h.date_in(y)) {
+                        let roster = load_roster(tx, day, None).await?;
+                        let branches = reached_branches(&u, &roster, level, h.scope_id);
+                        if closed_months(tx, &branches).await?.contains(&month_of(day)) {
+                            return Err(ScheduleStoreError::Conflict(codes::HOLIDAY_MONTH_CLOSED));
+                        }
                     }
                     sqlx::query(
                         "UPDATE attendance_contractual_holidays SET end_year = $2 WHERE id = $1",

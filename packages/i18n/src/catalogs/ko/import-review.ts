@@ -90,6 +90,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.crews.heldList": "보류된 직원",
   "importReview.crews.reason.crew_membership_overlap": "오늘 또는 이후에 다른 근무조에 소속",
   "importReview.crews.reason.crew_name_invalid": "근무조 이름이 40자를 넘음",
+  "importReview.crews.reason.schedule_month_closed": "이번 달 근태가 마감됨",
   "importReview.crews.reason.crew_unplaced": "오늘 배치된 사업장이 없음",
   "importReview.crews.assign": "{count, number}명 오늘부터 근무조 배정",
   "importReview.crews.done": "{count, number}명을 근무조에 배정했습니다.",

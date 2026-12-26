@@ -150,8 +150,8 @@ async fn scheduled_minutes(w: &World, day: Date) -> i32 {
     .unwrap()
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_close_judges_the_schedule_it_waited_for(owner: sqlx::PgPool) {
+/// A schedule changes while October is closed, for the company or for the workplace of the change.
+async fn close_beside_a_change(owner: sqlx::PgPool, workplace: bool) {
     let w = scheduled(owner).await;
     record_october(&w).await;
     // The one person without a schedule would hold the close.
@@ -165,7 +165,7 @@ async fn a_close_judges_the_schedule_it_waited_for(owner: sqlx::PgPool) {
     let change = assign(Level::Person, w.people[0], half_days, thursday);
     let close = CloseMonth {
         month: "2026-10".into(),
-        branch_scope: None,
+        branch_scope: workplace.then_some(w.branches[0]),
         attest: true,
     };
     let change = w.store.assign_schedule(&hr, &key, change);
@@ -174,6 +174,16 @@ async fn a_close_judges_the_schedule_it_waited_for(owner: sqlx::PgPool) {
     beside.first.expect("the month was open");
     beside.second.expect("nothing stands in the way");
     assert_eq!(scheduled_minutes(&w, thursday).await, 240);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_close_judges_the_schedule_it_waited_for(owner: sqlx::PgPool) {
+    close_beside_a_change(owner, false).await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_close_of_a_workplace_judges_the_schedule_it_waited_for(owner: sqlx::PgPool) {
+    close_beside_a_change(owner, true).await;
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
