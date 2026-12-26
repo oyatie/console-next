@@ -46,6 +46,7 @@ properties:
     - org_change_scheduled
     - org_change_rejected
     - org_change_settle
+    - access_move
     - hr_exit
     - hr_exit_confirm
     - hr_exit_confirm_hq
@@ -259,12 +260,26 @@ properties:
         type: string
       command_id:
         type: [string, 'null']
+      refused:
+        type: object
+        required: [reason_code]
+        description: Present on an approved org change that could not take effect on its date; the recorded code of what stopped it.
+        properties:
+          reason_code:
+            type: [string, 'null']
       grants:
         type: array
         items:
           $ref: '#/components/schemas/AccessEffectiveEntry'
       is_ops:
         type: boolean
+      access_moves:
+        type: object
+        description: Access on a closing department, for whoever manages access there; closed once the department is.
+        required: [count, closed]
+        properties:
+          count: {type: integer, minimum: 1}
+          closed: {type: boolean}
       todo:
         type: object
         description: Present on a to-do request the caller made; the note is present only when it was sent back.

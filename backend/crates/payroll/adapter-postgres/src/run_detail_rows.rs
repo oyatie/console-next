@@ -25,14 +25,15 @@ pub(super) async fn filtered_totals_in_tx(
     filter: &RunDetailFilter<'_>,
     search_pattern: Option<&str>,
 ) -> Result<(i64, LinesCalcSummary), PgPayrollError> {
-    let row = sqlx::query(
+    let row = sqlx::query(concat!(
         r#"
         SELECT COUNT(*)::bigint AS lines_total, COUNT(c.id)::bigint AS calculated_lines,
                SUM(c.gross_won)::bigint AS gross, SUM(c.total_deductions_won)::bigint AS deductions,
                SUM(c.net_won)::bigint AS net
         FROM payroll_draft_lines l
-        LEFT JOIN payroll_current_line_calculations c
-          ON (c.org_id,c.run_id,c.line_id)=(l.org_id,l.run_id,l.id)
+        LEFT JOIN "#,
+        calculation_in_force!("$1"),
+        r#"
         -- The account on file now, as the bank file reads it: the line's own flag froze with the
         -- roster, and a change the employee reported pays nothing until it is entered again.
         CROSS JOIN LATERAL (
@@ -56,12 +57,9 @@ pub(super) async fn filtered_totals_in_tx(
               OR NOT acct.on_file
               OR l.calculation_status = 'BLOCKED_LEGAL_GATE'
               OR (jsonb_typeof(l.blockers) = 'array' AND jsonb_array_length(l.blockers) > 0)
-              OR EXISTS (
-                  SELECT 1 FROM payroll_run_exceptions ex
-                  WHERE ex.org_id = l.org_id AND ex.run_id = l.run_id
-                    AND ex.status IN ('OPEN', 'HELD')
-                    AND (ex.line_id = l.id OR (ex.line_id IS NULL AND ex.employee_id = l.employee_id))
-              )
+              OR "#,
+        line_in_question!("$1", "'OPEN', 'HELD'"),
+        r#"
           )
           AND ($5::uuid IS NULL OR l.legal_entity_id = $5)
           AND ($6::uuid IS NULL OR l.workplace_id = $6)
@@ -76,7 +74,7 @@ pub(super) async fn filtered_totals_in_tx(
               OR COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, ''), '') ILIKE '%' || $4 || '%' ESCAPE '\'
           )
         "#,
-    )
+    ))
     .bind(run_id)
     .bind(filter.missing_bank_only)
     .bind(filter.attention_only)
@@ -110,7 +108,7 @@ pub(super) async fn fetch_filtered_lines_in_tx(
     filter: &RunDetailFilter<'_>,
     search_pattern: Option<&str>,
 ) -> Result<Vec<PayrollLineSummary>, PgPayrollError> {
-    let line_rows = sqlx::query(
+    let line_rows = sqlx::query(concat!(
         r#"
         SELECT l.id, l.employee_id, e.employee_number, l.legal_entity_id, l.workplace_id, c.employer_contributions, l.employee_display_name, l.employee_company,
                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit,
@@ -132,9 +130,9 @@ pub(super) async fn fetch_filtered_lines_in_tx(
                c.base_pay_won,
                c.overtime_pay_won,
                c.meal_allowance_won,
-               plc.retro_adjustment_won,
-               NULLIF(plc.wage_source_kind, 'IMPORT') AS wage_source_kind,
-               COALESCE(plc.provisional_rate_codes, '{}'::text[]) AS provisional_rate_codes,
+               c.retro_adjustment_won,
+               NULLIF(c.wage_source_kind, 'IMPORT') AS wage_source_kind,
+               COALESCE(c.provisional_rate_codes, '{}'::text[]) AS provisional_rate_codes,
                c.taxable_won,
                c.gross_won,
                c.deductions,
@@ -162,9 +160,9 @@ pub(super) async fn fetch_filtered_lines_in_tx(
             LIMIT 1
         ) ou ON e.org_unit_id IS NOT NULL
         LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id
-        LEFT JOIN payroll_current_line_calculations c
-          ON (c.org_id,c.run_id,c.line_id)=(l.org_id,l.run_id,l.id)
-        LEFT JOIN payroll_line_calculations plc ON plc.id = c.id
+        LEFT JOIN "#,
+        calculation_in_force!("$1"),
+        r#"
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
           AND ($4::bool = FALSE OR NOT acct.on_file)
           AND (
@@ -172,12 +170,9 @@ pub(super) async fn fetch_filtered_lines_in_tx(
               OR NOT acct.on_file
               OR l.calculation_status = 'BLOCKED_LEGAL_GATE'
               OR (jsonb_typeof(l.blockers) = 'array' AND jsonb_array_length(l.blockers) > 0)
-              OR EXISTS (
-                  SELECT 1 FROM payroll_run_exceptions ex
-                  WHERE ex.org_id = l.org_id AND ex.run_id = l.run_id
-                    AND ex.status IN ('OPEN', 'HELD')
-                    AND (ex.line_id = l.id OR (ex.line_id IS NULL AND ex.employee_id = l.employee_id))
-              )
+              OR "#,
+        line_in_question!("$1", "'OPEN', 'HELD'"),
+        r#"
           )
           AND ($7::uuid IS NULL OR l.legal_entity_id = $7)
           AND ($8::uuid IS NULL OR l.workplace_id = $8)
@@ -194,7 +189,7 @@ pub(super) async fn fetch_filtered_lines_in_tx(
         ORDER BY l.employee_company, l.employee_display_name, l.id
         LIMIT $2 OFFSET $3
         "#,
-    )
+    ))
     .bind(run_id)
     .bind(lines_limit)
     .bind(lines_offset)
@@ -220,7 +215,7 @@ pub(crate) async fn fetch_run_row(
 ) -> Result<Option<sqlx::postgres::PgRow>, PgPayrollError> {
     Ok(sqlx::query(
         r#"
-        SELECT r.id, g.legal_entity_id, r.pay_group_id, r.kind,
+        SELECT r.id, r.org_id, g.legal_entity_id, r.pay_group_id, r.kind,
                to_char(r.attribution_month, 'YYYY-MM') AS attribution_month,
                r.pay_date, r.period_start, r.period_end,
                r.variable_period_start, r.variable_period_end, r.attendance_cutoff_date,

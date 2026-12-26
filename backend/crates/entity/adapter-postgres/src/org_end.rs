@@ -99,7 +99,8 @@ impl PgEntityStore {
                 let phase = read_phase(tx, false).await?;
                 let head = department(tx, id).await?;
                 let u = usage(tx, id).await?;
-                let routed = phase == TenantPhase::Operating
+                let operating = phase == TenantPhase::Operating;
+                let routed = operating
                     && port
                         .org_changes_routed(tx, org)
                         .await
@@ -110,7 +111,7 @@ impl PgEntityStore {
                     version: head.version,
                     phase: phase.as_str(),
                     delete: EndOffer::from(erase_refusal(&u)),
-                    dissolve: EndOffer::from(dissolve_refusal(&u, routed)),
+                    dissolve: EndOffer::from(dissolve_refusal(&u, operating, routed)),
                     members: u.members,
                     people_ever: u.people_ever,
                     units: i64::try_from(u.units.len()).unwrap_or(i64::MAX),
@@ -164,7 +165,7 @@ impl PgEntityStore {
                 }
                 let u = usage(tx, id).await?;
                 if let Some(code) = erase_refusal(&u) {
-                    return Err(refuse(code));
+                    return Err(refuse(code).into());
                 }
                 let mut events = Vec::with_capacity(u.units.len());
                 for unit in &u.units {
@@ -206,8 +207,8 @@ impl PgEntityStore {
 
     /// Abolish a used department and its empty sub-departments now, in either
     /// phase (after go-live recorded GOVERNED; [`admit_direct`] refuses it
-    /// while org changes are routed, for a never-used unit, or while people
-    /// are in it).
+    /// while org changes are routed, for a never-used unit, while people are in
+    /// it, or while access is given on it).
     ///
     /// # Errors
     /// As [`admit_direct`], `stale_revision`, `site_is_a_workplace`.

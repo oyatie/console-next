@@ -8,7 +8,7 @@ import { readIdentity } from "../lib/query";
 import { commitLabel } from "../ui/composer/actions";
 import type { AttentionInboxItem } from "../features/home/domain/inbox-filter";
 import { WorklistLower } from "../features/home/ui/worklist-lower";
-import { inlineDecisionClass, worklistItemHref } from "../features/home/domain/inline-decide";
+import { hasDistinctTaskLead, inlineDecisionClass, worklistItemHref } from "../features/home/domain/inline-decide";
 import { consoleInlineRowAction, consoleRecordBody, consoleRecordFooter, inboxAction } from "./inbox-action";
 
 vi.mock("@tanstack/react-query", async original => ({
@@ -243,4 +243,15 @@ test("leave approved alone shows the review action on its row and links to the l
   expect(html).toContain(t("periodLocks.review.acknowledge"));
   expect(inlineDecisionClass(review)).toBe("sole_holder_review");
   expect(worklistItemHref(review)).toBe("/approvals/leave%3A00000000-0000-4000-8000-000000000908");
+});
+
+test("access on a closing department is decided on its row, which links nowhere its reader may not look", () => {
+  const link = { kind: "access_move" as const, id: "00000000-0000-4000-8000-000000000907" };
+  const task: AttentionInboxItem = { id: `access_move:${link.id}`, kind: "access_move", lane: "turn", title: "Packing", ref: "OC-1", urg: "today", dueTone: "warn", done: false, days_remaining: 0, links: [link] };
+  expect(inlineDecisionClass(task)).toBe("access_move");
+  const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{inboxAction(task)}</QueryClientProvider>);
+  expect(html).toContain(commitLabel({ kind: "orgAccess", mode: "assign" }));
+  expect(worklistItemHref(task)).toBeNull();
+  // The title is the department: the row still has to name the task.
+  expect(hasDistinctTaskLead(task)).toBe(false);
 });

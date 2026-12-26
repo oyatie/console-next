@@ -11,6 +11,7 @@ type InlineDecisionClass =
   | "unlock_ack"
   | "binding_review"
   | "sole_holder_review"
+  | "access_move"
   | "passkey";
 
 type ClassRule = {
@@ -55,6 +56,10 @@ const INLINE_DECIDABLE_CLASSES: readonly ClassRule[] = [
       || Boolean(soleHolderLink(item)),
   },
   {
+    id: "access_move",
+    matches: item => item.kind === "access_move" && item.links?.[0]?.kind === "access_move",
+  },
+  {
     id: "passkey",
     matches: item => item.kind === "account_security" && item.links?.[0]?.kind === "account",
   },
@@ -75,8 +80,8 @@ export function isStatutoryDeadline(item: AttentionInboxItem): boolean {
   return item.due_basis === "statutory";
 }
 
-/** Reviews of people: the row's title is a person, so the task is named by its kind. */
-const PEOPLE_REVIEW = new Set(["unplaced", "register_review", "identity_review"]);
+/** The row's title is a person or a department, so the task is named by its kind. */
+const TITLE_IS_SUBJECT = new Set(["unplaced", "register_review", "identity_review", "access_move"]);
 
 /** How many people one row stands for, when it stands for more than the person its title names. */
 export function groupedPeople(item: AttentionInboxItem): number | undefined {
@@ -88,7 +93,7 @@ export function hasDistinctTaskLead(item: AttentionInboxItem): boolean {
   const title = item.title?.trim();
   if (!title || title === item.ref) return false;
   // An account-security row's title is the account's own name, not its task.
-  if (PEOPLE_REVIEW.has(item.kind) || item.kind === "privacy_request" || item.kind === "account_security" || item.kind === "leave_request" || item.context?.unlock || item.context?.request) return false;
+  if (TITLE_IS_SUBJECT.has(item.kind) || item.kind === "privacy_request" || item.kind === "account_security" || item.kind === "leave_request" || item.context?.unlock || item.context?.request) return false;
   return true;
 }
 

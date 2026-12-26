@@ -2,6 +2,7 @@
 //! Single approval document read: the same admission as the inbox, plus the
 //! body, revision, snapshot fingerprint, and actions the viewer may take now.
 use super::*;
+use console_orgchange_adapter_postgres::access_move_facts_in_tx;
 use console_platform_authz::cedar_pbac::actions::approval_document_read;
 use console_settings_domain::code_lists::{NOTE_MAX_CHARS, ReasonDomain};
 use serde_json::json;
@@ -131,6 +132,9 @@ async fn read_org_change(
     .await
     .map_err(db)?;
     document["proposal_names"] = names;
+    let access = access_move_facts_in_tx(tx, p.org_id, id).await;
+    let mut access = access.map_err(db)?;
+    document["access_moves"] = json!(access);
     let mut facts = document.clone();
     conceal_participants(&mut facts, Uuid::nil(), false);
     facts["box"] = Value::Null;
@@ -145,6 +149,10 @@ async fn read_org_change(
     document["fingerprint"] = json!(fingerprint);
     // The concurrency token must be identical for every viewer.
     conceal_participants(&mut document, *p.user_id.as_uuid(), !tenant_read);
+    if !tenant_read {
+        access.iter_mut().for_each(|a| a.account_name = None);
+        document["access_moves"] = json!(access);
+    }
 
     let step_up_required = document["step_up_required"].as_bool().unwrap_or(false);
     let route = document["route"].as_array().cloned().unwrap_or_default();

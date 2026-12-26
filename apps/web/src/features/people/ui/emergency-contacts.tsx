@@ -161,7 +161,7 @@ export function ContactSheet({
           </SelectInput>
         )}
       </Field>
-      <MaskedField label={t("empContact.phone")} required format={FORMATS.phone} value={phone} onChange={setPhone} error={tried && !e164 ? t("empContact.need.phone") : undefined} />
+      <MaskedField label={t("empContact.phone")} required format={FORMATS.phone} value={phone} onChange={setPhone} error={tried && !e164 ? t(phone ? "register.err.phone" : "empContact.need.phone") : undefined} />
       <Field
         label={t("empContact.notice.label")}
         required

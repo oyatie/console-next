@@ -6,6 +6,7 @@ use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
     GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
 };
+use console_attendance_domain::records::EntryKind;
 use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
@@ -13,11 +14,12 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use super::clocks::clocks;
 use super::day::{add, as_shown, day_read, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
-use super::roster::{load_members, load_record_members, own_employee};
+use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
 use super::{BoardAccessFuture, BoardReadTarget, RECORDS_PAGE_LIMIT, once_per_target};
@@ -89,7 +91,7 @@ impl PgAttendanceStore {
                     let mut members = Vec::new();
                     // The week counts every day the person worked, whatever the reader may see.
                     let mut whole = HashMap::new();
-                    for mut member in load_record_members(tx, lead, last, None).await? {
+                    for mut member in load_members(tx, lead, last, None).await? {
                         whole.insert(member.id, member.clone());
                         if !member.restrict_to_grants(&access, first, last, false)? {
                             continue;
@@ -209,7 +211,7 @@ impl PgAttendanceStore {
                     let org = load_org(tx).await?;
                     let u = Universe::load(tx, org, (first.year() - 1, first.year())).await?;
                     let access = once_per_target(load_access(tx).await?);
-                    let mut m = load_record_members(tx, first, last, Some(&[employee]))
+                    let mut m = load_members(tx, first, last, Some(&[employee]))
                         .await?
                         .pop()
                         .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?;
@@ -254,6 +256,14 @@ impl PgAttendanceStore {
                         }
                         add(&mut totals, &e);
                         days.push(day_read(d, e, entry));
+                    }
+                    let mut clocks = clocks(tx, &[employee], first, last).await?;
+                    let mut clocks = clocks.remove(&employee).unwrap_or_default();
+                    for day in &mut days {
+                        let clock = clocks.remove(&day.date);
+                        let entry = day.entry.as_ref();
+                        day.clock =
+                            clock.filter(|_| entry.is_none_or(|e| e.kind == EntryKind::Void));
                     }
                     let month_state = Closes::load(tx).await?.state(first, &branches);
                     // Each version shows as the day does: a filled break only while unscheduled.

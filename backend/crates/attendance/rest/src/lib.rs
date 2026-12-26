@@ -31,6 +31,7 @@ use uuid::Uuid;
 mod audit;
 mod close_preflight;
 mod closes_read;
+mod own_month;
 mod read_dto;
 mod self_service;
 #[cfg(test)]
@@ -65,10 +66,8 @@ pub const ATTENDANCE_CLOSE_PREFLIGHT_PATH: &str = "/api/v1/attendance/closes/pre
 pub const ATTENDANCE_CLOSE_AMEND_PATH: &str = "/api/v1/attendance/closes/{close_id}/amendments";
 pub const ATTENDANCE_WEEK52_PATH: &str = "/api/v1/attendance/week52";
 pub const ATTENDANCE_WEEK52_ACK_PATH: &str = "/api/v1/attendance/week52/acks";
-pub const ATTENDANCE_ME_EXCEPTIONS_PATH: &str = "/api/v1/attendance/me/exceptions";
-pub const ATTENDANCE_ME_WEEK52_PATH: &str = "/api/v1/attendance/me/week52";
 mod route_paths;
-pub use route_paths::ATTENDANCE_ROUTE_PATHS;
+pub use route_paths::*;
 const READ: Feature = Feature::EmployeeDirectoryRead;
 const EXCEPTION_MANAGE: Feature = Feature::AttendanceExceptionManage;
 const SUBSTITUTION_MANAGE: Feature = Feature::AttendanceSubstitutionManage;
@@ -77,7 +76,7 @@ const ATTENDANCE_REST_READS_TOTAL: &str = "attendance_rest_reads_total";
 // Asserted by `attendance_read_surfaces_are_static_and_complete`; nothing on
 // the serving path reads it, so it does not belong in a non-test build.
 #[cfg(test)]
-const ATTENDANCE_READ_SURFACES: [&str; 8] = [
+const ATTENDANCE_READ_SURFACES: [&str; 9] = [
     "substitutions",
     "substitution_candidates",
     "exceptions",
@@ -85,6 +84,7 @@ const ATTENDANCE_READ_SURFACES: [&str; 8] = [
     "closes",
     "week52",
     "me_exceptions",
+    "me_month",
     "me_week52",
 ];
 
@@ -144,6 +144,7 @@ pub fn router(state: AttendanceRestState) -> Router {
             ATTENDANCE_ME_WEEK52_PATH,
             get(self_service::read_own_week52),
         )
+        .route(ATTENDANCE_ME_MONTH_PATH, get(own_month::read))
         .merge(schedule::router())
         .merge(records::router())
         .merge(overtime::router())
@@ -1178,6 +1179,9 @@ mod tests {
         assert_invalid_query::<self_service::OwnExceptionsQuery>(
             "/api/v1/attendance/me/exceptions?branch_id=00000000-0000-0000-0000-000000000001",
         );
+        assert_invalid_query::<own_month::OwnMonthQuery>(
+            "/api/v1/attendance/me/month?employee_id=00000000-0000-0000-0000-000000000001&month=2026-07",
+        );
         assert_invalid_query::<self_service::OwnWeek52Query>(
             "/api/v1/attendance/me/week52?employee_id=00000000-0000-0000-0000-000000000001&week_start=2026-07-20",
         );
@@ -1198,6 +1202,7 @@ mod tests {
                 "closes",
                 "week52",
                 "me_exceptions",
+                "me_month",
                 "me_week52",
             ]
         );
@@ -1207,13 +1212,14 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            13 + 13 + 9 + 2,
-            "13 manager paths, 13 schedule paths, 9 record/import paths, and 2 overtime decision resources"
+            14 + 13 + 9 + 2,
+            "14 manager and own paths, 13 schedule paths, 9 record/import paths, and 2 overtime decision resources"
         );
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::DECLARED_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_ME_MONTH_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_EXCEPTION_DETAIL_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_SUBSTITUTION_CANCEL_PATH));

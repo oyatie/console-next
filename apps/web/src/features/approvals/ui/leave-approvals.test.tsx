@@ -75,8 +75,8 @@ const document = (more: Partial<ApprovalDocument> = {}): ApprovalDocument => ({
 
 test("bulk approval takes a leave request only with a known charge and no refusal, and other sources only on their own release", () => {
   const rows = [leave("A"), leave("B", { charge_units: null }), leave("C", {}, { decision_refusal: "leave_balance_insufficient" }), other];
-  expect(bulkSelectAll(bulkReleased(rows, false))).toEqual(["leave:A"]);
-  expect(bulkSelectAll(bulkReleased(rows, true))).toEqual(["leave:A", "org_change:1"]);
+  expect(Object.keys(bulkSelectAll(bulkReleased(rows, false)))).toEqual(["leave:A"]);
+  expect(Object.keys(bulkSelectAll(bulkReleased(rows, true)))).toEqual(["leave:A", "org_change:1"]);
 });
 
 test("each reason a leave request is left has its own words", () => {

@@ -10,6 +10,7 @@
 //! OrgUnit reads ride on `org_change_read`, OrgUnit writes on `org_change_draft`.
 mod access;
 mod access_log;
+mod access_moves;
 mod dto;
 mod error;
 mod legacy;
@@ -21,11 +22,13 @@ mod submission;
 
 use access::*;
 pub use access::{confined, scoped_approver};
+use access_moves::{access_moves, choose_access_moves};
 use dto::*;
 pub use error::RestError as OrgChangeRefusal;
 use error::*;
 use legacy::*;
 pub use openapi::OPENAPI_FRAGMENT;
+pub use org_units::unit_path;
 use org_units::*;
 use requests::*;
 pub use step_decision::decide_step_as;
@@ -72,6 +75,7 @@ pub const ORG_CHANGE_ROUTE_PATHS: &[&str] = &[
     "/api/v1/org-changes/{id}/approval-steps/{step_id}/decision",
     "/api/v1/org-changes/{id}/effectuate",
     "/api/v1/org-changes/{id}/settlement-items/{item_id}/complete",
+    "/api/v1/org-changes/{id}/access-moves",
     "/api/v1/org-changes/{id}/archive",
     "/api/v1/org-changes/{id}/cancel",
     "/api/v1/org-entities",
@@ -139,6 +143,10 @@ pub fn router(state: OrgChangeRestState) -> Router {
         .route(
             "/api/v1/org-changes/{id}/settlement-items/{item_id}/complete",
             post(complete_settlement),
+        )
+        .route(
+            "/api/v1/org-changes/{id}/access-moves",
+            get(access_moves).put(choose_access_moves),
         )
         .route("/api/v1/org-changes/{id}/archive", post(archive))
         .route("/api/v1/org-changes/{id}/cancel", post(cancel))

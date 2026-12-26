@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [month, days, weeks, overtime, corrections]
+properties:
+  month: { type: string }
+  days:
+    type: array
+    description: Every day of `weeks` the person was placed on, so the days of a neighbouring month in the first and last week too.
+    items:
+      type: object
+      required: [date, plan, expected_minutes, approved_minutes, planned_overtime_minutes, waiting_minutes, marks]
+      properties:
+        date: { type: string, format: date }
+        plan: { $ref: '#/components/schemas/AttendancePlan' }
+        entry: { $ref: '#/components/schemas/OwnAttendanceEntry' }
+        clock:
+          type: object
+          description: The day's clock-ins and clock-outs while no record holds them; their time is in no sum yet. Empty for other clock events.
+          properties:
+            in_minutes: { type: integer, description: The first clock-in, in minutes of the date. }
+            out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight. Absent while the person is clocked in.' }
+            clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed.' }
+        missing_out: { type: boolean, description: 'Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise.' }
+        worked_minutes: { type: integer, description: 'Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule.' }
+        expected_minutes: { type: integer, description: 'Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day.' }
+        approved_minutes: { type: integer, description: Worked outside the schedule and approved. }
+        planned_overtime_minutes: { type: integer, description: Approved for today or later and not worked yet. }
+        waiting_minutes: { type: integer, description: 'Worked outside the schedule with no decision yet, before the work or after it.' }
+        marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }
+        off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day. Absent when a record was owed.' }
+        half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave. Absent when none.' }
+  weeks:
+    type: array
+    description: The Monday-to-Sunday weeks touching the month.
+    items:
+      type: object
+      required: [week_start, worked_minutes, projected_minutes, standard_minutes, uncounted_days, tone]
+      properties:
+        week_start: { type: string, format: date }
+        worked_minutes: { type: integer }
+        projected_minutes: { type: integer, description: Worked plus still expected. }
+        standard_minutes: { type: integer, description: 'Work past these minutes is overtime: the weekly minutes of a part-time contract, else 40 hours.' }
+        limit_minutes: { type: integer, format: int64, description: 'The most the week may hold: the contract''s weekly minutes, 40 hours at most, and the overtime the law adds. Absent when the register holds no limit for the date.' }
+        uncounted_days: { type: integer, description: 'Days worked or clocked whose time is in neither sum yet.' }
+        clocked_minutes: { type: integer, description: 'Clocked on the uncounted days before today, breaks included. In neither sum. Absent when none.' }
+        tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: 'The projected week against the warning and the limit; WARN too when clocked_minutes on top of it reach the warning. UNKNOWN: no register or warning on file, or below them with a past day not counted yet.' }
+  overtime:
+    type: array
+    description: The month's overtime, what still waits first, in one row a day, and then the newest decision.
+    items:
+      type: object
+      required: [date, status, minutes]
+      properties:
+        date: { type: string, format: date }
+        status: { type: string, enum: [WAITING, APPROVED, REJECTED, NOT_WORK], description: 'WAITING: worked and undecided. REJECTED: refused before the work. NOT_WORK: decided after the work to have been no work.' }
+        from_minutes: { type: integer, description: Absent for hours recorded without clock times and for more than one stretch of them. }
+        to_minutes: { type: integer }
+        minutes: { type: integer }
+        reason: { type: string }
+        decided_at: { type: string, format: date-time }
+  corrections:
+    type: array
+    description: Records of the month that were corrected or removed, newest first.
+    items:
+      type: object
+      required: [date, corrected_at]
+      properties:
+        date: { type: string, format: date }
+        before: { $ref: '#/components/schemas/OwnAttendanceEntry' }
+        after: { $ref: '#/components/schemas/OwnAttendanceEntry' }
+        reason: { type: string }
+        corrected_at: { type: string, format: date-time }

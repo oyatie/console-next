@@ -18,6 +18,8 @@ pub async fn submit_run_in_tx(
     if crate::roster::attendance_changed_in_tx(tx, run_id).await? {
         return Err(crate::roster::attendance_changed());
     }
+    // Someone who joined since the calculation is on no line and in no question yet.
+    crate::roster::refuse_days_not_listed_in_tx(tx, run_id).await?;
     verify_submit_calculation_parity_in_tx(tx, run_id).await?;
     sqlx::query(
         "UPDATE payroll_draft_runs \
@@ -36,23 +38,23 @@ async fn verify_submit_calculation_parity_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<(), LifecycleError> {
-    let line_rows = sqlx::query(
+    let line_rows = sqlx::query(concat!(
         r#"
         SELECT l.employee_id,
                l.calculation_status,
                (l.blockers ? 'RETRO_ADJUSTMENT_RECALCULATION_REQUIRED') AS has_retro_blocker,
                c.id AS calc_id,
-               COALESCE(plc.retro_adjustment_won, 0) AS calc_retro_won,
+               COALESCE(c.retro_adjustment_won, 0) AS calc_retro_won,
                -- Stored signed: a refund is a negative deduction.
-               -COALESCE((SELECT SUM((d->>'amount_won')::bigint) FROM jsonb_array_elements(plc.deductions) d
+               -COALESCE((SELECT SUM((d->>'amount_won')::bigint) FROM jsonb_array_elements(c.deductions) d
                           WHERE d->>'code' = 'PROVISIONAL_SETTLEMENT'), 0)::bigint AS calc_settlement_won
         FROM payroll_draft_lines l
-        LEFT JOIN payroll_current_line_calculations c
-          ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id)
-        LEFT JOIN payroll_line_calculations plc ON plc.id = c.id
+        LEFT JOIN "#,
+        calculation_in_force!("$1"),
+        r#"
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
         "#,
-    )
+    ))
     .bind(run_id)
     .fetch_all(tx.as_mut())
     .await?;
@@ -86,7 +88,7 @@ async fn verify_submit_calculation_parity_in_tx(
         ));
     }
 
-    let retro_after_calc: bool = sqlx::query_scalar(
+    let retro_after_calc: bool = sqlx::query_scalar(concat!(
         r#"
         SELECT EXISTS (
             SELECT 1
@@ -99,12 +101,14 @@ async fn verify_submit_calculation_parity_in_tx(
               )
               AND r.created_at > (
                   SELECT MIN(c.created_at)
-                  FROM payroll_current_line_calculations c
-                  WHERE c.run_id = $1
+                  FROM payroll_draft_lines l JOIN "#,
+        calculation_in_force!("$1"),
+        r#"
+                  WHERE l.run_id = $1
               )
         )
         "#,
-    )
+    ))
     .bind(run_id)
     .fetch_one(tx.as_mut())
     .await?;
@@ -269,15 +273,13 @@ impl RunHead {
 }
 
 /// Why the run cannot go back to calculation, if it cannot. It goes back when rejected, or when
-/// submitted on closed attendance that changed since, which nobody can approve; a settlement
-/// statement's run never does.
+/// submitted and outdated since, which nobody can approve; a settlement statement's run never does.
 pub(crate) async fn withdraw_refusal_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     status: &str,
 ) -> Result<Option<LifecycleError>, LifecycleError> {
-    let stuck =
-        status == "SUBMITTED" && crate::roster::attendance_changed_in_tx(tx, run_id).await?;
+    let stuck = status == "SUBMITTED" && crate::roster::outdated_in_tx(tx, run_id).await?;
     if status != "REJECTED" && !stuck {
         return Ok(Some(invalid_state("withdraw", status)));
     }
@@ -294,10 +296,11 @@ pub(crate) async fn withdraw_refusal_in_tx(
     }))
 }
 
+/// Sends the run back to calculation and returns the status it had: `REJECTED` or `SUBMITTED`.
 pub async fn withdraw_run_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-) -> Result<(), LifecycleError> {
+) -> Result<String, LifecycleError> {
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
@@ -315,5 +318,5 @@ pub async fn withdraw_run_in_tx(
     .bind(run_id)
     .execute(tx.as_mut())
     .await?;
-    Ok(())
+    Ok(run.status)
 }

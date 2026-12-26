@@ -150,7 +150,7 @@ export function useUnplacedWorkspace() {
     site,
     parts,
     blockReason: !setup && (!isDate(date) || invalidDate) ? t("unplaced.disabled.date") : picked.length === 0 ? t("unplaced.disabled.pick") : null,
-    targetOptions: options.map((o) => ({ id: o.unit.id, text: placeText(units, o), content: PlacePath({ option: o, units }), count: t("unplaced.target.count", { n: o.unit.headcount }) })),
+    targetOptions: options.map((o) => ({ id: o.unit.id, text: placeText(units, o), name: o.unit.name, content: PlacePath({ option: o, units }), count: t("unplaced.target.count", { n: o.unit.headcount }) })),
     groupHint: (x: (typeof groups)[number]) => {
       const a = suggest(x.value, options.map((o) => ({ unit: o.unit, text: placeText(units, o) })), []);
       const at = options.find((o) => o.unit.id === a[0]?.unit.id);

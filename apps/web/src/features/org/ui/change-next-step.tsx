@@ -16,11 +16,13 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Checks } from "../../../ui/choice/checks";
 import { Composer } from "../../../ui/composer/composer";
-import { blockerCount, changeCommands, movedElsewhere, probed, refusalOf } from "../api";
-import { findingText, stepName, stepWho, submittedText, submitWords, type Names, type NextStep, type PlannedStep } from "../present";
+import { blockerCodes, changeCommands, movedElsewhere, probed, refusalOf } from "../api";
+import { findingText } from "../../../reference/org/domain/found";
+import { stepName, stepWho, submittedText, submitWords, type Names, type NextStep, type PlannedStep } from "../present";
 import { CancelDialog } from "./cancel-dialog";
 import { ChangeApply } from "./change-apply";
 import { ChangeDecision } from "./change-decision";
+import { ChangeWarnings } from "./change-preflight";
 import { ChangeRedraft } from "./change-redraft";
 import { SoleHolderDecisionCard, SoleHolderReview } from "./sole-holder-decision";
 import { elsewhereNote, type Note } from "./use-note";
@@ -53,18 +55,20 @@ export function ChangeNextStep(p: {
   flat?: boolean;
 }) {
   const { d, s, title } = p;
-  const lapsed = d.status === "IN_APPROVAL" && d.effectiveDate < p.today;
+  const lapsed = d.status === "IN_APPROVAL" && d.effectiveDate < p.today && <Banner tone="warn">{t("orgChange.lapsed", { date: fmtDate(d.effectiveDate) })}</Banner>;
   const memo = "step" in s ? s.step?.memo : undefined;
   // The decision is its own card (the shared approval card), not a card inside this one.
   const withdraw = (s.kind === "awaitDecision" || s.kind === "decide") && s.withdraw
     ? <Withdraw d={d} title={title} refetch={p.refetch} onNote={p.onNote} /> : null;
   const openApproval = s.kind === "awaitDecision" && <Link to="/approvals/$approvalId" params={{ approvalId: `org_change:${d.id}` }} className={buttonClass("primary")}>{t("orgChange.openApproval")}</Link>;
+  const warned = <ChangeWarnings found={d.preflight?.warnings} />;
   if (d.status === "IN_APPROVAL" && d.sole_holder_decision && !p.hold)
-    return <><SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</>;
-  if (s.kind === "decide" && !p.hold) return <><ChangeDecision key={s.step.id} d={d} s={s} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</>;
+    return <div className={css.next}>{lapsed}{warned}<SoleHolderDecisionCard key={d.sole_holder_decision.step_id} d={d} offer={d.sole_holder_decision} n={p.n} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</div>;
+  if (s.kind === "decide" && !p.hold) return <div className={css.next}>{lapsed}{warned}<ChangeDecision key={s.step.id} d={d} s={s} today={p.today} refetch={p.refetch} onNote={p.onNote} onReopen={p.onReopen} />{withdraw && <div className={css.bar}>{withdraw}</div>}</div>;
   const content = (
     <div className={css.next}>
       {d.sole_holder_exception && <SoleHolderReview exception={d.sole_holder_exception} />}
+      {lapsed}
       {s.kind === "submit" && <Submit d={d} title={title} report={p.report} checking={p.checking} first={p.first} refetch={p.refetch} onNote={p.onNote} onEdit={p.onEdit} onPreflight={p.onPreflight} />}
       {s.kind === "submit" && p.editor}
       {(s.kind === "draftReadOnly" || s.kind === "returnedReadOnly") && (
@@ -77,7 +81,6 @@ export function ChangeNextStep(p: {
           <div className={css.bar}>{openApproval}{withdraw}</div>
         </>
       )}
-      {lapsed && <Banner tone="warn">{t("orgChange.lapsed", { date: fmtDate(d.effectiveDate) })}</Banner>}
       {(s.kind === "scheduled" || s.kind === "awaitApply" || s.kind === "settle") && (
         <ChangeApply d={d} s={s} title={title} n={p.n} refetch={p.refetch} onNote={p.onNote} />
       )}
@@ -168,7 +171,7 @@ function Submit({ d, title, report, checking, first, refetch, onNote, onEdit, on
           const refusal = refusalOf(e);
           if (refusal !== "preflight_blocked" && refusal !== "unread") throw e;
           onPreflight();
-          return { stopped: refusal === "unread" ? failureText(e) : t("orgChange.unsent", { count: Math.max(1, blockerCount(e)) }), other: undefined };
+          return { stopped: refusal === "unread" ? failureText(e) : t("orgChange.unsent", { count: Math.max(1, blockerCodes(e).length) }), other: undefined };
         },
       ),
     invalidates: ORG_READS,

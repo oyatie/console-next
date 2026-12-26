@@ -24,6 +24,8 @@ use uuid::Uuid;
 
 #[path = "scope_ax5/attendance.rs"]
 mod attendance;
+#[path = "scope_ax5/data_health.rs"]
+mod data_health;
 #[path = "scope_ax5/entity_reads.rs"]
 mod entity_reads;
 #[path = "scope_ax5/entity_writes.rs"]
@@ -44,12 +46,17 @@ mod org_change_home;
 mod org_change_nodes;
 #[path = "scope_ax5/org_units.rs"]
 mod org_units;
+#[path = "scope_ax5/place_names.rs"]
+mod place_names;
 #[path = "support/places.rs"]
 mod places;
 #[path = "support/refusals.rs"]
 mod refusals;
 #[path = "support/http.rs"]
 mod support;
+#[allow(dead_code)]
+#[path = "../../crates/hr/adapter-postgres/tests/support/trail_queries.rs"]
+mod trail_queries;
 #[path = "scope_ax5/warnings.rs"]
 mod warnings;
 #[path = "scope_ax5/world.rs"]

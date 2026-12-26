@@ -11,6 +11,9 @@ use uuid::Uuid;
 /// The blockers later work raises against rolling back `run` (applied at `applied`). In setup a
 /// later edit and a work record go back with the run (owner: history never blocks a setup undo);
 /// a merged identity, a later run and a linked account still hold it.
+/// A profile the run created is compared as it was then: the history the database keeps of its type
+/// is cut back to the first entry, as an undone later run leaves its own there. An order that changed
+/// a type the run wrote is counted itself: a change away and back leaves the same type.
 pub(super) async fn blockers(
     tx: &mut Transaction<'_, Postgres>,
     (org, run, applied): (Uuid, Uuid, OffsetDateTime),
@@ -42,9 +45,14 @@ pub(super) async fn blockers(
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employees e ON e.org_id=f.org_id AND e.id=f.employee_id \
           WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='home_branch_set' AND e.home_branch_id IS DISTINCT FROM f.target_id) OR \
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employee_employment_profiles ep ON ep.org_id=f.org_id AND ep.employee_id=f.target_id \
-          WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='profile_created' AND f.target_digest IS DISTINCT FROM encode(sha256(convert_to(to_jsonb(ep)::text,'UTF8')),'hex')) OR \
+          WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='profile_created' AND f.target_digest IS DISTINCT FROM encode(sha256(convert_to(jsonb_set(to_jsonb(ep),'{asof_history}',jsonb_build_array(ep.asof_history->0))::text,'UTF8')),'hex')) OR \
         EXISTS(SELECT 1 FROM import_run_effects f JOIN employee_register_facts rf ON rf.org_id=f.org_id AND rf.employee_id=f.target_id \
-          WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='register_fact' AND rf.updated_at>p.settled) AS changed_since, \
+          WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='register_fact' AND rf.updated_at>p.settled) OR \
+        EXISTS(SELECT 1 FROM employee_lifecycle_events l WHERE l.org_id=$1 AND l.employee_id=p.id AND l.state='APPLIED' \
+          AND l.event_type IN ('EMPLOYMENT_TYPE_CHANGE','CONTRACT_RENEWAL','REHIRE') AND COALESCE(l.applied_at,l.created_at)>p.settled \
+          AND NOT EXISTS(SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id=l.org_id AND v.voids_event_id=l.id) \
+          AND (EXISTS(SELECT 1 FROM import_run_effects f WHERE f.org_id=$1 AND f.run_id=$2 AND f.employee_id=p.id AND f.effect='profile_created') \
+            OR EXISTS(SELECT 1 FROM employee_corrections c WHERE c.org_id=$1 AND c.import_run_id=$2 AND c.employee_id=p.id AND c.field='employment_type'))) AS changed_since, \
         EXISTS(SELECT 1 FROM employee_identity_resolutions m WHERE m.org_id=$1 \
           AND (m.employee_id=p.id OR m.merged_into_employee_id=p.id) AND m.merged_into_employee_id IS NOT NULL) AS merged, \
         EXISTS(SELECT 1 FROM employee_corrections c JOIN data_import_runs cr ON cr.org_id=c.org_id AND cr.id=c.import_run_id \

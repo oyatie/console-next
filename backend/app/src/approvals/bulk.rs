@@ -144,12 +144,12 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
     };
 
     match decide_for_bulk(state, principal, item.id.clone(), req).await {
-        Ok(receipt) => json!({
-            "id": item.id,
-            "status": "DECIDED",
-            "decision": receipt["decision"],
-            "document_status": receipt["status"],
-        }),
+        Ok(mut decided) => {
+            decided["document_status"] = decided["status"].take();
+            decided["status"] = json!("DECIDED");
+            decided["id"] = json!(item.id);
+            decided
+        }
         Err(err) => refused_json(
             &item.id,
             err.code.unwrap_or("approval_decision_unavailable"),

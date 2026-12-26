@@ -80,6 +80,7 @@ mod setup_start_over_counts;
 mod setup_start_over_failed;
 mod setup_start_over_forget;
 mod setup_start_over_history;
+mod setup_start_over_merged;
 mod setup_start_over_operator;
 #[allow(dead_code)]
 #[path = "../import_home_branch/shared.rs"]
@@ -88,3 +89,4 @@ mod sole_entity;
 mod statistics;
 mod step_up_arc_fix;
 mod unit_path;
+mod untyped_profile;

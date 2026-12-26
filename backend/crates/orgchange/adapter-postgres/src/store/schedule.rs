@@ -69,18 +69,17 @@ pub(crate) async fn may_touch_scheduled(
 }
 
 /// Scheduled-change edit: a scheduled change keeps its content and moves its
-/// effective date and/or reason. Moved to today, it applies at once, as a
-/// change dated today does on submit. Rescheduling clears any scheduler backoff.
+/// effective date and/or reason. A new date is checked first, and what the check
+/// found is answered with it. Moved to today, it applies at once, as a change dated
+/// today does on submit. Rescheduling clears any scheduler backoff.
 pub(crate) async fn reschedule_in_tx(
     tx: Tx<'_, '_>,
     (org, actor, now): (OrgId, UserId, OffsetDateTime),
     id: Uuid,
+    request: &RequestRow,
     patch: &DraftPatch,
-    ports: (
-        Option<&dyn EmploymentTransferPort>,
-        Option<&dyn OrgUnitWritePort>,
-    ),
-) -> Result<Vec<AuditEvent>, PgOrgChangeError> {
+    ports: RehearsalPorts<'_>,
+) -> Result<(Option<PreflightReport>, Vec<AuditEvent>), PgOrgChangeError> {
     if patch.kind.is_some() || patch.proposal.is_some() {
         return Err(KernelError::conflict(
             "a scheduled change keeps its content; cancel it and draft a new one",
@@ -88,6 +87,16 @@ pub(crate) async fn reschedule_in_tx(
         .with_code(ORG_CHANGE_SCHEDULED_CONTENT)
         .into());
     }
+    let to = patch
+        .effective_date
+        .filter(|to| *to != request.effective_date);
+    let checked = match to {
+        Some(to) => {
+            let run = (org, actor, now);
+            Some(super::dates::check_new_date(tx, run, id, request, to, ports).await?)
+        }
+        None => None,
+    };
     sqlx::query(
         "UPDATE org_change_requests SET effective_date = COALESCE($2, effective_date), reason = COALESCE($3, reason), schedule_attempt_count = 0, schedule_next_attempt_at = NULL, updated_at = $4 WHERE id = $1",
     )
@@ -122,12 +131,12 @@ pub(crate) async fn reschedule_in_tx(
     )?];
     let today = today_kst();
     if today >= moved.effective_date {
-        let (people, units) = ports;
+        let (people, units, _) = ports;
         audits.extend(
             effectuate_in_tx(tx, (org, actor, now, today), id, &moved, people, units).await?,
         );
     }
-    Ok(audits)
+    Ok((checked, audits))
 }
 
 impl PgOrgChangeStore {
@@ -244,7 +253,7 @@ impl PgOrgChangeStore {
         }
     }
 
-    /// Records the refusal reason (once per distinct non-internal reason) and
+    /// Records the refusal reason (once per distinct non-internal reason since the date was set) and
     /// advances exponential backoff only when the request still matches the
     /// exact version claimed before the failed apply transaction rolled back.
     async fn record_attempt_failure(
@@ -256,6 +265,8 @@ impl PgOrgChangeStore {
     ) -> Result<(), PgOrgChangeError> {
         let record_event = error.kind() != ErrorKind::Internal;
         let detail: String = error.message().chars().take(500).collect();
+        let code = error.code().map(str::to_ascii_uppercase);
+        let code = code.filter(|code| console_settings_domain::code_lists::is_well_formed(code));
         with_org_conn(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let row = sqlx::query(SELECT_LOCKED_VERSION_SQL)
@@ -286,7 +297,8 @@ impl PgOrgChangeStore {
                     return Ok(());
                 }
                 let seen: bool = sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT 1 FROM org_change_events WHERE request_id = $1 AND action = 'effectuate.refused' AND reason = $2)",
+                    "SELECT EXISTS (SELECT 1 FROM org_change_events WHERE request_id = $1 AND action = 'effectuate.refused' AND reason = $2 \
+                     AND created_at > COALESCE((SELECT max(created_at) FROM org_change_events WHERE request_id = $1 AND action = 'reschedule'), '-infinity'))",
                 )
                 .bind(claimed.id)
                 .bind(&detail)
@@ -294,7 +306,7 @@ impl PgOrgChangeStore {
                 .await?;
                 if !seen {
                     let drafter = UserId::from_uuid(row.try_get("drafted_by")?);
-                    insert_event(tx, org, claimed.id, drafter, "effectuate.refused", None, None, Some(&detail), now).await?;
+                    insert_event_with_code(tx, org, claimed.id, drafter, "effectuate.refused", None, None, Some(&detail), code.as_deref(), now).await?;
                 }
                 Ok(())
             })

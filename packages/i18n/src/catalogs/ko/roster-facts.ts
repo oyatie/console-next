@@ -3,7 +3,7 @@
 import type { enRosterFacts } from "../en/roster-facts";
 
 export const koRosterFacts: Record<keyof typeof enRosterFacts, string> = {
-  "rosterFacts.residenceStatus": "비자분류",
+  "rosterFacts.residenceStatus": "체류자격",
   "rosterFacts.firstHire": "최초입사일",
   "rosterFacts.leaveBase": "연차적용일",
   "rosterFacts.leaveBasis": "연차정산",

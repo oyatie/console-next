@@ -143,6 +143,13 @@ describe("EmergencyContacts privacy basis and notification confirmation", () => 
     expect(html).toContain('type="checkbox"');
   });
 
+  test("tells a phone number that is not complete from one that is missing", () => {
+    const html = (phone: string) => renderToStaticMarkup(<ContactSheet c={makeCard()} list={[]} at={null} onClose={() => {}} initialDraft={{ name: "", relation: "", phone, notified: false, tried: true }} />);
+    expect(html("")).toContain(t("empContact.need.phone"));
+    expect(html("0101234")).toContain(t("register.err.phone"));
+    expect(html("0101234")).not.toContain(t("empContact.need.phone"));
+  });
+
   test("refuses save without employee confirmation and sends typed confirmation when checked", () => {
     const unconfirmedHtml = renderToStaticMarkup(
       <ContactSheet

@@ -60,7 +60,8 @@ WHERE r.org_id = $1 AND r.submitted_by IS NOT NULL \
   AND ($4::text IS NULL OR strpos(lower(r.source_label || ' ' || coalesce(to_char(r.attribution_month,'YYYY-MM'), '') || ' ' || r.id::text), lower($4)) > 0) \
 ORDER BY COALESCE(r.submitted_at, r.created_at) DESC, r.id DESC";
 
-const PHASE2_HYDRATE_SQL: &str = "\
+const PHASE2_HYDRATE_SQL: &str = concat!(
+    "\
 SELECT r.id, r.source_label, r.status, r.period_start, r.period_end, r.pay_date, \
        to_char(r.attribution_month, 'YYYY-MM') AS attribution_month, \
        r.submitted_by, coalesce(su.display_name, '') AS submitter_name, \
@@ -69,16 +70,18 @@ SELECT r.id, r.source_label, r.status, r.period_start, r.period_end, r.pay_date,
        (SELECT count(*) FROM payroll_draft_lines l WHERE l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID') AS headcount, \
        calc.gross_sum, calc.deductions_sum, calc.net_sum, calc.provisional_lines, \
        steps.route, steps.due_at, steps.current_assigned_id, steps.current_eligible_ids, \
-       steps.decided_count, steps.last_decision \
+       steps.revision, lr.round AS submission, steps.last_decision \
 FROM payroll_draft_runs r \
 LEFT JOIN person_accounts_current su ON su.id = r.submitted_by AND su.org_id = r.org_id \
 LEFT JOIN LATERAL ( \
   SELECT SUM(c.gross_won)::BIGINT AS gross_sum, \
          SUM(c.total_deductions_won)::BIGINT AS deductions_sum, \
          SUM(c.net_won)::BIGINT AS net_sum, \
-         count(*) FILTER (WHERE cardinality(plc.provisional_rate_codes) > 0) AS provisional_lines \
-  FROM payroll_current_line_calculations c JOIN payroll_line_calculations plc ON plc.id = c.id \
-  WHERE c.run_id = r.id \
+         count(*) FILTER (WHERE cardinality(c.provisional_rate_codes) > 0) AS provisional_lines \
+  FROM payroll_draft_lines l JOIN ",
+    console_payroll_adapter_postgres::calculation_in_force!("r.id"),
+    " \
+  WHERE l.org_id = r.org_id AND l.run_id = r.id \
 ) calc ON true \
 CROSS JOIN LATERAL (SELECT COALESCE(MAX(m.round), 1) AS round FROM payroll_run_approval_steps m WHERE m.org_id = r.org_id AND m.run_id = r.id) lr \
 LEFT JOIN LATERAL ( \
@@ -89,7 +92,7 @@ LEFT JOIN LATERAL ( \
        AND s.round = lr.round AND s.decision = 'PENDING' AND s.step_kind IN ('APPROVE','AGREE') ORDER BY s.step_order ASC LIMIT 1) AS current_assigned_id, \
     (SELECT s.eligible_user_ids FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id \
        AND s.round = lr.round AND s.decision = 'PENDING' AND s.step_kind IN ('APPROVE','AGREE') ORDER BY s.step_order ASC LIMIT 1) AS current_eligible_ids, \
-    (SELECT count(*) FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id AND s.decision <> 'PENDING') AS decided_count, \
+    (SELECT count(*) FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id AND s.decision <> 'PENDING') + lr.round AS revision, \
     (SELECT s.decision FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id \
        AND s.round = lr.round AND s.decision <> 'PENDING' ORDER BY s.decided_at DESC NULLS LAST, s.step_order DESC LIMIT 1) AS last_decision, \
     jsonb_agg(jsonb_strip_nulls(jsonb_build_object( \
@@ -112,7 +115,8 @@ LEFT JOIN LATERAL ( \
   LEFT JOIN person_accounts_current delu ON delu.id = st.acted_as_delegate_for AND delu.org_id = st.org_id \
   WHERE st.org_id = r.org_id AND st.run_id = r.id AND st.round = lr.round \
 ) steps ON true \
-WHERE r.org_id = $1 AND r.id = ANY($2::uuid[])";
+WHERE r.org_id = $1 AND r.id = ANY($2::uuid[])"
+);
 
 pub(super) async fn page(
     tx: &mut Tx<'_>,

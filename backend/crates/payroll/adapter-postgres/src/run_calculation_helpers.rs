@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
+use std::collections::HashMap;
 use uuid::Uuid;
 
-use super::super::{LifecycleError, RunHead, json_internal, overtime_holds};
+use super::super::{LifecycleError, LineCalculation, overtime_holds};
 
 pub(super) async fn lock_calculation_lines(
     tx: &mut Transaction<'_, Postgres>,
@@ -14,10 +15,10 @@ pub(super) async fn lock_calculation_lines(
                 nts_tax_row_status, \
                 ROUND(COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60) / 6)::bigint AS overtime_tenths, \
                 COALESCE(l.overtime_minutes, ROUND(l.overtime_hours * 60)::bigint) AS overtime_minutes, \
-                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR EXISTS (SELECT 1 FROM payroll_run_exceptions x WHERE x.line_id = l.id AND x.kind = 'OVERTIME_ALLOWANCE' AND x.detail->>'overtime_hours' IS NOT NULL)) AS overtime_review, \
+                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR l.id IN (SELECT x.line_id FROM payroll_run_exceptions x WHERE x.run_id = $1 AND x.line_id IS NOT NULL AND x.kind = 'OVERTIME_ALLOWANCE' AND x.detail->>'overtime_hours' IS NOT NULL)) AS overtime_review, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
-                  AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
+                  AND l.employer_assessment_month=date_trunc('month',r.period_end)::date,false) AS matches_insurance, \
                 (SELECT w.figures FROM payroll_wage_sources w WHERE w.org_id=l.org_id \
                  AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1) AS wage_source \
          FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id WHERE l.run_id = $1 AND calculation_status <> 'VOID' \
@@ -26,20 +27,6 @@ pub(super) async fn lock_calculation_lines(
     .bind(run_id)
     .fetch_all(tx.as_mut())
     .await
-}
-
-/// Employee premiums are assessed on the period end and employer premiums on the attribution
-/// month; a run whose two fall in different years would mix two years' rates.
-pub(super) fn refuse_year_split(run: &RunHead) -> Result<(), LifecycleError> {
-    if let Some(month) = run.attribution_month.as_deref()
-        && !month.starts_with(&format!("{}-", run.period_end.year()))
-    {
-        return Err(LifecycleError::AssessmentYearSplit {
-            period_end: run.period_end,
-            attribution_month: month.to_owned(),
-        });
-    }
-    Ok(())
 }
 
 pub(super) fn format_tenths_hours(tenths: i64) -> String {
@@ -58,18 +45,15 @@ pub(super) fn tenths_json_number(tenths: Option<i64>) -> Value {
     serde_json::from_str(&raw).unwrap_or(Value::Null)
 }
 
-/// Raises the line's overtime review, or opens it again when the hours it was decided on, or the
-/// need to itemize them, changed. The previous release recorded the line's hours alone: where they
-/// are still the line's, the exact time is filled in first, so that its absence alone opens nothing.
-pub(super) async fn record_overtime_exception_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
+/// A line's overtime review, as [`record_overtime_exceptions_in_tx`] stores it.
+pub(super) fn overtime_review(
     line_id: Uuid,
     employee_id: Option<Uuid>,
     display_name: &str,
     overtime_tenths: Option<i64>,
     overtime_minutes: Option<i64>,
     flat_overtime: bool,
-) -> Result<i64, LifecycleError> {
+) -> Value {
     let summary = match overtime_tenths.filter(|&tenths| tenths > 0) {
         Some(tenths) => format!(
             "{} ({})",
@@ -78,29 +62,54 @@ pub(super) async fn record_overtime_exception_in_tx(
         ),
         None => overtime_holds::REVIEW_SUMMARY_KO.to_string(),
     };
-    let hours = json!({
-        "overtime_hours": tenths_json_number(overtime_tenths),
-        "overtime_tenths": overtime_tenths,
-        "overtime_minutes": overtime_minutes,
-    });
+    json!({
+        "line_id": line_id,
+        "summary": summary,
+        "hours": {
+            "overtime_hours": tenths_json_number(overtime_tenths),
+            "overtime_tenths": overtime_tenths,
+            "overtime_minutes": overtime_minutes,
+        },
+        "itemize": flat_overtime,
+        "refs": [
+            { "kind": "payroll_line", "code": display_name, "id": line_id },
+            { "kind": "employee", "code": display_name, "id": employee_id },
+        ],
+    })
+}
+
+/// Raises the lines' overtime reviews, or opens again those whose hours they were decided on, or the
+/// need to itemize them, changed. The previous release recorded the line's hours alone: where they
+/// are still the line's, the exact time is filled in first, so that its absence alone opens nothing.
+/// Returns how many it raises or opens again.
+pub(super) async fn record_overtime_exceptions_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+    reviews: &[Value],
+) -> Result<i64, LifecycleError> {
     sqlx::query(
-        "UPDATE payroll_run_exceptions e SET detail = e.detail || $2, updated_at = now() \
-         FROM payroll_draft_lines l \
-         WHERE e.line_id = $1 AND l.id = e.line_id AND e.kind = 'OVERTIME_ALLOWANCE' \
-           AND e.detail ? 'overtime_hours' AND NOT e.detail ? 'overtime_minutes' \
+        "WITH untimed AS MATERIALIZED ( \
+           SELECT id FROM payroll_run_exceptions WHERE run_id = $1 AND kind = 'OVERTIME_ALLOWANCE' \
+             AND detail ? 'overtime_hours' AND NOT detail ? 'overtime_minutes') \
+         UPDATE payroll_run_exceptions e SET detail = e.detail || n.hours, updated_at = now() \
+         FROM jsonb_to_recordset($2) AS n(line_id uuid, hours jsonb) \
+         JOIN payroll_draft_lines l ON l.id = n.line_id \
+         WHERE e.id IN (SELECT id FROM untimed) AND e.line_id = l.id \
            AND (e.detail->>'overtime_hours')::numeric IS NOT DISTINCT FROM l.overtime_hours",
     )
-    .bind(line_id)
-    .bind(&hours)
+    .bind(run_id)
+    .bind(sqlx::types::Json(reviews))
     .execute(tx.as_mut())
     .await?;
-    let inserted = sqlx::query(
+    let raised = sqlx::query(
         "INSERT INTO payroll_run_exceptions AS e \
          (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
           amount_delta_won, summary_ko, detail, linked_refs) \
          SELECT l.org_id, l.run_id, l.id, l.employee_id, l.employee_display_name, \
-                'OVERTIME_ALLOWANCE', 'warn', NULL, $2, $3 || jsonb_build_object('requires_itemization', $5::boolean), $4 \
-         FROM payroll_draft_lines l WHERE l.id = $1 \
+                'OVERTIME_ALLOWANCE', 'warn', NULL, n.summary, \
+                n.hours || jsonb_build_object('requires_itemization', n.itemize), n.refs \
+         FROM jsonb_to_recordset($1) AS n(line_id uuid, summary text, hours jsonb, itemize boolean, refs jsonb) \
+         JOIN payroll_draft_lines l ON l.id = n.line_id \
          ON CONFLICT (org_id, run_id, line_id, kind) WHERE line_id IS NOT NULL \
          DO UPDATE SET detail = e.detail || excluded.detail, summary_ko = excluded.summary_ko, status = 'OPEN', \
            resolved_at = NULL, resolved_by = NULL, resolved_reason = NULL, updated_at = now() \
@@ -108,27 +117,21 @@ pub(super) async fn record_overtime_exception_in_tx(
             OR e.detail->'overtime_tenths' IS DISTINCT FROM excluded.detail->'overtime_tenths' \
             OR COALESCE(e.detail->>'requires_itemization', 'false') <> excluded.detail->>'requires_itemization'",
     )
-    .bind(line_id)
-    .bind(summary)
-    .bind(&hours)
-    .bind(json!([
-        { "kind": "payroll_line", "code": display_name, "id": line_id },
-        { "kind": "employee", "code": display_name, "id": employee_id },
-    ]))
-    .bind(flat_overtime)
+    .bind(sqlx::types::Json(reviews))
     .execute(tx.as_mut())
     .await?;
-    Ok(i64::try_from(inserted.rows_affected()).unwrap_or(0))
+    Ok(i64::try_from(raised.rows_affected()).unwrap_or(0))
 }
 
 /// Raises the exceptions of the run itself: someone a paid settlement keeps off it though their
-/// exit was withdrawn, and what the group's previous run held. A hold of a line that left that run comes only
+/// exit was withdrawn, days no run lists, and what the group's previous run held. A hold of a line that left that run comes only
 /// with its person: on a run without them nobody could act on it.
 pub(super) async fn raise_run_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<i64, LifecycleError> {
-    let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?;
+    let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?
+        + crate::roster::ask_about_unlisted_days_in_tx(tx, run_id).await?;
     let carried = sqlx::query(concat!(
         r"WITH previous AS (
             SELECT p.id FROM payroll_draft_runs r JOIN payroll_draft_runs p
@@ -172,17 +175,45 @@ pub(super) fn attendance_blockers(unheld: &[Uuid], line: Uuid) -> Vec<String> {
     }
 }
 
-pub(super) async fn write_line_blockers(
+/// The imported pay of the lines that have no wage source, by import row. A row without any (a day's
+/// attendance) is left out, as the amounts are read from a row's `payroll` alone.
+pub(super) async fn imported_pay_in_tx(
     tx: &mut Transaction<'_, Postgres>,
-    line_id: Uuid,
-    blockers: &[String],
-) -> Result<(), LifecycleError> {
-    sqlx::query(
-        "UPDATE payroll_draft_lines SET calculation_status = 'BLOCKED_LEGAL_GATE', \
-         blockers = $2, updated_at = now() WHERE id = $1",
+    run_id: Uuid,
+) -> Result<HashMap<Uuid, Value>, sqlx::Error> {
+    Ok(sqlx::query_as(
+        "SELECT i.id, jsonb_build_object('payroll', i.canonical_row->'payroll') \
+         FROM data_import_rows i \
+         WHERE i.id IN ( \
+             SELECT unnest(l.source_data_import_row_ids) FROM payroll_draft_lines l \
+             WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' \
+               AND NOT EXISTS (SELECT 1 FROM payroll_wage_sources w \
+                               WHERE w.org_id = l.org_id AND w.run_id = l.run_id AND w.employee_id = l.employee_id)) \
+           AND jsonb_typeof(i.canonical_row->'payroll') = 'object'",
     )
-    .bind(line_id)
-    .bind(serde_json::to_value(blockers).map_err(json_internal)?)
+    .bind(run_id)
+    .fetch_all(tx.as_mut())
+    .await?
+    .into_iter()
+    .collect())
+}
+
+/// Opens the calculated lines to review, and blocks the others with their reasons.
+pub(super) async fn write_line_results_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    calculated: &[LineCalculation],
+    held_back: &[(Uuid, Value)],
+) -> Result<(), sqlx::Error> {
+    let (mut lines, mut reasons): (Vec<Uuid>, Vec<Value>) = held_back.iter().cloned().unzip();
+    lines.extend(calculated.iter().map(|line| line.line_id));
+    reasons.resize(lines.len(), json!([]));
+    sqlx::query(
+        "UPDATE payroll_draft_lines l SET blockers = n.blockers, updated_at = now(), \
+           calculation_status = CASE WHEN n.blockers = '[]' THEN 'READY_FOR_REVIEW' ELSE 'BLOCKED_LEGAL_GATE' END \
+         FROM unnest($1::uuid[], $2::jsonb[]) AS n(line_id, blockers) WHERE l.id = n.line_id",
+    )
+    .bind(&lines)
+    .bind(&reasons)
     .execute(tx.as_mut())
     .await?;
     Ok(())

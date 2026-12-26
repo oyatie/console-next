@@ -232,6 +232,11 @@
   white-space: nowrap;
 }
 
+.clampReason[data-whole] {
+  max-width: calc(var(--space-6) * 11);
+  white-space: normal;
+}
+
 @media (--phone) {
   .clampSubject {
     flex-wrap: wrap;
@@ -278,6 +283,15 @@
     min-width: 0;
     white-space: normal;
     padding-block: var(--space-1);
+  }
+
+  /* The due mark wraps as its date does: on one line it leaves the name beside it a few letters. */
+  .opsDue data {
+    white-space: normal;
+  }
+
+  .opsDue data > svg {
+    flex: none;
   }
 
   .opsAction {

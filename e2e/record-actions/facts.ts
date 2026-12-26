@@ -2,7 +2,7 @@
 import type { ReachPage, ReachStep } from "./reach";
 
 /** Where a fact shows: a page of the world, the steps to it (none: the page itself), and the region the value is read in. */
-export type Surface = { name: string; page: ReachPage | "register"; via?: readonly ReachStep[]; type?: { combobox: string; text: string }; region?: { role: "complementary" | "region" | "tree" | "grid" | "group" | "navigation" | "heading" | "main"; name?: string } };
+export type Surface = { name: string; page: ReachPage | "register"; via?: readonly ReachStep[]; type?: { combobox: string; text: string }; region?: { role: "complementary" | "region" | "tree" | "grid" | "group" | "navigation" | "heading" | "main" | "listbox"; name?: string } };
 export type Fact = { id: string; label: string; record: string; surfaces: readonly Surface[] };
 
 // The roster quick edits share one record and one read. Exercise them together on the same card.
@@ -12,7 +12,7 @@ const rosterFact = (key: string, label: string): Fact => ({
 });
 
 export const ROSTER_FACTS = [
-  rosterFact("residence_status", "비자분류"),
+  rosterFact("residence_status", "체류자격"),
   rosterFact("first_hire_date", "최초입사일"),
   rosterFact("leave_base_date", "연차적용일"),
   rosterFact("leave_settlement_basis", "연차정산"),
@@ -34,7 +34,7 @@ export const FACTS: readonly Fact[] = [
       { name: "org chart · node", page: "chart", region: { role: "tree" } },
       { name: "인사카드 · placement", page: "card", region: { role: "group", name: "소속" } },
       { name: "직원 명부 · row", page: "people", region: { role: "main" } },
-      { name: "직원 등록 · place picker", page: "register", type: { combobox: "둘 곳", text: "가람" }, region: { role: "main" } },
+      { name: "직원 등록 · place picker", page: "register", type: { combobox: "둘 곳", text: "가람" }, region: { role: "listbox" } },
     ],
   },
   {
@@ -46,7 +46,7 @@ export const FACTS: readonly Fact[] = [
       { name: "법인 list · row", page: "entities", region: { role: "grid", name: "법인" } },
       { name: "org chart · node", page: "chart", region: { role: "tree" } },
       { name: "직원 명부 · row", page: "people", region: { role: "main" } },
-      { name: "직원 등록 · place picker", page: "register", type: { combobox: "둘 곳", text: "가람" }, region: { role: "main" } },
+      { name: "직원 등록 · place picker", page: "register", type: { combobox: "둘 곳", text: "가람" }, region: { role: "listbox" } },
     ],
   },
   {
@@ -58,7 +58,7 @@ export const FACTS: readonly Fact[] = [
       { name: "법인 list · row", page: "entities", region: { role: "grid", name: "법인" } },
       { name: "org chart · node", page: "chart", region: { role: "tree" } },
       { name: "직원 명부 · row", page: "people", region: { role: "main" } },
-      { name: "직원 등록 · place picker", page: "register", type: { combobox: "둘 곳", text: "가람" }, region: { role: "main" } },
+      { name: "직원 등록 · place picker", page: "register", type: { combobox: "둘 곳", text: "가람" }, region: { role: "listbox" } },
     ],
   },
   {
@@ -73,7 +73,7 @@ export const FACTS: readonly Fact[] = [
       { name: "org chart · side panel", page: "chart", via: [{ role: "treeitem", name: "{workplace}", prefix: true }], region: { role: "complementary" } },
       { name: "인사카드 · placement", page: "card", region: { role: "group", name: "소속" } },
       { name: "직원 명부 · row", page: "people", region: { role: "main" } },
-      { name: "직원 등록 · place picker", page: "register", type: { combobox: "둘 곳", text: "가람" }, region: { role: "main" } },
+      { name: "직원 등록 · place picker", page: "register", type: { combobox: "둘 곳", text: "가람" }, region: { role: "listbox" } },
     ],
   },
   {

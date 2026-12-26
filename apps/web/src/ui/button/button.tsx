@@ -85,9 +85,10 @@ export function Form({ onSubmit, children, onChangeCapture, ...rest }: Omit<Form
  * A checkbox with a visible statement, or an accessible label for table selection. `switch` is for a setting that is
  * on or off and applies as soon as the box changes: the same box, with the switch role, so it is announced as on or off.
  */
-export function Check({ checked, onChange, children, count, switch: asSwitch, "aria-label": label, "aria-describedby": describedBy }: {
+export function Check({ checked, onChange, disabled, children, count, switch: asSwitch, "aria-label": label, "aria-describedby": describedBy }: {
   checked: boolean;
   onChange: (v: boolean) => void;
+  disabled?: boolean;
   children?: ReactNode;
   /** Optional facet or item count shown beside the checkbox statement. */
   count?: ReactNode;
@@ -97,7 +98,7 @@ export function Check({ checked, onChange, children, count, switch: asSwitch, "a
 }) {
   return (
     <label className="check">
-      <input type="checkbox" role={asSwitch ? "switch" : undefined} checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} aria-describedby={describedBy} />
+      <input type="checkbox" role={asSwitch ? "switch" : undefined} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} aria-describedby={describedBy} />
       {children != null && <span>{children}</span>}
       {count !== undefined && <data className="btn__count" aria-hidden="true" value={typeof count === "number" || typeof count === "string" ? String(count) : undefined}>{count}</data>}
     </label>

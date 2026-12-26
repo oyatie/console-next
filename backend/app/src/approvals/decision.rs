@@ -157,10 +157,7 @@ async fn decide(
                     DecisionErr::OrgRefusal(refusal)
                 }
             })?;
-            Ok(json!({
-                "decision": decision_str,
-                "status": detail.summary.status.as_db(),
-            }))
+            Ok(step::org_change_receipt(decision_str, &detail))
         }
         Admitted::PayrollRun {
             run_id,

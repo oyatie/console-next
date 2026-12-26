@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What people's schedules ask of them on a run of days, for the leave that charges those days.
+use std::collections::HashMap;
+
 use console_attendance_domain::schedule::DayKind;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
 use super::ScheduleStoreError;
-use super::org::{load_org, load_roster};
-use super::universe::Universe;
+use super::moves::{Move, load_moves};
+use super::org::{load_org, roster_on};
+use super::universe::{Universe, today_kst};
 
 #[derive(Debug, Clone)]
 pub struct ScheduleDaySummary {
@@ -47,9 +50,11 @@ pub async fn employee_schedule_spans_in_tx(
     };
     let org = load_org(tx).await?;
     let universe = Universe::load(tx, org, (first, last)).await?;
+    let people: Vec<Uuid> = asked.iter().map(|(employee, _, _)| *employee).collect();
+    let moves = load_moves(tx, today_kst(), Some(&people)).await?;
     let mut spans = Vec::new();
     for asked in asked {
-        spans.push(span(tx, &universe, *asked).await?);
+        spans.push(span(tx, &universe, &moves, *asked).await?);
     }
     Ok(spans)
 }
@@ -59,6 +64,7 @@ pub async fn employee_schedule_spans_in_tx(
 async fn span(
     tx: &mut Transaction<'_, Postgres>,
     universe: &Universe,
+    moves: &HashMap<Uuid, Vec<Move>>,
     (employee, first, last): (Uuid, Date, Date),
 ) -> Result<Option<EmployeeScheduleSpan>, ScheduleStoreError> {
     let last_day: Option<Date> = sqlx::query_scalar(LAST_DAY_SQL)
@@ -69,7 +75,7 @@ async fn span(
     let mut days = Vec::new();
     let mut date = first;
     while date <= last_day.map_or(last, |day| day.min(last)) {
-        let Some(person) = load_roster(tx, date, Some(employee)).await?.pop() else {
+        let Some(person) = roster_on(tx, date, Some(employee), moves).await?.pop() else {
             return Ok(None);
         };
         let refs = universe.layers_for(&person);

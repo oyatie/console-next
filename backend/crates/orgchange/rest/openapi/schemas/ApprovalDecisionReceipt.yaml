@@ -4,3 +4,7 @@ required: [decision, status]
 properties:
   decision: {type: string, x-extensible-enum: [APPROVED, REJECTED, RETURNED, TIME_CHANGE]}
   status: {type: string, description: The source document's status key after the decision.}
+  effective_date: {type: string, format: date, description: The day an organization change applies; with its last approval.}
+  preflight:
+    description: What a check against that day found; with an organization change's last approval.
+    allOf: [{$ref: '#/components/schemas/OrgChangePreflightReport'}]

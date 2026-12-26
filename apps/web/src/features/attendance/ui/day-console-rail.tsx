@@ -8,9 +8,9 @@ import { ItemList } from "../../../ui/item-list/item-list";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { type DayBoard } from "../api";
-import { cellKey, fillSchedule, shortOfSchedule } from "../domain/grid";
+import { cellKey, dayFacts, fillSchedule } from "../domain/grid";
 import { closed } from "../domain/month-state";
-import { boardGroupMeta, subjectsLabel, type DayDockMode } from "../present";
+import { boardGroupMeta, fillText, subjectsLabel, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { DayRow } from "./day-row";
 import { SaveDock } from "./save-dock";
@@ -165,13 +165,12 @@ export function DayConsoleRail({
                       entryId: r.day.entry?.id ?? null,
                       own: r.own,
                       closed: closed(r.month_state),
-                      offWork: Boolean(r.day.off_work),
-                      unscheduled: shortOfSchedule(r.day.marks),
+                      ...dayFacts(date, r.day),
                     })),
                     drafts,
                   );
                   onSetDrafts(result.drafts);
-                  onSetNote(t("attendanceRecords.fill.done", { filled: result.filled, ...result.skipped }));
+                  onSetNote(fillText(result));
                 }}
               >
                 {t("attendanceRecords.rail.asScheduled")}
@@ -246,7 +245,7 @@ export function DayOpenPaneBody({
       mode={mode}
       onModeChange={onModeChange}
       onClose={onClose}
-      onRewrite={onClose}
+      onRewrite={() => onModeChange("record")}
       onDone={m => {
         onClose();
         onSetNote(m);

@@ -8,9 +8,10 @@ import { expect, type Page } from "@playwright/test";
  * 1. A shift with no user input in the 500 ms before it (the browser's hadRecentInput, plus typing it misses): an
  *    unattended load.
  * 2. A shift inside that window, after a response landed since the input and later than the frame that painted
- *    the input's own result (Event Timing): a read after a click (a page, a panel's detail) is a load too. Against
- *    the local backend it lands in ~50 ms, inside the window: without this rule the unit card's since line
- *    (4262ca4, 53-71 ms after the click) went unseen.
+ *    the input's own result (Event Timing; for typing, the first frame after it): a read after a click (a page,
+ *    a panel's detail) is a load too. Against the local backend it lands in ~50 ms, inside the window: without this
+ *    rule the unit card's since line (4262ca4, 53-71 ms after the click) went unseen. A read drawn in the input's own
+ *    frame goes unseen: a known ceiling, one jump for the person who pressed or typed.
  * 3. Not a command's result: from the press that sent a write until a second after its last refresh, the page shows
  *    what it made or why it refused, what the user is waiting on, not a screen they take as ready and aim at.
  * 4. A shift that moves a control 8 px or more off where it was (growing over its old place keeps the press), or
@@ -51,9 +52,22 @@ export function recordShifts() {
   let lastInput = -Infinity;
   let lastTyped = -Infinity;
   let typedIn: EventTarget | null = null;
+  // Each input until its own response was painted: a shift in that frame is what the input rendered at once, whatever
+  // else landed meanwhile. Event Timing says it for a press; a fill gets no duration there, so typing counts to the
+  // start of the second frame after it.
+  const painted: { from: number; to: number }[] = [];
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries() as (PerformanceEntry & { interactionId?: number })[])
+      if (e.interactionId) painted.push({ from: e.startTime, to: e.startTime + e.duration + 8 });
+  }).observe({ type: "event", durationThreshold: 16, buffered: true } as PerformanceObserverInit);
+  const typed = () => {
+    const own = { from: (lastInput = lastTyped = performance.now()), to: Infinity };
+    painted.push(own);
+    requestAnimationFrame(() => requestAnimationFrame(() => (own.to = performance.now())));
+  };
   for (const type of ["pointerdown", "mousedown", "keydown"]) addEventListener(type, () => (lastInput = performance.now()), true);
   addEventListener("input", (e) => {
-    lastInput = lastTyped = performance.now();
+    typed();
     typedIn = e.target;
   }, true);
   // Leaving the field just typed in commits it (a date parsed, its error drawn); with no key or pointer first
@@ -63,16 +77,9 @@ export function recordShifts() {
     const field = e.target;
     if (field !== typedIn || lastInput !== lastTyped || e.relatedTarget !== null || !(field instanceof Element)) return;
     queueMicrotask(() => {
-      if (field.checkVisibility({ visibilityProperty: true }) && !field.matches(":disabled") && !field.closest("[inert]")) lastInput = lastTyped = performance.now();
+      if (field.checkVisibility({ visibilityProperty: true }) && !field.matches(":disabled") && !field.closest("[inert]")) typed();
     });
   }, true);
-  // Each interaction until its own response was painted (Event Timing): a shift in that frame is what the input
-  // rendered at once, whatever else landed meanwhile.
-  const painted: { from: number; to: number }[] = [];
-  new PerformanceObserver((list) => {
-    for (const e of list.getEntries() as (PerformanceEntry & { interactionId?: number })[])
-      if (e.interactionId) painted.push({ from: e.startTime, to: e.startTime + e.duration });
-  }).observe({ type: "event", durationThreshold: 16, buffered: true } as PerformanceObserverInit);
   // When responses landed (not when they were asked: hovering prefetches before a click), and when the last
   // command (a write) was sent and answered.
   let landed: number[] = [];
@@ -170,12 +177,12 @@ export function recordShifts() {
       if (!attended) shifts.push(record);
       else {
         // The interaction's own timing is delivered some time after its frame: decide once it has (expectStable
-        // waits 500 ms). Typing has no interaction timing: what it redraws lands within a few frames.
+        // waits 500 ms). What typing redraws after its first frame lands within a few frames.
         const input = lastInput;
-        const typed = lastTyped;
+        const typedAt = lastTyped;
         const generation = window.__shiftGeneration ?? 0;
         setTimeout(() => {
-          const own = e.startTime - input < 24 || e.startTime - typed < 50 || painted.some((p) => p.from <= e.startTime && e.startTime <= p.to + 8);
+          const own = e.startTime - input < 24 || e.startTime - typedAt < 50 || painted.some((p) => p.from <= e.startTime && e.startTime < p.to);
           if (!own && generation === (window.__shiftGeneration ?? 0)) shifts.push(record);
         }, 300);
       }

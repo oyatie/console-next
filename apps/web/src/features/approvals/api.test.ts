@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 test.each(["ko", "en"] as const)("approval status and route codes use the %s catalog for items, focus and facets", async locale => {
   await loadCatalog(locale);
-  const document = { id: "org_change:request", box: "pending", source: { key: "org_change", label: "조직 변경" }, facts: [], effective_date: "2026-12-01", status: { key: "IN_APPROVAL" }, route: [{ id: "step", role_key: "hr", state: "current" }] };
+  const document = { id: "org_change:request", box: "pending", source: { key: "org_change", label: "조직 변경" }, facts: [], effective_date: "2099-12-01", status: { key: "IN_APPROVAL" }, route: [{ id: "step", role_key: "hr", state: "current" }] };
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ items: [document], focused: document, sources: [{ key: "org_change", label: "조직 변경", count: 1 }], counts: {}, next_cursor: null }), { headers: { "content-type": "application/json" } }));
   const result = await approvalPages({ box: "pending" }).queryFn({ pageParam: undefined });
   expect(result.items[0]?.status).toEqual({ key: "IN_APPROVAL", label: t("enum.orgChangeStatus.IN_APPROVAL"), tone: "info" });
@@ -35,7 +35,7 @@ test.each(["ko", "en"] as const)("canonical document codes use the %s catalog", 
 test.each(["ko", "en"] as const)("source proposal and business date are presented through the %s catalog", async locale => {
   await loadCatalog(locale);
   const document = { id: "org_change:request", box: "requested", source: { key: "org_change", label: "조직 변경" }, status: { key: "IN_APPROVAL" }, route: [],
-    facts: [], effective_date: "2026-12-01", body: [],
+    facts: [], effective_date: "2099-12-01", body: [],
     proposal: [{ op: "CREATE_ORG_UNIT", kind: "DEPARTMENT", parentId: "workplace", name: "고객지원부" }],
     proposal_names: { workplace: "본점" }, revision: 1, fingerprint: "source-version", consequence: "", opinion_max: 0, my_actions: { kind: "none" } };
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify(document), { headers: { "content-type": "application/json" } }));
@@ -48,6 +48,23 @@ test.each(["ko", "en"] as const)("source proposal and business date are presente
   expect(result.body[0]?.value).toContain("본점");
   expect(result.body[0]?.value).not.toContain("workplac");
   expect(result.body[0]?.value).not.toContain("CREATE_ORG_UNIT");
+});
+
+test("an org change still in approval after its effective date says it takes effect on the day it is approved", async () => {
+  await loadCatalog("en");
+  const facts = async (key: string, status: string) => {
+    const document = { id: `${key}:request`, box: "pending", source: { key, label: "" }, facts: [], effective_date: "2026-12-01", status: { key: status }, route: [] };
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ items: [document], sources: [], counts: {}, next_cursor: null }), { headers: { "content-type": "application/json" } }));
+    return (await approvalPages({ box: "pending" }).queryFn({ pageParam: undefined })).items[0]?.facts;
+  };
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T03:00:00Z") });
+  try {
+    const date = fmtDate("2026-12-01");
+    const fact = (value: string) => [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value }];
+    expect(await facts("org_change", "IN_APPROVAL")).toEqual(fact(t("approvals.effective.passed", { date })));
+    expect(await facts("org_change", "APPLIED")).toEqual(fact(date));
+    expect(await facts("policy", "IN_APPROVAL")).toEqual(fact(date));
+  } finally { vi.useRealTimers(); }
 });
 
 test.each(["ko", "en"] as const)("returned status and head-resolved role keys localize in %s", async locale => {

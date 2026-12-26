@@ -67,7 +67,10 @@ export function ConsoleApprovalsTable({
     return () => {
       const focused = document.activeElement;
       if (focused && focused !== document.body && !actions.contains(focused)) return;
-      actions.closest("[data-selectable]")?.querySelector<HTMLInputElement>('th[scope="col"] input[type="checkbox"]')?.focus();
+      const table = actions.closest("[data-selectable]");
+      table?.querySelector<HTMLInputElement>('th[scope="col"] input[type="checkbox"]')?.focus();
+      // Where no row left can be ticked, select all goes with the bar.
+      queueMicrotask(() => { if (document.activeElement === document.body) table?.querySelector<HTMLElement>("[data-id]")?.focus(); });
     };
   }, []);
   const root = useCallback((table: HTMLDivElement | null) => {
@@ -92,9 +95,9 @@ export function ConsoleApprovalsTable({
   const allChecked = eligibleCount > 0 && checkedSet.size >= Math.min(eligibleCount, MAX_BULK_APPROVALS);
   const atCap = checkedSet.size >= MAX_BULK_APPROVALS;
 
-  const ticks = Boolean(selectable && onToggleCheck && onToggleAll);
+  const ticks = Boolean(selectable && eligibleCount > 0 && onToggleCheck && onToggleAll);
   const selectColumn: Column<ApprovalItem>[] =
-    selectable && onToggleCheck && onToggleAll
+    ticks && onToggleCheck && onToggleAll
       ? [
           {
             header: (
@@ -236,7 +239,7 @@ export function ConsoleApprovalsTable({
       wide: true,
       cell: item => (
         <time className="num muted" dateTime={item.requested_at}>
-          {fmtDate(item.requested_at.slice(0, 10))}
+          {fmtDate(item.requested_at)}
         </time>
       ),
     },

@@ -7,6 +7,7 @@ import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { todayKst } from "../../../lib/pure/today";
 import type { useCan } from "../../../reference/authz/ui/use-can";
+import { informs } from "../../../reference/org/api";
 import { changeCommands, changeUnitId, me } from "../api";
 import { changeRail, changeTitle, editableChange, nextStep, submittedText, type Names } from "../present";
 import { useNote, type Note } from "./use-note";
@@ -17,10 +18,11 @@ const route = getRouteApi("/app/org/changes/$id");
 
 /** What the form that opened this record did, as its receipt. */
 export function arrivedNote(done: NonNullable<ReturnType<typeof route.useSearch>["done"]>, d: Detail, { title, routed, today }: { title: string; routed: boolean; today: string }): Note {
-  if (done === "submitted") return { message: submittedText(d, title, routed, today, d.approvalSteps.find((x) => x.decision === "PENDING")) };
-  if (done === "redrafted") return { message: t("orgChange.receipt.redrafted", { code: d.code }) };
+  if (done === "submitted") return { message: submittedText(d, title, routed, today, d.approvalSteps.find((x) => x.decision === "PENDING")), found: informs(d) };
+  if (done === "redrafted") return { message: t("orgChange.receipt.redrafted", { code: d.code }), found: informs(d) };
   const saved = t("orgChange.receipt.drafted", { code: d.code });
-  return done === "unread" ? { tone: "danger", message: `${saved} · ${t("org_change.refuse.warning_unacknowledged")}` } : { message: saved };
+  const left = done === "unread" ? t("org_change.refuse.warning_unacknowledged") : done === "access" && t("orgChangeAccess.unkept");
+  return left ? { tone: "danger", message: `${saved} · ${left}` } : { message: saved };
 }
 
 export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnType<typeof useCan>) {
@@ -33,14 +35,15 @@ export function useOrgChangeRecord(d: Detail | undefined, n: Names, can: ReturnT
   const editable = Boolean(d && editableChange(d, me()));
   // The latest answer stays up while the draft is checked again.
   const [answer, setAnswer] = useState<Detail>();
-  const preflight = useCommand({ run: () => changeCommands(d!.id).preflight(), onSuccess: setAnswer });
+  // Every revision a check was asked on or answered for: read again later, it is not checked twice under a press on submit.
+  const checked = useRef(new Set<string>());
+  const preflight = useCommand({ run: () => changeCommands(d!.id).preflight(), onSuccess: (x) => { checked.current.add(x.updatedAt); setAnswer(x); } });
   const [asked, setAsked] = useState(false);
-  const checked = useRef<string>(undefined);
   const updatedAt = d?.updatedAt;
   // Before paint: the draft opens already being checked, so its submit button is never drawn and then moved by the answer.
   useLayoutEffect(() => {
-    if (!editable || !updatedAt || preflight.isPending || checked.current === updatedAt) return;
-    checked.current = updatedAt;
+    if (!editable || !updatedAt || preflight.isPending || checked.current.has(updatedAt)) return;
+    checked.current.add(updatedAt);
     setAsked(true);
     preflight.mutate(undefined);
   }, [editable, updatedAt, preflight]);

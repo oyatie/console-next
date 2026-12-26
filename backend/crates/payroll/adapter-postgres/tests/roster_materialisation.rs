@@ -11,6 +11,8 @@
 //! from blank cells, or one line per spreadsheet row instead of per person. Each
 //! is a NEAR-MISS fixture with an exact-count assertion, not a smoke test.
 
+#[path = "roster_materialisation/employer_assessment_migration.rs"]
+mod employer_assessment_migration;
 #[path = "roster_materialisation/exact_time.rs"]
 mod exact_time;
 #[path = "roster_materialisation/names.rs"]

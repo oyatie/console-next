@@ -180,3 +180,52 @@ async fn a_grant_is_re_dated_and_revoked_and_its_history_kept(pool: PgPool) {
     .unwrap();
     assert_eq!(events, ["GRANTED", "REDATED", "REVOKED"]);
 }
+
+/// The grants of a department stay on record when it closes: whoever manages access for the
+/// whole company can still end them, and nobody else reaches them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_grant_on_a_closed_department_can_still_be_ended(pool: PgPool) {
+    let mut w = world(pool).await;
+    let department = uuid::Uuid::new_v4();
+    sqlx::query("INSERT INTO org_units(org_id,id) VALUES ($1,$2)")
+        .bind(w.org)
+        .bind(department)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO org_unit_placements(org_id,org_unit_id,legal_entity_id,workplace_id,represents_workplace,valid_from,change_mode,command_id) \
+         VALUES($1,$2,$3,$4,false,'2001-01-01','MIGRATION',gen_random_uuid())")
+        .bind(w.org).bind(department).bind(w.le_a).bind(w.wp_a).execute(&w.owner).await.unwrap();
+    sqlx::query("INSERT INTO org_unit_revisions(org_id,org_unit_id,version,command_id,actor_id,payload_digest,attributes,receipt) \
+         VALUES($1,$2,1,gen_random_uuid(),$3,sha256('dept'::bytea),$4,'{}')")
+        .bind(w.org).bind(department).bind(w.ops.as_uuid())
+        .bind(json!({ "kind": "department", "status": "active", "name": "Assembly", "effective_from": "2001-01-01" }))
+        .execute(&w.owner).await.unwrap();
+    let admin = w
+        .role(
+            "Access admin",
+            json!([{ "domain": "access", "levels": ["edit"] }]),
+        )
+        .await;
+    let granted = w
+        .grant(json!([
+            grant_op(w.hr2, admin, "DEPARTMENT", Some(department), true),
+            grant_op(w.hr, admin, "WORKPLACE", Some(w.wp_a), true),
+        ]))
+        .await;
+    let on_department = granted
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["account_id"] == json!(w.hr2.as_uuid()))
+        .unwrap();
+    let revoke = json!([{ "op": "revoke", "grant_id": on_department["id"] }]);
+    sqlx::query("INSERT INTO org_unit_revisions(org_id,org_unit_id,version,command_id,actor_id,payload_digest,attributes,receipt) \
+         SELECT org_id,org_unit_id,2,gen_random_uuid(),actor_id,payload_digest,attributes || '{\"status\":\"dissolved\"}',receipt FROM org_unit_revisions WHERE org_unit_id=$1")
+        .bind(department).execute(&w.owner).await.unwrap();
+
+    let scoped = preview(&w, w.hr, revoke.clone()).await;
+    assert_eq!(refusal(&scoped, 0), "access_denied", "{scoped}");
+    let ended = w.grant(revoke).await;
+    assert_eq!(ended[0]["enforcement"], "REVOKED", "{ended}");
+}

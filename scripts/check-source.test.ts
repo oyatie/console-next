@@ -21,7 +21,7 @@ function fixture() {
   };
   git("init", "--quiet");
   for (const dir of ["packages/api/src", "packages/i18n/src", "e2e"]) mkdirSync(path.join(root, dir), { recursive: true });
-  for (const file of ["account/Account", "home/Home", "org/OrgChange", "people/Accounts", "people/ExitCase", "people/People", "platform/Tenants"])
+  for (const file of ["account/Account", "home/Home", "org/OrgChange", "people/Accounts", "people/People", "platform/Tenants"])
     write(`apps/web/src/features/${file}.tsx`, "");
   for (const file of ["check-hermetic.test.mjs", "check-source.test.ts"])
     write(`scripts/${file}`, readFileSync(path.join(import.meta.dirname, file), "utf8"));
@@ -174,6 +174,27 @@ test("identifiers reuses only the canonical people privacy client and component"
   expect(run().status).toBe(0);
   write("apps/web/src/features/identifiers/ui/rrn-card.tsx", 'import { Other } from "../../people/ui/other";');
   expect(run().stderr).toContain("features never import other features");
+});
+
+test("an answer or an effect in a screen moves the focus only after asking whether somebody went on", () => {
+  const { write, git, run } = fixture();
+  const screen = "apps/web/src/features/probe/ui/screen.tsx";
+  git("add", ".");
+  for (const taking of [
+    "useCommand({ run, onSuccess: () => { close(); heading.current?.focus(); } });",
+    "useCommand({ run, onError: () => requestAnimationFrame(() => box.focus()) });",
+    "useEffect(() => { if (saved) box.current?.focus(); }, [saved]);",
+  ]) {
+    write(screen, `// Saved\n${taking}`);
+    expect(run().stderr).toContain(`${screen}:2: a save or an effect takes the focus from whoever went on`);
+  }
+  write(screen, [
+    'useCommand({ run, onSuccess: () => focusSoon("done") });',
+    "useEffect(() => { if (saved && unfocused()) box.current?.focus(); }, [saved]);",
+    "const press = () => box.current?.focus();",
+  ].join("\n"));
+  const result = run();
+  expect(result.status, result.stderr).toBe(0);
 });
 
 test("permits the upstream Rollouts container mount but still refuses host paths in that manifest", () => {

@@ -11,9 +11,11 @@ export { DateInput } from "./date-input";
 export type DatePreset = { label: string; date: string; disabledReason?: string };
 
 /** A business date (components.html §5): keyboard entry and an accessible calendar, with one shared set of bounds and presets. */
-export function DateField({ label, required, value, onChange, onInvalid, onUnsaved, today, min: floor, minFrom, minReason, max, maxReason, disabledDates, basis, note, echo, presets, presetsHeld = false, suggestWeekday = false, error, remedy, inputRef, showErrors = true, displayFormat = "default", disabled: fieldDisabled }: {
+export function DateField({ label, required, value, onChange, onDraftChange, onInvalid, onUnsaved, today, min: floor, minFrom, minReason, max, maxReason, disabledDates, basis, note, echo, presets, presetsHeld = false, suggestWeekday = false, error, remedy, inputRef, showErrors = true, displayFormat = "default", disabled: fieldDisabled }: {
   label: string;
   required: boolean | null;
+  /** Every text as it is typed, refused ones too (see DateInput): for a form that names what is wrong itself. */
+  onDraftChange?: (text: string) => void;
   /** Whether the typed text was refused (see DateInput): an optional field's form holds its save on it. */
   onInvalid?: (invalid: boolean) => void;
   /** Whether the text is one the form does not have yet (see DateInput). */
@@ -76,9 +78,13 @@ export function DateField({ label, required, value, onChange, onInvalid, onUnsav
   // With an error shown, the echo takes the error's line on commit (held beside it, the field shrank instead).
   // shortcut: a line already showing another detail (basis, a bound's reason) takes the echo unheld; hold that too if one wraps.
   const held = !yields && !filled && echo != null && details.length === 0 && shown == null;
+  // Without an echo or a suggestion the line of the error the date ends stays too, empty, until the field is empty again or errors go off.
+  const [erred, setErred] = useState(false);
+  if (!filled && erred !== (error != null)) setErred(error != null);
+  const left = showErrors && erred && filled && next == null && details.length === 0 && shown == null;
   return (
     <div className={s.date}>
-      <Field label={label} required={required} tag={note} hint={held ? echo : details.length > 0 ? details.map((detail, i) => <Fragment key={i}>{i > 0 && " · "}{detail}</Fragment>) : undefined} hintHeld={held} error={shown == null ? undefined : <>{shown}{remedy != null && <span className={s.remedy}>{remedy}</span>}</>}>
+      <Field label={label} required={required} tag={note} hint={held ? echo : left ? "\u00a0" : details.length > 0 ? details.map((detail, i) => <Fragment key={i}>{i > 0 && " · "}{detail}</Fragment>) : undefined} hintHeld={held || left} error={shown == null ? undefined : <>{shown}{remedy != null && <span className={s.remedy}>{remedy}</span>}</>}>
         {(p) => (
           <div className={s.row}>
             {presets && presets.length > 0 && (
@@ -107,6 +113,7 @@ export function DateField({ label, required, value, onChange, onInvalid, onUnsav
               id={p.id}
               value={value}
               onChange={onChange}
+              onDraftChange={onDraftChange}
               onInvalid={onInvalid}
               onUnsaved={onUnsaved}
               onProblemShown={setProblemShown}

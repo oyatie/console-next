@@ -22,3 +22,8 @@ test("catalog corrections carry ids and show catalog labels, never the position 
     expect(draftText(field, next, c)).toBe(label);
   }
 });
+
+test("a probation recorded without an employment type is corrected, not recorded first", () => {
+  const untyped = { ...c, d: {}, facts: { data: { employment: null, pending_employment: { probation_end_date: "2024-06-03" } } } } as unknown as Card;
+  expect(currentOf(untyped, "probation_end_date")).toMatchObject({ raw: "2024-06-03", first: false });
+});

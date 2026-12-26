@@ -407,6 +407,7 @@ mod tests {
                 ActionInboxSource::AccountBindingReview,
                 ActionInboxSource::Leave,
                 ActionInboxSource::SoleHolderReview,
+                ActionInboxSource::AccessMoves,
                 ActionInboxSource::TodoAssigned,
                 ActionInboxSource::TodoRequested,
             ]
@@ -1155,6 +1156,7 @@ mod tests {
             ActionInboxSource::AccountBindingReview => "account_binding_review",
             ActionInboxSource::Leave => "leave",
             ActionInboxSource::SoleHolderReview => "sole_holder_review",
+            ActionInboxSource::AccessMoves => "access_move",
             ActionInboxSource::HrInsurance => "insurance_filing_ACQUIRE_NPS",
             ActionInboxSource::TodoAssigned => "todo_assigned",
             ActionInboxSource::TodoRequested => "todo_requested",

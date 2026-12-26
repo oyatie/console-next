@@ -49,9 +49,11 @@ pub(super) async fn consent(
         Some(SoleHolderOffer::AskToLink(holders)) => return Ok(Some(Offer::AskToLink(holders))),
         None => return Ok(None),
     };
-    let (calculation, net): (Option<i32>, Option<i64>) = sqlx::query_as(
-        "SELECT MAX(version), SUM(net_won)::bigint FROM payroll_current_line_calculations WHERE run_id = $1",
-    )
+    let (calculation, net): (Option<i32>, Option<i64>) = sqlx::query_as(concat!(
+        "SELECT MAX(c.version), SUM(c.net_won)::bigint FROM payroll_draft_lines l JOIN ",
+        console_payroll_adapter_postgres::calculation_in_force!("$1"),
+        " WHERE l.run_id = $1",
+    ))
     .bind(run_id)
     .fetch_one(tx.as_mut())
     .await

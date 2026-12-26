@@ -160,6 +160,7 @@ async fn linked_member_reads_only_own_attendance_console_data(pool: PgPool) {
                 "projected_minutes": 0,
                 "current_hours": 0.0,
                 "projected_hours": 0.0,
+                "uncounted_days": 0,
                 "tone": "UNKNOWN"
             }
         })
@@ -205,6 +206,8 @@ async fn linked_member_reads_only_own_attendance_console_data(pool: PgPool) {
 
 #[path = "hr_attendance_self_read/account_link.rs"]
 mod account_link;
+#[path = "hr_attendance_self_read/open_shift.rs"]
+mod open_shift;
 #[path = "hr_attendance_self_read/weekly_refusals.rs"]
 mod weekly_refusals;
 use account_link::seed_linked_employee;

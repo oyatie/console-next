@@ -28,6 +28,7 @@ async fn punches_never_replace_hours_someone_typed(owner: PgPool) {
         row_number,
         employee_id: Some(w.people[0]),
         employee_number: None,
+        employee_name: None,
         work_date,
         clock_in_minutes: 540,
         clock_out_minutes: Some(1080),

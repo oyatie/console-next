@@ -9,6 +9,7 @@ import type { ApprovalDocument, ApprovalItem, ApprovalPage, ApprovalViewer } fro
 export const decisionRefusalText = (code: string) =>
   code === "approval_decision_unavailable"
     ? t("approvals.viewer.unavailable")
+    : code === "approval_document_changed" ? t("approvals.viewer.changed")
     : code === "step_up_required" || code === "passkey_step_up_required"
       ? t("approvals.bulk.stepUpRequired")
       : code === "passkey_step_up_failed"
@@ -19,8 +20,6 @@ export const decisionRefusalText = (code: string) =>
             ? t("approvals.viewer.delegationSod")
             : code === "bulk_decision_disabled"
               ? t("approvals.bulk.disabled")
-              : code === "approval_document_changed"
-                ? t("approvals.viewer.changed")
               : code === "leave_period_closed"
                 ? t("approvals.leave.periodClosed")
               : code === "leave_no_scheduled_workdays"
@@ -43,23 +42,28 @@ export const MAX_BULK_APPROVALS = 50;
 
 /**
  * A row joins a bulk approval only when the server can decide it as listed: pending, unblocked, no passkey, a known
- * revision, and for leave the days it takes.
+ * revision, and for leave the days it takes. Never a payroll run: its row does not show the amounts.
  */
 export const bulkEligible = (item: ApprovalItem) =>
-  item.box === "pending" && !item.decision_refusal && !item.step_up_required && item.revision != null &&
+  item.box === "pending" && item.source.key !== "payroll" && !item.decision_refusal && !item.step_up_required && item.revision != null &&
   item.leave?.charge_units !== null;
 
+/** The ticked rows, each with the revision it showed when it was ticked: a bulk approval decides that one and no later. */
+export type ApprovalTicks = Readonly<Record<string, number | undefined>>;
+
 /** Select all: the first eligible rows, up to the batch limit, so the count shown is the count sent. */
-export const bulkSelectAll = (items: readonly ApprovalItem[]) =>
-  items.filter(bulkEligible).slice(0, MAX_BULK_APPROVALS).map(item => item.id);
+export const bulkSelectAll = (items: readonly ApprovalItem[]): ApprovalTicks =>
+  Object.fromEntries(items.filter(bulkEligible).slice(0, MAX_BULK_APPROVALS).map(item => [item.id, item.revision]));
 
 /** The rows bulk approval is released for: leave ships with its own screen, the others with returns and print. */
 export const bulkReleased = (items: readonly ApprovalItem[], returns: boolean) =>
   returns ? items : items.filter(item => item.leave);
 
 /** One row on or off; a row past the batch limit stays off. */
-export const bulkToggle = (checked: readonly string[], id: string, on: boolean): string[] =>
-  !on ? checked.filter(item => item !== id) : checked.includes(id) || checked.length >= MAX_BULK_APPROVALS ? [...checked] : [...checked, id];
+export const bulkToggle = (ticks: ApprovalTicks, { id, revision }: Pick<ApprovalItem, "id" | "revision">, on: boolean): ApprovalTicks => {
+  const { [id]: _, ...others } = ticks;
+  return on && Object.keys(others).length < MAX_BULK_APPROVALS ? { ...others, [id]: revision } : others;
+};
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -121,9 +125,9 @@ export function proposalDiffs(d: Pick<ApprovalDocument, "title" | "proposal" | "
           after: t("orgPropose.diff.chip.dissolved"),
         };
       case "CREATE_ORG_UNIT":
-        return { id: `op-${index}`, subject: op.name, before: "—", after: fallback(op.parentId) };
+        return { id: `op-${index}`, subject: op.name, after: [t("orgPropose.diff.chip.created"), op.parentId && fallback(op.parentId)].filter(Boolean).join(" · ") };
       default:
-        return { id: `op-${index}`, subject: t("approvals.field.proposal"), before: "—", after: describeOp(op, names) };
+        return { id: `op-${index}`, subject: t("approvals.field.proposal"), after: describeOp(op, names) };
     }
   });
 }

@@ -91,7 +91,41 @@ const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ids: readonly s
   return stop;
 };
 
-export const focusSoon = (...ids: string[]) => focusWhen(() => true, true, ids);
+export const focusSoon = (...ids: string[]) => {
+  const at = wentOnTo;
+  return focusWhen(() => !at?.isConnected, true, ids);
+};
+
+/** What holds the focus without taking keys: a press on its empty part, or a move by the page, gave it the focus. */
+const TAKES_NO_KEYS = 'body, main, section, h1, h2, h3, h4, div[tabindex="-1"]:not([role]), ' +
+  '[role="group"], [role="region"], [role="dialog"], [role="alertdialog"], :disabled, [inert], [inert] *';
+
+/** Whether nothing that takes keys has the focus. A browser lets go of a field that became inert only a frame later. */
+export const unfocused = () => document.activeElement?.matches(TAKES_NO_KEYS) ?? true;
+
+/** `focusSoon` for a move that comes later than the answer (a list read again, the next step drawn): only where nothing has the focus by then. */
+export const focusIfLost = (...ids: string[]) => focusWhen(unfocused, true, ids);
+
+/** The control that somebody went on to while a save was sent, for as long as that save's answer is handled. */
+let wentOnTo: Element | null = null;
+
+/**
+ * Called as a save is sent; what it returns runs the answer, told whether somebody went on. A save that ends moves the
+ * focus (`focusSoon`) only from where the press left it: someone already typing in another field would lose the rest of
+ * the word. A field that goes away with the answer keeps nothing.
+ */
+export const watchFocus = () => {
+  if (typeof document === "undefined") return (answer: (wentOn: boolean) => void) => answer(false);
+  const from = document.activeElement;
+  let acted = false;
+  const unlisten = onUserInput(() => { acted = true; });
+  return (answer: (wentOn: boolean) => void) => {
+    unlisten();
+    const now = document.activeElement;
+    wentOnTo = acted && now !== from && !unfocused() ? now : null;
+    try { answer(wentOnTo !== null); } finally { wentOnTo = null; }
+  };
+};
 
 // The router remounts on locale changes; that must update the title without taking focus from the language picker.
 let presented: { pathname: string; title: string } | undefined;

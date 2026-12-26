@@ -22,6 +22,7 @@ const STRIP_KIND_TEXT: Record<string, MessageId> = {
   org_change_draft: "home.worklist.strip.org",
   org_change_rejected: "home.worklist.strip.org",
   org_change_settle: "home.worklist.strip.org",
+  access_move: "home.worklist.strip.org",
   insurance_filing: "home.worklist.strip.insurance",
   hr_exit_settle: "home.worklist.strip.exitSettle",
   hr_exit: "home.worklist.strip.exit",

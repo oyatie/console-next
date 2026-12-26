@@ -25,17 +25,18 @@ import {
   approvalPages,
   bulkDecideApprovals,
   presentStatus,
+  type ApprovalItem,
   type BulkApprovalDecisionItem,
   type BulkApprovalDecisionResult,
 } from "../api";
 import type { ApprovalBox } from "../domain/inbox";
 import { codeText } from "../../../lib/labels";
-import { bulkEligible, bulkReleased, bulkSelectAll, bulkToggle, decisionCancelled } from "../present";
+import { bulkEligible, bulkReleased, bulkSelectAll, bulkToggle, decisionCancelled, type ApprovalTicks } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
 import { BulkOutcome, LeftFailures } from "./bulk-outcome";
-import { DECISION_READS, useDecisionOffered } from "./use-approval-decision";
+import { DECISION_READS, useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
 import { useApprovalsDesktop } from "./use-approvals-desktop";
 import { useLeftFailures } from "./use-left-failures";
 import s from "./approvals-page.module.css";
@@ -47,6 +48,8 @@ const ALL_SOURCES = "all";
 const CLOSED = { sel: undefined, full: undefined };
 /** How long the receipt of a decision stands to be read before the next request takes its place. */
 const NEXT_OPENS_MS = 800;
+/** What a row is called: leave by whose it is and when, anything else by its number. */
+const documentName = (item: ApprovalItem) => item.leave ? item.title : item.document_no || item.title;
 
 function useApprovalsSearch() {
   const search = route.useSearch();
@@ -91,10 +94,10 @@ export function ApprovalsPage() {
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [blockedKey, setBlockedKey] = useState<string | null>(null);
-  const [receiptState, setReceiptState] = useState<{ id: string; text: string; decided?: string; below?: string; opened?: string }>();
+  const [receiptState, setReceiptState] = useState<{ id: string; receipt: DecisionReceipt; decided?: string; below?: string; opened?: string }>();
   // The row below the request being decided, noted before the decision takes that one off the list.
   const below = useRef<string>(undefined);
-  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [ticks, setTicks] = useState<ApprovalTicks>({});
   const [bulkReceipt, setBulkReceipt] = useState<{ view: string; results: BulkApprovalDecisionResult[]; names: Record<string, string> } | null>(null);
   const rows = useRef<HTMLDivElement>(null);
   const findBox = useRef<HTMLDivElement>(null);
@@ -110,29 +113,35 @@ export function ApprovalsPage() {
   const failures = useLeftFailures(effectiveSel);
   const pointer = useLastPointer();
   const bulkItems = box === "pending" ? bulkReleased(visibleItems, allowReturnBulkPrint) : [];
-  const activeCheckedIds = checkedIds.filter(id => bulkItems.some(item => item.id === id && bulkEligible(item)));
+  const ticked = bulkItems.filter(item => ticks[item.id] != null && bulkEligible(item));
+  // A document that changed after its row was ticked is not ticked any more, and the list names it.
+  const chosen = ticked.filter(item => item.revision === ticks[item.id]);
+  const changed = ticked.filter(item => item.revision !== ticks[item.id]);
 
   const bulkApproveCmd = useCommand({
     run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string }, key: string) => bulkDecideApprovals(batch.items, key),
     invalidates: DECISION_READS,
+    settle: true,
     onSuccess: (response, batch) => {
       setBulkReceipt({ view: batch.view, results: response.results, names: batch.names });
       const decided = response.results.filter(r => r.status === "DECIDED").length;
       const refused = response.results.length - decided;
       announce(t("approvals.bulk.receipt", { decided, refused }));
       setReceiptState(undefined);
-      setCheckedIds([]);
+      setTicks({});
     },
   });
 
-  const handleToggleCheck = (id: string, checked: boolean) => setCheckedIds(bulkToggle(activeCheckedIds, id, checked));
-  const handleToggleAll = (checked: boolean) => setCheckedIds(checked ? bulkSelectAll(bulkItems) : []);
+  const handleToggleCheck = (id: string, checked: boolean) => {
+    const item = bulkItems.find(row => row.id === id);
+    if (item) setTicks(bulkToggle(Object.fromEntries(ticked.map(row => [row.id, ticks[row.id]])), item, checked));
+  };
+  const handleToggleAll = (checked: boolean) => setTicks(checked ? bulkSelectAll(bulkItems) : {});
   const handleBulkApprove = () => {
-    const chosen = visibleItems.filter(item => activeCheckedIds.includes(item.id) && item.revision != null);
     if (chosen.length === 0) return;
     bulkApproveCmd.mutate({
       items: chosen.map(item => ({ id: item.id, revision: item.revision!, decision: "APPROVE" as const, ...(item.leave ? { charge_units: item.leave.charge_units } : {}) })),
-      names: Object.fromEntries(chosen.map(item => [item.id, item.leave ? item.title : item.document_no || item.title])),
+      names: Object.fromEntries(chosen.map(item => [item.id, documentName(item)])),
       view: baseFilterKey,
     });
   };
@@ -190,7 +199,7 @@ export function ApprovalsPage() {
       list={() => (
         <div className={s.consoleListWrap}>
           <LeftFailures failures={failures.left} />
-          <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} />
+          <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={bulkApproveCmd.isPending ? [] : changed.map(documentName)} />
           <ConsoleApprovalsTable
             ref={rows}
             items={visibleItems}
@@ -200,13 +209,13 @@ export function ApprovalsPage() {
             loadingMore={inbox.isFetchingNextPage}
             onMore={() => void inbox.fetchNextPage()}
             emptyTitle={t(`approvals.empty.${box}`)}
-            selectable={box === "pending" && (allowReturnBulkPrint || bulkItems.length > 0)}
+            selectable={box === "pending"}
             checkable={bulkItems}
-            checkedIds={activeCheckedIds}
+            checkedIds={chosen.map(item => item.id)}
             onToggleCheck={handleToggleCheck}
             onToggleAll={handleToggleAll}
             onBulkApprove={handleBulkApprove}
-            onClearSelection={() => setCheckedIds([])}
+            onClearSelection={() => setTicks({})}
             bulkPending={bulkApproveCmd.isPending}
             emptiedFocus={findInput}
           />
@@ -231,13 +240,13 @@ export function ApprovalsPage() {
           <ApprovalDecisionPanel
             key={openedDoc.id}
             document={openedDoc}
-            receipt={receiptState?.id === openedDoc.id ? receiptState.text : undefined}
+            receipt={receiptState?.id === openedDoc.id ? receiptState.receipt : undefined}
             after={said ? { said, openedByItself: receiptState?.opened === openedDoc.id } : undefined}
             pointer={pointer}
-            onReceipt={(text, status) => {
+            onReceipt={(receipt, status) => {
               failures.decided(openedDoc.id);
               setReceiptState({
-                id: openedDoc.id, text, below: below.current,
+                id: openedDoc.id, receipt, below: below.current,
                 decided: openedDoc.leave ? `${openedDoc.title} · ${codeText(`approvals.leave.done.${status}`, presentStatus(status, true).label)}` : undefined,
               });
             }}

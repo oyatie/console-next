@@ -3,6 +3,7 @@
 export const enCommon = {
   "common.failed.code.contract_schedule_incomplete": "The contract records only part of its working day. Record its daily hours, working days a week and paid hours off together, then try again.",
   "common.failed.code.contract_terms_ambiguous": "More than one contract covers the exit date. Correct the contract history, then calculate again.",
+  "common.failed.code.settlement_changed": "The settlement was calculated again. Check it as it is now, then continue.",
   "common.failed.code.settlement_inputs_changed": "The contract or the wage figures changed after this settlement was calculated. Calculate it again, then submit.",
   "common.failed.code.settlement_pay_group_changed": "The employee's pay group changed while this was being saved. Submit it for independent approval again.",
   "common.failed.code.settlement_inputs_unverified": "This settlement was calculated before its inputs could be checked. Calculate it again.",
@@ -10,6 +11,7 @@ export const enCommon = {
   "common.failed.code.retro_covered_months_required": "Retro pay names the last month it covers.",
   "common.failed.code.retro_covered_months_order": "The last month covered cannot come before the first month.",
   "common.failed.code.attendance_changed": "The closed attendance this run read has changed. Close the month again, then calculate the run again; withdraw it first if it is waiting for approval.",
+  "common.failed.code.days_not_listed": "Since the last calculation, some days are paid by no payroll run. Calculate the run again to see whose; withdraw it first if it is waiting for approval.",
   "common.failed.code.month_closed": "This month's attendance is closed. To change it, request a period unlock.",
   "common.failed.code.bank_transfer_file_changed": "The bank transfer file submitted to the bank does not match this run’s approved net pay, so the run cannot be attested paid. Check what the bank paid against the downloaded file.",
   "common.failed.code.contract_terms_date_lost": "A replacement contract in the history moves its effective date earlier than the contract it replaces. Correct the contract history, then calculate again.",
@@ -139,6 +141,7 @@ export const enCommon = {
   "common.failed.code.last_platform_operator": "At least one active platform operator must remain.",
   "common.failed.code.passkey_required": "Confirm with a passkey to continue.",
   "common.failed.code.passkey_step_up_failed": "The passkey check did not pass. Confirm with your passkey again.",
+  "common.failed.code.step_up_failed": "The passkey check did not pass. Confirm with your passkey again.",
   "common.failed.code.step_up_required": "Confirm with your passkey again to continue.",
   "common.failed.code.approval_return_not_allowed": "This approval route does not allow requesting changes. Approve or reject the document instead.",
   "common.failed.code.reason_code_required": "Choose a reason from the list, then try again.",

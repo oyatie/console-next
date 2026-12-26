@@ -4,6 +4,7 @@ use super::filing_query::query_rows;
 use super::{FilingPage, FilingQuery, FilingTask, filing_read};
 use crate::HrError;
 use console_compliance_domain::statutory::StatutoryRegister;
+use console_hr_application::statutory::FilingAssessment;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_platform_authz::Principal;
 use sqlx::{Postgres, Row, Transaction, postgres::PgRow};
@@ -27,7 +28,7 @@ pub(super) async fn load(
         .execute(tx.as_mut())
         .await?;
     let limit = query.page_limit();
-    let bounds = super::filing_boundary::load(tx, *principal.org_id.as_uuid()).await?;
+    let bounds = super::filing_boundary::load(tx, *principal.org_id.as_uuid(), false).await?;
     let mut candidates = if query.kind.as_deref() == Some("AGE60") {
         Vec::new()
     } else {
@@ -83,20 +84,13 @@ pub(super) async fn load(
     }
     let mut positions = Vec::new();
     for row in candidates {
-        if terminal_receipt(&row)? {
-            continue;
-        }
-        let Some(assessment) = filing_read::assessment(&row, register)? else {
+        let Some(assessment) = pending(&row, register)? else {
             continue;
         };
         let due = due(assessment
             .dates
             .as_ref()
             .and_then(|dates| dates.due_on.as_deref()))?;
-        let state = assessment.state;
-        if matches!(state, "DONE" | "NOT_APPLICABLE" | "COVERED") {
-            continue;
-        }
         let ids: Vec<String> = row.try_get("inbox_ids")?;
         let created: Vec<OffsetDateTime> = row.try_get("inbox_created")?;
         positions.extend(
@@ -162,6 +156,18 @@ pub(super) async fn load(
         },
         exact,
     ))
+}
+
+/// The assessment of a filing still to be made; `None` once it is made or never was one.
+pub(super) fn pending(
+    row: &PgRow,
+    register: &StatutoryRegister,
+) -> Result<Option<FilingAssessment>, HrError> {
+    if terminal_receipt(row)? {
+        return Ok(None);
+    }
+    Ok(filing_read::assessment(row, register)?
+        .filter(|a| !matches!(a.state, "DONE" | "NOT_APPLICABLE" | "COVERED")))
 }
 
 async fn hydrate(

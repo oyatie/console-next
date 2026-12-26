@@ -3,7 +3,6 @@ type: object
 required:
 - cohort
 - statutory_register
-- id_summary
 - placement_summary
 - bank_account
 - identity_review
@@ -62,6 +61,7 @@ properties:
             type: integer
             format: int64
   id_summary:
+    description: Kinds of registration number on record; only for a manager of every record.
     type: object
     required: [rrn_recorded, not_issued, missing, by_type]
     properties:
@@ -164,6 +164,142 @@ properties:
           type: array
           items:
             type: string
+  work:
+    type: object
+    description: Missing details by the step they block, for the steps asked for. Each figure counts every row of its window and the people in them, each once.
+    required: [overdue, week, dated, undated, rows, steps, places, complete]
+    properties:
+      overdue:
+        type: object
+        required: [people, rows]
+        properties:
+          people:
+            type: integer
+            format: int64
+          rows:
+            type: integer
+            format: int64
+      week:
+        type: object
+        required: [people, rows]
+        properties:
+          people:
+            type: integer
+            format: int64
+          rows:
+            type: integer
+            format: int64
+      dated:
+        type: object
+        required: [people, rows]
+        properties:
+          people:
+            type: integer
+            format: int64
+          rows:
+            type: integer
+            format: int64
+      undated:
+        type: object
+        required: [people, rows]
+        properties:
+          people:
+            type: integer
+            format: int64
+          rows:
+            type: integer
+            format: int64
+      rows:
+        type: array
+        description: Dated rows, soonest first and at most 100 of each window, then the undated ones.
+        items:
+          type: object
+          required: [step, field, window, statutory, people_count, first, employee_ids, recordable_ids]
+          properties:
+            step:
+              type: string
+              x-extensible-enum: [ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD]
+            field:
+              type: string
+              description: A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`.
+            due_on:
+              type: string
+              format: date
+              description: Absent when no step with a day of its own waits for the detail.
+            due_in_days:
+              type: integer
+              format: int64
+            window:
+              type: string
+              description: How close the day is. WEEK is today and the seven days after it.
+              x-extensible-enum: [OVERDUE, WEEK, LATER, UNDATED]
+            statutory:
+              type: boolean
+            insurer:
+              type: string
+              description: The insurer whose acquisition report is due first.
+            pay_group:
+              type: string
+            pay_month:
+              type: string
+              description: The month the payroll is for, YYYY-MM.
+            people_count:
+              type: integer
+              format: int64
+            first:
+              type: object
+              required: [employee_id, name]
+              properties:
+                employee_id:
+                  $ref: '#/components/schemas/Uuid'
+                employee_number:
+                  type: string
+                name:
+                  type: string
+            employee_ids:
+              type: array
+              description: The first 50 of the people counted.
+              maxItems: 50
+              items:
+                $ref: '#/components/schemas/Uuid'
+            recordable_ids:
+              type: array
+              description: Those of `employee_ids` whose detail the caller may record.
+              maxItems: 50
+              items:
+                $ref: '#/components/schemas/Uuid'
+      steps:
+        type: array
+        description: People by step, whichever steps are asked for.
+        items:
+          type: object
+          required: [step, people]
+          properties:
+            step:
+              type: string
+              x-extensible-enum: [ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD]
+            people:
+              type: integer
+              format: int64
+      places:
+        type: array
+        description: People with work by place, whichever place is chosen.
+        items:
+          type: object
+          required: [people]
+          properties:
+            legal_entity_id:
+              $ref: '#/components/schemas/Uuid'
+            workplace_id:
+              $ref: '#/components/schemas/Uuid'
+            people:
+              type: integer
+              format: int64
+      complete:
+        type: array
+        description: Details nobody is missing.
+        items:
+          type: string
   latest_import:
     type: object
     required: [run_id, status, candidate_rows, created_at]

@@ -156,6 +156,7 @@ export const koApprovals: Record<keyof typeof enApprovals, string> = {
   "approvals.print.returned": "보완 요청",
   "approvals.print.pending": "대기",
   "approvals.field.effectiveDate": "시행일",
+  "approvals.effective.passed": "{date} (지남) · 최종 승인일에 시행",
   "approvals.field.proposal": "변경 내용",
   "approvals.console.title": "결재",
   "approvals.console.myDecision": "내 결정",

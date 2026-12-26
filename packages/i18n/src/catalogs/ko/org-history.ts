@@ -50,6 +50,7 @@ export const koOrgHistory: Record<keyof typeof enOrgHistory, string> = {
   "orgHistory.block.later": "뒤에 바뀐 것부터 되돌려야 함",
   "orgHistory.block.parent": "상위 부서가 폐지됨",
   "orgHistory.block.records": "소속 기록이 있음",
+  "orgHistory.block.scope": "전체 범위 권한이 필요함",
   "orgHistory.block.other": "되돌릴 수 없음",
   "orgHistory.pane.recorded": "기록",
   "orgHistory.pane.mode": "반영 단계",

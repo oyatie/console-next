@@ -1,4 +1,4 @@
-x-console-authz: {"permission": "OrgChangeApply", "scope": "capability"}
+x-console-authz: {"permission": "OrgChangeApply", "scope": "tenant"}
 tags:
 - entity
 operationId: applyOrgSetupBatch

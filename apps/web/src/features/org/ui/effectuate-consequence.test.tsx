@@ -29,6 +29,13 @@ test("the decision uses the server's affected person count for a partial reassig
   expect(units).not.toHaveBeenCalled();
 });
 
+test("closing a department says what happens today, and nothing about its records", () => {
+  const html = renderToStaticMarkup(<EffectuateConsequence d={{ ...detail, kind: "DISSOLVE", proposal: [{ op: "DISSOLVE_ORG_UNIT", orgUnit: "from" }] as never }} />);
+  expect(html).toContain(detail.code);
+  // One sentence: nothing follows it.
+  expect(html).not.toContain(". ");
+});
+
 test("a non-transfer decision retains its action consequence", () => {
   const html = renderToStaticMarkup(<EffectuateConsequence d={{ ...detail, proposal: [] }} />);
   expect(html).toContain(t("org.change.effectuate.apply", { code: detail.code }));

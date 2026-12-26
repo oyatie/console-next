@@ -17,7 +17,8 @@ import { Banner } from "../../../ui/banner/banner";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import type { BulkRequest } from "../api";
 import { appointInChunks, previewInChunks, remainingOf } from "../api/bulk-chunks";
-import { renewBatches, tallyChoices, type RenewBatch, type RenewChoice } from "../domain/renew";
+import { DETAIL_READS } from "../api/data-health";
+import { decidableEnd, renewBatches, tallyChoices, type RenewBatch, type RenewChoice } from "../domain/renew";
 import { ChunksLeft } from "./chunks-left";
 import { RenewTable } from "./renew-table";
 import { useBulkRows } from "./use-bulk-rows";
@@ -59,7 +60,7 @@ function RenewWorkspace() {
   const [left, setLeft] = useState<Pick<Awaited<ReturnType<typeof appointInChunks>>, "failed" | "unsent"> & { rest?: BulkRequest[] }>({ failed: null, unsent: [] });
   // A request with no answer is checked before anything else changes: the same people, act and memo replay its key.
   const checking = !!left.failed && outcomeUnknown(left.failed.error);
-  const ps = people.map((e) => ({ id: e.id, end: e.contract_end_date ?? null }));
+  const ps = people.map((e) => ({ id: e.id, end: decidableEnd(e) }));
   const n = tallyChoices(ps, choices);
   const batches = renewBatches(ps, choices, months ?? 12);
   const pending = batches.map((b) => ({ ...b, ids: b.ids.filter((id) => !sent.has(id)) })).filter((b) => b.ids.length);
@@ -77,7 +78,7 @@ function RenewWorkspace() {
       if (!check && out.sent.length === 0 && out.failed && (!outcomeUnknown(out.failed.error) || out.unsent.length === 0)) throw out.failed.error;
       return { refused: no, out, bodies };
     },
-    invalidates: ["/api/v1/employees", ...ORG_READS],
+    invalidates: [...DETAIL_READS, ...ORG_READS],
     onSuccess: ({ refused: no, out, bodies }) => {
       setRefused(no);
       if (!out) return;
@@ -100,7 +101,7 @@ function RenewWorkspace() {
     { key: "check", label: t("renew.step.check"), state: done ? ("done" as const) : n.open ? ("waiting" as const) : ("current" as const) },
     { key: "schedule", label: t("renew.step.schedule"), state: done ? ("current" as const) : ("waiting" as const) },
   ];
-  const setAll = (c: RenewChoice) => checking || setChoices((x) => ({ ...Object.fromEntries(people.filter((e) => e.contract_end_date).map((e) => [e.id, c])), ...x }));
+  const setAll = (c: RenewChoice) => checking || setChoices((x) => ({ ...Object.fromEntries(people.filter(decidableEnd).map((e) => [e.id, c])), ...x }));
   const kindsBar = (
     <div role="group" aria-label={t("renew.same")} className={s.kinds}>
       <span className={s.steel}>{t("renew.same")}</span>

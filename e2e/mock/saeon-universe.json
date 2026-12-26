@@ -248,6 +248,12 @@
       }
     ]
   },
+  "ownMonth": {
+    "holidayName": "창립기념일",
+    "approvedReason": "월말 출하 물량",
+    "refusedReason": "개인 용무로 머무름",
+    "correctedReason": "퇴근 태그를 늦게 찍음"
+  },
   "attendanceMonth": {
     "yearMonth": "2026-10",
     "scopeLabel": "(주)새온정밀 › 평택공장 › 생산1팀",

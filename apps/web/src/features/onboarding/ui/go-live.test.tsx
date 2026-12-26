@@ -27,7 +27,6 @@ vi.mock("react", async (original) => {
   return {
     ...react,
     useState: (initial: unknown) => {
-      if (initial === false) return [true, vi.fn()];
       if (initial === null && !state.ackHookUsed) {
         state.ackHookUsed = true;
         return [state.acknowledgedDigest, vi.fn()];

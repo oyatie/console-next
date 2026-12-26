@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Step-up verification and HTTP/kernel error translation for approval decisions.
+//! Step-up verification, and the answers to approval decisions: receipts and HTTP/kernel errors.
 use super::super::{Approvals, InboxError};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use console_kernel_core::KernelError;
+use console_orgchange_domain::{OrgChangeDetail, OrgChangeStatus};
 use console_platform_auth::StepUpAssertionRequest;
 use console_platform_authz::Principal;
+use serde_json::{Value, json};
+
+pub(super) fn org_change_receipt(decision: &str, detail: &OrgChangeDetail) -> Value {
+    let mut receipt = json!({"decision": decision, "status": detail.summary.status.as_db()});
+    // What the last approval's check found is kept nowhere: this answer alone says it.
+    if detail.summary.status == OrgChangeStatus::Approved {
+        receipt["effective_date"] = json!(detail.summary.effective_date.to_string());
+        if let Some(found) = &detail.preflight {
+            receipt["preflight"] = json!(found);
+        }
+    }
+    receipt
+}
 
 pub(in crate::approvals) enum DecisionErr {
     Kernel(KernelError),
@@ -86,8 +100,8 @@ pub(super) async fn verify_step_up(
 /// where the step-up's binding to the consent is checked.
 pub(in crate::approvals) fn sole_holder_step_up(
     state: &Approvals,
-    step_up: Option<serde_json::Value>,
-) -> Result<(console_platform_auth::PasskeyService, serde_json::Value), DecisionErr> {
+    step_up: Option<Value>,
+) -> Result<(console_platform_auth::PasskeyService, Value), DecisionErr> {
     let step_up = step_up.ok_or_else(|| DecisionErr::Http {
         status: StatusCode::PRECONDITION_REQUIRED,
         code: "passkey_step_up_required",

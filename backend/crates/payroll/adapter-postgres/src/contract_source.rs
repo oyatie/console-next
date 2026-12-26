@@ -8,6 +8,7 @@
 
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
+use std::collections::HashMap;
 use time::Date;
 use uuid::Uuid;
 
@@ -73,29 +74,23 @@ pub fn annual_remainder_won(
     }
 }
 
-/// Whether the person was employed, and on no leave of absence, on every day of
-/// `[period_start, period_end]`: assignments cover the whole period, no exit's last
+/// Whether the person of contract `k` was employed, and on no leave of absence, on every day of
+/// `[$2, $3]`: assignments cover the whole period, no exit's last
 /// day falls inside it before its end, and no leave of absence of the current
 /// employment is in effect in it. A contract
 /// never ends at an exit, so without this a leaver would be paid a full month.
-async fn employed_whole_period_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    employee_id: Uuid,
-    period_start: Date,
-    period_end: Date,
-) -> Result<bool, LifecycleError> {
-    Ok(sqlx::query_scalar(
-        r#"
-        SELECT COALESCE((
+macro_rules! employed_whole_period {
+    () => {
+        r#"COALESCE((
                  SELECT range_agg(daterange(a.valid_from, a.valid_to))
                  FROM employment_assignments a
-                 WHERE a.employee_id = $1 AND a.superseded_at IS NULL
+                 WHERE a.employee_id = k.employee_id AND a.superseded_at IS NULL
                ) @> daterange($2, $3, '[]'), false)
            AND NOT EXISTS (
                  -- An exit inside the period; an earlier employment's exit is the
                  -- assignments' business, so a rehire is not blocked by it.
                  SELECT 1 FROM employee_exit_cases c
-                 WHERE c.employee_id = $1 AND c.status NOT IN ('CANCELLED', 'REJECTED')
+                 WHERE c.employee_id = k.employee_id AND c.status NOT IN ('CANCELLED', 'REJECTED')
                    AND c.effective_exit_date >= $2 AND c.effective_exit_date < $3)
            AND NOT EXISTS (
                  -- A leave in effect from its start until the first return or termination
@@ -103,7 +98,7 @@ async fn employed_whole_period_in_tx(
                  -- employment, so an earlier employment's leave never holds a rehire. A
                  -- reported exit ends nothing; an unreadable date counts as in effect.
                  SELECT 1 FROM employee_lifecycle_events l
-                 WHERE l.employee_id = $1 AND l.event_type = 'LEAVE_OF_ABSENCE' AND l.state = 'APPLIED'
+                 WHERE l.employee_id = k.employee_id AND l.event_type = 'LEAVE_OF_ABSENCE' AND l.state = 'APPLIED'
                    AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v
                                    WHERE v.org_id = l.org_id AND v.voids_event_id = l.id AND v.state = 'APPLIED')
                    AND COALESCE(entity_try_iso_date(l.effective_date), '-infinity'::date) <= $3
@@ -123,77 +118,69 @@ async fn employed_whole_period_in_tx(
                          WHERE c.employee_id = l.employee_id
                            AND c.status IN ('HQ_CONFIRMED', 'SETTLEMENT_READY', 'APPROVAL_DRAFTED', 'SUBMITTED')
                            AND c.effective_exit_date >= entity_try_iso_date(l.effective_date)
-                       ), 'infinity'::date)) > $2)
-        "#,
-    )
-    .bind(employee_id)
-    .bind(period_start)
-    .bind(period_end)
-    .fetch_one(tx.as_mut())
-    .await?)
+                       ), 'infinity'::date)) > $2)"#
+    };
 }
 
-/// Loads the active non-superseded HR contract in force for `employee_id` over
-/// `[period_start, period_end]`. `covers_full_period` is `true` iff exactly one
-/// active non-superseded contract overlaps the period and spans the entire
-/// `[period_start, period_end]` window, and the person was employed and at work
+/// Loads the active non-superseded HR contract each of `employees` has in force over
+/// `[period_start, period_end]`, in one statement however many there are. `covers_full_period` is
+/// `true` iff exactly one active non-superseded contract of the person overlaps the period and
+/// spans the entire `[period_start, period_end]` window, and the person was employed and at work
 /// for all of it.
 pub async fn active_contract_terms_in_tx(
     tx: &mut Transaction<'_, Postgres>,
-    employee_id: Uuid,
+    employees: &[Uuid],
     period_start: Date,
     period_end: Date,
-) -> Result<Option<ActiveContractTerms>, LifecycleError> {
-    let rows = sqlx::query(
-        r#"
-        SELECT c.id, c.pay_unit, c.wage_won, c.weekly_minutes, c.start_date, c.end_date
-        FROM employee_contracts c
-        WHERE c.employee_id = $1
-          AND c.start_date <= $3
-          AND (c.end_date IS NULL OR c.end_date >= $2)
-          AND NOT EXISTS (
-              SELECT 1
-              FROM employee_contracts s
-              WHERE s.org_id = c.org_id
-                AND s.employee_id = c.employee_id
-                AND s.supersedes_id = c.id
-          )
-        ORDER BY c.start_date DESC, c.created_at DESC
-        LIMIT 2
-        "#,
-    )
-    .bind(employee_id)
+) -> Result<HashMap<Uuid, ActiveContractTerms>, LifecycleError> {
+    let rows = sqlx::query(concat!(
+        "SELECT k.*, k.contracts = 1 AND k.start_date <= $2 AND (k.end_date IS NULL OR k.end_date >= $3) AND ",
+        employed_whole_period!(),
+        " AS covers_full_period \
+         FROM ( \
+             SELECT DISTINCT ON (c.employee_id) c.employee_id, c.id, c.pay_unit, c.wage_won, c.weekly_minutes, \
+                    c.start_date, c.end_date, count(*) OVER (PARTITION BY c.employee_id) AS contracts \
+             FROM employee_contracts c \
+             WHERE c.employee_id = ANY($1) AND c.start_date <= $3 AND (c.end_date IS NULL OR c.end_date >= $2) \
+               AND NOT EXISTS (SELECT 1 FROM employee_contracts s \
+                               WHERE s.org_id = c.org_id AND s.employee_id = c.employee_id AND s.supersedes_id = c.id) \
+             ORDER BY c.employee_id, c.start_date DESC, c.created_at DESC \
+         ) k",
+    ))
+    .bind(employees)
     .bind(period_start)
     .bind(period_end)
     .fetch_all(tx.as_mut())
     .await?;
-
-    let Some(row) = rows.first() else {
-        return Ok(None);
-    };
-    let start_date: Date = row.try_get("start_date")?;
-    let end_date: Option<Date> = row.try_get("end_date")?;
-    let covers_full_period = rows.len() == 1
-        && start_date <= period_start
-        && end_date.is_none_or(|end| end >= period_end)
-        && employed_whole_period_in_tx(tx, employee_id, period_start, period_end).await?;
-    let pay_unit: String = row.try_get("pay_unit")?;
-    let wage_won: i64 = row.try_get("wage_won")?;
-    let remainder = if pay_unit == "ANNUAL" {
-        annual_remainder_won(wage_won, start_date, period_start, period_end)
-    } else {
-        0
-    };
-    let monthly_base_won = monthly_base_from_contract(&pay_unit, wage_won)
-        .and_then(|base| base.checked_add(remainder));
-    Ok(Some(ActiveContractTerms {
-        contract_id: row.try_get("id")?,
-        pay_unit,
-        wage_won,
-        weekly_minutes: row.try_get("weekly_minutes")?,
-        monthly_base_won,
-        covers_full_period,
-    }))
+    rows.iter()
+        .map(|row| {
+            let pay_unit: String = row.try_get("pay_unit")?;
+            let wage_won: i64 = row.try_get("wage_won")?;
+            let remainder = if pay_unit == "ANNUAL" {
+                annual_remainder_won(
+                    wage_won,
+                    row.try_get("start_date")?,
+                    period_start,
+                    period_end,
+                )
+            } else {
+                0
+            };
+            let monthly_base_won = monthly_base_from_contract(&pay_unit, wage_won)
+                .and_then(|base| base.checked_add(remainder));
+            Ok((
+                row.try_get("employee_id")?,
+                ActiveContractTerms {
+                    contract_id: row.try_get("id")?,
+                    pay_unit,
+                    wage_won,
+                    weekly_minutes: row.try_get("weekly_minutes")?,
+                    monthly_base_won,
+                    covers_full_period: row.try_get("covers_full_period")?,
+                },
+            ))
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

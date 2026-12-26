@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Single-statement `INSERT … SELECT … ON CONFLICT` for roster materialisation.
 
-/// The roster's `WITH` items up to each person's closed time: `$1` org, `$2` run, `$3`..`$4` the
+/// The roster's `WITH` items up to each person's imported time: `$1` org, `$2` run, `$3`..`$4` the
 /// period. `$member_lock` follows the members' query: the writer locks them, a read cannot.
 macro_rules! roster_ctes {
     ($member_lock:literal) => { concat!(r#"
 WITH scope AS (
     -- Single-group entities cover the whole legal entity; multi-group entities require
     -- every active entity employee overlapping the period to carry a pay-group assignment.
-    SELECT r.pay_group_id, g.legal_entity_id, r.attribution_month,
+    SELECT r.pay_group_id, g.legal_entity_id,
            EXISTS (
                SELECT 1 FROM pay_groups o
                WHERE o.org_id = r.org_id AND o.legal_entity_id = g.legal_entity_id AND o.id <> g.id
@@ -51,7 +51,7 @@ WITH scope AS (
     FROM payroll_draft_runs r
     LEFT JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
     WHERE r.org_id = $1 AND r.id = $2
-), members AS (
+), members AS MATERIALIZED (
     SELECT m.id AS employee_id
     FROM scope s
     JOIN employees m ON m.org_id = $1
@@ -66,14 +66,14 @@ WITH scope AS (
             AND a.legal_entity_id = s.legal_entity_id
             AND a.valid_from <= $4 AND (a.valid_to IS NULL OR a.valid_to > $3)
       )
-      -- A close freezes its roster. A subsequent assignment cannot move an already
-      -- closed full-month wage into a second group of the same legal entity.
+      -- A close freezes its roster. A subsequent assignment cannot move the wage of days
+      -- already closed into a second group of the same legal entity, whatever its run is named.
       AND NOT EXISTS (
           SELECT 1 FROM payroll_draft_runs paid
           JOIN pay_groups pg ON pg.org_id = paid.org_id AND pg.id = paid.pay_group_id
           JOIN payroll_draft_lines line ON line.org_id = paid.org_id AND line.run_id = paid.id
           WHERE paid.org_id = m.org_id AND pg.legal_entity_id = s.legal_entity_id
-            AND paid.attribution_month = s.attribution_month AND paid.kind = 'REGULAR'
+            AND paid.period_start <= $4 AND paid.period_end >= $3 AND paid.kind = 'REGULAR'
             AND paid.pay_group_id <> s.pay_group_id
             AND paid.status NOT IN ('STAGED','BLOCKED_LEGAL_GATE','READY_FOR_REVIEW','VOID')
             AND line.employee_id = m.id AND line.calculation_status <> 'VOID'
@@ -215,13 +215,13 @@ WITH scope AS (
      AND rm.canonical_source_key = eb.employee_source_key
     GROUP BY
         eb.org_id, eb.employee_id, eb.employee_source_key,
-        eb.employee_display_name, eb.bank_account_registered,
-        eb.leave_used, eb.leave_remaining
-"#, closed_attendance_ctes!()) };
+        eb.employee_display_name, eb.bank_account_registered, eb.leave_used, eb.leave_remaining
+"#) };
 }
 
 pub(super) const MATERIALISE_ROSTER_SQL: &str = concat!(
     roster_ctes!("FOR KEY SHARE OF m"),
+    listed_ctes!(),
     r#"), upserted AS (
 INSERT INTO payroll_draft_lines (
     org_id, run_id, employee_id, employee_source_key, employee_display_name,
@@ -252,16 +252,15 @@ SELECT
         'Wage-statement issuance requires approved payroll run, passkey step-up, and immutable audit evidence'
     ),
     em.notices, em.source_data_import_row_ids, c.holiday_overtime_minutes, c.snapshot_ids, t.time_source
-FROM employee_metrics em
-CROSS JOIN scope s
-LEFT JOIN closed c ON c.employee_id = em.employee_id
+FROM listed em
+CROSS JOIN period p
+LEFT JOIN LATERAL ("#,
+    closed_time!("em.employee_id"),
+    r#") c ON TRUE
 CROSS JOIN LATERAL (SELECT CASE WHEN c.employee_id IS NULL THEN 'IMPORT' ELSE 'CLOSED_ATTENDANCE' END AS time_source,
     COALESCE(c.work_days, em.work_days) AS work_days,
     COALESCE(c.regular_minutes, em.regular_minutes) AS regular_minutes, COALESCE(c.overtime_minutes, em.overtime_minutes) AS overtime_minutes,
     COALESCE(c.night_minutes, em.night_minutes) AS night_minutes, COALESCE(c.holiday_minutes, em.holiday_minutes) AS holiday_minutes) t
-WHERE CASE WHEN s.pay_group_id IS NULL
-           THEN em.payroll_source_row_count > 0 OR em.attendance_source_row_count > 0
-           ELSE em.employee_id IN (SELECT employee_id FROM members) END
 ON CONFLICT (org_id, run_id, employee_source_key) DO UPDATE SET
     employee_id = EXCLUDED.employee_id,
     employee_display_name = EXCLUDED.employee_display_name,

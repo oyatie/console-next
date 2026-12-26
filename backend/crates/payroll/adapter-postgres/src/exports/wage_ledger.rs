@@ -145,7 +145,7 @@ pub async fn load_wage_ledger_in_tx(
     let pay_date: Option<Date> = run.try_get("pay_date")?;
     let attribution_month: Option<String> = run.try_get("attribution_month")?;
 
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         r#"
         SELECT l.id AS line_id, l.employee_id, e.employee_number,
                l.employee_display_name AS employee_name,
@@ -161,8 +161,8 @@ pub async fn load_wage_ledger_in_tx(
                COALESCE(l.holiday_minutes, ROUND(l.holiday_hours * 60)::bigint) AS holiday_minutes,
                l.calculation_status,
                c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won,
-               plc.retro_adjustment_won, NULLIF(plc.wage_source_kind, 'IMPORT') AS wage_source_kind,
-               COALESCE(plc.provisional_rate_codes, '{}'::text[]) AS provisional_rate_codes,
+               c.retro_adjustment_won, NULLIF(c.wage_source_kind, 'IMPORT') AS wage_source_kind,
+               COALESCE(c.provisional_rate_codes, '{}'::text[]) AS provisional_rate_codes,
                c.taxable_won, c.gross_won, c.deductions,
                c.total_deductions_won, c.net_won, c.tax_table_version
         FROM payroll_draft_lines l
@@ -175,13 +175,13 @@ pub async fn load_wage_ledger_in_tx(
             LIMIT 1
         ) ou ON e.org_unit_id IS NOT NULL
         LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id
-        LEFT JOIN payroll_current_line_calculations c
-          ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id)
-        LEFT JOIN payroll_line_calculations plc ON plc.id = c.id
+        LEFT JOIN "#,
+        calculation_in_force!("$1"),
+        r#"
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
         ORDER BY l.employee_company, l.employee_display_name, l.id
         "#,
-    )
+    ))
     .bind(run_id)
     .fetch_all(tx.as_mut())
     .await?;

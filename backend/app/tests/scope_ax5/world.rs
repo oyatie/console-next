@@ -197,6 +197,13 @@ pub async fn world(pool: PgPool) -> World {
 }
 
 pub async fn world_with_lines(pool: PgPool, lines: Value) -> World {
+    let w = world_in_setup(pool, lines).await;
+    go_live(&w.pool, w.org).await;
+    w
+}
+
+/// The same tenant before its go-live.
+pub async fn world_in_setup(pool: PgPool, lines: Value) -> World {
     let (org, ops) = crate::support::tenant(&pool, ADMIN).await;
     sqlx::query("UPDATE users SET is_tenant_ops = true WHERE id = $1")
         .bind(ops.as_uuid())
@@ -268,7 +275,6 @@ pub async fn world_with_lines(pool: PgPool, lines: Value) -> World {
     w.b1 = w
         .person("B-001", &bb, &w.dept_b.clone(), Some((&le_b, &wp_b)))
         .await;
-    go_live(&w.pool, org).await;
     w
 }
 

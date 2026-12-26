@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import { fmtDateShortWeekday } from "@console/i18n/format";
+import { leaveKindText } from "./labels";
 import { leaveDaysText } from "./pure/leave-days";
 
 type Leave = { leave_type: string; partial_day_period?: string | null; start_date: string; end_date: string };
-
-export const leaveKindText = (leave: Pick<Leave, "leave_type" | "partial_day_period">) =>
-  t(leave.leave_type !== "half_day" ? "leave.type.annual" : leave.partial_day_period === "pm" ? "leave.type.halfPm" : "leave.type.halfAm");
 
 export const leavePeriodText = (leave: Pick<Leave, "start_date" | "end_date">) =>
   leave.start_date === leave.end_date

@@ -124,7 +124,11 @@ const SCALARS: &str = concat!(
 );
 
 async fn records(tx: &mut Transaction<'_, Postgres>) -> Result<Records, PgOnboardingError> {
-    let rows = sqlx::query(RECORDS).fetch_all(tx.as_mut()).await?;
+    // Planned anew for each company, as in `people_facts`.
+    let rows = sqlx::query(RECORDS)
+        .persistent(false)
+        .fetch_all(tx.as_mut())
+        .await?;
     let mut out = Records::new();
     for r in rows {
         out.entry(r.try_get::<String, _>("code")?)
@@ -219,6 +223,7 @@ async fn load(
     let permissions = permission_facts(tx, org, phase_is_setup).await?;
     let org_change_routed = permissions.org_change_routed;
     let r = sqlx::query(SCALARS)
+        .persistent(false)
         .bind(actor)
         .fetch_one(tx.as_mut())
         .await?;

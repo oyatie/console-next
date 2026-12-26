@@ -3,7 +3,8 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
 import { loadCatalog, t } from "@console/i18n";
-import { startFixtureServer, type Page, dropRoutes } from "../../../lib/browser-test";
+import { fmtDate } from "@console/i18n/format";
+import { startFixtureServer, type Page, dropRoutes, pressOnceDrawn } from "../../../lib/browser-test";
 import { commitLabel } from "../../../ui/composer/actions";
 
 const [fixture] = Object.values(import.meta.glob<string>("./approval-decision.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -45,10 +46,11 @@ type Host = "page" | "all" | "pending" | "last" | "console" | "console-auto" | "
  * else deciding, and `offer` hands the decision back. With `hold` the decision is not answered until `release` is
  * called. With `refuse` the first decision is refused because the document changed, and the document is then served
  * under a new fingerprint. `sent` counts the decisions sent. The pending box lists a document while it offers a
- * decision, and `others` adds a second document that does. With `browse` the list keeps both documents whatever
- * they offer, as a box of every document does, and the second offers no decision.
+ * decision, and `others` adds a second document that does. `change` serves the first document changed. With `browse`
+ * the list keeps both documents whatever they offer, as a box of every document does, and the second offers no
+ * decision. `met`: what an approval answers besides.
  */
-async function open({ stillOffered = false, hold = false, refuse = false, host = "page" as Host, others = false, browse = false } = {}) {
+async function open({ stillOffered = false, hold = false, refuse = false, host = "page" as Host, others = false, browse = false, met = {} } = {}) {
   let decided = false;
   let posts = 0;
   let revision = 1;
@@ -56,8 +58,9 @@ async function open({ stillOffered = false, hold = false, refuse = false, host =
   const held = new Promise<void>(resolve => { release = resolve; });
   const withdraw = () => { decided = true; stillOffered = false; };
   const offer = () => { decided = false; };
+  const change = () => { revision += 1; };
   const document = () => decided && !stillOffered
-    ? { ...served, status: { key: "APPROVED" }, my_actions: { kind: "none" } } : { ...served, revision, fingerprint: `sha256:approval-1-r${revision}` };
+    ? { ...served, status: { key: "APPROVED" }, my_actions: { kind: "none" } } : { ...served, revision, submission: revision, fingerprint: `sha256:approval-1-r${revision}` };
   // One page serves every test: each starts from a fresh load with only its own answers routed.
   await dropRoutes(page);
   await page.route("**/approval-decision-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Approval decision</title><main id="root"></main><script type="module" src="${fixture}"></script></html>` }));
@@ -78,11 +81,11 @@ async function open({ stillOffered = false, hold = false, refuse = false, host =
       return route.fulfill({ status: 409, json: { error: { code: "approval_document_changed", message: "Document changed" } } });
     }
     decided = true;
-    await route.fulfill({ json: RECORDED[(route.request().postDataJSON() as { decision: Decision }).decision].answer });
+    await route.fulfill({ json: { ...RECORDED[(route.request().postDataJSON() as { decision: Decision }).decision].answer, ...met } });
   });
   await page.goto(`${harness.url}approval-decision-test?host=${host}`);
   await approve().waitFor();
-  return { release, withdraw, offer, sent: () => posts };
+  return { release, withdraw, offer, change, sent: () => posts };
 }
 const approve = () => page.getByRole("button", { name: commitLabel({ kind: "entityRecord", mode: "approve" }), exact: true });
 /** The find box beside the list: a text field in the baseline fixture, a search field in the Console inbox. */
@@ -103,6 +106,7 @@ const watchForWithdrawn = () => page.evaluate(line => {
 const announced = () => page.locator("body").getAttribute("data-announced");
 /** Coming back to the tab reads the document again. */
 const readAgain = () => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+const changedLine = () => page.getByText(t("approvals.bulk.refusedItem", { name: served.document_no, reason: t("approvals.viewer.changed") }), { exact: true });
 const receiptOf = (decision: Decision) => page.getByRole("status").filter({ hasText: t(RECORDED[decision].receipt) });
 /** What holds focus: a heading or a status line by its words, anything else by its tag (BODY once focus has dropped to the page). */
 const focused = () => page.evaluate(() => {
@@ -136,6 +140,17 @@ test.each(["APPROVE", "REJECT", "RETURN"] as const)("after %s by keyboard, focus
   expect(await page.title(), "a recorded decision never shows the line for a withdrawn one").toBe("Approval decision");
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target).join(" ")}`)).toEqual([]);
+});
+
+test("an approved change says the day it applies and what stands in its way, where it was approved", async () => {
+  await open({ met: { effective_date: "2026-12-24", preflight: { computedAt: "2026-12-24T03:00:00Z", stale: false, headcount: 3, dependentsTotal: 0, warnings: [], blockers: [{ code: "workplace_not_open", label: "raw", dependentKind: "employee", count: 1 }] } } });
+  await decideByKeyboard("APPROVE");
+  const found = t("orgChange.refused.code.workplace_not_open");
+  const receipt = page.getByRole("status").filter({ hasText: found });
+  const recorded = t(RECORDED.APPROVE.receipt).replace(/\.$/, "");
+  await element(receipt).toContainText(`${recorded} · ${t("orgChange.decided.applies", { date: fmtDate("2026-12-24") })} ${found}`);
+  await element(receipt).toHaveAttribute("data-tone", "warn");
+  expect(await announced()).toContain(found);
 });
 
 test("a receipt that arrives while the person types in another control leaves focus there", async () => {
@@ -173,6 +188,18 @@ test.each([
   await element(receiptOf(decision)).toBeVisible();
   expect(sent()).toBe(2);
   await expect.poll(focused).toBe(recordedTitle(host));
+});
+
+test("the second press of a double click does not decide the document that a refusal has just brought", async () => {
+  const { sent } = await open({ refuse: true });
+  const second = pressOnceDrawn(approve(), t("approvals.viewer.revision", { revision: 2 }));
+  await approve().click();
+  await second;
+  await element(approve()).toBeEnabled();
+  expect(sent()).toBe(1);
+  await approve().click();
+  await element(receiptOf("APPROVE")).toBeVisible();
+  expect(sent()).toBe(2);
 });
 
 test("a refusal that arrives while the person types in another control leaves focus there", async () => {
@@ -278,4 +305,58 @@ test.each([["last", { host: "last" }], ["console", { host: "console" }]] as cons
   await page.keyboard.press("Escape");
   await element(column()).toHaveCount(0);
   await element(find()).toBeFocused();
+});
+
+test("a ticked document that changes, before the press or as it is pressed, loses its tick, is named, and is not approved", async () => {
+  const { change } = await open({ host: "console", others: true });
+  const sent: unknown[] = [];
+  await page.route(url => url.pathname === "/api/v1/approvals/bulk-decision", route => {
+    const { items } = route.request().postDataJSON() as { items: { id: string; revision: number }[] };
+    if (sent.push(items) === 3) change();
+    return route.fulfill({ json: { results: items.map(({ id }) => sent.length === 3 ? { id, status: "REFUSED", error_code: "approval_document_changed" } : { id, status: "DECIDED" }) } });
+  });
+  const tick = (title: string) => page.getByRole("checkbox", { name: t("approvals.select.row", { title }), exact: true });
+  const selected = (count: number) => element(page.getByText(t("approvals.bulk.selected", { count }), { exact: true })).toBeVisible();
+  const press = () => page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true }).click();
+  await page.getByRole("checkbox", { name: t("approvals.select.all"), exact: true }).click();
+  await selected(2);
+  change();
+  await readAgain();
+  await selected(1);
+  await element(tick(served.title)).not.toBeChecked();
+  await element(changedLine()).toBeVisible();
+  await press();
+  await expect.poll(() => sent).toEqual([[{ id: "approval-2", revision: 1, decision: "APPROVE" }]]);
+  // Ticked again after a look, it is approved as it now stands.
+  await tick(served.title).click();
+  await element(changedLine()).toHaveCount(0);
+  await press();
+  await expect.poll(() => sent[1]).toEqual([{ id: "approval-1", revision: 2, decision: "APPROVE" }]);
+  // Changed as it is pressed: nothing is ticked any more, so there is nothing to press again.
+  await element(tick(served.title)).not.toBeChecked();
+  await tick(served.title).click();
+  await press();
+  await element(changedLine()).toBeVisible();
+  await element(page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true })).toHaveCount(0);
+});
+
+test("a document that waits for this person's next step after a bulk approval is not named as changed", async () => {
+  const { change } = await open({ host: "console", others: true });
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => url.pathname === "/api/v1/approvals/bulk-decision", async route => {
+    change();
+    // The list is read again while the open document's own read is still under way.
+    await page.route(read => read.pathname === "/api/v1/approvals/approval-1", async document => { await held; await document.fallback(); });
+    await route.fulfill({ json: { results: [{ id: "approval-1", status: "DECIDED" }, { id: "approval-2", status: "DECIDED" }] } });
+  });
+  await page.getByRole("checkbox", { name: t("approvals.select.all"), exact: true }).click();
+  const listed = page.waitForResponse(answer => new URL(answer.url()).pathname === "/api/v1/approvals");
+  await page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true }).click();
+  await listed;
+  await element(page.getByText(t("approvals.bulk.selected", { count: 1 }), { exact: true })).toBeVisible();
+  await element(changedLine()).toHaveCount(0);
+  release();
+  await element(page.getByText(t("approvals.bulk.receipt", { decided: 2, refused: 0 }), { exact: true })).toBeVisible();
+  await element(changedLine()).toHaveCount(0);
 });
