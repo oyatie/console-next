@@ -90,7 +90,7 @@ impl Costs<'_> {
         );
         assert!(
             name != "calculate" || passes.iter().all(|passes| *passes == 1.0),
-            "{passes:?} passes over {ONCE:?}, which calculating reads"
+            "{passes:?} passes over {ONCE:?}: 0 where a statement no longer calls it by that name"
         );
         self.steps.push((name.to_owned(), statements, rows));
         answer
