@@ -205,16 +205,27 @@ async fn clocking_in(w: &World) -> sqlx::Transaction<'static, sqlx::Postgres> {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn clock_ins_go_on_while_a_month_is_judged_and_changes_wait(owner: PgPool) {
     let w = recorded(owner).await;
+    let judging = "LOCK TABLE attendance_entries IN ACCESS EXCLUSIVE MODE";
+    clocks_in_beside(&w, judging).await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn clock_ins_go_on_while_the_days_of_a_closed_month_are_stored(owner: PgPool) {
+    let w = recorded(owner).await;
+    // It lets the close read them, and store none.
+    let storing = "LOCK TABLE attendance_close_snapshot_days IN SHARE MODE";
+    clocks_in_beside(&w, storing).await;
+}
+
+/// Closes a month up to where the lock `at` holds it, has a change wait for it, and somebody clock in.
+async fn clocks_in_beside(w: &World, at: &'static str) {
     let mut held = w.owner.begin().await.unwrap();
-    sqlx::query("LOCK TABLE attendance_entries IN ACCESS EXCLUSIVE MODE")
-        .execute(held.as_mut())
-        .await
-        .unwrap();
+    sqlx::query(at).execute(held.as_mut()).await.unwrap();
     let hr = w.hr();
     let closed = w.store.close_month(&hr, close("2026-10"));
     // A change of a schedule or of staff waits for the close: a clock-in must not stand in line behind it.
     let change = async {
-        until_waiting(&w, "relation").await;
+        until_waiting(w, "relation").await;
         let mut change = w.owner.begin().await.unwrap();
         lock_period_lock_key(&mut change, PeriodLockDomain::Payroll, w.org)
             .await
@@ -222,8 +233,8 @@ async fn clock_ins_go_on_while_a_month_is_judged_and_changes_wait(owner: PgPool)
         change.commit().await.unwrap();
     };
     let clock = async {
-        until_waiting(&w, "advisory").await;
-        clocking_in(&w).await.commit().await.unwrap();
+        until_waiting(w, "advisory").await;
+        clocking_in(w).await.commit().await.unwrap();
         held.commit().await.unwrap();
     };
     let (closed, (), ()) = tokio::join!(closed, change, clock);

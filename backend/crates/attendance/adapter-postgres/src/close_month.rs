@@ -81,17 +81,7 @@ impl PgAttendanceStore {
             let (lock_id, created_period_lock) = if branch.is_some() {
                 (None, false)
             } else {
-                // Serialize the payroll period-lock CREATE with the drain's
-                // gated staging write: both take this per-org advisory lock, so
-                // a lock cannot commit between the staging INSERT's snapshot and
-                // its commit (the READ COMMITTED gap the NOT EXISTS alone cannot
-                // close). Clock-ins ask for it too, so a close has it for the write alone.
-                console_platform_db::lock_period_lock_key(
-                    tx,
-                    console_platform_db::PeriodLockDomain::Payroll,
-                    caller.org_id,
-                )
-                .await?;
+                // Everyone who makes or ends such a lock waits for the close's key first.
                 let existing: Option<Uuid> = sqlx::query_scalar(
                     "SELECT id FROM period_locks WHERE domain='payroll' AND pay_group_id IS NULL AND unlocked_at IS NULL AND period_start = $1 AND period_end = $2 ORDER BY locked_at DESC LIMIT 1",
                 ).bind(month).bind(last).fetch_optional(tx.as_mut()).await?;
@@ -115,6 +105,16 @@ impl PgAttendanceStore {
             let (attested_at, closed_at) = inserted.ok_or(AttendanceStoreError::Conflict)?;
             records::snapshot::store(tx, caller.org_id, vec![(row, rule, days)], caller.user_id, false).await?;
             close_self_approval::record_if_self_prepared(tx, org, caller.user_id, id, month, next, branch).await;
+            if branch.is_none() {
+                // Orders the new lock against writes the payroll period gates, a clock-in or a staged run: one that did
+                // not see it commits before it. Nobody clocks in from here on, so this comes last.
+                console_platform_db::lock_period_lock_key(
+                    tx,
+                    console_platform_db::PeriodLockDomain::Payroll,
+                    caller.org_id,
+                )
+                .await?;
+            }
             let view = MonthCloseRead { id, month, branch_id: branch, checks: checks.read(), attested_by: caller.user_id, attested_at, period_lock_id: lock_id, closed_at, amendments: Vec::new() };
             let mut audits = vec![event(&caller,"attendance.close.confirm","attendance_month_close",id,branch,Some(json!({"periodLockId":lock_id})))?];
             if let Some(audit) = created_period_lock_audit(
