@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A plan is made for the company that asks first: the row rules read the company from the session, and
 //! the estimates follow it. Kept on a pooled connection, it would read a company of thousands the way
 //! that suits one of three. So nothing planned for one request may serve the next, however it ended.
