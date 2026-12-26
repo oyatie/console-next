@@ -5,7 +5,7 @@
 use uuid::Uuid;
 
 use super::{World, person, row};
-use crate::import::company_review::company_key;
+use crate::import::company_review::{company_key, workplace_entity_key};
 use crate::import::names::answer_key;
 use crate::import::plan::{Decisions, ENTITY_UNDECIDED, ImportRow, PlannedRow};
 
@@ -144,6 +144,79 @@ fn a_text_that_waited_is_no_change_for_someone_placed_since() {
         .unwrap())
     .push(site);
     assert_eq!(held(&planned(&world, row)).len(), 1);
+}
+
+/// Placed by hand at Plant 1, department Desk; "Client site" and "Night shift" still wait.
+fn placed_by_hand() -> (World, [Uuid; 2]) {
+    let (mut world, [one, two, _]) = unplaced();
+    let desk = Uuid::new_v4();
+    world.units.insert("Desk".into(), vec![desk]);
+    world.unit_workplaces.insert(desk, one);
+    let on_file = &mut world.people[0];
+    on_file.company = "Acme".into();
+    (on_file.workplace_id, on_file.org_unit_id) = (Some(one), Some(desk));
+    on_file.org_unit = Some("Desk".into());
+    on_file.unresolved_org_unit = Some("Night shift".into());
+    on_file.unresolved_workplace = Some("Client site".into());
+    (world, [one, two])
+}
+
+/// A department of the waiting name opened at the other workplace the row names, or at both: the
+/// text means something now, so the change of the department is named beside the workplace's.
+#[test]
+fn a_waiting_department_is_named_once_any_workplace_has_it() {
+    let (mut world, [one, two]) = placed_by_hand();
+    let row = || filled(Some("Plant 2"), Some("Night shift"));
+    let moved = ("workplace", "lifecycle_transfer");
+    assert_eq!(held(&planned(&world, row())), [moved]);
+    let both = [("org_unit", "lifecycle_transfer"), moved];
+    let night = [one, two].map(|at| (Uuid::new_v4(), at));
+    for opened in [vec![night[1]], night.to_vec()] {
+        (world.units).insert("Night shift".into(), opened.iter().map(|u| u.0).collect());
+        world.unit_workplaces.extend(opened);
+        assert_eq!(held(&planned(&world, row())), both);
+    }
+    // A workplace of that name, and no department: the cell means the workplace.
+    let third = Uuid::new_v4();
+    let mut site = placed_by_hand().0;
+    site.workplaces.insert("Night shift".into(), vec![third]);
+    site.company_workplaces
+        .get_mut(&company_key(&row()))
+        .unwrap()
+        .push(third);
+    assert_eq!(held(&planned(&site, row())), both);
+    // Two of the name, and nobody placed them yet: they are asked about, not passed over.
+    let on_file = &mut world.people[0];
+    (on_file.workplace_id, on_file.org_unit_id) = (None, None);
+    on_file.org_unit = None;
+    let unclear = planned(&world, filled(None, Some("Night shift")));
+    assert_eq!(held(&unclear), [("org_unit", "placement")]);
+}
+
+/// The waiting text is a workplace of another legal entity since, or of two; the row names none.
+#[test]
+fn a_waiting_workplace_is_named_once_any_legal_entity_has_it() {
+    let (mut world, [one, two]) = placed_by_hand();
+    let sites = [(); 2].map(|()| Uuid::new_v4());
+    for (at, theirs) in [
+        (one, vec![one, two]),
+        (two, vec![one, two]),
+        (sites[0], sites.to_vec()),
+        (sites[1], sites.to_vec()),
+    ] {
+        (world.company_workplaces).insert(workplace_entity_key(at), theirs);
+    }
+    let row = ImportRow {
+        company: String::new(),
+        ..filled(Some("Client site"), None)
+    };
+    let rows = [row];
+    let plan = |world: &World| world.plan(&rows, &Decisions::default()).remove(0);
+    assert_eq!(held(&plan(&world)), []);
+    for opened in [vec![sites[0]], sites.to_vec()] {
+        world.workplaces.insert("Client site".into(), opened);
+        assert_eq!(held(&plan(&world)).len(), 1);
+    }
 }
 
 /// What does not read to one place, or would replace something recorded, stays held.
