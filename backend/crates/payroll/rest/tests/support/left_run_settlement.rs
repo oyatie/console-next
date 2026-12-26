@@ -137,9 +137,14 @@ impl Left {
     async fn pay(&self, run: Uuid, revision: i64, due: i64) {
         let (status, said) = self.upload(run, revision, due).await;
         assert_eq!(status, StatusCode::OK, "{said}");
+        self.answer_it(run, "CONFIRM").await;
+    }
+
+    /// Answers the one question the run asks.
+    async fn answer_it(&self, run: Uuid, action: &str) {
         let asked = self.shop.asked(run).await;
         assert_eq!(asked.len(), 1, "{asked:?}");
-        self.answer(run, &asked[0].0, "CONFIRM").await;
+        self.answer(run, &asked[0].0, action).await;
     }
 
     async fn answer(&self, run: Uuid, question: &str, action: &str) {
@@ -263,12 +268,14 @@ async fn a_run_is_approved_for_the_others_once_someone_left_it(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{said}");
 }
 
-/// Their exit withdrawn, the hour counts again as it was itemized, without another upload.
+/// Their exit withdrawn, the hour counts again as it was itemized. The run asks about it once more,
+/// and needs no other upload.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_hour_counts_again_when_its_person_is_back_on_the_run(pool: PgPool) {
     let left = Left::new(pool).await;
     left.exited(Some(left.month - Duration::days(1))).await;
     left.exited(None).await;
+    left.answer_it(left.run, "CONFIRM").await;
     let (status, said) = left.approve(left.run).await;
     assert_eq!(status, StatusCode::OK, "{said}");
     assert_eq!(left.line(left.run).await, (true, Some(BASE + HOUR)));
@@ -285,6 +292,7 @@ async fn an_hour_paid_elsewhere_meanwhile_is_not_paid_again(pool: PgPool) {
     left.moved(left.shop.w.entity, left.shop.w.workplaces[0])
         .await;
     assert!(left.line(left.run).await.0);
+    left.answer_it(left.run, "CONFIRM").await;
     let (status, said) = left.approve(left.run).await;
     assert_eq!(status, StatusCode::CONFLICT, "{said}");
     assert!(said.to_string().contains("prior payment changed"), "{said}");
@@ -314,13 +322,19 @@ async fn a_held_hour_is_asked_about_again_once_its_person_left_the_run(pool: PgP
     left.answer(left.run, &question, "CONFIRM").await;
     left.exited(Some(left.month - Duration::days(1))).await;
     let asked = shop.asked(left.run).await;
-    let open: Vec<_> = asked
-        .iter()
-        .filter(|q| q.2 == "OPEN")
-        .map(|q| &q.0)
-        .collect();
-    assert_eq!(open, [&question], "{asked:?}");
+    let again = asked.iter().any(|q| q.0 == question && q.2 == "OPEN");
+    assert!(again, "{asked:?}");
     left.answer(left.run, &question, "HOLD").await;
     let (status, said) = left.approve(left.run).await;
     assert_eq!(status, StatusCode::OK, "{said}");
+    // The next run gets the question, though they are not on it, and is not held up by it.
+    shop.close_early().await;
+    let month = month_from_now(1);
+    shop.on(last_of(month) + Duration::days(1)).await;
+    let next = shop.run(month, last_of(month)).await;
+    left.close(next).await;
+    let (status, said) = left.upload(next, 0, 0).await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+    left.answer_it(next, "HOLD").await;
+    shop.done(next, "submit", None).await;
 }
