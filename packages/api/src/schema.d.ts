@@ -30954,6 +30954,11 @@ export interface components {
              * @description Whole KRW won. null when the delta is not derivable from a verified source.
              */
             amount_delta_won: number | null;
+            /**
+             * Format: int64
+             * @description On OVERTIME_ALLOWANCE for a calculated line, the whole KRW won that the last calculation has for overtime. null when the pay names no overtime, which is not the same as 0. Absent otherwise, and from older servers.
+             */
+            overtime_pay_won?: number | null;
             summary_ko: string;
             detail: {
                 attendance_holds?: ({
@@ -31616,6 +31621,13 @@ export interface components {
             exceptions_open: number;
             /** Format: int64 */
             exceptions_total: number;
+            /** @description Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because the pay names no overtime or 0 won. null when there is none, and when scope_limited is true. Always sent; optional for older servers. */
+            overtime_without_pay?: {
+                /** Format: int64 */
+                people: number;
+                /** Format: int64 */
+                minutes: number;
+            } | null;
             /** @description Latest stored calculation version, over every line the caller may read. It ignores the filters, so it is the figure to submit, approve or pay on. null until the run has been calculated. */
             calculation: components["schemas"]["PayrollRunCalcSummary"] | null;
             /** @description Figures of exactly the lines that lines_total counts. It follows the filters, so it must not be used for a decision; calculation is for that. Always sent; optional for older servers. */

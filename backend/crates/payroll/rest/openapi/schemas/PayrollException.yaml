@@ -46,6 +46,11 @@ properties:
     - 'null'
     format: int64
     description: Whole KRW won. null when the delta is not derivable from a verified source.
+  overtime_pay_won:
+    type: [integer, 'null']
+    format: int64
+    description: On OVERTIME_ALLOWANCE for a calculated line, the whole KRW won that the last calculation has for overtime.
+      null when the pay names no overtime, which is not the same as 0. Absent otherwise, and from older servers.
   summary_ko:
     type: string
   detail:

@@ -105,6 +105,7 @@ export const koApprovals: Record<keyof typeof enApprovals, string> = {
   "approvals.payrollFact.net_total": "실지급액",
   "approvals.payrollFact.payroll_status": "급여 상태",
   "approvals.payrollFact.provisional_lines": "잠정 요율 적용 인원",
+  "approvals.payrollFact.overtime_without_pay": "별도 지급 없는 연장근로",
   "approvals.print.action": "인쇄 / PDF",
   "approvals.print.stampBox": "결재란",
   "approvals.print.slotDrafter": "담당",

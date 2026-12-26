@@ -20,7 +20,12 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
   }
   const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
   if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {
-    return t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });
+    const won = exc.overtime_pay_won;
+    const asked = t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });
+    // An older server says nothing about the pay; a pay that names no overtime is not one that names 0 won.
+    if (won === undefined) return asked;
+    return `${asked} · ${won === null ? t("payrollRun.exceptions.overtimeNotInPay")
+      : t("payrollRun.exceptions.overtimeInPay", { amount: t("payroll.employee.won", { amount: fmtNumber(won) }) })}`;
   }
   return base || exc.summary_ko;
 }

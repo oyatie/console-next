@@ -130,7 +130,7 @@ impl<'a> Costs<'a> {
 
     /// Answers every question a calculated run asks, and says how many there were.
     async fn answer_questions(&mut self, maker: &str, p: &str, action: &str) -> usize {
-        let first = format!("{p}/exceptions?limit=1");
+        let first = format!("{p}/exceptions?limit=500");
         let questions = self.step("read the questions", maker, &first, None).await;
         let ids: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM payroll_run_exceptions WHERE run_id = $1::text::uuid",

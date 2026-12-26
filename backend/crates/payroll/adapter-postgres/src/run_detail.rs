@@ -49,6 +49,8 @@ pub struct PayrollRunDetail {
     pub missing_bank_account_count: i64,
     pub exceptions_open: i64,
     pub exceptions_total: i64,
+    /// Overtime that was confirmed and that the run's last calculation pays nothing for.
+    pub overtime_without_pay: Option<lifecycle::overtime_pay::OvertimeWithoutPay>,
     /// Every line the reader may see, whatever the filters keep: what a decision reads.
     pub calculation: Option<lifecycle::RunCalcSummary>,
     /// Exactly the lines of `lines_total`. Follows the filters, so never a decision's figure.
@@ -317,6 +319,11 @@ pub async fn get_run_with_filter_in_tx(
         missing_bank_account_count,
         exceptions_open,
         exceptions_total,
+        overtime_without_pay: if scoped {
+            None
+        } else {
+            lifecycle::overtime_pay::without_pay_in_tx(tx, run_id).await?
+        },
         calculation,
         lines_calculation,
         disbursement,
