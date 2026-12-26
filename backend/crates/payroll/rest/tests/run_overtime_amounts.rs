@@ -9,6 +9,7 @@ mod pay_view;
 #[path = "fixtures/run_of_five.rs"]
 mod run_of_five;
 
+use console_kernel_core::UserId;
 use harness::{Harness, call};
 use http::StatusCode;
 use run_of_five::run_of_five;
@@ -29,6 +30,28 @@ async fn calculate(h: &Harness, run: Uuid, version: i32, overtime: Value) {
     .bind(run)
     .bind(version)
     .bind(overtime)
+    .execute(&h.pool)
+    .await
+    .unwrap();
+}
+
+/// Beta Two's pay names an hour that another run has paid, and four that say nothing of the sort: paid by nobody,
+/// the night allowance of the hour, an hour of the month before, and one an older pay named.
+async fn itemized(h: &Harness, run: Uuid, actor: UserId) {
+    sqlx::query(
+        "WITH source AS (INSERT INTO payroll_wage_sources (org_id, run_id, employee_id, revision, source_ref, figures, verified_by) \
+           SELECT l.org_id, l.run_id, l.employee_id, n, 'register', '{}', $2 FROM payroll_draft_lines l, generate_series(1, 2) n \
+           WHERE l.run_id = $1 AND l.employee_display_name = 'Beta Two' RETURNING org_id, run_id, employee_id, revision) \
+         INSERT INTO payroll_overtime_settlements (org_id, run_id, employee_id, revision, work_date, from_minutes, to_minutes, \
+           pay_component, entry_id, evidence_kind, evidence_id, imported_won, entitlement_won, prior_won) \
+         SELECT s.org_id, s.run_id, s.employee_id, s.revision, COALESCE(r.variable_period_start, r.period_start) - before, \
+           1080, 1140, component, gen_random_uuid(), 'DECISION', gen_random_uuid(), 0, 50000, prior \
+         FROM source s JOIN payroll_draft_runs r ON r.id = s.run_id JOIN (VALUES (2, 0, 'OVERTIME', 50000), \
+           (2, -1, 'OVERTIME', 0), (2, 0, 'NIGHT', 50000), (2, 1, 'OVERTIME', 50000), (1, -2, 'OVERTIME', 50000)) \
+           item (revision, before, component, prior) USING (revision)",
+    )
+    .bind(run)
+    .bind(actor.as_uuid())
     .execute(&h.pool)
     .await
     .unwrap();
@@ -166,6 +189,12 @@ async fn overtime_shows_what_its_pay_names_and_what_gets_nothing(pool: PgPool) {
         .unwrap();
     }
     assert_eq!(without_pay().await, json!({"people": 2, "minutes": 540}));
+    itemized(&h, run, owner).await;
+    assert_eq!(
+        without_pay().await,
+        json!({"people": 2, "minutes": 480}),
+        "another run has paid one of Beta Two's hours"
+    );
     calculate(&h, run, 3, json!({"Beta Two": 90})).await;
     let page = read(&token, &format!("{path}/exceptions?limit=100")).await;
     assert_eq!(said(&page["items"]).len(), 8, "{page}");
