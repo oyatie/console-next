@@ -36,11 +36,11 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 
 export function ImportConsole() {
   const ws = useImportWorkspace();
-  const { references, failedName, mode, run, source, mapping, setMapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, forgetReading, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
+  const { references, guided, failedName, mode, run, source, mapping, setMapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, forgetReading, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
   const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
-  const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
-    body: ReactNode; aside?: ReactNode; asideLabel?: string; consequence?: ReactNode; notice?: ReactNode; actions: ReactNode; stickyActions?: boolean;
+  const renderWizard = ({ body, foot, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
+    body: ReactNode; foot?: ReactNode; aside?: ReactNode; asideLabel?: string; consequence?: ReactNode; notice?: ReactNode; actions: ReactNode; stickyActions?: boolean;
   }) => (
     <WizardPattern
       q={READY_SHELL}
@@ -67,6 +67,7 @@ export function ImportConsole() {
         </>
       }
       body={<div className={s.stack}>{body}</div>}
+      foot={foot}
       aside={aside}
       asideLabel={asideLabel}
       consequence={consequence}
@@ -184,13 +185,13 @@ export function ImportConsole() {
                   <SheetEntry sheet={sheet} onSheet={setSheet} onPreview={startPreview} land={land} />
                 </Suspense>
               ) : <UploadStep key={mode ?? "file"} paste={mode === "paste"} onPreview={startPreview} />}
-              <RecentRuns />
             </>
           )}
         </QueryState>
       </>
     ),
-    aside: (
+    foot: references.data !== undefined && <RecentRuns />,
+    aside: guided && (
       <Card titleId="import-aside-guide" title={t("import.aside.guide")}>
         <WorklistPadded>
           <div className={s.guide}>

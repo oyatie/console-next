@@ -4,31 +4,11 @@ import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { dropRoutes, openBrowserTestPage, startHarness } from "../../../lib/browser-test";
+import { CONSOLE_PAGE } from "./import-console.browser-fixture";
 import recorded from "../../../../../../backend/crates/hr/adapter-postgres/tests/import2/exit_column_answers.json";
 
 // The answers about the exit columns on screen are the ones the rows are checked by: one changed after the file was read
 // has it read again before the check.
-const HARNESS_CODE = `
-import { createElement } from 'react';
-import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
-import { configure } from '@console/api';
-import { loadCatalog } from '@console/i18n';
-import { ImportConsole } from '/apps/web/src/features/import/ui/import-console.tsx';
-import '/apps/web/src/app.css';
-configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
-await loadCatalog('ko');
-const root = createRootRoute({ component: Outlet });
-const app = createRoute({ getParentRoute: () => root, id: 'app', component: Outlet });
-const page = createRoute({ getParentRoute: () => app, path: '/people/import', validateSearch: (s) => s, component: ImportConsole });
-const people = createRoute({ getParentRoute: () => app, path: '/people', component: Outlet });
-const router = createRouter({ routeTree: root.addChildren([app.addChildren([page, people])]), history: createHashHistory() });
-createRoot(document.getElementById('root')).render(
-  createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
-    createElement(RouterProvider, { router })));
-`;
-
 type Days = Partial<Record<string, string>>;
 const asked = { name: "Synthetic One", date: "2026-03-01", day_before: "2026-02-28", alone: 0 };
 const NAMES = ["Jan", "Feb"];
@@ -60,7 +40,7 @@ const upload = async () => {
 };
 beforeAll(async () => {
   await loadCatalog("ko");
-  h = await startHarness("import-console", HARNESS_CODE);
+  h = await startHarness("import-console", CONSOLE_PAGE);
 }, 60_000);
 afterAll(() => h?.close());
 
