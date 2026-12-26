@@ -236,11 +236,8 @@ export function RunLifecycleSheet({
                   ? t("payroll.run.attentionChip", { count: attention })
                   : t("payroll.run.bankRegistered"),
           },
-          ...(unpaidHours ? [{
-            key: "overtime",
-            label: t("approvals.payrollFact.overtime_without_pay"),
-            value: t("payrollRun.overtime.summary", { count: unpaidHours.people, hours: fmtMinutes(unpaidHours.minutes) }),
-          }] : []),
+          ...(unpaidHours ? [{ key: "overtime", label: t("approvals.payrollFact.overtime_without_pay"),
+            value: t("payrollRun.overtime.summary", { count: unpaidHours.people, hours: fmtMinutes(unpaidHours.minutes) }) }] : []),
         ]}
       />
 
