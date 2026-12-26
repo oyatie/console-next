@@ -10567,7 +10567,7 @@ export interface paths {
         };
         /**
          * Activity on one of my inbox items
-         * @description The record column's activity list for an item in the caller's inbox. The item is resolved through the caller's own sources, the same read as the list, so another person's item, an unknown id and a malformed id answer the same 404 inbox_item_not_found; 503 when the item was not found while a source was unavailable. Rows are the audit events on the item's own record (the request, change, lock, grant, case or to-do request its first link names; for an org change, also its approval steps), newest first, at most 50: what happened (a verb from a closed set, other for anything else), who did it (absent for system events) and when. Events on the person or account behind an item are not served, and audit snapshots never are.
+         * @description The record column's activity list for an item in the caller's inbox. The item is resolved through the caller's own sources, the same read as the list, so another person's item, an unknown id and a malformed id answer the same 404 inbox_item_not_found; 503 when the item was not found while a source was unavailable. Rows are the audit events on the item's own record (the request, change, lock, grant, case, leave or to-do request its first link names; for an org change, also its approval steps), newest first, at most 50: what happened (a verb from a closed set, other for anything else), who did it (absent for system events) and when. Events on the person or account behind an item are not served, and audit snapshots never are.
          */
         get: operations["listMyActionInboxItemActivity"];
         put?: never;

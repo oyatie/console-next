@@ -29,7 +29,7 @@ export type RowAction = (item: InboxItem, focusAfter?: string) => ReactNode;
 type QueueColumn = Column<InboxItem> & { id: "task" | "subject" | "due" | "source" | "owner" | "actions" };
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export const KIND_TEXT: Record<string, MessageId> = {
-  account_binding_review: "people.account.bindingReview", leave_request: "home.part.leave", leave_other_days: "home.part.otherDays",
+  account_binding_review: "people.account.bindingReview", leave_request: "home.part.leave", leave_other_days: "home.part.otherDays", leave_waiting: "home.part.leave",
   dispatch: "home.inbox.source.dispatch", support: "home.inbox.source.support", work: "home.inbox.source.workOrder", payroll: "accessCodes.domain.pay", governance: "home.inbox.source.governance",
   privacy_request: "home.inbox.privacyRequest",
   registration_check: "nts.title",
@@ -43,7 +43,7 @@ export const KIND_TEXT: Record<string, MessageId> = {
   payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle", leave_sole_holder_review: "approvals.sole.reviewLeave",
 };
 const VERB_TEXT: Record<string, MessageId> = {
-  account_binding_review: "home.inbox.open", leave_request: "home.inbox.open", leave_other_days: "home.inbox.open",
+  account_binding_review: "home.inbox.open", leave_request: "home.inbox.open", leave_other_days: "home.inbox.open", leave_waiting: "home.inbox.open",
   approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account",
   dispatch: "home.inbox.open", support: "home.inbox.open", work: "home.inbox.open", payroll: "home.inbox.open", governance: "home.inbox.open",
   registration_check: "nts.inbox.review",

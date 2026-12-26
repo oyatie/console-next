@@ -28,6 +28,8 @@ export const enHome = {
   "home.inbox.activity.verb.withdraw": "Withdrawn",
   "home.inbox.activity.verb.cancel": "Cancelled",
   "home.inbox.activity.verb.update": "Changed",
+  "home.inbox.activity.verb.ask_other_days": "Asked for another day",
+  "home.inbox.activity.verb.keep_days": "Kept the days",
   "home.inbox.activity.verb.confirm": "Confirmed",
   "home.inbox.activity.verb.other": "Other change",
   "home.inbox.title": "To-dos",

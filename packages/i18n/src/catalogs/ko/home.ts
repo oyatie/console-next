@@ -30,6 +30,8 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.activity.verb.withdraw": "회수",
   "home.inbox.activity.verb.cancel": "취소",
   "home.inbox.activity.verb.update": "변경",
+  "home.inbox.activity.verb.ask_other_days": "다른 날 요청",
+  "home.inbox.activity.verb.keep_days": "날짜 유지",
   "home.inbox.activity.verb.confirm": "확인",
   "home.inbox.activity.verb.other": "기타 변경",
   "home.inbox.title": "할 일",
