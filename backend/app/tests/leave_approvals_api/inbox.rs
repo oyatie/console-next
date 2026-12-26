@@ -106,8 +106,8 @@ async fn a_request_reaches_its_approver_and_is_approved_in_one_decision(owner: P
     assert_eq!(mine["items"][0]["status"]["key"], "APPROVED", "{mine}");
 }
 
-/// Whoever has twelve to decide meets the leave that starts first at the top, page by page; what
-/// is decided reads newest first, as everywhere.
+/// Whoever has twelve to decide meets the leave that starts first at the top, page by page and on
+/// Home alike; what is decided reads newest first, as everywhere.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_leave_that_starts_first_waits_at_the_top(owner: PgPool) {
     let w = world(owner).await;
@@ -115,10 +115,29 @@ async fn the_leave_that_starts_first_waits_at_the_top(owner: PgPool) {
     for day in ["2026-07-15", "2026-07-06", "2026-07-22", "2026-07-08"] {
         ids.push(w.request(&w.requester, day, day, None).await);
     }
-    let sooner = [&ids[1], &ids[3], &ids[0], &ids[2]];
+    // Asked for later than the other request of that day, by more than the order can tell apart.
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    let day = "2026-07-08";
+    ids.push(w.request(&w.teammate, day, day, None).await);
+    let sooner = [&ids[1], &ids[3], &ids[4], &ids[0], &ids[2]];
     assert_eq!(w.pending(&w.lead).await, sooner.map(Clone::clone));
+    let (_, home) = w
+        .call(&w.lead, "GET", "/api/v1/me/action-inbox", None)
+        .await;
+    let waiting: Vec<_> = home["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["kind"] == "leave_request")
+        .collect();
+    let on_home: Vec<_> = waiting.iter().map(|i| &i["id"]).collect();
+    assert_eq!(on_home, sooner, "{home}");
+    // The end of that day in Seoul, and gone by.
+    let due = waiting[0]["due"].as_str().unwrap();
+    assert!(due.starts_with("2026-07-06T14:59:59"), "{home}");
+    assert_eq!(waiting[0]["dueTone"], "danger", "{home}");
     let (mut met, mut cursor) = (Vec::new(), String::new());
-    while met.len() < 4 {
+    while met.len() < 5 {
         let uri = format!("{PENDING}&limit=1{cursor}");
         let (_, page) = w.call(&w.lead, "GET", &uri, None).await;
         met.push(page["items"][0]["id"].as_str().unwrap().to_owned());

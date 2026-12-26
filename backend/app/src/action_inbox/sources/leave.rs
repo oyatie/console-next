@@ -29,6 +29,7 @@ pub(crate) async fn page(
     let items: Vec<_> = pending
         .into_iter()
         .map(|leave| ActionInboxSourceItem {
+            due: Some(leave.due()),
             due_basis: None,
             context: Some(serde_json::json!({ "leave": {
                 "leave_type": leave.leave_type,
@@ -42,7 +43,6 @@ pub(crate) async fn page(
             title: leave.name.clone(),
             site: None,
             who: Some(leave.name),
-            due: None,
             submitted: Some(leave.created_at),
             links: vec![
                 link("approval_run", format!("leave:{}", leave.id)),

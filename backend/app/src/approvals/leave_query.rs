@@ -84,8 +84,10 @@ fn candidates(
     let viewer = *p.user_id.as_uuid();
     // The boxes of all sources read latest first. What waits for a decision is wanted soonest first,
     // so its first day stands mirrored at a distant one; that also keeps it above the other sources.
+    // Of two on one day, whoever asked first stands first, as on Home: the filing time takes less than a day off.
     let sort_at = if filter.box_name == "pending" {
-        "TIMESTAMPTZ 'epoch' + (DATE '2200-01-01' - lr.start_date) * INTERVAL '1 day'"
+        "TIMESTAMPTZ 'epoch' + (DATE '2200-01-01' - lr.start_date) * INTERVAL '1 day' \
+         - extract(epoch FROM lr.created_at) / 100000 * INTERVAL '1 second'"
     } else {
         "lr.created_at"
     };
@@ -148,6 +150,15 @@ pub(crate) struct PendingLeave {
     pub partial_day_period: Option<String>,
     pub start_date: Date,
     pub end_date: Date,
+}
+
+impl PendingLeave {
+    /// Leave is decided by the end of its first day in Korea; past it, the approvals list marks it as begun.
+    pub(crate) const fn due(&self) -> OffsetDateTime {
+        self.start_date
+            .with_time(time::Time::MAX)
+            .assume_offset(time::macros::offset!(+9))
+    }
 }
 
 pub(crate) async fn pending(
