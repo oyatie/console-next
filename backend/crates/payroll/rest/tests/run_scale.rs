@@ -120,7 +120,7 @@ impl<'a> Costs<'a> {
         answer
     }
 
-    /// Confirms every question a calculated run asks, and says how many there were.
+    /// Answers every question a calculated run asks, and says how many there were.
     async fn answer_questions(&mut self, maker: &str, p: &str, action: &str) -> usize {
         let first = format!("{p}/exceptions?limit=1");
         let questions = self.step("read the questions", maker, &first, None).await;
