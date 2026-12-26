@@ -67,7 +67,7 @@ async fn rows_for(
 ) -> Result<Vec<PgRow>, HrError> {
     let bounds = match bounds {
         Some(bounds) => bounds,
-        None => super::filing_boundary::load(tx, reader.org).await?,
+        None => super::filing_boundary::load(tx, reader.org, reader.reported_exits).await?,
     };
     let reach = &reader.reach;
     let placement_filter = query.workplace_id.is_some()
