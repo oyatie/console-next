@@ -15,7 +15,7 @@ pub(super) async fn lock_calculation_lines(
                 nts_tax_row_status, \
                 ROUND(COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60) / 6)::bigint AS overtime_tenths, \
                 COALESCE(l.overtime_minutes, ROUND(l.overtime_hours * 60)::bigint) AS overtime_minutes, \
-                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR l.id IN (SELECT x.line_id FROM payroll_run_exceptions x WHERE x.run_id = $1 AND x.line_id IS NOT NULL AND x.kind = 'OVERTIME_ALLOWANCE' AND x.detail->>'overtime_hours' IS NOT NULL)) AS overtime_review, \
+                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR l.id IN (SELECT x.line_id FROM payroll_run_exceptions x WHERE x.run_id = $1 AND x.line_id IS NOT NULL AND x.kind = 'OVERTIME_ALLOWANCE' AND (x.detail->>'overtime_hours' IS NOT NULL OR x.detail->'requires_itemization' = 'true'))) AS overtime_review, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
                   AND l.employer_assessment_month=date_trunc('month',r.period_end)::date,false) AS matches_insurance, \

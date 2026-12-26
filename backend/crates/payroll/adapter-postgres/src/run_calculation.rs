@@ -263,7 +263,8 @@ pub async fn calculate_run_with_options_in_tx(
         }
 
         // An overtime cell nobody could read still opens the review, its hours unknown, and
-        // hours that fell to none open one that recorded some.
+        // hours that fell to none open one that recorded some. So does a register that no longer
+        // pays the overtime it had to itemize: until then nobody could answer that one.
         if row.try_get::<bool, _>("overtime_review")? || flat_overtime {
             reviews.push(overtime_review(
                 line_id,

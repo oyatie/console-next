@@ -5,15 +5,23 @@
 use super::*;
 use crate::pay_group::MONTHLY;
 
+#[path = "closed_attendance_returned_questions.rs"]
+mod questions;
 #[path = "closed_attendance_returned_time.rs"]
 mod time_taken;
 
-/// The dropped person taken out of the run as a leaver, and then their exit date cleared.
-async fn left_and_corrected(pool: &PgPool) -> Dropped {
+/// The dropped person taken out of the run as a leaver.
+async fn left(pool: &PgPool) -> Dropped {
     let d = closed_again_without_one(pool).await;
     exit(pool, d.dropped, Some(date!(2026 - 05 - 31)), "EXITED").await;
     assert_eq!(calculate(pool, d.f.run).await, Ok(()));
     assert_eq!(line(pool, d.f.run, d.dropped).await.0, "VOID");
+    d
+}
+
+/// The same, and then their exit date cleared.
+async fn left_and_corrected(pool: &PgPool) -> Dropped {
+    let d = left(pool).await;
     exit(pool, d.dropped, None, "ACTIVE").await;
     d
 }
