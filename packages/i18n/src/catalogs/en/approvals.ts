@@ -103,6 +103,7 @@ export const enApprovals = {
   "approvals.payrollFact.net_total": "Net pay",
   "approvals.payrollFact.payroll_status": "Payroll status",
   "approvals.payrollFact.provisional_lines": "Employees on provisional rates",
+  "approvals.payrollFact.overtime_without_pay": "Overtime with no extra pay",
   "approvals.print.action": "Print / PDF",
   "approvals.print.stampBox": "Approval stamps",
   "approvals.print.slotDrafter": "Drafter",

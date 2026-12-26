@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import { pressOnceDrawn, startHarness } from "../../../lib/browser-test";
 import type { PayrollRun } from "../api";
 
@@ -82,6 +83,39 @@ test.each(DECISIONS)("the %s run's decision states the whole run while its regis
     await expect(facts).toContainText(t("payroll.run.personCount", { count: 120 }), { timeout: 15_000 });
     await expect(facts).toContainText(t("payroll.employee.won", { amount: "840,000" }));
     await expect(facts).not.toContainText("7,000");
+  }
+}, 60_000);
+
+// The approver sees everyone whose confirmed overtime the run pays nothing for, not only those on the page.
+test("the approver reads whose confirmed overtime gets nothing, and nothing where every hour is paid", async () => {
+  const { page } = h;
+  let overtime: object | null = { people: 61, minutes: 15_000 };
+  await serve(() => ({ ...runDetail("SUBMITTED", 840_000), overtime_without_pay: overtime }));
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.cta.decide") }).first().click({ timeout: 15_000 });
+  const line = page.getByRole("dialog", { name: t("payrollRun.cta.decide") }).getByText(t("approvals.payrollFact.overtime_without_pay"));
+  await expect(line.locator("xpath=following-sibling::dd[1]"))
+    .toHaveText(t("payrollRun.overtime.summary", { count: 61, hours: fmtMinutes(15_000) }));
+  overtime = null;
+  await page.evaluate("readAgain()");
+  await expect(line).toHaveCount(0);
+}, 60_000);
+
+// A pay that names no overtime is not one that names 0 won, and an older server says nothing of it.
+test("a question about hours says what the pay has for them", async () => {
+  const { page } = h;
+  const amounts = { Named: 60_000, Zero: 0, None: null, Older: undefined };
+  await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 4, exceptions_total: 4 }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: "v", total: 4, open: 4, limit: 50, offset: 0,
+    items: Object.entries(amounts).map(([name, won], n) => ({ id: id(20 + n), run_id: RUN, line_id: id(30 + n), employee_id: id(40 + n), employee_display_name: name,
+      kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, overtime_pay_won: won, summary_ko: "", linked_refs: [], detail: { overtime_hours: 4 },
+      status: "OPEN", resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at })) } }));
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first().click({ timeout: 15_000 });
+  const asked = t("payrollRun.exceptions.overtimeSummary", { summary: t("payrollRun.exceptions.kind.OVERTIME_ALLOWANCE"), hours: 4 });
+  const inPay = (won: string) => t("payrollRun.exceptions.overtimeInPay", { amount: t("payroll.employee.won", { amount: won }) });
+  for (const text of [`${asked} · ${inPay("60,000")}`, `${asked} · ${inPay("0")}`, `${asked} · ${t("payrollRun.exceptions.overtimeNotInPay")}`, asked]) {
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
   }
 }, 60_000);
 

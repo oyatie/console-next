@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, assertBoundPasskeyHash, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
-import { fmtDate, fmtKrw, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtKrw, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { accessStateText, accessSummary } from "../../reference/org/domain/access-moves";
 import { describeOp } from "../../reference/org/present";
 import { codeText } from "../../lib/code-text";
@@ -95,6 +95,7 @@ const PAYROLL_FACT_LABELS: Record<string, MessageId> = {
   net_total: "approvals.payrollFact.net_total",
   payroll_status: "approvals.payrollFact.payroll_status",
   provisional_lines: "approvals.payrollFact.provisional_lines",
+  overtime_without_pay: "approvals.payrollFact.overtime_without_pay",
 };
 
 const sourceLabel = (source: { key: string; label?: string }) =>
@@ -104,6 +105,11 @@ const presentFact = (fact: { key: string; label: string; value: string }) => {
   if (!Object.hasOwn(PAYROLL_FACT_LABELS, fact.key)) return fact;
   const localizedLabel = t(PAYROLL_FACT_LABELS[fact.key]!);
   if (fact.key === "pay_date") return { ...fact, label: localizedLabel, value: fmtDate(fact.value) };
+  // "3 people, 300m", in the reader's words.
+  if (fact.key === "overtime_without_pay") {
+    const [people, minutes] = fact.value.match(/\d+/g) ?? [];
+    return { ...fact, label: localizedLabel, value: t("payrollRun.overtime.summary", { count: Number(people), hours: fmtMinutes(Number(minutes)) }) };
+  }
   // The run's own status code, named as the payroll screens name it.
   if (fact.key === "payroll_status") return { ...fact, label: localizedLabel, value: codeText(`payroll.run.${fact.value}`, fact.value) };
   // Totals are whole won as the server stored them: shown exactly, in won. Anything else is shown as sent.
