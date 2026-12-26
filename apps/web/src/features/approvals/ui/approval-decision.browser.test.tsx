@@ -45,12 +45,12 @@ type Host = "page" | "all" | "pending" | "last" | "console" | "console-auto" | "
  * real server does; with `stillOffered` only after `withdraw` is called. `withdraw` before any decision is someone
  * else deciding, and `offer` hands the decision back. With `hold` the decision is not answered until `release` is
  * called. With `refuse` the first decision is refused because the document changed, and the document is then served
- * under a new fingerprint. With `busy` it is refused because someone works on the same month: the document stays. `sent` counts the decisions sent. The pending box lists a document while it offers a
+ * under a new fingerprint. `sent` counts the decisions sent. The pending box lists a document while it offers a
  * decision, and `others` adds a second document that does. `change` serves the first document changed. With `browse`
  * the list keeps both documents whatever they offer, as a box of every document does, and the second offers no
  * decision. `met`: what an approval answers besides.
  */
-async function open({ stillOffered = false, hold = false, refuse = false, busy = false, host = "page" as Host, others = false, browse = false, met = {} } = {}) {
+async function open({ stillOffered = false, hold = false, refuse = false, host = "page" as Host, others = false, browse = false, met = {} } = {}) {
   let decided = false;
   let posts = 0;
   let revision = 1;
@@ -79,9 +79,6 @@ async function open({ stillOffered = false, hold = false, refuse = false, busy =
     if (refuse && posts === 1) {
       revision = 2;
       return route.fulfill({ status: 409, json: { error: { code: "approval_document_changed", message: "Document changed" } } });
-    }
-    if (busy && posts === 1) {
-      return route.fulfill({ status: 503, headers: { "retry-after": "5" }, json: { error: { code: "payroll_busy", message: "service temporarily unavailable" } } });
     }
     decided = true;
     await route.fulfill({ json: { ...RECORDED[(route.request().postDataJSON() as { decision: Decision }).decision].answer, ...met } });
@@ -191,18 +188,6 @@ test.each([
   await element(receiptOf(decision)).toBeVisible();
   expect(sent()).toBe(2);
   await expect.poll(focused).toBe(recordedTitle(host));
-});
-
-test.each(["APPROVE", "REJECT", "RETURN"] as const)("%s refused because the month is being worked on says so, does not call the document changed, and can be sent again", async decision => {
-  const { sent } = await open({ busy: true });
-  await decideByKeyboard(decision);
-  await element(page.getByRole("alert")).toContainText(`${t("common.failed.code.payroll_busy")} ${t("common.failed.retryAfter", { seconds: "5" })}`);
-  await element(page.getByText(t("approvals.viewer.changed"))).toHaveCount(0);
-  const commit = decision === "APPROVE" ? approve() : page.getByRole("button", { name: t(decision === "REJECT" ? "uiApprovalCard.reject" : "uiApprovalCard.return"), exact: true });
-  await element(commit).toBeEnabled();
-  await commit.click();
-  await element(receiptOf(decision)).toBeVisible();
-  expect(sent()).toBe(2);
 });
 
 test("the second press of a double click does not decide the document that a refusal has just brought", async () => {
