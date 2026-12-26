@@ -75,13 +75,13 @@ export function Refused({ view, refusals, past = false, code, plan = [] }: { vie
   // close without them is applied or refused in one go.
   const all = jobCounts(plan);
   const done = jobCounts(plan.filter((l) => l.done));
+  const kept = { ...all, moves: done.moves, units: done.units };
+  const stays = all.exits + all.groups > 0 ? (["moves", "units", "exits", "groups"] as const).filter((k) => (k === "moves" ? all : kept)[k] > 0) : [];
+  const head = code !== undefined && (named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && whyText(code));
   const own = { target: "_blank", rel: "noopener noreferrer", className: "link" };
   return (
     <Banner tone="danger" live={code === undefined ? "polite" : undefined}>
-      {code !== undefined && <p>{[
-        named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && whyText(code),
-        all.exits + all.groups > 0 ? t("workplace.close.job.kept", { ...all, moves: done.moves, units: done.units }) : t("workplace.close.job.unchanged"),
-      ].filter(Boolean).join(" · ")}</p>}
+      {head && <p>{head}</p>}
       {lines.length > 0 && <ul className={css.list}>
         {lines.map((l) => (
           <li key={`${l.employee_id ?? l.org_unit_id}${l.why}`} className="row">
@@ -91,6 +91,8 @@ export function Refused({ view, refusals, past = false, code, plan = [] }: { vie
           </li>
         ))}
       </ul>}
+      {stays.length > 0 && <ul className={css.list}>{stays.map((k) => <li key={k}>{t(`workplace.close.job.kept.${k}`, { count: kept[k] })}</li>)}</ul>}
+      {code !== undefined && <p>{t(stays.length > 0 ? "workplace.close.job.planRest" : "workplace.close.job.unchanged")}</p>}
     </Banner>
   );
 }
