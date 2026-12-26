@@ -225,7 +225,9 @@ pub async fn role_pool(
     session: Option<&'static str>,
 ) -> PgPool {
     PgPoolOptions::new()
-        .max_connections(8)
+        // A request opens a second connection when the first comes back late, and what `session` counts
+        // would then hold that connection's own set-up.
+        .max_connections(if session.is_some() { 1 } else { 8 })
         .after_connect(move |conn, _| {
             Box::pin(async move {
                 let statement = if role == "console_rt" {
