@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { t } from "@console/i18n";
 import type { GridRow } from "../api";
-import { baseOf, cellKey, cellOn, leftForHr, readPaste, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, leftOut, readPaste, tally, type PasteResult, type Skipped } from "../domain/grid";
 import { closed } from "../domain/month-state";
-import { withClocked } from "../present";
+import { withLeft } from "../present";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 import type { useDrafts } from "./use-drafts";
 
@@ -40,25 +40,21 @@ export function MonthPaste({ table, rows, days, focus: f, held, heldNote, store,
       return;
     }
     const next = { ...store.drafts };
-    let locked = 0, clocked = 0;
+    let locked = 0;
+    const skipped: Skipped = {};
     for (const [i, cell] of pasting.plan.cells.entries()) {
       const person = pasting.people[cell.r]!;
       const row = currentRows.get(person.employee_id)!;
-      const now = cellOn(row, cell.date);
-      if (row.own || closed(row.month_state) || !now) {
-        locked += 1;
-        continue;
-      }
-      if (leftForHr(cell.value, now)) {
-        clocked += 1;
-        continue;
-      }
       const key = cellKey(person.employee_id, cell.date);
-      next[key] = { value: cell.value, base: baseOf(store.drafts, key, pasting.bases[i] === undefined ? now.entry_id ?? null : pasting.bases[i]!) };
+      const now = cellFacts(key, row, closed(row.month_state));
+      const why = leftOut(now, cell.value, store.drafts);
+      if (why === "locked") locked += 1;
+      else if (why) tally(skipped, why);
+      else next[key] = { value: cell.value, base: baseOf(store.drafts, key, pasting.bases[i] === undefined ? now.entryId : pasting.bases[i]!) };
     }
     store.set(next);
     setPasting(null);
-    onNote(withClocked(t("attendanceRecords.paste.matched", { rows: pasting.plan.matched + pasting.plan.missing.length, matched: pasting.plan.matched, missing: pasting.plan.missing.length, locked }), clocked));
+    onNote(withLeft(t("attendanceRecords.paste.matched", { rows: pasting.plan.matched + pasting.plan.missing.length, matched: pasting.plan.matched, missing: pasting.plan.missing.length, locked }), skipped));
   };
   const box = useRef({ rows, focus: f, held, heldNote });
   useEffect(() => {
@@ -75,7 +71,7 @@ export function MonthPaste({ table, rows, days, focus: f, held, heldNote, store,
       if (!focus) return;
       if (shownOnly) return refuse();
       const plan = readPaste(text, rs.map((r) => r.employee_number ?? null), days, focus);
-      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), on: (date: string) => Boolean(cellOn(row, date)) }));
+      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), on: (date: string) => Boolean(cellOn(row, date)), left: (date: string, value: string) => leftOut(cellFacts(cellKey(row.employee_id, date), row, closed(row.month_state)), value, store.drafts) }));
       const bases = plan.cells.map((cell) => {
         const row = rs[cell.r]!;
         const key = cellKey(row.employee_id, cell.date);

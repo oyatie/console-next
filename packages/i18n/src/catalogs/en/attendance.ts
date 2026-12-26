@@ -83,7 +83,7 @@ export const enAttendance = {
   "attendance.firstRun.standard.done": "Every legal entity works the standard week from {month}",
   "attendance.firstRun.schedule.action": "Assign a schedule",
   "attendance.firstRun.pattern.action": "Add a work pattern",
-  "attendance.fill.clocked": "{count, plural, one {# day} other {# days}} skipped: clock times not counted yet",
+  "attendance.fill.put": "Drafted {count, plural, one {# cell} other {# cells}}",
   "attendance.level.PERSON": "Person",
   "attendance.level.CREW": "Crew",
   "attendance.level.DEPARTMENT": "Department",

@@ -46,3 +46,14 @@ test("a closed-month row is shown as locked and cannot be accepted", () => {
   expect(html).toContain("잠김 · 반영 안 함");
   expect(html).not.toContain("초안에 1칸 반영");
 });
+
+test("days left out for another reason than a lock are named by it and not counted among the days to add", () => {
+  const plan = { ...preview, cells: ["2026-10-01", "2026-10-02"].map((date, c) => ({ r: 0, c, date, value: "=" })) };
+  const some = render(plan, [{ ...people[0]!, left: (date) => (date === "2026-10-01" ? "clocked" : undefined) }]);
+  expect(some).toContain("전체 2칸 · 반영 1칸 · 잠김 0칸 · 제외: 출퇴근 시각만 있음 1");
+  expect(some).toContain("초안에 1칸 반영");
+  const none = render(plan, [{ ...people[0]!, left: () => "leave" }]);
+  expect(none).toContain(">휴가·휴직 2</td>");
+  expect(none).not.toContain("잠김 · 반영 안 함");
+  expect(none).not.toMatch(/<button[^>]*>[^<]*초안에/);
+});

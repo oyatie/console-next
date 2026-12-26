@@ -6,9 +6,9 @@ import { Button } from "../../../ui/button/button";
 import { at, indexOf, rectIn, type Range } from "../../../ui/sheet-grid/range";
 import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
-import { toneCounts, useDeclaredHours } from "../present";
+import { leftText, toneCounts, useDeclaredHours, withLeft } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, shortOfSchedule, splitKey, type CellFacts, type Drafts } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, shortOfSchedule, splitKey, tally, type CellFacts, type Drafts, type Skip, type Skipped } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
@@ -70,10 +70,10 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     if (rect) for (let r = rect.top; r <= rect.bottom; r += 1) for (let c = rect.left; c <= rect.right; c += 1) out.push(facts(r, c));
     return out;
   };
-  /** One value put on many days at once, with the days it left for HR. */
-  const put = (done: { drafts: Drafts; clocked: number }) => {
+  /** One value put on many days at once, with a note when it left some. */
+  const put = (done: { drafts: Drafts; filled: number; skipped: Skipped }) => {
     store.set(done.drafts);
-    if (done.clocked) act({ kind: "note", message: t("attendance.fill.clocked", { count: done.clocked }) });
+    if (leftText(done.skipped)) act({ kind: "note", message: withLeft(t("attendance.fill.put", { count: done.filled }), done.skipped) });
   };
   const heldNote = () => act({ kind: "note", message: t("attendanceRecords.grid.held") });
   const start = (value: string): Editing | null => {
@@ -151,13 +151,14 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     if (!f || !rect) return false;
     if (held && (mod ? e.key.toLowerCase() === "d" || e.key === "Enter" : e.key === "=" || e.key === "Delete" || e.key === "Backspace")) return run(heldNote);
     if (mod && e.key.toLowerCase() === "d") return run(() => {
-      const done = { drafts, clocked: 0 };
+      const done = { drafts, filled: 0, skipped: {} as Skipped };
       for (let c = rect.left; c <= rect.right; c += 1) {
         const top = drafts[keyAt(rect.top, c)];
         if (!top) continue;
         const below = fill(rows.slice(rect.top + 1, rect.bottom + 1).map((_, i) => facts(rect.top + 1 + i, c)), top.value, done.drafts);
         done.drafts = below.drafts;
-        done.clocked += below.clocked;
+        done.filled += below.filled;
+        for (const [why, days] of Object.entries(below.skipped)) tally(done.skipped, why as Skip, days);
       }
       put(done);
     });

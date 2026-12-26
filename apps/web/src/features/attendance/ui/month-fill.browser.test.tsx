@@ -2,7 +2,8 @@
 import { beforeAll, test } from "vitest";
 import { expect as browserExpect, type Page } from "@playwright/test";
 import { t } from "@console/i18n";
-import { fillText } from "../present";
+import type { Skip } from "../domain/grid";
+import { fillText, withLeft } from "../present";
 import { december, noRecord, person, serveMonthTab, unrecorded, type Cell } from "./month-tab.browser-harness";
 
 const tab = serveMonthTab(".cache/vite-month-fill-test");
@@ -15,35 +16,77 @@ const day = (name: string, date: string) => grid().getByRole("gridcell", { name:
 const draftOf = (value: string) => new RegExp(` ${t("attendanceRecords.grid.draftOf", { value })}`);
 const asScheduled = () => page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true });
 
-// Somebody clocked from 9 to 12 on a day planned from 9 to 18: recorded as scheduled it is paid whole, and nobody looks at
-// it any more. Left out, the day keeps its question.
-test("no way of recording many days as scheduled takes a day with clock times and no record", async () => {
-  const clocked: Partial<Cell> = { ...noRecord, clocked: true, after_close: { owed: true, clocked_at: "2026-12-02T09:00:00Z", short_minutes: 300 } };
-  await open("arrival=clean", 1280, undefined, december({ Kim: noRecord, Lee: clocked }));
-  const left = t("attendance.fill.clocked", { count: 1 });
-  const only = async (note: string) => {
-    await browserExpect(page.getByRole("status").filter({ hasText: new RegExp(`^${note}`) })).toBeVisible();
-    await browserExpect(grid().getByRole("gridcell", { name: t("attendanceRecords.grid.draftOf", { value: "=" }) })).toHaveCount(1);
-    await browserExpect(day("Kim", "2026-12-01")).toHaveAccessibleName(new RegExp(t("attendanceRecords.grid.draftOf", { value: "=" })));
+/** Pastes rows of an employee number and a value each, from the day selected on. */
+const paste = async (text: string, cells: number) => {
+  await page.evaluate((plain) => {
+    const e = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "clipboardData", { value: { getData: (type: string) => (type === "text/plain" ? plain : "") } });
+    document.activeElement?.dispatchEvent(e);
+  }, text);
+  await page.getByRole("button", { name: t("attendanceRecords.paste.preview.accept", { cells }), exact: true }).click();
+};
+const says = (note: string) => browserExpect(page.getByRole("status").filter({ hasText: new RegExp(`^${note}`) })).toBeVisible();
+
+// Somebody clocked from 9 to 12 on a day planned from 9 to 18, or had the afternoon off: recorded as scheduled the day is
+// paid whole, and nobody looks at it any more. Left out, it keeps its question, and what was typed stays.
+test.each<[Skip, Partial<Cell>]>([
+  ["clocked", { clocked: true, after_close: { owed: true, clocked_at: "2026-12-02T09:00:00Z", short_minutes: 300 } }],
+  ["leave", { half_leave: ["PM"] }],
+  ["drafted", {}],
+])("no way of recording many days as scheduled takes a day that needs a look: %s", async (why, cell) => {
+  await page.clock.setFixedTime(new Date("2026-12-30T09:00:00+09:00"));
+  await open("arrival=clean", 1280, undefined, december({ Kim: noRecord, Lee: { ...noRecord, ...cell } }));
+  if (why === "drafted") {
+    await day("Lee", "2026-12-01").click();
+    await page.keyboard.type("9-12");
+    await page.keyboard.press("Enter");
+  }
+  const onlyKim = async (note: string) => {
+    await says(note);
+    await browserExpect(day("Kim", "2026-12-01")).toHaveAccessibleName(draftOf("="));
+    await browserExpect(day("Lee", "2026-12-01")).not.toHaveAccessibleName(draftOf("="));
+    if (why === "drafted") await browserExpect(day("Lee", "2026-12-01")).toHaveAccessibleName(draftOf("9-12"));
   };
+  const none = withLeft(t("attendance.fill.put", { count: 0 }), { [why]: 1 });
   await day("Kim", "2026-12-01").click();
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("=");
-  await only(fillText({ filled: 1, skipped: { clocked: 1 } }));
+  await onlyKim(fillText({ filled: 1, skipped: { [why]: 1 } }));
   await page.keyboard.press("ControlOrMeta+d");
-  await only(left);
+  await onlyKim(none);
   await day("Lee", "2026-12-01").click();
   await page.keyboard.press("Shift+ArrowUp");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await only(left);
+  await onlyKim(none);
   await day("Kim", "2026-12-01").click();
-  await page.evaluate(() => {
-    const e = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(e, "clipboardData", { value: { getData: (type: string) => (type === "text/plain" ? "E-000001\t=\nGN-0101\t=" : "") } });
-    document.activeElement?.dispatchEvent(e);
-  });
-  await page.getByRole("button", { name: t("attendanceRecords.paste.preview.accept", { cells: 2 }), exact: true }).click();
-  await only(`${t("attendanceRecords.paste.matched", { rows: 2, matched: 2, missing: 0, locked: 0 })} · ${left}`);
+  await page.keyboard.press("Delete");
+  await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(draftOf("="));
+  await paste("E-000001\t=\nGN-0101\t=", 1);
+  await onlyKim(withLeft(t("attendanceRecords.paste.matched", { rows: 2, matched: 2, missing: 0, locked: 0 }), { [why]: 1 }));
+  // One sign typed by hand into the one day is somebody's own word.
+  await day("Lee", "2026-12-01").click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("=");
+  await page.keyboard.press("Enter");
+  await browserExpect(day("Lee", "2026-12-01")).toHaveAccessibleName(draftOf("="));
+});
+
+test("neither fill nor paste records a day still to come as scheduled", async () => {
+  await page.clock.setFixedTime(new Date("2026-12-01T09:00:00+09:00"));
+  await open("arrival=clean", 1280, undefined, unrecorded);
+  await day("Kim", "2026-12-02").click();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("=");
+  await says(fillText({ filled: 1, skipped: { notOver: 1 } }));
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await says(withLeft(t("attendance.fill.put", { count: 0 }), { notOver: 1 }));
+  await day("Kim", "2026-12-01").click();
+  await page.keyboard.press("Delete");
+  await paste("E-000001\t=\t=", 1);
+  await says(withLeft(t("attendanceRecords.paste.matched", { rows: 1, matched: 1, missing: 0, locked: 0 }), { notOver: 1 }));
+  await browserExpect(day("Kim", "2026-12-01")).toHaveAccessibleName(draftOf("="));
+  await browserExpect(day("Kim", "2026-12-02")).not.toHaveAccessibleName(draftOf("="));
 });
 
 // A half day of leave recorded as the whole shift is paid as worked, a typed day would lose what was typed, and the server

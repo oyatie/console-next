@@ -88,7 +88,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.firstRun.standard.done": "{month}부터 모든 법인이 표준 근무를 따릅니다",
   "attendance.firstRun.schedule.action": "근무 일정 지정",
   "attendance.firstRun.pattern.action": "근무 유형 추가",
-  "attendance.fill.clocked": "출퇴근 시각이 아직 인정 시간에 들어가지 않은 {count, number}칸은 건너뛰었습니다",
+  "attendance.fill.put": "{count, number}칸을 초안으로 입력했습니다",
   // Levels, nearest first
   "attendance.level.PERSON": "사람",
   "attendance.level.CREW": "근무조",

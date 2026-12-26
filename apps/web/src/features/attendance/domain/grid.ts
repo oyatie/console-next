@@ -60,48 +60,42 @@ const plannedHours = (value: string) => {
   const p = parseDraft(value, undefined, false, { hours: true });
   return p.ok && (p.entry.kind === "AS_SCHEDULED" || (p.entry.kind === "DECLARED" && p.entry.work === null));
 };
-/** Whether `value`, put on many days at once, leaves this one for HR: what the person clocked may differ from the plan, and nobody has looked. */
-export const leftForHr = (value: string, day: { clocked?: boolean }) => !!day.clocked && plannedHours(value);
+export type Skip = "locked" | "drafted" | "notOver" | "clocked" | "unscheduled" | "rest" | "recorded" | "leave";
+export type Skipped = Partial<Record<Skip, number>>;
+export const tally = (skipped: Skipped, why: Skip, days = 1) => { skipped[why] = (skipped[why] ?? 0) + days; };
 
-/** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted, and so are the days left for HR. */
-export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts) {
-  const next: Record<string, Draft> = { ...drafts };
-  let skipped = 0;
-  let clocked = 0;
-  for (const c of cells) {
-    if (c.own || c.closed) skipped += 1;
-    else if (leftForHr(value, c)) clocked += drafts[c.key]?.value === value ? 0 : 1;
-    else next[c.key] = { value, base: baseOf(drafts, c.key, c.entryId) };
-  }
-  return { drafts: next, skipped, clocked };
+/** Why a day is left when `value` is put on many days at once. The planned hours leave each day that needs a look first: typed already, not over, clocked without a record, or on leave for some of it. */
+export function leftOut(c: CellFacts, value: string, drafts: Drafts): Skip | undefined {
+  if (c.own || c.closed) return "locked";
+  if (!plannedHours(value)) return undefined;
+  if (c.key in drafts) return "drafted";
+  if (c.notOver) return "notOver";
+  if (c.clocked) return "clocked";
+  return c.offWork ? "leave" : undefined;
 }
 
-type Skip = "locked" | "drafted" | "notOver" | "clocked" | "unscheduled" | "rest" | "recorded" | "leave";
-/** Fill as scheduled (A3-fill): only empty work days already over. Every other day is left and counted by its reason, except one already drafted as scheduled. */
-export function fillSchedule(cells: readonly CellFacts[], drafts: Drafts) {
+/** One value into every cell of a selection that takes it (⌘↵, fill down); the others are counted by their reason, except one already drafted with that value. */
+export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts, leave: (c: CellFacts) => Skip | undefined = () => undefined) {
   const next: Record<string, Draft> = { ...drafts };
-  const skipped: Partial<Record<Skip, number>> = {};
-  const skip = (why: Skip) => { skipped[why] = (skipped[why] ?? 0) + 1; };
+  const skipped: Skipped = {};
   let filled = 0;
   for (const c of cells) {
-    const drafted = drafts[c.key]?.value;
-    if (c.own || c.closed) skip("locked");
-    else if (drafted !== undefined) {
-      if (drafted !== "=") skip("drafted");
-    } else if (c.notOver) skip("notOver");
-    else if (leftForHr("=", c)) skip("clocked");
-    else if (c.unscheduled) skip("unscheduled");
-    else if (c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE") skip("rest");
-    else if (c.entryId) skip("recorded");
-    // An unscheduled day without the mark is a day of a leave of absence, off work by right.
-    else if (c.offWork || c.planKind !== "WORK") skip("leave");
-    else {
-      next[c.key] = { value: "=", base: null };
+    const why = leftOut(c, value, drafts) ?? leave(c);
+    if (!why) {
+      next[c.key] = { value, base: baseOf(drafts, c.key, c.entryId) };
       filled += 1;
-    }
+    } else if (drafts[c.key]?.value !== value) tally(skipped, why);
   }
   return { drafts: next, filled, skipped };
 }
+
+/** Fill as scheduled (A3-fill): only empty work days already over. */
+export const fillSchedule = (cells: readonly CellFacts[], drafts: Drafts) => fill(cells, "=", drafts, (c) =>
+  c.unscheduled ? "unscheduled"
+    : c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE" ? "rest"
+    : c.entryId ? "recorded"
+    // An unscheduled day without the mark is a day of a leave of absence, off work by right.
+    : c.planKind !== "WORK" ? "leave" : undefined);
 
 export type PasteRefusal = "employeeNumberHeader" | "employeeNumberRequired" | "dayHeaderRequired" | "wrongMonth" | "dayOutsideMonth" | "duplicateDay" | "unlabelledMultiRow" | "unsupportedRowType" | "clockOutOnly" | "noCells";
 export type PasteResult = {
