@@ -149,13 +149,8 @@ async fn pay(h: &Harness, tokens: &[String; 3], group: Uuid, before: Before) -> 
     let run = c.step("create", maker, "", Some(wanted)).await["id"].clone();
     let p = format!("/{}", run.as_str().unwrap());
     c.step("read the new run", maker, &p, None).await;
-    c.step(
-        "read the close",
-        maker,
-        &format!("{p}/close-preflight"),
-        None,
-    )
-    .await;
+    let ready = format!("{p}/close-preflight");
+    c.step("read the close", maker, &ready, None).await;
     c.step(
         "close attendance",
         maker,
