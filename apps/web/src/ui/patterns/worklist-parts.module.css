@@ -17,6 +17,23 @@
   border-block-start: 1px solid var(--border-soft);
 }
 
+.selectionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-block-size: calc(var(--target) + 2 * var(--space-1) + 1px);
+  box-sizing: border-box;
+  padding: var(--space-1) var(--cell-px);
+  background: var(--surface-2);
+  border-block-end: 1px solid var(--border-soft);
+}
+
+/* The width at which rows become cards, which have no checkbox. */
+@media (max-width: 480px) {
+  .selectionBar:empty { display: none; }
+}
+
 .bandsGrid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);

@@ -31,7 +31,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/app/src/workbench_native.rs | reference | 5 |
 | BranchScope | backend/app/src/workbench.rs | reference | 9 |
 | BranchScope | backend/crates/attendance/adapter-postgres/src/lib.rs | reference | 2 |
-| BranchScope | backend/crates/attendance/rest/src/lib.rs | reference | 16 |
+| BranchScope | backend/crates/attendance/rest/src/lib.rs | reference | 14 |
 | BranchScope | backend/crates/attendance/rest/src/schedule/mod.rs | reference | 4 |
 | BranchScope | backend/crates/benefit/adapter-postgres/src/lib.rs | reference | 20 |
 | BranchScope | backend/crates/benefit/application/src/lib.rs | reference | 7 |
@@ -94,8 +94,8 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/kernel/core/src/branch.rs | reference | 2 |
 | BranchScope | backend/crates/kernel/core/src/lib.rs | reference | 1 |
 | BranchScope | backend/crates/leave/adapter-postgres/src/lib.rs | reference | 6 |
-| BranchScope | backend/crates/leave/application/src/lib.rs | reference | 3 |
-| BranchScope | backend/crates/leave/rest/src/lib.rs | reference | 8 |
+| BranchScope | backend/crates/leave/application/src/lib.rs | reference | 2 |
+| BranchScope | backend/crates/leave/rest/src/lib.rs | reference | 7 |
 | BranchScope | backend/crates/logistics/rest/src/lib.rs | reference | 4 |
 | BranchScope | backend/crates/messenger/adapter-postgres/src/lib.rs | reference | 23 |
 | BranchScope | backend/crates/messenger/application/src/lib.rs | reference | 15 |

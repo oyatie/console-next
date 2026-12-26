@@ -232,3 +232,16 @@ test("decideApproval retries 428 passkey_step_up_required with a fresh Idempoten
   expect(decisionKeys[1]).not.toBe("idem-first-1");
   expect(decisionKeys[1]?.length).toBeGreaterThanOrEqual(16);
 });
+
+test.each(["ko", "en"] as const)("approved leave reads approved, and its step names the leave approver in %s", async locale => {
+  await loadCatalog(locale);
+  const document = (source: string) => ({ id: `${source}:request`, box: "completed", title: "Kim", source: { key: source }, facts: [], status: { key: "APPROVED" },
+    route: [{ id: "step", role_key: source === "leave" ? "leave_approve" : "hr", state: "done" }] });
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ items: [document("leave"), document("org_change")], focused: null, sources: [], counts: {}, next_cursor: null }), { headers: { "content-type": "application/json" } }));
+  const [leave, change] = (await approvalPages({ box: "completed" }).queryFn({ pageParam: undefined })).items;
+  expect(leave!.status).toEqual({ key: "APPROVED", label: t("leave.status.approved"), tone: "ok" });
+  expect(leave!.route[0]!.label).toBe(t("leave.approval.branchHr"));
+  // An organization change waits for its date once approved, which leave never does.
+  expect(change!.status.label).toBe(t("enum.orgChangeStatus.APPROVED"));
+  expect(change!.status.label).not.toBe(leave!.status.label);
+});

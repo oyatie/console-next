@@ -21,6 +21,7 @@ const labels: readonly (readonly [prefix: string, label: MessageId])[] = [
   ["account_link", "shellRoutes.peopleAccounts"],
   ["account", "shell.account"],
   ["workflow_run", "shell.link.approvals"],
+  ["leave_request", "approvals.source.leave"],
   ["notice", "bulletin.noun"],
 ];
 

@@ -22,7 +22,7 @@ use uuid::Uuid;
 mod close_checks;
 mod close_month;
 mod close_self_approval;
-use close_checks::{close_checks, decode_close_checks};
+use close_checks::{close_checks, decode_close_checks, undecided_leave};
 mod self_service;
 mod week52;
 // --- lane: ATT-BUILD ---
@@ -296,6 +296,13 @@ impl PgAttendanceStore {
             let worker_employee_id = app::require_worker_employee_id(command.worker_employee_id)?;
             app::ensure_scope(&caller, Some(branch))?;
             command.branch_id = Some(branch);
+            // The person before the day, as an approval of their leave takes them, and no more of the
+            // person than that: a record for the day refers to them once it has the day.
+            sqlx::query("SELECT id FROM employees WHERE id=$1 FOR NO KEY UPDATE")
+                .bind(worker_employee_id)
+                .fetch_optional(tx.as_mut())
+                .await?
+                .ok_or(AttendanceStoreError::NotFound)?;
             substitution_eligibility_lock(
                 tx,
                 caller.org_id,
@@ -633,13 +640,7 @@ async fn worker_snapshot_and_eligibility(
     worker_employee_id: Uuid,
     window: &console_attendance_domain::SubstitutionWindow,
 ) -> Result<WorkerSnapshot, AttendanceStoreError> {
-    // Lock identity first; eligibility must be a separate, fresh statement
-    // after the platform-owned employee/day lock has been acquired.
-    sqlx::query("SELECT id FROM employees WHERE id=$1 FOR UPDATE")
-        .bind(worker_employee_id)
-        .fetch_optional(tx.as_mut())
-        .await?
-        .ok_or(AttendanceStoreError::NotFound)?;
+    // A separate, fresh statement after the caller locked the person and then their day.
     let row = sqlx::query(
         "SELECT e.id,e.name,e.home_branch_id,e.employment_status='ACTIVE' AS employment_active,p.employment_type, EXISTS (SELECT 1 FROM attendance_substitutions s WHERE s.worker_employee_id=e.id AND s.status='ASSIGNED' AND s.cover_date=$2 AND s.from_minutes < $4 AND s.to_minutes > $3) AS conflicts_with_assigned_substitution, EXISTS (SELECT 1 FROM leave_requests l WHERE l.subject_employee_id=e.id AND l.status IN ('approved','APPROVED') AND l.start_date <= $2 AND l.end_date >= $2 AND (l.leave_type='annual' OR (l.leave_type='half_day' AND ((l.partial_day_period='am' AND $3 < 720) OR (l.partial_day_period='pm' AND $4 > 720))))) AS approved_leave_covers_window, EXISTS (SELECT 1 FROM attendance_exceptions x WHERE x.employee_id=e.id AND x.kind='NO_SHOW' AND x.status='OPEN' AND x.work_date=$2) AS has_open_no_show FROM employees e JOIN employee_employment_profiles p ON p.employee_id=e.id AND p.org_id=e.org_id AND p.employment_type IS NOT NULL WHERE e.id=$1",
     )

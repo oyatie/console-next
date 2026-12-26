@@ -3,6 +3,8 @@
 //! is built in, and the action the document offers on it.
 use super::*;
 use console_kernel_core::OrgId;
+use console_settings_adapter_postgres::resolve_in_tx;
+use console_settings_domain::{SettingKey, SettingValue};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 
@@ -71,4 +73,34 @@ pub(super) async fn ask_to_link(
         .map(|(id, name)| json!({"id": id, "name": name}))
         .collect();
     Ok(json!({ "kind": "none", "link_requests": link_requests }))
+}
+
+/// The days a sole-holder decision's review and its approval may take.
+pub(super) async fn review_settings(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+) -> Result<(i64, i64), KernelError> {
+    let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(|_| KernelError::internal("clock unavailable"))?;
+    let keys = [
+        SettingKey::ReviewSoleHolderExceptionDue,
+        SettingKey::ExceptionsApprovalTtlDays,
+    ];
+    let settings = resolve_in_tx(tx.as_mut(), org, &keys, None, now).await?;
+    let int = |key| match settings
+        .get(&key)
+        .and_then(|v| v.as_ref().ok())
+        .map(|v| v.value)
+    {
+        Some(SettingValue::Int(n)) => Ok(n),
+        _ => Err(KernelError::internal(
+            "sole-holder review settings unavailable",
+        )),
+    };
+    Ok((
+        int(SettingKey::ReviewSoleHolderExceptionDue)?,
+        int(SettingKey::ExceptionsApprovalTtlDays)?,
+    ))
 }

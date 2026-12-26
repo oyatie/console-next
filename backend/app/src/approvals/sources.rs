@@ -13,6 +13,7 @@ pub(super) struct SourceLabel {
 pub(super) struct SourceCatalog {
     pub ko: String,
     pub payroll: SourceLabel,
+    pub leave: SourceLabel,
 }
 
 pub(super) fn source_catalog() -> Result<SourceCatalog, KernelError> {

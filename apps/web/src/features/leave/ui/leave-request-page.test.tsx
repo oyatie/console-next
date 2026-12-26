@@ -7,6 +7,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDateShortWeekday } from "@console/i18n/format";
 import { readIdentity } from "../../../lib/query";
 import { ApiError, leaveSubmitError } from "../api";
+import { formatApprovalSteps } from "../present";
 import { LeaveRequestPage } from "./leave-request-page";
 
 type MockLeaveState = {
@@ -60,6 +61,11 @@ const BALANCE = {
 };
 const NO_REQUESTS = { items: [], next_cursor: null };
 
+const releasedToggles = vi.hoisted(() => new Set<string>());
+vi.mock("../../../lib/release-toggles", async (original) => ({
+  ...(await original<typeof import("../../../lib/release-toggles")>()),
+  useReleaseToggle: (name: string) => releasedToggles.has(name),
+}));
 vi.mock("../../../experience/dom", () => ({ useActiveExperienceId: () => "console" }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => children,
@@ -74,6 +80,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
 beforeAll(() => loadCatalog("ko"));
 afterEach(() => {
   vi.useRealTimers();
+  releasedToggles.clear();
 });
 
 function renderWithState(next: MockLeaveState) {
@@ -244,4 +251,44 @@ test("until users/me answers, the page shows that read, not a leave read it neve
   for (const path of ["/api/v2/me/leave", "/api/v1/attendance/me/schedule", "/api/v2/me/leave/team-overlap", "/api/v2/me/leave/approval-preview"]) {
     expect(mockState.enabled![path], path).toBe(false);
   }
+});
+
+test("the approval row names who may decide, or a neutral wording when nobody can be named", () => {
+  const step = (order: number, approver_name: string | null, step_kind = "approver") => ({ order, step_kind, role_label: "RAW", approver_name, approver_position: null });
+  expect(formatApprovalSteps([step(1, "Kim"), step(1, "Lee")], true)).toEqual(["Kim, Lee"]);
+  expect(formatApprovalSteps([step(1, "Kim"), step(1, "Lee"), step(1, "Park"), step(1, "Choi")], true))
+    .toEqual([t("leave.teamOverlap.membersAndMore", { names: "Kim, Lee", count: 2 })]);
+  expect(formatApprovalSteps([step(1, null, "branch_hr")], true)).toEqual([t("leave.approval.branchHr")]);
+  // A server from before this change still sends its two steps in order.
+  expect(formatApprovalSteps([step(1, "Song", "unit_lead"), step(2, null, "branch_hr")], true)).toEqual(["Song", t("leave.approval.branchHr")]);
+});
+
+test("the form says that nobody can decide only once somebody could be given the right to", () => {
+  const steps = [{ order: 1, step_kind: "nobody", role_label: "RAW", approver_name: null, approver_position: null }];
+  const state = {
+    data: { balance: BALANCE, requests: NO_REQUESTS },
+    approvalPreview: { data: { filing_state: "ready", home_branch_id: BALANCE.home_branch_id, branch_name: "Pyeongtaek", org_unit: null, steps } },
+  };
+  const [nobody, neutral] = [t("leave.approval.nobody"), t("leave.approval.branchHr")];
+  const held = renderWithState(state);
+  expect([held.includes(neutral), held.includes(nobody)]).toEqual([true, false]);
+  releasedToggles.add("leave-approval-grants");
+  const released = renderWithState(state);
+  expect([released.includes(neutral), released.includes(nobody)]).toEqual([false, true]);
+});
+
+test("each request nobody has decided can be taken back once that is released, however old it is, and no other can", () => {
+  const request = (n: number, status: string) => ({
+    id: `00000000-0000-4000-8800-00000000020${n}`, leave_type: "annual", partial_day_period: null, days: 1, charge_units: "1.000000",
+    start_date: `2026-12-0${n}`, end_date: `2026-12-0${n}`, status, created_at: "2026-11-20T09:00:00+09:00",
+  });
+  const items = [request(1, "approved"), request(2, "returned"), request(3, "rejected"), request(4, "time_change_consult"), request(5, "approved"), request(6, "approved"), request(7, "pending")];
+  const data = { balance: BALANCE, requests: { items, next_cursor: null } };
+  const withdraw = t("composer.verb.withdraw");
+  expect(renderWithState({ data })).not.toContain(withdraw);
+  releasedToggles.add("leave-approval-grants");
+  const html = renderWithState({ data });
+  expect(html.match(new RegExp(`>${withdraw}<`, "g"))).toHaveLength(1);
+  expect(html).toContain(`aria-label="${withdraw}: ${t("leave.type.annual")} · ${fmtDateShortWeekday("2026-12-07")}"`);
+  expect(html).toContain(t("leave.status.returned"));
 });

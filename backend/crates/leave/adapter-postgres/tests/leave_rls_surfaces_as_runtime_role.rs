@@ -287,13 +287,11 @@ fn create_cmd(
 fn decide_cmd(
     request_id: console_kernel_core::LeaveRequestId,
     decider: UserId,
-    scope: BranchScope,
     decision: LeaveDecision,
 ) -> DecideLeaveRequestCommand {
     DecideLeaveRequestCommand {
         request_id,
         decider,
-        branch_scope: scope,
         expected_version: Some(1),
         decision,
         comment: if decision == LeaveDecision::Approve {
@@ -470,7 +468,7 @@ async fn unresolved_charge_is_audited_without_mutation_then_exact_resolution_is_
         store
             .decide(DecideLeaveRequestCommand {
                 expected_version: Some(1),
-                ..decide_cmd(request.id, approver, scope_of(home), LeaveDecision::Approve)
+                ..decide_cmd(request.id, approver, LeaveDecision::Approve)
             })
             .await
     })
@@ -528,7 +526,7 @@ async fn unresolved_charge_is_audited_without_mutation_then_exact_resolution_is_
         store
             .decide(DecideLeaveRequestCommand {
                 expected_version: Some(2),
-                ..decide_cmd(request.id, resolver, scope_of(home), LeaveDecision::Approve)
+                ..decide_cmd(request.id, resolver, LeaveDecision::Approve)
             })
             .await
     })
@@ -539,7 +537,7 @@ async fn unresolved_charge_is_audited_without_mutation_then_exact_resolution_is_
         store
             .decide(DecideLeaveRequestCommand {
                 expected_version: Some(2),
-                ..decide_cmd(request.id, approver, scope_of(home), LeaveDecision::Approve)
+                ..decide_cmd(request.id, approver, LeaveDecision::Approve)
             })
             .await
     })
@@ -613,7 +611,7 @@ async fn concurrent_resolver_wins_before_blocked_approval_without_partial_mutati
             deciding_store
                 .decide(DecideLeaveRequestCommand {
                     expected_version: Some(1),
-                    ..decide_cmd(request.id, approver, scope_of(home), LeaveDecision::Approve)
+                    ..decide_cmd(request.id, approver, LeaveDecision::Approve)
                 })
                 .await
         })
@@ -711,12 +709,7 @@ async fn request_cas_and_charge_evidence_versions_are_independent_and_exact(owne
         store
             .decide(DecideLeaveRequestCommand {
                 expected_version: Some(1),
-                ..decide_cmd(
-                    created.id,
-                    approver,
-                    scope_of(branch),
-                    LeaveDecision::Approve,
-                )
+                ..decide_cmd(created.id, approver, LeaveDecision::Approve)
             })
             .await
     })
@@ -758,12 +751,7 @@ async fn request_cas_and_charge_evidence_versions_are_independent_and_exact(owne
         store
             .decide(DecideLeaveRequestCommand {
                 expected_version: Some(2),
-                ..decide_cmd(
-                    created.id,
-                    approver,
-                    scope_of(branch),
-                    LeaveDecision::Approve,
-                )
+                ..decide_cmd(created.id, approver, LeaveDecision::Approve)
             })
             .await
     })
@@ -864,20 +852,24 @@ async fn leave_command_preprovision_and_privilege_matrix_are_fail_closed(owner_p
     .fetch_all(&owner_pool)
     .await
     .unwrap();
+    // `lock_request_person` hands out nothing: it takes the row lock an approval starts with, which
+    // this role cannot take on a table it may not read.
     assert_eq!(
         command_functions,
-        vec![
-            "apply_employee_import_batch".to_owned(),
-            "create_employee".to_owned(),
-            "create_request".to_owned(),
-            "decide_request".to_owned(),
-            "import_employee_leave_balance".to_owned(),
-            "propose_alternate_dates".to_owned(),
-            "resolve_charge".to_owned(),
-            "set_employee_home_branch".to_owned(),
-            "set_employee_home_branch_create".to_owned(),
+        [
+            "apply_employee_import_batch",
+            "create_employee",
+            "create_request",
+            "decide_request",
+            "import_employee_leave_balance",
+            "lock_request_person",
+            "propose_alternate_dates",
+            "resolve_charge",
+            "set_employee_home_branch",
+            "set_employee_home_branch_create",
+            "withdraw_request",
         ],
-        "command role receives exactly nine public entrypoints and no helpers"
+        "command role receives exactly these entrypoints and no other helper"
     );
     // Named, not counted: the directory-manager predicate is SECURITY DEFINER
     // over users/role assignments and takes an arbitrary org, so it must stay
@@ -903,10 +895,7 @@ async fn leave_command_preprovision_and_privilege_matrix_are_fail_closed(owner_p
     .fetch_one(&owner_pool)
     .await
     .unwrap();
-    assert_eq!(
-        runtime_execute_count, 0,
-        "console_rt executes no leave command or helper"
-    );
+    assert_eq!(runtime_execute_count, 0, "console_rt executes none of them");
     // A function that was never revoked from carries a NULL `proacl` and still
     // holds PostgreSQL's implicit default EXECUTE TO PUBLIC, which `aclexplode`
     // alone reports as an empty set. Counting the NULL case is what makes this
@@ -1764,12 +1753,7 @@ async fn approve_writes_ledger_and_enforces_sod_branch_and_tenant(owner_pool: Pg
     // SoD: the requester cannot decide their own request.
     let sod = console_platform_request_context::scope_org(sae, async {
         store
-            .decide(decide_cmd(
-                request.id,
-                requester,
-                scope_of(branch_a),
-                LeaveDecision::Approve,
-            ))
+            .decide(decide_cmd(request.id, requester, LeaveDecision::Approve))
             .await
     })
     .await;
@@ -1782,12 +1766,7 @@ async fn approve_writes_ledger_and_enforces_sod_branch_and_tenant(owner_pool: Pg
     // Cedar refuses an approver outside the request's branch before reading its state.
     let cross_branch = console_platform_request_context::scope_org(sae, async {
         store
-            .decide(decide_cmd(
-                request.id,
-                approver,
-                scope_of(branch_b),
-                LeaveDecision::Approve,
-            ))
+            .decide(decide_cmd(request.id, approver, LeaveDecision::Approve))
             .await
     })
     .await;
@@ -1803,12 +1782,7 @@ async fn approve_writes_ledger_and_enforces_sod_branch_and_tenant(owner_pool: Pg
     // Approve in-branch: status flips AND the ledger moves in the same tx.
     let approved = console_platform_request_context::scope_org(sae, async {
         store
-            .decide(decide_cmd(
-                request.id,
-                approver,
-                scope_of(branch_a),
-                LeaveDecision::Approve,
-            ))
+            .decide(decide_cmd(request.id, approver, LeaveDecision::Approve))
             .await
     })
     .await
@@ -1835,12 +1809,7 @@ async fn approve_writes_ledger_and_enforces_sod_branch_and_tenant(owner_pool: Pg
     // Re-decide is a conflict (no double ledger write).
     let again = console_platform_request_context::scope_org(sae, async {
         store
-            .decide(decide_cmd(
-                request.id,
-                approver,
-                scope_of(branch_a),
-                LeaveDecision::TimeChange,
-            ))
+            .decide(decide_cmd(request.id, approver, LeaveDecision::TimeChange))
             .await
     })
     .await;
@@ -1941,12 +1910,7 @@ async fn approve_rejects_when_days_exceed_remaining_balance(owner_pool: PgPool) 
 
     let rejected = console_platform_request_context::scope_org(sae, async {
         store
-            .decide(decide_cmd(
-                request.id,
-                approver,
-                scope_of(branch),
-                LeaveDecision::Approve,
-            ))
+            .decide(decide_cmd(request.id, approver, LeaveDecision::Approve))
             .await
     })
     .await;
@@ -1988,12 +1952,7 @@ async fn approve_rejects_when_days_exceed_remaining_balance(owner_pool: PgPool) 
     // ledger, because no leave was taken.
     let consult = console_platform_request_context::scope_org(sae, async {
         store
-            .decide(decide_cmd(
-                request.id,
-                approver,
-                scope_of(branch),
-                LeaveDecision::TimeChange,
-            ))
+            .decide(decide_cmd(request.id, approver, LeaveDecision::TimeChange))
             .await
     })
     .await
@@ -2714,12 +2673,7 @@ async fn section_60_5_consult_mechanics_eligibility_alternate_and_repeat_audit(o
     .expect("create under ample coverage");
     let ineligible = console_platform_request_context::scope_org(sae, async {
         store
-            .decide(decide_cmd(
-                ample.id,
-                approver,
-                scope_of(branch),
-                LeaveDecision::TimeChange,
-            ))
+            .decide(decide_cmd(ample.id, approver, LeaveDecision::TimeChange))
             .await
     })
     .await;
@@ -2757,7 +2711,6 @@ async fn section_60_5_consult_mechanics_eligibility_alternate_and_repeat_audit(o
             .decide(decide_cmd(
                 first.id,
                 solo_approver,
-                scope_of(solo_branch),
                 LeaveDecision::TimeChange,
             ))
             .await
@@ -2834,7 +2787,6 @@ async fn section_60_5_consult_mechanics_eligibility_alternate_and_repeat_audit(o
             .decide(decide_cmd(
                 second.id,
                 solo_approver,
-                scope_of(solo_branch),
                 LeaveDecision::TimeChange,
             ))
             .await
@@ -2925,12 +2877,7 @@ async fn section_60_5_exited_peers_do_not_inflate_coverage_headcount(owner_pool:
 
     let consult = console_platform_request_context::scope_org(sae, async {
         store
-            .decide(decide_cmd(
-                pending.id,
-                approver,
-                scope_of(branch),
-                LeaveDecision::TimeChange,
-            ))
+            .decide(decide_cmd(pending.id, approver, LeaveDecision::TimeChange))
             .await
     })
     .await

@@ -18,6 +18,7 @@ import {
 import type { ApprovalDocument } from "../api";
 import { approvalRouteSteps, proposalDiffs, relatedApprovalLinks } from "../present";
 import { ApprovalFactsContent } from "./approval-viewer";
+import { LeaveDays, LeaveOthers } from "./leave-document";
 import s from "./approvals-page.module.css";
 
 export function ConsoleApprovalSideView({ document: d }: { document: ApprovalDocument }) {
@@ -41,7 +42,8 @@ export function ConsoleApprovalSideView({ document: d }: { document: ApprovalDoc
   const routeSteps = approvalRouteSteps(d);
   const chainSteps: WorklistChainStep[] = d.route.map((step, index) => ({
     key: step.id,
-    role: `${index + 1} ${step.label}`,
+    // A step nobody is named for shows its role as the actor, once.
+    role: step.assignee ? `${index + 1} ${step.label}` : `${index + 1}`,
     actor: [
       step.assignee || step.label,
       proposed && step.acted_as_delegate_for?.name ? t("approvals.delegate.for", { name: step.acted_as_delegate_for.name }) : null,
@@ -69,6 +71,18 @@ export function ConsoleApprovalSideView({ document: d }: { document: ApprovalDoc
       <WorklistSection padded>
         <ApprovalFactsContent document={d} dense includeDocNo={false} columns={2} />
       </WorklistSection>
+      {d.leave && (
+        <WorklistSection>
+          <PaneHead title={t("approvals.leave.days")} level={3} />
+          <LeaveDays leave={d.leave} />
+        </WorklistSection>
+      )}
+      {d.leave?.others?.length ? (
+        <WorklistSection>
+          <PaneHead title={t("approvals.leave.others")} level={3} />
+          <LeaveOthers leave={d.leave} />
+        </WorklistSection>
+      ) : null}
       {diffs.length > 0 && (
         <WorklistSection>
           <PaneHead title={t("approvals.field.proposal")} level={3} />

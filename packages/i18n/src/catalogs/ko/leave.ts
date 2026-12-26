@@ -46,6 +46,9 @@ export const koLeave: Record<keyof typeof enLeave, string> = {
   "leave.status.approved": "승인",
   "leave.status.rejected": "반려",
   "leave.status.consult": "시기 변경 협의",
+  "leave.status.returned": "보완 요청",
+  "leave.withdraw.title": "휴가 신청을 회수하시겠습니까?",
+  "leave.withdraw.done": "휴가 신청을 회수했습니다.",
   "leave.failed.homeBranchRequired": "소속 사업장이 확정되지 않아 휴가를 신청할 수 없습니다.",
   "leave.failed.idempotencyConflict": "이미 다른 내용으로 접수된 요청입니다. 입력 내용을 확인한 뒤 다시 시도하십시오.",
   "leave.failed.invalidRange": "날짜와 휴가 종류를 다시 확인하십시오.",
@@ -57,6 +60,7 @@ export const koLeave: Record<keyof typeof enLeave, string> = {
   "leave.teamOverlap.unavailable": "팀 휴가 현황을 불러오지 못했습니다",
   "leave.approval.label": "결재선",
   "leave.approval.unitLead": "팀장",
-  "leave.approval.branchHr": "인사팀",
+  "leave.approval.branchHr": "휴가 결재 담당자",
+  "leave.approval.nobody": "결재자 없음",
   "leave.approval.unavailable": "결재선을 불러오지 못했습니다",
 };

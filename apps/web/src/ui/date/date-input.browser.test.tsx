@@ -249,7 +249,7 @@ test("a date the form sets as it moves the field's bounds wins over a refused da
   expect(await settled()).toEqual({ shown: fmtDateInput("2026-11-12"), form: "2026-11-12" });
 });
 
-test("short-weekday DateInput reverts to formatted weekday on blur without editing", async () => {
+test("short-weekday DateInput reverts to formatted weekday on blur without editing, and takes a date typed after Tab", async () => {
   await page.goto(`${server.resolvedUrls!.local[0]}date-test?short`);
   const input = page.getByRole("textbox", { name: t("leave.date.start") });
   await expectElement(input).toHaveValue(fmtDateShortWeekday("2026-11-20"));
@@ -257,6 +257,10 @@ test("short-weekday DateInput reverts to formatted weekday on blur without editi
   await expectElement(input).toHaveValue(fmtDateInput("2026-11-20"));
   await page.getByRole("button", { name: "outside" }).focus();
   await expectElement(input).toHaveValue(fmtDateShortWeekday("2026-11-20"));
+  // Reached with the keyboard, its date is selected whole and typing replaces it.
+  for (const key of ["Shift+Tab", "Shift+Tab"]) await page.keyboard.press(key);
+  await page.keyboard.type("2026-11-24\n");
+  await expectElement(input).toHaveValue(fmtDateInput("2026-11-24"));
 });
 
 test("short-weekday DateInput preserves invalid draft and alert across re-focus and blur without typing", async () => {

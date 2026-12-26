@@ -9726,6 +9726,15 @@ const LEAVE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v2/leave/requests/{id}/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../leave/rest/openapi/paths/api__v2__leave__requests__id__withdraw.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v2/me/leave",
         operations: &[Operation {
             method: "get",
@@ -12811,6 +12820,10 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ApprovalDocumentPage",
         body: include_str!("../../orgchange/rest/openapi/schemas/ApprovalDocumentPage.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalLeave",
+        body: include_str!("../../orgchange/rest/openapi/schemas/ApprovalLeave.yaml"),
     },
     NamedYaml {
         name: "AttendanceImportApplyReport",

@@ -6,7 +6,7 @@ import { PasskeyError } from "../../../lib/react/passkey-error";
 import { Button } from "../../../ui/button/button";
 import { acknowledgeSoleHolderReview } from "../api/review";
 
-/** A second person's review of a decision taken alone (a payroll approval step, a salary account's confirmation); the item stays until one records it. */
+/** A second person's review of a decision taken alone (a payroll approval step, a salary account's confirmation, one's own leave); the item stays until one records it. */
 export function SoleHolderReview({ id }: { id: string }) {
   const review = useCommand({
     run: () => acknowledgeSoleHolderReview(id),

@@ -111,6 +111,9 @@ export function PaneSplitter({
   );
 }
 
+/** One column shows the pane in place of the list, and the page scrolls instead of the pane's body. */
+const inPlaceOf = (center: HTMLElement | null) => center !== null && getComputedStyle(center).display === "none";
+
 export function SidePane({
   kind,
   pane,
@@ -141,13 +144,14 @@ export function SidePane({
   // move under the pointer as its reads land and its height changes.
   useLayoutEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    const el = paneRef.current;
+    if (el && inPlaceOf(centerRef.current) && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
     // The record shown is the trigger, before it paints.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [pane.id]);
+  }, [pane.id, paneRef, centerRef]);
 
   useMountFocus(pane.id, () => {
-    const singleCol = centerRef.current && getComputedStyle(centerRef.current).display === "none";
-    if (!singleCol && kind !== "related") return null;
+    if (!inPlaceOf(centerRef.current) && kind !== "related") return null;
     return backRef.current && getComputedStyle(backRef.current).display !== "none"
       ? backRef.current
       : titleRef.current ?? closeRef.current;

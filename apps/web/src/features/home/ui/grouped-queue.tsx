@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, INSURER, LIFECYCLE_EVENT, codeText, label } from "../../../lib/labels";
+import { leaveText } from "../../../lib/leave-text";
 import { reasonLabel } from "../../../lib/reason-codes";
 import { refusedText } from "../../../reference/org/domain/found";
 import { domainText, periodText } from "../../../reference/periods/present";
@@ -28,7 +29,7 @@ export type RowAction = (item: InboxItem, focusAfter?: string) => ReactNode;
 type QueueColumn = Column<InboxItem> & { id: "task" | "subject" | "due" | "source" | "owner" | "actions" };
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export const KIND_TEXT: Record<string, MessageId> = {
-  account_binding_review: "people.account.bindingReview",
+  account_binding_review: "people.account.bindingReview", leave_request: "home.part.leave",
   dispatch: "home.inbox.source.dispatch", support: "home.inbox.source.support", work: "home.inbox.source.workOrder", payroll: "accessCodes.domain.pay", governance: "home.inbox.source.governance",
   privacy_request: "home.inbox.privacyRequest",
   registration_check: "nts.title",
@@ -39,10 +40,10 @@ export const KIND_TEXT: Record<string, MessageId> = {
   hr_lifecycle: "home.part.failedActions", lifecycle_apply_failed: "home.part.failedActions", hr_request: "home.part.requests",
   register_review: "home.review.register", identity_review: "home.review.identity", unplaced: "home.review.unplaced",
   contract_renewal: "people.lifecycle.action.CONTRACT_RENEWAL", insurance_filing: "home.part.insurance", period_unlock: "home.part.unlocks", grant_notice: "access.grant.title", account_security: "account.second.title",
-  payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle",
+  payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle", leave_sole_holder_review: "approvals.sole.reviewLeave",
 };
 const VERB_TEXT: Record<string, MessageId> = {
-  account_binding_review: "home.inbox.open",
+  account_binding_review: "home.inbox.open", leave_request: "home.inbox.open",
   approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account",
   dispatch: "home.inbox.open", support: "home.inbox.open", work: "home.inbox.open", payroll: "home.inbox.open", governance: "home.inbox.open",
   registration_check: "nts.inbox.review",
@@ -53,7 +54,7 @@ const VERB_TEXT: Record<string, MessageId> = {
   lifecycle_apply_failed: "home.failed.review", hr_lifecycle: "home.failed.review", contract_renewal: "home.inbox.action.contract",
   insurance_filing: "statutory.open", identity_review: "home.failed.review", unplaced: "home.inbox.place", register_review: "home.inbox.action.register",
   support_access: "supportAccess.review", period_unlock: "periodLocks.request.review", hr_request: "home.requests.review",
-  payroll_sole_holder_review: "periodLocks.review.acknowledge", bank_account_sole_holder_review: "periodLocks.review.acknowledge",
+  payroll_sole_holder_review: "periodLocks.review.acknowledge", bank_account_sole_holder_review: "periodLocks.review.acknowledge", leave_sole_holder_review: "periodLocks.review.acknowledge",
 };
 const REVIEW_LIST: Record<string, { review: string; status?: string } | null> = { unplaced: peopleReviewSearch("unplaced"), register_review: peopleReviewSearch("register"), identity_review: { review: "identity" }, lifecycle_apply_failed: { review: "failed", status: "all" } };
 const REGISTER_FIELDS: Record<string, { label: MessageId; block: string }> = {
@@ -62,7 +63,7 @@ const REGISTER_FIELDS: Record<string, { label: MessageId; block: string }> = {
 };
 
 const RECORD_SOURCE: Record<string, MessageId> = {
-  privacy_request: "account.privacy.title",
+  privacy_request: "account.privacy.title", approval_run: "home.attention.approvals",
   employee: "people.title", exit_case: "people.title", change_request: "home.part.requests",
   access_move: "orgChangeAccess.title", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
   access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
@@ -222,6 +223,8 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     case "change_request": return <Link to="/people/requests" search={{ sel: link.id }} className={className}>{text}</Link>;
     case "exit_case": return <Link to="/people/exits/$id" params={{ id: link.id }} search={{ act: item.kind === "hr_exit_confirm" ? "confirm_exit" : item.kind === "hr_exit_confirm_hq" ? "confirm_exit_hq" : "prepare_settlement" }} className={className}>{text}</Link>;
     case "period_lock": return unlock?.exceptionId ? inline : <Link to="/people/period-locks" search={{ review: link.id }} className={className}>{text}</Link>;
+    // A leave request opens its approval document, where it is decided; other workflow runs have no page to open here.
+    case "approval_run": return item.kind === "leave_request" ? <Link to="/approvals/$approvalId" params={{ approvalId: link.id }} className={className}>{text}</Link> : null;
     case "pay_run": return <Link to="/payroll/runs/$id" params={{ id: link.id }} className={className}>{text}</Link>;
     case "account": return <>{inline}<Link to="/account" className={buttonClass("ghost")}>{t(textId ?? "shell.account")}</Link></>;
     case "access_move": return inline;
@@ -236,7 +239,7 @@ export function reasonLines(item: InboxItem) {
   const refused = item.context?.refused;
   if (refused) return [t("orgChange.status.refused"), refusedText({ reasonCode: refused.reason_code ?? undefined })].filter(Boolean);
   const isAttendanceClose = item.kind === "period_unlock" && !item.context?.unlock;
-  const contextReason = item.kind.startsWith("org_change") ? undefined : item.context?.reason?.trim();
+  const contextReason = item.kind.startsWith("org_change") ? undefined : item.context?.leave ? leaveText(item.context.leave) : item.context?.reason?.trim();
   const reason =
     item.context?.unlock?.exceptionId || isAttendanceClose
       ? ""

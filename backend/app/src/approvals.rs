@@ -7,6 +7,7 @@ use axum::{
     routing::{get, post},
 };
 use console_kernel_core::KernelError;
+use console_leave_adapter_postgres::PgLeaveStore;
 use console_orgchange_adapter_postgres::PgOrgChangeStore;
 use console_platform_auth::PasskeyService;
 use console_platform_authz::Principal;
@@ -18,7 +19,14 @@ use uuid::Uuid;
 mod bank_account_review;
 mod bulk;
 mod decision;
+mod decision_request;
 mod document;
+mod leave;
+mod leave_decision;
+mod leave_document;
+pub(crate) mod leave_query;
+mod leave_sole_holder;
+mod leave_sole_review;
 mod org_change;
 mod payroll_run;
 mod payroll_run_decide;
@@ -48,6 +56,8 @@ pub const ROUTE_PATHS: &[&str] = &[
 struct Approvals {
     pool: sqlx::PgPool,
     org_changes: PgOrgChangeStore,
+    /// Present only while leave approval is released.
+    leave: Option<PgLeaveStore>,
     passkey_step_up: Option<PasskeyService>,
 }
 
@@ -67,6 +77,7 @@ struct ListQuery {
 pub fn router(
     pool: sqlx::PgPool,
     org_changes: PgOrgChangeStore,
+    leave: Option<PgLeaveStore>,
     verifier: Option<console_platform_auth::JwtVerifier>,
     passkey_step_up: Option<PasskeyService>,
     released: bool,
@@ -94,6 +105,7 @@ pub fn router(
             .with_state(Approvals {
                 pool: pool.clone(),
                 org_changes,
+                leave,
                 passkey_step_up,
             }),
         verifier,
@@ -112,7 +124,10 @@ pub(crate) struct SoleHolderReviewBody {
 
 async fn list(
     State(Approvals {
-        pool, org_changes, ..
+        pool,
+        org_changes,
+        leave,
+        ..
     }): State<Approvals>,
     Extension(principal): Extension<Principal>,
     Query(q): Query<ListQuery>,
@@ -146,7 +161,15 @@ async fn list(
                 let pay_page = payroll_run::page(tx, &principal, &q, after)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                let mut merged = sources::merge_bounded_pages(vec![org_page, pay_page], &q);
+                let mut pages = vec![org_page, pay_page];
+                if leave.is_some() {
+                    pages.push(
+                        leave::page(tx, &principal, &q, after)
+                            .await
+                            .map_err(|e| crate::error::AppError::Internal(e.to_string()))?,
+                    );
+                }
+                let mut merged = sources::merge_bounded_pages(pages, &q);
                 // Due dates and delegate marks show with the returns release; their board is
                 // not approved before it.
                 if !org_changes.releases().returns {

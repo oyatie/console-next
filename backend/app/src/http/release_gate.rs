@@ -20,6 +20,9 @@ use crate::state::{AppState, DatabaseDependency};
 
 pub const RELEASE_GATE_CODE: &str = "feature_not_released";
 
+/// Deciding leave in the approval inbox, and granting the right to.
+pub const LEAVE_APPROVAL: &str = "leave-approval-grants";
+
 /// (method, route template as mounted, toggle): the reads and writes of the
 /// unreleased screens. A route with several rows is open while any of its
 /// toggles is on.
@@ -28,6 +31,12 @@ pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
         "POST",
         "/api/v1/approvals/bulk-decision",
         "approvals-return-bulk-print",
+    ),
+    ("POST", "/api/v1/approvals/bulk-decision", LEAVE_APPROVAL),
+    (
+        "POST",
+        "/api/v2/leave/requests/{id}/withdraw",
+        LEAVE_APPROVAL,
     ),
     ("GET", "/api/v1/audit/export", "audit-export"),
     (
@@ -153,7 +162,7 @@ pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
 /// is released.
 pub(crate) const GATED_DOMAINS: &[(Domain, &str)] = &[
     (Domain::Integrity, "integrity-findings"),
-    (Domain::Leave, "leave-approval-grants"),
+    (Domain::Leave, LEAVE_APPROVAL),
 ];
 
 /// The gated routes none of whose toggles is on.
@@ -239,7 +248,7 @@ fn refusal() -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{closed_routes, held_domains};
+    use super::{LEAVE_APPROVAL, closed_routes, held_domains};
     use console_platform_authz::access::Domain;
 
     #[test]
@@ -305,6 +314,7 @@ mod tests {
         let bulk = ("POST", "/api/v1/approvals/bulk-decision");
         assert!(closed_routes(&["approvals".to_owned()]).contains(&bulk));
         assert!(!closed_routes(&["approvals-return-bulk-print".to_owned()]).contains(&bulk));
+        assert!(!closed_routes(&[LEAVE_APPROVAL.to_owned()]).contains(&bulk));
     }
 
     #[test]

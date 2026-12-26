@@ -8,6 +8,7 @@ import { codeText } from "../../lib/code-text";
 import { read } from "../../lib/query";
 import { todayKst } from "../../lib/pure/today";
 import { APPROVAL_ROLE, ORG_CHANGE_STATUS, label, labeled } from "../../lib/labels";
+import { leavePlaceText, leaveText, leaveUnitsText } from "../../lib/leave-text";
 import type { components } from "@console/api/schema";
 import type {
   ApprovalDecision,
@@ -57,15 +58,17 @@ export type ApprovalPage = Omit<BaseApprovalPage, "items" | "focused"> & {
 export type BulkApprovalDecisionItem = {
   id: string;
   revision: number;
-  decision: ApprovalDecision["decision"];
+  decision: Exclude<ApprovalDecision["decision"], "TIME_CHANGE">;
   reason_code?: string;
   comment?: string;
+  /** What the list said a leave request costs; it is approved at no other charge. */
+  charge_units?: string | null;
 };
 
 export type BulkApprovalDecisionResult = {
   id: string;
   status: "DECIDED" | "REFUSED";
-  decision?: "APPROVED" | "REJECTED" | "RETURNED";
+  decision?: "APPROVED" | "REJECTED" | "RETURNED" | "TIME_CHANGE";
   document_status?: string;
   effective_date?: string;
   preflight?: components["schemas"]["OrgChangePreflightReport"];
@@ -133,13 +136,24 @@ type WireApprovalDocument = components["schemas"]["ApprovalDocument"] & {
   })[];
   viewer?: ApprovalViewer | null;
 };
-const presentStatus = (key: string): ApprovalItem["status"] => {
+export const presentStatus = (key: string, leave: boolean): ApprovalItem["status"] => {
+  // Approved leave is approved, not an organization change scheduled for its date.
+  if (key === "APPROVED" && leave) return { key, label: t("leave.status.approved"), tone: "ok" };
   if (key === "RETURNED") {
     return { key: "RETURNED", label: t("approvals.status.returned"), tone: "warn" };
   }
+  if (key === "TIME_CHANGE") return { key, label: t("leave.status.consult"), tone: "warn" };
   const status = labeled(ORG_CHANGE_STATUS, key);
   return { key, label: status.label, tone: status.tone ?? "neutral" };
 };
+
+/** What the approver weighs, in the order the balance moves. */
+const leaveFacts = (leave: components["schemas"]["ApprovalLeave"]) => [
+  { key: "leave_place", label: t("approvals.leave.place"), value: leavePlaceText(leave) },
+  { key: "leave_remaining", label: t("leave.balance.remaining"), value: leaveUnitsText(leave.remaining_units) },
+  { key: "leave_charge", label: t("approvals.leave.charge"), value: leaveUnitsText(leave.charge_units) },
+  ...(leave.remaining_after_units ? [{ key: "leave_after", label: t("approvals.leave.after"), value: leaveUnitsText(leave.remaining_after_units) }] : []),
+];
 
 /** An org change approved after its date takes effect on the day of its last approval. */
 const effective = ({ source, status }: WireApprovalDocument, day: string) =>
@@ -151,19 +165,22 @@ const present = (raw: WireApprovalDocument): ApprovalItem => {
   const hasPayDate = baseFacts.some(f => f.key === "pay_date");
   return {
     ...raw,
+    title: raw.leave ? `${raw.title} · ${leaveText(raw.leave)}` : raw.title,
     source: { ...raw.source, label: sourceLabel(raw.source) },
     facts: [
+      ...(raw.leave ? leaveFacts(raw.leave) : []),
       ...baseFacts,
       ...(raw.effective_date && !hasPayDate
         ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: effective(raw, raw.effective_date) }]
         : []),
     ],
-    status: presentStatus(raw.status.key),
+    status: presentStatus(raw.status.key, raw.source.key === "leave"),
     route: raw.route.map(step => ({
       ...step,
-      label: label(APPROVAL_ROLE, step.role_key),
+      label: step.role_key === "leave_approve" ? t("leave.approval.branchHr") : label(APPROVAL_ROLE, step.role_key),
     })),
-    viewer: raw.viewer ?? null,
+    // Deciding leave does not grant the personnel record, so no link leads there.
+    viewer: raw.leave ? null : raw.viewer ?? null,
   };
 };
 
