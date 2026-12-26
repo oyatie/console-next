@@ -26,7 +26,8 @@ const holdClear = (foot: HTMLDivElement | null) => {
 
 /**
  * Wizard (`P8`) arrangement: `PageHead`, optional `steps` bar (`StepLine`), primary step `body` with optional `aside`
- * reference column, and sticky or inline `ActionBar`.
+ * reference column, and sticky or inline `ActionBar`. `foot` stands under the body, and after the aside in one column:
+ * a list that is read late has its place there, where nothing below it can move.
  */
 /** The frame's own read when `frameFirst` draws it before the step's read lands. */
 const FRAME: ReadState = { isPending: false, error: null, data: true, refetch: () => undefined };
@@ -59,7 +60,6 @@ export function WizardPattern({
       <div className={s.mainCol}>
         {notes}
         <div className={s.body}>{body}</div>
-        {foot}
       </div>
       {hasAside ? (
         asideLabel ? (
@@ -70,6 +70,7 @@ export function WizardPattern({
           <div className={s.asideCol}>{aside}</div>
         )
       ) : null}
+      {shownSlot(foot) ? <div className={s.foot}>{foot}</div> : null}
     </div>
   );
   return (

@@ -32,6 +32,20 @@
   grid-template-columns: minmax(0, 1fr) var(--panel-w);
 }
 
+/* A foot stands under the body with the aside beside both, and in one column it stands last. */
+.workspace[data-has-aside]:has(> .foot) {
+  grid-template-areas: "main aside" "foot aside";
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.workspace[data-has-aside]:has(> .foot) > .mainCol { grid-area: main; }
+.workspace[data-has-aside]:has(> .foot) > .asideCol { grid-area: aside; }
+.workspace[data-has-aside] > .foot { grid-area: foot; }
+
+.foot {
+  min-width: 0;
+}
+
 .mainCol {
   display: flex;
   flex-direction: column;
@@ -150,6 +164,11 @@
   .workspace[data-has-aside] {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
+  }
+
+  .workspace[data-has-aside]:has(> .foot) {
+    grid-template-areas: "main" "aside" "foot";
+    grid-template-rows: none;
   }
 
   .asideCol {
