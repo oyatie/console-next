@@ -29,6 +29,8 @@ mod seed;
 mod step_up;
 #[path = "support/self_service_harness.rs"]
 mod support;
+#[path = "leave_approvals_api/told.rs"]
+mod told;
 #[path = "leave_approvals_api/unapprovable.rs"]
 mod unapprovable;
 #[path = "leave_approvals_api/world.rs"]

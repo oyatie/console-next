@@ -8,7 +8,7 @@ use console_platform_db::period_lock::{lock_attendance_month, lock_period_lock_k
 pub mod own_request;
 #[path = "decision_scope.rs"]
 pub(crate) mod scope;
-pub use scope::DecisionScope;
+pub use scope::{DecisionScope, readers};
 
 /// What the work schedule and the holidays charge a request for its days as they stand now.
 pub enum CurrentCharge {

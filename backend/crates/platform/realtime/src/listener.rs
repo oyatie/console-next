@@ -140,7 +140,14 @@ impl PgRealtimeHub {
         payload: &str,
     ) -> Result<(), RealtimeError> {
         let wake: ChangeWake = serde_json::from_str(payload).map_err(NotifyPayloadError::from)?;
-        let rows = changes::transaction_rows(listener, &wake).await?;
+        let mut rows = changes::transaction_rows(listener, &wake).await?;
+        // The transaction's other rows go out whatever became of these.
+        if let Err(error) = self
+            .add_live_leave_hints(listener, wake.org, &mut rows)
+            .await
+        {
+            tracing::warn!(%error, "nobody was told of a leave request's change");
+        }
         self.dispatch_changes(wake.org, &rows).await;
         if pruned
             .get(&wake.org)

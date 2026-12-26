@@ -5,6 +5,7 @@ use std::time::Duration;
 use console_platform_db::DbError;
 use console_platform_request_context::RequestContextError;
 
+use console_leave_adapter_postgres::PgLeaveError;
 use console_messenger_adapter_postgres::PgMessengerError;
 
 #[derive(Debug, thiserror::Error)]
@@ -50,6 +51,9 @@ pub enum RealtimeError {
 
     #[error(transparent)]
     Messenger(#[from] PgMessengerError),
+
+    #[error(transparent)]
+    Leave(#[from] PgLeaveError),
 
     #[error("replay cursor is unavailable to this subscriber")]
     CursorUnavailable,

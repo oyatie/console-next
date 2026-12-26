@@ -3546,6 +3546,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "console-kernel-core",
+ "console-leave-adapter-postgres",
  "console-messenger-adapter-postgres",
  "console-messenger-application",
  "console-messenger-domain",

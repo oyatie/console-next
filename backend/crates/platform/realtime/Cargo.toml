@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 axum = { workspace = true, features = ["ws"] }
 console-kernel-core = { workspace = true }
+console-leave-adapter-postgres = { workspace = true }
 console-messenger-application = { workspace = true }
 console-messenger-adapter-postgres = { workspace = true }
 console-notifications-application = { workspace = true }

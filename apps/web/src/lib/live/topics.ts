@@ -57,6 +57,9 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   period_lock: { paths: ["/api/v1/period-locks", "/api/v1/me/action-inbox", ...ATTENDANCE_DAY_READS] },
   // work schedule (patterns, layers, crew, company holiday): one coalesced topic; every attendance read may show a schedule.
   attendance_schedule: { paths: ["/api/v1/attendance"] },
+  // Leave filed, decided or withdrawn, keyed by the account it is told to: the applicant and whoever may decide it. Each
+  // attendance read may show the days, and the month's close names the requests that still wait.
+  leave: { paths: ["/api/v1/approvals", "/api/v1/me/action-inbox", "/api/v2/leave", "/api/v2/me/leave", "/api/v1/leave", "/api/v1/attendance"] },
   // A save, batch undo, correction or void of a person-day: the grid, the day board and the person cards re-read.
   attendance_day: { paths: ATTENDANCE_DAY_READS },
 };
