@@ -83,3 +83,24 @@ async fn a_clocked_day_is_named_until_a_record_holds_it(owner: PgPool) {
     voided.unwrap();
     assert_eq!(named(&w).await, [TUESDAY, WEDNESDAY]);
 }
+
+/// Work on a day off that was only clocked needs somebody's decision, as it does once recorded.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn work_on_a_day_off_needs_a_decision_before_it_is_recorded_too(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let saturday = date!(2026 - 09 - 19);
+    let open = || async {
+        let (grid, _) = board(&w).await;
+        let row = grid.rows.iter().find(|r| r.employee_id == w.people[0]);
+        let (row, summary) = (row.unwrap(), grid.summary.as_ref().unwrap());
+        let day = row.cells.iter().find(|c| c.date == saturday).unwrap();
+        assert_eq!(summary.decision_count, row.totals.decision);
+        (day.marks.clone(), row.totals.blocking, row.totals.decision)
+    };
+    let (_, blocking, decision) = open().await;
+    assert_eq!(decision, 0);
+    clocks(&w, 0, saturday, &[("CLOCK_IN", 540), ("CLOCK_OUT", 720)]).await;
+    assert_eq!(open().await, (vec![], blocking, 1));
+    record(&w, vec![cell(&w, 0, saturday, "9-12")]).await;
+    assert_eq!(open().await, (vec![Mark::WorkOnRestDay], blocking, 1));
+}

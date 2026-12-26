@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::own_month::OwnClock;
-use console_attendance_application::records_read::EntryRead;
+use console_attendance_application::records_read::{EntryRead, GridCell};
 use console_attendance_domain::records::EntryKind;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
@@ -33,6 +33,15 @@ pub(super) fn kst(at: OffsetDateTime) -> (Date, i64) {
 /// The clock of a day whose `entry` holds nothing of it: there is none, or it is void.
 pub(super) fn unrecorded(clock: Option<OwnClock>, entry: Option<&EntryRead>) -> Option<OwnClock> {
     clock.filter(|_| entry.is_none_or(|e| e.kind == EntryKind::Void))
+}
+
+/// The past days off that somebody worked by the clock alone: they need a decision, as they do
+/// once recorded.
+pub(super) fn only_clocked(cells: &[GridCell], today: Date) -> i64 {
+    let open = |c: &&GridCell| {
+        c.clocked && c.after_close.is_none() && c.marks.is_empty() && c.date < today
+    };
+    i64::try_from(cells.iter().filter(open).count()).unwrap_or(i64::MAX)
 }
 
 /// Each person's first clock-in and last clock-out of each date. What follows a clock-in belongs

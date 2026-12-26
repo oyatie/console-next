@@ -19,6 +19,7 @@ export const enAttendanceMonth = {
   "attendance.monthConsole.grid.badge.late": "L",
   "attendance.monthConsole.grid.badge.earlyOut": "E",
   "attendance.monthConsole.grid.badge.away": "Aw",
+  "attendance.monthConsole.grid.badge.clocked": "C",
   "attendance.monthConsole.grid.footer.workedHeadcount": "Total · worked",
   "attendance.monthConsole.grid.footer.approvedOvertime": "Daily approved OT (h)",
   "attendance.monthConsole.bottom.issuesTitle": "Open exceptions",

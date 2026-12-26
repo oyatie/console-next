@@ -47,7 +47,10 @@ test("a day with clock times and no record is listed as such once it is over, wh
   const row = (name: string, own: readonly object[]) => ({ employee_id: name, employee_number: name, name, own: false, cells: own, totals });
   const settled = { ...cells[1], after_close: { owed: false, clocked_at: "2026-12-03T00:00:00Z" } };
   const rows = [row("a", cells), row("b", [cells[1]!]), row("c", [settled])] as unknown as Parameters<typeof extractOpenIssues>[0];
-  expect(extractOpenIssues(rows).map((x) => `${x.name} ${x.date.slice(8)} ${x.mark}`)).toEqual(["a 01 CLOCKED", "a 02 CLOCKED", "b 02 CLOCKED", "a 03 NO_SCHEDULE"]);
+  const listed = extractOpenIssues(rows);
+  expect(listed.map((x) => `${x.name} ${x.date.slice(8)} ${x.mark}`).sort()).toEqual(["a 01 CLOCKED", "a 02 CLOCKED", "a 03 NO_SCHEDULE", "b 02 CLOCKED"]);
+  // Work on a day off needs a decision, as it does once recorded.
+  expect(listed.filter((x) => x.tone === "warn").map((x) => x.date.slice(8))).toEqual(["02", "02"]);
   expect(filterMonthRows(rows, "issues").map((r) => r.name)).toEqual(["a", "b"]);
   expect(summarizeDailyFooter(rows, days).issueCount).toBe(4);
 });

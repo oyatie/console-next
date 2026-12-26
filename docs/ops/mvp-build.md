@@ -41,6 +41,7 @@ is excluded from `default`, `mvp` and `full`.
 - Each payroll run asks about every day clocked after its lock for which pay may be due. A run asks today only about planned days without any record, and only for people paid by the hour or the day.
 - Overtime inside the schedule marks the day for fixed monthly pay too: a week past 40 hours, and a part-time contract with fewer hours than the schedule. The server marks every day clocked as scheduled in such a week, and such a day by itself where it is longer than the contract's.
 - No press that records many days as scheduled takes a day that has clock times and no record. The month timesheet and the day board skip such days, name their number and leave them to HR. Times typed by hand, such as 9-18, go onto every selected day on purpose, clocked or recorded.
+- A close keeps the clocked minutes of a day off that nobody recorded as open, like those of a recorded day that nobody decided, so that payroll asks about them. A close today stores such a day with no minutes, and nobody asks.
 
 Two toggles also hold role-line domains: `integrity-findings` (the integrity domain) and `leave-approval-grants` (the leave domain). Until a toggle is on, no role can be granted its domain. Turn either toggle on only once the release that came before these domains is no longer a rollback target: that release fails the whole role list when a role holds a line in a domain it does not know.
 

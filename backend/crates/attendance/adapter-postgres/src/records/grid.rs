@@ -13,7 +13,7 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
-use super::clocks::{clocks, unrecorded};
+use super::clocks::{clocks, only_clocked, unrecorded};
 use super::day::{add, as_shown, day_read, grid_cell};
 use super::decisions::DayRecords;
 use super::entries::history;
@@ -155,7 +155,8 @@ impl PgAttendanceStore {
                                     ..grid_cell(d, &e, entry.as_ref())
                                 }
                             })
-                            .collect();
+                            .collect::<Vec<_>>();
+                            totals.decision += only_clocked(&cells, today);
                             Ok(GridRow {
                                 employee_id: m.id,
                                 employee_number: m.number.clone(),

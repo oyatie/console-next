@@ -49,3 +49,17 @@ test("a day recorded as hours shows them as typed, and a missing schedule does n
   expect(unscheduled).not.toContain("blocking");
   expect(html({ ...declared(0, 0, ["NO_SCHEDULE"], "NO_SCHEDULE"), entry_kind: undefined, declared: undefined })).toContain("blocking");
 });
+
+test("a day with clock times and no record says so on the sheet, in the tone of what it waits for", () => {
+  const words = t("attendance.monthConsole.grid.badge.clocked");
+  const drawn = (over: Partial<Cell>) => html(cell({ clocked: true, ...over }));
+  const badge = (tone: "blocking" | "unapproved") => renderToStaticMarkup(<GridCellBadge tone={tone}>{words}</GridCellBadge>);
+  expect(drawn({ marks: ["NO_RECORD"] })).toBe(badge("blocking"));
+  expect(drawn({ marks: ["NO_RECORD"], half_leave: ["AM"] })).toBe(badge("blocking"));
+  expect(drawn({ plan_kind: "WEEKLY_HOLIDAY" })).toBe(badge("unapproved"));
+  // Still at work, or clocked as scheduled after the close: nobody has to do anything.
+  expect(drawn({ date: "2999-12-31" })).toBe(words);
+  expect(drawn({ after_close: { owed: false, clocked_at: "2026-10-13T12:00:00Z" } })).toBe(words);
+  // Without a schedule that comes first.
+  expect(drawn({ plan_kind: "NO_SCHEDULE", marks: ["NO_SCHEDULE"] })).not.toContain(words);
+});

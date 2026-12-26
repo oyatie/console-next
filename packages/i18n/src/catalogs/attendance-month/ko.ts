@@ -20,6 +20,7 @@ export const koAttendanceMonth: Record<keyof typeof enAttendanceMonth, string> =
   "attendance.monthConsole.grid.badge.late": "지",
   "attendance.monthConsole.grid.badge.earlyOut": "조",
   "attendance.monthConsole.grid.badge.away": "이",
+  "attendance.monthConsole.grid.badge.clocked": "시",
   "attendance.monthConsole.grid.footer.workedHeadcount": "합계 · 근무 인원",
   "attendance.monthConsole.grid.footer.approvedOvertime": "일별 승인 연장 (시간)",
   "attendance.monthConsole.bottom.issuesTitle": "미확인 예외",

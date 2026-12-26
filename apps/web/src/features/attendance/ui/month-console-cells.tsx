@@ -4,14 +4,23 @@ import { GridCellBadge, GridCellCorner } from "../../../ui/person-day-grid/perso
 import type { GridRow } from "../api";
 import { GLYPH, declaredText, hours } from "../domain/day";
 import { totals } from "../domain/buckets";
+import { onlyClocked } from "../domain/month-console-summary";
 
 /** What is recorded for the day, with a marked corner while hours clocked after the close wait for a decision. */
 export const consoleCellContent = (cell: GridRow["cells"][number]) =>
   cell.after_close?.owed ? <>{recordedContent(cell)}<GridCellCorner /></> : recordedContent(cell);
 
+/** Clock times and no record, in the tone of what the day waits for: it blocks the close, or work on a day off needs a decision. */
+function clockedContent(cell: GridRow["cells"][number]) {
+  const text = t("attendance.monthConsole.grid.badge.clocked");
+  if (cell.marks?.includes("NO_RECORD")) return <GridCellBadge tone="blocking">{text}</GridCellBadge>;
+  return onlyClocked(cell) ? <GridCellBadge tone="unapproved">{text}</GridCellBadge> : text;
+}
+
 /** A day cell drawn from what the grid sends; a work day of approved annual leave shows the leave badge. */
 function recordedContent(cell: GridRow["cells"][number]) {
   const marks = cell.marks ?? [];
+  if (cell.clocked && !marks.includes("NO_SCHEDULE")) return clockedContent(cell);
   // Hours without clock times show as typed ("8h", "8h+2"); a missing schedule does not block them.
   const declared = cell.entry_kind === "DECLARED" ? cell.declared : undefined;
   if (marks.length > 0) {

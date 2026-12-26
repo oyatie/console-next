@@ -147,6 +147,7 @@ export function MonthConsoleBottom({
         { key: "rest", glyph: "—", text: t("attendance.dayKind.WEEKLY_HOLIDAY") },
         { key: "annual", glyph: t("attendanceRecords.cell.ANNUAL_LEAVE"), text: t("attendanceRecords.offWork.ANNUAL_LEAVE") },
         { key: "half", glyph: t("leave.type.halfMark"), text: t("leave.type.half") },
+        { key: "clocked", glyph: t("attendance.monthConsole.grid.badge.clocked"), text: t("me.attendance.desk.state.UNCOUNTED") },
         { key: "after", glyph: "◥", text: t("attendanceClose.after.owed") },
         { key: "blocking", glyph: GLYPH.danger, text: t("attendance.monthConsole.legend.blocking") },
         { key: "decision", glyph: GLYPH.warn, text: t("attendance.monthConsole.legend.decision") },

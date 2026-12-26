@@ -69,8 +69,8 @@ function primaryMark(marks: readonly Mark[], declared: boolean): { mark: Mark; t
 /** Whether a day waits for the decision that `filter` asks about. */
 const waits = (cell: GridRow["cells"][number], filter: AfterCloseFilter) => cell.after_close?.owed === (filter === "owed");
 
-/** The server marks no work on a day off that was only clocked, and it is in no hours. Today may still be worked. */
-const onlyClocked = (c: GridRow["cells"][number]) => Boolean(c.clocked && !c.after_close && !c.marks?.length && c.date < todayKst());
+/** Work on a day off that was only clocked: the server marks none until it is recorded, and it is in no hours. Today may still be worked. */
+export const onlyClocked = (c: GridRow["cells"][number]) => Boolean(c.clocked && !c.after_close && !c.marks?.length && c.date < todayKst());
 const isOpen = (c: GridRow["cells"][number]) => Boolean(c.after_close?.owed || c.marks?.length || onlyClocked(c));
 const hasIssue = (r: GridRow) => r.totals.blocking + r.totals.decision > 0 || r.cells.some(isOpen);
 
@@ -171,7 +171,7 @@ export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseF
       if (!(filter ? waits(cell, filter) : isOpen(cell))) continue;
       const late = filter || cell.after_close?.owed;
       const { mark, tone } = late ? { mark: "AFTER_CLOSE" as const, tone: filter === "as_scheduled" ? "info" as const : "warn" as const }
-        : onlyClocked(cell) ? { mark: "CLOCKED" as const, tone: "info" as const } : primaryMark(cell.marks ?? [], cell.entry_kind === "DECLARED");
+        : onlyClocked(cell) ? { mark: "CLOCKED" as const, tone: "warn" as const } : primaryMark(cell.marks ?? [], cell.entry_kind === "DECLARED");
       items.push({
         key: `${row.employee_id}|${cell.date}`,
         employeeId: row.employee_id,
