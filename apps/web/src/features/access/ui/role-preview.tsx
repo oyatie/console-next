@@ -40,6 +40,8 @@ export function RolePreview({ domains, grid, routed }: { domains: readonly Acces
         {cannot.length > 0 && <li>{cannot.map((d) => domainText(d.domain)).join(", ")}</li>}
         {noExport.length > 0 && <li>{t("access.preview.noExport", { domains: noExport.map((d) => domainText(d.domain)).join(", ") })}</li>}
         {grid.hr_basic?.includes("edit") && <li>{t("accessGrants.scoped.note")}</li>}
+        {grid.attendance?.includes("edit") && <li>{t("accessCodes.caveat.workplace_records")}</li>}
+        {grid.attendance?.includes("approve") && <li>{t("accessCodes.caveat.workplace_overtime")}</li>}
         <li>{t("access.preview.outside")}</li>
         <li>{t("access.preview.self")}</li>
       </ul>
