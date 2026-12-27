@@ -20,7 +20,7 @@ function ClockField({ label, value, start = false, required = false, placeholder
   const bad = useAfterPress(!typing && value !== "" && !readsAsTime(value, start));
   return (
     <Field label={label} required={required} error={bad ? t("attendancePatterns.day.badClock") : undefined}>
-      {(p) => <TextInput {...p} ref={ref} inputMode="numeric" placeholder={placeholder} value={value} maxLength={start ? 80 : 5} onChange={(e) => onChange(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => (setTyping(false), onLeave())} />}
+      {(p) => <TextInput {...p} ref={ref} placeholder={placeholder} value={value} maxLength={start ? 80 : 5} onChange={(e) => onChange(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => (setTyping(false), onLeave())} />}
     </Field>
   );
 }
@@ -57,7 +57,7 @@ export function DayEditor({ label, kindLabel, value, onChange, error, copy }: { 
             <div className="form">
               {value.breaks.map((b, i) => (
                 <div key={b.id} className={s.dayInputs}>
-                  <ClockField label={t("attendancePatterns.day.breakStart", { n: i + 1 })} start placeholder={i ? undefined : "12-13, 15:00-15:15"} value={b.start} onChange={(text) => onChange(typeBreak(value, b.id, text))} onLeave={leave} ref={b.id === added ? focusOnce : undefined} />
+                  <ClockField label={t("attendancePatterns.day.breakStart", { n: i + 1 })} start placeholder={value.breaks.length > 1 ? undefined : "12-13, 15-16"} value={b.start} onChange={(text) => onChange(typeBreak(value, b.id, text))} onLeave={leave} ref={b.id === added ? focusOnce : undefined} />
                   <ClockField label={t("attendancePatterns.day.breakEnd", { n: i + 1 })} value={b.end} onChange={(text) => setBreak(b.id, text)} onLeave={leave} />
                   {value.breaks.length > 1 && (
                     <Button size="sm" variant="ghost" aria-label={t("attendancePatterns.day.breakRemove", { n: i + 1 })} onClick={() => (setAdded(undefined), adder.current?.focus(), onChange({ ...value, breaks: value.breaks.filter((x) => x.id !== b.id) }))}>{t("attendancePatterns.day.breakDrop")}</Button>

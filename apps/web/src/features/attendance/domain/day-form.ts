@@ -1,5 +1,6 @@
 // A day or a rotation slot as typed in the pattern sheet: the kind, the clocks of a working day and its breaks (empty
 // until typed; nothing is assumed).
+import { parseEntry } from "./grammar";
 import { clock, endOf, normalise, parseClock, type Shift } from "./minutes";
 import type { DayKind, DaySpec } from "./pattern";
 
@@ -16,10 +17,19 @@ export const MAX_CODE = 4;
 export const blankDay = (kind: DayKind | null = null): DayForm => ({ kind, start: "", end: "", breaks: [{ id: 0, start: "", end: "" }] });
 export const blankSlot = (): SlotForm => ({ ...blankDay(), code: "" });
 
-/** A list as typed, without the comma that waits for its next piece. */
-const listed = (text: string) => normalise(text).replace(/ ?,$/, "");
-/** Both times typed in a start field (`9-18`), or null when the text is not two halves. */
+/** A list as typed, without the separator that waits for its next piece. */
+const listed = (text: string) => normalise(text).replace(/ ?[,;/]$/, "");
+/** One time, also as the entry fields take it: with an hour mark or an AM/PM word. */
+function timeOf(text: string): number | null {
+  const read = parseEntry(`${text}-`);
+  return parseClock(text) ?? (read.ok && read.entry.kind === "CLOCK_IN_ONLY" ? read.entry.start : null);
+}
+/** Both times typed in a start field (`9-18`), read as in the entry fields, or null when the text is not two halves. */
 function halves(text: string): { start: string; end: string } | null {
+  const read = parseEntry(listed(text), undefined, false, { overnight: true });
+  // A length of break typed after the times has no place in a clock field: the text stays, never the times without it.
+  const [range, more] = read.ok && read.entry.kind === "TIMES" && !("rest" in read.entry) ? read.entry.spans : [];
+  if (range && !more && range.end - range.start <= 1440) return { start: clock(range.start), end: clock(range.end) };
   const m = /^([^-]+)-([^-]+)$/.exec(listed(text));
   return m && { start: m[1]!.trim(), end: m[2]!.trim() };
 }
@@ -29,7 +39,7 @@ const typedIn = <T extends { start: string; end: string }>(w: T): T => ({ ...w, 
 /** Whether a field's text is a time, or in a start field two times. */
 export const readsAsTime = (text: string, start: boolean) => {
   const both = start ? halves(text) : null;
-  return (both ? [both.start, both.end] : [text]).every((x) => parseClock(x) !== null);
+  return (both ? [both.start, both.end] : [text]).every((x) => timeOf(x) !== null);
 };
 
 /**
@@ -40,12 +50,12 @@ export function toSpec(d: DayForm): DaySpec | null {
   if (!d.kind) return null;
   if (d.kind !== "WORK") return { kind: d.kind };
   const day = typedIn(d);
-  const [a, b] = [parseClock(day.start), parseClock(day.end)];
+  const [a, b] = [timeOf(day.start), timeOf(day.end)];
   if (a === null || b === null) return null;
   const shift: Shift = { start: a, end: endOf(a, b), breaks: [] };
   for (const line of d.breaks.map(typedIn)) {
     if (!line.start && !line.end) continue;
-    const [bs, be] = [parseClock(line.start), parseClock(line.end)];
+    const [bs, be] = [timeOf(line.start), timeOf(line.end)];
     if (bs === null || be === null) return null;
     const start = bs < a ? bs + 1440 : bs;
     shift.breaks.push({ start, end: endOf(start, be) });
@@ -55,7 +65,7 @@ export function toSpec(d: DayForm): DaySpec | null {
 }
 
 const tidyClock = (text: string) => {
-  const m = parseClock(normalise(text));
+  const m = timeOf(text);
   return m === null ? text : clock(m);
 };
 /** The day once a field is left: two times typed in one field take their own fields, and every readable time is hh:mm. */
@@ -72,16 +82,17 @@ const nextId = (breaks: readonly BreakForm[]) => Math.max(-1, ...breaks.map((b) 
 export const addBreak = (d: DayForm): DayForm => ({ ...d, breaks: [...d.breaks, { id: nextId(d.breaks), start: "", end: "" }] });
 
 /**
- * Text typed in the start of break line `id`. In a list (`12-13, 15:00-15:15`, or a space as in a record cell) each
+ * Text typed in the start of break line `id`. In a list (`12-13, 15-16`, or with `;`, `/` or a space between) each
  * break before the last becomes a line above, so the field being typed in stays the same one and holds what follows;
- * lines with nothing in them are used up. More breaks than fit, or a piece that is not two times, stay in the field as typed.
+ * lines with nothing in them are used up. More breaks than fit, or a piece that is not two times, stay in the field as typed;
+ * so does a last piece without a digit yet, which may be a word still being composed.
  */
 export function typeBreak(d: DayForm, id: number, text: string): DayForm {
-  const pieces = listed(text).split(/,|(?<=\d) (?=\d)/);
+  const pieces = listed(text).split(/ ?[,;/] ?|(?<=\d[^\d\s-]?) (?=\d)/);
   const rest = pieces.pop()!.trimStart();
   const done = pieces.map(halves);
   const others = d.breaks.filter((b) => b.id !== id && !blank(b)).length;
-  if (!done.length || others + done.length >= MAX_BREAKS || !done.every((w) => w && parseClock(w.start) !== null && parseClock(w.end) !== null))
+  if (!done.length || !/\d/.test(rest) || others + done.length >= MAX_BREAKS || !done.every((w) => w && timeOf(w.start) !== null && timeOf(w.end) !== null))
     return { ...d, breaks: d.breaks.map((b) => (b.id === id ? { ...b, start: text } : b)) };
   const first = nextId(d.breaks);
   return { ...d, breaks: d.breaks.flatMap((b) => (b.id === id ? [...done.map((w, i) => ({ id: first + i, ...w! })), { id, start: rest, end: "" }] : blank(b) ? [] : [b])) };
@@ -104,8 +115,8 @@ const isCycle = (word: string, usual: string) => {
 
 /** The codes a slot's code field holds as typed. A row copied from a spreadsheet is one code a cell, a blank cell too. */
 const codesIn = (text: string) => (text.includes("\t") ? text.split("\t").map((x) => x.trim()) : text.split(/[\s,·]+/u).filter(Boolean));
-/** Whether the field was left with more codes than a cycle holds. */
-export const tooManyCodes = (text: string) => codesIn(text).length > 1;
+/** Whether the codes typed in slot `i` go past the longest cycle. */
+export const tooManyCodes = (text: string, i: number) => i + codesIn(text).length > MAX_SLOTS;
 
 /**
  * The code field of slot `i` once it is left: several codes are one slot each, and a cycle written as one word one slot

@@ -178,3 +178,60 @@ test("a 14-day two-shift cycle: the codes in one line, each shift once, then one
   assert(slots[4]!.day.shift).toEqual({ start: 480, end: 1020, breaks: [{ start: 720, end: 780 }] });
   assert(slots[11]!.day.shift).toEqual({ start: 1200, end: 1740, breaks: [{ start: 1440, end: 1500 }] });
 }, 60_000);
+
+test("codes that write over the ones after them are taken back in one press, the typed text kept", async () => {
+  await begin("ROTATION");
+  const code = (n: number) => box(slot(n), t("attendancePatterns.slots.code", { n }));
+  const way = (n: number) => button(slot(n), undo());
+  await code(1).focus();
+  await page.keyboard.type("D N O R");
+  await page.keyboard.press("Tab");
+  await expect(code(4)).toHaveValue("R");
+  await expect(way(1)).toHaveCount(0);
+  await code(1).fill("Day off");
+  await page.keyboard.press("Tab");
+  await expect(code(1)).toHaveValue("Day");
+  await expect(code(2)).toHaveValue("off");
+  await way(1).click();
+  await expect(code(2)).toHaveValue("N");
+  // Back in the field with what was typed; left as it is, it is refused and nothing is written over again.
+  await expect(code(1)).toBeFocused();
+  await expect(code(1)).toHaveValue("Day off");
+  await page.keyboard.press("Tab");
+  await expect(slot(1).getByText(t("attendancePatterns.slots.tooLong", { max: 4 }))).toBeVisible();
+  await expect(code(2)).toHaveValue("N");
+  await code(1).fill("D");
+  await page.keyboard.press("Tab");
+  await expect(way(1)).toHaveCount(0);
+}, 60_000);
+
+test("on a phone each example stands whole in its field, and the two boxes of a break at one height", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await begin("ROTATION");
+  const whole = (field: Locator) => field.evaluate((el: HTMLInputElement) => {
+    const [style, pen] = [getComputedStyle(el), document.createElement("canvas").getContext("2d")!];
+    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    // Not clientWidth, which some browsers give without the padding.
+    const edges = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].reduce((sum, x) => sum + parseFloat(x), 0);
+    return el.placeholder !== "" && pen.measureText(el.placeholder).width <= el.offsetWidth - edges;
+  });
+  assert(await whole(box(slot(1), t("attendancePatterns.slots.code", { n: 1 })))).toBe(true);
+  await pick(page, t("attendancePatterns.kind.WEEKLY"));
+  const monday = weekday(0);
+  assert(await whole(box(monday, start()))).toBe(true);
+  assert(await whole(box(monday, from(1)))).toBe(true);
+  const apart = async () => Math.round((await box(monday, from(1)).boundingBox())!.y - (await box(monday, to(1)).boundingBox())!.y);
+  assert(await apart()).toBe(0);
+  // With a button beside them the longer name takes two lines, and no room is left for the example of a list.
+  await button(monday, t("attendancePatterns.day.breakAdd")).click();
+  await expect(box(monday, from(1))).not.toHaveAttribute("placeholder");
+  assert(await apart()).toBe(0);
+  // An unreadable end has its line below.
+  await box(monday, to(1)).fill("1x");
+  await box(monday, end()).focus();
+  await expect(monday.getByText(t("attendancePatterns.day.badClock"))).toHaveCount(1);
+  assert(await apart()).toBe(0);
+  // On a wide screen the day's own boxes stand at the height of the first break's, however many follow it.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert(await Promise.all([start(), end(), to(1)].map(async (name) => Math.round((await box(monday, name).boundingBox())!.y - (await box(monday, from(1)).boundingBox())!.y)))).toEqual([0, 0, 0]);
+}, 60_000);
