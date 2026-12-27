@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { hasUnsavedInput } from "../../experience/dirty-guard";
+import { isTick } from "../../lib/editable";
 import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { ROW_SELECTOR } from "../../lib/pure/row-selector";
@@ -217,11 +218,9 @@ export function PaneGrid({
     const root = rootRef.current;
     if (!root) return;
     // Any other key, click or input may change what the warning was about, so the next Escape asks again.
-    // Drawn after the event: drawing before the field's own handler ran would put the field back to its old value.
     const disarm = (e?: Event) => {
       clickedRef.current = e?.type === "click" ? liveRef.current.armedFor : null;
-      liveRef.current.armedFor = null;
-      setTimeout(() => setArmedFor(null));
+      setArmedFor(null);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       const { openRecord: rec, openRelated: rel, full: isFull, onFull: setFull, closingKey: closing, armedFor: warned } = liveRef.current;
@@ -249,15 +248,15 @@ export function PaneGrid({
     };
     root.addEventListener("keydown", onKeyDown, true);
     // On the page: a control outside the grid (a figure above it) can leave the record too.
-    document.addEventListener("click", disarm, true);
-    const onInput = (e: Event) => {
-      if ([recordRef.current, relatedRef.current].some(pane => pane?.contains(e.target as Node))) disarm();
+    // A tick is left to its change (onChangeCapture below), as every other field is: this comes before the field's own
+    // handler, and drawing in between would put the field back to its old value.
+    const onClick = (e: Event) => {
+      if (!isTick(e.target)) disarm(e);
     };
-    root.addEventListener("input", onInput, true);
+    document.addEventListener("click", onClick, true);
     return () => {
       root.removeEventListener("keydown", onKeyDown, true);
-      document.removeEventListener("click", disarm, true);
-      root.removeEventListener("input", onInput, true);
+      document.removeEventListener("click", onClick, true);
     };
   }, [closePane]);
 
@@ -299,6 +298,11 @@ export function PaneGrid({
     <div
       ref={rootRef}
       className={s.grid}
+      onChangeCapture={e => {
+        if (![recordRef.current, relatedRef.current].some(pane => pane?.contains(e.target as Node))) return;
+        clickedRef.current = null;
+        setArmedFor(null);
+      }}
       data-pane-grid=""
       data-depth={depth}
       data-full={(full && depth > 0) || undefined}

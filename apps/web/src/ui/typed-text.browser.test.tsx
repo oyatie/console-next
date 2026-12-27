@@ -21,7 +21,7 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 const note = () => page.getByRole("textbox", { name: "Note", exact: true });
 const save = () => page.getByRole("button", { name: "Save", exact: true });
 // A syllable as an input method builds it, a letter at a time.
-const SYLLABLE = ["\u314e", "\ud558", "\ud55c"];
+const SYLLABLE = [0x314e, 0xd558, 0xd55c].map(code => String.fromCharCode(code));
 const WAYS: Record<string, { act: () => Promise<unknown>; sent: object }> = {
   "typed text": { act: () => note().pressSequentially("10h"), sent: { note: "10h" } },
   "a composed syllable": {
