@@ -11,8 +11,8 @@ import type { SheetRow, Who } from "./paste-rows";
 import { ADDS, isPlain, isTotalRow, readTitles, titleKey, type HourKind, type TitleAnswers, type TitleReading } from "./paste-titles";
 
 type LeftWhy = DraftCode | "rowTitle" | "rowsClash" | "noBasicHours" | "clockOutOnly" | "employeeNumberRequired";
-/** Values of one person's day that need a look: `words` are the sheet's, each after the title of its row. */
-export type PasteLeft = { number: string; name: string; date: string; words: string; why: LeftWhy };
+/** Values of one person's day that need a look: `words` are the sheet's, each after the title of its row. `r`: the person's row in the grid. */
+export type PasteLeft = { r?: number; number: string; name: string; date: string; words: string; why: LeftWhy };
 /** Where the sheet and what was read of it disagree: a person's day, or the total of one row. */
 export type PasteCheck = { number: string; name: string; at: { date: string } | { title: string }; sheet: string; read: number; why: "total" | "basicOverEight" };
 /** `reading` null: a row without a title, or one not entered. */
@@ -129,7 +129,7 @@ export function readHourRows(rows: readonly SheetRow[], days: readonly string[],
     if (r !== undefined) identities.push({ r, name, department });
     for (const [date, all] of own) {
       const say = (parts: readonly Part[]) => parts.map((p) => [p.title, p.value].filter(Boolean).join(": ")).join(" · ");
-      const give = (parts: readonly Part[], why: LeftWhy) => left.push({ number, name, date, words: say(parts), why });
+      const give = (parts: readonly Part[], why: LeftWhy) => left.push({ r, number, name, date, words: say(parts), why });
       if (r === undefined) {
         give(all, "employeeNumberRequired");
         continue;

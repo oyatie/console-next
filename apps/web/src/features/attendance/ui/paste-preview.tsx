@@ -97,9 +97,10 @@ export function PastePreviewSheet({ plan, people, month, onAnswer, onClose, onAc
   // A value that cannot be saved goes in marked, to be put right in its square: it is named here and not counted.
   const refused = taken.flatMap((cell): PasteLeft[] => {
     const person = people[cell.r]!, why = person.refused?.(cell);
-    return why ? [{ number: person.employee_number ?? "", name: person.name, date: cell.date, words: cell.value, why }] : [];
+    return why ? [{ r: cell.r, number: person.employee_number ?? "", name: person.name, date: cell.date, words: cell.value, why }] : [];
   });
-  const left = lines([...(plan.left ?? []), ...refused], (x) => [`${x.date.slice(5)} ${x.words}`]);
+  const named = new Set(plan.left?.map((x) => `${x.r}|${x.date}`));
+  const left = lines([...(plan.left ?? []), ...refused.filter((x) => !named.has(`${x.r}|${x.date}`))], (x) => [`${x.date.slice(5)} ${x.words}`]);
   const checks = lines(plan.checks ?? [], ({ at, sheet, read }: PasteCheck) => {
     const place = "date" in at ? at.date.slice(5) : at.title;
     return [`${place} ${sheet}`.trim(), `${place} ${typedHours(read)}`.trim()];

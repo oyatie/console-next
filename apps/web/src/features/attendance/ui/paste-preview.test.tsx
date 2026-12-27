@@ -70,6 +70,11 @@ test("a value that cannot be saved is named with its reason and not counted in t
   expect(html).toContain(t("attendanceRecords.paste.preview.accept", { cells: 1 }));
   // Nothing of it is locked.
   expect(html).toContain(t("attendanceRecords.paste.preview.summary", { month: "2026-10", people: 1, cells: 3, writable: 1, locked: 0 }));
+  // The reader's own reason stands alone.
+  const known = render({ ...preview, cells, left: [{ r: 0, number: "20007", name: "Lee", date: "2026-10-02", words: "9-1x", why: "rowsClash" }] }, [{ ...people[0]!, refused }]);
+  expect(known).toContain(t("attendanceRecords.paste.left.rowsClash"));
+  expect(known).not.toContain("10-02 9-1x · 10-03 9-2x");
+  expect(known).toContain(t("attendanceRecords.paste.preview.accept", { cells: 1 }));
   const none = render({ ...preview, cells: cells.slice(1) }, [{ ...people[0]!, refused }]);
   expect(none).not.toMatch(/<button[^>]*>[^<]*\d/);
 });
