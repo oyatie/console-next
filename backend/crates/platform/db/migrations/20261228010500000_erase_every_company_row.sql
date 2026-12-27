@@ -8,6 +8,13 @@ ALTER TABLE tenant_erase_requests ADD COLUMN failure TEXT;
 COMMENT ON COLUMN tenant_erase_requests.failed_at IS 'pd:none — last run that did not erase the tenant';
 COMMENT ON COLUMN tenant_erase_requests.failure IS 'pd:none — refusal code, or SQLSTATE with the table and constraint that stopped the run';
 
+-- What an erased company's people did stays provable until the retention of the act has passed: the
+-- row says which company it was, under the org_id its proof has in erasure_ledger, and until when.
+ALTER TABLE audit_events ADD COLUMN erased_org_id UUID;
+ALTER TABLE audit_events ADD COLUMN keep_until TIMESTAMPTZ;
+COMMENT ON COLUMN audit_events.erased_org_id IS 'pd:none — erased company the row belonged to, as erasure_ledger names it';
+COMMENT ON COLUMN audit_events.keep_until IS 'pd:none — end of the retention the company had at its erasure, counted from the act';
+
 -- Each erased entry looks for the entries that supersede it; without this index that is a scan per entry.
 CREATE INDEX attendance_entries_supersedes_idx ON attendance_entries (supersedes_id, org_id)
     WHERE supersedes_id IS NOT NULL;
@@ -94,6 +101,18 @@ LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
        AND c.relname NOT IN ('audit_events', 'erasure_ledger', 'organization_domains', 'tenant_encryption_keys')
 $$;
 
+-- The longest value in force anywhere in the company, never less than the legal floor.
+CREATE FUNCTION company_retention_years(p_org UUID, p_key TEXT) RETURNS INTEGER
+LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+    SELECT GREATEST(d.min_value, COALESCE((
+        SELECT max(setting_ordinal(d.kind, d.codes, s.value)) FROM (
+            SELECT DISTINCT ON (scope_entity_id) value FROM tenant_setting_overrides
+             WHERE org_id = p_org AND key = p_key AND effective_from <= clock_timestamp()
+             ORDER BY scope_entity_id, effective_from DESC) s), d.default_ordinal))::integer
+      FROM setting_definition(p_key) d
+$$;
+REVOKE ALL ON FUNCTION company_retention_years(UUID, TEXT) FROM PUBLIC;
+
 -- One statement checks its foreign keys after the last row is gone, so neither the order of the
 -- tables nor a ring of references decides whether a company can be removed.
 -- The company's audit rows stay without a company. In the platform's own rows they would lie before
@@ -115,8 +134,11 @@ BEGIN
       FROM audit_events a JOIN users u ON u.id = a.actor
      WHERE a.org_id = p_id AND u.org_id = '00000000-0000-0000-0000-00000000face';
     EXECUTE 'WITH ' || deletes
-        || ' UPDATE audit_events SET org_id = NULL, actor = NULL, branch_id = NULL WHERE org_id = $1'
-        USING p_id;
+        || $sql$ UPDATE audit_events SET org_id = NULL, branch_id = NULL, erased_org_id = $1,
+                 keep_until = occurred_at + make_interval(years => CASE WHEN after_snap ? 'self_read' THEN $2 ELSE $3 END)
+                 WHERE org_id = $1 $sql$
+        USING p_id, company_retention_years(p_id, 'audit.access_log.retention'),
+            company_retention_years(p_id, 'audit.permission_change.retention');
 END $$;
 REVOKE ALL ON FUNCTION platform_delete_company_rows(UUID, NAME[]) FROM PUBLIC;
 

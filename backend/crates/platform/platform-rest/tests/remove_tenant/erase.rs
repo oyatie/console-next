@@ -258,3 +258,5 @@ mod tenant_tables_erase;
 mod due_erase;
 #[path = "every_table_erase.rs"]
 mod every_table_erase;
+#[path = "kept_record.rs"]
+mod kept_record;
