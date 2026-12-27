@@ -51,6 +51,10 @@ export const cellOn = (row: GridRow, date: string) => {
 /** Whether a day takes writes: its own state, sent only where a move in mid-month made it differ from the row's. */
 export const dayState = (row: Pick<components["schemas"]["AttendanceGridRow"], "cells" | "month_state">, date: string) => cellOn(row, date)?.month_state ?? row.month_state;
 
+/** A day's minutes outside the plan as a decision names them; none where nothing is open or the day takes no write. */
+export const undecided = (employee_id: string, work_date: string, entry_id: string | undefined, minutes: number | undefined, locked: boolean) =>
+  entry_id && minutes && !locked ? [{ employee_id, work_date, entry_id, minutes }] : [];
+
 /** A month-grid cell as the selection's actions read it: short of a schedule by its mark, never its plan. A day the person was not on the sheet takes nothing, like a closed one. */
 export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], closed: boolean): CellFacts {
   const { work_date } = splitKey(key);

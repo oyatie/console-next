@@ -21,7 +21,7 @@ const day: Day = {
 const access = () => (state.approver
   ? { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "approve", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] }
   : { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] });
-vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me" ? { isPending: false, error: null, data: access() } : queryPath(q).startsWith("/api/v1/access/") ? { isPending: true, error: null, data: undefined } : {
+vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({}), useMutation: () => ({ isPending: false, error: null }), useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me" ? { isPending: false, error: null, data: access() } : queryPath(q).startsWith("/api/v1/access/") ? { isPending: true, error: null, data: undefined } : {
   isPending: state.load === "loading", error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "day-ref") : null,
   data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: state.closed ? { state: "CLOSED", lock_id: "lock" } : { state: "OPEN" } } : undefined,
 } }));
@@ -43,20 +43,26 @@ function reasonOf(html: string, label: string) {
   return id === undefined ? undefined : html.match(new RegExp(`id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}">([^<]*)<`))?.[1];
 }
 
-test("open overtime on a day of typed hours is offered for approval only to an approver of someone else's row in an open month", () => {
-  day.entry = { id: "entry", batch_id: "batch", kind: "DECLARED", segments: [], declared: { plain: 600 }, source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
-  day.recognition = { ...day.recognition, recognised: 600, regular: 480, outside_scheduled: 120, excess_open: 120 };
-  const approve = t("attendance.overtime.declared.approve");
+test.each(["DECLARED", "TIMES"] as const)("the open minutes of a %s day are offered for approval only to an approver of someone else's row in an open month", kind => {
+  day.entry = { id: "entry", batch_id: "batch", kind, segments: [], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
+  day.recognition = { ...day.recognition, recognised: 600, regular: 480, outside_scheduled: 120, excess_open: 120, post_approved: 0 };
+  const amount = t("attendance.overtime.press.amount", { count: 1, minutes: "2:00" });
+  const [approve, cancel] = [t("attendance.overtime.press.POST_APPROVED", { amount }), t("attendance.overtime.press.undo.POST_APPROVED", { amount })];
   expect(render()).not.toContain(approve);
   state.approver = true;
-  expect(render()).toContain(approve);
+  expect(render()).toContain(`>${approve}</button>`);
+  expect(render()).not.toContain(cancel);
   expect(render(true)).not.toContain(approve);
   state.closed = true;
   expect(render()).toContain(shut);
   expect(render()).not.toContain(approve);
   state.closed = false;
-  day.recognition = { ...day.recognition, excess_open: 0 };
-  expect(render()).not.toContain(approve);
+  // Once approved, the same place takes it back, until the month closes.
+  day.recognition = { ...day.recognition, excess_open: 0, post_approved: 120 };
+  expect(render()).not.toContain(`>${approve}</button>`);
+  expect(render()).toContain(`>${cancel}</button>`);
+  state.closed = true;
+  expect(render()).not.toContain(cancel);
 });
 
 test("a day is read-only by the close of its own workplace, and by the month's only where the server does not say", () => {

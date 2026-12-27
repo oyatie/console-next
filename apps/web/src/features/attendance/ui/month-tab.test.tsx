@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   load: "ready" as "ready" | "loading" | "error" | "refused",
   blocking: 0,
   unscheduled: false,
+  level: "edit", own: false, picked: false,
   tree: undefined as undefined | { people_total: number; people_unscheduled: number; nodes: { id: string; kind: string; layer?: object }[] },
   treeDates: [] as (string | undefined)[],
   orgWide: true,
@@ -25,6 +26,7 @@ vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
   return { ...actual, useState: (initial: unknown) => {
     const at = state.cursor++;
+    if (at === 0 && state.picked) return [{ anchor: { row: "person", col: "2026-10-01" }, focus: { row: "person", col: "2026-10-06" } }, vi.fn()];
     if (at === 1 && state.saveDock) return [{ kind: "save" }, vi.fn()];
     if (at === 3 && state.receipt) return [{ saved: 1, opens: { blocking: 0, decision: 0 } }, vi.fn()];
     return actual.useState(initial);
@@ -37,7 +39,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(),
   // The head's phase line reads the access answer the page waits for; the other reads (the user's own among them) stay pending.
   useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me"
-    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [{ domain: "attendance", level: "edit", enforcement: "ENFORCED", grant_id: "g-attendance", scope: { kind: state.orgWide ? "TENANT" : "WORKPLACE" } }] } }
+    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [{ domain: "attendance", level: state.level, enforcement: "ENFORCED", grant_id: "g-attendance", scope: { kind: state.orgWide ? "TENANT" : "WORKPLACE" } }] } }
     : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
       ? { isPending: false, error: null, data: state.tree }
       : { isPending: true, error: null, data: undefined },
@@ -49,12 +51,17 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
       employee_id: "person",
       employee_number: "10587",
       name: "Person",
-      own: false,
+      own: state.own,
       month_state: { state: "OPEN" },
       totals: { recognised: 9600, approved: 120, unrecognised: 60, not_worked: 0, blocking: state.blocking, decision: 1 },
       cells: [
         { date: "2026-10-01", plan_kind: state.unscheduled ? "NO_SCHEDULE" : "WORK", recognised: 480, unrecognised: 0, not_worked: 0, marks: state.blocking > 0 ? ["NO_RECORD"] : [] },
         { date: "2026-10-05", plan_kind: state.unscheduled ? "NO_SCHEDULE" : "SUBSTITUTE_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0, marks: [] },
+        ...(state.picked ? [
+          { date: "2026-10-02", plan_kind: "WORK", entry_id: "entry-2", recognised: 540, unrecognised: 60, not_worked: 0 },
+          { date: "2026-10-06", plan_kind: "WORK", entry_id: "entry-6", recognised: 560, unrecognised: 80, not_worked: 0 },
+          { date: "2026-10-03", plan_kind: "WORK", entry_id: "entry-3", recognised: 560, unrecognised: 80, not_worked: 0, month_state: { state: "CLOSED", lock_id: "lock" } },
+        ] : []),
       ],
     },
   ] : [] }] } : undefined,
@@ -80,6 +87,9 @@ beforeEach(() => {
   state.load = "ready";
   state.blocking = 0;
   state.unscheduled = false;
+  state.level = "edit";
+  state.own = false;
+  state.picked = false;
   state.tree = undefined;
   state.treeDates = [];
   state.orgWide = true;
@@ -115,6 +125,17 @@ test("the first draft exposes save status and command", () => {
   expect(html).toContain(`role="status"`);
   expect(html).toContain(`${t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 })}</bdi><button`);
   expect(html).toContain(`>${t("attendanceRecords.toolbar.save")} `);
+});
+
+test("the open minutes of the chosen days are approved together, by someone who may, never on the own row or a closed day", () => {
+  state.picked = true;
+  const verb = t("attendance.overtime.press.POST_APPROVED", { amount: t("attendance.overtime.press.amount", { count: 2, minutes: "2:20" }) });
+  const shown = () => (state.cursor = 0, render());
+  expect(shown()).not.toContain(verb);
+  state.level = "approve";
+  expect(shown()).toContain(`>${verb}</button>`);
+  state.own = true;
+  expect(shown()).not.toContain(verb);
 });
 
 const standardWeek = () => commitLabel({ kind: "attendanceStandardWeek", mode: "apply" });

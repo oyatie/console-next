@@ -5,12 +5,13 @@ import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import type { BoardRow } from "../api";
 import { GLYPH, markTone } from "../domain/day";
-import { draftState, type Draft } from "../domain/grid";
+import { draftState, undecided, type Draft } from "../domain/grid";
 import { clock } from "../domain/minutes";
 import { monthOf } from "../domain/month";
 import { closed } from "../domain/month-state";
 import { problemText, refusalText, useDeclaredHours } from "../present";
 import { DayBar } from "./day-bar";
+import { OvertimePress, type useOvertimePress } from "./overtime-press";
 import s from "./records.module.css";
 
 /**
@@ -18,7 +19,7 @@ import s from "./records.module.css";
  * one verb. A missing clock-out or a missing day is typed in place: the draft waits for the save, which asks for the
  * evidence once for every row. The own row and a closed month's row are read-only.
  */
-export function DayRow({ row, draft, grammarHintId, onDraft, onOpen, onAssign }: { row: BoardRow; draft?: Draft; grammarHintId: string; onDraft: (value: string | null) => void; onOpen: () => void; onAssign: () => void }) {
+export function DayRow({ row, press, draft, grammarHintId, onDraft, onOpen, onAssign }: { row: BoardRow; press?: ReturnType<typeof useOvertimePress>; draft?: Draft; grammarHintId: string; onDraft: (value: string | null) => void; onOpen: () => void; onAssign: () => void }) {
   const declaredHours = useDeclaredHours();
   const mark = row.day.marks[0];
   const tone = mark ? markTone(mark, row.day.entry?.kind === "DECLARED") : undefined;
@@ -45,7 +46,10 @@ export function DayRow({ row, draft, grammarHintId, onDraft, onOpen, onAssign }:
       )}
     </Field>
   ) : (
-    <Button size="sm" onClick={onOpen}>{t("attendanceRecords.board.open")}</Button>
+    <>
+      {press && <OvertimePress press={press} days={undecided(row.employee_id, row.day.date, row.day.entry?.id, row.day.recognition.excess_open, row.own || closed(row.month_state))} size="sm" />}
+      <Button size="sm" onClick={onOpen}>{t("attendanceRecords.board.open")}</Button>
+    </>
   );
   return (
     <div className={s.boardRow} data-day-row="">

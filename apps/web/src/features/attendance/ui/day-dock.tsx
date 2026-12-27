@@ -17,13 +17,14 @@ import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { Tabs } from "../../../ui/tabs/tabs";
 import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } from "../api";
 import { duration } from "../domain/minutes";
+import { undecided } from "../domain/grid";
 import { closed } from "../domain/month-state";
 import { bucketsText, clockedText, clockText, closedText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
-import { DeclaredOvertimeApproval } from "./declared-overtime-approval";
 import { MarkChip } from "./mark-chip";
+import { OvertimePress, OvertimeTold, useOvertimePress } from "./overtime-press";
 import s from "./records.module.css";
 
 /**
@@ -47,6 +48,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   useLiveHold(variant === "pane");
   const month = useQuery(personMonthQuery(employeeId, date.slice(0, 7)));
   const declaredHours = useDeclaredHours();
+  const press = useOvertimePress();
   const [tab, setTab] = useState("day");
   const [uncontrolledMode, setUncontrolledMode] = useState<DayDockMode>("view");
   const mode = controlledMode ?? uncontrolledMode;
@@ -78,15 +80,16 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
         {entry && entry.kind !== "VOID" && verb(t("attendanceRecords.day.void"), () => setMode("void"))}
         {month.data && empty && verb(t("attendanceRecords.day.rewrite"), onRewrite)}
         {month.data && declaredHours && verb(t("attendance.hours.open"), () => setMode("hours"))}
-        {!locked && entry?.kind === "DECLARED" && (day?.recognition.excess_open ?? 0) > 0 && (
-          <DeclaredOvertimeApproval employee={employeeId} date={date} entryId={entry.id} open={day?.recognition.excess_open ?? 0} />
-        )}
+        <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.excess_open, locked !== null)} />
+        <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.post_approved, locked !== null)} undo />
       </div>
     </div>
   );
   const body = (
     // The person's month is the whole pane, so its refusal says who can grant and offers the request, as a page does;
     // the screen beside a pane stays open, so the pane's refusal names the item, not the screen.
+    <>
+    <OvertimeTold press={press} undo={false} />
     <QueryState q={month} own={refusalText} deniedTitle={variant === "pane" ? t("common.denied.panel") : undefined}>
       {() => (
         <Tabs
@@ -99,6 +102,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
         </Tabs>
       )}
     </QueryState>
+    </>
   );
   if (variant === "pane") {
     return (

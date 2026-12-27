@@ -2473,6 +2473,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/overtime-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the overtime still open on many person-days in one press, or take such approvals back */
+        post: operations["decideAttendanceOvertimeDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/patterns": {
         parameters: {
             query?: never;
@@ -19676,6 +19693,36 @@ export interface components {
             no_period_lock?: boolean;
             /** Format: date-time */
             relock_at?: string | null;
+        };
+        /** @description POST_APPROVED approves the minutes still open on each day; with undo the newest approvals that make up the minutes are taken back. A day whose entry or minutes changed since it was read is left out. */
+        AttendanceOvertimeDaysInput: {
+            /** @enum {string} */
+            action: "POST_APPROVED";
+            undo?: boolean;
+            days: {
+                /** Format: uuid */
+                employee_id: string;
+                /** Format: date */
+                work_date: string;
+                /**
+                 * Format: uuid
+                 * @description The day's entry as the caller saw it.
+                 */
+                entry_id: string;
+                /** @description The minutes the caller saw and decides. */
+                minutes: number;
+            }[];
+        };
+        AttendanceOvertimeDaysReceipt: {
+            days: number;
+            minutes: number;
+            left_out: {
+                /** Format: uuid */
+                employee_id: string;
+                /** Format: date */
+                work_date: string;
+                reason: string;
+            }[];
         };
         AttendanceOvertimeDecision: {
             id: components["schemas"]["Uuid"];
@@ -43248,6 +43295,44 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    decideAttendanceOvertimeDays: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceOvertimeDaysInput"];
+            };
+        };
+        responses: {
+            /** @description What was decided, and each day left out with its reason */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceOvertimeDaysReceipt"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The idempotency key was used for another request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
         };
     };

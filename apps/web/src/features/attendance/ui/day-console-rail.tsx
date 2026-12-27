@@ -13,6 +13,7 @@ import { closed } from "../domain/month-state";
 import { boardGroupMeta, fillText, subjectsLabel, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { DayRow } from "./day-row";
+import type { useOvertimePress } from "./overtime-press";
 import { SaveDock } from "./save-dock";
 import r from "./records.module.css";
 import s from "./attendance-console.module.css";
@@ -56,6 +57,7 @@ export function DayGroupSections({
   groups,
   date,
   grammarHintId,
+  press,
   drafts,
   onPutDraft,
   onExpandUnit,
@@ -65,6 +67,7 @@ export function DayGroupSections({
   groups: readonly DayGroup[];
   date: string;
   grammarHintId: string;
+  press: ReturnType<typeof useOvertimePress>;
   drafts: DraftMap;
   onPutDraft: (key: string, value: string | null, entryId: string | null) => void;
   onExpandUnit: (unitId: string) => void;
@@ -102,6 +105,7 @@ export function DayGroupSections({
               <div key={r.employee_id} className={s.groupRowWrap}>
                 <DayRow
                   row={r}
+                  press={press}
                   grammarHintId={grammarHintId}
                   draft={drafts[cellKey(r.employee_id, date)]}
                   onDraft={v => onPutDraft(cellKey(r.employee_id, date), v, r.day.entry?.id ?? null)}

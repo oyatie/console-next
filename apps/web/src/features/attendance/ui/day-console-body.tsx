@@ -18,6 +18,7 @@ import { DayDetail } from "./day-detail";
 import { EntitySummaryStrip } from "./entity-summary-strip";
 import { IssueGroups } from "./issue-groups";
 import { MonthStateBanner } from "./month-state-banner";
+import { OvertimeTold, useOvertimePress } from "./overtime-press";
 import type { ScopeSelection } from "./scope-picker";
 import type { useDrafts } from "./use-drafts";
 import s from "./attendance-console.module.css";
@@ -87,6 +88,7 @@ export function DayConsoleBody({
   // A scope of people all on a leave of absence still lists their groups, but nobody is there to record.
   const nobody = !b.groups.length || b.ledger.people === 0;
   const declaredHours = useDeclaredHours();
+  const press = useOvertimePress();
   const openCount = b.marks.blocking + b.marks.decision;
   const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
   return (
@@ -113,6 +115,7 @@ export function DayConsoleBody({
         main={
           <div className={s.dayGroups} role="region" aria-label={t("attendance.tab.day")}>
             {feedback ? <div role="status" aria-live="polite" className="muted t-sm">{feedback}</div> : null}
+            <OvertimeTold press={press} />
             <MonthStateBanner state={pageState(b.groups.flatMap(g => g.rows.map(r => r.month_state)))} month={date.slice(0, 7)} />
             {!b.judged && <RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>}
             {!ledger.adds && <RecordBannerBand tone="warn">{t("attendanceRecords.board.ledgerGap")}</RecordBannerBand>}
@@ -177,6 +180,7 @@ export function DayConsoleBody({
                   groups={b.groups}
                   date={date}
                   grammarHintId={grammarHintId}
+                  press={press}
                   drafts={store.drafts}
                   onPutDraft={(key, value, entryId) =>
                     store.put(key, value ? { value, base: baseOf(store.drafts, key, entryId) } : null)

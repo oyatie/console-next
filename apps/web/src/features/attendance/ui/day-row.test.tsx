@@ -23,6 +23,20 @@ test("board status words stay visible and inputs describe the shared format hint
   expect(html).toContain(`role="group" aria-label="${t("attendanceRecords.board.nextActionFor", { name: row.name })}"`);
 });
 
+test("a row's open minutes are approved on the row, beside opening the day, and not in a closed month", () => {
+  const press = { may: true, pending: false, told: null, error: null, reset: () => {}, decide: () => {} };
+  const row: BoardRow = { employee_id: "person", name: "Person", own: false, month_state: { state: "OPEN" },
+    day: { date: "2026-10-06", plan: { kind: "WORK", holiday_work: false }, marks: ["UNAPPROVED_EXCESS"],
+      entry: { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1220 }], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" },
+      recognition: { recorded: 680, recognised: 620, regular: 480, approved: 0, early_unrecognised: 0, late_unrecognised: 140, late_in: 0, early_out: 0, away: 0, approval_unused: 0, excess_open: 140 } } };
+  const html = () => renderToStaticMarkup(<DayRow row={row} press={press} grammarHintId={grammarHintId} onDraft={() => {}} onOpen={() => {}} onAssign={() => {}} />);
+  const verb = `>${t("attendance.overtime.press.POST_APPROVED", { amount: t("attendance.overtime.press.amount", { count: 1, minutes: "2:20" }) })}</button>`;
+  expect(html()).toContain(verb);
+  expect(html()).toContain(t("attendanceRecords.board.open"));
+  row.month_state = { state: "CLOSED", lock_id: "lock" };
+  expect(html()).not.toContain(verb);
+});
+
 test.each(["LATE", "EARLY_OUT"] as const)("%s is named once in the status sentence", mark => {
   const row: BoardRow = { employee_id: "person", name: "Person", own: false, month_state: { state: "OPEN" },
     day: { date: "2026-10-04", plan: { kind: "WORK", holiday_work: false }, marks: [mark],

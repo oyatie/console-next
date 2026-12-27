@@ -14,7 +14,7 @@ import { Receipt } from "../../../ui/receipt/receipt";
 import { at, rectIn, rectSize, type Range } from "../../../ui/sheet-grid/range";
 import { monthGridPages, personMonthQuery, type GridRow, type SaveReceipt } from "../api";
 import { shiftMonth } from "../domain/month";
-import { cellFacts, cellKey, cellOn, dayState, draftState, fillSchedule, splitKey } from "../domain/grid";
+import { cellFacts, cellKey, cellOn, dayState, draftState, fillSchedule, splitKey, undecided } from "../domain/grid";
 import { suggestFix } from "../domain/grammar";
 import { closed, pageState } from "../domain/month-state";
 import { adjustedText, dayPaneHead, fillText, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
@@ -24,6 +24,7 @@ import { MonthConsoleView } from "./month-console-view";
 import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
 import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
+import { OvertimePress, OvertimeTold, useOvertimePress } from "./overtime-press";
 import { SaveDock } from "./save-dock";
 import type { AssignTarget } from "./assign-sheet";
 import { UndoBatchSheet } from "./undo-batch-sheet";
@@ -107,6 +108,11 @@ export function MonthTab() {
   const size = rectSize(rect);
   const picked = rect ? filteredRows.slice(rect.top, rect.bottom + 1) : [];
   const dates = rect ? days.slice(rect.left, rect.right + 1) : [];
+  const press = useOvertimePress();
+  const open = held ? [] : picked.flatMap((r) => dates.flatMap((d) => {
+    const cell = cellOn(r, d);
+    return undecided(r.employee_id, d, cell?.entry_id, cell?.unrecognised, r.own || closed(dayState(r, d)));
+  }));
   // Once a link opened somebody's days, the month's state above the grid is that of whoever is selected alone.
   const them = theirRow && picked.length === 1 ? picked[0] : undefined;
   const asScheduled = () => {
@@ -189,12 +195,14 @@ export function MonthTab() {
         </Banner>
       )}
       {feedback && <p className={`muted ${s.selection}`} role="status">{feedback}</p>}
-      {(size.cells > 1 || (rect && range === linked)) && (
+      <OvertimeTold press={press} />
+      {(size.cells > 1 || (rect && range === linked) || (press.may && open.length > 0)) && (
         <div className={`${s.filterPair} ${s.selection}`}>
           <p role="status">
             {t(size.cells > CAP ? "attendanceRecords.selection.over" : "attendanceRecords.selection.count", { people: size.people, days: size.days, cells: size.cells })}
           </p>
           {picked.some((r) => !r.own && dates.some((d) => !closed(dayState(r, d)))) && <Button size="sm" onClick={asScheduled}>{t("attendanceRecords.rail.asScheduled")}</Button>}
+          <OvertimePress press={press} days={open} size="sm" />
         </div>
       )}
       {receipt && (
