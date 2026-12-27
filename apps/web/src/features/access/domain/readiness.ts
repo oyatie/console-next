@@ -15,6 +15,7 @@ const LIVE = ["ENFORCED", "PREPARED", "SCHEDULED"];
 
 /**
  * The checks, worst first, one per person: no live grant (also saying when the passkey is missing too), else no passkey.
+ * An employee without a role is not stuck: their own pages are what the account is for.
  * `ops` is the ops account's id (or holder set); deactivated accounts sign in to nothing and are skipped.
  */
 export function readiness(
@@ -29,6 +30,7 @@ export function readiness(
     const live = mine.filter((g) => LIVE.includes(g.enforcement));
     if (live.length) return a.has_passkey ? [] : [{ code: "no_passkey", tone: "bad", account: a }];
     const code = mine.some((g) => g.enforcement === "ROLE_INACTIVE") ? "role_inactive" : "no_grant";
+    if (code === "no_grant" && a.employee_id) return [];
     return [{ code, tone: "bad", account: a, ...(!a.has_passkey && { alsoNoPasskey: true as const }) }];
   });
   const managers = grants.some((g) => g.manages_access && LIVE.includes(g.enforcement) && staff.some((a) => a.id === g.account_id));
