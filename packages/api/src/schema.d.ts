@@ -19233,7 +19233,7 @@ export interface components {
             kind: components["schemas"]["AttendanceEntryKind"];
             segments: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day's reads leave this out. */
+            /** @description The break that comes out of the clock times, which stay as entered. Either the length typed with them, which is the whole break of that day in place of the planned one (0 for a break worked through); or, on a day with no work schedule, the break a save added, which the reads leave out once a schedule is assigned to the day. */
             break_minutes?: number;
             /** @enum {string} */
             source: "MANUAL" | "BULK" | "PASTE" | "SCHEDULE" | "IMPORT" | "CORRECTION" | "VOID";
@@ -19323,7 +19323,7 @@ export interface components {
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day's reads leave this out. */
+            /** @description The break that comes out of the clock times, which stay as entered. Either the length typed with them, which is the whole break of that day in place of the planned one (0 for a break worked through); or, on a day with no work schedule, the break a save added, which the reads leave out once a schedule is assigned to the day. */
             break_minutes?: number;
             source?: string;
             recognised: number;
@@ -30382,7 +30382,7 @@ export interface components {
             kind: components["schemas"]["AttendanceEntryKind"];
             segments: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break taken out of clock times on a day with no work schedule. */
+            /** @description The break taken out of the clock times: the length typed with them (0 for a break worked through), or the one a save added on a day with no work schedule. */
             break_minutes?: number;
         };
         OwnAttendanceException: {
