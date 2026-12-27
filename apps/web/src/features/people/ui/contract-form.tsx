@@ -11,6 +11,7 @@ import { Button, Form } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
+import { KeyValue } from "../../../ui/key-value/key-value";
 import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import { CONTRACT_KINDS, LABOUR, PAY_UNITS, contractIssues, dailyMinutes, draftOf, hasEnd, paidMinutes, weeklyMinutes, workDays, type Contract, type ContractDraft, type ContractKind, type PayUnit } from "../domain/facts";
@@ -88,7 +89,7 @@ export function ContractForm({ employeeId, name, of, payClosed = false, onClose,
             error={error("end")}
           />
         )}
-        {payClosed ? <p className="muted">{t("facts.contract.wage")} · {t("facts.pay.withheld")}</p> : <>
+        {payClosed ? <KeyValue items={[{ key: "wage", label: t("facts.contract.wage"), value: t("facts.pay.withheld") }]} /> : <>
           <Field label={t("facts.contract.wage")} required unit={t("facts.won")} error={error("wage")}>
             {(p) => <WholeInput {...p} value={d.wage} onValue={set("wage")} />}
           </Field>

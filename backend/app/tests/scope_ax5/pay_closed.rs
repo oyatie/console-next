@@ -50,9 +50,9 @@ async fn paid(pool: PgPool) -> Paid {
         )
         .await;
     go_live::go_live(&w.pool, w.org).await;
-    let hr = w.role("인사 기록", records).await;
+    let hr = w.role("HR records", records).await;
     let pay = json!([{ "domain": "pay", "levels": ["view", "edit"] }]);
-    let pay = w.role("급여 담당", pay).await;
+    let pay = w.role("Payroll", pay).await;
     let other = w.dept_y.clone();
     let everyone = (&hr, "TENANT", None);
     let accounts = [
@@ -218,14 +218,14 @@ async fn a_request_for_another_pay_is_read_and_decided_with_the_payroll_right(po
     let p = paid(pool).await;
     let asked = json!({
         "kind": "PROFILE_CORRECTION", "subject_type": "EMPLOYEE", "subject_id": p.w.a1,
-        "payload": { "changes": { "base_pay": 3_300_000, "job": "정산" } }, "reason_code": "CORRECTION",
+        "payload": { "changes": { "base_pay": 3_300_000, "job": "Settlement" } }, "reason_code": "CORRECTION",
     });
     let request = p.w.ok("POST", "/api/v1/change-requests", asked).await;
     let id = request["id"].as_str().unwrap();
     let list = format!("/api/v1/change-requests?id={id}");
     p.each("GET", &list, None, |page, open| {
         let changes = &page["items"][0]["payload"]["changes"];
-        assert_eq!(changes["job"], "정산", "the other values stay open");
+        assert_eq!(changes["job"], "Settlement", "the other values stay open");
         assert_eq!(changes["base_pay"].is_null(), !open, "{changes}");
     })
     .await;
@@ -276,11 +276,11 @@ async fn a_certificate_states_the_pay_only_with_the_payroll_right(pool: PgPool) 
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO hr_certificates (org_id, employee_id, certificate_year, seq, certificate_no, kind, \
                                       items, purpose, snapshot, issued_by) \
-         VALUES ($1, $2::uuid, 2026, 1, 'HR-2026-000001', 'EMPLOYMENT', '{wage}', '제출용', $3, $4) RETURNING id",
+         VALUES ($1, $2::uuid, 2026, 1, 'HR-2026-000001', 'EMPLOYMENT', '{wage}', 'For a bank', $3, $4) RETURNING id",
     )
     .bind(p.w.org)
     .bind(&p.w.a1)
-    .bind(json!({ "name": "직원A-001", "issuer": "주식회사 가나", "seal_text": "대표이사",
+    .bind(json!({ "name": "Employee one", "issuer": "Sample Company", "seal_text": "Chief Executive",
                   "wage": { "won": "3100000", "unit": "MONTHLY" } }))
     .bind(p.w.ops.user.as_uuid())
     .fetch_one(&p.w.pool)
@@ -296,7 +296,7 @@ async fn a_certificate_states_the_pay_only_with_the_payroll_right(pool: PgPool) 
         },
     )
     .await;
-    let issue = json!({ "employee_id": p.w.a1, "kind": "EMPLOYMENT", "items": ["wage"], "purpose": "제출용" });
+    let issue = json!({ "employee_id": p.w.a1, "kind": "EMPLOYMENT", "items": ["wage"], "purpose": "For a bank" });
     for reader in [&p.hr, &p.elsewhere] {
         let (status, out) = reader
             .call("POST", "/api/v1/hr/certificates", Some(issue.clone()))

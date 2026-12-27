@@ -63,7 +63,7 @@ test("FactsForm filters NOT_ISSUED out of ID_TYPE choices unless employeeStatus 
 test("a pay the reader may not see is said on the card and is no field of the form", () => {
   card(null);
   read.data.employment = { employment_type: "REGULAR", probation_state: "NONE", base_pay_won: null, pay_unit: null, pay_withheld: true } as Facts["employment"];
-  const person = { id: "person", name: "한기록" } as Parameters<typeof FactsCard>[0]["e"];
+  const person = { id: "person", name: "Sample" } as Parameters<typeof FactsCard>[0]["e"];
   const html = renderToStaticMarkup(<FactsCard e={person} editing={false} onEdit={() => {}} />);
   expect(html).toContain(t("facts.pay.withheld"));
   const form = renderToStaticMarkup(<FactsForm f={read.data} name="Sample" employeeStatus="ACTIVE" refetch={() => {}} onClose={() => {}} />);

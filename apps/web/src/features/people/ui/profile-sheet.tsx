@@ -16,6 +16,7 @@ import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { correctEmployee, fileRequest, type ChangeRequest, type Correction, type CorrectionChanges } from "../api";
 import { changes, EMPTY, secondPersonFields, type Current, type Draft, type Field as Key } from "../domain/corrections";
 import { Composer } from "../../../ui/composer/composer";
+import { KeyValue } from "../../../ui/key-value/key-value";
 import { wholeProblem } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import s from "./lifecycle.module.css";
@@ -133,7 +134,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
             {(p) => <WholeInput {...p} value={v.base_pay} onValue={(base_pay) => set({ base_pay })} />}
           </Field>
           )}
-          {m?.pay_withheld && <p className={s.note}>{t("profile.field.base_pay")} · {t("facts.pay.withheld")}</p>}
+          {m?.pay_withheld && <KeyValue items={[{ key: "base_pay", label: t("profile.field.base_pay"), value: t("facts.pay.withheld") }]} />}
           {mode === "correct" && second.length > 0 && <p className={s.note}>{t("profile.correct.secondNote", { fields: second.map((f) => t(`profile.field.${f}`)).join(", ") })}</p>}
         </section>
       )}

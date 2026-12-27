@@ -15,6 +15,7 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { ConflictPanel } from "../../../ui/conflict/field-conflict";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
+import { KeyValue } from "../../../ui/key-value/key-value";
 import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import { FACT_PATHS, PAY_UNITS, factValues, factsPatch, rebaseFacts, type FactKey, type FactValues, type Facts } from "../domain/facts";
@@ -117,7 +118,7 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
             <ChoiceField label={t("facts.payUnit")} required={false} options={PAY_UNITS.map((x) => ({ value: x, label: label(PAY_UNIT, x) }))} value={(v.pay_unit as string | null) ?? null} onChange={set("pay_unit")} />
           </>
         )}
-        {payRecorded && <p className="muted">{m?.pay_withheld ? `${t("facts.basePay")} · ${t("facts.pay.withheld")}` : t("facts.basePay.locked")}</p>}
+        {m?.pay_withheld ? <KeyValue items={[{ key: "base_pay", label: t("facts.basePay"), value: t("facts.pay.withheld") }]} /> : payRecorded && <p className="muted">{t("facts.basePay.locked")}</p>}
         {m && !m.probation_confirmed_at && (
           <DateField label={t("facts.probationEnd")} required={false} value={String(v.probation_end_date ?? "")} onChange={set("probation_end_date")} today={today} />
         )}
