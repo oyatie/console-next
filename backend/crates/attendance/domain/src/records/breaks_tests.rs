@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used)]
-use crate::records::{IntervalReason, Recognition, recognise_as_taken, resolve_value};
+use crate::records::{
+    IntervalReason, Recognition, compute_planned_vs_actual, recognise_as_taken, resolve_value,
+    with_break,
+};
 use crate::schedule::{DayKind, DayPlan, Shift, Window};
 
 fn w(start: u16, end: u16) -> Window {
@@ -183,4 +186,64 @@ fn an_entry_saved_before_this_reading_counts_as_it_did() {
     // What 9-18/60 and 9-12,12:30-18 stored: 7:00, and the half hour not asked about.
     assert_eq!(old(&[w(540, 780), w(840, 1080)]), (420, 0, 60));
     assert_eq!(old(&[w(540, 720), w(750, 1080)]), (480, 0, 0));
+}
+
+/// Worked, night and undecided minutes of an evening day, read as an entry saved before this
+/// reading and as the same value saved again.
+fn saved_again(shift: &Shift, spans: &[Window], rest: Option<u16>) -> [(u32, u32, u32); 2] {
+    let plan = DayPlan {
+        kind: DayKind::Work,
+        shift: Some(shift.clone()),
+        ..DayPlan::unscheduled(None)
+    };
+    let read = |spans: &[Window], gap| {
+        let r = recognise_as_taken((spans, gap), Some(shift), DayKind::Work, &[], &[], &[]);
+        let day = compute_planned_vs_actual(&plan, &r, &r.intervals);
+        (day.actual_worked_minutes, day.night_minutes, r.excess_open)
+    };
+    // A typed length used to be stored as two spans around the middle of the day.
+    let before = rest.map_or_else(|| spans.to_vec(), |rest| with_break(spans, rest));
+    let gap = rest.unwrap_or_else(|| spans.windows(2).map(|p| p[1].start - p[0].end).sum());
+    [read(&before, None), read(spans, Some(gap))]
+}
+
+#[test]
+fn a_day_saved_again_never_loses_hours_but_a_long_evening_break_can_move_into_the_night() {
+    let evening = |breaks: Vec<Window>| Shift {
+        start: 840,
+        end: 1380,
+        breaks,
+    };
+    let shifts = [
+        office(),
+        night(),
+        evening(vec![w(1230, 1290)]),
+        evening(vec![w(960, 975), w(1230, 1290)]),
+        evening(vec![]),
+    ];
+    let mut compared = 0;
+    for shift in &shifts {
+        for start in (shift.start - 60..shift.end - 60).step_by(75) {
+            for end in (start + 60..=shift.end + 60).step_by(75) {
+                let lengths = (15..end - start)
+                    .step_by(75)
+                    .map(|m| (vec![w(start, end)], Some(m)));
+                let gaps = (start + 15..end - 45).step_by(75).flat_map(|from| {
+                    [15, 30, 45].map(|m| (vec![w(start, from), w(from + m, end)], None))
+                });
+                for (spans, rest) in lengths.chain(gaps) {
+                    let [before, after] = saved_again(shift, &spans, rest);
+                    assert!(
+                        after.0 >= before.0,
+                        "{spans:?} {rest:?}: {before:?} {after:?}"
+                    );
+                    compared += 1;
+                }
+            }
+        }
+    }
+    assert!(compared > 1_500, "{compared}");
+    // 14-23/120 with a break at 20:30: it was 17:30-19:30, and is 20:30-22:30.
+    let two_hours = saved_again(&shifts[2], &[w(840, 1380)], Some(120));
+    assert_eq!(two_hours, [(360, 60, 0), (420, 30, 0)]);
 }
