@@ -56,7 +56,7 @@ async fn people_already_placed_are_given_the_name_of_their_legal_entity(owner: P
     );
 
     let migration = include_str!(
-        "../../../../platform/db/migrations/20261227142500000_company_follows_first_placement.sql"
+        "../../../../platform/db/migrations/20261224048000000_company_follows_first_placement.sql"
     );
     let repair = format!("DO $${}", migration.split_once("\nDO $$").unwrap().1);
     sqlx::raw_sql(sqlx::AssertSqlSafe(repair))
