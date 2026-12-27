@@ -50,7 +50,6 @@ export type PeopleSearch = {
   inProbation?: boolean;
   addressMissing?: boolean;
   bulk?: "paste";
-  export?: "register";
 };
 
 const route = getRouteApi("/app/people");
