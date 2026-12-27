@@ -4,6 +4,7 @@
 //! combination and for a branch-scoped reader. The oracle (`oracle.rs`) is
 //! the pre-rewrite algorithm over `filtered_employees` (the list's own FROM).
 
+mod departments;
 mod oracle;
 #[path = "../support/mod.rs"]
 mod support;
