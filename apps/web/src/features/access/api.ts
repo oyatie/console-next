@@ -106,16 +106,6 @@ export const createRole = (body: RoleInput) =>
   unwrap(api.POST("/api/v1/access/roles", {
     body: { ...body, status: "ACTIVE", lines: body.lines as RoleLineInput[] },
   }));
-/** What a team's head needs: who is in the team, its attendance to check and decide, and its leave to decide. */
-export const LEADER = {
-  id: "ready-made-leader", status: "ACTIVE", version: 1, holder_count: 0,
-  lines: [{ domain: "hr_basic", levels: ["view"] }, { domain: "attendance", levels: ["view", "approve"] }, { domain: "leave", levels: ["approve"] }],
-} satisfies Omit<AccessRole, "name_ko">;
-/** The role `name`, added when the company has none: read again first, since an earlier refused grant may have added it. */
-export const leaderRoleId = async (name: string) =>
-  ((await rolesQuery.queryFn()).items.find((r) => r.name_ko === name) ?? (await createRole({ name_ko: name, description: null, lines: LEADER.lines }))).id;
-/** The person's record, for the team a leader is offered. */
-export const personQuery = (id: string) => get("/api/v1/employees/{id}", { params: { path: { id } } });
 export type RoleReason = { reason_code?: string; reason_note: string | null };
 /**
  * Edits a role. `lines` go only when they changed (`linesChanged`): on a held role that is high-risk, so the reason and

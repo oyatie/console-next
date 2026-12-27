@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { endPresets, endToWire, grantOp, lastDay, missing, NO_END, ready, type DraftLine } from "./grants";
+import { endPresets, endToWire, grantOp, lastDay, missing, ready, type DraftLine } from "./grants";
 
 const TODAY = "2026-10-06";
 const scope = { kind: "LEGAL_ENTITY", node_id: "e1", include_descendants: true } as const;
@@ -18,14 +18,12 @@ test("the shown last day and the exclusive wire end round-trip; an open stored e
   expect(lastDay("2027-10-06T00:00:00+09:00")).toBe("2027-10-05");
   expect(lastDay("2027-10-05T15:00:00Z")).toBe("2027-10-05"); // KST midnight written in UTC
   expect(lastDay(null)).toBeNull();
-  expect(endToWire(NO_END)).toBeNull();
 });
 
 test("a line names every field it still needs, a past end and a repeated role over one scope", () => {
   expect(missing(line({}), [], TODAY)).toEqual(["role", "scope", "end"]);
   expect(missing(line({ role_id: "r", scope, end: "2026-10-05" }), [], TODAY)).toEqual(["end_past"]);
   expect(missing(line({ role_id: "r", scope, end: TODAY }), [], TODAY)).toEqual([]);
-  expect(missing(line({ role_id: "r", scope, end: NO_END }), [], TODAY)).toEqual([]);
   const a = line({ role_id: "r", scope, end: "2027-01-05" });
   const b = { ...a, key: "b" };
   expect(missing(a, [a, b], TODAY)).toEqual(["duplicate"]);

@@ -7,7 +7,7 @@ import type { AccessGrant, Account } from "../api";
 import { GrantSheet } from "./grant-sheet";
 
 const state = vi.hoisted(() => ({ saved: undefined as ((out: { items: AccessGrant[]; operation_id: string }) => void) | undefined }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { entities: [], employee: {} } }) }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { entities: [] } }) }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: (opts: { invalidates?: unknown; onSuccess: typeof state.saved }) => {
   if (opts.invalidates) state.saved = opts.onSuccess;
   return { isPending: false, error: null };
