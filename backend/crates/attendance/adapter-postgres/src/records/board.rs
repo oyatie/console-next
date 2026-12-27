@@ -52,6 +52,7 @@ pub enum BoardReadTarget {
     Scope(Level, Uuid),
     Person { workplace: Option<Uuid> },
     Department { unit: Uuid, workplace: Uuid },
+    PeriodLocks,
 }
 pub type BoardReadAccess =
     Box<dyn Fn(BoardReadTarget) -> Result<bool, ScheduleStoreError> + Send + Sync>;
@@ -187,7 +188,8 @@ impl PgAttendanceStore {
                     let mut records = DayRecords::load(tx, caller.org_id, from, date, &ids).await?;
                     let part_time = PartTime::load(tx, &ids, lead, date).await?;
                     let judged = date < today;
-                    let closes = Closes::load(tx).await?;
+                    let may_lock = access(BoardReadTarget::PeriodLocks)?;
+                    let closes = Closes::shown(tx, date, may_lock).await?;
                     let mut ledger = Ledger::default();
                     let mut marks = MarkCounts::default();
                     let mut issues = BTreeMap::<Mark, IssueGroup>::new();

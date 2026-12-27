@@ -35,7 +35,7 @@ test("a day since the move takes what is typed, a day before it is refused with 
   await browserExpect(closedMonth()).toBeVisible();
   await page.keyboard.type("9-18");
   await page.keyboard.press("Enter");
-  await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.month.closedNoLock", { month: fmtMonth("2026-12") }) })).toBeVisible();
+  await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.card.closed", { month: fmtMonth("2026-12") }) })).toBeVisible();
   await browserExpect(drafts()).toHaveCount(0);
   await day("2026-12-16").click();
   // Said of the days selected: these take writes.

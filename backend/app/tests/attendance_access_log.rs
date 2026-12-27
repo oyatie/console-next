@@ -6,6 +6,9 @@
 #[allow(dead_code)] // Of its two helpers, only the second workplace is used here.
 #[path = "support/places.rs"]
 mod places;
+#[allow(dead_code)] // Only its record of statements is used here.
+#[path = "../../crates/hr/adapter-postgres/tests/support/trail_queries.rs"]
+mod queries;
 #[path = "support/http.rs"]
 mod support;
 #[path = "access_log_reads/support.rs"]

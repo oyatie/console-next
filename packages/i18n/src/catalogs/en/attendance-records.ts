@@ -291,7 +291,6 @@ export const enAttendanceRecords = {
   "attendanceRecords.month.reopened": "{month} attendance can be changed under a period unlock · locks again at {at}",
   "attendanceRecords.month.reopenedOpenEnded": "{month} attendance can be changed under a period unlock · until it is locked again",
   "attendanceRecords.month.locks": "View period locks",
-  "attendanceRecords.grid.closedRow": "A closed month is not saved · to change it, request a period unlock",
   "attendanceRecords.grid.editDiscardedClosed": "{name}'s row left the view · its month is closed, so what you were typing was not kept",
   "attendanceRecords.card.closed": "{month} closed · read-only",
   "attendanceRecords.card.reopened": "Provisional · period unlocked · locks again at {at}",

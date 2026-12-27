@@ -22,7 +22,7 @@ pub(super) fn department(
                     BoardReadTarget::Department { workplace, unit } => {
                         workplace == site && units.contains(&unit)
                     }
-                    BoardReadTarget::Person { .. } => false,
+                    BoardReadTarget::Person { .. } | BoardReadTarget::PeriodLocks => false,
                 })
             });
             Ok(access)

@@ -46,8 +46,7 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
   const [target, setTarget] = useState("");
   const changeDate = (value: string) => { setDate(value); setTarget(""); };
   const decisions = useQuery({ ...overtimeDecisionsQuery(employee, date), enabled: isDate(date) });
-  const state = decisions.data?.month_state;
-  const shut = closed(state) ? closedText(state, date) : undefined;
+  const shut = closed(decisions.data?.month_state) ? closedText(date) : undefined;
   const active = (decisions.data?.decisions ?? []).filter(row => !row.cancelled && !row.cancels_id);
   const reversal = action === "CANCEL";
   const original = active.find(row => row.id === target);

@@ -98,7 +98,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     const shut = state ? closed(state) : editing.closed;
     // Left as it opened: nothing to write, to undo or to refuse.
     const changed = v !== editing.was;
-    const refused = !changed ? null : editing.own ? t("attendanceRecords.grid.ownRow") : shut ? closedText(state, work_date) : null;
+    const refused = !changed ? null : editing.own ? t("attendanceRecords.grid.ownRow") : shut ? closedText(work_date) : null;
     if (changed && !refused) store.put(editing.key, v ? { value: v, base: editing.base } : null);
     setEditing(null);
     const r = axes.rows.indexOf(employee_id);

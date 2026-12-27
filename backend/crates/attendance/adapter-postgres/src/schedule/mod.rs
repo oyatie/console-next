@@ -27,7 +27,7 @@ use console_attendance_application::CallerScope;
 use console_attendance_domain::close::{self, LockWindow, MonthClose, MonthState};
 use console_attendance_domain::schedule::ScheduleRefusal;
 use console_kernel_core::AuditEvent;
-use console_platform_db::{DbError, PeriodLockDomain, lock_period_lock_key};
+use console_platform_db::{DbError, PeriodLockDomain, lock_period_lock_key, period_lock_overlaps};
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration, OffsetDateTime};
@@ -104,6 +104,8 @@ const MONTH_STATE_DECISIONS_TOTAL: &str = "attendance_month_state_decisions_tota
 pub(crate) struct Closes {
     closes: Vec<MonthClose>,
     windows: Vec<LockWindow>,
+    /// The month that no payroll lock is in force over, for a reader who may lock it.
+    unlocked: Option<Date>,
     /// A write's decisions in closed or reopened months, by (month, state,
     /// outcome), reported once per write; `None` for a read or a preview.
     decisions: Option<BTreeMap<(Date, &'static str, &'static str), u64>>,
@@ -119,26 +121,21 @@ impl Closes {
         .into_iter()
         .map(|(month, branch)| MonthClose { month, branch })
         .collect();
-        // The newest row of each window is the one in force or unlocked. A pay group's counts at
-        // the workplaces of its company, and only while in force: it reopens nothing.
-        let windows = sqlx::query_as::<_, (Uuid, Option<Uuid>, Date, Date, bool, Option<OffsetDateTime>)>(
-            "SELECT DISTINCT ON (w.default_branch_id, l.period_start, l.period_end) \
-                    l.id, w.default_branch_id, l.period_start, l.period_end, period_lock_effective(l), l.relock_at \
-             FROM period_locks l \
-             LEFT JOIN pay_groups g ON g.org_id = l.org_id AND g.id = l.pay_group_id \
-             LEFT JOIN workplaces w ON w.org_id = g.org_id AND w.legal_entity_id = g.legal_entity_id AND w.voided_at IS NULL \
-             WHERE l.domain = $1 AND (l.pay_group_id IS NULL OR (w.default_branch_id IS NOT NULL AND period_lock_effective(l))) \
-             ORDER BY w.default_branch_id, l.period_start, l.period_end, l.locked_at DESC",
+        // The newest row of each window is the one in force or unlocked.
+        let windows = sqlx::query_as::<_, (Uuid, Date, Date, bool, Option<OffsetDateTime>)>(
+            "SELECT DISTINCT ON (period_start, period_end) id, period_start, period_end, \
+                    period_lock_effective(period_locks), relock_at \
+             FROM period_locks WHERE domain = $1 AND pay_group_id IS NULL \
+             ORDER BY period_start, period_end, locked_at DESC",
         )
         .bind(PeriodLockDomain::Payroll.as_str())
         .fetch_all(tx.as_mut())
         .await?
         .into_iter()
-        .map(|(lock_id, branch, start, end, in_force, relock_at)| LockWindow {
+        .map(|(lock_id, start, end, in_force, relock_at)| LockWindow {
             lock_id,
             start,
             end,
-            branch,
             in_force,
             relock_at,
         })
@@ -146,8 +143,27 @@ impl Closes {
         Ok(Self {
             closes,
             windows,
+            unlocked: None,
             decisions: None,
         })
+    }
+
+    /// As [`Self::load`], to show `month`. A reader who may lock it also learns whether any lock
+    /// would refuse that; a write never asks.
+    pub(crate) async fn shown(
+        tx: &mut Transaction<'_, Postgres>,
+        month: Date,
+        may_lock: bool,
+    ) -> Result<Self, sqlx::Error> {
+        let mut shown = Self::load(tx).await?;
+        let first = close::month_of(month);
+        if may_lock && shown.closes.iter().any(|c| c.month == first) {
+            let last = close::last_day(first);
+            let refused =
+                period_lock_overlaps(tx, PeriodLockDomain::Payroll, None, first, last).await?;
+            shown.unlocked = (!refused).then_some(first);
+        }
+        Ok(shown)
     }
 
     pub(crate) fn metered(self) -> Self {
@@ -159,7 +175,13 @@ impl Closes {
 
     /// The state of `date`'s month for people in `branches`.
     pub(crate) fn state(&self, date: Date, branches: &[Option<Uuid>]) -> MonthState {
-        close::strictest(date, branches, &self.closes, &self.windows)
+        match close::strictest(date, branches, &self.closes, &self.windows) {
+            MonthState::Closed { lock_id: None, .. } => MonthState::Closed {
+                lock_id: None,
+                no_period_lock: self.unlocked == Some(close::month_of(date)),
+            },
+            state => state,
+        }
     }
 
     /// Does `date`'s month take a write for a person in `branch`? A write

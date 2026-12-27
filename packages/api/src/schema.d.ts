@@ -19615,7 +19615,7 @@ export interface components {
             branch_scope: string;
             closed: boolean;
             close?: components["schemas"]["AttendanceMonthClose"];
-            /** @description True when a workplace's close alone holds the month: it takes no writes, and no period lock of the whole organization or of a pay group of its company covers any day of it. False for every other row. */
+            /** @description Sent, as true, only to somebody who may manage period locks: a workplace's close alone holds the month, it takes no writes, and no payroll period lock is in force over any day of it, so the month can be locked. */
             no_period_lock?: boolean;
             /**
              * Format: int64
@@ -19672,7 +19672,7 @@ export interface components {
             state: "OPEN" | "CLOSED" | "REOPENED";
             /** Format: uuid */
             lock_id?: string | null;
-            /** @description True when a workplace's close alone holds the month: no period lock of the whole organization or of a pay group of the workplace's company covers any day of it. Absent otherwise. */
+            /** @description Sent, as true, only to somebody who may manage period locks: a workplace's close alone holds the month, and no payroll period lock is in force over any day of it, so the month can be locked. */
             no_period_lock?: boolean;
             /** Format: date-time */
             relock_at?: string | null;

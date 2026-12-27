@@ -1,6 +1,6 @@
 import type { components } from "@console/api/schema";
 
-export type MonthState = components["schemas"]["AttendanceMonthState"];
+type MonthState = components["schemas"]["AttendanceMonthState"];
 
 /** What a page of people shows for its month: the strictest state among them, the lock to act on, the earliest re-lock. */
 export type PageState = { state: MonthState["state"]; lockId: string | null; /** No period lock covers the month of any of them. */ noLock: boolean; relockAt: string | null; people: number };

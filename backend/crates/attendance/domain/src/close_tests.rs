@@ -29,7 +29,6 @@ fn window(id: Uuid, start: time::Date, end: time::Date, in_force: bool) -> LockW
         lock_id: id,
         start,
         end,
-        branch: None,
         in_force,
         relock_at: (!in_force).then_some(AT),
     }
@@ -49,9 +48,9 @@ type Case = (
 
 #[test]
 fn the_month_state_table() {
-    let closed = |lock_id: Option<Uuid>| MonthState::Closed {
+    let closed = |lock_id| MonthState::Closed {
         lock_id,
-        no_period_lock: lock_id.is_none(),
+        no_period_lock: false,
     };
     let reopened = MonthState::Reopened {
         lock_id: L1,
@@ -205,7 +204,7 @@ fn strictest_is_closed_anywhere_then_reopened_then_open() {
         strictest(SEP, &[Some(B2), Some(B1)], &closes, &[]),
         MonthState::Closed {
             lock_id: None,
-            no_period_lock: true
+            no_period_lock: false
         }
     );
     assert_eq!(strictest(SEP, &[Some(B2)], &closes, &[]), MonthState::Open);
@@ -231,7 +230,7 @@ fn only_closed_refuses_writes() {
             MonthState::Open.as_str(),
             MonthState::Closed {
                 lock_id: None,
-                no_period_lock: true
+                no_period_lock: false
             }
             .as_str(),
             MonthState::Reopened {
@@ -247,7 +246,7 @@ fn only_closed_refuses_writes() {
     assert!(
         !MonthState::Closed {
             lock_id: None,
-            no_period_lock: true
+            no_period_lock: false
         }
         .takes_writes()
     );

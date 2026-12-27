@@ -294,7 +294,6 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.month.reopened": "{month} 근태는 기간 잠금 해제로 변경할 수 있습니다 · {at}에 다시 잠김",
   "attendanceRecords.month.reopenedOpenEnded": "{month} 근태는 기간 잠금 해제로 변경할 수 있습니다 · 다시 잠글 때까지",
   "attendanceRecords.month.locks": "기간 잠금 보기",
-  "attendanceRecords.grid.closedRow": "마감된 달은 저장할 수 없습니다 · 변경하려면 기간 잠금 해제를 요청합니다",
   "attendanceRecords.grid.editDiscardedClosed": "{name}의 줄이 화면에서 빠졌습니다 · 마감된 달이라 입력하던 값은 남기지 않았습니다",
   "attendanceRecords.card.closed": "{month} 마감 · 읽기만",
   "attendanceRecords.card.reopened": "잠정 · 기간 잠금 해제 중 · {at}에 다시 잠김",
