@@ -80,8 +80,7 @@ export function Refused({ view, refusals, past = false, code, plan = [] }: { vie
   const head = code && (named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && whyText(code));
   const own = { target: "_blank", rel: "noopener noreferrer", className: "link" };
   return (
-    <Banner tone="danger" live={code === undefined ? "polite" : undefined}>
-      {head && <p>{head}</p>}
+    <Banner tone="danger" live={code === undefined ? "polite" : undefined} title={head}>
       {lines.length > 0 && <ul className={css.list}>
         {lines.map((l) => (
           <li key={`${l.employee_id ?? l.org_unit_id}${l.why}`} className="row">

@@ -27,7 +27,7 @@ const failed = (failure: object, lines: object[] = []) => html(<CloseJobPanel vi
 const locked = (domain: string, lock_id: string) => ({ code: "period_locked", day: "2026-12-31", domain, lock_id, period_start: "2026-12-01", period_end: "2026-12-31" });
 const people = (count: number) => t("workplace.close.job.failure", { count });
 /** What the message says besides the refused lines: one fact each, after the plan's own counts. */
-const facts = (page: string) => [...page.matchAll(/<(?:p|li)>([^<]+)</g)].map((m) => m[1]).slice(1);
+const facts = (page: string) => [...page.matchAll(/<(?:p|li|strong[^>]*)>([^<]+)</g)].map((m) => m[1]).slice(1);
 
 test("a locked period is told once, as the period and the way to unlock it, not as people", () => {
   const page = failed({ code: "close_plan_refused", refusals: [locked("payroll", "l1"), locked("accounting", "l2")] });
