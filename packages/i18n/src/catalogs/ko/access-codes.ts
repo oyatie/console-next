@@ -112,7 +112,7 @@ export const koAccessCodes: Record<keyof typeof enAccessCodes, string> = {
   "accessCodes.caveat.scope_export": "내보내기는 이 범위 안 사람만",
   "accessCodes.caveat.tenant_wide_hr_basic": "명부 가져오기·사번 규칙·일괄 정정은 「전체」 범위 권한만",
   "accessCodes.caveat.tenant_wide_bulk_appointment": "여러 명 한꺼번에 발령은 「전체」 범위 권한만",
-  "accessCodes.caveat.workplace_records": "근무 일정 배정은 아직 법인·사업장 범위 권한만",
+  "accessCodes.caveat.workplace_records": "부서 범위 권한으로는 근무 일정을 배정할 수 없습니다",
   "accessCodes.caveat.exit_settlement_branch": "퇴직 정산·종결은 아직 지점 기준",
   "accessCodes.refusal.scope_node_closed": "종료된 법인이나 사업장에는 권한을 줄 수 없습니다",
   "accessCodes.reason.PROMOTION_OR_REASSIGNMENT": "업무 배정·변경",

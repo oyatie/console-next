@@ -109,7 +109,7 @@ export const enAccessCodes = {
   "accessCodes.caveat.scope_export": "Exports people inside this scope only",
   "accessCodes.caveat.tenant_wide_hr_basic": "Roster import, number rules and bulk corrections need a whole-tenant grant",
   "accessCodes.caveat.tenant_wide_bulk_appointment": "Appointing many people at once needs a whole-tenant grant",
-  "accessCodes.caveat.workplace_records": "Assigning schedules still needs a legal entity or workplace grant",
+  "accessCodes.caveat.workplace_records": "A department grant cannot assign schedules",
   "accessCodes.caveat.exit_settlement_branch": "Exit settlement and closing still follow the branch",
   "accessCodes.refusal.scope_node_closed": "A closed entity or workplace cannot be a scope",
   "accessCodes.reason.PROMOTION_OR_REASSIGNMENT": "New or changed duties",
