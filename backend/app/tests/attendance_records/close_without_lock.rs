@@ -140,6 +140,17 @@ async fn a_month_said_to_have_no_period_lock_can_be_locked_and_no_other_can(pool
             }
         }
         assert_eq!(no_period_lock(&admin, branch, month).await, free, "{case}");
+        let path = format!(
+            "/api/v1/attendance/people/{}/month?month={month}",
+            people[0]
+        );
+        let state = async || admin.call("GET", &path, None).await.1["month_state"].clone();
+        // A pay group's lock is not the one behind the close: no unlock of it opens the month.
+        let mut closed = json!({"state": "CLOSED", "lock_id": null});
+        if free {
+            closed["no_period_lock"] = json!(true);
+        }
+        assert_eq!(state().await, closed, "{case}");
         let body = json!({"domain": "payroll", "periodStart": format!("{month}-01"), "periodEnd": format!("{month}-{last}"), "reason": "Attendance close"});
         let (status, made) = admin.call("POST", "/api/v1/period-locks", Some(body)).await;
         let taken = if free {
@@ -149,6 +160,9 @@ async fn a_month_said_to_have_no_period_lock_can_be_locked_and_no_other_can(pool
         };
         assert_eq!(status, taken, "{case}: {made}");
         assert!(!no_period_lock(&admin, branch, month).await, "{case}");
+        if free {
+            assert_eq!(state().await["lock_id"], made["id"], "{case}");
+        }
     }
 }
 
