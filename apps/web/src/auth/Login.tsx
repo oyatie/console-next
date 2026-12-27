@@ -107,6 +107,10 @@ export function Login() {
   const [hashOtp, setHashOtp] = useState(() => readHashOtp());
   const [otp, setOtp] = useState(() => hashOtp ?? "");
   const codeFromHash = Boolean(hashOtp);
+  const [id, setId] = useState("");
+  const [idError, setIdError] = useState<string | null>(null);
+  const [pick, setPick] = useState<{ login: string; domains: string[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     // The link of a slip opened over this page changes the address only, and nothing loads anew.
     const read = () => {
@@ -122,10 +126,6 @@ export function Login() {
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
-  const [id, setId] = useState("");
-  const [idError, setIdError] = useState<string | null>(null);
-  const [pick, setPick] = useState<{ login: string; domains: string[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recovery, setRecovery] = useState<Recovery>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
