@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::save::{cell, save, scheduled};
 use super::support::{TestReads, assign, key, office, seed, world};
+use super::unscheduled::planned_once;
 use console_attendance_domain::schedule::Level;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -155,6 +156,7 @@ async fn two_thousand_people_page_stably_with_unpaged_counts_within_budget(owner
          SELECT '{org}', id, '{entity}', '{workplace}', '2020-01-02', 'HIRE', '{actor}', gen_random_uuid() FROM added;",
         org = w.org, entity = w.entity, workplace = w.workplaces[0], actor = w.admin,
     )).await;
+    planned_once(&w).await;
     for (limit, expected) in [(0, 1), (usize::MAX, 200)] {
         let board = w
             .store

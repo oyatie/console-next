@@ -157,6 +157,10 @@ pub async fn world(owner: PgPool) -> World {
              VALUES ('{org}', '{id}', '{entity}', '{w}', '2020-01-02', 'HIRE', '{admin}', gen_random_uuid());"
         ));
     }
+    // It worked here before a start was kept, so every day of its people counts.
+    sql.push_str(&format!(
+        "UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = '{org}';"
+    ));
     seed(&owner, sql).await;
     let store = PgAttendanceStore::new(runtime_role_pool(&owner).await);
     World {

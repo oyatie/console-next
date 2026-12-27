@@ -33,7 +33,7 @@ pub(crate) async fn close_checks(
     }
     let next = month_after(month)?;
     // The grid reads the same sources the counts below do; one it cannot read makes the check unavailable.
-    let blocking_marks =
+    let (blocking_marks, before_start) =
         records::close_marks::blocking_marks(tx, org, month, next - Duration::days(1), branch)
             .await
             .map_err(|error| match error {
@@ -56,6 +56,7 @@ pub(crate) async fn close_checks(
         pending_leave: pending,
         already_closed: closed,
         blocking_marks: Some(blocking_marks),
+        before_start: Some(before_start),
     })
 }
 pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, AttendanceStoreError> {
@@ -78,8 +79,11 @@ pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, Attendan
             serde_json::from_value(marks.clone()).map_err(|_| AttendanceStoreError::Conflict)?,
         ),
     };
+    // Closes recorded before those days were counted carry no such key either.
+    let before_start = value.get("before_start").and_then(Value::as_i64);
     if open_exceptions < 0
         || pending_leave < 0
+        || before_start.is_some_and(|count| count < 0)
         || blocking_marks.iter().flatten().any(|(_, count)| *count < 0)
     {
         return Err(AttendanceStoreError::Conflict);
@@ -89,6 +93,7 @@ pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, Attendan
         pending_leave,
         already_closed,
         blocking_marks,
+        before_start,
     })
 }
 

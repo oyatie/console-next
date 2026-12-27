@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::Person;
 use crate::schedule::read::shift_read;
-use crate::schedule::universe::Universe;
+use crate::schedule::universe::{NotYet, Universe};
 
 pub(crate) struct Evaluated {
     pub plan: DayPlan,
@@ -35,6 +35,8 @@ pub(crate) struct Evaluated {
     pub missing: [u32; 3],
     /// Recorded as hours without clock times.
     pub declared: bool,
+    /// Why a day with nothing recorded has no mark for the record or schedule it is without.
+    pub not_yet: Option<NotYet>,
 }
 
 /// Whether a day owes a schedule: a person on a leave of absence with nothing recorded owes none. Time recorded then
@@ -157,6 +159,15 @@ pub(crate) fn evaluate_day(
     if !owes_schedule(off_work, entry) {
         marks.retain(|m| *m != Mark::NoSchedule);
     }
+    // What was recorded is judged on any day.
+    let not_yet = if kind.is_none() && !marks.is_empty() {
+        u.beginnings.not_yet(date, plan.kind)
+    } else {
+        None
+    };
+    if not_yet.is_some() {
+        marks.clear();
+    }
     let intervals = std::mem::take(&mut rec.intervals);
     let planned_vs_actual = match declared {
         Some(d) => declared_planned_vs_actual(&plan, d),
@@ -172,6 +183,7 @@ pub(crate) fn evaluate_day(
         half_leave,
         missing,
         declared: declared.is_some(),
+        not_yet,
     }
 }
 
@@ -243,9 +255,15 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
 pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) -> GridCell {
     let live = entry.filter(|x| x.kind != EntryKind::Void);
     let r = e.recognition;
+    let shift = e.plan.shift.as_ref();
     GridCell {
         date,
         plan_kind: e.plan.kind,
+        shift: shift.map(|s| Window {
+            start: s.start,
+            end: s.end,
+        }),
+        slot_code: shift.and(e.plan.slot_code.clone()),
         entry_id: entry.map(|x| x.id),
         entry_kind: live.map(|x| x.kind),
         segments: live.map(|x| x.segments.clone()).unwrap_or_default(),

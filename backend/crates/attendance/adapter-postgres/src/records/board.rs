@@ -127,7 +127,7 @@ impl PgAttendanceStore {
             move |tx| {
                 Box::pin(async move {
                     let today = today_kst();
-                    let date = q.date.unwrap_or(today - time::Duration::days(1));
+                    let date = q.date.unwrap_or(today);
                     let org = load_org(tx).await?;
                     let lead = lead(date);
                     let u = Universe::load(tx, org, (lead.year(), date.year())).await?;
@@ -187,6 +187,9 @@ impl PgAttendanceStore {
                     let mut records = DayRecords::load(tx, caller.org_id, from, date, &ids).await?;
                     let part_time = PartTime::load(tx, &ids, lead, date).await?;
                     let judged = date < today;
+                    // A person still waiting for a record or a schedule is no one to fold away as in
+                    // order, while the rows fit one page.
+                    let one_page = people.len() <= super::RECORDS_PAGE_LIMIT;
                     let closes = Closes::load(tx).await?;
                     let mut ledger = Ledger::default();
                     let mut marks = MarkCounts::default();
@@ -211,9 +214,11 @@ impl PgAttendanceStore {
                             &part_time,
                             |d| rules.weekly(d),
                         )?;
-                        let Some((_, _, e, mut entry)) = week.pop() else {
+                        let Some((_, _, mut e, mut entry)) = week.pop() else {
                             continue;
                         };
+                        // Clocked in and not yet out is no gap before the day has ended.
+                        e.marks.retain(|m| judged || *m != Mark::MissingOut);
                         // The oldest issue of the month is still looked for in the days before.
                         for (d, _, _, entry) in week {
                             records
@@ -244,7 +249,7 @@ impl PgAttendanceStore {
                             day: day_read(date, e, entry),
                             month_state: closes.state(date, &[branch_of(&u, p)]),
                         };
-                        let counted = classify(&mut ledger, judged, &row.day);
+                        let counted = classify(&mut ledger, &row.day);
                         let name = group_name(&u.org, p);
                         let g = groups
                             .entry((
@@ -276,10 +281,12 @@ impl PgAttendanceStore {
                         let open = q.unit_id.is_some() && q.unit_id == p.unit;
                         if counted == Counted::DayOff {
                             g.rest += 1;
-                        } else if row.day.marks.is_empty() {
+                        } else if counted == Counted::Subject && row.day.marks.is_empty() {
                             g.normal += 1;
                         }
-                        if (q.all_rows && !q.issues_only) || open || !row.day.marks.is_empty() {
+                        let whole =
+                            (q.all_rows || one_page && counted == Counted::Open) && !q.issues_only;
+                        if whole || open || !row.day.marks.is_empty() {
                             g.rows.push(row);
                         } else {
                             g.hidden += 1;

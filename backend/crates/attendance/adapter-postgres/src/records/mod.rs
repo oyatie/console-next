@@ -149,6 +149,7 @@ mod tests {
             contractual: Vec::new(),
             loaded_years: Vec::new(),
             floors: Vec::new(),
+            beginnings: Default::default(),
         }
     }
 

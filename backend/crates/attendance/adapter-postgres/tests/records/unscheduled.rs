@@ -3,12 +3,29 @@
 
 use console_attendance_adapter_postgres::{BoardQuery, GridQuery};
 use console_attendance_domain::records::Mark;
-use console_attendance_domain::schedule::DayKind;
+use console_attendance_domain::schedule::{DayKind, Level};
 use sqlx::PgPool;
 use time::{Duration, macros::date};
 
 use super::save::{cell, save, scheduled};
-use super::support::{TestReads, key, seed, today};
+use super::support::{TestReads, World, assign, key, office, seed, today};
+
+/// One person had a schedule in January 2026 and nobody has had one since, so everybody is short of
+/// one: before a company's first schedule nobody would be.
+pub async fn planned_once(w: &World) {
+    let (p, _) = w
+        .store
+        .create_pattern(&w.hr(), &key(), office("January"))
+        .await
+        .unwrap();
+    let mut january = assign(Level::Person, w.people[0], p.id, date!(2026 - 01 - 01));
+    january.effective_to = Some(date!(2026 - 01 - 31));
+    january.reason = "TEMPORARY".into();
+    w.store
+        .assign_schedule(&w.hr(), &key(), january)
+        .await
+        .unwrap();
+}
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn unscheduled_people_are_visible_and_never_normal_at_two_thousand(owner: PgPool) {

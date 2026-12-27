@@ -218,6 +218,12 @@ pub struct GridCell {
     #[serde(with = "iso_date")]
     pub date: Date,
     pub plan_kind: DayKind,
+    /// The hours the day is scheduled for, breaks included.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shift: Option<Window>,
+    /// The name its rotation gives those hours.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slot_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entry_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]

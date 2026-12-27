@@ -14,6 +14,9 @@ pub struct CloseChecks {
     /// The grid's blocking marks in the close's scope, counted by mark. `None` for a close
     /// recorded before they were checked; such a snapshot never makes a month ready.
     pub blocking_marks: Option<BTreeMap<Mark, i64>>,
+    /// Person-days before the company started that are without a record or a schedule: they hold nothing, and the
+    /// close names them. `None` for a close recorded before they were counted.
+    pub before_start: Option<i64>,
 }
 impl CloseChecks {
     #[must_use]
@@ -59,6 +62,14 @@ impl CloseChecks {
             })),
             None => {}
         }
+        if let Some(count) = self.before_start.filter(|count| *count > 0) {
+            checks.push(row(
+                "before_start",
+                true,
+                Some(true),
+                Some(count.to_string()),
+            ));
+        }
         checks
     }
 }
@@ -84,6 +95,7 @@ mod tests {
                 pending_leave: 0,
                 already_closed: false,
                 blocking_marks: Some(BTreeMap::new()),
+                before_start: Some(0),
             }
             .ready()
         );
@@ -93,9 +105,30 @@ mod tests {
                 pending_leave: 2,
                 already_closed: false,
                 blocking_marks: Some(BTreeMap::new()),
+                before_start: Some(0),
             }
             .ready()
         );
+    }
+    #[test]
+    fn days_before_the_start_hold_nothing_and_are_named() {
+        let checks = |before_start| CloseChecks {
+            open_exceptions: 0,
+            pending_leave: 0,
+            already_closed: false,
+            blocking_marks: Some(BTreeMap::new()),
+            before_start,
+        };
+        let named = |before_start| {
+            assert!(checks(before_start).ready());
+            let row = checks(before_start).read().into_iter();
+            row.filter(|c| c.key == "before_start")
+                .map(|c| (c.ok, c.warn, c.note))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(named(Some(62)), [(true, Some(true), Some("62".into()))]);
+        assert_eq!(named(Some(0)), []);
+        assert_eq!(named(None), []);
     }
     #[test]
     fn close_requires_a_grid_without_blocking_marks_and_names_them() {
@@ -104,6 +137,7 @@ mod tests {
             pending_leave: 0,
             already_closed: false,
             blocking_marks: Some([(Mark::NoSchedule, 22), (Mark::NoRecord, 3)].into()),
+            before_start: Some(0),
         };
         assert!(!checks.ready());
         let read = checks.read();
