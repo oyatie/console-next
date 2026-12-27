@@ -12897,7 +12897,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the signed-in employee's own payroll draft-line readiness rows (Cedar employee_self_read; no tenant pay grant) */
+        /** List the time on the signed-in employee's own issued payslips, never a run before its payslip is issued (Cedar employee_self_read; no tenant pay grant) */
         get: operations["listMyPayrollLines"];
         put?: never;
         post?: never;
@@ -66068,7 +66068,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Page of the caller's own payroll draft-line rows, newest run period first. */
+            /** @description Page of the caller's own payroll lines with an issued payslip, newest run period first. */
             200: {
                 headers: {
                     [name: string]: unknown;
