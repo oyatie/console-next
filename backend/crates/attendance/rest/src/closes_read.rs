@@ -8,6 +8,21 @@ pub(crate) struct CloseListQuery {
     month: String,
     branch_id: Option<Uuid>,
 }
+#[derive(Serialize)]
+struct MonthCloseItemDto {
+    branch_scope: String,
+    closed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    close: Option<MonthCloseDto>,
+    no_period_lock: bool,
+    open_exceptions: i64,
+    pending_leave: i64,
+}
+#[derive(Serialize)]
+pub(crate) struct MonthCloseBoardDto {
+    month: String,
+    items: Vec<MonthCloseItemDto>,
+}
 pub(crate) async fn list_closes(
     State(state): State<AttendanceRestState>,
     headers: HeaderMap,
@@ -46,6 +61,15 @@ pub(crate) async fn list_closes(
         Some(preflight)
     } else {
         None
+    };
+    // The list holds one workplace's close at most, the requested one's.
+    let no_period_lock = match closes.iter().find_map(|close| close.branch_id) {
+        Some(branch) => state
+            .store
+            .no_period_lock(*p.org_id.as_uuid(), month, branch)
+            .await
+            .map_err(RestError::store)?,
+        None => false,
     };
     let mut subjects: Vec<_> = closes
         .iter()
@@ -98,6 +122,7 @@ pub(crate) async fn list_closes(
                 .iter()
                 .any(|check| check.key == "not_already_closed" && !check.ok),
             close: None,
+            no_period_lock: false,
             open_exceptions: open(&preflight.checks, "open_exceptions")?,
             pending_leave: open(&preflight.checks, "pending_leave")?,
         }]
@@ -113,6 +138,7 @@ pub(crate) async fn list_closes(
                         .map(|id| id.to_string())
                         .unwrap_or_else(|| "org".into()),
                     closed: true,
+                    no_period_lock: no_period_lock && close.branch_id.is_some(),
                     close: Some(MonthCloseDto::from(close)),
                     open_exceptions,
                     pending_leave,

@@ -132,6 +132,9 @@ pub struct DayRead {
     /// On the person's own month: clock events no record of the day has taken in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<OwnClock>,
+    /// On the person's month: whether the day takes writes, by the workplace they have on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub month_state: Option<MonthState>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]

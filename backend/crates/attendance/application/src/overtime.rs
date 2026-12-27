@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use console_attendance_domain::close::MonthState;
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -109,6 +110,8 @@ pub struct OvertimeRegister {
     pub decisions: Vec<OvertimeDecision>,
     pub sources: Vec<OvertimeSourceRow>,
     pub minutes_approvals: Vec<MinutesApprovalRead>,
+    /// Whether the date takes decisions, by the workplace the person has on it.
+    pub month_state: MonthState,
 }
 
 /// An approval, in minutes, of overtime typed as hours, or the cancellation of one.

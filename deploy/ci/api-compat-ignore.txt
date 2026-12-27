@@ -91,7 +91,9 @@ POST /api/v1/me/profile/reveal added the new `BANK_ACCOUNT` enum value to the `f
 # Reviewed OpenAPI drift correction: the reason of a substitute assignment was declared as free text,
 # but the released server has only ever stored these five codes: the check on
 # attendance_substitutions.reason_kind (migration 0188) refused every other value with a server
-# error, which is now a validation error. Released web clients preset one that was never stored.
+# error, which is now a validation error. One request that worked is refused now: a code with blanks
+# around it, which that server trimmed. Released web clients trim it themselves, and preset a value
+# that was never stored.
 # backend/app/tests/attendance_records/substitution_reasons.rs covers the five and another value.
 # Keep this exact line; other properties and endpoints remain errors. Remove when no supported
 # released baseline declares the property as free text.

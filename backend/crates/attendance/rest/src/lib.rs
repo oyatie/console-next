@@ -922,21 +922,6 @@ impl From<ClosePreflightRead> for ClosePreflightDto {
         }
     }
 }
-#[derive(Serialize)]
-struct MonthCloseItemDto {
-    branch_scope: String,
-    closed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    close: Option<MonthCloseDto>,
-    open_exceptions: i64,
-    pending_leave: i64,
-}
-#[derive(Serialize)]
-struct MonthCloseBoardDto {
-    month: String,
-    items: Vec<MonthCloseItemDto>,
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CloseBody {

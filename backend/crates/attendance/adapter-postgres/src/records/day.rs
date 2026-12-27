@@ -237,6 +237,7 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         off_work: e.off_work,
         half_leave: e.half_leave,
         clock: None,
+        month_state: None,
     }
 }
 

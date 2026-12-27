@@ -259,13 +259,15 @@ impl PgAttendanceStore {
                     }
                     let mut clocks = clocks(tx, &[employee], first, last).await?;
                     let mut clocks = clocks.remove(&employee).unwrap_or_default();
-                    for day in &mut days {
+                    let closes = Closes::load(tx).await?;
+                    let month_state = closes.state(first, &branches);
+                    for (day, branch) in days.iter_mut().zip(branches) {
+                        day.month_state = Some(closes.state(day.date, &[branch]));
                         let clock = clocks.remove(&day.date);
                         let entry = day.entry.as_ref();
                         day.clock =
                             clock.filter(|_| entry.is_none_or(|e| e.kind == EntryKind::Void));
                     }
-                    let month_state = Closes::load(tx).await?.state(first, &branches);
                     // Each version shows as the day does: a filled break only while unscheduled.
                     let kinds: HashMap<Date, DayKind> =
                         days.iter().map(|d| (d.date, d.plan.kind)).collect();

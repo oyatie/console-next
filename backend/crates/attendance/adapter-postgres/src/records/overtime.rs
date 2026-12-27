@@ -3,6 +3,7 @@ use console_attendance_application::CallerScope;
 use console_attendance_application::overtime::{
     OvertimeAction, OvertimeDecision, OvertimeDecisionInput,
 };
+use console_attendance_domain::close::MonthState;
 use console_attendance_domain::records::{IntervalCategory, IntervalReason, Thresholds};
 use console_kernel_core::OrgId;
 use console_platform_db::{with_audits, with_org_snapshot};
@@ -19,8 +20,22 @@ use crate::PgAttendanceStore;
 use crate::schedule::org::{Person, load_org};
 use crate::schedule::universe::Universe;
 use crate::schedule::{
-    ScheduleStoreError as Error, audit, claim_key, codes, fingerprint, lock_months,
+    Closes, ScheduleStoreError as Error, audit, claim_key, codes, fingerprint, lock_months,
 };
+
+/// The state of `date`'s month at the workplace the person has on that date.
+async fn month_state(
+    tx: &mut Transaction<'_, Postgres>,
+    p: &Person,
+    date: Date,
+) -> Result<MonthState, Error> {
+    let org = load_org(tx).await?;
+    let branch = p
+        .workplace_id
+        .and_then(|w| org.workplaces.get(&w))
+        .and_then(|w| w.branch_id);
+    Ok(Closes::load(tx).await?.state(date, &[branch]))
+}
 
 /// A closed month is frozen: a decision into it waits until the month is reopened.
 pub(crate) async fn refuse_closed_month(
@@ -28,18 +43,10 @@ pub(crate) async fn refuse_closed_month(
     p: &Person,
     date: Date,
 ) -> Result<(), Error> {
-    let org = load_org(tx).await?;
-    let branch = p
-        .workplace_id
-        .and_then(|w| org.workplaces.get(&w))
-        .and_then(|w| w.branch_id);
-    if crate::schedule::closed_months(tx, &[branch])
-        .await?
-        .contains(&(date.year(), u8::from(date.month())))
-    {
-        return Err(Error::Conflict(codes::MONTH_CLOSED));
+    if month_state(tx, p, date).await?.takes_writes() {
+        return Ok(());
     }
-    Ok(())
+    Err(Error::Conflict(codes::MONTH_CLOSED))
 }
 
 pub(crate) async fn person(
@@ -209,6 +216,7 @@ impl PgAttendanceStore {
                     decisions,
                     sources,
                     minutes_approvals,
+                    month_state: month_state(tx, &p, date).await?,
                 })
             })
         })

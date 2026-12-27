@@ -98,6 +98,7 @@ mod tests {
             off_work,
             half_leave: Vec::new(),
             clock: None,
+            month_state: None,
         }
     }
 

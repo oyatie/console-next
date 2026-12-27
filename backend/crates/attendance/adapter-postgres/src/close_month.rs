@@ -29,6 +29,26 @@ impl PgAttendanceStore {
         .await
     }
 
+    /// Whether the workplace's close alone holds the month: it takes no writes, and no effective
+    /// payroll lock, of the company or of a pay group, covers any day of it.
+    pub async fn no_period_lock(
+        &self,
+        org_id: Uuid,
+        month: Date,
+        branch: Uuid,
+    ) -> Result<bool, AttendanceStoreError> {
+        let next = month_after(month)?;
+        with_org_conn::<_, _, AttendanceStoreError>(&self.pool, OrgId::from_uuid(org_id), move |tx| {
+            Box::pin(async move {
+                let locked: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM period_locks WHERE domain='payroll' AND period_lock_effective(period_locks) AND period_start < $2 AND period_end >= $1)",
+                ).bind(month).bind(next).fetch_one(tx.as_mut()).await?;
+                Ok(!locked && !schedule::Closes::load(tx).await?.state(month, &[Some(branch)]).takes_writes())
+            })
+        })
+        .await
+    }
+
     pub async fn close_month(
         &self,
         caller: &CallerScope,

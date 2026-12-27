@@ -2,6 +2,7 @@
 type: object
 required: [decisions, sources, minutes_approvals]
 properties:
+  month_state: { $ref: '#/components/schemas/AttendanceMonthState', description: 'Whether work_date takes a decision, by the workplace the person has on that date.' }
   decisions: { type: array, items: { $ref: '#/components/schemas/AttendanceOvertimeDecision' } }
   sources:
     type: array

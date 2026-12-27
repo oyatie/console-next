@@ -3,11 +3,18 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 //! Attendance record reads commit one batched access log record before returning personal data.
 
+#[allow(dead_code)] // Of its two helpers, only the second workplace is used here.
+#[path = "support/places.rs"]
+mod places;
 #[path = "support/http.rs"]
 mod support;
 #[path = "access_log_reads/support.rs"]
 mod transport;
 
+#[path = "attendance_records/close_without_lock.rs"]
+mod close_without_lock;
+#[path = "attendance_records/moved_month.rs"]
+mod moved_month;
 #[path = "attendance_access_log/org.rs"]
 mod org;
 #[path = "attendance_records/punch_identity.rs"]
