@@ -8,6 +8,7 @@ use time::{Date, Duration};
 use uuid::Uuid;
 
 use super::support::{TestReads, World, future, seed, world};
+use super::unscheduled::planned_once;
 
 /// The days of `first`'s month on which `who` is short of a schedule, as the month grid marks them.
 async fn short_of_a_schedule(w: &World, first: Date, who: Uuid) -> Vec<Date> {
@@ -37,7 +38,8 @@ async fn a_leave_of_absence_or_a_return_still_ahead_decides_which_days_owe_a_sch
     owner: PgPool,
 ) {
     let w = world(owner).await;
-    // Nobody has a schedule. The first person has been on a leave of absence since September and returns on the
+    planned_once(&w).await;
+    // Nobody has a schedule any more. The first person has been on a leave of absence since September and returns on the
     // 11th of a month still ahead; the second starts one on the 6th.
     let first = future();
     let (away, back) = (first + Duration::days(5), first + Duration::days(10));
