@@ -7,13 +7,6 @@
   min-width: 0;
 }
 
-.sectionWrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
 .sectionTools {
   display: inline-flex;
   align-items: center;
@@ -57,15 +50,41 @@
   min-width: 0;
 }
 
+.clock {
+  margin-inline-start: auto;
+}
+
+/* Two rows of figures with room for a note that does not fit beside its figure: the days under them never move. */
+.figures {
+  display: grid;
+  min-height: calc(var(--row-h) * 3 + var(--space-2));
+}
+
+/* What a day's line does not say follows it without a rule between them. */
+.dayNotes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.days:global(.table) tr:has(+ :global(.table__detail)) td {
+  border-block-end: 0;
+}
+
+.days:global(.table) :global(.table__detail) td {
+  padding-block-start: 0;
+}
+
 /* A list holds one row more than its empty table from the first frame (loading, failed, empty, or a preview's few rows
    and the table's top rule all fit it), so a read that lands never moves the sections under it. */
 .reserve {
   min-height: calc(var(--row-h) * 7);
 }
 
-/* A week of shifts: its heading row, seven days and the table's rules. */
+/* A week of days: its heading row, seven days and the table's rules. */
 .reserveWeek {
-  min-height: calc(var(--row-h) * 9);
+  min-height: calc(var(--row-h) * 8 + var(--space-1));
 }
 
 .baselineWrap {
@@ -77,6 +96,48 @@
 @media (--phone) {
   .filters {
     width: 100%;
+  }
+
+  /* Four columns in the width of a phone, each day as high as a finger needs. */
+  table.days:global(.table) {
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .days:global(.table) th {
+    width: 29%;
+    height: var(--row-h-sm);
+  }
+
+  .days:global(.table) th:first-child {
+    width: 16%;
+  }
+
+  /* A word for the whole day ("Weekly rest day") keeps to one line. */
+  .days:global(.table) tr > :not(:last-child) {
+    padding-inline-end: 0;
+  }
+
+  .days:global(.table) th:last-child {
+    width: 26%;
+  }
+
+  table.days:global(.table) tbody td {
+    height: var(--target);
+  }
+
+  .days:global(.table) tbody tr:has(+ :global(.table__detail)) td {
+    height: auto;
+    padding-block-start: var(--space-2);
+  }
+
+  .days:global(.table) tbody :global(.table__detail) td {
+    height: auto;
+    padding-inline-start: calc(16% + var(--cell-px));
+  }
+
+  .reserveWeek {
+    min-height: calc(var(--row-h-sm) + var(--target) * 7 + var(--space-2));
   }
 
   .railStack {
@@ -91,9 +152,5 @@
   .railLinks {
     flex-direction: row;
     flex-wrap: wrap;
-  }
-
-  .desktopDash {
-    display: none;
   }
 }

@@ -139,19 +139,17 @@ export function MeClocks({ records, shift }: { records: readonly OwnAttendanceRe
         title={t("me.attendance.records.title")}
         actions={!all && records.length > LATEST ? <Button size="sm" variant="ghost" onClick={() => setAll(true)}>{t("me.attendance.desk.clocks.all", { count: records.length })}</Button> : undefined}
       />
-      {records.length === 0 ? <None title={t("me.attendance.records.empty")} /> : (
-        <Table
-          label={t("me.attendance.records.title")}
-          mobileLayout="rows"
-          rows={all ? [...records] : records.slice(0, LATEST)}
-          rowId={r => r.id}
-          columns={[
-            { header: t("me.attendance.records.col.date"), cell: r => fmtDateShortWeekday(r.work_date) },
-            { header: t("me.attendance.records.col.kind"), emphasis: "strong", cell: r => <ClockKind record={r} open={open} /> },
-            { header: t("me.attendance.records.col.time"), cell: r => <time dateTime={r.occurred_at}>{fmtTimeKst(r.occurred_at)}</time> },
-          ]}
-        />
-      )}
+      <Table
+        label={t("me.attendance.records.title")}
+        mobileLayout="rows"
+        rows={all ? [...records] : records.slice(0, LATEST)}
+        rowId={r => r.id}
+        columns={[
+          { header: t("me.attendance.records.col.date"), cell: r => fmtDateShortWeekday(r.work_date) },
+          { header: t("me.attendance.records.col.kind"), emphasis: "strong", cell: r => <ClockKind record={r} open={open} /> },
+          { header: t("me.attendance.records.col.time"), cell: r => <time dateTime={r.occurred_at}>{fmtTimeKst(r.occurred_at)}</time> },
+        ]}
+      />
     </section>
   );
 }

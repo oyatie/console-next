@@ -131,8 +131,8 @@ Partially exposed operations keep their current route and component; their refus
 | `POST /api/v1/hr/attendance-import/{run_id}/apply` | exposed | expose | `/attendance?tab=import` · `ImportConsoleView` applies validated import runs with acknowledgement. |
 | `POST /api/v1/hr/attendance-import/{run_id}/dry-run` | exposed | expose | `/attendance?tab=import` · `ImportConsoleView` runs dry-run validation and exception checks. |
 | `GET /api/v1/hr/attendance-records` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
-| `GET /api/v1/hr/attendance-records/me` | exposed | expose | `/me/attendance` · `MeAttendanceSections` displays the signed-in employee's clock records. |
-| `POST /api/v1/hr/attendance-records/me` | exposed | expose | `/me/attendance` · `MeAttendanceSections` records clock-in and clock-out punches for the signed-in employee. |
+| `GET /api/v1/hr/attendance-records/me` | exposed | expose | `/me/attendance` · `MeAttendanceDesk` lists the signed-in employee's clock records; on a phone they place the clock button. |
+| `POST /api/v1/hr/attendance-records/me` | exposed | expose | `/me/attendance` · `ClockButton` records clock-in and clock-out punches for the signed-in employee. |
 | `GET /api/v1/hr/attendance-summary` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `GET /api/v1/hr/leave-balances` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `GET /api/v1/hr/minimum-wage` | exposed | expose | `/people/new` · `RegisterDeskForm` shows the monthly amount beside the pay and warns when the pay is under it. |
@@ -155,10 +155,10 @@ Partially exposed operations keep their current route and component; their refus
 | `POST /api/v1/attendance/exceptions` | exposed | expose | `/attendance?tab=issues` · `IssuesConsoleView` opens attendance exceptions from the board. |
 | `GET /api/v1/attendance/exceptions/{exception_id}` | exposed | expose | `/attendance` · `IssuesConsoleView` loads attendance exception details and evidence in the side record pane. |
 | `POST /api/v1/attendance/exceptions/{exception_id}/resolve` | exposed | expose | `/attendance?tab=issues` · `IssuesConsoleView` resolves open attendance exceptions. |
-| `GET /api/v1/attendance/me/exceptions` | exposed | expose | `/me/attendance` · `MeAttendanceSections` displays the signed-in employee's attendance exceptions. |
-| `GET /api/v1/attendance/me/month` | exposed | expose | `/me/attendance` · `MeAttendanceDesk` displays the signed-in employee's own days, weeks, overtime decisions and corrections. |
+| `GET /api/v1/attendance/me/exceptions` | exposed | expose | `/me/attendance` · `MeAttendanceDesk` displays the signed-in employee's attendance exceptions. |
+| `GET /api/v1/attendance/me/month` | exposed | expose | `/me/attendance` · `MeAttendanceDesk` and, on a phone, `MeMonth` display the signed-in employee's own days, weeks, overtime decisions and corrections. |
 | `GET /api/v1/attendance/me/schedule` | exposed | expose | `/leave` · `LeaveRequestPage` reads the signed-in employee's work schedule to count scheduled workdays across multi-day leave ranges. |
-| `GET /api/v1/attendance/me/week52` | exposed | expose | `/me/attendance` · `MeAttendanceSections` displays the signed-in employee's weekly 52-hour projection. |
+| `GET /api/v1/attendance/me/week52` | exposed | expose | `/me/desk` · `MeDeskPage` displays the signed-in employee's hours of the week. |
 | `GET /api/v1/attendance/substitution-candidates` | exposed | expose | `/attendance?tab=day` · `SubstitutionsSheet` searches eligible shift substitution candidates. |
 | `GET /api/v1/attendance/substitutions` | exposed | expose | `/attendance?tab=day` · `SubstitutionsSheet` lists scheduled shift substitutions. |
 | `POST /api/v1/attendance/substitutions` | exposed | expose | `/attendance?tab=day` · `SubstitutionsSheet` records shift substitutions. |

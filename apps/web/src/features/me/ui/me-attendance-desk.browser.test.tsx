@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { expect as expectElement, type Route } from "@playwright/test";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDateShortWeekday, fmtMonth, fmtTimeKst } from "@console/i18n/format";
+import { fmtDateShortWeekday, fmtMinutes, fmtMonth, fmtTimeKst } from "@console/i18n/format";
 import { mountBrowserModule, type MountedGallery } from "../../../lib/gallery-browser-test";
 import { addDays, nextMonday, nextMonthFirst } from "../../../ui/date/days";
 
@@ -15,6 +15,8 @@ const NOW = `${TODAY}T14:00:00+09:00`;
 let app: MountedGallery;
 let clocks: { id: string; kind: Kind; work_date: string; occurred_at: string; state_after: string }[];
 let shift: object | undefined;
+/** What a day holds beside its plan. */
+let worked: Record<string, Partial<S["OwnAttendanceMonth"]["days"][number]>>;
 /** The months whose reads wait to be let go, or of one read alone: `schedule 2026-12`. */
 let held: Map<string, (() => void)[]>;
 
@@ -30,6 +32,7 @@ function ownMonth(month: string): S["OwnAttendanceMonth"] {
       date: addDays(monday, n),
       plan: n < 5 ? { kind: "WORK", holiday_work: false, shift: { start: 480, end: 1020, breaks: [], minutes: 540 } } : { kind: "REST_DAY", holiday_work: false },
       expected_minutes: 0, approved_minutes: 0, planned_overtime_minutes: 0, waiting_minutes: 0, marks: [],
+      ...worked[addDays(monday, n)],
     });
   }
   return { month, days, weeks, overtime: [], corrections: [] };
@@ -42,12 +45,9 @@ async function serve(route: Route) {
   if (waits) await new Promise<void>(go => waits.push(go));
   const json = (body: object) => route.fulfill({ json: body });
   if (url.pathname.endsWith("/release-toggles")) return json({ enabled: ["attendance-self-clock"] });
-  if (url.pathname.endsWith("/access/me")) return json({ is_ops: false, entries: [{ domain: "attendance", enforcement: "ENFORCED", level: "edit" }] });
   if (url.pathname.endsWith("/users/me")) return json({ employee_id: "e1", employee_link_status: "LINKED" });
   if (url.pathname.endsWith("/attendance/me/month")) return json(ownMonth(month));
   if (url.pathname.endsWith("/attendance/me/exceptions")) return json({ items: [{ id: month, kind: "LATE", work_date: `${month}-03`, status: "OPEN", detail: `Late in ${month}` }], total: 1 });
-  if (url.pathname.endsWith("/attendance/me/schedule")) return json({ days: ownMonth(month).days.filter(d => d.date.startsWith(month)).map(({ date, plan }) => ({ date, ...plan })) });
-  if (url.pathname.endsWith("/attendance/me/week52")) return json({ status: "not_available" });
   if (!url.pathname.endsWith("/attendance-records/me")) return route.fulfill({ status: 404, json: {} });
   if (route.request().method() === "POST") {
     clocks = [record((route.request().postDataJSON() as { kind: Kind }).kind, new Date(NOW).toISOString()), ...clocks];
@@ -79,7 +79,7 @@ beforeAll(async () => {
   await app.page.route("**/api/v1/**", serve);
 }, 60_000);
 afterAll(async () => { await app?.close(); }, 60_000);
-beforeEach(() => { clocks = []; shift = undefined; held = new Map(); });
+beforeEach(() => { worked = {}; clocks = []; shift = undefined; held = new Map(); });
 
 const grid = (month: string) => app.page.getByRole("grid", { name: t("me.attendance.desk.month.title", { month: fmtMonth(month) }), exact: true });
 const button = (kind: Kind) => app.page.getByRole("button", { name: t(kind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut"), exact: true });
@@ -88,8 +88,8 @@ const receipt = (kind: Kind) => app.page.locator("[data-status-dock]").getByText
 async function open(width = 1440) {
   await app.page.setViewportSize({ width, height: 900 });
   await app.page.reload();
-  await expectElement(app.page.getByText("Late in 2026-11")).toBeVisible();
-  // The held place of the next press gives way to its button when the grant is read, which a phone asks for only with its lists.
+  if (width > 1000) await expectElement(app.page.getByText("Late in 2026-11")).toBeVisible();
+  // The held place of the next press gives way to its button when the records are read.
   await expectElement(button(clocks[0]?.kind === "CLOCK_IN" ? "CLOCK_OUT" : "CLOCK_IN")).toBeVisible();
 }
 /** Where everything in the page stands and what it says. */
@@ -156,26 +156,39 @@ test.each([
   await expectElement(grid("2026-11")).toHaveCount(0);
 });
 
-test("on a phone the old month's lists stay until the next month's are there, and none of its figures after that", async () => {
+test("on a phone the old month stays until the next one is there, and the clock button where it was", async () => {
   await open(390);
-  const reads = ["exceptions 2026-12", "schedule 2026-12"];
-  reads.forEach(read => held.set(read, []));
-  const scheduled = app.page.getByText(t("me.attendance.schedule.days"), { exact: true }).locator("..");
-  const days = (count: number) => t("me.attendance.schedule.daysValue", { count });
-  // The lists do not wait for the schedule.
-  await expectElement(scheduled).toContainText(days(21));
-  const before = await drawn("[data-read-region]");
+  held.set("month 2026-12", []);
+  const table = (month: string) => app.page.getByRole("table", { name: t("me.attendance.desk.month.title", { month: fmtMonth(month) }), exact: true });
+  await expectElement(table("2026-11")).toBeVisible();
+  const [body, clock] = [await drawn("main table"), await button("CLOCK_IN").boundingBox()];
   await step("attendanceRecords.toolbar.nextMonth").click();
-  await expect.poll(() => reads.map(read => held.get(read)!.length)).toEqual([1, 1]);
-  const region = app.page.locator("main [data-read-region]").first();
-  await expectElement(region).toHaveAttribute("aria-busy", "true");
-  expect(await drawn("[data-read-region]")).toEqual(before);
-  await expectElement(scheduled).toContainText(days(21));
-  // The schedule answers last: by then nothing marks the month as loading any more.
-  held.get(reads[0]!)![0]!();
-  await expectElement(app.page.getByText("Late in 2026-12")).toBeVisible();
-  await expectElement(region).not.toHaveAttribute("aria-busy");
-  await expectElement(scheduled).not.toContainText(days(21));
-  held.get(reads[1]!)![0]!();
-  await expectElement(scheduled).toContainText(days(23));
+  await expect.poll(() => held.get("month 2026-12")!.length).toBe(1);
+  expect(await drawn("main table")).toEqual(body);
+  expect(await button("CLOCK_IN").boundingBox()).toEqual(clock);
+  held.get("month 2026-12")![0]!();
+  await expectElement(table("2026-12")).toBeVisible();
+  await expectElement(table("2026-11")).toHaveCount(0);
+});
+
+test("on a phone nothing moves when the days, and with them the clock button, arrive", async () => {
+  held.set("month 2026-11", []);
+  // Figures whose notes need a line of their own.
+  worked = {
+    "2026-11-03": { worked_minutes: 1110, approved_minutes: 750, waiting_minutes: 690 },
+    "2026-11-04": { clock: { in_minutes: 480, out_minutes: 1020 } },
+  };
+  await app.page.setViewportSize({ width: 390, height: 900 });
+  await app.page.reload();
+  const label = app.page.getByText(t("me.attendance.days.worked"), { exact: true });
+  await expectElement(label).toBeVisible();
+  await expect.poll(() => held.get("month 2026-11")!.length).toBe(1);
+  await expectElement(button("CLOCK_IN")).toBeVisible();
+  await app.page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const first = await app.page.locator('[data-bone="row"]').first().boundingBox();
+  held.get("month 2026-11")![0]!();
+  const table = app.page.locator("main table");
+  await expectElement(table).toBeVisible();
+  await expectElement(app.page.getByText(`${t("me.attendance.desk.status.WAITING")} ${fmtMinutes(690)}`)).not.toHaveCount(0);
+  expect(Math.round((await table.boundingBox())!.y)).toBe(Math.round(first!.y));
 });

@@ -38,7 +38,7 @@ const month: OwnMonth = {
 };
 const clockIn = { id: "c1", kind: "CLOCK_IN", work_date: "2026-11-10", occurred_at: "2026-11-09T22:52:00Z", state_after: "CLOCKED_IN" };
 
-const state = vi.hoisted(() => ({ month: undefined as unknown, clocks: [] as unknown[], shift: undefined as unknown, level: "edit", released: true, reads: [] as string[], failed: undefined as unknown, exceptions: [] as unknown[] }));
+const state = vi.hoisted(() => ({ month: undefined as unknown, clocks: [] as unknown[], shift: undefined as unknown, policy: true, released: true, reads: [] as string[], failed: undefined as unknown, exceptions: [] as unknown[] }));
 
 vi.mock("../../../lib/react/use-desktop", () => ({ useIsDesktop: () => true }));
 vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: () => state.released, useReleaseTogglesReady: () => true }));
@@ -55,9 +55,8 @@ vi.mock("@tanstack/react-query", async original => ({
     state.reads.push(path);
     if (state.failed && path.endsWith("/attendance/me/month")) return { isPending: false, error: state.failed, data: undefined, refetch: vi.fn() };
     const data = path.endsWith("/attendance/me/month") ? state.month
-      : path.endsWith("/attendance-records/me") ? { items: state.clocks, console_clock_out: true, open_shift: state.shift }
+      : path.endsWith("/attendance-records/me") ? { items: state.clocks, console_clock_out: state.policy, open_shift: state.shift }
       : path.endsWith("/attendance/me/exceptions") ? { items: state.exceptions }
-      : path.endsWith("/access/me") ? { is_ops: false, entries: [{ domain: "attendance", enforcement: "ENFORCED", level: state.level, scope: { kind: "TENANT" } }] }
       : path.endsWith("/users/me") ? { employee_id: "e1", employee_link_status: "LINKED" }
       : undefined;
     return { isPending: false, error: null, data, refetch: vi.fn() };
@@ -69,7 +68,7 @@ beforeAll(async () => {
   vi.useFakeTimers({ now: new Date("2026-11-10T00:12:00Z") });
 });
 afterAll(() => void vi.useRealTimers());
-beforeEach(() => Object.assign(state, { month, clocks: [clockIn], shift: undefined, level: "edit", released: true, reads: [], failed: undefined, exceptions: [] }));
+beforeEach(() => Object.assign(state, { month, clocks: [clockIn], shift: undefined, policy: true, released: true, reads: [], failed: undefined, exceptions: [] }));
 
 /** The page as its reader hears it: text only, one space between elements. */
 const text = () => renderToStaticMarkup(<MeAttendancePage />).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -126,13 +125,13 @@ test("a clock record says a state only while it is open or was never closed", ()
   expect(list).not.toContain(t("me.attendance.records.col.state"));
 });
 
-test("the clock button is offered only where clocking is released and granted", () => {
+test("the clock button is offered only where clocking is released and the policy allows it", () => {
   const offered = () => renderToStaticMarkup(<MeAttendancePage />).includes(`>${t("me.attendance.records.clockOut")}<`);
   expect(offered()).toBe(true);
   state.released = false;
   expect(offered()).toBe(false);
   state.released = true;
-  state.level = "view";
+  state.policy = false;
   expect(offered()).toBe(false);
 });
 
@@ -204,7 +203,7 @@ test.each([[503, "common.loadFailed.title"], [403, "common.denied.title.plain"]]
   state.failed = new ApiError(status, status === 403 ? "forbidden" : "service_unavailable", "Refused");
   const page = text();
   expect(page).toContain(t(title));
-  for (const absent of ["me.attendance.schedule.refusedTitle", "me.attendance.desk.noDays", "me.attendance.desk.waiting"] as const) expect(page).not.toContain(t(absent));
+  for (const absent of ["me.attendance.desk.noDays", "me.attendance.desk.waiting"] as const) expect(page).not.toContain(t(absent));
 });
 
 test("only a decision's own words are called a reason; a finding still open shows what was found", () => {
@@ -221,7 +220,6 @@ test("a month with no days of mine says so and keeps my clock records", () => {
   state.month = { month: "2026-11", days: [], weeks: [], overtime: [], corrections: [] };
   const page = text();
   expect(page).toContain(t("me.attendance.desk.noDays"));
-  expect(page).not.toContain(t("me.attendance.schedule.refusedTitle"));
   expect(page).toContain(`${t("me.attendance.desk.scheduled", { month: fmtMonth("2026-11", "name") })} ${t("me.attendance.schedule.daysValue", { count: 0 })}`);
   expect(page).toContain(t("me.attendance.desk.decisions.empty"));
   expect(page).toContain("07:52 KST");

@@ -1,12 +1,12 @@
 {
   "baseline": {
-    "apps/web/src/features/me/ui/me-attendance-page.tsx#MeAttendancePage": 33,
+    "apps/web/src/features/me/ui/me-attendance-page.tsx#MeAttendancePage": 25,
     "apps/web/src/features/me/ui/me-desk-page.tsx#MeDeskPage": 27,
     "apps/web/src/features/team/ui/team-page.tsx#TeamPage": 11
   },
   "newScreens": {
     "apps/web/src/features/me/ui/me-attendance-page.tsx#MeAttendancePage": {
-      "FACT": 17,
+      "FACT": 9,
       "REFUSAL": 5,
       "EMPTY": 1,
       "LEGAL": 0,

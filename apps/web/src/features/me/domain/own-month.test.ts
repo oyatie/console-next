@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { compactHours, dayState, monthFigures, monthOfWeek, weekBar, weekShown, type OwnDay, type OwnMonth } from "./own-month";
+import { compactHours, dayGroups, dayState, monthFigures, monthOfWeek, weekBar, weekShown, type OwnDay, type OwnMonth } from "./own-month";
 
 const day = (date: string, over: Partial<OwnDay> = {}): OwnDay => ({
   date,
@@ -41,16 +41,18 @@ test("the month's figures leave out the neighbouring days of its first and last 
       { date: "2026-11-03", status: "NOT_WORK", minutes: 40 },
     ],
     days: [
-      day("2026-10-30", { approved_minutes: 600, waiting_minutes: 600 }),
-      day("2026-11-03", { approved_minutes: 120 }),
-      day("2026-11-06", { waiting_minutes: 90 }),
+      day("2026-10-30", { approved_minutes: 600, waiting_minutes: 600, worked_minutes: 600, night_minutes: 60 }),
+      day("2026-11-03", { approved_minutes: 120, worked_minutes: 600, night_minutes: 60 }),
+      day("2026-11-06", { waiting_minutes: 90, clock: { in_minutes: 480, out_minutes: 1110 } }),
+      // On leave: nothing worked, and nothing to count either.
+      day("2026-11-05", { off_work: "ANNUAL_LEAVE" }),
       day("2026-11-10"),
       day("2026-11-12", { planned_overtime_minutes: 120 }),
       day("2026-11-14", { plan: rest, planned_overtime_minutes: 240 }),
     ],
   };
   expect(monthFigures(data, "2026-11-10")).toEqual({
-    scheduled: 4, elapsed: 3, approved: 120, planned: 120, plannedOnRestDays: 240, waiting: 90, refused: 2,
+    days: 1, minutes: 600, night: 60, uncounted: 1, scheduled: 5, elapsed: 4, approved: 120, planned: 120, plannedOnRestDays: 240, waiting: 90, refused: 2,
   });
 });
 
@@ -94,4 +96,18 @@ test("a grid cell prints whole hours bare and minutes in full", () => {
   expect(compactHours(120)).toBe("2");
   expect(compactHours(90)).toBe("1:30");
   expect(compactHours(65)).toBe("1:05");
+});
+
+test("my days start with today, then what is to come, then the newest day gone by; days nobody planned are one line", () => {
+  const open = { kind: "NO_SCHEDULE", holiday_work: false } as const;
+  const days = [
+    day("2026-11-01", { plan: open }), day("2026-11-02", { plan: open }), day("2026-11-03", { plan: open, clock: { in_minutes: 480 } }), day("2026-11-04"),
+    day("2026-11-05"),
+    day("2026-11-06"), day("2026-11-07", { plan: open }), day("2026-11-08", { plan: open }), day("2026-11-10", { plan: open }),
+  ];
+  const lines = (today: string) => dayGroups(days, today)?.map(g => [g.id, g.lines.map(l => l.day.date.slice(8) + (l.to ? `-${l.to.slice(8)}` : "")).join(" ")]);
+  expect(lines("2026-11-05")).toEqual([["today", "05"], ["upcoming", "06 07-08 10"], ["past", "04 03 01-02"]]);
+  // Another month has no groups: it is read from its first day on.
+  expect(lines("2026-12-05")).toBeUndefined();
+  expect(dayGroups([day("2026-11-05")], "2026-11-05")?.map(g => g.id)).toEqual(["today"]);
 });
