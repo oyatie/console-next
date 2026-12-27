@@ -35,7 +35,7 @@ test("a loaded list leads to a slip for everybody, and a slip with the date of b
   // A print that ends at once takes the slips off the page again.
   await admin.evaluate(() => { window.print = () => undefined; });
   await codes.getByRole("button", { name: t("accounts.logins.print") }).click();
-  const slip = admin.locator("[data-print-only] > section").filter({ hasText: first!.name });
+  const slip = admin.locator("[data-print-only] > article").filter({ hasText: first!.name });
   const paper = (await slip.textContent())!;
   const code = /[0-9A-Z]{5}-[0-9A-Z]{5}/.exec(paper)![0];
   expect(paper).not.toContain(first!.birth.slice(2).replaceAll("-", ""));
@@ -70,5 +70,5 @@ test("a loaded list leads to a slip for everybody, and a slip with the date of b
   await codes.getByRole("button", { name: t("uiSheet.close") }).last().click();
   await go(admin, "/people?bulk=logins");
   await admin.locator("#people-logins").click();
-  await expect(admin.getByRole("dialog", { name: t("accounts.logins.made", { count: 2 }), exact: true })).toContainText(t("accounts.logins.left.SIGNED_IN", { count: 1, names: "" }));
+  await expect(admin.getByRole("dialog", { name: t("accounts.logins.made", { count: 2 }), exact: true })).toContainText(t("accounts.logins.left.SIGNED_IN") + t("common.headcount", { count: 1 }));
 });
