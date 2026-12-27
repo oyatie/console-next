@@ -73,7 +73,7 @@ export const weekUncounted = ({ uncounted = [], clocked_minutes: clocked = 0 }: 
 /** "08:00–17:00 · break 1:00": the window, then its breaks as a duration. */
 export function shiftText(s: Shift): string {
   const rest = s.end - s.start - workMinutes(s);
-  const span = t("attendancePatterns.shift.span", { start: clockText(s.start), end: clockText(s.end) });
+  const span = spanText(s);
   return rest ? t("attendancePatterns.shift.withBreak", { span, rest: duration(rest) }) : span;
 }
 
@@ -111,11 +111,13 @@ export const heldRowText = ({ code, message, employee_number, person }: RowFound
     : code === "employee_name_mismatch" && employee_number ? t("attendance.import.numberOf", { name: person.name })
       : t("attendance.import.idOf", { name: [person.name, person.employee_number].filter(Boolean).join(" ") });
 
+export const spanText = ({ start, end }: { start: number; end: number }) => t("attendancePatterns.shift.span", { start: clockText(start), end: clockText(end) });
+
 /** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", "8h+2 · no clock times", or its kind (absent …). */
-export function entryText({ kind, segments, declared, break_minutes }: Pick<Entry, "kind" | "segments" | "declared" | "break_minutes">): string {
+export function entryText({ kind, segments, declared, break_minutes, break_added }: Pick<Entry, "kind" | "segments" | "declared" | "break_minutes" | "break_added">): string {
   if (kind === "TIMES") {
-    const spans = segments.map((w) => t("attendancePatterns.shift.span", { start: clockText(w.start), end: clockText(w.end) })).join(", ");
-    return break_minutes === undefined ? spans : t("attendance.hours.entry.withBreak", { value: spans, break: duration(break_minutes) });
+    const spans = segments.map(spanText).join(", ");
+    return break_minutes === undefined ? spans : t(break_added ? "attendance.hours.entry.withAddedBreak" : "attendance.hours.entry.withBreak", { value: spans, break: duration(break_minutes) });
   }
   if (kind === "CLOCK_IN_ONLY") return t("attendanceRecords.entry.inOnly", { time: clockText(segments[0]?.start ?? 0) });
   if (kind === "DECLARED" && declared) {

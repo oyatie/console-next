@@ -13,7 +13,7 @@ mod recognition_interval;
 mod weekly;
 mod words;
 
-pub use breaks::with_break;
+pub use breaks::{MovedBreak, moved_breaks, with_break};
 pub use declared::{
     BUCKET_KEYS, Classified, DAY_MINUTES, Declared, HOLIDAY, NIGHT, OVERTIME,
     UNSCHEDULED_REGULAR_MINUTES, classify, declared_planned_vs_actual, evaluate_declared,

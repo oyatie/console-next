@@ -7,9 +7,10 @@ use console_attendance_application::records_read::{
     RecognitionRead,
 };
 use console_attendance_domain::records::{
-    BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, OffWork, PlannedVsActual,
-    RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual, declared_planned_vs_actual,
-    evaluate_declared, evaluate_with_decisions, marks, with_break,
+    BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, MovedBreak, OffWork,
+    PlannedVsActual, RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual,
+    declared_planned_vs_actual, evaluate_declared, evaluate_with_decisions, marks, moved_breaks,
+    with_break,
 };
 use console_attendance_domain::schedule::{DayKind, DayPlan, Window};
 use sqlx::{Postgres, Transaction};
@@ -30,6 +31,7 @@ pub(crate) struct Evaluated {
     pub planned_vs_actual: PlannedVsActual,
     pub off_work: Option<OffWork>,
     pub half_leave: Vec<HalfLeave>,
+    pub moved_breaks: Vec<MovedBreak>,
     /// The minutes missing late, early and between with no leave taken out of them: what a month
     /// close stores and payroll reads.
     pub missing: [u32; 3],
@@ -149,6 +151,8 @@ pub(crate) fn evaluate_day(
     // A record is owed for a day that has ended, unless leave or a leave of absence took the person off work.
     let off_work = records.off_work.get(&(p.id, date)).copied();
     let owed = date < today && off_work.is_none();
+    let on_shift = plan.kind == DayKind::Work || plan.holiday_work;
+    let moved_breaks = moved_breaks(segments, gap, plan.shift.as_ref().filter(|_| on_shift));
     let mut marks = marks(
         plan.kind,
         plan.holiday_work,
@@ -173,6 +177,7 @@ pub(crate) fn evaluate_day(
         planned_vs_actual,
         off_work,
         half_leave,
+        moved_breaks,
         missing,
         declared: declared.is_some(),
     }
@@ -251,6 +256,7 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         planned_vs_actual: Some(pva),
         off_work: e.off_work,
         half_leave: e.half_leave,
+        moved_breaks: e.moved_breaks,
         clock: None,
     }
 }

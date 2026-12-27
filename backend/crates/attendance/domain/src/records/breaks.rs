@@ -7,6 +7,7 @@
 use super::HalfLeave;
 use super::recognise::{Minutes, scheduled};
 use crate::schedule::{DayKind, Shift, Window};
+use serde::Serialize;
 
 /// A recorded day in minutes: what was recorded, what the contract asks for, and the breaks
 /// that come off the record.
@@ -19,7 +20,8 @@ pub(super) struct AsTaken {
 
 /// How far a gap may lie from the planned break and still be it. A clocked lunch rarely meets
 /// the planned minute. The price: an errand this close to a lunch that was taken as well counts
-/// as that lunch, and nothing asks about it (9-10:30,11:30-18 with lunch at 12 is 8 hours).
+/// as that lunch (9-10:30,11:30-18 with lunch at 12 is 8 hours). Nothing asks about it; the day
+/// names the gap ([`moved_breaks`]).
 const NEAR_BREAK_MINUTES: u16 = 30;
 
 /// `gap`: the minutes the entry itself leaves out (a length typed after one span, or the gaps
@@ -50,7 +52,7 @@ pub(super) fn as_taken(
         },
         (Some(_), _) => gaps_as_breaks(day, spans, planned),
     };
-    half.map_or(taken, |half| beside_leave(taken, planned, half))
+    half.map_or(taken, |half| beside_leave(taken, spans, planned, half))
 }
 
 /// Where a typed length of break lies: in the planned breaks, the longest first, then in the
@@ -95,28 +97,61 @@ fn typed_break(span: Window, minutes: u16, planned: &[Window], shift: Option<&Sh
     taken
 }
 
-fn gaps_as_breaks(day: AsTaken, spans: &[Window], planned: &[Window]) -> AsTaken {
+/// The gaps between `spans` near a planned break, each with the one break it stands for: the
+/// nearest, and of two as near the one closer to its length.
+fn stand_ins(spans: &[Window], planned: &[Window]) -> Vec<MovedBreak> {
     let apart = |gap: &Window, b: &Window| {
         b.start
             .saturating_sub(gap.end)
             .max(gap.start.saturating_sub(b.end))
     };
-    // A gap stands for the break nearest to it, never for one further off as well.
-    let stands_for = |gap: &Window, b: &Window| {
-        let nearest = planned.iter().map(|other| apart(gap, other)).min();
-        nearest.is_some_and(|n| n <= NEAR_BREAK_MINUTES && apart(gap, b) == n)
-    };
-    let gaps: Vec<Window> = spans
+    let length = |w: &Window| w.end - w.start;
+    spans
         .windows(2)
         .map(|pair| Window {
             start: pair[0].end,
             end: pair[1].start,
         })
-        .filter(|gap| gap.start < gap.end && planned.iter().any(|b| stands_for(gap, b)))
-        .collect();
+        .filter(|gap| gap.start < gap.end)
+        .filter_map(|taken| {
+            let near = |b: &&Window| {
+                (
+                    apart(&taken, b),
+                    length(&taken).abs_diff(length(b)),
+                    b.start,
+                )
+            };
+            let planned = *planned.iter().min_by_key(near)?;
+            (apart(&taken, &planned) <= NEAR_BREAK_MINUTES).then_some(MovedBreak { planned, taken })
+        })
+        .collect()
+}
+
+/// A planned break and the gap that stands for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct MovedBreak {
+    pub planned: Window,
+    pub taken: Window,
+}
+
+/// The planned breaks of a day that a gap at another time stands for: one that reaches outside
+/// the planned minutes. `gap` as for the reading of the day.
+#[must_use]
+pub fn moved_breaks(spans: &[Window], gap: Option<u16>, shift: Option<&Shift>) -> Vec<MovedBreak> {
+    let (Some(_), Some(shift)) = (gap, shift) else {
+        return Vec::new();
+    };
+    let mut moved = stand_ins(spans, &shift.breaks);
+    moved.retain(|m| m.taken.start < m.planned.start || m.taken.end > m.planned.end);
+    moved
+}
+
+fn gaps_as_breaks(day: AsTaken, spans: &[Window], planned: &[Window]) -> AsTaken {
+    let found = stand_ins(spans, planned);
+    let gaps: Vec<Window> = found.iter().map(|m| m.taken).collect();
     let (replaced, kept): (Vec<Window>, Vec<Window>) = planned
         .iter()
-        .partition(|b| gaps.iter().any(|gap| stands_for(gap, b)));
+        .partition(|b| found.iter().any(|m| m.planned == **b));
     // A break taken at another time only moves the work it displaced: the work done in the
     // planned break stands for the work missed in the gap, minute for minute.
     let worked = Minutes::of(&replaced).and(day.recorded);
@@ -133,17 +168,22 @@ fn gaps_as_breaks(day: AsTaken, spans: &[Window], planned: &[Window]) -> AsTaken
 }
 
 /// On a day with half of it off, work done in a planned break stands for the work the leave
-/// leaves open, minute for minute; only the rest of it is work outside the schedule.
-fn beside_leave(day: AsTaken, planned: &[Window], half: HalfLeave) -> AsTaken {
+/// leaves open, minute for minute; only the rest of it is work outside the schedule. It never
+/// makes up for coming late to the half worked.
+fn beside_leave(day: AsTaken, spans: &[Window], planned: &[Window], half: HalfLeave) -> AsTaken {
     let worked = day.recorded.minus(day.breaks);
     let in_break = worked.and(Minutes::of(planned)).minus(day.scheduled);
     let missing = day.scheduled.minus(worked);
-    let open = missing.count().saturating_sub(day.scheduled.count() / 2);
-    let moved = in_break.count().min(open);
     // The leave excuses its own end of the day, so what is made up starts at the other one.
+    let late = match half {
+        HalfLeave::Am => Minutes::default(),
+        HalfLeave::Pm => missing.before(spans.first().map_or(0, |s| s.start)),
+    };
+    let open = missing.count().saturating_sub(day.scheduled.count() / 2);
+    let moved = in_break.count().min(open.saturating_sub(late.count()));
     let made_up = match half {
         HalfLeave::Am => missing.minus(missing.first(missing.count() - moved)),
-        HalfLeave::Pm => missing.first(moved),
+        HalfLeave::Pm => missing.minus(late).first(moved),
     };
     AsTaken {
         scheduled: day.scheduled.minus(made_up).or(in_break.first(moved)),

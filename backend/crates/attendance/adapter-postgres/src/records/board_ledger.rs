@@ -99,6 +99,7 @@ mod tests {
             planned_vs_actual: None,
             off_work,
             half_leave: Vec::new(),
+            moved_breaks: Vec::new(),
             clock: None,
         }
     }

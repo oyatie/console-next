@@ -187,6 +187,8 @@
     { "raw": "9-18/60, 15, 15", "expect": "TIMES 09:00-18:00 break 01:30" },
     { "raw": "22-7/60,15+", "expect": "TIMES 22:00-31:00 break 01:15" },
     { "raw": "9-18/60,5", "expect": "refused break_in_minutes" },
+    { "raw": "9-18/+60", "expect": "refused entry_unreadable" },
+    { "raw": "9-18/ +60", "expect": "refused entry_unreadable" },
     { "raw": "9-18/60,", "expect": "refused entry_unreadable" },
     { "raw": "9-18/60,15/15", "expect": "refused entry_unreadable" },
     { "raw": "9-18 휴게 60,12-13", "expect": "refused entry_unreadable" },

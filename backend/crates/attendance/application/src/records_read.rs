@@ -3,7 +3,7 @@
 
 use console_attendance_domain::close::MonthState;
 use console_attendance_domain::records::{
-    Declared, EntryKind, HalfLeave, Mark, OffWork, Recognition, RecognitionInterval,
+    Declared, EntryKind, HalfLeave, Mark, MovedBreak, OffWork, Recognition, RecognitionInterval,
 };
 use console_attendance_domain::schedule::{DayKind, Window};
 use serde::Serialize;
@@ -136,6 +136,9 @@ pub struct DayRead {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
+    /// The planned breaks that a gap between the times stands for at another time.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moved_breaks: Vec<MovedBreak>,
     /// On the person's own month: clock events no record of the day has taken in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<OwnClock>,
