@@ -10,7 +10,10 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, search, params, children, ...props }: { to: string; search?: object; params?: object; children: ReactNode }) => <span {...props} data-to={`${to}?${JSON.stringify(search ?? params)}`}>{children}</span>,
 }));
 const unlocks = vi.hoisted(() => ({ allowed: true }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (feature: string, scope: string) => unlocks.allowed && feature === "period_lock_manage" && scope === "tenant" }));
+vi.mock("@tanstack/react-query", async (original) => ({
+  ...(await original<object>()),
+  useQuery: () => ({ data: { is_ops: false, entries: [{ domain: "exceptions", level: "edit", enforcement: "ENFORCED", scope: { kind: unlocks.allowed ? "TENANT" : "WORKPLACE" } }] } }),
+}));
 beforeAll(async () => {
   await loadCatalog("en");
   i18n.set("en");

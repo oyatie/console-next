@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
@@ -5,7 +6,9 @@ import { Banner } from "../../../ui/banner/banner";
 import { Chip } from "../../../ui/chip";
 import { WORKPLACE_CLOSE_STATE } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
-import { useCan } from "../../../reference/authz/ui/use-can";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
+import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import type { CloseJob, ClosePlanView } from "../../../reference/close/api";
 import { jobCounts } from "../../../reference/close/domain/plan";
 import { refusedLines, subjectName, whyText, type CloseRefusal } from "../../../reference/close/present";
@@ -68,7 +71,8 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
  * without, it answers a press and is read out.
  */
 export function Refused({ view, refusals, past = false, code, plan = [] }: { view: ClosePlanView; refusals: readonly CloseRefusal[]; past?: boolean; code?: string; plan?: CloseJob["lines"] }) {
-  const unlocks = useCan()("period_lock_manage", "tenant");
+  const access = useQuery({ ...myAccessQuery, refetchOnMount: false }).data;
+  const unlocks = !!access && accessRefusal(access, operationAccess["GET /api/v1/period-locks"]) === null;
   const lines = refusedLines(refusals, unlocks, past);
   const named = lines.filter((l) => !l.subject).length;
   // Exits and group transfers are recorded when a close is planned and may have taken effect, whatever `done` says; only a
