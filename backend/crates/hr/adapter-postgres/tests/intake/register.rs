@@ -155,6 +155,18 @@ async fn a_future_hire_date_is_pre_hire_until_the_runner_onboards_on_the_day(poo
         state,
         ("SCHEDULED".into(), start.clone(), Some("PRE_HIRE".into()))
     );
+    // Nobody was asked for an acknowledgement, so neither the event nor its planned start claims one.
+    let claimed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM employee_lifecycle_events l, \
+           LATERAL (SELECT value FROM jsonb_each(l.signoffs) \
+             UNION ALL SELECT value FROM jsonb_each(l.scheduled_request->'signoffs')) ack \
+         WHERE l.employee_id = $1 AND ack.value = 'true'::jsonb",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(claimed, 0, "an acknowledgement nobody gave");
     let bound = |pool: PgPool| async move {
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM employment_source_bindings WHERE employee_id = $1",
