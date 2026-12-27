@@ -40,6 +40,8 @@ export function breakOf(title: string): { reading: "break" | "breakStart" | "bre
   return { reading: m[3] ? "breakStart" : m[4] ? "breakEnd" : "break", pair: `${m[1]} ${m[2]}${m[5]}` };
 }
 const kindOf = (title: string) => known.get(whole(title)) ?? null;
+/** A title that says what stands in its row. */
+export const isRowTitle = (title: string) => Boolean(kindOf(title) ?? sideOf(title) ?? breakOf(title)) || isTotalRow(title);
 export const isTotalRow = (title: string) => attendanceRowTitles.total.includes(whole(title));
 
 /** The column of row titles in a sheet that does not name it: most of what it holds are titles, remarks aside. */

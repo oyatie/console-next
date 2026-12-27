@@ -27,6 +27,41 @@ describe("the days of a pasted sheet", () => {
     expect(values(times)).toEqual({ "0/10-01": "9-18", "1/10-17": "10-19" });
   });
 
+  test("a second line of days is one whatever stands beside it, however long it is", () => {
+    const [came, went, date] = [words.clockIn[0]!, words.clockOut[0]!, words.date[0]!], head = (days: readonly string[]) => row("employeeno|name|rowtype", days);
+    const on20th = [...fill(4, ""), "8"], both = { "0/10-01": "8h", "0/10-20": "8h" };
+    // 1 to 15 over 16 to 31: the 31st stands beside the heading.
+    for (const lead of ["||", `||${date}`, `|${date}|`, `${date}||`, "|| ", "|Team B|"]) {
+      const p = read(october, head(run(1, 15)), row(`20007|Kim|${BASIC}`, ["8"]), row(lead, run(16, 31)), row(`20007|Kim|${BASIC}`, [...on20th, ...fill(10, ""), "7"]));
+      expect([values(p), p.titles, p.left], lead).toEqual([{ ...both, "0/10-31": "7h" }, [], []]);
+      const times = clocks(october, head(run(1, 15)), row(`20007|Kim|${came}`, ["9"]), row(`||${went}`, ["18"]), row(lead, run(16, 31)), row(`20007|Kim|${came}`, ["", "10"]), row(`||${went}`, ["", "19"]));
+      expect(values(times), lead).toEqual({ "0/10-01": "9-18", "0/10-17": "10-19" });
+    }
+    // The other way round, with the totals behind the last day of each line.
+    const total = titles.total[0]!, moved = read(october, head([...run(1, 16), total]), row(`20007|Kim|${BASIC}`, ["8", ...fill(15, ""), "8"]), row(`||${date}`, [...run(17, 31), total]), row(`20007|Kim|${BASIC}`, [...fill(3, ""), "8", ...fill(11, ""), "8"]));
+    expect([values(moved), moved.checks ?? []]).toEqual([both, []]);
+    // Weekdays above the second line.
+    const named = read(october, head(run(1, 15)), row(`20007|Kim|${BASIC}`, ["8"]), row("||", fill(16, "").map((_, i) => ["Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"][i % 7]!)), row("||", run(16, 31)), row(`20007|Kim|${BASIC}`, on20th));
+    expect([values(named), named.left]).toEqual([both, []]);
+    // Working days only.
+    const weeks = read(october, head(["1", "2", ...run(5, 9), ...run(12, 16)]), row(`20007|Kim|${BASIC}`, ["8"]), row(`||${date}`, [...run(19, 23), ...run(26, 30)]), row(`20007|Kim|${BASIC}`, ["", "8"]));
+    expect(values(weeks)).toEqual(both);
+    // A short last week with the word for it.
+    expect(values(read(october, head(run(1, 4)), row(`20007|Kim|${BASIC}`, ["8"]), row(`||${date}`, ["19", "20"]), row(`20007|Kim|${BASIC}`, ["", "8"])))).toEqual(both);
+  });
+
+  test("hours that happen to count on stay hours, and a strange word beside them refuses the sheet", () => {
+    const head = row("employeeno|name|rowtype", run(1, 15)), kim = row(`20007|Kim|${BASIC}`, fill(5, "8")), over = titles.overtime[0]!;
+    for (const line of [`||${over}`, `20007|Kim|${over}`]) expect(values(read(october, head, kim, row(line, run(1, 5))))["0/10-05"], line).toBe("8h+5h");
+    expect(read(october, head, kim, row("||extra", run(2, 6)))).toMatchObject({ cells: [], refusal: "uncertainDays", refusedDays: "2–6" });
+    // Five evenings that each end an hour later.
+    const times = clocks(october, head, row(`20007|Kim|${words.clockIn[0]}`, fill(5, "9")), row(`||${words.clockOut[0]}`, run(16, 20)));
+    expect(values(times)).toMatchObject({ "0/10-01": "9-16", "0/10-05": "9-20" });
+    // Totals and gaps make no line of days.
+    expect(clocks(october, row("employeeno|name", ["1", "2", titles.total[0]!]), "20007|Kim|9-18||", "||1|2|3", "20047|Lee|9-18||").refusal).not.toBe("uncertainDays");
+    expect(clocks(october, row("employeeno|name", run(1, 15)), "20007|Kim|9-18", "||1||2|3||4|||5", "20047|Lee|9-18").refusal).not.toBe("uncertainDays");
+  });
+
   test("weekly blocks and a heading repeated on the next page keep their own days", () => {
     const head = (days: readonly string[]) => row("employeeno|name|rowtype", days);
     const p = read(october, head(run(1, 7)), row(`20007|Kim|${BASIC}`, ["8"]), "October 2|", head(run(8, 14)), row(`20007|Kim|${BASIC}`, ["7"]), head(run(8, 14)), row(`20047|Lee|${BASIC}`, ["6"]));

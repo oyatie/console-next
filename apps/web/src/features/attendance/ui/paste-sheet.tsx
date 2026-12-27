@@ -21,6 +21,14 @@ function remembered(): TitleAnswers {
   }
 }
 
+function remember(answers: TitleAnswers) {
+  try {
+    localStorage.setItem(memory(), JSON.stringify(answers));
+  } catch {
+    return; // Asked again next time.
+  }
+}
+
 /** A paste under review: read again with each answer about a row title, and the answers are kept once it is taken. */
 export function PasteSheet({ read, onAccept, ...shown }: Pick<PasteRead, "read" | "people"> & { month: string; onClose: () => void; onAccept: (plan: PasteResult) => void }) {
   const [answers, setAnswers] = useState(remembered);
@@ -31,11 +39,7 @@ export function PasteSheet({ read, onAccept, ...shown }: Pick<PasteRead, "read" 
     setPlan(read(next));
   };
   const accept = () => {
-    if (plan.titles?.length) {
-      try {
-        localStorage.setItem(memory(), JSON.stringify(answers));
-      } catch { /* asked again next time */ }
-    }
+    if (plan.titles?.length) remember(answers);
     onAccept(plan);
   };
   return <PastePreviewSheet {...shown} plan={plan} onAnswer={answer} onAccept={accept} />;
