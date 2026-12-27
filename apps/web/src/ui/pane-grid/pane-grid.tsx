@@ -214,14 +214,18 @@ export function PaneGrid({
     else go();
   }, []);
 
+  // Any other key, click or change may change what the warning was about, so the next Escape asks again.
+  const disarm = useCallback((e?: Event) => {
+    // A tick is left to its change (onChangeCapture below), as every other field is: the click comes before the field's
+    // own handler, and drawing in between would put the field back to its old value.
+    if (e && isTick(e.target)) return;
+    clickedRef.current = e?.type === "click" ? liveRef.current.armedFor : null;
+    setArmedFor(null);
+  }, []);
+
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    // Any other key, click or input may change what the warning was about, so the next Escape asks again.
-    const disarm = (e?: Event) => {
-      clickedRef.current = e?.type === "click" ? liveRef.current.armedFor : null;
-      setArmedFor(null);
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       const { openRecord: rec, openRelated: rel, full: isFull, onFull: setFull, closingKey: closing, armedFor: warned } = liveRef.current;
       // Enter and Space press a control: the click they make withdraws it, after its handler was asked.
@@ -248,17 +252,12 @@ export function PaneGrid({
     };
     root.addEventListener("keydown", onKeyDown, true);
     // On the page: a control outside the grid (a figure above it) can leave the record too.
-    // A tick is left to its change (onChangeCapture below), as every other field is: this comes before the field's own
-    // handler, and drawing in between would put the field back to its old value.
-    const onClick = (e: Event) => {
-      if (!isTick(e.target)) disarm(e);
-    };
-    document.addEventListener("click", onClick, true);
+    document.addEventListener("click", disarm, true);
     return () => {
       root.removeEventListener("keydown", onKeyDown, true);
-      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("click", disarm, true);
     };
-  }, [closePane]);
+  }, [closePane, disarm]);
 
   useEffect(() => {
     const prevDepth = prevDepthRef.current;
@@ -298,10 +297,8 @@ export function PaneGrid({
     <div
       ref={rootRef}
       className={s.grid}
-      onChangeCapture={e => {
-        if (!isTick(e.target) && ![recordRef.current, relatedRef.current].some(pane => pane?.contains(e.target as Node))) return;
-        clickedRef.current = null;
-        setArmedFor(null);
+      onChangeCapture={({ target }) => {
+        if (isTick(target) || [recordRef.current, relatedRef.current].some(pane => pane?.contains(target as Node))) disarm();
       }}
       data-pane-grid=""
       data-depth={depth}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-/* oxlint-disable react/jsx-no-literals -- Browser-only component fixture. */
+/* oxlint-disable react/jsx-no-literals, react/only-export-components -- Browser-only component fixture. */
 import { useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { loadCatalog } from "@console/i18n";
