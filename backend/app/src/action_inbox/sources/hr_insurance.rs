@@ -15,13 +15,7 @@ pub(crate) async fn page(
     register: &super::super::request_register::Register,
     log_access: bool,
 ) -> Result<ActionInboxSourcePage, KernelError> {
-    let register = async {
-        super::super::request_register::get(pool, register, principal.org_id, query.as_of)
-            .await
-            .map_err(|error| {
-                HrError::from_kernel(super::super::source_failure("hr_insurance", error))
-            })
-    };
+    let (register, org, as_of) = (register.clone(), principal.org_id, query.as_of);
     let service = HrService::new(pool.clone());
     let request = FilingQuery {
         state: Some("PENDING".into()),
@@ -33,7 +27,18 @@ pub(crate) async fn page(
         .insurance_inbox_page_with_register(
             principal.clone(),
             request,
-            register,
+            move |conn| {
+                Box::pin(async move {
+                    super::super::request_register::get_in(conn, &register, org, as_of)
+                        .await
+                        .map_err(|error| {
+                            HrError::from_kernel(super::super::source_failure(
+                                "hr_insurance",
+                                error,
+                            ))
+                        })
+                })
+            },
             query
                 .after
                 .clone()

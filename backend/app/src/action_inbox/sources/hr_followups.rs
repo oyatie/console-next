@@ -16,7 +16,7 @@ use console_settings_domain::{SettingKey, SettingValue};
 use time::{Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
-type Row = (Uuid, String, OffsetDateTime, Option<OffsetDateTime>);
+type Row = (Uuid, String, OffsetDateTime, Option<OffsetDateTime>, i64);
 
 pub(crate) async fn page(
     pool: &sqlx::PgPool,
@@ -88,18 +88,22 @@ pub(crate) async fn page(
             let boundary = |q: &mut sqlx::QueryBuilder<sqlx::Postgres>| {
                 q.push(" AND e.created_at <= ").push_bind(query.as_of);
             };
-            let mut count = counted_employees("SELECT count(*)", &filters);
-            boundary(&mut count);
-            let people: i64 = count.build_query_scalar().fetch_one(tx.as_mut()).await?;
-            let total = usize::try_from(people).unwrap_or(0);
             // The placement screen places everybody, so they are one row.
             let grouped = source == ActionInboxSource::HrUnplaced;
+            let after = query.after.as_ref().filter(|_| !grouped);
             let due = if contract {
                 "((p.contract_end_date + TIME '23:59:59.999999') AT TIME ZONE 'Asia/Seoul')"
             } else {
                 "NULL::timestamptz"
             };
-            let select = format!("SELECT e.id, e.name, e.created_at, {due}");
+            // One scan counts everybody and reads the first page. A later page starts behind its cursor, so
+            // there everybody is counted apart.
+            let everybody = if after.is_none() {
+                "count(*) OVER ()"
+            } else {
+                "0::bigint"
+            };
+            let select = format!("SELECT e.id, e.name, e.created_at, {due}, {everybody}");
             let mut sql = counted_employees(&select, &filters);
             boundary(&mut sql);
             let id = match source {
@@ -112,11 +116,7 @@ pub(crate) async fn page(
                 due,
                 "e.created_at",
                 id,
-                query
-                    .after
-                    .as_ref()
-                    .filter(|_| !grouped)
-                    .map(|after| (after.due, after.created_at, after.id.clone())),
+                after.map(|after| (after.due, after.created_at, after.id.clone())),
                 if grouped {
                     0
                 } else {
@@ -124,6 +124,14 @@ pub(crate) async fn page(
                 },
             );
             let rows: Vec<Row> = sql.build_query_as().fetch_all(tx.as_mut()).await?;
+            let people = if after.is_none() {
+                rows.first().map_or(0, |row| row.4)
+            } else {
+                let mut count = counted_employees("SELECT count(*)", &filters);
+                boundary(&mut count);
+                count.build_query_scalar().fetch_one(tx.as_mut()).await?
+            };
+            let total = usize::try_from(people).unwrap_or(0);
             let has_more = rows.len() > query.limit;
             if grouped {
                 metrics::counter!("hr_unplaced_flags_emitted_total", "surface" => "inbox")
@@ -132,7 +140,7 @@ pub(crate) async fn page(
             let mut items: Vec<_> = rows
                 .into_iter()
                 .take(query.limit)
-                .map(|(id, name, created_at, due)| ActionInboxSourceItem {
+                .map(|(id, name, created_at, due, _)| ActionInboxSourceItem {
                     due_basis: None,
                     context: Some(serde_json::json!({ "review_count": total })),
                     id: format!("{namespace}:{id}"),
