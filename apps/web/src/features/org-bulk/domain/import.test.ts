@@ -129,25 +129,27 @@ describe("regression (r3 org-06): a parent column, the code and the head", async
 
 describe("regression: a file that lists its workplaces first", async () => {
   const { orgOps } = await import("./ops");
+  const words: HeaderWords = { entity: ["Company"], workplace: ["Site"], path: ["Department"], parent: ["Above"], code: ["Code"], head: ["Head"], shift: ["Shift"] };
+  const company = node("LEGAL_ENTITY", "E1", "Hanbit Co", [node("WORKPLACE", "W1", "Main"), node("WORKPLACE", "W2", "Plant")]);
   const plan = (sheet: string[][]) => {
-    const rows = readRows(sheet, 0, guessColumns(sheet[0]!, WORDS));
-    const e = entityValues(rows, ents);
-    const items = [...e, ...workplaceValues(rows, ents, (r) => rowEntity(r, ents, {}, e))];
-    return importPlan(rows, ents, items, {}).byEntity.find((b) => b.entity.id === "E1")!;
+    const rows = readRows(sheet, 0, guessColumns(sheet[0]!, words));
+    const e = entityValues(rows, [company]);
+    const items = [...e, ...workplaceValues(rows, [company], (r) => rowEntity(r, [company], {}, e))];
+    return importPlan(rows, [company], items, {}).byEntity[0]!.rows;
   };
-  const HEAD = ["사업장", "부서", "상위부서", "부서코드", "팀장사번"];
+  const HEAD = ["Site", "Department", "Above", "Code", "Head"];
   it("puts every department under its own workplace", () => {
-    const { entity, rows } = plan([HEAD, ["서울 본사", "", "", "", ""], ["평택공장", "", "", "", ""], ["서울 본사", "재무팀", "", "", ""], ["평택공장", "생산본부", "", "", ""], ["서울 본사", "생산본부", "", "", ""], ["평택공장", "생산1팀", "생산본부", "", ""]]);
-    expect(rows.map((r) => `${r.depth}:${r.name}:${r.status}`)).toEqual(["0:서울 본사:link", "1:재무팀:create", "1:생산본부:create", "0:평택공장:link", "1:생산본부:create", "2:생산1팀:create"]);
-    const ops = orgOps({ kind: "entity", node: entity }, rows, {}) as { ref: string; name: string; workplace_id?: string; parent_ref?: string }[];
+    const rows = plan([HEAD, ["Main", "", "", "", ""], ["Plant", "", "", "", ""], ["Main", "Finance", "", "", ""], ["Plant", "Production", "", "", ""], ["Main", "Production", "", "", ""], ["Plant", "Line 1", "Production", "", ""]]);
+    expect(rows.map((r) => `${r.depth}:${r.name}:${r.status}`)).toEqual(["0:Main:link", "1:Finance:create", "1:Production:create", "0:Plant:link", "1:Production:create", "2:Line 1:create"]);
+    const ops = orgOps({ kind: "entity", node: company }, rows, {}) as { ref: string; name: string; workplace_id?: string; parent_ref?: string }[];
     const at = (name: string, site: string) => ops.find((o) => o.name === name && o.workplace_id === site)!;
-    expect(at("재무팀", "W1")).toBeDefined();
-    expect(ops.find((o) => o.name === "생산1팀")!.parent_ref).toBe(at("생산본부", "W2").ref);
+    expect(at("Finance", "W1")).toBeDefined();
+    expect(ops.find((o) => o.name === "Line 1")!.parent_ref).toBe(at("Production", "W2").ref);
   });
   it("keeps the code and head of a department whose row comes after its teams'", () => {
-    const { rows } = plan([HEAD, ["서울 본사", "구매파트", "총무팀", "GA-P", ""], ["서울 본사", "총무팀", "", "GA", "E-1"]]);
-    expect(rows.find((r) => r.name === "총무팀")).toMatchObject({ code: "GA", head: "E-1" });
-    expect(rows.find((r) => r.name === "구매파트")).toMatchObject({ code: "GA-P" });
+    const rows = plan([HEAD, ["Main", "Buying", "General", "GA-P", ""], ["Main", "General", "", "GA", "E-1"]]);
+    expect(rows.find((r) => r.name === "General")).toMatchObject({ code: "GA", head: "E-1" });
+    expect(rows.find((r) => r.name === "Buying")).toMatchObject({ code: "GA-P" });
   });
 });
 

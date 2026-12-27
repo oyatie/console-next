@@ -14,7 +14,7 @@ BEGIN
              WHERE x.org_id = NEW.org_id AND x.legal_entity_id = NEW.legal_entity_id
              ORDER BY x.effective_from > entity_today(), abs(x.effective_from - entity_today()), x.version DESC
              LIMIT 1) r
-     WHERE e.org_id = NEW.org_id AND e.id = NEW.employee_id AND e.company = '법인 미정';
+     WHERE e.org_id = NEW.org_id AND e.id = NEW.employee_id AND e.company = U&'\BC95\C778 \BBF8\C815';
     RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION employment_assignments_name_company() FROM PUBLIC;
@@ -36,7 +36,7 @@ BEGIN
                  WHERE x.org_id = a.org_id AND x.legal_entity_id = a.legal_entity_id
                  ORDER BY x.effective_from > entity_today(), abs(x.effective_from - entity_today()), x.version DESC
                  LIMIT 1) named
-         WHERE e.org_id = tenant AND e.company = '법인 미정'
+         WHERE e.org_id = tenant AND e.company = U&'\BC95\C778 \BBF8\C815'
            AND a.org_id = e.org_id AND a.employee_id = e.id;
     END LOOP;
     PERFORM set_config('app.current_org', coalesce(previous_org, ''), true);

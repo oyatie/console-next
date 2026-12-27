@@ -62,7 +62,7 @@ fn a_certificate_typed_in_part_keeps_what_was_typed() {
         brn: Some("000-81-00009".into()),
         business_types: vec![BusinessTypeInput {
             is_main: Some(true),
-            item: Some("응용 소프트웨어 개발 및 공급업".into()),
+            item: Some("Software development".into()),
             ..BusinessTypeInput::default()
         }],
         tax_type: Some("01".into()),
@@ -91,7 +91,7 @@ fn a_certificate_typed_in_part_keeps_what_was_typed() {
     assert_eq!(draft.business_types[0].sector_as_printed, "");
     assert_eq!(
         draft.business_types[0].item_as_printed,
-        "응용 소프트웨어 개발 및 공급업"
+        "Software development"
     );
     assert_eq!((draft.opened_on, draft.unit_taxation), (None, None));
 

@@ -53,9 +53,9 @@ test("the 법인 saves from kind, name and a representative; the server still as
   expect(body.head_office_address?.road_addr_part1).toBe(addr.road);
 });
 
-test("regression: a certificate typed in part is sent with everything typed; 사업자 단위 과세 is never defaulted", () => {
-  const part = registrationBody({ ...emptyDraft(), bizKind: "CORPORATION", name: "(주)새온바이오", brn: "0000000029", taxType: "01", openedOn: "2024-09-01", businessTypes: [{ sector: "", item: "의약품 원료", ntsCode: null, ksic: null }] })!;
-  expect(part).toMatchObject({ brn: "0000000029", tax_type: "01", opened_on: "2024-09-01", business_types: [{ is_main: true, sector: "", item: "의약품 원료" }] });
+test("regression: a certificate typed in part is sent with everything typed; unit taxation is never defaulted", () => {
+  const part = registrationBody({ ...emptyDraft(), bizKind: "CORPORATION", name: "Hanbit Bio", brn: "0000000029", taxType: "01", openedOn: "2024-09-01", businessTypes: [{ sector: "", item: "Reagents", ntsCode: null, ksic: null }] })!;
+  expect(part).toMatchObject({ brn: "0000000029", tax_type: "01", opened_on: "2024-09-01", business_types: [{ is_main: true, sector: "", item: "Reagents" }] });
   // What was not typed is left out, never sent empty.
   expect(JSON.parse(JSON.stringify(part))).not.toHaveProperty("unit_taxation");
   for (const key of ["business_address", "tax_office_label"]) expect(JSON.parse(JSON.stringify(part)), key).not.toHaveProperty(key);
@@ -64,7 +64,7 @@ test("regression: a certificate typed in part is sent with everything typed; 사
 });
 
 test("nothing typed of the certificate is no certificate; an address counts unless the head office keeps it", () => {
-  const none: Draft = { ...emptyDraft(), bizKind: "CORPORATION", name: "(주)새온바이오", representatives: ["윤가온"], crn: "0003110029143", headOffice: "SAME", businessAddress: addr };
+  const none: Draft = { ...emptyDraft(), bizKind: "CORPORATION", name: "Hanbit Bio", representatives: ["Ga-on Yun"], crn: "0003110029143", headOffice: "SAME", businessAddress: addr };
   expect(registrationBody(none)).toBeNull();
   expect(registrationBody({ ...none, headOffice: "OTHER" })).toMatchObject({ business_address: { road_addr_part1: addr.road } });
   expect(registrationBody({ ...none, bizKind: "INDIVIDUAL", businessAddress: null })).toBeNull();

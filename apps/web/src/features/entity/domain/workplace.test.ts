@@ -41,7 +41,7 @@ test("a workplace from a certificate takes its place and date; withholding is on
 test("a certificate typed in part leaves the workplace to say what it does not", () => {
   const lacks = { address: true, openedOn: true };
   const d = base({ regMode: "EXISTING", registrationId: "r1", openedOn: "2020-05-01" });
-  expect(planWorkplace(d, { corp: true, registrationId: "r1", headOffice: true, lacks })).toMatchObject({ registration_id: "r1", same_address_as_registration: false, address: { si_nm: "부산광역시" }, opened_on: "2020-05-01" });
+  expect(planWorkplace(d, { corp: true, registrationId: "r1", headOffice: true, lacks })).toMatchObject({ registration_id: "r1", same_address_as_registration: false, address: { road_addr_part1: d.address!.road }, opened_on: "2020-05-01" });
   const blank = { ...d, address: null, openedOn: "" };
   expect(workplaceProblems(blank, { ...facts, lacks })).toEqual({ address: "required", openedOn: "required" });
   expect(workplaceProblems(blank, facts)).toEqual({});

@@ -17,7 +17,7 @@ fn typed() -> RegistrationInput {
         opened_on: Some("2020-03-02".into()),
         business_types: vec![BusinessTypeInput {
             is_main: Some(true),
-            item: Some("응용 소프트웨어 개발 및 공급업".into()),
+            item: Some("Software development".into()),
             ..BusinessTypeInput::default()
         }],
         tax_type: Some("01".into()),
@@ -27,7 +27,7 @@ fn typed() -> RegistrationInput {
 
 async fn company(store: &PgEntityStore, actor: &Actor) -> Uuid {
     store
-        .create_entity(&cmd(actor), corporation("주식회사 가나", "000211-0006241"))
+        .create_entity(&cmd(actor), corporation("Incomplete Co", "000211-0006241"))
         .await
         .unwrap()
         .record
@@ -88,7 +88,7 @@ async fn a_certificate_typed_in_part_is_kept_and_completed_one_fact_at_a_time(ow
             state.business_types[0].sector_as_printed.as_str(),
             state.business_types[0].item_as_printed.as_str()
         ),
-        ("", "응용 소프트웨어 개발 및 공급업")
+        ("", "Software development")
     );
     assert!(state.unit_taxation.is_none() && state.business_address.is_none());
     let unit = |e: console_entity_application::LegalEntityView| e.current.unwrap().vat_unit_mode;
@@ -100,7 +100,7 @@ async fn a_certificate_typed_in_part_is_kept_and_completed_one_fact_at_a_time(ow
 
     // One more fact: still awaiting the rest.
     let more = RegistrationInput {
-        tax_office_label: Some("삼성세무서".into()),
+        tax_office_label: Some("Samseong".into()),
         ..typed()
     };
     let more = revise(&store, &actor, &kept, more).await.unwrap();
