@@ -4,6 +4,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
+import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { useNarrow } from "../../../ui/dock-sheet/use-narrow";
@@ -22,7 +23,7 @@ import { MonthConsoleView } from "./month-console-view";
 import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
 import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
-import { OvertimePress, OvertimeRefused } from "./overtime-press";
+import { OvertimePress } from "./overtime-press";
 import { SaveDock } from "./save-dock";
 import { useShownMonth } from "./use-shown-period";
 import type { AssignTarget } from "./assign-sheet";
@@ -199,7 +200,7 @@ export function MonthTab() {
     <>
       {schedules && rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
       <MonthStateBanner state={monthState} month={shown} days={theirDays} />
-      <OvertimeRefused press={press} />
+      <CommandError error={press.error} own={refusalText} />
     </>
   );
   const said = [

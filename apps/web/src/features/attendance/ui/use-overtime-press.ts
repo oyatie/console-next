@@ -48,7 +48,6 @@ export function useOvertimePress(onPress?: () => void) {
     decide,
     told,
     error: command.error,
-    reset: command.reset,
     pending: command.isPending,
     may: access.data !== undefined && accessRefusal(access.data, { domain: "attendance", level: "approve" }) === null,
   };
