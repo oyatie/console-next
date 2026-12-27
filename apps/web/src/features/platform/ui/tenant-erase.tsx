@@ -47,7 +47,7 @@ export function EraseControls({
   const approveReason = reason ?? (request?.requested_by === operatorId() ? "erase_same_operator" : undefined);
   const scheduled = {
     label: t(request?.failed_at ? "tenants.erase.failed" : "tenants.erase.scheduled"),
-    reason: refusal(reason ?? request?.failure ?? "") ?? (request?.failed_at
+    why: refusal(reason ?? request?.failure ?? "") ?? (request?.failed_at
       ? t("tenants.erase.failedAt", { at: fmtDateTime(request.failed_at), code: request.failure ?? "" })
       : t("tenants.erase.coolingUntil", { at: fmtDateTime(request?.cooling_until) })),
   };
@@ -73,7 +73,7 @@ export function EraseControls({
         return (
           <DisabledReason
             control={(p) => <Button size={size} {...p}>{scheduled.label}</Button>}
-            reason={scheduled.reason}
+            reason={scheduled.why}
           >
             {({ control, reason: why }) => children({ banner, controls: <>{control}{cancelBtn}</>, reasons: why, dialog })}
           </DisabledReason>
@@ -122,7 +122,7 @@ export function EraseControls({
   return <>
     {banner}
     {pending ? <>
-      {request.cooling_until ? <DisabledReason control={p => <Button size={size} {...p}>{scheduled.label}</Button>} reason={scheduled.reason} /> : <>
+      {request.cooling_until ? <DisabledReason control={p => <Button size={size} {...p}>{scheduled.label}</Button>} reason={scheduled.why} /> : <>
         {approveReason ? <DisabledReason control={p => <Button size={size} {...p}>{t("tenants.erase.approve")}</Button>} reason={refusal(approveReason)} />
           : <Button size={size} disabled={write.isPending} onClick={() => write.mutate("approve")}>{t("tenants.erase.approve")}</Button>}
       </>}

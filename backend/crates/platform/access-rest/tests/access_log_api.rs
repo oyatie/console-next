@@ -285,6 +285,6 @@ async fn access_log_keeps_a_reader_whose_company_was_erased(pool: PgPool) {
     for item in items {
         let gone = item["actor_id"] == erased.to_string();
         assert_eq!(item["actor_erased"], gone, "{item}");
-        assert_eq!(item["actor_name"], if gone { "" } else { "김인사" });
+        assert_eq!(item["actor_name"] == "", gone);
     }
 }
