@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
@@ -9,8 +9,6 @@ import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { useAttendanceBranch } from "./use-attendance-branch";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
-import { myAccessQuery } from "../../../reference/authz/api";
-import { accessRefusal } from "../../../reference/authz/domain/access";
 import { Chip } from "../../../ui/chip";
 import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
@@ -23,6 +21,7 @@ import { closeCheckLabel, monthText } from "../present";
 import { CloseConsoleActions } from "./close-console-actions";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker } from "./scope-picker";
+import { useMayLock } from "./use-may-lock";
 import s from "./attendance-console.module.css";
 
 const CloseConfirmSheet = lazy(() => chunk(import("./close-console-sheets")).then((m) => ({ default: m.CloseConfirmSheet })));
@@ -59,7 +58,9 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
   const selectedRow = displayItems.find(r => r.branch_scope === effectiveSelectedScope);
   const unavailable = scope.unavailable || (items.length > 0 && filtered.length === 0);
 
-  const hasLocks = displayItems.some(row => row.close?.period_lock_id);
+  // A column of links nobody but a period lock manager can open says nothing to the others.
+  const mayLock = useMayLock();
+  const hasLocks = mayLock && displayItems.some(row => row.close?.period_lock_id);
   const closedCount = displayItems.filter(r => r.closed).length;
   const openCount = displayItems.length - closedCount;
   const totalOpenExceptions = displayItems.reduce((sum, r) => sum + r.open_exceptions, 0);
@@ -261,10 +262,8 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
 
 /** The way to the period locks after what is said of them, or only who has it. */
 function PeriodLocks({ children }: { children: ReactNode }) {
-  const access = useQuery(myAccessQuery).data;
-  const need = useRouter().routesByPath["/people/period-locks"].options.staticData?.access;
-  if (!access || !need || need === "signed-in") return null;
-  return accessRefusal(access, need) ? t("attendanceClose.askLocks") : <>{children}<Link to="/people/period-locks">{t("attendanceRecords.month.locks")}</Link></>;
+  const mayLock = useMayLock();
+  return mayLock ? <>{children}<Link to="/people/period-locks">{t("attendanceRecords.month.locks")}</Link></> : mayLock === false && t("attendanceClose.askLocks");
 }
 
 function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; month: string; label: string }) {
