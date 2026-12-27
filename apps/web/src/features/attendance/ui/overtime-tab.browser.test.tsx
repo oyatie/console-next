@@ -155,3 +155,20 @@ test("an approver records an overnight interval through the decision composer wi
 
   } finally { await page.close(); }
 });
+
+test("no decision is asked for on a day of a closed month", async () => {
+  const page = await browser.newPage();
+  await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => route.fulfill({ json: { decisions: [], sources: [] } }));
+  await page.route("**/api/v1/attendance/people/*/month**", route => route.fulfill({ json: {
+    days: [], history: [], month_state: { state: route.request().url().includes("2026-10") ? "CLOSED" : "OPEN" },
+  } }));
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions`);
+    await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
+    const closed = page.getByText(t("attendanceRecords.grid.closedRow"));
+    // On the date itself and under the button it holds back.
+    await expectElement(closed).toHaveCount(2);
+    await page.getByRole("textbox", { name: new RegExp(t("attendance.overtime.decision.date")) }).fill("2026-11-02");
+    await expectElement(closed).toHaveCount(0);
+  } finally { await page.close(); }
+});
