@@ -14,7 +14,7 @@ import { Receipt } from "../../../ui/receipt/receipt";
 import { at, rectIn, rectSize, type Range } from "../../../ui/sheet-grid/range";
 import { monthGridPages, personMonthQuery, type GridRow, type SaveReceipt } from "../api";
 import { shiftMonth } from "../domain/month";
-import { cellFacts, cellKey, draftState, fillSchedule, splitKey } from "../domain/grid";
+import { cellFacts, cellKey, dayState, draftState, fillSchedule, splitKey } from "../domain/grid";
 import { suggestFix } from "../domain/grammar";
 import { closed, pageState } from "../domain/month-state";
 import { adjustedText, dayPaneHead, fillText, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
@@ -106,12 +106,12 @@ export function MonthTab() {
   const rect = rectIn(range, { rows: filteredRows.map((r) => r.employee_id), cols: days });
   const size = rectSize(rect);
   const picked = rect ? filteredRows.slice(rect.top, rect.bottom + 1) : [];
+  const dates = rect ? days.slice(rect.left, rect.right + 1) : [];
   // The month's state above the grid is the linked person's only while they are the one selected.
   const them = picked.length === 1 && picked[0] === theirRow ? theirRow : undefined;
   const asScheduled = () => {
     if (held) return setNote(t("attendanceRecords.grid.held"));
-    const dates = rect ? days.slice(rect.left, rect.right + 1) : [];
-    const done = fillSchedule(picked.flatMap((r) => dates.map((d) => cellFacts(cellKey(r.employee_id, d), r, closed(r.month_state)))), store.drafts);
+    const done = fillSchedule(picked.flatMap((r) => dates.map((d) => cellFacts(cellKey(r.employee_id, d), r, closed(dayState(r, d))))), store.drafts);
     store.set(done.drafts);
     setNote(fillText(done));
   };
@@ -182,7 +182,7 @@ export function MonthTab() {
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
       {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
-      <MonthStateBanner state={them ? pageState([them.month_state]) : monthState} month={shown} days={them ? { row: them.employee_id, from: search.from!, to: search.to! } : undefined} />
+      <MonthStateBanner state={them ? pageState(dates.map((d) => dayState(them, d))) : monthState} month={shown} days={them ? { row: them.employee_id, from: search.from!, to: search.to! } : undefined} />
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}
@@ -194,7 +194,7 @@ export function MonthTab() {
           <p role="status">
             {t(size.cells > CAP ? "attendanceRecords.selection.over" : "attendanceRecords.selection.count", { people: size.people, days: size.days, cells: size.cells })}
           </p>
-          {picked.some((r) => !r.own && !closed(r.month_state)) && <Button size="sm" onClick={asScheduled}>{t("attendanceRecords.rail.asScheduled")}</Button>}
+          {picked.some((r) => !r.own && dates.some((d) => !closed(dayState(r, d)))) && <Button size="sm" onClick={asScheduled}>{t("attendanceRecords.rail.asScheduled")}</Button>}
         </div>
       )}
       {receipt && (
@@ -235,7 +235,6 @@ export function MonthTab() {
   );
 
   const dockRow = dock?.kind === "day" ? rows.find((r) => r.employee_id === dock.employeeId) : undefined;
-  // An empty day is typed in the grid, except where a move left the grid's row closed and the day open: that one is recorded in its pane.
   const record = !narrow && saving
     ? {
         id: "save",
@@ -250,7 +249,7 @@ export function MonthTab() {
           id: `day:${dock.employeeId}:${dock.date}`,
           ...dayPaneHead(dayMode, dock.date, dockRow),
           onClose: closeDock,
-          children: <DayDock variant="pane" employeeId={dock.employeeId} date={dock.date} own={dock.own} mode={dayMode} onModeChange={setDayMode} onClose={closeDock} onRewrite={dockRow && closed(dockRow.month_state) ? () => setDayMode("record") : closeDock} onDone={(m) => (closeDock(), setNote(m))} />,
+          children: <DayDock variant="pane" employeeId={dock.employeeId} date={dock.date} own={dock.own} mode={dayMode} onModeChange={setDayMode} onClose={closeDock} onRewrite={closeDock} onDone={(m) => (closeDock(), setNote(m))} />,
         }
       : null;
 

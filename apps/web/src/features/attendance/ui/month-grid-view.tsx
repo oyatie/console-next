@@ -8,7 +8,7 @@ import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
 import { closedText, toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, dayState, draftState, fill, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
@@ -38,7 +38,7 @@ type PendingPaste = { scope: string; month: string; people: PastePerson[]; plan:
  * The month grid's cells and keys (A3-grid, spec §3): type to edit in the entry grammar, ⌘V paste by employee number and day,
  * `=` as scheduled over a selection, ⌘D fill down, ⌘↵ the focused draft into every selected cell, ⌘Z / ⌘Y on drafts,
  * Delete clears drafts or asks to void a saved cell, P the day sheet, ⌘S the save sheet, [ ] the month. The own row
- * and a closed month's rows are read-only. All four totals stay, a docked sheet or not (FE-2 restored).
+ * and the days of a closed month are read-only. All four totals stay, a docked sheet or not (FE-2 restored).
  */
 export function MonthGridView({ rows, total, days, store, held = false, range, onArrived, onRange, act, consoleOrder, activeRowId, tailGroupHeader, footerRows }: {
   rows: readonly GridRow[];
@@ -67,7 +67,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
   const rect = rectIn(range, axes);
   const f = range && indexOf(range.focus, axes);
   const keyAt = (r: number, c: number) => cellKey(rows[r]!.employee_id, days[c]!);
-  const facts = (r: number, c: number): CellFacts => cellFacts(keyAt(r, c), rows[r]!, closed(rows[r]!.month_state));
+  const facts = (r: number, c: number): CellFacts => cellFacts(keyAt(r, c), rows[r]!, closed(dayState(rows[r]!, days[c]!)));
   const selected = () => {
     const out: CellFacts[] = [];
     if (rect) for (let r = rect.top; r <= rect.bottom; r += 1) for (let c = rect.left; c <= rect.right; c += 1) out.push(facts(r, c));
@@ -92,14 +92,15 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     if (!editing) return;
     const v = editing.value.trim();
     // Closed is read at the commit, not when typing began: a live unlock or re-lock may have landed in between.
-    const row = editing.scope === store.scope ? rows.find((x) => x.employee_id === splitKey(editing.key).employee_id) : undefined;
-    const shut = row ? closed(row.month_state) : editing.closed;
+    const { employee_id, work_date } = splitKey(editing.key);
+    const row = editing.scope === store.scope ? rows.find((x) => x.employee_id === employee_id) : undefined;
+    const state = row && dayState(row, work_date);
+    const shut = state ? closed(state) : editing.closed;
     // Left as it opened: nothing to write, to undo or to refuse.
     const changed = v !== editing.was;
-    const refused = !changed ? null : editing.own ? t("attendanceRecords.grid.ownRow") : shut ? closedText(row?.month_state, splitKey(editing.key).work_date) : null;
+    const refused = !changed ? null : editing.own ? t("attendanceRecords.grid.ownRow") : shut ? closedText(state, work_date) : null;
     if (changed && !refused) store.put(editing.key, v ? { value: v, base: editing.base } : null);
     setEditing(null);
-    const { employee_id, work_date } = splitKey(editing.key);
     const r = axes.rows.indexOf(employee_id);
     const c = days.indexOf(work_date);
     if (r >= 0 && c >= 0) onRange(at(then === "down" ? (axes.rows[r + 1] ?? employee_id) : employee_id, then === "right" ? (days[c + 1] ?? work_date) : work_date));
@@ -148,7 +149,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     if (pasting.plan.cells.some((cell) => {
       const person = pasting.people[cell.r];
       const row = person && currentRows.get(person.employee_id);
-      return !days.includes(cell.date) || !row || row.own !== person.own || closed(row.month_state) !== person.closed;
+      return !days.includes(cell.date) || !row || row.own !== person.own || closed(dayState(row, cell.date)) !== person.closed(cell.date);
     })) {
       setPasting(null);
       act({ kind: "note", message: t("attendanceRecords.paste.preview.stale") });
@@ -160,7 +161,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       const person = pasting.people[cell.r]!;
       const row = currentRows.get(person.employee_id)!;
       const now = cellOn(row, cell.date);
-      if (row.own || closed(row.month_state) || !now) {
+      if (row.own || closed(dayState(row, cell.date)) || !now) {
         locked += 1;
         continue;
       }
@@ -229,7 +230,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       if (!focus) return;
       if (shownOnly) return refuse();
       const plan = readPaste(text, rs.map((r) => r.employee_number ?? null), days, focus);
-      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), on: (date: string) => Boolean(cellOn(row, date)) }));
+      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: (date: string) => closed(dayState(row, date)), on: (date: string) => Boolean(cellOn(row, date)) }));
       const bases = plan.cells.map((cell) => {
         const row = rs[cell.r]!;
         const key = cellKey(row.employee_id, cell.date);
@@ -304,7 +305,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       look={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];
         const cell = cellOn(r, days[c]!);
-        return d ? (draftState(d, cell?.plan_kind, declaredHours).ok ? "draft" : "refused") : r.own || !cell || closed(r.month_state) ? "locked" : undefined;
+        return d ? (draftState(d, cell?.plan_kind, declaredHours).ok ? "draft" : "refused") : r.own || !cell || closed(dayState(r, days[c]!)) ? "locked" : undefined;
       }}
       describe={(r, c) => {
         const d = drafts[cellKey(r.employee_id, days[c]!)];

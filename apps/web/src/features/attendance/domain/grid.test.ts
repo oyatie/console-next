@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { baseOf, cellFacts, dayFacts, draftState, fill, fillSchedule, ledgerParts, readPaste, type CellFacts, type PasteRefusal } from "./grid";
+import { baseOf, cellFacts, dayFacts, dayState, draftState, fill, fillSchedule, ledgerParts, readPaste, type CellFacts, type PasteRefusal } from "./grid";
 import type { components } from "@console/api/schema";
 
 const { drafts: fixtureDrafts } = JSON.parse(readFileSync(new URL("../../../../../../scripts/fixtures/attendance-grammar-cases.json", import.meta.url), "utf8")) as {
@@ -86,6 +86,12 @@ test("a sheet cell is short of a schedule by its mark, not its plan, so a leave 
   expect([cellFacts("away|2026-10-01", away, false), cellFacts("short|2026-10-01", short, false)].map((c) => [c.unscheduled, c.offWork])).toEqual([[false, true], [true, false]]);
   const r = fillSchedule([cellFacts("away|2026-10-01", away, false), cellFacts("short|2026-10-01", short, false)], {});
   expect(r.skipped).toEqual({ leave: 1, unscheduled: 1 });
+});
+
+test("a day goes by its own state where a move in mid-month gave it one, else by the row's", () => {
+  const day = { plan_kind: "WORK", recognised: 0, unrecognised: 0, not_worked: 0 } as const;
+  const row = { ...sheetRow([{ ...day, date: "2026-10-01" }, { ...day, date: "2026-10-02", month_state: { state: "OPEN" } }]), month_state: { state: "CLOSED" } as const };
+  expect(["2026-10-01", "2026-10-02", "2026-10-03"].map((date) => dayState(row, date).state)).toEqual(["CLOSED", "OPEN", "CLOSED"]);
 });
 
 const worked = { plan_kind: "WORK", recognised: 0, unrecognised: 0, not_worked: 0 } as const;

@@ -19340,6 +19340,8 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
+            /** @description Whether the day takes writes, by the workplace of that day. Set only where it differs from the row's, after a move in mid-month. */
+            month_state?: components["schemas"]["AttendanceMonthState"];
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];

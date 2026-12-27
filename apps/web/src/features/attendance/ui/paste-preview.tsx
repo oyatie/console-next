@@ -6,7 +6,7 @@ import { Sheet } from "../../../ui/sheet/sheet";
 import { Table, type Column } from "../../../ui/table";
 import type { PasteRefusal, PasteResult } from "../domain/grid";
 
-export type PastePerson = { employee_id: string; employee_number: string | null; name: string; own: boolean; closed: boolean; /** Whether the person is on the sheet that day; every day when absent. */ on?: (date: string) => boolean };
+export type PastePerson = { employee_id: string; employee_number: string | null; name: string; own: boolean; closed: (date: string) => boolean; /** Whether the person is on the sheet that day; every day when absent. */ on?: (date: string) => boolean };
 type PreviewRow = { key: string; employeeNumber: string | null; name: string; sourceName: string | null; department: string | null; writable: boolean; values: Record<string, string> };
 
 const refusalKey: Record<PasteRefusal, MessageId> = {
@@ -22,7 +22,7 @@ const refusalKey: Record<PasteRefusal, MessageId> = {
   noCells: "attendanceRecords.paste.refusal.noCells",
 };
 
-const takes = (person: PastePerson | undefined, date: string) => Boolean(person && !person.own && !person.closed && (person.on?.(date) ?? true));
+const takes = (person: PastePerson | undefined, date: string) => Boolean(person && !person.own && !person.closed(date) && (person.on?.(date) ?? true));
 
 /** Every attendance paste stops here until the user reviews the target people, dates, values, and skipped input. */
 export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { plan: PasteResult; people: readonly PastePerson[]; month: string; onClose: () => void; onAccept: () => void }) {

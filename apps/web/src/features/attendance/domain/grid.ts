@@ -48,6 +48,9 @@ export const cellOn = (row: GridRow, date: string) => {
   return usual?.date === date ? usual : row.cells.find((cell) => cell.date === date);
 };
 
+/** Whether a day takes writes: its own state, sent only where a move in mid-month made it differ from the row's. */
+export const dayState = (row: Pick<components["schemas"]["AttendanceGridRow"], "cells" | "month_state">, date: string) => cellOn(row, date)?.month_state ?? row.month_state;
+
 /** A month-grid cell as the selection's actions read it: short of a schedule by its mark, never its plan. A day the person was not on the sheet takes nothing, like a closed one. */
 export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], closed: boolean): CellFacts {
   const { work_date } = splitKey(key);

@@ -178,9 +178,11 @@ export function problemText(row: BoardRow): string {
   });
 }
 
-/** Why a day of a closed month takes nothing, with the way to change it: none is named beside a pay group's lock, which no unlock of the month opens. */
-export const closedText = (state: MonthState | undefined, date: string) =>
-  state?.lock_id ? t("attendanceRecords.grid.closedRow") : t(state?.no_period_lock ? "attendanceRecords.month.closedNoLock" : "attendanceRecords.card.closed", { month: monthText(date.slice(0, 7)) });
+/** A workplace's own close, with the way to change it: none is named beside a pay group's lock, which no unlock of the month opens. */
+const ownClose = (noLock: boolean | undefined, month: string) => t(noLock ? "attendanceRecords.month.closedNoLock" : "attendanceRecords.card.closed", { month: monthText(month) });
+
+/** Why a day of a closed month takes nothing. */
+export const closedText = (state: MonthState | undefined, date: string) => state?.lock_id ? t("attendanceRecords.grid.closedRow") : ownClose(state?.no_period_lock, date.slice(0, 7));
 
 /** The sentence for a closed or reopened month, and where its link goes (a closed month's to the lock behind it). */
 export function monthStateText(state: PageState, month: string) {
@@ -188,7 +190,7 @@ export function monthStateText(state: PageState, month: string) {
   if (state.state === "REOPENED") {
     return { text: state.relockAt ? t("attendanceRecords.month.reopened", { month: m, at: fmtDateTime(state.relockAt) }) : t("attendanceRecords.month.reopenedOpenEnded", { month: m }), link: t("attendanceRecords.month.locks"), unlock: undefined };
   }
-  return { text: t(state.lockId ? "attendanceRecords.month.closed" : "attendanceRecords.month.closedNoLock", { month: m }), link: t(state.lockId ? "attendanceRecords.month.requestUnlock" : "attendanceRecords.month.locks"), unlock: state.lockId ?? undefined };
+  return { text: state.lockId ? t("attendanceRecords.month.closed", { month: m }) : ownClose(state.noLock, month), link: t(state.lockId ? "attendanceRecords.month.requestUnlock" : "attendanceRecords.month.locks"), unlock: state.lockId ?? undefined };
 }
 
 export function provenanceLabel(code: string): string {

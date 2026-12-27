@@ -12,7 +12,7 @@ vi.mock("../../../ui/sheet/sheet", () => ({
 }));
 beforeAll(() => loadCatalog("ko"));
 
-const people: PastePerson[] = [{ employee_id: "employee-1", employee_number: "20007", name: "홍길동", own: false, closed: false }];
+const people: PastePerson[] = [{ employee_id: "employee-1", employee_number: "20007", name: "홍길동", own: false, closed: () => false }];
 const preview: PasteResult = {
   cells: [{ r: 0, c: 0, date: "2026-10-01", value: "09:00-18:00" }],
   identities: [{ r: 0, name: "홍길동", department: "인사" }],
@@ -42,7 +42,7 @@ test("a refused paste explains the issue and exposes no accept action", () => {
 });
 
 test("a closed-month row is shown as locked and cannot be accepted", () => {
-  const html = render(preview, [{ ...people[0]!, closed: true }]);
+  const html = render(preview, [{ ...people[0]!, closed: () => true }]);
   expect(html).toContain("잠김 · 반영 안 함");
   expect(html).not.toContain("초안에 1칸 반영");
 });

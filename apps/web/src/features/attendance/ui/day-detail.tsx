@@ -90,7 +90,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
     if (pasting.scope !== store.scope || pasting.date !== date || pasting.plan.cells.some((cell) => {
       const person = pasting.people[cell.r];
       const row = person && rows.find((candidate) => candidate.employee_id === person.employee_id);
-      return cell.date !== date || !row || row.own !== person.own || closed(row.month_state) !== person.closed;
+      return cell.date !== date || !row || row.own !== person.own || closed(row.month_state) !== person.closed(date);
     })) {
       setPasting(null);
       onNote(t("attendanceRecords.paste.preview.stale"));
@@ -125,7 +125,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         const rowId = e.target.closest<HTMLElement>("tr[data-id]")?.dataset.id ?? rowIdOf(e.target);
         const anchorRow = rows.findIndex((row) => row.employee_id === rowId);
         const plan = readPaste(text, rows.map((r) => r.employee_number ?? null), [date], { r: Math.max(0, anchorRow), c: 0 });
-        const people = rows.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state) }));
+        const people = rows.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: () => closed(row.month_state) }));
         const bases = plan.cells.map((cell) => {
           const row = rows[cell.r]!;
           const key = cellKey(row.employee_id, date);
