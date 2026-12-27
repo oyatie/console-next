@@ -21,7 +21,8 @@ const lastMonth = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slic
 // recorded exception after linking their account to an administrator record from the approval itself.
 test("one administrator pays a month from closed attendance to issued payslips", { tag: ["@payroll", "@first-run"] }, async ({ browser, request }) => {
   test.setTimeout(1_200_000); // a tenant set up through the screens, then a month of payroll from close to payslip
-  const { admin } = await tenantInSetup(browser, "solopay", "Solo Payroll Co", false, "HQ", "none");
+  const slug = "solopay";
+  const { admin } = await tenantInSetup(browser, slug, "Solo Payroll Co", false, "HQ", "none");
   const bearer = bearerOf(admin);
   const api = apiOf(admin, bearer);
   const worker = "Jimin Han";
@@ -175,7 +176,7 @@ test("one administrator pays a month from closed attendance to issued payslips",
       multipart: { kind: "BIZ_REG_CERT", file: { name: "certificate.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") } },
     });
     expect(document.status(), await document.text()).toBe(201);
-    await eraseCustomer(browser, request, "Solo Payroll Co", unique("solopay"));
+    await eraseCustomer(browser, request, "Solo Payroll Co", unique(slug));
     expect((await api("/employees?limit=1")).status()).toBe(401);
   });
 });
