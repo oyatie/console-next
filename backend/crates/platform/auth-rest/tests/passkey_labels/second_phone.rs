@@ -124,8 +124,8 @@ async fn only_a_code_made_with_a_passkey_adds_a_phone_without_one(owner: PgPool)
     )
     .await;
     let otp = code(&mut f).await;
-    // The same code without the record that its owner made it.
-    sqlx::query("UPDATE auth_bootstrap_credentials SET id = gen_random_uuid()")
+    // The same code without the mark, as the previous release and every other code leave it.
+    sqlx::query("UPDATE auth_bootstrap_credentials SET adds_passkey = NULL WHERE adds_passkey")
         .execute(&f.owner)
         .await
         .unwrap();

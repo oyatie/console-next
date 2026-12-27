@@ -26,6 +26,8 @@ import { FurtherPhone } from "./further-phone";
 const ADD = "acct-passkey-add";
 const RECEIPT = "acct-passkey-receipt";
 type NamedPasskey = PasskeyRow & { name: string };
+const named = (d: components["schemas"]["PasskeySummary"][]): NamedPasskey[] =>
+  passkeyRows(d).map((p, index) => ({ ...p, name: p.label ?? t("account.passkey.name", { n: index + 1 }) }));
 
 /** Shared passkey table + dialogs + add button controller for both baseline Card and Console PhoneHubSection. */
 export function usePasskeysContent({
@@ -71,9 +73,10 @@ export function usePasskeysContent({
   });
   const [code, setCode] = useState<components["schemas"]["EnrollHandoffResponse"] | null>(null);
   const further = useCommand({ run: startFurtherPhone, onSuccess: setCode, forget: true });
-  const phoneAdded = () => {
+  const phoneAdded = (id: string) => {
     setCode(null);
-    recorded(t("account.phone.added"));
+    const phone = named(passkeys.data ?? []).find(p => p.id === id);
+    recorded(phone ? t("account.phone.added", { name: phone.name, at: fmtDateTime(phone.created_at) }) : t("account.passkey.added"));
   };
   const close = () => {
     setRemoving(null);
@@ -149,7 +152,7 @@ export function usePasskeysContent({
         empty={(d) => (d.length ? null : <EmptyState title={t("account.passkey.none.title")} reason={t("account.passkey.none.reason")} />)}
       >
         {(d) => {
-          const rows = passkeyRows(d).map((p, index) => ({ ...p, name: p.label ?? t("account.passkey.name", { n: index + 1 }) }));
+          const rows = named(d);
           const only = rows.length === 1;
           return (
             <Table
@@ -159,7 +162,7 @@ export function usePasskeysContent({
               mobileLayout={compact ? "compact" : undefined}
               columns={[
                 { header: t("account.passkey.col.name"), card: compact ? "fact" : undefined, cell: (p) => <span className="row">{p.name}{p.recent && <Chip tone="info">{t("account.passkey.recent")}</Chip>}</span> },
-                { header: t("account.passkey.col.created"), fit: true, wide: true, card: compact ? "omit" : undefined, cell: (p) => <span className={`num ${s.nowrap}`}>{fmtDateTime(p.created_at)}</span> },
+                { header: t("account.passkey.col.created"), fit: true, wide: true, card: compact ? "omit" : undefined, cell: (p) => <time className={`num ${s.nowrap}`} dateTime={p.created_at}>{fmtDateTime(p.created_at)}</time> },
                 { header: t("account.passkey.col.lastUsed"), fit: true, card: compact ? "title" : undefined, cell: (p) => <span className={`num ${s.nowrap}`}>{p.last_used_at ? fmtDateTime(p.last_used_at) : t("account.passkey.neverUsed")}</span> },
                 {
                   header: t("account.passkey.col.actions"),

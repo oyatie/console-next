@@ -17,11 +17,11 @@ const QrCode = lazy(() => chunk(import("../../../ui/qr-code/qr-code")));
 const LOOK_EVERY_MS = 3000;
 
 /** The code another phone scans or types; the dialog closes by itself once that phone has registered. */
-export function FurtherPhone({ code, onClose, onAdded }: { code: components["schemas"]["EnrollHandoffResponse"]; onClose: () => void; onAdded: () => void }) {
-  const count = useQuery({ ...passkeysQuery, refetchInterval: LOOK_EVERY_MS }).data?.length;
-  const [before] = useState(count);
-  const added = before !== undefined && count !== undefined && count > before;
-  useEffect(() => { if (added) onAdded(); }, [added, onAdded]);
+export function FurtherPhone({ code, onClose, onAdded }: { code: components["schemas"]["EnrollHandoffResponse"]; onClose: () => void; onAdded: (id: string) => void }) {
+  const passkeys = useQuery({ ...passkeysQuery, refetchInterval: LOOK_EVERY_MS }).data;
+  const [before] = useState(passkeys);
+  const added = before && passkeys?.find(p => !before.some(old => old.id === p.id))?.id;
+  useEffect(() => { if (added) onAdded(added); }, [added, onAdded]);
   return (
     <Dialog open title={t("account.phone.add")} onClose={onClose}>
       <KeyValue items={[
@@ -29,6 +29,7 @@ export function FurtherPhone({ code, onClose, onAdded }: { code: components["sch
         { key: "code", label: t("account.phone.type"), value: <code className="code">{code.otp}</code> },
         { key: "until", label: t("account.phone.until"), value: fmtDateTime(code.expires_at) },
       ]} />
+      <p>{t("account.phone.private")}</p>
       <ActionBar actions={<Button onClick={onClose}>{t("uiSheet.close")}</Button>} />
     </Dialog>
   );

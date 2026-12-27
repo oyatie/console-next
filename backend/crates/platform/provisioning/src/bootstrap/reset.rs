@@ -271,11 +271,12 @@ impl BootstrapCredentialStore {
                 )
                 .await?
                 .ok_or(ProvisioningError::ActiveBootstrapCredentialExists)?;
-                // A code redeems beside an existing passkey only with this mark.
+                // Beside an existing passkey the code redeems only with the first mark and registers only with the second.
                 sqlx::query(
-                    "UPDATE auth_bootstrap_credentials SET single_use = EXISTS \
-                       (SELECT 1 FROM auth_webauthn_credentials WHERE user_id = $2 AND org_id = $3) \
-                      WHERE id = $1",
+                    "UPDATE auth_bootstrap_credentials b SET single_use = k.held, adds_passkey = k.held \
+                       FROM (SELECT EXISTS (SELECT 1 FROM auth_webauthn_credentials \
+                                             WHERE user_id = $2 AND org_id = $3) AS held) k \
+                      WHERE b.id = $1",
                 )
                 .bind(issue.credential_id)
                 .bind(user_id)

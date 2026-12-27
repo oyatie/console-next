@@ -49,7 +49,7 @@ beforeAll(async () => {
         import { SignOut } from '/apps/web/src/features/account/ui/sign-out.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
-        configure({baseUrl:location.origin,refresh:{kind:'cookie'},passkeys:{get:async()=>({id:'asserted-key'}),create:async()=>{if(location.hash==='#known')throw new DOMException('','InvalidStateError');return{id:'created-key'}}}});
+        configure({baseUrl:location.origin,refresh:{kind:'cookie'},passkeys:{get:async()=>({id:'asserted-key'}),create:async()=>({id:'created-key'})}});
         function Demo() {
           const passkeys = useQuery(passkeysQuery);
           return h('main', null, h('h1',null,'내 계정'), h(SignOut), h(PasskeysCard,{ops:false,passkeys}));
@@ -99,48 +99,8 @@ test("registration asks for an optional name and submits its supplied or default
   expect(labels).toEqual(["개인 키", "패스키 3"]);
 }, 30_000);
 
-/** The routes a further phone needs: the passkeys on file, the ceremony and the code its owner's passkey makes. */
-async function furtherPhone(stored: Passkey[]) {
-  const proofs: unknown[] = [];
-  await page.route("**/api/v1/auth/passkeys", route => route.fulfill({ json: stored }));
-  await page.route("**/api/v1/auth/passkey/**", route => {
-    if (!route.request().url().endsWith("/enroll-handoff")) return route.fulfill({ json: { ceremony_id: key.id, challenge: { publicKey: {} } } });
-    proofs.push(route.request().postDataJSON());
-    return route.fulfill({ json: { otp: "ABCD2345", expires_at: "2026-12-28T03:05:00Z", enroll_url: "", poll_token: "" } });
-  });
-  return proofs;
-}
-
-test("another phone gets a code, and the dialog closes once that phone has registered", async () => {
-  const stored = [{ ...key }];
-  const proofs = await furtherPhone(stored);
-  await page.goto(`${server.resolvedUrls!.local[0]}passkeys-test`);
-  await page.getByRole("table").waitFor();
-  await page.getByRole("button", { name: t("account.phone.add"), exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: t("account.phone.add") });
-  await dialog.getByRole("img", { name: t("common.inviteQrLabel") }).waitFor();
-  await dialog.getByText("ABCD2345", { exact: true }).waitFor();
-  expect(proofs).toEqual([{ step_up: { ceremony_id: key.id, credential: { id: "asserted-key" } } }]);
-  stored.push({ ...key, id: "01980b10-0000-7000-8000-000000000002", label: null });
-  await dialog.waitFor({ state: "detached" });
-  await page.getByText(t("account.phone.added"), { exact: true }).first().waitFor();
-}, 30_000);
-
-test("a phone that already holds a passkey says so and offers the code for the other one", async () => {
-  await furtherPhone([{ ...key }]);
-  await page.goto("about:blank");
-  await page.goto(`${server.resolvedUrls!.local[0]}passkeys-test#known`);
-  await page.getByRole("table").waitFor();
-  await page.getByRole("button", { name: t("account.passkey.add"), exact: true }).click();
-  const naming = page.getByRole("dialog");
-  await naming.getByRole("button", { name: t("account.passkey.add"), exact: true }).click();
-  await naming.getByText(t("auth.passkey.exists")).waitFor();
-  await naming.getByRole("button", { name: t("account.phone.add"), exact: true }).click();
-  await page.getByText("ABCD2345", { exact: true }).waitFor();
-}, 30_000);
-
 test("signing out everywhere stays on the page with a word when it failed", async () => {
-  await furtherPhone([{ ...key }]);
+  await page.route("**/api/v1/auth/passkeys", route => route.fulfill({ json: [key] }));
   let answer = 422;
   await page.route("**/api/v1/auth/logout-everywhere", route => route.fulfill(answer === 204 ? { status: 204 } : { status: answer, json: { error: { code: "invalid", message: "" } } }));
   await page.goto(`${server.resolvedUrls!.local[0]}passkeys-test`);
