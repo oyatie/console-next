@@ -47,6 +47,11 @@ test("what was recorded says more than the schedule", () => {
 test("somebody on leave is not at work", () => {
   expect(atWork(day(DAY, { off_work: "ANNUAL_LEAVE" }), AT(10))).toBeNull();
   expect(atWork(day(DAY, { off_work: "LEAVE_OF_ABSENCE" }), AT(10))).toBeNull();
+  // Half a day off: at work in the other half only, unless the record says otherwise.
+  const at = [AT(9), AT(13, 59), AT(14), AT(17, 59)];
+  expect(at.map(m => atWork(day(DAY, { half_leave: ["AM"] }), m))).toEqual([null, null, "work", "work"]);
+  expect(at.map(m => atWork(day(DAY, { half_leave: ["PM"] }), m))).toEqual(["work", "work", null, null]);
+  expect(atWork(day(DAY, { half_leave: ["PM"], entry: entry("TIMES", [{ start: 540, end: 960 }]) }), AT(15))).toBe("work");
 });
 
 const row = (id: string, d: S["AttendanceDay"]): S["AttendanceBoardRow"] => ({ employee_id: id, name: id, own: false, month_state: { state: "OPEN" }, day: d });
@@ -71,4 +76,15 @@ test("the people at work come by workplace, last night's shift still running inc
   ]);
   expect(onDuty(today, yesterday, AT(23, 30))).toEqual([]);
   expect(onDuty(today, yesterday, AT(7)).flatMap(g => g.people.map(p => p.row.employee_id))).toEqual(["early", "twice", "nowhere"]);
+});
+
+test("who is away on business or works outside is at no workplace, and is named with the one they come from", () => {
+  const away = (kind: S["AttendanceEntryKind"]) => day(DAY, { entry: entry(kind) });
+  const today = board(
+    group("plant", "Plant", [row("here", day(DAY)), row("trip", away("BUSINESS_TRIP"))]),
+    group("shop", "Shop › Hall", [row("outside", away("OUTSIDE_WORK"))]),
+  );
+  const at = (minute: number) => onDuty(today, board(), minute).map(g => [g.away ?? g.id, g.people.map(p => [p.row.employee_id, p.unit])]);
+  expect(at(AT(10))).toEqual([["plant", [["here", ""]]], ["BUSINESS_TRIP", [["trip", "Plant"]]], ["OUTSIDE_WORK", [["outside", "Shop › Hall"]]]]);
+  expect(at(AT(18))).toEqual([]);
 });

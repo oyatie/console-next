@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { Day } from "../api";
 import { DayBar, DayBars, DayHours } from "./day-bar";
@@ -59,4 +59,11 @@ test.each<[string, Partial<Day>, () => string[]]>([
   ["that there is no schedule yet, where no mark says so", { plan: { kind: "NO_SCHEDULE", holiday_work: false } }, () => [t("uiShiftBar.scheduled"), t("attendance.dayKind.NO_SCHEDULE")]],
 ])("the bar's words say %s", (_, rest, expected) => {
   expect(words({ ...day(540, 1080), ...rest } as Day)).toEqual(expected());
+});
+
+afterEach(() => vi.useRealTimers());
+test.each([["2026-10-04", 443], ["2026-10-05", 0]])("on %s a clock-in of the 4th without a clock-out covers %d minutes", (today, minutes) => {
+  vi.useFakeTimers({ now: new Date(`${today}T14:20:00+09:00`) });
+  const d = { ...day(420, 900), entry: { kind: "CLOCK_IN_ONLY", segments: [{ start: 417, end: 417 }] } } as Day;
+  expect(renderToStaticMarkup(<DayBar day={d} />)).toMatch(new RegExp(`x="417"[^>]* width="${minutes}"`));
 });

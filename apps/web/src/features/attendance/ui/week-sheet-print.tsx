@@ -2,21 +2,21 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { i18n, t } from "@console/i18n";
 import { fmtDateShortWeekday } from "@console/i18n/format";
-import { halfLeaveText } from "../../../lib/labels";
 import { printHtml } from "../../../lib/print-frame";
 import { PaperTable } from "../../../ui/paper/paper-table";
 import type { Day, DayBoard } from "../api";
+import { dueShift } from "../domain/moment";
 import { weekSheets } from "../domain/week-sheet";
 import { dateText, spanText } from "../present";
 
-/** When the person comes that day. The sheet hangs where everybody reads it, so a day off is one word, whatever its reason; a day without a schedule stays empty to write in. */
+/** When the person comes that day. The sheet hangs where everybody reads it, so a day off or half of one is one word, whatever its reason; a day without a schedule stays empty to write in. */
 function hours(day: Day | undefined): string {
   if (!day) return "";
-  const { kind, shift, holiday_work } = day.plan;
-  if (day.off_work) return t("attendanceOverview.weekSheet.off");
-  if (kind === "NO_SCHEDULE") return "";
-  if (!shift || !(kind === "WORK" || holiday_work)) return t("attendanceOverview.weekSheet.off");
-  return [spanText(shift), ...(day.half_leave ?? []).map(halfLeaveText)].join("\n");
+  const off = t("attendanceOverview.weekSheet.off"), shift = dueShift(day), half = day.half_leave?.[0];
+  if (day.off_work) return off;
+  if (day.plan.kind === "NO_SCHEDULE") return "";
+  if (!shift) return off;
+  return half === "AM" ? `${off}\n${spanText(shift)}` : half ? `${spanText(shift)}\n${off}` : spanText(shift);
 }
 
 /** The week as a document of its own, a page for each workplace: people down, days across. */

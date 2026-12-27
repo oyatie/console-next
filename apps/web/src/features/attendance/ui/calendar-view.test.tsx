@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { ApiError, type Calendar, type ScheduleDay, type ScheduleTree } from "../api";
-import { monthText, spanText } from "../present";
+import { clockText, dateText, monthText, spanText } from "../present";
 import { CalendarView } from "./calendar-view";
 
 const read = vi.hoisted(() => ({ calendar: undefined as unknown, error: null as unknown }));
@@ -60,10 +60,39 @@ test("a shop whose people have plans of their own says how many work each day, a
   // Only the day on which nobody has a plan.
   expect(html.split(no)).toHaveLength(2);
   expect(html).not.toContain(t("attendanceSchedule.calendar.noSchedule", { scope: "Scope" }));
-  // A shop with its own schedule keeps its hours beside the count, and a day off counts only who works.
-  read.calendar = calendar("WORKPLACE", [{ ...work("2027-01-04"), working: 3 }, own("2027-01-09", 0, "REST_DAY"), own("2027-01-10", 2, "WEEKLY_HOLIDAY")]);
+  // A day off counts only who works.
+  read.calendar = calendar("WORKPLACE", [own("2027-01-09", 0, "REST_DAY"), own("2027-01-10", 2, "WEEKLY_HOLIDAY")]);
   const shop = view("WORKPLACE");
-  expect(shop).toContain(spanText(shift));
-  expect([3, 2].every(n => shop.includes(count(n)))).toBe(true);
+  expect(shop).toContain(count(2));
   expect(shop).not.toContain(count(0));
+});
+
+const at = (start: number, people: number, end = start + 540) => ({ start, end, people });
+const starting = (start: number, people: number) => `>${clockText(start)} ${people}<`;
+test.each<[string, NonNullable<ScheduleDay["shifts"]>, () => string[]]>([
+  ["whose people all work its hours prints them", [at(540, 6)], () => [spanText(shift)]],
+  ["whose people all work other hours prints theirs", [at(420, 6)], () => [spanText(at(420, 6))]],
+  ["whose people work three shifts says how many start each", [at(420, 2), at(900, 2), at(1380, 2)], () => [starting(420, 2), starting(900, 2), starting(1380, 2)]],
+  ["whose people start together and leave at two times", [at(540, 4), at(540, 2, 900)], () => []],
+  ["whose people work four shifts", [at(0, 1), at(420, 2), at(900, 2), at(1380, 1)], () => []],
+  ["whose people are all off", [], () => []],
+])("a shop with its own schedule %s", (_, shifts, expected) => {
+  read.error = null;
+  const people = shifts.reduce((n, s) => n + s.people, 0);
+  read.calendar = calendar("WORKPLACE", [{ ...work("2027-01-04"), slot_code: "Q", working: people, shifts }]);
+  const html = view("WORKPLACE");
+  expect(html).toContain(t("attendanceSchedule.calendar.working", { count: people }));
+  const printed = [spanText(shift), spanText(at(420, 6)), ...[0, 420, 540, 900, 1380].flatMap(start => [1, 2, 4].map(n => starting(start, n)))].filter(words => html.includes(words));
+  expect(printed).toEqual(expected());
+  // The name its rotation gives the day goes with its own hours.
+  expect(html.includes(">Q<")).toBe(expected()[0] === spanText(shift));
+});
+
+test("a public holiday is named in the month of a shop without a schedule", () => {
+  read.error = null;
+  read.calendar = calendar("WORKPLACE", [{ date: "2027-01-01", kind: "NO_SCHEDULE", holiday_name: "New Year", working: 0 } as ScheduleDay]);
+  const html = view("WORKPLACE");
+  expect(html).toContain(`${dateText("2027-01-01")} New Year`);
+  expect(html).not.toContain(t("attendanceSchedule.monthHolidays.none"));
+  expect(html).not.toContain(t("attendanceSchedule.calendar.working", { count: 0 }));
 });

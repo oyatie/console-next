@@ -5,7 +5,7 @@ import { cut, type Span } from "./cut";
 import s from "./shift-bar.module.css";
 
 export type { Span };
-type Tracks = { scheduled: readonly Span[]; recorded: readonly Span[]; recognised: readonly Span[]; open?: number };
+type Tracks = { scheduled: readonly Span[]; recorded: readonly Span[]; recognised: readonly Span[]; open?: Span };
 const Axis = createContext<{ from: number; to: number } | null>(null);
 const HOURS = 6 * 60;
 /** Every sixth hour on the scale. */
@@ -13,7 +13,7 @@ const hours = ({ from, to }: { from: number; to: number }) => Array.from({ lengt
 
 /** One scale and one legend per board; the table preserves every span, including an unfinished record. `scaled`: a ShiftScale stands over the bars, so the legend does not name the range again. */
 export function ShiftBarGroup({ rows, formatTime, scaled = false, children }: { rows: readonly (Tracks & { label: string })[]; formatTime: (minute: number) => string; scaled?: boolean; children: ReactNode }) {
-  const times = rows.flatMap(r => [...r.scheduled, ...r.recorded, ...r.recognised].flatMap(v => [v.start, v.end]).concat(r.open === undefined ? [] : [r.open]));
+  const times = rows.flatMap(r => [...r.scheduled, ...r.recorded, ...r.recognised].flatMap(v => [v.start, v.end]).concat(r.open ? [r.open.start, r.open.end] : []));
   const from = Math.min(0, ...times);
   const to = Math.max(24 * 60, ...times);
   const spans = (values: readonly Span[]) => values.map(v => t("uiShiftBar.span", { start: formatTime(v.start), end: formatTime(v.end) })).join(" · ") || t("uiShiftBar.none");
@@ -25,7 +25,7 @@ export function ShiftBarGroup({ rows, formatTime, scaled = false, children }: { 
     <div className="sr-only"><Table label={t("uiShiftBar.table")} rows={rows.map((r, i) => ({ ...r, id: String(i) }))} rowId={r => r.id} columns={[
       { header: t("uiShiftBar.row"), rowHeader: true, cell: r => r.label },
       { header: t("uiShiftBar.scheduled"), cell: r => spans(r.scheduled) },
-      { header: t("uiShiftBar.recorded"), cell: r => r.open === undefined ? spans(r.recorded) : t("uiShiftBar.open", { start: formatTime(r.open) }) },
+      { header: t("uiShiftBar.recorded"), cell: r => r.open ? t("uiShiftBar.open", { start: formatTime(r.open.start) }) : spans(r.recorded) },
       { header: t("uiShiftBar.recognised"), cell: r => spans(r.recognised) },
     ]} /></div>
     {children}
@@ -59,8 +59,8 @@ export function ShiftBar({ from, to, scheduled, recorded, recognised, open }: {
   scheduled: readonly Span[];
   recorded: readonly Span[];
   recognised: readonly Span[];
-  /** A clock-in with no clock-out: the recorded line runs dotted to the end. */
-  open?: number;
+  /** A clock-in with no clock-out: its start is marked, and recorded up to its end, which is now on the day itself and the start again on a past day. */
+  open?: Span;
 }) {
   const axis = useContext(Axis);
   if (axis) ({ from, to } = axis);
@@ -80,7 +80,7 @@ export function ShiftBar({ from, to, scheduled, recorded, recognised, open }: {
       {outside.map((v, i) => <rect key={`o${i}`} fill={`url(#${hatch})`} x={x(v.start)} y={4} width={w(v)} height={6} />)}
       {recognised.map((v, i) => <rect key={`r${i}`} className={s.recognised} x={x(v.start)} y={4} width={w(v)} height={6} />)}
       {recorded.map((v, i) => <rect key={`l${i}`} className={s.record} x={x(v.start)} y={16} width={w(v)} height={2} />)}
-      {open !== undefined && <line className={s.open} x1={x(open)} x2={to - from} y1={17} y2={17} />}
+      {open && <><line className={s.open} x1={x(open.start)} x2={x(open.start)} y1={14} y2={20} /><rect className={s.record} x={x(open.start)} y={16} width={w(open)} height={2} /></>}
     </svg>
   );
 }

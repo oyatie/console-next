@@ -9,7 +9,7 @@ export default function ShiftBarGallery() {
   const rows = [
     { label: tg("section.shiftBar"), scheduled: plan, recorded: [{ start: 472, end: 1150 }], recognised: plan },
     { label: tg("section.shiftBar"), scheduled: plan, recorded: [{ start: 476, end: 1024 }], recognised: plan },
-    { label: tg("section.shiftBar"), scheduled: plan, recorded: [], recognised: [], open: 472 },
+    { label: tg("section.shiftBar"), scheduled: plan, recorded: [], recognised: [], open: { start: 472, end: 690 } },
   ];
   return (
     <section className="card gallery__section">

@@ -4,6 +4,7 @@ import { ShiftBar, ShiftBarGroup } from "../../../ui/shift-bar/shift-bar";
 import { withoutBreaks, scheduledSpans } from "../domain/day";
 import { t } from "@console/i18n";
 import { codeText, halfLeaveText } from "../../../lib/labels";
+import { minuteKst, todayKst } from "../../../lib/pure/today";
 import { clockText, recordedText, spanText } from "../present";
 import s from "./records.module.css";
 
@@ -12,7 +13,9 @@ function tracks(day: Day) {
   const shift = day.plan.kind === "WORK" || day.plan.holiday_work ? day.plan.shift : undefined;
   const plan = day.plan.kind === "WORK" ? scheduledSpans(shift) : [];
   const rec = day.entry?.kind === "TIMES" ? day.entry.segments : [];
-  const open = day.entry?.kind === "CLOCK_IN_ONLY" ? day.entry.segments[0]?.start : undefined;
+  const start = day.entry?.kind === "CLOCK_IN_ONLY" ? day.entry.segments[0]?.start : undefined;
+  // Nobody can say until when somebody stayed who left on a past day without a record of it.
+  const open = start === undefined ? undefined : { start, end: day.date === todayKst() ? Math.max(start, minuteKst()) : start };
   // Without interval judgments, a confirmed non-work total cannot locate the paid spans.
   const recognised = day.intervals ? day.intervals.filter(i => i.recognised) : day.recognition.not_work ? [] : withoutBreaks(rec, shift?.breaks ?? []);
   return { scheduled: plan, recorded: rec, recognised, open };

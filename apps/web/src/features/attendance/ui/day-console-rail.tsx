@@ -32,6 +32,7 @@ export function DayLedgerStats({
   scopeMeta?: string;
 }) {
   if (ledger.people <= 0) return null;
+  const clockedIn = ledger.clocked_in ?? 0, waiting = ledger.pending - clockedIn;
   return (
     <StatRow
       label={t("attendanceRecords.toolbar.label")}
@@ -42,7 +43,8 @@ export function DayLedgerStats({
           value: t("attendance.people", { count: ledger.people }),
           meta: scopeMeta,
         },
-        ...(ledger.pending > 0 ? [{ key: "pending", label: t("attendanceOverview.day.pending"), value: ledger.pending }] : []),
+        ...(waiting > 0 ? [{ key: "pending", label: t("attendanceOverview.day.pending"), value: waiting }] : []),
+        ...(clockedIn > 0 ? [{ key: "clockedIn", label: t("attendanceRecords.entry.CLOCK_IN_ONLY"), value: clockedIn }] : []),
         ...(ledger.normal > 0 ? [{ key: "normal", label: t("attendanceRecords.ledger.normal", { count: ledger.normal }), value: ledger.normal, tone: "ok" as const }] : []),
         ...(ledger.no_record > 0 ? [{ key: "noRecord", label: t("attendanceRecords.mark.NO_RECORD"), value: ledger.no_record, tone: "danger" as const }] : []),
         ...(ledger.missing_out > 0 ? [{ key: "missingOut", label: t("attendanceRecords.mark.MISSING_OUT"), value: ledger.missing_out, tone: "danger" as const }] : []),

@@ -45,7 +45,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.exception.EARLY_LEAVE": "조퇴",
   "attendance.exception.OPEN": "확인 필요",
   "attendance.exception.RESOLVED": "해결됨",
-  "attendance.close.empty": "이 달에 마감할 사업장이 없습니다",
+  "attendance.close.empty": "마감할 기록 없음",
   "attendance.close.unavailable": "사업장 이름 확인 불가",
   "attendance.close.closed": "마감됨",
   "attendance.close.open": "미마감",

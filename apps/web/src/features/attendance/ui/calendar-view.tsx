@@ -15,7 +15,7 @@ import { MonthGrid, type DayTone } from "../../../ui/month-grid/month-grid";
 import { calendarQuery, failedWith, layersQuery, type Calendar, type Layer, type ScheduleDay, type ScheduleTree, type ScopeKind } from "../api";
 import { monthOf, monthWeeks, shiftMonth } from "../domain/month";
 import type { TreeNode } from "../domain/tree";
-import { dateText, monthText, shiftText, spanText, weekdayText } from "../present";
+import { clockText, dateText, monthText, shiftText, spanText, weekdayText } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import type { AttendanceSearch } from "./attendance-page";
 import { LayerHistory } from "./layer-history";
@@ -26,7 +26,9 @@ import { inField, useKeys } from "./use-keys";
 import s from "./attendance.module.css";
 
 const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
-const tone = (d?: ScheduleDay): DayTone | undefined => (!d ? undefined : HOLIDAY.has(d.kind) ? "holiday" : d.kind === "WEEKLY_HOLIDAY" || d.kind === "REST_DAY" ? "rest" : undefined);
+/** A public holiday is one too where no schedule says whether anybody rests. */
+const isHoliday = (d: ScheduleDay) => HOLIDAY.has(d.kind) || (d.kind === "NO_SCHEDULE" && d.holiday_name !== undefined);
+const tone = (d?: ScheduleDay): DayTone | undefined => (!d ? undefined : isHoliday(d) ? "holiday" : d.kind === "WEEKLY_HOLIDAY" || d.kind === "REST_DAY" ? "rest" : undefined);
 
 /** The month's most common shift, named once over the calendar. */
 function usual(days: readonly ScheduleDay[]): string | undefined {
@@ -35,17 +37,29 @@ function usual(days: readonly ScheduleDay[]): string | undefined {
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
+/** How many start at each time, for two or three of them; more would not fit a day. */
+function starts(shifts: ScheduleDay["shifts"] = []): [number, number][] {
+  const n = new Map<number, number>();
+  for (const { start, people } of shifts) n.set(start, (n.get(start) ?? 0) + people);
+  return n.size === 2 || n.size === 3 ? [...n] : [];
+}
+
 function DayCell({ d }: { d?: ScheduleDay }) {
   if (!d) return null;
+  // Beside a count of people, hours stand only where every one of them works those.
+  const counted = d.working !== undefined;
+  const hours = counted ? (d.shifts?.length === 1 ? d.shifts[0] : undefined) : d.holiday_work || d.kind === "WORK" ? d.shift : undefined;
+  const own = !counted || (hours && hours.start === d.shift?.start && hours.end === d.shift.end);
   return (
     <span className={s.dayCell}>
       {d.holiday_name && <strong>{d.holiday_name}</strong>}
-      {d.kind !== "WORK" && !(d.kind === "NO_SCHEDULE" && d.working !== undefined) && <span>{t(`attendance.dayKind.${d.kind}`)}</span>}
-      {d.slot_code && <Chip>{d.slot_code}</Chip>}
-      {(d.holiday_work || d.kind === "WORK") && d.shift && <span className="num">{spanText(d.shift)}</span>}
-      {d.holiday_work && <span>{t("attendancePatterns.day.holidayWork")}</span>}
+      {d.kind !== "WORK" && !(d.kind === "NO_SCHEDULE" && counted) && <span>{t(`attendance.dayKind.${d.kind}`)}</span>}
+      {own && d.slot_code && <Chip>{d.slot_code}</Chip>}
+      {hours && <span className="num">{spanText(hours)}</span>}
+      {own && d.holiday_work && <span>{t("attendancePatterns.day.holidayWork")}</span>}
       {/* Nobody at work is news on any day but a day off. */}
       {d.working !== undefined && (d.working > 0 || !tone(d)) && <span>{t("attendanceSchedule.calendar.working", { count: d.working })}</span>}
+      {starts(d.shifts).map(([start, people]) => <span key={start} className="num">{clockText(start)} {people}</span>)}
     </span>
   );
 }
@@ -162,12 +176,12 @@ function Month({ c, month, weeks }: { c: Calendar; month: string; weeks: string[
 }
 
 function MonthHolidays({ c }: { c: Calendar }) {
-  const days = c.days.filter((d) => HOLIDAY.has(d.kind));
+  const days = c.days.filter(isHoliday);
   return (
     <section aria-labelledby="att-month-hol">
       <SectionHead id="att-month-hol" level={3}>{t("attendanceSchedule.monthHolidays.title")}</SectionHead>
       {days.length ? (
-        <ItemList label={t("attendanceSchedule.monthHolidays.title")} items={days.map((d) => ({ key: d.date, text: <><strong>{dateText(d.date)} {d.holiday_name}</strong><br /><span className="muted">{t(`attendance.dayKind.${d.kind}`)}</span></> }))} />
+        <ItemList label={t("attendanceSchedule.monthHolidays.title")} items={days.map((d) => ({ key: d.date, text: <><strong>{dateText(d.date)} {d.holiday_name}</strong>{HOLIDAY.has(d.kind) && <><br /><span className="muted">{t(`attendance.dayKind.${d.kind}`)}</span></>}</> }))} />
       ) : (
         <p className="muted">{t("attendanceSchedule.monthHolidays.none")}</p>
       )}

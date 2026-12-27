@@ -9,6 +9,8 @@ import type { components } from "@console/api/schema";
 import { queryPath, readIdentity } from "../../../lib/query";
 import { branchesQuery } from "../../../reference/org/api";
 import { closesQuery } from "../api";
+import { dateText } from "../present";
+import { CloseConsoleActions } from "./close-console-actions";
 import { CloseTab } from "./close-tab";
 
 type Row = components["schemas"]["AttendanceMonthCloseItem"];
@@ -37,7 +39,7 @@ vi.mock("@tanstack/react-query", async original => ({
 }));
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("../../../lib/react/query-state", () => ({ QueryState: ({ children }: { children: () => ReactNode }) => children() }));
-vi.mock("../../../ui/long-table/long-table", () => ({ LongTable: ({ rows, columns }: { rows: Row[]; columns: { id: string; header: ReactNode; cell: (r: Row) => ReactNode }[] }) => <>{columns.map(c => <div key={c.id}>{c.header}{rows.map(r => <span key={r.branch_scope}>{c.cell(r)}</span>)}</div>)}</> }));
+vi.mock("../../../ui/long-table/long-table", () => ({ LongTable: ({ rows, columns, empty }: { rows: Row[]; empty: ReactNode; columns: { id: string; header: ReactNode; cell: (r: Row) => ReactNode }[] }) => <>{!rows.length && empty}{columns.map(c => <div key={c.id}>{c.header}{rows.map(r => <span key={r.branch_scope}>{c.cell(r)}</span>)}</div>)}</> }));
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
@@ -127,4 +129,42 @@ test("the all-workplaces row does not repeat a conflicting total from the branch
   const html = render();
   expect(html).toContain(t("attendanceRecords.scope.allUnknown"));
   expect(html).not.toContain(t("attendanceRecords.scope.all", { count: 1 }));
+});
+
+test("a month that ended before the company started has nothing to close", () => {
+  state.items = [];
+  const html = render();
+  expect(html).toContain(t("attendance.close.empty"));
+  expect(html).not.toContain(t("attendance.close.confirmButton"));
+});
+
+test("the days without a record before the start name their people, and each line opens its days", () => {
+  const none = () => {};
+  const named = (...names: string[]) => names.map(name => ({ employee_id: name, name }));
+  type Early = NonNullable<components["schemas"]["AttendanceClosePreflight"]["before_start"]>;
+  const lines = (before_start?: Early) => renderToStaticMarkup(
+    <CloseConsoleActions row={state.items[0]!} preflightError={null} preflightPending={false} onRunPreflight={none} onOpenConfirm={none} onOpenAmend={none}
+      activePreflight={{ month: "2026-12-01", branch_scope: "org", can_close: true, before_start, checks: [{ key: "before_start", ok: true, warn: true, note: "62" }] }} />,
+  );
+  const span = { from: "2026-12-01", to: "2026-12-13" }, range = t("common.dateRange", { from: dateText(span.from), to: dateText(span.to) });
+  const html = lines([
+    { ...span, days: 13, people: 5, named: named("Kim", "Lee", "Park") },
+    { ...span, days: 9, people: 1, named: named("Choi") },
+    { from: "2026-12-04", to: "2026-12-04", days: 1, people: 1, named: named("Han") },
+  ]);
+  const link = (row: string, from: string, to: string) => `/attendance?${new URLSearchParams({ tab: "month", month: "2026-12", row, from, to })}`.replaceAll("&", "&amp;");
+  const text = html.replaceAll(/<[^>]+>/g, "");
+  expect(html).toContain(`data-href="${link("Kim", span.from, span.to)}"`);
+  expect(text).toContain(`${t("attendanceClose.beforeStart.people", { names: "Kim, Lee, Park", more: 2 })} ${range}`);
+  expect(text).toContain(`Choi ${t("attendanceClose.beforeStart.days", { range, days: 9 })}`);
+  expect(html).toContain(`data-href="${link("Han", "2026-12-04", "2026-12-04")}"`);
+  expect(text).toContain(`Han ${dateText("2026-12-04")}`);
+  expect(text).not.toContain(t("attendanceClose.detail.before_start"));
+
+  const many = lines(Array.from({ length: 7 }, (_, i) => ({ ...span, days: i + 1, people: 2, named: named(`P${i}a`, `P${i}b`) })));
+  expect(many).toContain("P4a");
+  expect(many).not.toContain("P5a");
+  expect(many).toContain(t("attendanceClose.beforeStart.rest", { more: 4 }));
+  // A server that does not name them yet.
+  expect(lines()).toContain(t("attendanceClose.detail.before_start"));
 });

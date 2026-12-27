@@ -42,7 +42,7 @@ export const enAttendance = {
   "attendance.exception.EARLY_LEAVE": "Left early",
   "attendance.exception.OPEN": "Needs review",
   "attendance.exception.RESOLVED": "Resolved",
-  "attendance.close.empty": "No workplaces to close this month",
+  "attendance.close.empty": "Nothing recorded to close",
   "attendance.close.unavailable": "Workplace name unavailable",
   "attendance.close.closed": "Closed",
   "attendance.close.open": "Open",

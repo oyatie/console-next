@@ -41,8 +41,10 @@ test("일정 없음: warning → filtered people → assign one person; month sa
   await chooseRadio(assign, /기본 일정/);
   await assign.getByRole("button", { name: /^1명에게 .+부터 적용$/ }).click();
   await expect(admin.getByRole("button", { name: "일정 지정", exact: true })).toHaveCount(2);
-  // The day is today: nobody is normal before it has ended.
+  // The day is today, so the person assigned waits for a record, or is off on a weekend or public holiday.
   await expect(admin.getByText(/3명 · 일정 없음 2/)).toBeVisible();
+  const waiting = ledger.getByRole("term").filter({ hasText: new RegExp(`^${t("attendanceOverview.day.pending")}$`) }).locator("..").getByRole("definition").filter({ hasText: /^1$/ });
+  await expect(waiting.or(admin.getByText(t("attendanceRecords.board.rest", { count: 1 })))).toBeVisible();
   // The filter survives a reload; the server, rather than loaded browser rows, owns the counts.
   await admin.reload();
   await expect(admin.getByRole("button", { name: "일정 지정", exact: true })).toHaveCount(2);

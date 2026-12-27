@@ -13,7 +13,7 @@ import { Table, type Column } from "../../../ui/table";
 import { TimeField } from "../../../ui/time-field/time-field";
 import { dayBoardQuery, type DayBoard } from "../api";
 import { parseClock } from "../domain/minutes";
-import { onDuty, type DutyGroup, type OnDuty } from "../domain/moment";
+import { dueShift, onDuty, type DutyGroup, type OnDuty } from "../domain/moment";
 import { monthOf } from "../domain/month";
 import { dateText, recordedText, refusalText, spanText } from "../present";
 import s from "./attendance-console.module.css";
@@ -39,7 +39,7 @@ export function MomentField({ value, onChange }: { value: string | undefined; on
 }
 
 const hours = ({ row: { day }, before }: OnDuty) => {
-  const { entry, plan: { shift } } = day;
+  const { entry } = day, shift = dueShift(day);
   const text = (entry && entry.kind !== "DECLARED" && recordedText(entry)) || (shift ? spanText(shift) : "");
   return before ? t("attendanceOverview.moment.before", { hours: text }) : text;
 };
@@ -71,7 +71,7 @@ function Duty({ groups, date, time }: { groups: DutyGroup[]; date: string; time:
     <>
       {groups.length > 1 && <StatRow label={t("attendanceOverview.moment.total", { time })} items={[{ key: "total", label: t("attendanceOverview.moment.total", { time }), value: t("attendance.people", { count: total }) }]} />}
       {groups.map(g => {
-        const name = g.name || t("home.inbox.reason.unplaced");
+        const name = g.away ? t(`attendanceRecords.entry.${g.away}`) : g.name || t("home.inbox.reason.unplaced");
         return (
           <section key={g.id} className={s.groupSection}>
             <SectionHead>{name} {t("attendance.people", { count: g.people.length })}</SectionHead>
@@ -81,7 +81,7 @@ function Duty({ groups, date, time }: { groups: DutyGroup[]; date: string; time:
               rowId={p => p.row.employee_id}
               columns={[
                 person,
-                ...(g.people.some(p => p.unit) ? [{ header: t("attendance.level.DEPARTMENT"), cell: (p: OnDuty) => p.unit }] : []),
+                ...(g.people.some(p => p.unit) ? [{ header: t(g.away ? "attendance.col.workplace" : "attendance.level.DEPARTMENT"), cell: (p: OnDuty) => p.unit }] : []),
                 { header: t("attendanceRecords.board.time"), cell: p => [hours(p), ...(p.row.day.half_leave ?? []).map(halfLeaveText), p.resting && t("attendanceOverview.interval.BREAK")].filter(Boolean).join(" · ") },
               ]}
             />

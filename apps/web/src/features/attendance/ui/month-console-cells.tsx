@@ -73,8 +73,11 @@ export function consoleCellContent(cell: Cell) {
       return <GridCellBadge tone="overtime">{t("attendanceRecords.cell.OUTSIDE_WORK")}</GridCellBadge>;
     case "BUSINESS_TRIP":
       return <GridCellBadge tone="overtime">{t("attendanceRecords.cell.BUSINESS_TRIP")}</GridCellBadge>;
-    case "CLOCK_IN_ONLY":
-      return <GridCellBadge tone="blocking">{GLYPH.danger}</GridCellBadge>;
+    // Still at work: a clock-out that is owed has its mark above.
+    case "CLOCK_IN_ONLY": {
+      const at = cell.segments?.[0]?.start;
+      return at === undefined ? t("attendanceRecords.entry.CLOCK_IN_ONLY") : `${startText(at)}–`;
+    }
     default:
       return plannedStart(cell);
   }

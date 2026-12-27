@@ -38,6 +38,12 @@ test("a day without a record says when its shift starts, or what the rotation ca
   for (const over of [{ entry_kind: "TIMES", recognised: 480 }, { entry_kind: "ABSENT" }, { marks: ["NO_RECORD"] }, { off_work: "ANNUAL_LEAVE" }, { off_work: "LEAVE_OF_ABSENCE" }, { half_leave: ["AM"] }] as const) expect(plan(over as Partial<GridRow["cells"][number]>)).not.toContain('data-badge="plan"');
 });
 
+test("whoever is still at work shows when they came, and only an owed clock-out is an issue", () => {
+  const came = cell({ entry_kind: "CLOCK_IN_ONLY", segments: [{ start: 417, end: 417 }], shift: { start: 420, end: 900 } });
+  expect(consoleCellContent(came)).toBe("6:57–");
+  expect(renderToStaticMarkup(<>{consoleCellContent({ ...came, marks: ["MISSING_OUT"] })}</>)).toContain("blocking");
+});
+
 type Cell = GridRow["cells"][number];
 const html = (cell: Cell) => renderToStaticMarkup(<>{consoleCellContent(cell)}</>);
 const declared = (work: number, overtime: number, marks: Cell["marks"], plan_kind: Cell["plan_kind"] = "WORK"): Cell =>

@@ -241,7 +241,8 @@ export function DayConsoleView() {
       statusSegments={
         board.data
           ? [
-              { id: "summary", content: t("attendance.dayConsole.status.summary", { people: board.data.ledger.people, date: dateText(date) }) },
+              // The people of one moment are counted over their list.
+              { id: "summary", content: search.at ? `${dateText(date)} ${search.at}` : t("attendance.dayConsole.status.summary", { people: board.data.ledger.people, date: dateText(date) }) },
               ...(drafts > 0 ? [{ id: "drafts", tone: "attention" as const, content: t("attendanceRecords.toolbar.unsaved", { count: drafts, refused: 0 }) }] : []),
             ]
           : undefined

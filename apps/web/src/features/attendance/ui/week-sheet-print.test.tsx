@@ -23,18 +23,19 @@ const cells = (html: string, person: string) => {
 test("a week of one workplace has everybody once, with the hours of each day and one word for any day off", () => {
   const boards = DATES.map((date, i) => board(date, [
     ["Shop", [["Baker", day(date, i === 6 ? off : i === 4 ? { ...off, kind: "PUBLIC_HOLIDAY", shift: work.shift } : work,
-      i === 1 ? { off_work: "ANNUAL_LEAVE" } : i === 2 ? { half_leave: ["AM"] } : {})]]],
+      i === 0 ? { off_work: "OTHER_LEAVE" } : i === 1 ? { off_work: "ANNUAL_LEAVE" } : i === 2 ? { half_leave: ["AM"] } : i === 3 ? { half_leave: ["PM"] } : i === 5 ? { off_work: "LEAVE_OF_ABSENCE" } : {})]]],
     ["Shop › Hall", i < 3 ? [["Mover", day(date, work)]] : [["Joiner", day(date, { kind: "NO_SCHEDULE", holiday_work: false })]]],
   ]));
   const html = weekSheetHtml(boards);
   const from6 = "06:00–15:00", none = t("attendanceOverview.weekSheet.off");
-  expect(cells(html, "Baker")).toEqual([from6, none, `${from6}\n${halfLeaveText("AM")}`, from6, none, from6, none]);
+  expect(cells(html, "Baker")).toEqual([none, none, `${none}\n10:30–15:00`, `06:00–10:30\n${none}`, none, none, none]);
   // Not at the workplace that day, or there without a schedule: empty, to write in.
   expect(cells(html, "Mover · Hall")).toEqual([from6, from6, from6, "", "", "", ""]);
   expect(cells(html, "Joiner · Hall")).toEqual(Array(7).fill(""));
   expect(html.match(/<tr><td>/g)).toHaveLength(3);
   // Why somebody is away is nobody's business at the wall.
-  expect(html).not.toContain(t("attendanceRecords.offWork.ANNUAL_LEAVE"));
+  // An illness arrives as OTHER_LEAVE.
+  for (const why of [t("attendanceRecords.offWork.ANNUAL_LEAVE"), t("attendanceRecords.offWork.LEAVE_OF_ABSENCE"), "OTHER_LEAVE", halfLeaveText("AM"), halfLeaveText("PM")]) expect(html).not.toContain(why);
   const week = t("common.dateRange", { from: dateText(DATES[0]!), to: dateText(DATES[6]!) });
   expect(html).toContain(`<title>${week}</title>`);
   expect(html).toContain(`>Shop ${week}</div>`);

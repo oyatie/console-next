@@ -29,3 +29,10 @@ test.each([
   const midnight = [...html.matchAll(/<text x="([\d.]+)%"/g)][4]![1];
   expect(Number(midnight) / 100).toBeCloseTo(share, 5);
 });
+
+test.each([["to now", 860, [443]], ["alone", 417, [0]]])("an arrival without a clock-out is marked, and drawn %s", (_, end, widths) => {
+  const html = renderToStaticMarkup(<ShiftBar from={0} to={1440} scheduled={[]} recorded={[]} recognised={[]} open={{ start: 417, end }} />);
+  expect(html).toContain('x1="417" x2="417"');
+  const drawn = [...html.matchAll(/<rect class[^>]* x="417"[^>]* width="(\d+)"/g)].map(m => Number(m[1]));
+  expect(drawn).toEqual(widths);
+});
