@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::Person;
 use crate::schedule::read::shift_read;
-use crate::schedule::universe::{NotYet, Universe};
+use crate::schedule::universe::Universe;
 
 pub(crate) struct Evaluated {
     pub plan: DayPlan,
@@ -35,8 +35,8 @@ pub(crate) struct Evaluated {
     pub missing: [u32; 3],
     /// Recorded as hours without clock times.
     pub declared: bool,
-    /// Why a day with nothing recorded has no mark for the record or schedule it is without.
-    pub not_yet: Option<NotYet>,
+    /// Nothing is recorded, and no mark says what the day is without: the company had not begun.
+    pub not_yet: bool,
 }
 
 /// Whether a day owes a schedule: a person on a leave of absence with nothing recorded owes none. Time recorded then
@@ -159,13 +159,13 @@ pub(crate) fn evaluate_day(
     if !owes_schedule(off_work, entry) {
         marks.retain(|m| *m != Mark::NoSchedule);
     }
+    // Clocked in and not yet out is no gap before the day has ended.
+    if date >= today {
+        marks.retain(|m| *m != Mark::MissingOut);
+    }
     // What was recorded is judged on any day.
-    let not_yet = if kind.is_none() && !marks.is_empty() {
-        u.beginnings.not_yet(date, plan.kind)
-    } else {
-        None
-    };
-    if not_yet.is_some() {
+    let not_yet = kind.is_none() && !marks.is_empty() && u.beginnings.not_yet(date, plan.kind);
+    if not_yet {
         marks.clear();
     }
     let intervals = std::mem::take(&mut rec.intervals);

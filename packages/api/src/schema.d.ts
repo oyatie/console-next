@@ -19058,7 +19058,7 @@ export interface components {
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
-            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
+            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, before_start or nothing_recorded; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none; nothing_recorded (not ok) stands where the whole month was before that start */
             key: string;
             ok: boolean;
             warn?: boolean;
@@ -19071,6 +19071,21 @@ export interface components {
             branch_scope: string;
             checks: components["schemas"]["AttendanceCloseCheck"][];
             can_close: boolean;
+            /** @description The people with neither a record nor a schedule on days before the company started, by the days they share. Absent from older servers. */
+            before_start?: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+                /** @description How many of the days from the first to the last each of them is short of */
+                days: number;
+                people: number;
+                /** @description The first three of them */
+                named: {
+                    employee_id: components["schemas"]["Uuid"];
+                    name: string;
+                }[];
+            }[];
         };
         AttendanceCloseRequest: {
             month: string;
@@ -19560,6 +19575,8 @@ export interface components {
             late_or_early: number;
             normal: number;
             pending: number;
+            /** @description Those of pending who have clocked in. Absent from older servers: read as 0. */
+            clocked_in?: number;
             /** @description People on a leave of absence that day with nothing recorded, left out of people and every part. Absent from older servers: read as 0. */
             on_leave?: number;
         };
@@ -20031,6 +20048,13 @@ export interface components {
             layer_id?: components["schemas"]["Uuid"];
             /** @description How many people of the scope work that day, each by the schedule that decides for them; absent for a person, and where nobody has a schedule */
             working?: number;
+            /** @description The hours those people work, by their start, with how many work each; absent where nobody works */
+            shifts?: {
+                start: number;
+                /** @description past 1440 = the next day */
+                end: number;
+                people: number;
+            }[];
         };
         AttendanceScheduleKept: {
             level: components["schemas"]["AttendanceScopeKind"];
@@ -42494,7 +42518,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Typed close board */
+            /** @description Typed close board; no item for a month that ended before the company started */
             200: {
                 headers: {
                     [name: string]: unknown;

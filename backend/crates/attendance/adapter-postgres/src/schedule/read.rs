@@ -156,6 +156,7 @@ async fn calendar_for(
             decided_by: w.as_ref().map(|w| w.level),
             layer_id: w.map(|w| w.id),
             working: None,
+            shifts: Vec::new(),
         });
         if told.as_ref().is_none_or(|(day, _)| *day < at) {
             told = Some((d, p));

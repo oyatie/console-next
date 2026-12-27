@@ -245,3 +245,48 @@ async fn empty_self_reads_and_failed_authenticated_reads_do_not_invent_subjects(
     assert_eq!(denied, 1);
     assert_eq!(access_count(&pool, admin.org).await, before);
 }
+
+/// Who is named to have nothing recorded before the start is a read of them, and a month over by then has no close.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_month_before_the_start_is_not_offered_and_the_people_named_are_logged(pool: PgPool) {
+    let (admin, people) = world(&pool).await;
+    crate::go_live::go_live(&pool, admin.org).await;
+    // rls-arming: ok the owner moves the test tenant's start
+    sqlx::raw_sql(
+        "BEGIN; SET LOCAL session_replication_role = replica; \
+         UPDATE tenant_phase SET go_live_at = '2026-10-13 00:00+09'; COMMIT",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let path = "/api/v1/attendance/closes?month=2026-09";
+    let (status, board) = read(&admin, path, &admin.token).await;
+    assert_eq!((status, &board["items"]), (StatusCode::OK, &json!([])));
+
+    let before = access_count(&pool, admin.org).await;
+    let ask = async |month: &str| {
+        let body = json!({"month": month});
+        let path = "/api/v1/attendance/closes/preflight";
+        let (status, read) = admin.call("POST", path, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        read
+    };
+    let read = ask("2026-10").await;
+    let mut line = read["before_start"][0].clone();
+    let named = line.as_object_mut().unwrap().remove("named").unwrap();
+    assert_eq!(
+        line,
+        json!({"from": "2026-10-01", "to": "2026-10-12", "days": 12, "people": 2})
+    );
+    let ids: Vec<_> = named
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| &n["employee_id"])
+        .collect();
+    assert_eq!(ids, people.iter().collect::<Vec<_>>());
+    assert_eq!(access_count(&pool, admin.org).await, before + 1);
+    // A month without such days names nobody.
+    assert_eq!(ask("2026-11").await["before_start"], json!([]));
+    assert_eq!(access_count(&pool, admin.org).await, before + 1);
+}

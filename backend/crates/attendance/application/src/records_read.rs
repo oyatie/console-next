@@ -187,6 +187,8 @@ pub struct Ledger {
     pub late_or_early: i64,
     pub normal: i64,
     pub pending: i64,
+    /// Those of `pending` who have clocked in.
+    pub clocked_in: i64,
     pub on_leave: i64,
 }
 

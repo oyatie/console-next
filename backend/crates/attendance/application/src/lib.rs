@@ -25,7 +25,7 @@ pub mod punch_import;
 pub mod records;
 pub mod records_read;
 pub mod schedule;
-pub use close_checks::{CloseCheckRead, CloseChecks};
+pub use close_checks::{CloseCheckRead, CloseChecks, DaysBeforeStart, NamedPerson};
 pub use inputs::{CallerScope, ListSubstitutions, validate_idempotency_key, validate_text};
 pub use self_service::{
     ListOwnExceptions, OwnAttendanceExceptionPage, OwnAttendanceExceptionRead,
@@ -219,6 +219,9 @@ pub struct ClosePreflightRead {
     pub branch_id: Option<Uuid>,
     pub checks: Vec<CloseCheckRead>,
     pub can_close: bool,
+    pub before_start: Vec<DaysBeforeStart>,
+    /// The month ended before the company started, so it holds no record and is not offered for closing.
+    pub nothing_recorded: bool,
 }
 
 /// Transport-neutral attendance read models. REST owns the snake_case wire mapping.

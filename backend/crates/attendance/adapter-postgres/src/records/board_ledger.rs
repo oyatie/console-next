@@ -51,6 +51,7 @@ pub(super) fn classify(l: &mut Ledger, d: &DayRead) -> Counted {
         // company started.
         (_, None | Some(EntryKind::ClockInOnly)) if d.marks.is_empty() => {
             l.pending += 1;
+            l.clocked_in += i64::from(kind.is_some());
             l.people += 1;
             return Counted::Open;
         }
@@ -155,10 +156,15 @@ mod tests {
             let counts = |judged| {
                 let (l, counted) = ledger(judged, &day(entry, None));
                 let gaps = (l.no_record, l.missing_out);
-                (l.pending, gaps, l.normal, l.people, counted)
+                let open = (l.pending, l.clocked_in);
+                (open, gaps, l.normal, l.people, counted)
             };
-            assert_eq!(counts(false), (1, (0, 0), 0, 1, Counted::Open));
-            assert_eq!(counts(true), (0, gap, 0, 1, Counted::Subject));
+            let clocked_in = i64::from(entry.is_some());
+            assert_eq!(
+                counts(false),
+                ((1, clocked_in), (0, 0), 0, 1, Counted::Open)
+            );
+            assert_eq!(counts(true), ((0, 0), gap, 0, 1, Counted::Subject));
         }
     }
 

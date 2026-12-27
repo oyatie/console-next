@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 use console_attendance_domain::records::Mark;
 use serde::{Deserialize, Serialize};
+use time::Date;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloseChecks {
@@ -82,6 +84,23 @@ pub struct CloseCheckRead {
     /// The blocking mark a `blocking_marks` row counts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Mark>,
+}
+
+/// Days before the company started that some people have neither a record nor a schedule for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DaysBeforeStart {
+    pub from: Date,
+    pub to: Date,
+    /// How many of the days from `from` to `to` each of them is short of.
+    pub days: i64,
+    pub people: i64,
+    /// The first three of them.
+    pub named: Vec<NamedPerson>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamedPerson {
+    pub employee_id: Uuid,
+    pub name: String,
 }
 
 #[cfg(test)]

@@ -19,7 +19,7 @@ use super::org::{OrgModel, Person};
 
 mod beginnings;
 mod index;
-pub(crate) use beginnings::{Beginnings, NotYet};
+pub(crate) use beginnings::Beginnings;
 pub(crate) use index::LayerIndex;
 
 #[derive(Debug, Clone)]

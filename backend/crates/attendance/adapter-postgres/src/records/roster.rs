@@ -144,7 +144,7 @@ impl Member {
 /// The current workplace is where the employee directory places a person: today's, or the last
 /// one held for someone who has left, so a reader who had them keeps the days they worked.
 const PEOPLE_SQL: &str = "SELECT e.id, e.employee_number, \
-     COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', '') AS name, \
+     CASE WHEN $5 THEN COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', '') ELSE '' END AS name, \
      e.org_unit_id, e.hire_on, e.exit_on, \
      a.legal_entity_id, a.workplace_id, a.valid_from, a.valid_to, live.workplace_id AS current_workplace \
      FROM employees e JOIN employment_assignments a ON a.org_id = e.org_id AND a.employee_id = e.id \
@@ -170,6 +170,26 @@ pub(crate) async fn load_members(
     last: Date,
     only: Option<&[Uuid]>,
 ) -> Result<Vec<Member>, ScheduleStoreError> {
+    load(tx, first, last, only, true).await
+}
+
+/// The same people without their names, whose lookup takes most of the time for a whole company.
+pub(crate) async fn load_unnamed(
+    tx: &mut Transaction<'_, Postgres>,
+    first: Date,
+    last: Date,
+    only: &[Uuid],
+) -> Result<Vec<Member>, ScheduleStoreError> {
+    load(tx, first, last, Some(only), false).await
+}
+
+async fn load(
+    tx: &mut Transaction<'_, Postgres>,
+    first: Date,
+    last: Date,
+    only: Option<&[Uuid]>,
+    named: bool,
+) -> Result<Vec<Member>, ScheduleStoreError> {
     let only: Option<Vec<Uuid>> = only.map(<[Uuid]>::to_vec);
     let today = crate::schedule::universe::today_kst();
     let rows = sqlx::query(PEOPLE_SQL)
@@ -177,6 +197,7 @@ pub(crate) async fn load_members(
         .bind(last)
         .bind(&only)
         .bind(today)
+        .bind(named)
         .fetch_all(tx.as_mut())
         .await?;
     let mut moves = load_moves(tx, today, only.as_deref()).await?;

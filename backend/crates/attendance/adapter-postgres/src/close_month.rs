@@ -17,12 +17,14 @@ impl PgAttendanceStore {
         let org = OrgId::from_uuid(caller_org);
         with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let checks = close_checks(tx, caller_org, range.from, branch_scope).await?;
+                let (checks, days) = close_checks(tx, caller_org, range.from, branch_scope).await?;
                 Ok(ClosePreflightRead {
                     month: range.from,
                     branch_id: branch_scope,
                     checks: checks.read(),
                     can_close: checks.ready(),
+                    before_start: days.before_start,
+                    nothing_recorded: days.nothing,
                 })
             })
         })
@@ -50,7 +52,7 @@ impl PgAttendanceStore {
         let id = Uuid::new_v4();
         with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
             close_month_lock(tx, caller.org_id, month).await?;
-            let checks = close_checks(tx, caller.org_id, month, branch).await?;
+            let (checks, _) = close_checks(tx, caller.org_id, month, branch).await?;
             if !checks.ready() {
                 return Err(AttendanceStoreError::CloseBlocked(checks.read().into_iter().filter(|c| !c.ok).collect()));
             }

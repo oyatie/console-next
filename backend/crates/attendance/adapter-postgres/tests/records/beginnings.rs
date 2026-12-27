@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Nothing is missing before a company starts, nor a schedule before its first: no mark on the sheet or the board,
-//! and the close names those days instead of refusing them. From then on every day is owed again.
+//! Nothing is missing before a company starts, nor in set-up a schedule before its first: no mark on the sheet or the
+//! board, and the close names those days instead of refusing them. From then on every day is owed again.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,8 +14,9 @@ use sqlx::PgPool;
 use time::{Date, macros::date};
 
 use super::close_marks::marks as blocking;
+use super::own_uncounted::clocks;
 use super::save::{cell, save, scheduled};
-use super::support::{TestReads, World, assign, key, office, seed, world};
+use super::support::{TestReads, World, assign, key, office, seed, today, world};
 
 /// The company still sets itself up.
 async fn in_setup(w: &World) {
@@ -166,38 +167,104 @@ async fn a_company_owes_its_days_from_the_korean_day_it_went_live(owner: PgPool)
     assert_eq!(close(&w, "2026-09").await.0, []);
 }
 
+/// What the staff press on their own clock is kept apart from the entries of the sheet.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn no_day_is_marked_before_the_first_schedule_but_its_hours_still_hold_the_close(
-    owner: PgPool,
-) {
+async fn a_company_whose_staff_already_clock_in_owes_its_days_from_then_on(owner: PgPool) {
+    let w = scheduled(owner).await;
+    live_at(&w, "2026-10-13 00:00+09").await;
+    assert_eq!(close(&w, "2026-09").await.0, []);
+    let tuesday = date!(2026 - 10 - 06);
+    clocks(&w, 0, tuesday, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1080)]).await;
+    let marks = marked(&w, "2026-10").await;
+    assert_eq!(marks.keys().map(|(_, day)| *day).min(), Some(tuesday));
+    assert_eq!(marks[&(0, tuesday)], [Mark::NoRecord]);
+    let (held, before) = close(&w, "2026-10").await;
+    // Before the press two people had two work days, and the one without a schedule five days.
+    assert_eq!(before, Some(2 * 2 + 5));
+    assert!(held.iter().any(|(mark, _)| *mark == Some(Mark::NoRecord)));
+}
+
+/// What holds the close of an operating company is on the sheet, by the same mark and as often, before its first
+/// schedule as after it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_operating_companys_sheet_marks_every_day_that_holds_its_close(owner: PgPool) {
     let w = world(owner).await;
-    assert_eq!(marked(&w, "2026-09").await, BTreeMap::new());
+    let shown = async || {
+        let mut counts = BTreeMap::<_, i64>::new();
+        for mark in marked(&w, "2026-09").await.into_values().flatten() {
+            *counts.entry(Some(mark)).or_default() += 1;
+        }
+        counts.into_iter().collect::<Vec<_>>()
+    };
     let all = vec![(Some(Mark::NoSchedule), 90)];
     assert_eq!(close(&w, "2026-09").await, (all.clone(), None));
+    assert_eq!(shown().await, all);
 
-    let (p, _) = w
-        .store
-        .create_pattern(&w.hr(), &key(), office("Office"))
-        .await
-        .unwrap();
-    let from = assign(Level::Person, w.people[0], p.id, date!(2026 - 09 - 21));
-    w.store
-        .assign_schedule(&w.hr(), &key(), from)
-        .await
-        .unwrap();
-    // The others are short of one from the day somebody has it.
-    let marks = marked(&w, "2026-09").await;
-    let short: Vec<_> = marks
-        .iter()
-        .filter(|(_, m)| **m == [Mark::NoSchedule])
-        .map(|(at, _)| *at)
-        .collect();
-    let days = (21..=30).map(|d| Date::from_calendar_date(2026, time::Month::September, d));
-    let days: Vec<Date> = days.map(Result::unwrap).collect();
-    let expected: Vec<_> = [1, 2]
-        .into_iter()
-        .flat_map(|who| days.iter().map(move |d| (who, *d)))
-        .collect();
-    assert_eq!(short, expected);
-    assert!(marks.keys().all(|(_, d)| *d >= date!(2026 - 09 - 21)));
+    first_schedule(&w, date!(2026 - 09 - 21)).await;
+    let (held, before) = close(&w, "2026-09").await;
+    assert_eq!((shown().await, before), (held.clone(), None));
+    // The others for the month, and the one who has it now for the days before.
+    assert!(held.contains(&(Some(Mark::NoSchedule), 80)));
+}
+
+/// The first person has a schedule from `from` on, the first of the company.
+async fn first_schedule(w: &World, from: Date) {
+    let pattern = w.store.create_pattern(&w.hr(), &key(), office("Office"));
+    let (p, _) = pattern.await.unwrap();
+    let input = assign(Level::Person, w.people[0], p.id, from);
+    let assigned = w.store.assign_schedule(&w.hr(), &key(), input);
+    assigned.await.unwrap();
+}
+
+/// The month under way of a company in set-up shows no mark for the schedule nobody has yet, and nothing the sheet
+/// leaves unsaid holds its close.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn in_set_up_a_schedule_is_missing_only_once_the_company_has_one(owner: PgPool) {
+    let w = world(owner).await;
+    in_setup(&w).await;
+    let month = today().to_string()[..7].to_owned();
+    assert_eq!(marked(&w, &month).await, BTreeMap::new());
+    let days = i64::from(today().month().length(today().year()));
+    assert_eq!(close(&w, &month).await, (vec![], Some(3 * days)));
+    first_schedule(&w, today()).await;
+    let marks = marked(&w, &month).await;
+    assert_eq!(marks[&(1, today())], [Mark::NoSchedule]);
+    assert!(marks.keys().all(|(who, day)| *who > 0 && *day >= today()));
+}
+
+/// The close names who has nothing recorded before the start, and for which days; a month that was over by then has
+/// nothing to close.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_close_names_the_people_and_days_before_the_start(owner: PgPool) {
+    let w = scheduled(owner).await;
+    live_at(&w, "2026-10-13 00:00+09").await;
+    let input = |month: &str| CloseMonth {
+        month: month.into(),
+        branch_scope: None,
+        attest: true,
+    };
+    let october = w.store.close_checks(&w.hr(), &input("2026-10")).await;
+    let october = october.unwrap();
+    assert!(!october.nothing_recorded);
+    let lines = october.before_start;
+    let of = |who: usize| {
+        lines
+            .iter()
+            .find(|s| s.named[0].employee_id == w.people[who])
+    };
+    let (first, last) = (date!(2026 - 10 - 01), date!(2026 - 10 - 12));
+    let line = of(0).unwrap();
+    assert_eq!((line.from, line.to, line.people), (first, last, 2));
+    let named: Vec<_> = line.named.iter().map(|n| n.employee_id).collect();
+    assert_eq!(named, w.people[..2]);
+    assert!(line.named.iter().all(|n| !n.name.is_empty()));
+    let line = of(2).unwrap();
+    assert_eq!(
+        (line.from, line.to, line.days, line.people),
+        (first, last, 12, 1)
+    );
+    assert_eq!(lines.len(), 2);
+
+    let september = w.store.close_checks(&w.hr(), &input("2026-09")).await;
+    assert!(september.unwrap().nothing_recorded);
 }

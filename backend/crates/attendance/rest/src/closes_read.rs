@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Month close board and its batched access record.
+//! Month close board, what a close would check, and their batched access records.
 use crate::*;
+use console_attendance_application::DaysBeforeStart;
+use console_platform_request_context::audit_context::access_log::AccessRecord;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,7 +60,7 @@ pub(crate) async fn list_closes(
     audit::read_record(
         &state,
         &p,
-        console_platform_request_context::audit_context::access_log::AccessRecord {
+        AccessRecord {
             action: "attendance.closes_read",
             target_type: "attendance_month_close",
             target_id: q.month.clone(),
@@ -85,18 +87,21 @@ pub(crate) async fn list_closes(
                 )
             })
     };
-    let items = if let Some(preflight) = preflight {
+    // A covering organization close locks this branch but its receipt belongs to
+    // the wider scope. A local reader sees only the branch's own counts.
+    let checks = || preflight.iter().flat_map(|p| &p.checks);
+    let closed = checks().any(|c| c.key == "not_already_closed" && !c.ok);
+    // A month before the company started is not offered: it has nothing to close.
+    let nothing = !closed && preflight.as_ref().is_some_and(|p| p.nothing_recorded);
+    let items = if nothing {
+        Vec::new()
+    } else if let Some(preflight) = preflight {
         vec![MonthCloseItemDto {
             branch_scope: q
                 .branch_id
                 .map(|id| id.to_string())
                 .unwrap_or_else(|| "org".into()),
-            // A covering organization close locks this branch but its receipt belongs to
-            // the wider scope. A local reader sees only the branch's own counts.
-            closed: preflight
-                .checks
-                .iter()
-                .any(|check| check.key == "not_already_closed" && !check.ok),
+            closed,
             close: None,
             open_exceptions: open(&preflight.checks, "open_exceptions")?,
             pending_leave: open(&preflight.checks, "pending_leave")?,
@@ -123,5 +128,58 @@ pub(crate) async fn list_closes(
     Ok(Json(MonthCloseBoardDto {
         month: q.month,
         items,
+    }))
+}
+
+#[derive(Serialize)]
+pub(crate) struct ClosePreflightDto {
+    month: String,
+    branch_scope: String,
+    checks: Vec<CloseCheckDto>,
+    can_close: bool,
+    before_start: Vec<DaysBeforeStart>,
+}
+pub(crate) async fn close_preflight(
+    State(state): State<AttendanceRestState>,
+    headers: HeaderMap,
+    Json(body): Json<CloseBody>,
+) -> Result<Json<ClosePreflightDto>, RestError> {
+    let p = principal(&state, &headers).await?;
+    require_for_branch(&p, CLOSE, body.branch_scope)?;
+    let input = CloseMonth {
+        month: body.month,
+        branch_scope: body.branch_scope,
+        attest: false,
+    };
+    let v = state.store.close_checks(&scope(&p), &input).await;
+    let v = v.map_err(RestError::store)?;
+    let named: Vec<Uuid> = v
+        .before_start
+        .iter()
+        .flat_map(|s| s.named.iter().map(|n| n.employee_id))
+        .collect();
+    if !named.is_empty() {
+        audit::read_record(
+            &state,
+            &p,
+            AccessRecord {
+                action: "attendance.closes_read",
+                target_type: "attendance_month_close",
+                target_id: input.month,
+                subject_ids: &named,
+                reader_subject: None,
+                details: serde_json::json!({}),
+            },
+            &[],
+        )
+        .await?;
+    }
+    let branch = v.branch_id.map(|id| id.to_string());
+    Ok(Json(ClosePreflightDto {
+        month: v.month.to_string(),
+        branch_scope: branch.unwrap_or_else(|| "org".into()),
+        checks: v.checks.into_iter().map(CloseCheckDto::from).collect(),
+        can_close: v.can_close,
+        before_start: v.before_start,
     }))
 }

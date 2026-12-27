@@ -214,11 +214,9 @@ impl PgAttendanceStore {
                             &part_time,
                             |d| rules.weekly(d),
                         )?;
-                        let Some((_, _, mut e, mut entry)) = week.pop() else {
+                        let Some((_, _, e, mut entry)) = week.pop() else {
                             continue;
                         };
-                        // Clocked in and not yet out is no gap before the day has ended.
-                        e.marks.retain(|m| judged || *m != Mark::MissingOut);
                         // The oldest issue of the month is still looked for in the days before.
                         for (d, _, _, entry) in week {
                             records
