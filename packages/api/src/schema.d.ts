@@ -34976,7 +34976,6 @@ export interface components {
                 step_up: boolean;
                 /** @enum {boolean} */
                 second_person: false;
-                worker_consent?: boolean;
             };
             earliest_effective_from: components["schemas"]["Timestamp"];
             /** @description Value and deciding scope at the request's current time, independent of scheduled changes. */

@@ -141,8 +141,6 @@ export const enSettingsHub = {
   "settingsHub.inspector.boundsRange": "Floor {min} · Ceiling {max}", "settingsHub.inspector.boundsFloor": "Statutory floor {min}",
   "settingsHub.inspector.boundsCap": "Statutory ceiling {max}",
   "settingsHub.policy.impactSummary": "Applies to {affected, number} · Out of scope {outOfScope, number} · Disfavorable {disfavored, number}",
-  "settingsHub.policy.workerConsentRequired": "Confirmed majority worker consent procedure under the Labor Standards Act for disfavorable rule changes",
-  "settingsHub.policy.problem.consent": "Confirm the worker consent procedure before saving.",
   "settingsHub.error.setting_scope_not_allowed": "This policy cannot be overridden at the selected scope.",
   "settingsHub.error.setting_tenant_root_disallowed": "Overtime recognition at the tenant root must use the approval basis.",
   "settingsHub.error.setting_person_disfavorable": "An individual override cannot be less favorable to the worker than the inherited rule.",
