@@ -28,6 +28,16 @@ test("a day of a leave of absence stays blank, as the board draws no mark for it
   expect(consoleCellContent(cell({ off_work: "LEAVE_OF_ABSENCE" }))).toBeNull();
 });
 
+test("a day without a record says when its shift starts, or what the rotation calls it", () => {
+  const plan = (over: Partial<GridRow["cells"][number]>) => renderToStaticMarkup(<>{consoleCellContent(cell({ shift: { start: 540, end: 1080 }, ...over }))}</>);
+  expect(plan({})).toContain(">09<");
+  expect(plan({ shift: { start: 570, end: 1080 } })).toContain(">9:30<");
+  expect(plan({ shift: { start: 1320, end: 1860 }, slot_code: "N" })).toContain(">N<");
+  expect(plan({ plan_kind: "PUBLIC_HOLIDAY" })).toContain(">09<");
+  // What happened or is missing on the day comes first.
+  for (const over of [{ entry_kind: "TIMES", recognised: 480 }, { entry_kind: "ABSENT" }, { marks: ["NO_RECORD"] }, { off_work: "ANNUAL_LEAVE" }, { off_work: "LEAVE_OF_ABSENCE" }, { half_leave: ["AM"] }] as const) expect(plan(over as Partial<GridRow["cells"][number]>)).not.toContain('data-badge="plan"');
+});
+
 type Cell = GridRow["cells"][number];
 const html = (cell: Cell) => renderToStaticMarkup(<>{consoleCellContent(cell)}</>);
 const declared = (work: number, overtime: number, marks: Cell["marks"], plan_kind: Cell["plan_kind"] = "WORK"): Cell =>

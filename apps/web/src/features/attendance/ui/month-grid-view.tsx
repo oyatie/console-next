@@ -6,9 +6,9 @@ import { Button } from "../../../ui/button/button";
 import { at, indexOf, rectIn, type Range } from "../../../ui/sheet-grid/range";
 import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
-import { toneCounts, useDeclaredHours } from "../present";
+import { toneCounts, useDeclaredHours, spanText } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, columnTone, draftState, fill, needsSchedule, readPaste, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
@@ -16,9 +16,6 @@ import { consoleCellContent } from "./month-console-cells";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 import type { useDrafts } from "./use-drafts";
 import { codeText, halfLeaveText } from "../../../lib/labels";
-
-const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
-const REST = new Set(["WEEKLY_HOLIDAY", "REST_DAY"]);
 
 /** The open editor: its person-day, its draft when it opened ("" for none), the If-Match base, whether its month is closed, its drafts scope. */
 type Editing = { value: string; was: string; key: string; base: string | null; own: boolean; closed: boolean; name: string; scope: string };
@@ -84,8 +81,8 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     return { value: value || was, was, key: x.key, base: baseOf(drafts, x.key, x.entryId), own: x.own, closed: x.closed, name: rows[f.r]!.name, scope: store.scope };
   };
   const columns: DayColumn[] = useMemo(() => days.map((d) => {
-    const row = rows.find((r) => cellOn(r, d)), kind = (row && cellOn(row, d)?.plan_kind) ?? "";
-    return { key: d, label: Number(d.slice(8)), sub: HOLIDAY.has(kind) ? t("attendanceRecords.grid.holidayShort") : weekdayText(d), tone: HOLIDAY.has(kind) ? "holiday" : REST.has(kind) ? "rest" : undefined };
+    const tone = columnTone(rows.flatMap((r) => cellOn(r, d)?.plan_kind ?? []));
+    return { key: d, label: Number(d.slice(8)), sub: tone === "holiday" ? t("attendanceRecords.grid.holidayShort") : weekdayText(d), tone };
   }), [days, rows]);
 
   const commit = (then: "down" | "right" | "stay") => {
@@ -248,12 +245,12 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       {r.own && <bdi className="muted"> {t("attendanceRecords.grid.ownTag")}</bdi>}
     </>
   ) };
-  const hasUnscheduled = rows.some((r) => r.cells.some((c) => shortOfSchedule(c.marks)));
+  const hasUnscheduled = rows.some((r) => needsSchedule(r.cells));
   const hasPosition = rows.some((r) => Boolean(r.position));
   const hasUnit = rows.some((r) => Boolean(r.unit_name));
   const scheduleLead = {
     key: "schedule", header: t("attendanceRecords.day.plan"), width: "name" as const,
-    cell: (r: GridRow) => r.cells.some((c) => shortOfSchedule(c.marks)) ? <>
+    cell: (r: GridRow) => needsSchedule(r.cells) ? <>
       {t("attendance.dayKind.NO_SCHEDULE")} <Button size="sm" onPointerDown={(e) => e.stopPropagation()} onClick={() => act({ kind: "assign", row: r })}>{t("attendanceRecords.unscheduled.assign")}</Button>
     </> : null,
   };
@@ -311,7 +308,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
         const cell = cellOn(r, days[c]!);
         const marks = (cell?.marks ?? []).map((m) => t(`attendanceRecords.mark.${m}`)).join(", ");
         const counts = toneCounts(cell?.marks ?? [], cell?.entry_kind === "DECLARED");
-        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : [...(cell?.half_leave ?? []).map(halfLeaveText), cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : ""].filter(Boolean).join(" "), marks, blocking: counts.blocking });
+        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : [cell?.shift && t("attendanceOverview.day.planned", { hours: spanText(cell.shift) }), ...(cell?.half_leave ?? []).map(halfLeaveText), cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : ""].filter(Boolean).join(" "), marks, blocking: counts.blocking });
       }}
       range={range}
       onRange={onRange}

@@ -2,11 +2,13 @@
 import { t } from "@console/i18n";
 import { GridCellBadge } from "../../../ui/person-day-grid/person-day-grid";
 import type { GridRow } from "../api";
-import { GLYPH, declaredText, hours } from "../domain/day";
+import { GLYPH, declaredText, hours, startText } from "../domain/day";
 import { totals } from "../domain/buckets";
 
+type Cell = GridRow["cells"][number];
+
 /** A day cell drawn from what the grid sends; a work day of approved annual leave shows the leave badge. */
-export function consoleCellContent(cell: GridRow["cells"][number]) {
+export function consoleCellContent(cell: Cell) {
   const marks = cell.marks ?? [];
   // Hours without clock times show as typed ("8h", "8h+2"); a missing schedule does not block them.
   const declared = cell.entry_kind === "DECLARED" ? cell.declared : undefined;
@@ -38,7 +40,7 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
   if (cell.plan_kind !== "WORK" && cell.plan_kind !== "NO_SCHEDULE") {
     return cell.recognised > 0
       ? <GridCellBadge tone="holiday">{declared ? declaredText(declared) : t("attendance.monthConsole.grid.badge.holidayWork")}</GridCellBadge>
-      : null;
+      : plannedStart(cell);
   }
   if (declared) {
     const text = declaredText(declared);
@@ -74,6 +76,12 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
     case "CLOCK_IN_ONLY":
       return <GridCellBadge tone="blocking">{GLYPH.danger}</GridCellBadge>;
     default:
-      return null;
+      return plannedStart(cell);
   }
+}
+
+/** A day still without a record says when its shift starts, by the name its rotation gives it where it has one: "D", "09", "9:30". */
+function plannedStart({ entry_kind, off_work, shift, slot_code }: Cell) {
+  if (entry_kind || off_work || !shift) return null;
+  return <GridCellBadge tone="plan">{slot_code ?? startText(shift.start)}</GridCellBadge>;
 }
