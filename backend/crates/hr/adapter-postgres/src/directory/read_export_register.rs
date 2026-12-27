@@ -27,6 +27,7 @@ use crate::register_facts::exit_reason::exit_reason_code_sql;
 use console_hr_domain::profile::mask::RevealField;
 use console_hr_domain::register::{CAREER_NONE, exit_reason_label, sex_label};
 use console_hr_domain::text::parse_yyyy_mm_dd;
+use console_kernel_core::kr::PhoneE164;
 
 /// Which columns an employee export writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,6 +191,10 @@ pub(crate) fn register_cells(
                         .unwrap_or_default(),
                 ),
                 Some(SEX) => sex_label(&optional_row_text(row, "sex")?).to_owned(),
+                // A reason belongs to a leaving date: a report without one is not a leaving yet.
+                Some(EXIT_REASON) if optional_row_text(row, "exit_date")?.is_empty() => {
+                    String::new()
+                }
                 Some(EXIT_REASON) => {
                     let code = optional_row_text(row, "exit_reason_code")?;
                     exit_reason_label(&code)
@@ -200,6 +205,10 @@ pub(crate) fn register_cells(
                     Some(true) => CAREER_NONE.to_owned(),
                     _ => optional_row_text(row, "careers_line")?,
                 },
+                Some("phone_e164") => {
+                    let stored = optional_row_text(row, "phone_e164")?;
+                    PhoneE164::parse(&stored).map_or(stored, |phone| phone.display())
+                }
                 Some(key) => optional_row_text(row, key)?,
             };
             Ok(match column.and_then(RevealField::from_column) {

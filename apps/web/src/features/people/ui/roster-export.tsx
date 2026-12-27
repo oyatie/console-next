@@ -6,7 +6,7 @@ import { Button } from "../../../ui/button/button";
 
 const ExportDialog = lazy(() => chunk(import("./roster-export-dialog")).then(module => ({ default: module.RosterExportDialog })));
 
-export function RosterExport(props: { query: object; total: number | undefined }) {
+export function RosterExport(props: { query: { workplace_id?: string }; total: number | undefined }) {
   const [open, setOpen] = useState(false);
   return <>
     <Button aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{t("roster.export")}</Button>

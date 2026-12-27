@@ -53,6 +53,7 @@ export const koRoster: Record<keyof typeof enRoster, string> = {
   "roster.export.title": "명부 내보내기",
   "roster.export.purpose": "내려받는 용도",
   "roster.export.purpose.pick": "용도를 선택하십시오",
+  "roster.export.purpose.AUTHORITY_SUBMISSION": "관공서 제출",
   "roster.export.purpose.AUDIT_RESPONSE": "감사 대응",
   "roster.export.purpose.INTERNAL_REVIEW": "내부 검토",
   "roster.export.purpose.DISPUTE_RESPONSE": "분쟁 대응",
