@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { getRouteApi, lazyRouteComponent } from "@tanstack/react-router";
 import { screen } from "./app";
 import { useQuery } from "@tanstack/react-query";
+import { localChunk } from "../lib/chunk-guard";
 import { myAccessQuery } from "../reference/authz/api";
 import { accessRefusal } from "../reference/authz/domain/access";
 import { operationAccess } from "../reference/authz/domain/operation-access";
@@ -10,6 +11,9 @@ import { operationAccess } from "../reference/authz/domain/operation-access";
 // Keep schedule admission and the operation catalog out of the sign-in bundle.
 const attendance = getRouteApi("/app/attendance");
 const load = () => import("../features/attendance/ui/attendance-page");
+// Asked for beside the access read, not after it: on a cold visit the answer would hold about 130 files back. A reader
+// of one part of the company needs 35 of them. A file lost here is asked for again when the page is drawn.
+void localChunk(load()).catch(() => undefined);
 const Schedule = lazyRouteComponent(screen(load), "AttendancePage");
 const ScopedMonth = lazyRouteComponent(screen(() => import("../features/attendance/ui/scoped-month")), "ScopedMonth");
 const Month = lazyRouteComponent(screen(load), "MonthPage");
