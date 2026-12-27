@@ -78,9 +78,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   const navigate = useNavigate();
   // The picked people go to the bulk workspace (spec E6-move); a select-all is resolved to ids first.
   const toWorkspace = (m: ReadonlyMap<string, string>, where: Workspace) => {
-    bulkSelection.set(m);
-    // The workspace takes the picked people; the list does not keep them ticked for the way back.
-    onClear(NO_SELECTION);
+    bulkSelection.hand(m);
     void navigate(where === "/people/bulk" ? { to: "/people", search: previous => ({ ...previous, tab: "appointments" }) } : { to: where });
   };
   const openDialog = async (act: Act = "/people/bulk") => {

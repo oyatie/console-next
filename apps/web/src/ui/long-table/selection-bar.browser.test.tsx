@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { expect as dom } from "@playwright/test";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
+import { mountBrowserModule, type MountedGallery } from "../../lib/gallery-browser-test";
+
+let mounted: MountedGallery;
+
+beforeAll(async () => {
+  await loadCatalog("ko");
+  mounted = await mountBrowserModule({
+    slug: "long-table-selection-bar",
+    readySelector: '[data-row-id="P3"]',
+    viewport: { width: 1440, height: 700 },
+    // Sixty people: in a pane that gives the list its height and scrolls it, as the employee list does, and on a page of its own.
+    moduleCode: `
+      import { createElement as h, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { loadCatalog, t } from '@console/i18n';
+      import { Button } from '/apps/web/src/ui/button/button.tsx';
+      import { LongTable } from '/apps/web/src/ui/long-table/long-table.tsx';
+      import roster from '/apps/web/src/features/people/ui/roster.module.css';
+      import '/apps/web/src/app.css';
+      await loadCatalog('ko');
+      document.documentElement.dataset.experience = 'console';
+      const rows = Array.from({ length: 60 }, (_, i) => ({ id: 'P' + (i + 1) }));
+      const columns = [{ id: 'name', header: 'Name', rowHeader: true, cell: r => r.id, width: 200 }, { id: 'unit', header: 'Unit', cell: () => 'Assembly', width: 200 }];
+      function Harness() {
+        const [selection, setSelection] = useState({ kind: 'ids', ids: new Set() });
+        window.picked = [...selection.ids];
+        window.release = () => setSelection({ kind: 'ids', ids: new Set() });
+        const table = h(LongTable, { label: 'Rows', rows, columns, rowId: r => r.id, hasMore: false, onLoadMore: () => {}, empty: 'None', density: 'compact', mobileLayout: 'compact',
+          selection, onSelectionChange: setSelection, countUnit: 'person', selectionActions: h(Button, null, 'Appoint') });
+        return location.hash === '#page' ? h('main', null, h('p', { style: { height: 400 } }, 'Above'), table) : h('main', { className: roster.tableWrap, style: { height: 500 } }, table);
+      }
+      createRoot(document.getElementById('root')).render(h(Harness));
+    `,
+  });
+}, 60_000);
+
+afterAll(async () => { await mounted?.close(); });
+
+const box = (id: string) => mounted.page.locator(`[data-row-id="${id}"]`).getByRole("checkbox").locator("xpath=ancestor::label[1]");
+/** Where every drawn row stands on the screen. */
+const places = () => mounted.page.locator("[data-row-id]").evaluateAll((rows) => Object.fromEntries(rows.map((r) => [(r as HTMLElement).dataset.rowId, Math.round(r.getBoundingClientRect().top)])));
+const said = (count: number) => mounted.page.getByRole("status").filter({ hasText: t("uiLongTable.selection.ids", { count, unit: "person" }) });
+const open = async (width: number, height: number, hash = "") => {
+  await mounted.page.setViewportSize({ width, height });
+  await mounted.page.evaluate((to) => { location.hash = to; }, hash);
+  await mounted.page.reload();
+  await dom(box("P3")).toBeVisible();
+};
+/** The rows drawn both times stand where they stood. */
+const still = async (before: Record<string, number>) => {
+  const now = await places(), both = Object.keys(before).filter((id) => id in now);
+  expect(both.length).toBeGreaterThan(5);
+  expect(both.map((id) => [id, now[id]])).toEqual(both.map((id) => [id, before[id]]));
+};
+
+test.each([1440, 390])("at %i px no row moves as the first person is ticked, so the second press takes the next one", async (width) => {
+  await open(width, 700);
+  const before = await places();
+  const third = (await box("P3").boundingBox())!, fourth = (await box("P4").boundingBox())!;
+  // Two presses aimed before the first: nothing is looked at in between.
+  await mounted.page.mouse.click(third.x + third.width / 2, third.y + third.height / 2);
+  await dom(said(1)).toBeVisible();
+  await still(before);
+  await mounted.page.mouse.click(fourth.x + fourth.width / 2, fourth.y + fourth.height / 2);
+  await dom(said(2)).toBeVisible();
+  expect(await mounted.page.evaluate(() => (window as unknown as { picked: string[] }).picked)).toEqual(["P3", "P4"]);
+});
+
+test("at the end of the list a tick taken off again moves nobody either", async () => {
+  await open(1440, 700);
+  await mounted.page.getByRole("grid", { name: "Rows" }).evaluate((list) => { list.scrollTop = list.scrollHeight; });
+  await box("P58").click();
+  // With the bar there, the list has a little further to go.
+  await mounted.page.getByRole("grid", { name: "Rows" }).evaluate((list) => { list.scrollTop = list.scrollHeight; });
+  await dom(box("P60")).toBeVisible();
+  const before = await places();
+  await box("P58").click();
+  await dom(said(0)).toBeVisible();
+  await still(before);
+  // Given up with its own button, or by the page once the work is done, it goes.
+  await box("P59").click();
+  await mounted.page.getByRole("button", { name: t("uiLongTable.selection.clear"), exact: true }).click();
+  await dom(said(0)).toHaveCount(0);
+  await box("P59").click();
+  await mounted.page.evaluate(() => (window as unknown as { release: () => void }).release());
+  await dom(said(0)).toHaveCount(0);
+});
+
+test.each([1440, 390])("on a page that ends below the screen the bar is in view with the first tick at %i px", async (width) => {
+  await open(width, 600, "page");
+  await box("P3").click();
+  await dom(said(1)).toBeInViewport({ ratio: 1 });
+});

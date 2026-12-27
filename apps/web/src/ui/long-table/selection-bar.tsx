@@ -5,7 +5,10 @@ import { t } from "@console/i18n";
 import css from "./long-table.module.css";
 import { ALL_MATCHING, NO_SELECTION, selectionCount, type Selection } from "./selection";
 
-/** The selected count, the explicit select-all-matching action (or why not), the caller's actions, and how to clear. */
+/**
+ * The selected count, the explicit select-all-matching action (or why not), the caller's actions, and how to clear. It lies
+ * under the rows: above them it pushed them down with the first tick, and the second landed on the next person.
+ */
 export function SelectionBar({
   sel,
   loaded,
@@ -14,6 +17,7 @@ export function SelectionBar({
   actions,
   unit,
   onChange,
+  stays,
 }: {
   sel: Selection;
   loaded: number;
@@ -22,9 +26,11 @@ export function SelectionBar({
   actions?: ReactNode;
   unit: string;
   onChange: (s: Selection) => void;
+  /** With nothing selected too: going, it would give its height back to the rows, and a list scrolled to its end moves down by it. */
+  stays: boolean;
 }) {
   const count = selectionCount(sel, total ?? loaded);
-  if (count === 0) return null;
+  if (count === 0 && !stays) return null;
   const offerAll = sel.kind === "ids" && hasMore && total !== undefined && sel.ids.size === loaded && total > loaded;
   return (
     <div className={css.selection}>
@@ -34,8 +40,10 @@ export function SelectionBar({
           : t("uiLongTable.selection.ids", { count, unit })}
       </span>
       {offerAll && <Button className="btn btn--ghost" onPress={() => onChange(ALL_MATCHING)}>{t("uiLongTable.selection.selectAll", { total, unit })}</Button>}
-      {actions}
-      <Button className="btn btn--ghost" onPress={() => onChange(NO_SELECTION)}>{t("uiLongTable.selection.clear")}</Button>
+      {count > 0 && <>
+        {actions}
+        <Button className="btn btn--ghost" onPress={() => onChange(NO_SELECTION)}>{t("uiLongTable.selection.clear")}</Button>
+      </>}
     </div>
   );
 }

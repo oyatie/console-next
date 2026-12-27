@@ -22,7 +22,7 @@ import { decidableEnd, renewBatches, tallyChoices, type RenewBatch, type RenewCh
 import { ChunksLeft } from "./chunks-left";
 import { RenewTable } from "./renew-table";
 import { useBulkRows } from "./use-bulk-rows";
-import { useBulkSelection } from "./use-bulk-selection";
+import { bulkSelection, useBulkSelection } from "./use-bulk-selection";
 import s from "./bulk-page.module.css";
 
 const RenewConsole = lazy(() => chunk(import("./renew-console")).then((m) => ({ default: m.RenewConsole })));
@@ -85,6 +85,7 @@ function RenewWorkspace() {
       const now = new Set([...sent, ...out.sent.map((p) => p.id)]);
       setSent(now);
       setLeft({ ...out, rest: remainingOf(bodies, out) });
+      if (now.size) bulkSelection.spend();
       if (now.size) setDone(batches.map((b) => ({ ...b, ids: b.ids.filter((id) => now.has(id)) })).filter((b) => b.ids.length));
     },
   });

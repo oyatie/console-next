@@ -232,7 +232,7 @@ function GridWorkspace() {
     },
     invalidates: DETAIL_READS,
     // What is saved is taken back from its history, never by undoing what was typed.
-    onSuccess: (r) => (history.forget(), setResult(r), setStep("done")),
+    onSuccess: (r) => (history.forget(), bulkSelection.spend(), setResult(r), setStep("done")),
   });
   // After applying, the grid keeps only what was not written: cells in error, and every cell of a refused row.
   const fixLeft = () => {

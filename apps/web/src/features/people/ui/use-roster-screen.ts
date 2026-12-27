@@ -19,6 +19,7 @@ import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
 import type { EmpType } from "./roster-console-data";
 import { bulkReceipt, signedInAccount, type BulkBatch } from "../api/bulk-receipt";
+import { bulkSelection } from "./use-bulk-selection";
 
 const route = getRouteApi("/app/people");
 
@@ -65,8 +66,10 @@ export function useRosterScreen() {
   const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
   // The people picked by hand come back with the filters, for the same account, unless a bulk command has just
   // recorded them. A select-all is not kept: the letter, types and date it was taken under are not in the key.
-  const [sel, setPicked] = useState<Selection>(() => (back?.sel && back.sel.by === signedInAccount() && !bulkReceipt.peek() ? back.sel.picked : NO_SELECTION));
+  // Those a workspace was opened on come back on every way, a select-all as the people it was then.
+  const [sel, setPicked] = useState<Selection>(() => (bulkReceipt.peek() ? NO_SELECTION : bulkSelection.ticks() ?? (back?.sel && back.sel.by === signedInAccount() ? back.sel.picked : NO_SELECTION)));
   const setSel = (next: Selection) => {
+    bulkSelection.release();
     remember(key, q, { entry, sel: next.kind === "ids" && next.ids.size > 0 ? { by: signedInAccount(), picked: next } : undefined });
     setPicked(next);
   };
