@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -202,7 +202,7 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
                           ? [{
                               key: "lock",
                               label: t("attendance.close.periodLock"),
-                              value: <>{selectedRow.no_period_lock && <>{t("attendanceRecords.month.closedNoLock", { month: monthText(month) })} </>}<PeriodLocks /></>,
+                              value: <PeriodLocks>{selectedRow.no_period_lock && <>{t("attendanceRecords.month.closedNoLock", { month: monthText(month) })} </>}</PeriodLocks>,
                             }]
                           : []),
                       ]}
@@ -259,12 +259,12 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
   );
 }
 
-/** The way to the period locks, or who has it. */
-function PeriodLocks() {
+/** The way to the period locks after what is said of them, or only who has it. */
+function PeriodLocks({ children }: { children: ReactNode }) {
   const access = useQuery(myAccessQuery).data;
   const need = useRouter().routesByPath["/people/period-locks"].options.staticData?.access;
   if (!access || !need || need === "signed-in") return null;
-  return accessRefusal(access, need) ? t("attendanceClose.askLocks") : <Link to="/people/period-locks">{t("attendanceRecords.month.locks")}</Link>;
+  return accessRefusal(access, need) ? t("attendanceClose.askLocks") : <>{children}<Link to="/people/period-locks">{t("attendanceRecords.month.locks")}</Link></>;
 }
 
 function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; month: string; label: string }) {

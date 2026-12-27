@@ -5,7 +5,7 @@ import { fmtDate, fmtDateTime, fmtMinutes, fmtMonth, fmtWeekday } from "@console
 import { commitLabel } from "../../ui/composer/actions";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { fillSchedule } from "./domain/grid";
-import type { PageState } from "./domain/month-state";
+import type { MonthState, PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
 import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
 import { declaredText, markTone } from "./domain/day";
@@ -177,6 +177,10 @@ export function problemText(row: BoardRow): string {
     start: row.day.entry?.segments[0] ? clock(row.day.entry.segments[0].start) : "",
   });
 }
+
+/** Why a day of a closed month takes nothing, with the way to change it: none is named beside a pay group's lock, which no unlock of the month opens. */
+export const closedText = (state: MonthState | undefined, date: string) =>
+  state?.lock_id ? t("attendanceRecords.grid.closedRow") : t(state?.no_period_lock ? "attendanceRecords.month.closedNoLock" : "attendanceRecords.card.closed", { month: monthText(date.slice(0, 7)) });
 
 /** The sentence for a closed or reopened month, and where its link goes (a closed month's to the lock behind it). */
 export function monthStateText(state: PageState, month: string) {

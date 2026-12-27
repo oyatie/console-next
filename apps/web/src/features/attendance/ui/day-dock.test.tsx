@@ -8,7 +8,7 @@ import { i18n, loadCatalog, t } from "@console/i18n";
 import type { Day } from "../api";
 import { SidePanelReadContext } from "../../../ui/side-panel/read-context";
 import { queryPath } from "../../../lib/query";
-import { refusalText } from "../present";
+import { monthText, refusalText } from "../present";
 import { DayOpenPaneBody } from "./day-console-rail";
 import { DayDock } from "./day-dock";
 
@@ -23,7 +23,7 @@ const access = () => (state.approver
   : { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] });
 vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me" ? { isPending: false, error: null, data: access() } : queryPath(q).startsWith("/api/v1/access/") ? { isPending: true, error: null, data: undefined } : {
   isPending: state.load === "loading", error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "day-ref") : null,
-  data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: { state: state.closed ? "CLOSED" : "OPEN" } } : undefined,
+  data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: state.closed ? { state: "CLOSED", lock_id: "lock" } : { state: "OPEN" } } : undefined,
 } }));
 vi.mock("./hours-form", () => ({ HoursForm: ({ entry }: { entry: { id: string } | null }) => <output data-hours-form={entry?.id ?? "new"} /> }));
 vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: (name: string) => name === "attendance-declared-hours" && state.hours }));
@@ -65,10 +65,18 @@ test("a day is read-only by the close of its own workplace, and by the month's o
   state.closed = true;
   day.month_state = { state: "OPEN" };
   expect(reasonOf(render(), verb)).toBeUndefined();
-  day.month_state = { state: "CLOSED" };
+  day.month_state = { state: "CLOSED", lock_id: "lock" };
   expect(reasonOf(render(), verb)).toBe(shut);
   delete day.month_state;
   expect(reasonOf(render(), verb)).toBe(shut);
+});
+
+test("a day only its workplace's close holds asks for no unlock: there is no lock, or only a pay group's", () => {
+  const reason = () => reasonOf(render(), t("attendanceRecords.day.rewrite")), month = { month: monthText("2026-10") };
+  day.month_state = { state: "CLOSED", lock_id: null, no_period_lock: true };
+  expect(reason()).toBe(t("attendanceRecords.month.closedNoLock", month));
+  day.month_state = { state: "CLOSED", lock_id: null };
+  expect(reason()).toBe(t("attendanceRecords.card.closed", month));
 });
 
 test("the person-day dock offers exactly the three served tabs", () => {

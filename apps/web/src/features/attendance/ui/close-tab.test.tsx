@@ -142,7 +142,8 @@ test.each([true, false])("somebody who may not change period locks is told who d
   state.locks = false;
   state.items[0] = closedAlone(known);
   const html = render();
-  expect(html.includes(noLock())).toBe(known);
+  // Nor how to lock the month, which they may not.
+  expect(html).not.toContain(noLock());
   expect(html).toContain(t("attendanceClose.askLocks"));
   expect(html).not.toContain("/people/period-locks");
 });

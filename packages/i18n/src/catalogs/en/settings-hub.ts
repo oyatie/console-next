@@ -140,7 +140,7 @@ export const enSettingsHub = {
   "settingsHub.search.label": "Search policy name, value, or statute", "settingsHub.inspector.bounds": "Allowed bounds",
   "settingsHub.inspector.boundsRange": "Floor {min} · Ceiling {max}", "settingsHub.inspector.boundsFloor": "Statutory floor {min}",
   "settingsHub.inspector.boundsCap": "Statutory ceiling {max}",
-  "settingsHub.policy.majorityConsent": "This may need the consent of a majority of the workers.",
+  "settingsHub.policy.majorityConsent": "This may need the consent of the union organizing a majority of the workers or, where there is none, of a majority of the workers.",
   "settingsHub.policy.impactSummary": "Applies to {affected, number} · Out of scope {outOfScope, number} · Disfavorable {disfavored, number}",
   "settingsHub.error.setting_scope_not_allowed": "This policy cannot be overridden at the selected scope.",
   "settingsHub.error.setting_tenant_root_disallowed": "Overtime recognition at the tenant root must use the approval basis.",

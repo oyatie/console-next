@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as expectElement } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDateShortWeekday, fmtMinutes } from "@console/i18n/format";
+import { fmtDateShortWeekday, fmtMinutes, fmtMonth } from "@console/i18n/format";
 import { createServer, type ViteDevServer } from "vite";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
 
@@ -163,13 +163,13 @@ test("a decision is held back by the close of its own day's workplace, not by th
   const page = closedPage;
   await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => {
     const date = new URL(route.request().url()).searchParams.get("work_date")!;
-    return route.fulfill({ json: { decisions: [], sources: [], minutes_approvals: [], month_state: { state: date < "2026-10-16" ? "CLOSED" : "OPEN" } } });
+    return route.fulfill({ json: { decisions: [], sources: [], minutes_approvals: [], month_state: date < "2026-10-16" ? { state: "CLOSED", lock_id: null, no_period_lock: true } : { state: "OPEN" } } });
   });
   await page.route("**/api/v1/attendance/people/*/month**", route => route.fulfill({ json: { days: [], history: [], month_state: { state: "CLOSED" } } }));
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions`);
     await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
-    const closed = page.getByText(t("attendanceRecords.grid.closedRow"));
+    const closed = page.getByText(t("attendanceRecords.month.closedNoLock", { month: fmtMonth("2026-10") }));
     // On the date itself and under the button it holds back.
     await expectElement(closed).toHaveCount(2);
     await page.getByRole("textbox", { name: new RegExp(t("attendance.overtime.decision.date")) }).fill("2026-10-20");

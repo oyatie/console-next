@@ -5,7 +5,7 @@ import { DateInput } from "../../../ui/date/date-input";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { refusalText } from "../present";
+import { closedText, refusalText } from "../present";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -46,7 +46,8 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
   const [target, setTarget] = useState("");
   const changeDate = (value: string) => { setDate(value); setTarget(""); };
   const decisions = useQuery({ ...overtimeDecisionsQuery(employee, date), enabled: isDate(date) });
-  const shut = closed(decisions.data?.month_state) ? t("attendanceRecords.grid.closedRow") : undefined;
+  const state = decisions.data?.month_state;
+  const shut = closed(state) ? closedText(state, date) : undefined;
   const active = (decisions.data?.decisions ?? []).filter(row => !row.cancelled && !row.cancels_id);
   const reversal = action === "CANCEL";
   const original = active.find(row => row.id === target);

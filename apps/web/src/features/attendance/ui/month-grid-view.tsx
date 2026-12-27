@@ -6,7 +6,7 @@ import { Button } from "../../../ui/button/button";
 import { at, indexOf, rectIn, type Range } from "../../../ui/sheet-grid/range";
 import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
-import { toneCounts, useDeclaredHours } from "../present";
+import { closedText, toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
 import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
@@ -96,7 +96,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     const shut = row ? closed(row.month_state) : editing.closed;
     // Left as it opened: nothing to write, to undo or to refuse.
     const changed = v !== editing.was;
-    const refused = !changed ? null : editing.own ? t("attendanceRecords.grid.ownRow") : shut ? t("attendanceRecords.grid.closedRow") : null;
+    const refused = !changed ? null : editing.own ? t("attendanceRecords.grid.ownRow") : shut ? closedText(row?.month_state, splitKey(editing.key).work_date) : null;
     if (changed && !refused) store.put(editing.key, v ? { value: v, base: editing.base } : null);
     setEditing(null);
     const { employee_id, work_date } = splitKey(editing.key);

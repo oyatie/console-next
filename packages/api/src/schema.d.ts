@@ -19613,7 +19613,7 @@ export interface components {
             branch_scope: string;
             closed: boolean;
             close?: components["schemas"]["AttendanceMonthClose"];
-            /** @description True when a workplace's close alone holds the month: it takes no writes, and no period lock of the company or of a pay group covers any day of it. False for every other row. */
+            /** @description True when a workplace's close alone holds the month: it takes no writes, and no period lock of the whole organization or of a pay group of its company covers any day of it. False for every other row. */
             no_period_lock?: boolean;
             /**
              * Format: int64
@@ -19664,12 +19664,14 @@ export interface components {
             /** Format: int64 */
             overtime_people_count: number;
         };
-        /** @description Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box). */
+        /** @description Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null for a workplace's close without a lock of the whole organization); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box). */
         AttendanceMonthState: {
             /** @enum {string} */
             state: "OPEN" | "CLOSED" | "REOPENED";
             /** Format: uuid */
             lock_id?: string | null;
+            /** @description True when a workplace's close alone holds the month: no period lock of the whole organization or of a pay group of the workplace's company covers any day of it. Absent otherwise. */
+            no_period_lock?: boolean;
             /** Format: date-time */
             relock_at?: string | null;
         };

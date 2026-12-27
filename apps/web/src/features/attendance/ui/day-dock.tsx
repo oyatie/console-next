@@ -18,7 +18,7 @@ import { Tabs } from "../../../ui/tabs/tabs";
 import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } from "../api";
 import { duration } from "../domain/minutes";
 import { closed } from "../domain/month-state";
-import { bucketsText, clockedText, clockText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, useDeclaredHours, type DayDockMode } from "../present";
+import { bucketsText, clockedText, clockText, closedText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
@@ -58,7 +58,8 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   const history = (month.data?.history ?? []).filter((h) => h.date === date);
   const entry = day?.entry ?? null;
   const sources = entry && !entry.undone && entry.kind !== "VOID" ? [entry] : [];
-  const locked = own ? t("attendanceRecords.grid.ownRow") : closed(day?.month_state ?? month.data?.month_state) ? t("attendanceRecords.grid.closedRow") : null;
+  const state = day?.month_state ?? month.data?.month_state;
+  const locked = own ? t("attendanceRecords.grid.ownRow") : closed(state) ? closedText(state, date) : null;
   if (mode === "hours" && declaredHours && month.data && !locked) {
     // Keyed per person-day: a draft never carries over to another day.
     return <HoursForm key={`${employeeId}:${date}`} entry={entry} employeeId={employeeId} name={month.data.name} date={date} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
