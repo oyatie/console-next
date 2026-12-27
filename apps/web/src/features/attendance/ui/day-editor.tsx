@@ -59,7 +59,7 @@ export function DayEditor({ label, kindLabel, value, onChange, error, copy }: { 
                   <ClockField label={t("attendancePatterns.day.breakStart", { n: i + 1 })} start value={b.start} onChange={(text) => onChange(typeBreak(value, b.id, text))} onLeave={leave} ref={b.id === added ? focusOnce : undefined} />
                   <ClockField label={t("attendancePatterns.day.breakEnd", { n: i + 1 })} value={b.end} onChange={(text) => setBreak(b.id, text)} onLeave={leave} />
                   {value.breaks.length > 1 && (
-                    <Button size="sm" variant="ghost" aria-label={t("attendancePatterns.day.breakRemove", { n: i + 1 })} onClick={() => (adder.current?.focus(), onChange({ ...value, breaks: value.breaks.filter((x) => x.id !== b.id) }))}>{t("attendancePatterns.day.breakDrop")}</Button>
+                    <Button size="sm" variant="ghost" aria-label={t("attendancePatterns.day.breakRemove", { n: i + 1 })} onClick={() => (setAdded(undefined), adder.current?.focus(), onChange({ ...value, breaks: value.breaks.filter((x) => x.id !== b.id) }))}>{t("attendancePatterns.day.breakDrop")}</Button>
                   )}
                 </div>
               ))}

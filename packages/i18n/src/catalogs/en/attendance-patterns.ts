@@ -78,6 +78,7 @@ export const enAttendancePatterns = {
   "attendancePatterns.slots.nth": "Slot of day {n, number}",
   "attendancePatterns.slots.code": "Code of day {n, number}",
   "attendancePatterns.slots.codeExample": "D · N · O · R",
+  "attendancePatterns.slots.tooLong": "Up to {max, number} characters",
   "attendancePatterns.slots.day": "Day {n, number}",
   "attendancePatterns.slots.copy": "Apply to slots with this code",
   "attendancePatterns.slots.up": "Move day {n, number} up",

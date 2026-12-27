@@ -83,6 +83,14 @@ test("a break is added with a press, takes the keyboard, and is removed again", 
   const monday = weekday(0);
   const add = button(monday, t("attendancePatterns.day.breakAdd"));
   await expect(button(monday, t("attendancePatterns.day.breakRemove", { n: 1 }))).toHaveCount(0);
+  // A line added and removed leaves nothing behind: a list typed next keeps the keyboard in its own field.
+  await add.click();
+  await button(monday, t("attendancePatterns.day.breakRemove", { n: 2 })).click();
+  await box(monday, from(1)).focus();
+  await page.keyboard.type("12-13,15-16");
+  await expect(box(monday, from(2))).toBeFocused();
+  await expect(box(monday, from(2))).toHaveValue("15-16");
+  await button(monday, t("attendancePatterns.day.breakRemove", { n: 2 })).click();
   await add.click();
   await expect(box(monday, from(2))).toBeFocused();
   await page.keyboard.type("15");
@@ -104,7 +112,16 @@ test("a break is added with a press, takes the keyboard, and is removed again", 
 
 test("a 14-day two-shift cycle: the codes in one line, each shift once, then one press for its code", async () => {
   await begin("ROTATION");
-  await box(slot(1), t("attendancePatterns.slots.code", { n: 1 })).focus();
+  const code = box(slot(1), t("attendancePatterns.slots.code", { n: 1 }));
+  const tooLong = slot(1).getByText(t("attendancePatterns.slots.tooLong", { max: 4 }));
+  // A name too long for a code stays as typed and says so once the field is left.
+  await code.focus();
+  await page.keyboard.type("Morning");
+  await expect(tooLong).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(tooLong).toBeVisible();
+  await expect(code).toHaveValue("Morning");
+  await code.fill("");
   await page.keyboard.type("DDDDDOONNNNNOO");
   await page.keyboard.press("Tab");
   await expect(page.getByText(t("attendancePatterns.slots.cycle", { days: 14 }))).toBeVisible();

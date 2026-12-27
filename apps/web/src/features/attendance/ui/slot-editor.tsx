@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { t } from "@console/i18n";
 import { Button, IconButton } from "../../../ui/button/button";
@@ -12,12 +13,14 @@ type Row = { slot: SlotForm; i: number; count: number; error?: string; onChange:
 /** One rotation slot; Alt+Up / Alt+Down move it while focus is inside. Its code field also takes the codes of a whole cycle. */
 function SlotRow({ slot, i, count, error, onChange, onCodes, onCopy, onMove, onRemove }: Row) {
   const day = t("attendancePatterns.slots.day", { n: i + 1 });
+  const [typing, setTyping] = useState(false);
+  const tooLong = !typing && [...slot.code.trim()].length > MAX_CODE;
   const keys = useKeys<HTMLDivElement>((e) => (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") ? (onMove(e.key === "ArrowUp" ? -1 : 1), true) : false));
   return (
     <div ref={keys} className="form__group" role="group" aria-label={t("attendancePatterns.slots.nth", { n: i + 1 })}>
       <div className={s.listHead}>
-        <Field label={t("attendancePatterns.slots.code", { n: i + 1 })} required example={t("attendancePatterns.slots.codeExample")}>
-          {(p) => <TextInput {...p} value={slot.code} maxLength={MAX_SLOTS * (MAX_CODE + 1)} onChange={(e) => onChange({ ...slot, code: e.target.value })} onBlur={(e) => onCodes(e.target.value)} />}
+        <Field label={t("attendancePatterns.slots.code", { n: i + 1 })} required example={t("attendancePatterns.slots.codeExample")} error={tooLong ? t("attendancePatterns.slots.tooLong", { max: MAX_CODE }) : undefined}>
+          {(p) => <TextInput {...p} value={slot.code} maxLength={MAX_SLOTS * (MAX_CODE + 1)} onChange={(e) => onChange({ ...slot, code: e.target.value })} onFocus={() => setTyping(true)} onBlur={(e) => (setTyping(false), onCodes(e.target.value))} />}
         </Field>
         <span className={s.slotTools}>
           <IconButton label={t("attendancePatterns.slots.up", { n: i + 1 })} size="sm" disabled={i === 0} onClick={() => onMove(-1)}><ChevronUp size={16} aria-hidden /></IconButton>

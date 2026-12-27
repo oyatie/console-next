@@ -92,16 +92,23 @@ export const copyDay = <T extends DayForm>(days: readonly T[], i: number, takes:
   return days.map((d, j) => (j !== i && takes(d) ? { ...d, kind, start, end, breaks } : d));
 };
 
+/** Whether a word is a cycle written without spaces (`DDDDDOO`): its letters come in runs, as a name's do not. */
+const isRun = (word: string) => {
+  const letters = [...word];
+  return letters.length > MAX_CODE && letters.filter((x, j) => x === letters[j - 1]).length * 2 >= letters.length - 1;
+};
+
 /**
- * The code field of slot `i` once it is left. Codes with a space, comma, dot or tab between them (a row copied from a
- * spreadsheet), or a word too long for one code whose letters repeat, are the cycle from this slot on: later slots take
- * their code and keep their day, and missing slots are added. Anything else is this slot's own code.
+ * The code field of slot `i` once it is left. A row copied from a spreadsheet is one slot a cell, a blank cell too;
+ * codes with a space, comma or dot between them are one slot each, and a run of letters one slot a letter unless codes
+ * were entered after it. Later slots take their code and keep their day, and missing slots are added. Anything else is
+ * this slot's own code, kept as typed when it is too long for one.
  */
 export function typeCodes(slots: readonly SlotForm[], i: number, text: string): SlotForm[] {
   const words = text.split(/[\s,·]+/u).filter(Boolean);
   const letters = [...words.join("")];
-  const run = words.some((w) => [...w].length > MAX_CODE) && new Set(letters).size < letters.length;
-  const codes = run ? letters : words.map((w) => [...w].slice(0, MAX_CODE).join(""));
+  const run = words.some(isRun) && words.every((w) => [...w].length <= MAX_CODE || isRun(w)) && slots.slice(i + 1, i + letters.length).every((x) => !x.code.trim());
+  const codes = text.includes("\t") ? text.split("\t").map((x) => x.trim()) : run ? letters : words;
   if (i + codes.length > MAX_SLOTS) return slots.map((x, j) => (j === i ? { ...x, code: text } : x));
   return Array.from({ length: Math.max(slots.length, i + codes.length) }, (_, j) => {
     const slot = slots[j] ?? blankSlot();

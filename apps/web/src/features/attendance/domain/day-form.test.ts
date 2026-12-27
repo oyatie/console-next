@@ -65,9 +65,17 @@ test("a cycle typed or pasted as codes fills the slots from there on and adds th
   expect(codes("DDDDDOO NNNNNOO")).toEqual([..."DDDDDOONNNNNOO"]);
   expect(codes("D1\tD1\tN1\tOFF")).toEqual(["D1", "D1", "N1", "OFF"]);
   expect(codes("D · N · O · R", 1)).toEqual(["", "D", "N", "O", "R"]);
-  // Up to four characters are one code, and a longer word is cut to four as the field always did.
+  // Up to four characters are one code. A longer word is a name, kept as typed and refused as too long, unless its
+  // letters come in runs as a cycle's do; and a run never writes over codes entered after it.
   expect(codes("DNOR")).toEqual(["DNOR", ""]);
-  expect(codes("NIGHT")).toEqual(["NIGH", ""]);
+  for (const name of ["NIGHT", "Morning", "OFFICE", "주간(연장)"]) expect(codes(name)).toEqual([name, ""]);
+  const named = [..."DDNNOO"].map((code) => ({ ...blankSlot(), code }));
+  expect(codes("Morning", 1, named)).toEqual(["D", "Morning", "N", "N", "O", "O"]);
+  expect(codes("DDDNNN", 1, named)).toEqual(["D", "DDDNNN", "N", "N", "O", "O"]);
+  // A copied row is one slot a cell, whatever the cell holds; a blank cell is a day still to be named.
+  expect(codes("Day\tDay\tNight\tNight\tOff\tOff")).toEqual(["Day", "Day", "Night", "Night", "Off", "Off"]);
+  expect(codes("주간(연장)\t주간(연장)\t야간\t휴무")).toEqual(["주간(연장)", "주간(연장)", "야간", "휴무"]);
+  expect(codes("D\tD\t\t\tN\tN\t\t")).toEqual(["D", "D", "", "", "N", "N", "", ""]);
   // The days already entered stay, and a cycle past the 56 days the server takes stays in the field.
   expect(typeCodes([{ ...work("9", "18"), code: "" }, blankSlot()], 0, "D D O")[0]).toEqual({ ...work("9", "18"), code: "D" });
   expect(codes("D ".repeat(57).trim())).toEqual(["D ".repeat(57).trim(), ""]);

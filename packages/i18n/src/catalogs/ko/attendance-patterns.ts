@@ -86,6 +86,7 @@ export const koAttendancePatterns: Record<keyof typeof enAttendancePatterns, str
   "attendancePatterns.slots.nth": "{n, number}일째 칸",
   "attendancePatterns.slots.code": "{n, number}일째 기호",
   "attendancePatterns.slots.codeExample": "주 · 야 · 비 · 휴",
+  "attendancePatterns.slots.tooLong": "{max, number}자까지입니다",
   "attendancePatterns.slots.day": "{n, number}일째",
   "attendancePatterns.slots.copy": "같은 기호에 적용",
   "attendancePatterns.slots.up": "{n, number}일째 칸을 위로",
