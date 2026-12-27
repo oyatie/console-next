@@ -192,7 +192,6 @@ export const enAccount = {
   "account.selfEdit.bankConfirmed": "Confirmed your salary bank account",
   "account.selfEdit.bankUnconfirmed": "Not confirmed",
   "account.selfEdit.bankName": "Bank",
-  "account.selfEdit.bankCode": "Bank code",
   "account.selfEdit.bankNumber": "Account number",
   "account.selfEdit.bankHolder": "Account holder",
   "account.selfEdit.bankReport": "Report a change I didn't make",

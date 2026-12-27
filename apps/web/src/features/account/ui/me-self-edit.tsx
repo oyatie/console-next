@@ -206,9 +206,10 @@ export function SelfEditableBody({
                   {bank ? `${bankReveal.isRevealed ? `${bank.bank_name} ${formatRevealedValue("BANK_ACCOUNT", bankReveal.revealedValue, relationLabel)}` : maskedAccount(bank.bank_name, bank.account_last4)} · ${bank.holder_name}` : t("account.selfEdit.unregistered")}
                 </div>
                 <SelfRevealError error={bankReveal.error} />
-                {bank && !bank.confirmed && (
+                {bank && (!bank.confirmed || bank.doubt) && (
                   <div className={s.fieldChips}>
-                    <Chip tone="warn" className={s.actionBtn}>{t("account.selfEdit.bankUnconfirmed")}</Chip>
+                    {!bank.confirmed && <Chip tone="warn" className={s.actionBtn}>{t("account.selfEdit.bankUnconfirmed")}</Chip>}
+                    {bank.doubt && <Chip tone="danger" className={s.actionBtn}>{t(`identifiers.bank.doubt.${bank.doubt}`, { code: bank.bank_code })}</Chip>}
                   </div>
                 )}
               </div>
@@ -226,7 +227,7 @@ export function SelfEditableBody({
                 />
                 {bank && !bank.confirmed && <BankAccountConfirmButton employeeId={employeeId} seen={bank.recorded_at} />}
                 {bank && <BankAccountReportButton employeeId={employeeId} seen={bank.recorded_at} />}
-                <BankAccountChangeButton employeeId={employeeId} seen={bank?.recorded_at ?? null} />
+                <BankAccountChangeButton employeeId={employeeId} account={bank ?? null} />
               </div>
             </li>
           </ul>

@@ -199,7 +199,6 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.selfEdit.bankConfirmed": "급여 계좌를 확인했습니다",
   "account.selfEdit.bankUnconfirmed": "확인 전",
   "account.selfEdit.bankName": "은행",
-  "account.selfEdit.bankCode": "은행코드",
   "account.selfEdit.bankNumber": "계좌번호",
   "account.selfEdit.bankHolder": "예금주",
   "account.selfEdit.bankReport": "내가 하지 않은 변경 알리기",
