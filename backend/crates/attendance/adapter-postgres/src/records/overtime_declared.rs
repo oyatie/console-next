@@ -14,11 +14,11 @@ use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+use super::BoardAccessFuture;
 use super::day::evaluate_day;
 use super::decisions::DayRecords;
 use super::overtime::person;
 use super::roster::{Member, load_members, own_employee};
-use super::{BoardAccessFuture, BoardReadTarget};
 use crate::PgAttendanceStore;
 use crate::schedule::org::{Person, load_org};
 use crate::schedule::universe::Universe;
