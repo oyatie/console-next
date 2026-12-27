@@ -52,16 +52,16 @@ test("another phone gets a code, and the dialog closes once that phone has regis
   const proofs = await furtherPhone(page, stored);
   await page.goto(h.url);
   await page.getByRole("table").waitFor();
-  await page.getByRole("button", { name: t("account.phone.add"), exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: t("account.phone.add") });
+  await page.getByRole("button", { name: t("accountPhone.add"), exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: t("accountPhone.add") });
   await dialog.getByRole("img", { name: t("common.inviteQrLabel") }).waitFor();
   await dialog.getByText("ABCD2345", { exact: true }).waitFor();
-  await dialog.getByText(t("account.phone.private"), { exact: true }).waitFor();
+  await dialog.getByText(t("accountPhone.private"), { exact: true }).waitFor();
   expect(proofs).toEqual([{ step_up: { ceremony_id: key.id, credential: { id: "asserted-key" } } }]);
   stored.push({ ...key, id: "01980b10-0000-7000-8000-000000000002", label: null });
   await dialog.waitFor({ state: "detached" });
   const added = { name: t("account.passkey.name", { n: 2 }), at: fmtDateTime(key.created_at) };
-  await page.getByText(t("account.phone.added", added), { exact: true }).first().waitFor();
+  await page.getByText(t("accountPhone.added", added), { exact: true }).first().waitFor();
 }, 30_000);
 
 test("a phone that already holds a passkey says so and offers the code for the other one", async () => {
@@ -74,6 +74,6 @@ test("a phone that already holds a passkey says so and offers the code for the o
   const naming = page.getByRole("dialog");
   await naming.getByRole("button", { name: t("account.passkey.add"), exact: true }).click();
   await naming.getByText(t("auth.passkey.exists")).waitFor();
-  await naming.getByRole("button", { name: t("account.phone.add"), exact: true }).click();
+  await naming.getByRole("button", { name: t("accountPhone.add"), exact: true }).click();
   await page.getByText("ABCD2345", { exact: true }).waitFor();
 }, 30_000);
