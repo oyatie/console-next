@@ -255,24 +255,30 @@ export function PolicyEditSheet({
         </Field>
       )}
 
-      {plan && (
-        <Banner tone={plan.direction === "loosen" ? "warn" : "info"} title={t(`settingsHub.policy.direction.${plan.direction}`)}>
-          <div>{t(`settingsHub.policy.path.${plan.path}`, { date: fmtDate(plan.earliest_effective_from) })}</div>
-          {plan.requires.step_up && <div>{t("settingsHub.policy.stepUpRequired")}</div>}
-          {plan.reaches.keeps_own_value.length > 0 && (
-            <div>{t("settingsHub.policy.keepsOwnValue", { count: plan.reaches.keeps_own_value.length })}</div>
-          )}
-          {plan.reaches.affected_people_count !== undefined && (
-            <div>
-              {t("settingsHub.policy.impactSummary", {
-                affected: plan.reaches.affected_people_count,
-                outOfScope: plan.reaches.out_of_scope_people_count ?? 0,
-                disfavored: plan.reaches.disfavored_people_count ?? 0,
-              })}
-            </div>
-          )}
-        </Banner>
-      )}
+      {plan && <PlanBanner plan={plan} />}
     </Composer>
+  );
+}
+
+/** What the change would do, before it is saved. */
+export function PlanBanner({ plan }: { plan: components["schemas"]["SettingChangePlan"] }) {
+  return (
+    <Banner tone={plan.direction === "loosen" ? "warn" : "info"} title={t(`settingsHub.policy.direction.${plan.direction}`)}>
+      <div>{t(`settingsHub.policy.path.${plan.path}`, { date: fmtDate(plan.earliest_effective_from) })}</div>
+      {plan.requires.step_up && <div>{t("settingsHub.policy.stepUpRequired")}</div>}
+      {plan.reaches.keeps_own_value.length > 0 && (
+        <div>{t("settingsHub.policy.keepsOwnValue", { count: plan.reaches.keeps_own_value.length })}</div>
+      )}
+      {plan.reaches.affected_people_count !== undefined && (
+        <div>
+          {t("settingsHub.policy.impactSummary", {
+            affected: plan.reaches.affected_people_count,
+            outOfScope: plan.reaches.out_of_scope_people_count ?? 0,
+            disfavored: plan.reaches.disfavored_people_count ?? 0,
+          })}
+        </div>
+      )}
+      {(plan.reaches.disfavored_people_count ?? 0) > 0 && <div>{t("settingsHub.policy.majorityConsent")}</div>}
+    </Banner>
   );
 }

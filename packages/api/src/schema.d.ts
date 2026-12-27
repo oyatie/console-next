@@ -19168,6 +19168,8 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
+            /** @description On a person's month: whether the day takes writes, by the workplace the person has on it. Absent otherwise. */
+            month_state?: components["schemas"]["AttendanceMonthState"];
             /** @description On a person's month: clock events no record of the day has taken in. Absent otherwise. */
             clock?: {
                 /** @description The first clock-in, in minutes of the date. */
@@ -19611,6 +19613,8 @@ export interface components {
             branch_scope: string;
             closed: boolean;
             close?: components["schemas"]["AttendanceMonthClose"];
+            /** @description True when a workplace's close alone holds the month: it takes no writes, and no period lock of the company or of a pay group covers any day of it. False for every other row. */
+            no_period_lock?: boolean;
             /**
              * Format: int64
              * @description Open exception count. Frozen from close.checks at close time when closed is true; current preflight count otherwise.
@@ -19717,6 +19721,8 @@ export interface components {
             };
         };
         AttendanceOvertimeRegister: {
+            /** @description Whether work_date takes a decision, by the workplace the person has on that date. */
+            month_state?: components["schemas"]["AttendanceMonthState"];
             decisions: components["schemas"]["AttendanceOvertimeDecision"][];
             sources: {
                 employee_id: components["schemas"]["Uuid"];

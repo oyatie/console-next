@@ -16,4 +16,5 @@ export const koAttendanceClose: Record<keyof typeof enAttendanceClose, string> =
   "attendanceClose.detail.mark.NO_SCHEDULE": "근무 일정이 없는 날입니다 · 근무 일정에서 지정합니다",
   "attendanceClose.detail.mark.NO_RECORD": "기록이 없는 지난 근무일입니다 · 근태 기록에서 입력합니다",
   "attendanceClose.detail.mark.MISSING_OUT": "출근만 있고 퇴근 기록이 없는 날입니다 · 근태 기록에서 퇴근을 입력합니다",
+  "attendanceClose.askLocks": "기간 잠금 권한자에게 요청하십시오",
 };

@@ -7,14 +7,16 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import type { components } from "@console/api/schema";
 import { queryPath, readIdentity } from "../../../lib/query";
+import { myAccessQuery } from "../../../reference/authz/api";
 import { branchesQuery } from "../../../reference/org/api";
 import { closesQuery } from "../api";
 import { monthText } from "../present";
 import { CloseTab } from "./close-tab";
 
 type Row = components["schemas"]["AttendanceMonthCloseItem"];
-const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[], closeRead: "", desktop: false }));
+const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[], closeRead: "", desktop: false, locks: true }));
 vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => ({ routesByPath: { "/people/period-locks": { options: { staticData: { access: { domain: "exceptions", level: "edit", tenant: true, scopes: ["TENANT"] } } } } } }),
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", wp: state.wp }), useNavigate: () => vi.fn() }),
   Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> }) => (
     <span data-href={search ? `${to}?${new URLSearchParams(search)}` : to}>{children}</span>
@@ -30,6 +32,8 @@ vi.mock("@tanstack/react-query", async original => ({
       refetch: () => {},
       data: queryPath(q) === queryPath(branchesQuery)
         ? [{ id: "branch", name: "부산사업장" }]
+        : queryPath(q) === queryPath(myAccessQuery)
+          ? { is_ops: false, entries: state.locks ? [{ grant_id: "grant", domain: "exceptions", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] : [] }
         : queryPath(q)?.includes("closes")
           ? { month: "2026-10", items: state.items }
           : { nodes: [{ kind: "WORKPLACE", id: "workplace", branch_id: "branch", name: "Busan Office" }] },
@@ -46,6 +50,7 @@ beforeEach(() => {
   state.wp = undefined;
   state.closeRead = "";
   state.desktop = false;
+  state.locks = true;
   state.items = [{ branch_scope: "branch", closed: false, open_exceptions: 7, pending_leave: 2 }];
 });
 const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><CloseTab /></QueryClientProvider>);
@@ -106,19 +111,40 @@ test("missing close details or lock ids never invent a timestamp or unlock link"
   expect(render()).not.toContain("/people/period-locks?unlock");
 });
 
-test("a workplace's own close says that no lock covers it and leads to the period locks", () => {
+const closedAlone = (no_period_lock?: boolean): Row => ({ ...state.items[0]!, closed: true, no_period_lock, close: {
+  id: "close", month: "2026-10-01", branch_scope: "branch", checks: [], attested_by: "actor",
+  attested_at: "2026-11-02T01:00:00Z", closed_at: "2026-11-02T01:00:00Z", amendments: [{ id: "old", reason: "Typed earlier", actor: "actor", created_at: "2026-11-03T01:00:00Z" }],
+} });
+const noLock = () => t("attendanceRecords.month.closedNoLock", { month: monthText("2026-10") });
+
+test("a workplace's own close says that no lock covers the month where the server knows it, and leads to the period locks", () => {
   // The row's pane opens by itself on a desktop only.
   state.desktop = true;
-  state.items[0] = { ...state.items[0]!, closed: true, close: {
-    id: "close", month: "2026-10-01", branch_scope: "branch", checks: [], attested_by: "actor",
-    attested_at: "2026-11-02T01:00:00Z", closed_at: "2026-11-02T01:00:00Z", amendments: [{ id: "old", reason: "Typed earlier", actor: "actor", created_at: "2026-11-03T01:00:00Z" }],
-  } };
+  state.items[0] = closedAlone(true);
   const html = render();
-  expect(html).toContain(t("attendanceRecords.month.closedNoLock", { month: monthText("2026-10") }));
-  expect(html).toContain("/people/period-locks");
-  expect(html).not.toContain("unlock=");
+  expect(html).toContain(noLock());
+  expect(html).toContain('href="/people/period-locks"');
   // What was typed as an amendment before stays readable.
   expect(html).toContain("Typed earlier");
+});
+
+// The company's or payroll's lock beside it, a month that is unlocked, and a server that does not say.
+test.each([false, undefined])("a workplace's own close only leads to the period locks where they may cover the month (%s)", known => {
+  state.desktop = true;
+  state.items[0] = closedAlone(known);
+  const html = render();
+  expect(html).not.toContain(noLock());
+  expect(html).toContain('href="/people/period-locks"');
+});
+
+test.each([true, false])("somebody who may not change period locks is told who does, with no link (no lock: %s)", known => {
+  state.desktop = true;
+  state.locks = false;
+  state.items[0] = closedAlone(known);
+  const html = render();
+  expect(html.includes(noLock())).toBe(known);
+  expect(html).toContain(t("attendanceClose.askLocks"));
+  expect(html).not.toContain("/people/period-locks");
 });
 
 test("only served period locks get a column, including when a filter is present", () => {

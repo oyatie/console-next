@@ -58,7 +58,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   const history = (month.data?.history ?? []).filter((h) => h.date === date);
   const entry = day?.entry ?? null;
   const sources = entry && !entry.undone && entry.kind !== "VOID" ? [entry] : [];
-  const locked = own ? t("attendanceRecords.grid.ownRow") : closed(month.data?.month_state) ? t("attendanceRecords.grid.closedRow") : null;
+  const locked = own ? t("attendanceRecords.grid.ownRow") : closed(day?.month_state ?? month.data?.month_state) ? t("attendanceRecords.grid.closedRow") : null;
   if (mode === "hours" && declaredHours && month.data && !locked) {
     // Keyed per person-day: a draft never carries over to another day.
     return <HoursForm key={`${employeeId}:${date}`} entry={entry} employeeId={employeeId} name={month.data.name} date={date} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;

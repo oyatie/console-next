@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
@@ -9,6 +9,8 @@ import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { useAttendanceBranch } from "./use-attendance-branch";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
 import { Chip } from "../../../ui/chip";
 import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
@@ -195,12 +197,12 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
                               { key: "closedAt", label: t("attendance.close.closedAt"), value: fmtDateTime(selectedRow.close.closed_at) },
                             ]
                           : []),
-                        // A workplace's own close has no lock to unlock: how the month can be changed all the same.
+                        // A workplace's own close has no lock of its own; another may cover the month, and only the server can tell.
                         ...(selectedRow.close && !selectedRow.close.period_lock_id
                           ? [{
                               key: "lock",
                               label: t("attendance.close.periodLock"),
-                              value: <>{t("attendanceRecords.month.closedNoLock", { month: monthText(month) })} <Link to="/people/period-locks">{t("attendanceRecords.month.locks")}</Link></>,
+                              value: <>{selectedRow.no_period_lock && <>{t("attendanceRecords.month.closedNoLock", { month: monthText(month) })} </>}<PeriodLocks /></>,
                             }]
                           : []),
                       ]}
@@ -255,6 +257,14 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
       }
     />
   );
+}
+
+/** The way to the period locks, or who has it. */
+function PeriodLocks() {
+  const access = useQuery(myAccessQuery).data;
+  const need = useRouter().routesByPath["/people/period-locks"].options.staticData?.access;
+  if (!access || !need || need === "signed-in") return null;
+  return accessRefusal(access, need) ? t("attendanceClose.askLocks") : <Link to="/people/period-locks">{t("attendanceRecords.month.locks")}</Link>;
 }
 
 function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; month: string; label: string }) {

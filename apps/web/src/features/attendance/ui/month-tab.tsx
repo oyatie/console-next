@@ -234,6 +234,8 @@ export function MonthTab() {
     </>
   );
 
+  const dockRow = dock?.kind === "day" ? rows.find((r) => r.employee_id === dock.employeeId) : undefined;
+  // An empty day is typed in the grid, except where a move left the grid's row closed and the day open: that one is recorded in its pane.
   const record = !narrow && saving
     ? {
         id: "save",
@@ -246,9 +248,9 @@ export function MonthTab() {
     : dock?.kind === "day"
       ? {
           id: `day:${dock.employeeId}:${dock.date}`,
-          ...dayPaneHead(dayMode, dock.date, rows.find((r) => r.employee_id === dock.employeeId)),
+          ...dayPaneHead(dayMode, dock.date, dockRow),
           onClose: closeDock,
-          children: <DayDock variant="pane" employeeId={dock.employeeId} date={dock.date} own={dock.own} mode={dayMode} onModeChange={setDayMode} onClose={closeDock} onRewrite={closeDock} onDone={(m) => (closeDock(), setNote(m))} />,
+          children: <DayDock variant="pane" employeeId={dock.employeeId} date={dock.date} own={dock.own} mode={dayMode} onModeChange={setDayMode} onClose={closeDock} onRewrite={dockRow && closed(dockRow.month_state) ? () => setDayMode("record") : closeDock} onDone={(m) => (closeDock(), setNote(m))} />,
         }
       : null;
 

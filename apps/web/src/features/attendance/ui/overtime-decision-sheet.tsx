@@ -9,7 +9,6 @@ import { refusalText } from "../present";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
-import { monthOf } from "../domain/month";
 import { closed } from "../domain/month-state";
 import { overtimeCsv } from "../domain/overtime-sources";
 import { downloadCsv } from "../../../lib/csv-download";
@@ -18,7 +17,7 @@ import { Composer } from "../../../ui/composer/composer";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { isDate } from "../../../ui/date/days";
-import { overtimeDecisionsQuery, personMonthQuery, recordOvertimeDecision, refusalCode, type OvertimeDecisionInput } from "../api";
+import { overtimeDecisionsQuery, recordOvertimeDecision, refusalCode, type OvertimeDecisionInput } from "../api";
 import s from "./attendance-console.module.css";
 
 // Needed only after a refusal for an unlinked account: kept out of the page's own chunk.
@@ -47,8 +46,7 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
   const [target, setTarget] = useState("");
   const changeDate = (value: string) => { setDate(value); setTarget(""); };
   const decisions = useQuery({ ...overtimeDecisionsQuery(employee, date), enabled: isDate(date) });
-  const month = useQuery({ ...personMonthQuery(employee, monthOf(date)), enabled: isDate(date) });
-  const shut = closed(month.data?.month_state) ? t("attendanceRecords.grid.closedRow") : undefined;
+  const shut = closed(decisions.data?.month_state) ? t("attendanceRecords.grid.closedRow") : undefined;
   const active = (decisions.data?.decisions ?? []).filter(row => !row.cancelled && !row.cancels_id);
   const reversal = action === "CANCEL";
   const original = active.find(row => row.id === target);

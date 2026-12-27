@@ -15,4 +15,5 @@ export const enAttendanceClose = {
   "attendanceClose.detail.mark.NO_SCHEDULE": "Days with no work schedule; assign one under Work schedules",
   "attendanceClose.detail.mark.NO_RECORD": "Past work days with nothing recorded; enter them under Attendance records",
   "attendanceClose.detail.mark.MISSING_OUT": "Days with a clock-in and no clock-out; enter the clock-out under Attendance records",
+  "attendanceClose.askLocks": "Ask a period lock manager",
 } as const;

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { SettingEntry } from "../domain/catalog";
-import { PolicyEditSheet } from "./policy-edit-sheet";
+import { PlanBanner, PolicyEditSheet } from "./policy-edit-sheet";
 
 const tenant = vi.hoisted(() => ({ phase: "SETUP" }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { phase: tenant.phase, items: [] } }) }));
@@ -28,4 +28,12 @@ test("in setup a setting changes with no reason asked", () => {
 test("after go-live the change still asks why", () => {
   tenant.phase = "OPERATING";
   expect(render()).toContain(t("settingsHub.experience.reason"));
+});
+
+test.each([[0, false], [3, true]])("a change that is less favorable for %i people says that it may need the workers' consent: %s", (disfavored_people_count, said) => {
+  const plan = {
+    direction: "loosen", path: "direct", earliest_effective_from: "2026-12-28T00:00:00+09:00", requires: { step_up: false },
+    reaches: { scope_entity_id: null, keeps_own_value: [], affected_people_count: 12, out_of_scope_people_count: 0, disfavored_people_count },
+  } as unknown as ComponentProps<typeof PlanBanner>["plan"];
+  expect(renderToStaticMarkup(<PlanBanner plan={plan} />).includes(t("settingsHub.policy.majorityConsent"))).toBe(said);
 });

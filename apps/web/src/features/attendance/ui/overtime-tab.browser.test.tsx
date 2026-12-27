@@ -158,19 +158,22 @@ test("an approver records an overnight interval through the decision composer wi
   } finally { await page.close(); }
 });
 
-test("no decision is asked for on a day of a closed month", async () => {
+// Someone who left a closed workplace on the 16th: the month as a whole is closed, their days after that are not.
+test("a decision is held back by the close of its own day's workplace, not by the month's", async () => {
   const page = closedPage;
-  await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => route.fulfill({ json: { decisions: [], sources: [] } }));
-  await page.route("**/api/v1/attendance/people/*/month**", route => route.fulfill({ json: {
-    days: [], history: [], month_state: { state: route.request().url().includes("2026-10") ? "CLOSED" : "OPEN" },
-  } }));
+  await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => {
+    const date = new URL(route.request().url()).searchParams.get("work_date")!;
+    return route.fulfill({ json: { decisions: [], sources: [], minutes_approvals: [], month_state: { state: date < "2026-10-16" ? "CLOSED" : "OPEN" } } });
+  });
+  await page.route("**/api/v1/attendance/people/*/month**", route => route.fulfill({ json: { days: [], history: [], month_state: { state: "CLOSED" } } }));
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions`);
     await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
     const closed = page.getByText(t("attendanceRecords.grid.closedRow"));
     // On the date itself and under the button it holds back.
     await expectElement(closed).toHaveCount(2);
-    await page.getByRole("textbox", { name: new RegExp(t("attendance.overtime.decision.date")) }).fill("2026-11-02");
+    await page.getByRole("textbox", { name: new RegExp(t("attendance.overtime.decision.date")) }).fill("2026-10-20");
+    await expectElement(page.getByText(t("attendance.overtime.decision.empty"))).toBeVisible();
     await expectElement(closed).toHaveCount(0);
   } finally { await page.close(); }
 });

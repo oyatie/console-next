@@ -32,7 +32,7 @@ vi.mock("@tanstack/react-router", async original => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; day.marks = []; });
+beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; delete day.month_state; day.marks = []; });
 const render = (own = false) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
 /** The reason a verb itself carries: the text its button's aria-describedby names; undefined while it can be pressed. */
 function reasonOf(html: string, label: string) {
@@ -56,6 +56,19 @@ test("open overtime on a day of typed hours is offered for approval only to an a
   state.closed = false;
   day.recognition = { ...day.recognition, excess_open: 0 };
   expect(render()).not.toContain(approve);
+});
+
+test("a day is read-only by the close of its own workplace, and by the month's only where the server does not say", () => {
+  const verb = t("attendanceRecords.day.rewrite");
+  const shut = t("attendanceRecords.grid.closedRow");
+  // Moved out of a closed workplace in mid-month: the month is closed, the day after the move is not.
+  state.closed = true;
+  day.month_state = { state: "OPEN" };
+  expect(reasonOf(render(), verb)).toBeUndefined();
+  day.month_state = { state: "CLOSED" };
+  expect(reasonOf(render(), verb)).toBe(shut);
+  delete day.month_state;
+  expect(reasonOf(render(), verb)).toBe(shut);
 });
 
 test("the person-day dock offers exactly the three served tabs", () => {

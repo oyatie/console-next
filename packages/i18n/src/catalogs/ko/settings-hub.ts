@@ -142,6 +142,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.search.label": "설정 이름, 값, 법령 검색", "settingsHub.inspector.bounds": "허용 범위",
   "settingsHub.inspector.boundsRange": "하한 {min} · 상한 {max}", "settingsHub.inspector.boundsFloor": "법정 하한 {min}",
   "settingsHub.inspector.boundsCap": "법정 상한 {max}",
+  "settingsHub.policy.majorityConsent": "근로자 과반수의 동의가 필요할 수 있습니다.",
   "settingsHub.policy.impactSummary": "적용 대상 {affected, number}명 · 범위 밖 {outOfScope, number}명 · 불리 {disfavored, number}명",
   "settingsHub.error.setting_scope_not_allowed": "이 설정은 선택한 하위 범위에서 재정의할 수 없습니다.",
   "settingsHub.error.setting_tenant_root_disallowed": "연장근로 인정 기준은 전체 기본값에서 승인 기준으로만 둘 수 있습니다.",
