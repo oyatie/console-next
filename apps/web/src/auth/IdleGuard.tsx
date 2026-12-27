@@ -29,6 +29,8 @@ export function IdleGuard({ onCodeSignIn, signingIn }: { onCodeSignIn: () => voi
     if (!locked) return;
     const left = document.activeElement;
     document.documentElement.dataset.locked = "";
+    // The dialog closing changes the page, and the route then names the tab again.
+    document.title = t("app.name");
     return () => {
       delete document.documentElement.dataset.locked;
       // The dialog gives the focus back only to what still had it when it opened.

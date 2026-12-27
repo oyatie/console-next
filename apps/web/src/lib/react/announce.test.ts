@@ -18,6 +18,7 @@ function page(tagName = "H2") {
     toggleAttribute: (_: string, force: boolean) => { state.managedCalls++; state.targetManaged = force; },
   };
   vi.stubGlobal("document", {
+    documentElement: { dataset: {} },
     addEventListener: input.addEventListener.bind(input),
     // Node's EventTarget requires the options object to remove capture listeners like a browser.
     removeEventListener: (type: string, listener: EventListener, capture = false) => input.removeEventListener(type, listener, { capture }),
