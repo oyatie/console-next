@@ -17,10 +17,12 @@ import { issueCertificate, certificateError, certificatePreconditionQuery, type 
 import type { Card } from "./use-card";
 import { Who } from "./card-who";
 import { Banner } from "../../../ui/banner/banner";
+import { Muted } from "../../../ui/muted/muted";
 const ITEMS = ["period", "duty", "position", "wage", "birth"] as const;
 
 export function CertificateSheet({ c, onClose }: { c: Card; onClose: () => void }) {
   const nav = useNavigate();
+  const payClosed = Boolean((c.d.employment ?? c.d.pending_employment)?.pay_withheld);
   const [kind, setKind] = useState<IssueCertificate["kind"] | null>(null);
   const [items, setItems] = useState<IssueCertificate["items"]>([]);
   const [purpose, setPurpose] = useState("");
@@ -47,7 +49,8 @@ export function CertificateSheet({ c, onClose }: { c: Card; onClose: () => void 
     <Link to="/people/certificates" search={{ employee: c.e.id }}>{t("empDoc.certificate.register")}</Link>
     <QueryState q={settings} own={certificateError} inline>{() => configured ? <>
     <ChipChoice label={t("empDoc.cert.kind")} options={(["EMPLOYMENT", "CAREER", "EXIT"] as const).map((k) => ({ value: k, label: t(`empDoc.cert.kind.${k}`), disabled: k === "EXIT" ? c.e.status !== "EXITED" : k === "EMPLOYMENT" && c.e.status === "EXITED" }))} value={kind} onChange={(v) => { if (v === "EMPLOYMENT" || v === "CAREER" || v === "EXIT") setKind(v); }} />
-    <Checks label={t("empDoc.cert.items")} items={ITEMS.map((k) => ({ id: k, label: t(`empDoc.cert.item.${k}`) }))} value={items} onChange={(v) => setItems(v.filter((x): x is typeof ITEMS[number] => ITEMS.some((i) => i === x)))} />
+    <Checks label={t("empDoc.cert.items")} items={ITEMS.filter((k) => k !== "wage" || !payClosed).map((k) => ({ id: k, label: t(`empDoc.cert.item.${k}`) }))} value={items} onChange={(v) => setItems(v.filter((x): x is typeof ITEMS[number] => ITEMS.some((i) => i === x)))} />
+    {payClosed && <Muted>{t("empDoc.cert.item.wage")} · {t("facts.pay.withheld")}</Muted>}
     <Field label={t("empDoc.certificate.purpose")} required>{(p) => <TextInput {...p} maxLength={200} value={purpose} onChange={(e) => setPurpose(e.target.value)} />}</Field>
     <Banner>{t("empDoc.cert.always", { entity: c.place.entity })}</Banner>
     </> : <Banner tone="warn" actions={settingsRemedy}>{settingsReason}</Banner>}</QueryState>

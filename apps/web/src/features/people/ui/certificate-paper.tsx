@@ -15,7 +15,7 @@ export function CertificatePaper({ certificate: c }: { certificate: Certificate 
   const values = {
     period: f.period ? t("empDoc.cert.periodValue", { from: day(f.period.from), to: day(f.period.to) }) : "—",
     duty: f.duty ?? "—", position: f.position ?? "—", birth: day(f.birth),
-    wage: f.wage ? t("empDoc.certificate.wage", { won: f.wage.won, unit: label(PAY_UNIT, f.wage.unit) }) : "—",
+    wage: f.wage ? t("empDoc.certificate.wage", { won: f.wage.won, unit: label(PAY_UNIT, f.wage.unit) }) : t("facts.pay.withheld"),
   };
   const rows: PaperCell[] = [[t("empDoc.cert.item.name"), f.name], ...c.items.map((key): PaperCell => [t(`empDoc.cert.item.${key}`), values[key]]), [t("empDoc.certificate.purpose"), c.purpose]];
   return <Paper size="a4" label={c.certificate_no}>

@@ -11,7 +11,7 @@ import { Card as Surface } from "../../../ui/card/card";
 import type { LifecycleEvent } from "../api";
 import type { VerbState } from "../domain/lifecycle";
 import { commentText, describeEvent, eventField, eventWhat, reasonText } from "../present";
-import { correctionFieldLabel, correctionValueText } from "./correction-ledger-format";
+import { correctionFieldLabel, correctionChange } from "./correction-ledger-format";
 import { AccountLinkCard } from "./account-link-card";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { PersonHistory } from "./person-history";
@@ -64,10 +64,7 @@ function Ledger({ c, onAct }: { c: Card; onAct: (act: string) => void }) {
       at: x.recorded_at,
       kind: "fix",
       what: correctionFieldLabel(x.field),
-      change: t("empCard.spine.arrow", {
-        from: correctionValueText(x.field, x.before, c.title),
-        to: correctionValueText(x.field, x.after, c.title),
-      }),
+      change: correctionChange(x, c.title),
       how: t(x.import_run_id ? "empCard.ledger.import" : x.batch_id ? "empCard.ledger.batch" : "empCard.ledger.card"),
       who: actor(x.actor_name),
       why: [reasonText(x.reason_code), x.note].filter(Boolean).join(" · "),

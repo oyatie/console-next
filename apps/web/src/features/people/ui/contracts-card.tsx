@@ -7,6 +7,7 @@ import { CONTRACT_KIND, PAY_UNIT, label } from "../../../lib/labels";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
+import { Muted } from "../../../ui/muted/muted";
 import type { Contract } from "../domain/facts";
 import { contractsQuery } from "../api";
 import { workingDayText } from "../present";
@@ -34,7 +35,7 @@ export function ContractsCard({ e, open, onOpen, editable = true }: { e: Employe
           const live = items.filter((c) => !c.superseded_by);
           const corrected = items.length - live.length;
           const fixing = open?.kind === "correct" ? items.find((c) => c.id === open.id) : undefined;
-          if (open && editable) return <Suspense fallback={null}><ContractForm key={fixing?.id ?? "new"} employeeId={e.id} name={e.name} of={fixing} onClose={() => onOpen(null)} onCorrect={(id) => onOpen({ kind: "correct", id })} /></Suspense>;
+          if (open && editable) return <Suspense fallback={null}><ContractForm key={fixing?.id ?? "new"} employeeId={e.id} name={e.name} of={fixing} payClosed={(fixing ? [fixing] : items).some((c) => c.pay_withheld)} onClose={() => onOpen(null)} onCorrect={(id) => onOpen({ kind: "correct", id })} /></Suspense>;
           return (
             <>
               {live.length === 0 && <p className="muted">{t("facts.contracts.empty")}</p>}
@@ -66,7 +67,7 @@ function Row({ c, onCorrect }: { c: Contract; onCorrect?: () => void }) {
       {c.supersedes_id && <Chip tone="info">{t("facts.contracts.supersedes")}</Chip>}
       {c.superseded_by && <Chip tone="neutral">{t("facts.contracts.superseded")}</Chip>}
       <span className="num muted">{t("facts.contracts.period", { start: fmtDate(c.start_date), end })}</span>
-      <span className="num">{t("facts.contracts.wage", { unit: label(PAY_UNIT, c.pay_unit), amount: fmtNumber(c.wage_won) })}</span>
+      <span className="num">{c.wage_won == null || !c.pay_unit ? <Muted>{t("facts.pay.withheld")}</Muted> : t("facts.contracts.wage", { unit: label(PAY_UNIT, c.pay_unit), amount: fmtNumber(c.wage_won) })}</span>
       {c.weekly_minutes != null && <span className="num muted">{t("facts.contracts.weekly", { hours: fmtMinutes(c.weekly_minutes) })} · {workingDayText(c)}</span>}
       {onCorrect && <Button variant="ghost" onClick={onCorrect}>{t("facts.contracts.correct")}</Button>}
     </li>

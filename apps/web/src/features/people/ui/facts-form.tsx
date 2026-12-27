@@ -83,7 +83,7 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
   const { ref, armed } = useDirtyEscape<HTMLDivElement>(patch.length > 0, onClose);
   const shown = (k: FactKey, x: unknown) =>
     x == null ? "" : k === "id_type" ? label(ID_TYPE, String(x)) : k === "pay_unit" ? label(PAY_UNIT, String(x)) : k === "base_pay_won" ? fmtNumber(Number(x)) : k.endsWith("date") && /^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? fmtDate(x) : String(x);
-  const payRecorded = m?.pay_unit != null && form.pay_unit.base != null;
+  const payRecorded = m?.pay_withheld || (m?.pay_unit != null && form.pay_unit.base != null);
   return (
     <div ref={ref}>
       <Form className="form" aria-label={t("facts.edit")} noValidate onSubmit={press}>
@@ -117,7 +117,7 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
             <ChoiceField label={t("facts.payUnit")} required={false} options={PAY_UNITS.map((x) => ({ value: x, label: label(PAY_UNIT, x) }))} value={(v.pay_unit as string | null) ?? null} onChange={set("pay_unit")} />
           </>
         )}
-        {payRecorded && <p className="muted">{t("facts.basePay.locked")}</p>}
+        {payRecorded && <p className="muted">{m?.pay_withheld ? `${t("facts.basePay")} · ${t("facts.pay.withheld")}` : t("facts.basePay.locked")}</p>}
         {m && !m.probation_confirmed_at && (
           <DateField label={t("facts.probationEnd")} required={false} value={String(v.probation_end_date ?? "")} onChange={set("probation_end_date")} today={today} />
         )}

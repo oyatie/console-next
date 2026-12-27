@@ -42,8 +42,8 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
   const current: Current = { name: e.name, phone: (m?.phone_e164 ?? d.phone_e164) ?? undefined, hire_date: e.hire_date ?? undefined, employment_type: m?.employment_type ?? undefined, base_pay: m?.base_pay != null ? String(m.base_pay) : undefined };
-  // A branch reader is not shown phone or pay (the server omits them): said, not shown as empty.
-  const hidden = (k: Key) => (k === "phone" || k === "base_pay") && Boolean(m) && m?.base_pay === undefined;
+  // A branch reader is not shown phone or pay, a reader without the payroll right no pay (the server omits them): said, not shown as empty.
+  const hidden = (k: Key) => m?.base_pay === undefined && Boolean(m) && (k === "base_pay" || (k === "phone" && !m?.pay_withheld));
   // The first employment type makes the employment record a pay is kept on; a pay typed into a box that is gone counts for nothing.
   const payShown = kind === "PROFILE_CORRECTION" && Boolean(m || v.employment_type) && !hidden("base_pay");
   const shown = payShown ? v : { ...v, base_pay: "" };
@@ -133,6 +133,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
             {(p) => <WholeInput {...p} value={v.base_pay} onValue={(base_pay) => set({ base_pay })} />}
           </Field>
           )}
+          {m?.pay_withheld && <p className={s.note}>{t("profile.field.base_pay")} · {t("facts.pay.withheld")}</p>}
           {mode === "correct" && second.length > 0 && <p className={s.note}>{t("profile.correct.secondNote", { fields: second.map((f) => t(`profile.field.${f}`)).join(", ") })}</p>}
         </section>
       )}

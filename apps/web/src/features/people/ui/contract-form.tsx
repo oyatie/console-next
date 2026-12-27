@@ -22,14 +22,15 @@ const EMPTY: ContractDraft = { kind: null, start: "", end: "", wage: "", unit: n
 /**
  * Records a contract (G1), or a correction of `of`: rows are never edited, a correction is a new row that names the
  * one it replaces and starts from its terms. Required terms follow the kind (LSA art. 17(1): a labour contract states
- * its wage and weekly hours; a fixed-term one its end). Nothing is preselected; errors show on press.
+ * its wage and weekly hours; a fixed-term one its end). Nothing is preselected; errors show on press. With
+ * `payClosed` the wage is on record and not this reader's to see: it is neither asked for nor sent, and stays.
  */
-export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { employeeId: string; name: string; of?: Contract; onClose: () => void; onCorrect: (id: string) => void }) {
+export function ContractForm({ employeeId, name, of, payClosed = false, onClose, onCorrect }: { employeeId: string; name: string; of?: Contract; payClosed?: boolean; onClose: () => void; onCorrect: (id: string) => void }) {
   const today = todayKst();
   const [d, setD] = useState<ContractDraft>(() => (of ? draftOf(of) : EMPTY));
   const [tried, setTried] = useState(false);
   const set = <K extends keyof ContractDraft>(k: K) => (v: ContractDraft[K]) => setD((x) => ({ ...x, [k]: v }));
-  const issues = contractIssues(d, of?.daily_minutes != null);
+  const issues = contractIssues(d, of?.daily_minutes != null, payClosed);
   const error = (k: keyof ContractDraft) => (tried && issues[k] ? t(`facts.contract.error.${issues[k]}`) : undefined);
   const labour = d.kind !== null && LABOUR.includes(d.kind);
   const record = useCommand({
@@ -40,8 +41,7 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
           kind: d.kind!,
           start_date: d.start,
           end_date: hasEnd(d.kind) && d.end ? d.end : null,
-          wage_won: wholeOf(d.wage)!,
-          pay_unit: d.unit!,
+          ...(payClosed ? {} : { wage_won: wholeOf(d.wage)!, pay_unit: d.unit! }),
           weekly_minutes: weeklyMinutes(d.hours),
           daily_minutes: dailyMinutes(d.daily),
           scheduled_days_per_week: workDays(d.days),
@@ -88,10 +88,12 @@ export function ContractForm({ employeeId, name, of, onClose, onCorrect }: { emp
             error={error("end")}
           />
         )}
-        <Field label={t("facts.contract.wage")} required unit={t("facts.won")} error={error("wage")}>
-          {(p) => <WholeInput {...p} value={d.wage} onValue={set("wage")} />}
-        </Field>
-        <ChoiceField label={t("facts.contract.unit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={d.unit} onChange={(u) => set("unit")(u as PayUnit)} error={error("unit")} />
+        {payClosed ? <p className="muted">{t("facts.contract.wage")} · {t("facts.pay.withheld")}</p> : <>
+          <Field label={t("facts.contract.wage")} required unit={t("facts.won")} error={error("wage")}>
+            {(p) => <WholeInput {...p} value={d.wage} onValue={set("wage")} />}
+          </Field>
+          <ChoiceField label={t("facts.contract.unit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={d.unit} onChange={(u) => set("unit")(u as PayUnit)} error={error("unit")} />
+        </>}
         <Field label={t("facts.contract.hours")} required={labour} unit={t("facts.contract.hours.unit")}  error={error("hours")}>
           {(p) => <TextInput {...p} inputMode="decimal" className="num" value={d.hours} onChange={(e) => set("hours")(e.target.value)} />}
         </Field>

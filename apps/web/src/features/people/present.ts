@@ -178,6 +178,8 @@ export const valueText = (f: Field, v: unknown) =>
   : f === "employment_type" ? label(EMPLOYMENT_TYPE, String(v))
   : f === "base_pay" ? fmtKrw(String(v))
   : String(v);
+/** A requested value; a pay cannot be cleared, so a missing one is a pay this reader may not see. */
+export const requestedText = (f: Field, v: unknown) => (f === "base_pay" && v == null ? t("facts.pay.withheld") : valueText(f, v));
 
 /** The fields a correction request asks to change, in the form's order. */
 export const requestedChanges = (r: ChangeRequest) => {

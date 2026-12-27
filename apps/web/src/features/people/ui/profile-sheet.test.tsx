@@ -33,3 +33,14 @@ test("the correction names a phone kept on the person, without an employment pro
   const html = renderToStaticMarkup(<ProfileSheet d={d} mode="correct" onClose={() => undefined} onDone={() => undefined} />);
   expect(html).toContain(t("profile.current", { value: "010-••••-5678" }));
 });
+
+test("a reader without the payroll right corrects the phone and is told whose right the pay needs", () => {
+  const d = {
+    employee: { id: "emp-1", name: "Uma Kept", hire_date: "2026-01-02" }, pending_employment: null,
+    employment: { employment_type: "REGULAR", phone_e164: "010-••••-5678", pay_withheld: true },
+  } as unknown as components["schemas"]["EmployeeDetail"];
+  const html = renderToStaticMarkup(<ProfileSheet d={d} mode="correct" onClose={() => undefined} onDone={() => undefined} />);
+  expect(html).toContain(t("profile.current", { value: "010-••••-5678" }));
+  expect(html).toContain(t("facts.pay.withheld"));
+  expect(html).not.toContain(t("profile.won"));
+});
