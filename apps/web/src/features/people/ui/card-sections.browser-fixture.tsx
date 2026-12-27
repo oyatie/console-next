@@ -28,4 +28,7 @@ const router = createRouter({
 });
 // The style is read from the page root, where the app's boot script puts the stored one.
 if (new URLSearchParams(location.search).get("look") === "console") document.documentElement.dataset.experience = "console";
-createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// The app's live connection reads the card again when somebody else has changed the person; the test says when.
+window.addEventListener("changed-elsewhere", () => void client.invalidateQueries());
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

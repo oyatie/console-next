@@ -33,9 +33,9 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
   const [v, setV] = useState<Draft>(null);
   const [why, setWhy] = useState<string | null>(null);
   const now = currentOf(c, field);
-  // The version the sheet opened against; only an explicit "keep mine" after a conflict sends the re-read one.
-  const [opened] = useState({ text: now.text, at: c.e.updated_at });
-  const [keep, setKeep] = useState<boolean | null>(null);
+  // The version the sheet opened against; only an explicit "keep mine" after a conflict goes over the one on screen then.
+  const [opened, setOpened] = useState({ text: now.text, at: c.at });
+  const [choice, setChoice] = useState<{ on: number; at: string | null } | null>(null);
   const label = t(`empFix.field.${field}`);
   const catalogPending = useCatalogPending(field in CATALOG_FIELD);
   const change = toChange(field, v, c);
@@ -43,17 +43,21 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
   const asks = !c.setup && !now.first;
   const two = asks && HIGH_RISK.has(field);
   const run = useCommand({
-    run: () => correctEmployee(c.e.id, keep ? c.e.updated_at : opened.at, change as CorrectionChanges, why ?? undefined),
+    run: (at: string) => correctEmployee(c.e.id, at, change as CorrectionChanges, why ?? undefined),
     invalidates: ["/api/v1/employees", "/api/v1/change-requests"],
     settle: true,
     onSuccess: onDone,
   });
   const stale = run.isError && isStale(run.error);
-  const missing = !change ? "value" : !why && asks ? "why" : stale && keep === null ? "conflict" : null;
+  // Made on an earlier refusal, a choice says nothing about the change that came after it.
+  const chosen = stale && choice?.on === run.submittedAt ? choice : null;
+  const missing = !change ? "value" : !why && asks ? "why" : stale && !chosen ? "conflict" : null;
   const press = () => {
     if (missing) return void document.getElementById(`fix-${missing}`)?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
-    if (stale && keep === false) return onClose();
-    run.mutate(undefined);
+    if (chosen && !chosen.at) return onClose();
+    const at = chosen?.at ?? opened.at;
+    setOpened({ ...opened, at });
+    run.mutate(at);
   };
   const isDateField = field.endsWith("date");
   const typedDate = isDateField && typeof v === "string" ? normalizeDate(v) : null;
@@ -67,7 +71,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       onClose={onClose}
       pending={run.isPending}
       loading={catalogPending}
-      notice={stale ? <div id="fix-conflict"><SheetConflict field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={setKeep} /></div> : run.isError && <CommandError error={run.error} own={refusalText} />}
+      notice={stale ? <div id="fix-conflict"><SheetConflict key={run.submittedAt} field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={(keep) => setChoice({ on: run.submittedAt, at: keep ? c.at : null })} /></div> : run.isError && <CommandError error={run.error} own={refusalText} />}
       consequence={
         <>
           <span><b>{change ? t(now.first ? "empFix.cons.what.first" : "empFix.cons.what", { field: label, from: now.text, to: draftText(field, v, c) }) : t(now.first ? "empFix.cons.pick.first" : c.setup ? "empFix.cons.pick.setup" : "empFix.cons.pick", { field: label })}</b></span>
@@ -76,7 +80,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       }
       action={{ kind: "profile", mode: now.first ? "record" : "correct", count: 1 }}
       incomplete={Boolean(missing)}
-      recovery={stale && keep === false ? <Button onClick={onClose}>{t("composer.dismiss")}</Button> : undefined}
+      recovery={chosen && !chosen.at ? <Button onClick={onClose}>{t("composer.dismiss")}</Button> : undefined}
       onSubmit={press}
     >
       {lead}

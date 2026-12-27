@@ -47,6 +47,8 @@ export function useCard(d: Detail) {
   return {
     d,
     e,
+    /** The version a form opens on: that of the oldest read its values come from, so none of them is older than it says. */
+    at: [personal, register, facts].reduce((at, q) => (q.data && Date.parse(q.data.updated_at) < Date.parse(at) ? q.data.updated_at : at), e.updated_at),
     editable,
     readable: manage,
     manage,

@@ -18,16 +18,16 @@ type Option = { id: string; name: string };
  * settlement basis, work arrangement, qualifications and the severance interim-settlement date. Each is a quick edit
  * (no reason asked), cleared by its own control.
  */
-export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: boolean; quick: Quick }) {
+export function RosterFacts({ facts, at, manage, quick }: { facts?: Facts; at: string; manage: boolean; quick: Quick }) {
   const none = <Muted>{t("empCard.none")}</Muted>;
   const sending = (k: string) => (quick.pending?.changes && k in quick.pending.changes ? String(quick.pending.changes[k as keyof typeof quick.pending.changes] ?? "") : undefined);
-  const save = (key: keyof Facts & string, label: string, value: string | string[] | null) =>
-    quick.save(label, { [key]: value }, { [key]: (facts?.[key] as string | string[] | null | undefined) ?? null });
+  const save = (key: keyof Facts & string, label: string, value: string | string[] | null, at: string) =>
+    quick.save(label, { [key]: value }, { [key]: (facts?.[key] as string | string[] | null | undefined) ?? null }, at);
   const pick = (key: "residence_status" | "leave_settlement_basis" | "work_arrangement", label: string, options: Option[]) => {
     const raw = facts?.[key] ?? "";
     const name = (code: string) => options.find((o) => o.id === code)?.name ?? code;
     return (
-      <InlineField key={key} label={label} raw={raw} manage={manage} sending={sending(key)} conflict={quick.conflictFor(label)} onSave={(v) => save(key, label, v || null)}
+      <InlineField key={key} label={label} raw={raw} manage={manage} sending={sending(key)} conflict={quick.conflictFor(label)} at={at} onSave={(v, opened) => save(key, label, v || null, opened)}
         display={(code) => (code ? name(code) : t("empCard.none"))}
         editor={(query, setQuery, commit, close) => <>
           <FactPicker label={label} group={label} query={query} onQueryChange={setQuery} value={raw || null} onChange={(code) => { if (code) commit(code); }} empty={t("uiServerPicker.none")}
@@ -42,7 +42,7 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
   const day = (key: "first_hire_date" | "leave_base_date" | "severance_interim_date", label: string) => {
     const raw = facts?.[key] ?? "";
     return (
-      <InlineField key={key} label={label} raw={raw} manage={manage} sending={sending(key)} conflict={quick.conflictFor(label)} onSave={(v) => save(key, label, v || null)}
+      <InlineField key={key} label={label} raw={raw} manage={manage} sending={sending(key)} conflict={quick.conflictFor(label)} at={at} onSave={(v, opened) => save(key, label, v || null, opened)}
         display={(v) => (v ? fmtDate(v) : t("empCard.none"))}
         editor={(draft, _set, commit, close) => <>
           {/* An unreadable date commits as empty: it is shown as refused and never clears the recorded one. */}
@@ -66,7 +66,8 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
       {pick("work_arrangement", t("empCard.f.workForm"), WORK_ARRANGEMENTS.map((code) => ({ id: code, name: t(`attendancePatterns.kind.${code}`) })))}
       <InlineField label={qualifications} raw={names.join(", ")} manage={manage} sending={sending("qualifications")} conflict={quick.conflictFor(qualifications)}
         placeholder={t("rosterFacts.qualifications.hint")}
-        onSave={(v) => { const list = qualificationNames(v); save("qualifications", qualifications, list.length ? list : null); }}>
+        at={at}
+        onSave={(v, opened) => { const list = qualificationNames(v); save("qualifications", qualifications, list.length ? list : null, opened); }}>
         {names.length ? names.join(", ") : none}
       </InlineField>
       {day("severance_interim_date", t("rosterFacts.severanceInterim"))}

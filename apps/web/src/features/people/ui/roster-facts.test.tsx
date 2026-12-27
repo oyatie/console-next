@@ -23,7 +23,7 @@ const recorded = {
 
 function render(facts: NonNullable<Card["personal"]["data"]> | undefined, manage: boolean, save = vi.fn()) {
   const quick = { save, pending: null, conflictFor: () => undefined } as unknown as Quick;
-  return renderToStaticMarkup(<RosterFacts facts={facts} manage={manage} quick={quick} />);
+  return renderToStaticMarkup(<RosterFacts at="2026-11-19T00:00:00Z" facts={facts} manage={manage} quick={quick} />);
 }
 
 test("each roster fact shows its label and its recorded value in words", () => {

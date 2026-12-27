@@ -1,4 +1,5 @@
 // How people's lifecycle events and exit steps read: codes to message ids and words.
+import { ApiError } from "@console/api";
 import type { components } from "@console/api/schema";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtKrw, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
@@ -10,12 +11,24 @@ import type { ChangeRequest, LifecycleEvent } from "./api";
 import { FIELDS, type Field } from "./domain/corrections";
 import { isMasked } from "./domain/card";
 import type { Kind, Row } from "./domain/bulk";
+import { failureText } from "../../lib/refusal";
 import { reasonLabel } from "../../lib/reason-codes";
 import { continuityShape } from "./domain/group-transfer";
 import { daysBetween, type VerbWhy } from "./domain/lifecycle";
 import { tenure, type NextItem } from "./domain/roster";
 import type { WorkRow } from "./domain/data-health";
 import { retirementDate } from "./domain/employment";
+
+/** Who changed the record first, and when; the refusal's own words where the server did not say. */
+export const changedBy = (error: unknown) => {
+  const by = error instanceof ApiError ? error.lastChange : undefined;
+  return by?.recorded_at ? t("requestOutcome.changed", { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) }) : failureText(error);
+};
+/** The head of a lost race over `field`: who changed it first and when, where the server said so. */
+export const conflictHead = (error: unknown, field: string) => {
+  const by = error instanceof ApiError ? error.lastChange : undefined;
+  return by?.recorded_at ? t("empCard.conflict.headBy", { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at), field }) : t("empCard.conflict.head", { field });
+};
 
 type NextEvent = NonNullable<components["schemas"]["Employee"]["next_event"]>;
 type Case = components["schemas"]["EmployeeExitCase"];

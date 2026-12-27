@@ -16,9 +16,7 @@ export type RecordList = components["schemas"]["PersonRecordList"];
 export type Segment = components["schemas"]["PersonRecordSectionSegment"];
 export type EmploymentFacts = paths["/api/v1/employees/{id}/employment-facts"]["get"]["responses"]["200"]["content"]["application/json"];
 
-/** Field-level correction ledger for one employee, newest first (audited read). */
-export const employeeCorrectionsQuery = (id: string, limit = 100) =>
-  get("/api/v1/employees/{id}/corrections", { params: { path: { id }, query: { limit } } });
+export { employeeCorrectionsQuery } from "./employee-read";
 
 export const personalFactsQuery = (id: string) => get("/api/v1/employees/{id}/personal-facts", { params: onEmployee(id) });
 /** Every open section's entries (the restricted ones are left out by the server unless asked with a purpose). */
