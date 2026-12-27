@@ -269,7 +269,7 @@ export function Login() {
             )}
           </Field>
           {birthAsked && (
-            <Field label={t("auth.login.birth")} required={null} hint={t("auth.login.birthHint")}>
+            <Field label={t("auth.login.birth")} required={null}>
               {(p) => <TextInput {...p} readOnly={busy} ref={birthInput} inputMode="numeric" autoComplete="off" maxLength={BIRTH_LENGTH} value={birth} onChange={(e) => setBirth(e.target.value.replace(/\D/g, ""))} onKeyDown={enterSubmits} />}
             </Field>
           )}
