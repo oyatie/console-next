@@ -169,6 +169,6 @@ export const enSettingLabels = {
   "settingsHub.key.db.pool.peak_worker_processes": "Peak worker processes",
   "settingsHub.key.db.pool.reserved_connections": "Reserved database connections",
   "settingsHub.key.action_inbox.source_concurrency": "To-dos source concurrency",
-  "settingsHub.key.attendance.overtime_recognition": "Overtime work-rule basis (record only)", "settingsHub.key.attendance.console_clock_out": "Desk clock-out in console",
+  "settingsHub.key.attendance.overtime_recognition": "Overtime work-rule basis (record only)", "settingsHub.key.attendance.console_clock_out": "Clock oneself in and out in the console",
   "settingsHub.key.hr.fixed_term_limit_months": "Fixed-term employment limit", "settingsHub.code.approval": "Approval basis",
 } as const;

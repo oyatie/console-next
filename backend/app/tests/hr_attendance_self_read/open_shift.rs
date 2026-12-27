@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A clock-in nobody closed is named, is not closed a day late, and does not keep the next one out.
-use super::write_access::grants;
+use super::write_access::set_policy;
 use super::*;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -8,16 +8,10 @@ async fn a_forgotten_clock_out_is_named_and_the_next_shift_can_be_clocked_in(poo
     let keys = keys();
     let actor = UserId::new();
     let employee = seed_linked_employee(&pool, actor, "MEMBER", "Forgot").await;
-    grants::grant(&pool, OrgId::one(), actor, None).await;
+    set_policy(&pool, None, true).await;
     let app =
         build_router(app_state(runtime_role_pool(&pool).await, keys.public_pem.clone()).unwrap());
     let token = bearer(&pool, &keys, actor, "MEMBER").await;
-    sqlx::query("INSERT INTO tenant_setting_overrides(org_id,key,value,effective_from,set_by,reason_code) VALUES ($1,'attendance.console_clock_out','true',now(),$2,'TEST')")
-        .bind(*OrgId::one().as_uuid())
-        .bind(*actor.as_uuid())
-        .execute(&pool)
-        .await
-        .unwrap();
     let punch = |key: &str| json!({"kind":"CLOCK_IN","idempotency_key":key});
     assert_eq!(
         get(app.clone(), ME_PATH, &token).await.json["open_shift"],
@@ -63,7 +57,6 @@ async fn a_forgotten_clock_out_is_named_and_the_next_shift_can_be_clocked_in(poo
     // Really at work since yesterday: saying so is all it takes, and the leaving time is kept.
     let night = UserId::new();
     let employee = seed_linked_employee(&pool, night, "MEMBER", "Night").await;
-    grants::grant(&pool, OrgId::one(), night, None).await;
     let token = bearer(&pool, &keys, night, "MEMBER").await;
     account_link::seed_record(&pool, night, employee).await;
     move_to(&pool, employee, &yesterday).await;

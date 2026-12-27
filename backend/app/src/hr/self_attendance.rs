@@ -47,6 +47,8 @@ async fn open_shift(
     Ok(None)
 }
 
+/// Whether this person clocks in and out in the browser: one policy for both, so nobody clocks in
+/// and then cannot clock out.
 async fn console_clock_out(
     tx: &mut sqlx::PgConnection,
     org: OrgId,
@@ -97,8 +99,15 @@ pub(super) async fn list_my_attendance_records(
                     let mut page =
                         list_attendance_records_for_employee(tx, employee_id, None, limit, offset)
                             .await?;
+                    let employed: bool = sqlx::query_scalar(
+                        "SELECT employment_status = 'ACTIVE' FROM employees WHERE id = $1",
+                    )
+                    .bind(employee_id)
+                    .fetch_one(tx.as_mut())
+                    .await?;
                     page.own = Some(OwnClocking {
-                        console_clock_out: console_clock_out(tx, org, employee_id).await?,
+                        console_clock_out: employed
+                            && console_clock_out(tx, org, employee_id).await?,
                         open_shift: open_shift(tx, org, employee_id).await?,
                     });
                     Ok(page)
@@ -148,9 +157,9 @@ pub(super) async fn create_my_attendance_record(
                 return Ok((existing, Vec::new()));
             }
 
-            if kind == "CLOCK_OUT" && !console_clock_out(tx, org, linked.employee_id).await? {
+            if !console_clock_out(tx, org, linked.employee_id).await? {
                 return Err(HrError::from_kernel(
-                    KernelError::forbidden("console clock-out is disabled for this employee")
+                    KernelError::forbidden("clocking in the console is disabled for this employee")
                         .with_code("attendance.refuse.console_clock_out_disabled"),
                 ));
             }

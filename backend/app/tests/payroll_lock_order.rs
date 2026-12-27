@@ -2,8 +2,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Payroll beside the people it pays, through the real routes: while a calculation or an
 //! approval is in progress, an HR change, a clock-in and the rejection of an exit still finish.
-#[path = "auth_fixtures/attendance_grants.rs"]
-mod attendance_grants;
 #[path = "support/approvals.rs"]
 mod fixtures;
 #[allow(dead_code)]
@@ -61,6 +59,19 @@ impl Tenant {
         .fetch_one(&self.pool)
         .await
         .unwrap()
+    }
+
+    /// The company's people clock themselves in and out in the browser.
+    async fn let_people_clock_themselves(&self) {
+        sqlx::query(
+            "INSERT INTO tenant_setting_overrides (org_id, key, value, effective_from, set_by, reason_code) \
+             VALUES ($1, 'attendance.console_clock_out', 'true', now(), $2, 'TEST')",
+        )
+        .bind(self.org)
+        .bind(self.maker.as_uuid())
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 
     /// Closes the attendance of the month from `first`, as an organization-wide close does.
@@ -161,8 +172,7 @@ async fn a_clock_in_and_an_hr_change_finish_during_a_calculation(pool: PgPool) {
     let t = tenant(pool).await;
     let (run, paid) = t.run_on_a_closed_month().await;
     let other = t.employee("E-2").await;
-    let org = OrgId::from_uuid(t.org);
-    attendance_grants::grant(&t.pool, org, t.checker.user, None).await;
+    t.let_people_clock_themselves().await;
     let accounts = t
         .holding("LOCK TABLE employee_bank_accounts IN ACCESS EXCLUSIVE MODE")
         .await;

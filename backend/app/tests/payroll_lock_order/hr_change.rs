@@ -206,7 +206,7 @@ async fn staging_a_draft_and_an_hr_change_both_finish(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_transfer_and_a_clock_in_both_finish(pool: PgPool) {
     let w = world(pool).await;
-    attendance_grants::grant(&w.t.pool, OrgId::from_uuid(w.t.org), w.t.checker.user, None).await;
+    w.t.let_people_clock_themselves().await;
     let assignments =
         w.t.holding("LOCK TABLE employment_assignments IN SHARE ROW EXCLUSIVE MODE")
             .await;
