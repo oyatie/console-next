@@ -17,7 +17,7 @@ const show = (c: Case, hours = true) => {
   if (!p.ok) return `refused ${p.code}`;
   const e = p.entry;
   switch (e.kind) {
-    case "TIMES": return `TIMES ${e.spans.map((w) => `${hhmm(w.start)}-${hhmm(w.end)}`).join(",")}`;
+    case "TIMES": return `TIMES ${e.spans.map((w) => `${hhmm(w.start)}-${hhmm(w.end)}`).join(",")}${e.rest === undefined ? "" : ` break ${hhmm(e.rest)}`}`;
     case "CLOCK_IN_ONLY": return `CLOCK_IN_ONLY ${hhmm(e.start)}`;
     case "CLOCK_OUT_ONLY": return `CLOCK_OUT_ONLY ${hhmm(e.end)}`;
     case "SHIFT": return `SHIFT ${e.code}`;
@@ -69,6 +69,8 @@ test("the wrong character is located and a fix is offered", () => {
 test("recorded minutes of a draft", () => {
   const p = parseEntry("9-12,13-18");
   expect(p.ok && recordedMinutes(p.entry)).toBe(480);
+  const typed = parseEntry("9-18/90");
+  expect(typed.ok && recordedMinutes(typed.entry)).toBe(450);
   const hours = parseEntry("8h+1.5", undefined, false, { hours: true });
   // Released hours take bare overtime as a declared day; overtime after clock times still needs its clock times.
   expect(parseEntry("+2", undefined, false, { hours: true })).toEqual({ ok: true, entry: { kind: "DECLARED", work: null, overtime: 120, holiday: false, night: 0 } });
@@ -87,6 +89,10 @@ test("a correction lowers the day only against what the day shows, the filled br
   expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-18"), 60)).toBe(false);
   // Once the day has a schedule the day read carries no filled break, and the clock times count whole.
   expect(lowersShown({ kind: "TIMES", segments: nineToSix }, value("9-17"))).toBe(true);
+  // A break typed with the times counts once, whether the preview has answered or not.
+  expect(lowersShown({ kind: "TIMES", segments: nineToSix }, value("9-18/60"))).toBe(true);
+  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-18/60"), 60)).toBe(false);
+  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-18/60"))).toBe(false);
   expect(lowersShown({ kind: "DECLARED", segments: [] }, value("9-10"))).toBe(false);
 });
 

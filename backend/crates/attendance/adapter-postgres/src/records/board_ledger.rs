@@ -83,6 +83,7 @@ mod tests {
                 segments: Vec::new(),
                 declared: None,
                 break_minutes: None,
+                gap_minutes: None,
                 source: "MANUAL".into(),
                 evidence_kind: "PAPER_SHEET".into(),
                 reason: None,

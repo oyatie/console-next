@@ -93,7 +93,7 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   );
   const body = (
     <>
-      {correcting && <KeyValue items={[{ key: "before", label: t("attendance.hours.before"), value: entryText(entry.kind, entry.segments, entry.declared, entry.break_minutes) }]} />}
+      {correcting && <KeyValue items={[{ key: "before", label: t("attendance.hours.before"), value: entryText(entry) }]} />}
       <HoursEditor draft={draft} onChange={setDraft} classified={hours ? answered.classified : undefined} pending={preview.pending} disabled={run.isPending} />
       {correcting && (
         <Field label={t("attendanceRecords.correct.reason")} required>

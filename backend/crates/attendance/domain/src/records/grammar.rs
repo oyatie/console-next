@@ -6,10 +6,10 @@
 //!   9-18 with the Korean hour suffix ("si") · 9-6 with the Korean AM/PM words ("ojeon",
 //!     "ohu") · AM9-PM6 · full-width digits and any dash (9–18)
 //!   22-6+ or 22-30 (ends the next day; 22-7 alone when the plan crosses midnight)
-//!   9-18/90 or 9-18 then the Korean break word ("hyu") with 1 · 60 · 1:30 (time away
-//!     in the middle)
+//!   9-18/90 or 9-18 then the Korean break word ("hyu") with 1 · 60 · 1:30 (the break of
+//!     that day), or 0 (worked through)
 //!   7-9pm · PM7-9 (an hour without AM/PM takes the other end's when the range stays in order)
-//!   9-12,13:30-18 or 9-12 13:30-18 (stepping out between spans) · 7:52- (clock-in only) · -18
+//!   9-12,13:30-18 or 9-12 13:30-18 (a break or time away between) · 7:52- (clock-in only) · -18
 //!   (clock-out only)
 //!   = or the Korean word for contractual hours ("sojeong") (the work schedule's shift) · x
 //!     or the Korean words for absence ("gyeolgeun", "gyeol") · o or the Korean words for
@@ -42,7 +42,8 @@ mod hours;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
-    Times(Vec<Window>),
+    /// The spans as typed, and the length of break typed after a single one.
+    Times(Vec<Window>, Option<u16>),
     ClockInOnly(u16),
     /// `-18`: clock-out only, clock-in missing.
     ClockOutOnly(u16),
@@ -256,7 +257,7 @@ pub(super) fn parse_with_overnight(
             .map(Entry::ClockInOnly)
             .ok_or(ParseRefusal::Unreadable);
     }
-    let (body, away) = match body.split_once('/') {
+    let (body, rest) = match body.split_once('/') {
         Some(_) if break_minutes.is_some() => return Err(ParseRefusal::Unreadable),
         Some((b, m)) => (
             b,
@@ -273,22 +274,12 @@ pub(super) fn parse_with_overnight(
     if u32::from(last - first) > long_span_minutes && !confirmed {
         return Err(ParseRefusal::SpanTooLong);
     }
-    match (away, spans.as_slice()) {
-        (Some(m), [one]) if m > 0 && m < (one.end - one.start).saturating_sub(1) => {
-            let mid = one.start + (one.end - one.start - m) / 2;
-            Ok(Entry::Times(vec![
-                Window {
-                    start: one.start,
-                    end: mid,
-                },
-                Window {
-                    start: mid + m,
-                    end: one.end,
-                },
-            ]))
+    match (rest, spans.as_slice()) {
+        (Some(m), [one]) if m >= (one.end - one.start).saturating_sub(1) => {
+            Err(ParseRefusal::Unreadable)
         }
+        (None, _) | (Some(_), [_]) => Ok(Entry::Times(spans, rest)),
         (Some(_), _) => Err(ParseRefusal::Unreadable),
-        (None, _) => Ok(Entry::Times(spans)),
     }
 }
 

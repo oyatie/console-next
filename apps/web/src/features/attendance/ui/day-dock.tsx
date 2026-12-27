@@ -137,7 +137,7 @@ function DayPanel({ day }: { day: Day }) {
       <KeyValue
         items={[
           { key: "plan", label: t("attendanceRecords.day.plan"), value: day.plan.shift ? shiftText(day.plan.shift) : t(`attendance.dayKind.${day.plan.kind}`) },
-          { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry.kind, day.entry.segments, day.entry.declared, day.entry.break_minutes) : t("attendanceRecords.day.none") },
+          { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry) : t("attendanceRecords.day.none") },
           ...(day.clock ? [{ key: "clock", label: t("me.attendance.records.title"), value: `${clockedText(day.clock)} · ${t("me.attendance.desk.state.UNCOUNTED")}` }] : []),
           ...(pva ? [{ key: "pva", label: t("attendance.pva.label"), value: plannedVsActualSummaryText(pva) }] : []),
           ...(pva?.buckets && bucketsText(pva.buckets) ? [{ key: "classified", label: t("attendance.hours.classified"), value: bucketsText(pva.buckets) }] : []),
@@ -167,7 +167,7 @@ function History({ rows }: { rows: Entry[] }) {
         key: e.id,
         text: (
           <>
-            {e.kind === "VOID" || e.undone ? <s>{entryText(e.kind, e.segments, e.declared)}</s> : entryText(e.kind, e.segments, e.declared)} · <Chip>{t(`attendanceRecords.source.${e.source}`)}</Chip> · {label(ATTENDANCE_EVIDENCE, e.evidence_kind)}
+            {e.kind === "VOID" || e.undone ? <s>{entryText(e)}</s> : entryText(e)} · <Chip>{t(`attendanceRecords.source.${e.source}`)}</Chip> · {label(ATTENDANCE_EVIDENCE, e.evidence_kind)}
             {e.reason && <> · {e.reason}</>}
             {e.undone && <> · {t("attendanceRecords.day.undone")}</>}
           </>

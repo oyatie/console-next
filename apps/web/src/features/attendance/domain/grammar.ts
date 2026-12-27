@@ -2,7 +2,8 @@
 // both run every case in scripts/fixtures/attendance-grammar-cases.json:
 //   9-18 · 0900-1800 · 09:00~18:00 · 9:30-18:15 · 6:50-16 · 09.30-18 · full-width digits and any dash (9–18) · an hour mark
 //   or AM/PM word on a clock · 22-6+ or 22-30 (ends next day; 22-7 alone too when the day's plan crosses midnight)
-//   9-18/90 or the break word + 1, 60, 1:30 (time away) · 9-12,13:30-18 (time away) · 7:52- (in only) · -18 (out only)
+//   9-18/90 or the break word + 1, 60, 1:30 (the break of that day; 0 is worked through) · 9-12,13:30-18 (a break or time away)
+//   · 7:52- (in only) · -18 (out only)
 //   = (as scheduled) · x (absent) · o (outside work) · business trip
 //   day off, shift codes (D, S1 …) and leave words are read here; the save resolves them against the day's plan.
 //   hours with no clock times: 8 · 8.5 · 8:30 (no dash) · 8h · 8h30m · the hours and minutes words; overtime 8+2 · 8h+2h
@@ -16,7 +17,8 @@ import entryWords from "../../../../../../backend/crates/attendance/domain/data/
 import type { Window } from "./minutes";
 
 type Entry =
-  | { kind: "TIMES"; spans: Window[] }
+  // `rest`: the length of break typed after a single span; the server lays it where the day plans its break.
+  | { kind: "TIMES"; spans: Window[]; rest?: number }
   | { kind: "CLOCK_IN_ONLY"; start: number }
   | { kind: "CLOCK_OUT_ONLY"; end: number }
   | { kind: "AS_SCHEDULED" }
@@ -126,9 +128,9 @@ function clock(raw: string, late = false, carry: boolean | null = null): number 
 }
 
 /** The break word and its length at the end (9-18, break word, 1): under 10 counts hours, else minutes, or h:mm. Null when malformed. */
-function breakSuffix(body: string): { body: string; away: number | null } | null {
+function breakSuffix(body: string): { body: string; rest: number | null } | null {
   const mark = WORDS.break_mark.find((w) => body.includes(w));
-  if (!mark) return { body, away: null };
+  if (!mark) return { body, rest: null };
   const i = body.lastIndexOf(mark);
   let tail = body.slice(i + mark.length).trim();
   const plus = tail.endsWith("+");
@@ -136,8 +138,8 @@ function breakSuffix(body: string): { body: string; away: number | null } | null
   const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(tail);
   if (!m || (m[2] !== undefined && Number(m[2]) >= 60)) return null;
   const n = Number(m[1]);
-  const away = m[2] === undefined ? (n < 10 ? n * 60 : n) : n * 60 + Number(m[2]);
-  return { body: `${body.slice(0, i).trimEnd()}${plus ? "+" : ""}`, away };
+  const rest = m[2] === undefined ? (n < 10 ? n * 60 : n) : n * 60 + Number(m[2]);
+  return { body: `${body.slice(0, i).trimEnd()}${plus ? "+" : ""}`, rest };
 }
 
 const refuse = (code: ParseCode, at?: number): Parsed => ({ ok: false, code, at });
@@ -264,17 +266,17 @@ export function parseEntry(raw: string, longSpanMinutes?: number, confirmed = fa
   if (/^\d{1,2}\.\d+$/.test(body)) return released ? unreadable() : refuse("hours_without_times");
   if (clock(body) !== null) return refuse(released ? "clock_without_end" : "hours_without_times");
   if (body.startsWith("-")) {
-    const end = nextDay || split.away !== null ? null : clock(body.slice(1));
+    const end = nextDay || split.rest !== null ? null : clock(body.slice(1));
     return end !== null && end > 0 ? { ok: true, entry: { kind: "CLOCK_OUT_ONLY", end } } : unreadable();
   }
   if (body.endsWith("-")) {
-    const start = split.away === null ? clock(body.slice(0, -1)) : null;
+    const start = split.rest === null ? clock(body.slice(0, -1)) : null;
     return start !== null && start < 1440 ? { ok: true, entry: { kind: "CLOCK_IN_ONLY", start } } : unreadable();
   }
-  const [spansRaw, awayRaw, extra] = body.split("/");
-  if (extra !== undefined || (awayRaw !== undefined && split.away !== null)) return unreadable();
-  const away = awayRaw === undefined ? split.away : /^\d+$/.test(awayRaw.trim()) ? Number(awayRaw) : NaN;
-  if (Number.isNaN(away)) return unreadable();
+  const [spansRaw, restRaw, extra] = body.split("/");
+  if (extra !== undefined || (restRaw !== undefined && split.rest !== null)) return unreadable();
+  const rest = restRaw === undefined ? split.rest : /^\d+$/.test(restRaw.trim()) ? Number(restRaw) : NaN;
+  if (Number.isNaN(rest)) return unreadable();
   // 9-12 13-18: a space separates spans only when every piece is a whole range.
   const parts = !spansRaw!.includes(",") && spansRaw!.includes(" ") && spansRaw!.split(" ").every((p) => /^[^-]+-[^-]+$/.test(p)) ? spansRaw!.split(" ") : spansRaw!.split(",");
   const wrap = nextDay || (plan?.overnight === true && parts.length === 1);
@@ -307,13 +309,9 @@ export function parseEntry(raw: string, longSpanMinutes?: number, confirmed = fa
     spans.push({ start, end });
   }
   if (longSpanMinutes !== undefined && spans.at(-1)!.end - spans[0]!.start > longSpanMinutes && !confirmed) return refuse("span_too_long");
-  if (away !== null) {
-    const one = spans[0]!;
-    if (spans.length !== 1 || away <= 0 || away >= one.end - one.start - 1) return refuse("entry_unreadable");
-    const mid = one.start + Math.floor((one.end - one.start - away) / 2);
-    return { ok: true, entry: { kind: "TIMES", spans: [{ start: one.start, end: mid }, { start: mid + away, end: one.end }] } };
-  }
-  return { ok: true, entry: { kind: "TIMES", spans } };
+  if (rest === null) return { ok: true, entry: { kind: "TIMES", spans } };
+  if (spans.length !== 1 || rest >= spans[0]!.end - spans[0]!.start - 1) return refuse("entry_unreadable");
+  return { ok: true, entry: { kind: "TIMES", spans, rest } };
 }
 
 /** The shared reading with the storage refusals used by the grid, entry form and save preview. */
@@ -336,16 +334,18 @@ export function parseDraft(...args: Parameters<typeof parseEntry>): Parsed | { o
   }
 }
 
+const spanMinutes = (spans: readonly Window[]) => spans.reduce((n, w) => n + w.end - w.start, 0);
 /** Recorded minutes of a parsed entry (a draft's own number, before the server's recognition). */
 export const recordedMinutes = (e: Entry) =>
-  e.kind === "TIMES" ? e.spans.reduce((n, w) => n + w.end - w.start, 0) : e.kind === "DECLARED" ? (e.work ?? 0) + e.overtime : 0;
+  e.kind === "TIMES" ? spanMinutes(e.spans) - (e.rest ?? 0) : e.kind === "DECLARED" ? (e.work ?? 0) + e.overtime : 0;
 
 /**
- * Whether a corrected value records less than a saved clock-time entry shows on its day. Both sides count less the break a
- * save fills in: the day read carries the saved one only while the day has no schedule, the preview the one the save adds.
+ * Whether a corrected value records less than a saved clock-time entry shows on its day. Both sides count less the break shown
+ * with the times: the day read carries the saved one, the preview (`afterBreak`) the one a save would keep.
  */
-export const lowersShown = (before: { kind: string; segments: readonly Window[]; break_minutes?: number }, after: Entry, afterBreak = 0) =>
-  before.kind === "TIMES" && recordedMinutes(after) - afterBreak < before.segments.reduce((n, w) => n + w.end - w.start, 0) - (before.break_minutes ?? 0);
+export const lowersShown = (before: { kind: string; segments: readonly Window[]; break_minutes?: number }, after: Entry, afterBreak?: number) =>
+  before.kind === "TIMES" &&
+  (after.kind === "TIMES" ? spanMinutes(after.spans) - (afterBreak ?? after.rest ?? 0) : recordedMinutes(after)) < spanMinutes(before.segments) - (before.break_minutes ?? 0);
 
 /**
  * A likely intended value for a refused one, offered as one fix chip (7:48-5:10 → 7:48-17:10, 22-07 → 22-07+): an afternoon

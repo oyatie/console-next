@@ -64,6 +64,13 @@ fn month_closed(error: sqlx::Error) -> ScheduleStoreError {
     }
 }
 
+/// A length in minutes as its column holds it.
+fn minutes(m: Option<u16>) -> Result<Option<i16>, ScheduleStoreError> {
+    m.map(i16::try_from)
+        .transpose()
+        .map_err(|_| ScheduleStoreError::Corrupt("break minutes"))
+}
+
 /// Writes one batch with the judged cells that change something.
 pub(crate) async fn write_batch(
     tx: &mut Transaction<'_, Postgres>,
@@ -76,7 +83,7 @@ pub(crate) async fn write_batch(
     let writes: Vec<_> = judged
         .iter()
         .filter_map(|j| match &j.outcome {
-            Outcome::Write(w) => Some((j, w.kind, &w.segments, w.declared, w.break_minutes)),
+            Outcome::Write(w) => Some((j, w)),
             _ => None,
         })
         .collect();
@@ -100,28 +107,30 @@ pub(crate) async fn write_batch(
     .bind(print)
     .execute(tx.as_mut())
     .await?;
-    for (j, kind, segments, declared, break_minutes) in &writes {
-        let segments =
-            serde_json::to_value(segments).map_err(|_| ScheduleStoreError::Corrupt("segments"))?;
-        let declared = declared
+    for (j, w) in &writes {
+        let segments = serde_json::to_value(&w.segments)
+            .map_err(|_| ScheduleStoreError::Corrupt("segments"))?;
+        let declared = w
+            .declared
             .map(serde_json::to_value)
             .transpose()
             .map_err(|_| ScheduleStoreError::Corrupt("declared"))?;
         sqlx::query(
-            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by, declared, break_minutes) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by, declared, break_minutes, gap_minutes) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(caller.org_id)
         .bind(batch)
         .bind(j.cell.employee_id)
         .bind(j.cell.work_date)
-        .bind(kind.as_str())
+        .bind(w.kind.as_str())
         .bind(segments)
         .bind(supersede.map(|s| s.0).or(j.cell.base_entry_id))
         .bind(supersede.map(|s| s.1))
         .bind(caller.user_id)
         .bind(declared)
-        .bind(break_minutes.map(i16::try_from).transpose().map_err(|_| ScheduleStoreError::Corrupt("break_minutes"))?)
+        .bind(minutes(w.break_minutes)?)
+        .bind(minutes(w.gap_minutes)?)
         .execute(tx.as_mut())
         .await
         .map_err(month_closed)?;
@@ -144,8 +153,8 @@ pub(crate) async fn write_batch(
     let id = supersede.map_or(batch, |s| s.0);
     let confirmed_long_spans: Vec<_> = writes
         .iter()
-        .filter(|(j, _, segments, _, _)| is_confirmed_long_span(j, segments))
-        .map(|(j, _, _, _, _)| {
+        .filter(|(j, w)| is_confirmed_long_span(j, &w.segments))
+        .map(|(j, _)| {
             json!({
                 "employee_id": j.cell.employee_id,
                 "work_date": j.cell.work_date.to_string(),

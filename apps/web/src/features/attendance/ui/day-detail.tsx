@@ -71,7 +71,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         );
       },
     },
-    { id: "recorded", width: 160, header: t("attendanceRecords.detail.recorded"), cell: (r) => (r.day.entry ? entryText(r.day.entry.kind, r.day.entry.segments, r.day.entry.declared) : "–") },
+    { id: "recorded", width: 160, header: t("attendanceRecords.detail.recorded"), cell: (r) => (r.day.entry ? entryText(r.day.entry) : "–") },
     { id: "recognised", width: 160, header: t("attendanceRecords.detail.recognised"), cell: recognised },
     { id: "result", width: 160, header: t("attendanceRecords.detail.result"), cell: (r) => r.day.marks.filter(m => m !== "NO_SCHEDULE").map((m) => <MarkChip key={m} mark={m} />) },
     { id: "source", width: 160, header: t("attendanceRecords.detail.source"), cell: (r) => (r.day.entry ? <Chip>{t(`attendanceRecords.source.${r.day.entry.source}`)}</Chip> : "–") },

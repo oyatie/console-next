@@ -330,7 +330,7 @@ mod tests {
                     outcome: if is_long {
                         Outcome::Refused("span_too_long")
                     } else {
-                        Outcome::Write(crate::records::cells::Write {
+                        Outcome::Write(crate::records::write::Write {
                             kind: EntryKind::Times,
                             segments: vec![Window {
                                 start: 540,
@@ -338,6 +338,7 @@ mod tests {
                             }],
                             declared: None,
                             break_minutes: None,
+                            gap_minutes: None,
                         })
                     },
                     preview: CellPreview {

@@ -56,7 +56,7 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.paste.refusal.clockOutOnly": "퇴근 시각만 있는 칸은 시간 기록으로 입력할 수 없습니다 · 출근 시각도 입력하거나 해당 칸을 제외하십시오",
   "attendanceRecords.paste.refusal.noCells": "반영할 근태 칸이 없습니다 · 값이 있는 날짜 열을 포함해 다시 붙여넣으십시오",
   "attendanceRecords.grammar.label": "근태 기록 입력 방법",
-  "attendanceRecords.grammar.hint": "9-18 · 9:30-18:15 · 22-6+ (다음 날 퇴근) · 9-12,13-18 (외출) · 7:52- (출근만) · = (소정대로) · x (결근) · o (외근) · 출장",
+  "attendanceRecords.grammar.hint": "9-18 · 9:30-18:15 · 22-6+ (다음 날 퇴근) · 9-18 휴1 (휴게 1시간) · 9-18 휴0 (휴게 없이 근무) · 9-15,16-18 (외출) · 7:52- (출근만) · = (소정대로) · x (결근) · o (외근) · 출장",
   "attendanceRecords.grammar.hoursHint": "출퇴근 시각 없이 시간으로: 8h · 8시간 30분 · 8+2 (연장 2시간) · +2 (소정에 2시간 더) · 8h 휴일 (휴일근로) · 8h 야간 2h (그중 야간 2시간)",
   "attendanceRecords.grid.label": "월간 근무표",
   "attendanceRecords.grid.number": "사번",

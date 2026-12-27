@@ -112,10 +112,10 @@ export const heldRowText = ({ code, message, employee_number, person }: RowFound
       : t("attendance.import.idOf", { name: [person.name, person.employee_number].filter(Boolean).join(" ") });
 
 /** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", "8h+2 · no clock times", or its kind (absent …). */
-export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[], declared?: DeclaredHours, breakMinutes?: number): string {
+export function entryText({ kind, segments, declared, break_minutes }: Pick<Entry, "kind" | "segments" | "declared" | "break_minutes">): string {
   if (kind === "TIMES") {
     const spans = segments.map((w) => t("attendancePatterns.shift.span", { start: clockText(w.start), end: clockText(w.end) })).join(", ");
-    return breakMinutes ? t("attendance.hours.entry.withBreak", { value: spans, break: duration(breakMinutes) }) : spans;
+    return break_minutes === undefined ? spans : t("attendance.hours.entry.withBreak", { value: spans, break: duration(break_minutes) });
   }
   if (kind === "CLOCK_IN_ONLY") return t("attendanceRecords.entry.inOnly", { time: clockText(segments[0]?.start ?? 0) });
   if (kind === "DECLARED" && declared) {

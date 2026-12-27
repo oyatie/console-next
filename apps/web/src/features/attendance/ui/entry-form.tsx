@@ -57,7 +57,7 @@ export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind
   const parsed = value.trim() ? parseDraft(value, cell?.long_span_minutes, confirmed, { kind: planKind, hours: declaredHours }) : null;
   const unconfirmed = cell?.long_span_minutes === undefined ? null : parseDraft(value, cell.long_span_minutes, false, { kind: planKind, hours: declaredHours });
   const needsConfirmation = unconfirmed && !unconfirmed.ok && unconfirmed.code === "span_too_long";
-  const before = entry && entryText(entry.kind, entry.segments, entry.declared, entry.break_minutes);
+  const before = entry && entryText(entry);
   const ev = evidenceOf(evidence);
   const lowers = !recording && entry && parsed?.ok && lowersShown(entry, parsed.entry, cell?.after?.entry?.break_minutes);
   const run = useCommand({

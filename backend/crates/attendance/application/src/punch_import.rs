@@ -167,7 +167,7 @@ fn format_closed_candidates(closed: &[(u16, u16, usize)]) -> Option<String> {
         .collect();
     let check = |s: String| {
         (s.chars().count() <= MAX_GRAMMAR_CHARS
-            && parse_grammar(&s, u32::MAX, true) == Ok(Entry::Times(expected.clone())))
+            && parse_grammar(&s, u32::MAX, true) == Ok(Entry::Times(expected.clone(), None)))
         .then_some(s)
     };
     let mut modulo = closed
@@ -408,16 +408,19 @@ mod tests {
         assert_eq!(span, Some(480));
         assert_eq!(
             parse_grammar(&overnight, 960, false),
-            Ok(Entry::Times(vec![
-                Window {
-                    start: 1320,
-                    end: 1500
-                },
-                Window {
-                    start: 1560,
-                    end: 1800
-                },
-            ]))
+            Ok(Entry::Times(
+                vec![
+                    Window {
+                        start: 1320,
+                        end: 1500
+                    },
+                    Window {
+                        start: 1560,
+                        end: 1800
+                    },
+                ],
+                None
+            ))
         );
 
         let too_many = build_cell_value(

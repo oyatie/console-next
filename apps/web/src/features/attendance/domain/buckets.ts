@@ -53,9 +53,12 @@ export function amountOf(raw: string): { minutes: number; night: number | null }
   if (e.kind === "DECLARED") return e.work !== null && e.work > 0 && !e.overtime && !e.holiday && !e.night ? { minutes: e.work, night: null } : null;
   if (e.kind !== "TIMES") return null;
   const overlap = (a: { start: number; end: number }, b: { start: number; end: number }) => Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
+  // A break typed after the range comes out of its middle.
+  const rest = e.rest ?? 0, one = e.spans[0]!, middle = one.start + Math.floor((one.end - one.start - rest) / 2);
+  const spans = rest ? [{ start: one.start, end: middle }, { start: middle + rest, end: one.end }] : e.spans;
   return {
-    minutes: e.spans.reduce((n, w) => n + w.end - w.start, 0),
-    night: e.spans.reduce((n, w) => n + NIGHT.reduce((m, x) => m + overlap(w, x), 0), 0),
+    minutes: spans.reduce((n, w) => n + w.end - w.start, 0),
+    night: spans.reduce((n, w) => n + NIGHT.reduce((m, x) => m + overlap(w, x), 0), 0),
   };
 }
 

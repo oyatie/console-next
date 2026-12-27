@@ -138,11 +138,11 @@ test("the day board sets people on a leave of absence apart from its head count 
 test("a day recorded as hours names its hours, words and missing clock times, and a missing schedule only informs", async () => {
   await loadCatalog("ko");
   const declared = (hours: string) => t("attendanceRecords.entry.declared", { hours });
-  expect(entryText("DECLARED", [], { plain: 480, overtime: 60, overtime_night: 60 }))
+  expect(entryText({ kind: "DECLARED", segments: [], declared: { plain: 480, overtime: 60, overtime_night: 60 } }))
     .toBe(declared(`8h+2 ${t("attendanceRecords.entry.declaredNight", { hours: "1h" })}`));
-  expect(entryText("DECLARED", [], { holiday: 300 }))
+  expect(entryText({ kind: "DECLARED", segments: [], declared: { holiday: 300 } }))
     .toBe(declared(`5h ${t("attendanceRecords.entry.declaredHoliday")}`));
-  expect(entryText("SOMETHING_NEW", [])).toBe("SOMETHING_NEW");
+  expect(entryText({ kind: "SOMETHING_NEW", segments: [] })).toBe("SOMETHING_NEW");
   expect(toneCounts(["NO_SCHEDULE", "UNAPPROVED_EXCESS"], true)).toEqual({ blocking: 0, decision: 1, info: 1 });
   expect(toneCounts(["NO_SCHEDULE"])).toEqual({ blocking: 1, decision: 0, info: 0 });
 });
