@@ -69,7 +69,7 @@ test("sign-out clears the in-memory return even when the same account later sign
   expect(consentDestination()).toBe("/");
 });
 
-test.each(["//outside.example/path", "https://outside.example/path", "invalid-json"])("a malformed stored return %s cannot navigate outside the app", async href => {
+test.each(["//outside.example/path", "https://outside.example/path", "/\\outside.example/path", "/.//outside.example/path", "invalid-json"])("a malformed stored return %s cannot navigate outside the app", async href => {
   await interrupt();
   vi.resetModules();
   const { session } = await import("@console/api");
@@ -96,5 +96,13 @@ test("blocked removal cannot restore a consumed return when storage becomes avai
   const { ensureSession, consentDestination } = await import("./session");
   await ensureSession({ location: { pathname: "/people/person" } });
   vi.stubGlobal("sessionStorage", store);
+  expect(consentDestination()).toBe("/");
+});
+
+test.each(["//outside.example/path", "https://outside.example/path", "/\\outside.example/path", "/\t/outside.example/path", "/.//outside.example/path"])("a sign-in link that names %j leads Home", async next => {
+  const { session } = await import("@console/api");
+  const { rememberInterrupted, consentDestination } = await import("./session");
+  session.set(pair());
+  rememberInterrupted(next);
   expect(consentDestination()).toBe("/");
 });
