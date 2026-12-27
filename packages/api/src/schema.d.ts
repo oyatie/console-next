@@ -3050,7 +3050,7 @@ export interface paths {
         put?: never;
         /**
          * First sign-in by redeeming a one-time code
-         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong or expired code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one reads like a wrong code, and the fifth uses the code up. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
+         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong or used code returns a single generic 401, the right code that came too late 401 `code_expired`. A code made for a week also takes the person's birth date; a wrong one reads like a wrong code, and the fifth uses the code up. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
          */
         post: {
             parameters: {
