@@ -5,7 +5,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
 import { attendanceReads } from "../mock/attendance";
-import { AT, id } from "../mock/fixtures";
+import { AT, id, screenAccess } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
 import { screens } from "./registry";
@@ -43,6 +43,7 @@ for (const { name, wp, row } of handoffs) for (const width of [1440, 390]) for (
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
     const fixture = { ...await mockScreen(page, screens[0], "populated"), ...await attendanceReads(page, screen, "populated") };
+    await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/attendance"), entries: ["/attendance", "/people/period-locks"].flatMap(path => screenAccess(path).entries) } });
     await mockRoute(page, "get", "/api/v1/attendance/closes", { status: 200, json: { month: "2026-10", items: [row] } });
     if (wp) await mockRoute(page, "get", "/api/v1/attendance/schedule/tree", { status: 200, json: {
       date: "2026-10-04", people_total: 4, people_unscheduled: 0, holidays_loaded: true,

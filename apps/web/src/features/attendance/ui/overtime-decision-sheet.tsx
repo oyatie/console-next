@@ -9,7 +9,7 @@ import { closedText, refusalText } from "../present";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
-import { closed } from "../domain/month-state";
+import { closed, pageState } from "../domain/month-state";
 import { overtimeCsv } from "../domain/overtime-sources";
 import { downloadCsv } from "../../../lib/csv-download";
 import { Button } from "../../../ui/button/button-base";
@@ -18,6 +18,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { isDate } from "../../../ui/date/days";
 import { overtimeDecisionsQuery, recordOvertimeDecision, refusalCode, type OvertimeDecisionInput } from "../api";
+import { MonthStateBanner } from "./month-state-banner";
 import s from "./attendance-console.module.css";
 
 // Needed only after a refusal for an unlinked account: kept out of the page's own chunk.
@@ -46,7 +47,7 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
   const [target, setTarget] = useState("");
   const changeDate = (value: string) => { setDate(value); setTarget(""); };
   const decisions = useQuery({ ...overtimeDecisionsQuery(employee, date), enabled: isDate(date) });
-  const shut = closed(decisions.data?.month_state) ? closedText(date) : undefined;
+  const state = decisions.data?.month_state;
   const active = (decisions.data?.decisions ?? []).filter(row => !row.cancelled && !row.cancels_id);
   const reversal = action === "CANCEL";
   const original = active.find(row => row.id === target);
@@ -71,16 +72,17 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
       }}>{t("attendance.overtime.decision.export")}</Button>}
     action={{ kind: "attendanceOvertimeDecision", mode: "record" }} onClose={onClose}
     error={command.error} notice={<>
+      {state && <MonthStateBanner state={pageState([state])} month={date.slice(0, 7)} />}
       <CommandError error={command.error} own={refusalText} />
       {refusalCode(command.error) === "overtime_approver_employee_required" && <Suspense fallback={null}><LinkMyRecord onLinked={() => command.reset()} /></Suspense>}
     </>} pending={command.isPending}
     dirty={Boolean(reason || from || to || target || evidence || notice)}
-    blocked={shut ? { reason: shut } : invalidDate || !isDate(date) || !decisions.isSuccess || !valid || !reason.trim() || (nonWork && (invalidNotice || !entryId || !evidence.trim() || !isDate(notice) || notice < date)) ? { reason: t("attendance.overtime.decision.required") } : undefined}
+    blocked={closed(state) ? { reason: <span className="sr-only">{closedText(date)}</span> } : invalidDate || !isDate(date) || !decisions.isSuccess || !valid || !reason.trim() || (nonWork && (invalidNotice || !entryId || !evidence.trim() || !isDate(notice) || notice < date)) ? { reason: t("attendance.overtime.decision.required") } : undefined}
     onSubmit={() => command.mutate({
       ...(nonWork && entryId ? { non_work: { entry_id: entryId, reason_code: grounds, evidence_ref: evidence.trim(), written_notice_on: notice } } : {}),
       action, work_date: date, from_minutes: start, to_minutes: end, reason: reason.trim(), cancels_id: reversal ? target : null,
     })}>
-    <Field label={t("attendance.overtime.decision.date")} error={shut} required>{props =>
+    <Field label={t("attendance.overtime.decision.date")} required>{props =>
       <DateInput {...props} label={t("attendance.overtime.decision.date")} value={date} onChange={changeDate} onDraftChange={changeDate} onInvalid={setInvalidDate} />}</Field>
     {isDate(date) && <QueryState q={decisions} layout="list">{({decisions: rows, sources}) => <>
       {sources.length > 0 && <ul aria-label={t("attendance.overtime.decision.sources")}>{sources.map(row => <li key={row.from_minutes}>

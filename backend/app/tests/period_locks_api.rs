@@ -18,6 +18,9 @@ use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "period_locks_api/pay_groups.rs"]
+mod pay_groups;
+
 const ISSUER: &str = "console-platform-auth";
 const AUDIENCE: &str = "console-api";
 const LOCKS: &str = "/api/v1/period-locks";

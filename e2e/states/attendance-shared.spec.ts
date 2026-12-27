@@ -29,6 +29,7 @@ test("a first-time user opens attendance from the main menu", async ({ page }) =
 for (const today of ["2026-10-15", "2026-11-15"]) test(`closed month board and card show the served lock state with clock ${today}`, async ({ page }) => {
   await page.clock.setFixedTime(new Date(`${today}T12:00:00+09:00`));
   const fixture = await mockScreen(page, dayScreen, "populated");
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/attendance"), entries: ["/attendance", "/people/period-locks"].flatMap(path => screenAccess(path).entries) } });
   await mockRoute(page, "get", "/api/v1/attendance/days", { status: 200, json: { ...attendanceDayBoard, groups: attendanceDayBoard.groups.map(group => ({ ...group, rows: group.rows.map(row => ({ ...row, month_state: { state: "CLOSED" as const } })) })) } });
   const months: string[] = [];
   await mockRoute(page, "get", "/api/v1/attendance/people/{employee_id}/month", request => {
