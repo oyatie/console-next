@@ -8,6 +8,7 @@ mod support;
 
 use console_hr_adapter_postgres::directory::read_export::ExportPurposeQuery;
 use console_hr_adapter_postgres::exits::types::{ExitCaseListQuery, ReportEmployeeExitCaseRequest};
+use console_hr_domain::import::form::korean_heading;
 use futures::StreamExt;
 use serde_json::json;
 use sqlx::PgPool;
@@ -114,12 +115,13 @@ async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPo
         .collect::<Vec<_>>()
         .await
         .concat();
-    assert!(body.starts_with("\u{feff}company,name,employee_number,"));
+    let headed = ["name", "employee_number", "company"].map(|key| korean_heading(key).unwrap());
+    assert!(body.starts_with(&format!("\u{feff}{},", headed.join(","))));
     let lines = body.trim_end().split("\r\n").collect::<Vec<_>>();
     assert_eq!(lines.len(), 1 + 10_001, "header plus every ACTIVE row");
     assert!(!body.contains("Gone"));
     // Spreadsheet formulas stay neutralised.
-    assert!(lines[1].starts_with("Test,'=SUM(A1)"), "{}", lines[1]);
+    assert!(lines[1].starts_with("'=SUM(A1)"), "{}", lines[1]);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
