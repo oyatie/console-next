@@ -123,9 +123,9 @@ async fn a_worked_month_shows_what_the_board_shows_and_every_decision(owner: PgP
     .await;
     let proof = NonWorkEvidence {
         entry_id: entry(day(3)),
-        reason_code: "PERSONAL_PRESENCE".into(),
-        evidence_ref: "Gate log 12".into(),
-        written_notice_on: day(3),
+        reason_code: Some("PERSONAL_PRESENCE".into()),
+        evidence_ref: Some("Gate log 12".into()),
+        written_notice_on: Some(day(3)),
     };
     decide(
         &w,

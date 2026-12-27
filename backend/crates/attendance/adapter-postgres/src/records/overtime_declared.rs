@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::CallerScope;
-use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
+use console_attendance_application::overtime::{DeclaredOvertimeDecisionInput, NO_NOTE};
 use console_attendance_domain::records::{EntryKind, Thresholds};
 use console_kernel_core::{AuditEvent, OrgId};
 use console_platform_db::with_audits;
@@ -177,7 +177,7 @@ where
         let approval = MinutesApproval {
             approver: actor,
             entry,
-            reason: "entered by approver",
+            reason: NO_NOTE,
             key: &key,
             print: &print,
         };

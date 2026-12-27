@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use console_attendance_application::overtime::written;
 use console_attendance_application::own_month::{
     OwnCorrection, OwnOvertime, OwnOvertimeStatus as Status,
 };
@@ -105,7 +106,7 @@ pub(super) async fn approved_minutes(
         .into_iter()
         .filter(|a| a.cancels_id.is_none() && !a.cancelled && Some(a.entry_id) == entry)
         .map(|a| OwnOvertime {
-            reason: Some(a.reason),
+            reason: written(a.reason),
             decided_at: Some(a.recorded_at),
             ..row(date, Status::Approved, None, a.minutes.unsigned_abs())
         })
@@ -133,7 +134,7 @@ pub(super) async fn with_reasons(
         .into_iter()
         .map(|(id, mut row)| {
             if let Some((reason, at)) = why.remove(&id) {
-                (row.reason, row.decided_at) = (reason, Some(at));
+                (row.reason, row.decided_at) = (reason.and_then(written), Some(at));
             }
             row
         })

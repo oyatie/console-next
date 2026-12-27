@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use console_attendance_application::CallerScope;
 use console_attendance_application::overtime::{
-    OvertimeAction, OvertimeDecision, OvertimeDecisionInput,
+    OvertimeAction, OvertimeDecision, OvertimeDecisionInput, written,
 };
 use console_attendance_domain::records::{IntervalCategory, IntervalReason, Thresholds};
 use console_kernel_core::OrgId;
@@ -89,7 +89,9 @@ async fn history(
                 from_minutes: r.try_get("from_minutes")?,
                 to_minutes: r.try_get("to_minutes")?,
                 action: r.try_get("action")?,
-                reason: r.try_get("decision_reason")?,
+                reason: r
+                    .try_get::<Option<_>, _>("decision_reason")?
+                    .and_then(written),
                 recorded_by: r.try_get("recorded_by")?,
                 recorded_by_name: r.try_get("name")?,
                 recorded_at: r.try_get("recorded_at")?,
@@ -251,16 +253,23 @@ impl PgAttendanceStore {
             return Err(Error::Invalid("overtime_decision_invalid"));
         }
         if let Some(ref mut proof) = cmd.non_work {
-            proof.evidence_ref = proof.evidence_ref.trim().to_owned();
+            let evidence = proof
+                .evidence_ref
+                .as_deref()
+                .map_or("", str::trim)
+                .to_owned();
+            let noticed = cmd.work_date..=crate::schedule::universe::today_kst();
             if !matches!(
-                proof.reason_code.as_str(),
-                "PERSONAL_PRESENCE" | "SHIFT_WAIT_NO_WORK" | "OTHER"
-            ) || !(1..=500).contains(&proof.evidence_ref.chars().count())
-                || proof.written_notice_on < cmd.work_date
-                || proof.written_notice_on > crate::schedule::universe::today_kst()
+                proof.reason_code.as_deref(),
+                Some("PERSONAL_PRESENCE" | "SHIFT_WAIT_NO_WORK" | "OTHER")
+            ) || !(1..=500).contains(&evidence.chars().count())
+                || !proof
+                    .written_notice_on
+                    .is_some_and(|on| noticed.contains(&on))
             {
                 return Err(Error::Invalid("overtime_decision_invalid"));
             }
+            proof.evidence_ref = Some(evidence);
         }
         let (caller, key) = (caller.clone(), key.to_owned());
         let print = fingerprint(&json!([caller.user_id, employee, cmd]));

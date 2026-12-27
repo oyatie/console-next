@@ -44,10 +44,16 @@ pub struct DeclaredOvertimeDecisionInput {
 #[serde(deny_unknown_fields)]
 pub struct NonWorkEvidence {
     pub entry_id: Uuid,
-    pub reason_code: String,
-    pub evidence_ref: String,
-    #[serde(with = "iso_date")]
-    pub written_notice_on: Date,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence_ref: Option<String>,
+    #[serde(
+        default,
+        with = "iso_date::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub written_notice_on: Option<Date>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,6 +68,15 @@ pub struct OvertimeDecisionInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub non_work: Option<NonWorkEvidence>,
     pub cancels_id: Option<Uuid>,
+}
+
+/// What is stored where the approver gave no reason of their own.
+pub const NO_NOTE: &str = "entered by approver";
+
+/// The reason somebody wrote, for a reader.
+#[must_use]
+pub fn written(reason: String) -> Option<String> {
+    (reason != NO_NOTE).then_some(reason)
 }
 
 #[derive(Debug, Serialize)]
@@ -120,7 +135,7 @@ pub struct MinutesApprovalRead {
     pub id: Uuid,
     pub entry_id: Uuid,
     pub minutes: i32,
-    pub approver_employee_id: Uuid,
+    pub approver_employee_id: Option<Uuid>,
     pub reason: String,
     #[serde(with = "time::serde::rfc3339")]
     pub recorded_at: OffsetDateTime,
