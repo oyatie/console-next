@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used)]
 use crate::records::{
-    IntervalReason, Recognition, compute_planned_vs_actual, recognise_as_taken, resolve_value,
-    with_break,
+    HalfLeave, IntervalReason, Recognition, compute_planned_vs_actual, recognise_as_taken,
+    resolve_value, with_break,
 };
 use crate::schedule::{DayKind, DayPlan, Shift, Window};
 
@@ -30,6 +30,15 @@ fn night() -> Shift {
 
 /// A typed value on a day of `kind` planned as `shift`.
 fn on(kind: DayKind, shift: Option<&Shift>, value: &str) -> Recognition {
+    on_half(kind, shift, value, None)
+}
+
+fn on_half(
+    kind: DayKind,
+    shift: Option<&Shift>,
+    value: &str,
+    half: Option<HalfLeave>,
+) -> Recognition {
     let plan = DayPlan {
         kind,
         shift: shift.cloned(),
@@ -39,7 +48,7 @@ fn on(kind: DayKind, shift: Option<&Shift>, value: &str) -> Recognition {
     let read = resolve_value(value, &plan, false, 960, false, true);
     assert!(read.is_ok(), "{value}: {read:?}");
     let (_, segments, _, gap) = read.unwrap();
-    recognise_as_taken((&segments, gap), shift, kind, &[], &[], &[])
+    recognise_as_taken((&segments, gap, half), shift, kind, &[], &[], &[])
 }
 
 /// Hours paid, overtime nobody has decided, and time away, in minutes.
@@ -58,13 +67,19 @@ fn a_break_typed_with_the_times_replaces_the_planned_one() {
         ("9-18/30", (510, 30, 0)),
         ("9-18/90", (450, 0, 30)),
         ("9-18/0", (540, 60, 0)),
+        // What is longer than planned was a break in the overtime, not in the shift.
+        ("9-19/90", (510, 30, 0)),
+        ("9-22/90", (690, 210, 0)),
+        ("7-18/90", (570, 90, 0)),
+        ("7-20/240", (540, 60, 0)),
+        ("9-19/150", (450, 0, 30)),
     ] {
         assert_eq!(read(&office(), value), day, "{value}");
     }
 }
 
 #[test]
-fn a_gap_that_touches_the_planned_break_is_the_break_as_taken() {
+fn a_gap_near_the_planned_break_is_the_break_as_taken() {
     for (value, day) in [
         ("9-12,13-18", (480, 0, 0)),
         ("9-12,12:30-18", (510, 30, 0)),
@@ -79,6 +94,13 @@ fn a_gap_that_touches_the_planned_break_is_the_break_as_taken() {
         ("9-15,16-18", (420, 0, 60)),
         ("9-12,13-15,16-18", (420, 0, 60)),
         ("9-12,12:30-15,16-18", (450, 30, 60)),
+        // A clocked lunch need not meet the planned one: up to 30 minutes off is still it.
+        ("9-13:01,14:01-18", (480, 0, 0)),
+        ("9-10:59,11:59-18", (480, 0, 0)),
+        ("9-13:30,14:30-18", (480, 0, 0)),
+        ("9-13:31,14:31-18", (420, 0, 60)),
+        ("9-10:30,11:30-18", (480, 0, 0)),
+        ("9-10:29,11:29-18", (420, 0, 60)),
         // No minutes between two spans is no gap.
         ("9-12,12-18", (480, 0, 0)),
     ] {
@@ -151,8 +173,49 @@ fn one_typed_length_stands_for_all_the_planned_breaks() {
     // The longest break first: an hour is lunch, and both short breaks were worked.
     assert_eq!(read(&three, "9-18/60"), (480, 30, 0));
     assert_eq!(read(&three, "9-18/120"), (420, 0, 30));
-    // A gap replaces only the break it touches.
+    // A gap replaces only the break it touches, or else the one nearest to it.
     assert_eq!(read(&three, "9-12,12:30-18"), (480, 30, 0));
+    assert_eq!(read(&three, "9-10:45,11:45-18"), (450, 0, 0));
+    let coffee = Shift {
+        breaks: vec![w(720, 780), w(795, 810)],
+        ..office()
+    };
+    assert_eq!(read(&coffee, "9-12,13-18"), (465, 0, 0));
+}
+
+#[test]
+fn half_a_day_of_leave_takes_the_worked_break_before_overtime() {
+    use HalfLeave::{Am, Pm};
+    // Regular, open overtime, and what is missing from the day, the four hours of leave included.
+    for (half, value, day) in [
+        (Pm, "9-13:30/30", (240, 0, 240)),
+        (Pm, "9-13/0", (240, 0, 240)),
+        (Pm, "9-12,12:30-13:30", (240, 0, 240)),
+        (Pm, "9-14", (240, 0, 240)),
+        // More than the half owed is overtime, less of it is missing.
+        (Pm, "9-14/0", (240, 60, 240)),
+        (Pm, "9-13:15/0", (240, 15, 240)),
+        (Pm, "9-12:30/0", (210, 0, 270)),
+        (Am, "12-16/0", (240, 0, 240)),
+        (Am, "12-17/0", (240, 60, 240)),
+        (Am, "14-18", (240, 0, 240)),
+    ] {
+        let r = on_half(DayKind::Work, Some(&office()), value, Some(half));
+        let missing = r.late_in + r.early_out + r.away;
+        assert_eq!((r.regular, r.excess_open, missing), day, "{value}");
+    }
+    // What is made up is not the leave's to excuse: its own end of the day stays missing.
+    let ends = |half, value| {
+        let r = on_half(DayKind::Work, Some(&office()), value, Some(half));
+        (r.late_in, r.early_out, r.away)
+    };
+    assert_eq!(ends(Pm, "9-13/0"), (0, 240, 0));
+    assert_eq!(ends(Pm, "9:30-13:30/0"), (0, 240, 0));
+    assert_eq!(ends(Am, "12-16/0"), (180, 60, 0));
+    assert_eq!(ends(Am, "12-18/0"), (180, 0, 0));
+    // A whole day worked, and no leave, read as before.
+    let whole = on(DayKind::Work, Some(&office()), "9-13/0");
+    assert_eq!((whole.regular, whole.excess_open), (180, 60));
 }
 
 #[test]
@@ -173,14 +236,25 @@ fn a_typed_break_counts_on_days_without_the_planned_one_too() {
     }
     // The planned break lies outside these hours.
     let late = on(DayKind::Work, Some(&office()), "14-20/60");
-    assert_eq!((late.recognised, late.excess_open), (300, 120));
+    assert_eq!((late.recognised, late.excess_open), (300, 60));
+    // Holiday work is all of one kind: its break stays by the planned one.
+    let holiday = on(DayKind::WeeklyHoliday, Some(&office()), "9-22/90").intervals;
+    let spans: Vec<_> = holiday.iter().map(|i| (i.start, i.end)).collect();
+    assert_eq!(spans, [(540, 720), (810, 1320)]);
 }
 
 #[test]
 fn an_entry_saved_before_this_reading_counts_as_it_did() {
     let shift = office();
     let old = |spans: &[Window]| {
-        let r = recognise_as_taken((spans, None), Some(&shift), DayKind::Work, &[], &[], &[]);
+        let r = recognise_as_taken(
+            (spans, None, None),
+            Some(&shift),
+            DayKind::Work,
+            &[],
+            &[],
+            &[],
+        );
         (r.recognised, r.excess_open, r.away)
     };
     // What 9-18/60 and 9-12,12:30-18 stored: 7:00, and the half hour not asked about.
@@ -197,7 +271,14 @@ fn saved_again(shift: &Shift, spans: &[Window], rest: Option<u16>) -> [(u32, u32
         ..DayPlan::unscheduled(None)
     };
     let read = |spans: &[Window], gap| {
-        let r = recognise_as_taken((spans, gap), Some(shift), DayKind::Work, &[], &[], &[]);
+        let r = recognise_as_taken(
+            (spans, gap, None),
+            Some(shift),
+            DayKind::Work,
+            &[],
+            &[],
+            &[],
+        );
         let day = compute_planned_vs_actual(&plan, &r, &r.intervals);
         (day.actual_worked_minutes, day.night_minutes, r.excess_open)
     };

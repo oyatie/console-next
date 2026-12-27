@@ -276,7 +276,7 @@ fn expected(day: &Evaluated, decisions: &DayDecisions) -> (u32, u32) {
         &day.plan,
         kind,
         &[],
-        None,
+        (None, None),
         (&decisions.prior, &decisions.post, &[]),
     );
     (

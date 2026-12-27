@@ -121,7 +121,7 @@ fn clock_times_on_a_holiday_classify_into_the_same_buckets_as_hours() {
         &holiday,
         Some(EntryKind::Times),
         &segments,
-        None,
+        (None, None),
         (&[], &[], &[]),
     );
     let timed = compute_planned_vs_actual(&holiday, &r, &r.intervals);
@@ -154,7 +154,7 @@ fn a_night_shift_from_22_to_07_with_a_typed_hours_break_is_8h_of_which_7h_at_nig
         &night,
         Some(EntryKind::Times),
         &segments,
-        None,
+        (None, None),
         (&[], &[], &[]),
     );
     assert_eq!(
@@ -172,7 +172,7 @@ fn times_with_no_schedule_and_a_typed_break_count_only_the_time_worked() {
         &none,
         Some(EntryKind::Times),
         &[w(540, 780), w(840, 1080)],
-        Some(60),
+        (Some(60), None),
         (&[], &[], &[]),
     );
     assert_eq!((r.recognised, r.outside_scheduled), (480, 0));

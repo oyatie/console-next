@@ -3,6 +3,7 @@
 //! day. An entry saved before that keeps the reading it was saved under.
 
 use console_attendance_application::overtime::{OvertimeAction, OvertimeDecisionInput};
+use console_attendance_application::punch_import::ParsedPunchRow;
 use console_attendance_application::records::{CellInput, PreviewInput};
 use console_attendance_domain::records::Mark;
 use console_attendance_domain::schedule::{DayKind, Level, Window};
@@ -10,6 +11,7 @@ use sqlx::PgPool;
 use time::macros::date;
 use uuid::Uuid;
 
+use super::half_leave::half_day;
 use super::overtime::allow;
 use super::save::{cell, save, scheduled};
 use super::support::{World, assign, key, office};
@@ -144,6 +146,84 @@ async fn a_typed_break_replaces_the_break_of_a_schedule_assigned_later(owner: Pg
         .await
         .unwrap();
     assert_eq!(figures(&w, 2, TUE).await, (510, 30, 0));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_device_file_with_the_same_times_keeps_the_break_typed_with_them(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let typed = vec![cell(&w, 0, TUE, "9-18/0"), cell(&w, 0, WED, "9-18/0")];
+    w.store
+        .save_entries(&w.hr(), &key(), save(typed))
+        .await
+        .unwrap();
+    let kept = read(&w, 0, TUE).await.entry.unwrap().id;
+    let punch = |row_number, work_date, out| ParsedPunchRow {
+        row_number,
+        employee_id: Some(w.people[0]),
+        employee_number: None,
+        employee_name: None,
+        work_date,
+        clock_in_minutes: 540,
+        clock_out_minutes: Some(out),
+    };
+    for dry_run in [true, false] {
+        let rows = vec![punch(2, TUE, 1080), punch(3, WED, 1140)];
+        let (receipt, _) = w
+            .store
+            .import_punch_batch(
+                &w.hr(),
+                &key(),
+                "device.csv".into(),
+                None,
+                dry_run,
+                rows,
+                Vec::new(),
+                Vec::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!((receipt.imported_cells, receipt.unchanged_cells), (1, 1));
+    }
+    assert_eq!(read(&w, 0, TUE).await.entry.unwrap().id, kept);
+    assert_eq!(figures(&w, 0, TUE).await, (540, 60, 0));
+    // Other times are another day: their break is the planned one again.
+    assert_eq!(figures(&w, 0, WED).await, (540, 60, 0));
+    // A person may still take the typed break back.
+    let again = CellInput {
+        base_entry_id: Some(kept),
+        ..cell(&w, 0, TUE, "9-18")
+    };
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![again]))
+        .await
+        .unwrap();
+    assert_eq!(figures(&w, 0, TUE).await, (480, 0, 0));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_afternoon_of_leave_takes_the_worked_break_before_overtime(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let days = [
+        (TUE, "9-13:30/30"),
+        (WED, "9-13/0"),
+        (THU, "9-12,12:30-13:30"),
+    ];
+    let mut cells = Vec::new();
+    for (date, value) in days {
+        half_day(&w, date, "pm", "approved").await;
+        cells.push(cell(&w, 0, date, value));
+    }
+    w.store
+        .save_entries(&w.hr(), &key(), save(cells))
+        .await
+        .unwrap();
+    for (date, value) in days {
+        let day = read(&w, 0, date).await;
+        let r = day.recognition;
+        assert_eq!((r.regular, r.excess_open), (240, 0), "{value}");
+        assert_eq!((r.late_in, r.early_out, r.away), (0, 0, 0), "{value}");
+        assert!(day.marks.is_empty(), "{value}: {:?}", day.marks);
+    }
 }
 
 /// An entry of the first person as a release before this one stored it.

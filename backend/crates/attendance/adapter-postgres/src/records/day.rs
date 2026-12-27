@@ -87,6 +87,9 @@ pub(crate) fn evaluate_day(
     let carved = filled.map(|b| with_break(segments, b));
     let segments = carved.as_deref().unwrap_or(segments);
     let gap = entry.and_then(|e| e.gap_minutes);
+    // One half at most: with both off the day is leave.
+    let half_leave = records.half_leave.get(&(p.id, date));
+    let half_leave = half_leave.cloned().unwrap_or_default();
     let empty = Default::default();
     let decisions = records.decisions.get(&(p.id, date)).unwrap_or(&empty);
     let declared = entry
@@ -113,7 +116,7 @@ pub(crate) fn evaluate_day(
             &plan,
             kind,
             segments,
-            gap,
+            (gap, half_leave.first().copied()),
             (&decisions.prior, &decisions.post, &decisions.not_work),
         ),
     };
@@ -137,8 +140,6 @@ pub(crate) fn evaluate_day(
         rec.away = 0;
     }
     let missing = [rec.late_in, rec.early_out, rec.away];
-    let half_leave = records.half_leave.get(&(p.id, date));
-    let half_leave = half_leave.cloned().unwrap_or_default();
     let shift = plan.shift.as_ref().filter(|_| plan.kind == DayKind::Work);
     // Typed hours carry only the lateness their author meant.
     if declared.is_none() {

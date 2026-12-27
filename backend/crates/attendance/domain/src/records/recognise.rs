@@ -1,6 +1,7 @@
 //! Recorded work is paid after scheduled breaks and confirmed non-work.
 //! Approvals classify worked minutes; they never gate recognition.
 
+use super::HalfLeave;
 use super::breaks::{AsTaken, as_taken};
 use crate::schedule::{DayKind, Shift, Window};
 use serde::Serialize;
@@ -243,7 +244,7 @@ pub fn recognise(
     not_work: &[Window],
 ) -> Recognition {
     recognise_as_taken(
-        (recorded, None),
+        (recorded, None, None),
         shift,
         day,
         prior_approved,
@@ -253,12 +254,13 @@ pub fn recognise(
 }
 
 /// Recorded work with the break as it was taken: `gap` is the minutes the entry's own times
-/// leave out, or nothing when they say nothing of a break and the planned one comes off.
+/// leave out, or nothing when they say nothing of a break and the planned one comes off;
+/// `half` is the half of the day taken as leave.
 /// Confirmed `not_work` windows exclude presence without work. Prior approval
 /// takes precedence over post approval where their windows overlap.
 #[must_use]
 pub fn recognise_as_taken(
-    (recorded, gap): (&[Window], Option<u16>),
+    (recorded, gap, half): (&[Window], Option<u16>, Option<HalfLeave>),
     shift: Option<&Shift>,
     day: DayKind,
     prior_approved: &[Window],
@@ -266,7 +268,7 @@ pub fn recognise_as_taken(
     not_work: &[Window],
 ) -> Recognition {
     let shift = shift.filter(|_| day != DayKind::NoSchedule);
-    let taken = as_taken(recorded, gap, shift, day);
+    let taken = as_taken(recorded, gap, half, shift, day);
     let AsTaken {
         recorded: r,
         scheduled: s,

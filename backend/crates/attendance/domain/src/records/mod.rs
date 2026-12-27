@@ -174,8 +174,8 @@ pub fn resolve_value(
         )),
         None => Err(CellRefusal::NoShiftToCopy),
     };
-    if raw.chars().take(41).count() > 40 {
-        return Err(CellRefusal::Parse(ParseRefusal::Unreadable));
+    if grammar::too_long(raw) {
+        return Err(CellRefusal::Parse(ParseRefusal::TooLong));
     }
     let value = grammar::normalise(raw);
     let read =
@@ -286,11 +286,12 @@ pub fn evaluate(
     segments: &[Window],
     approved: &[Window],
 ) -> (Recorded, Recognition) {
-    evaluate_with_decisions(plan, kind, segments, None, (approved, &[], &[]))
+    evaluate_with_decisions(plan, kind, segments, (None, None), (approved, &[], &[]))
 }
 
 /// Evaluate only the portions of a decision covered by the current recorded entry. `gap`: the
-/// minutes its times leave out themselves, or nothing when they say nothing of a break.
+/// minutes its times leave out themselves, or nothing when they say nothing of a break;
+/// `half`: the half of the day taken as leave.
 /// Declared hours carry no segments: `evaluate_declared` reads them, here they record
 /// nothing.
 #[must_use]
@@ -298,7 +299,7 @@ pub fn evaluate_with_decisions(
     plan: &DayPlan,
     kind: Option<EntryKind>,
     segments: &[Window],
-    gap: Option<u16>,
+    (gap, half): (Option<u16>, Option<HalfLeave>),
     (prior, post, not_work): (&[Window], &[Window], &[Window]),
 ) -> (Recorded, Recognition) {
     let regular_day = plan.kind == DayKind::Work;
@@ -332,7 +333,14 @@ pub fn evaluate_with_decisions(
         }
         Some(EntryKind::Times) => (
             Recorded::Times,
-            recognise_as_taken((segments, gap), shift, plan.kind, prior, post, not_work),
+            recognise_as_taken(
+                (segments, gap, half),
+                shift,
+                plan.kind,
+                prior,
+                post,
+                not_work,
+            ),
         ),
     }
 }
