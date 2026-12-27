@@ -80,6 +80,11 @@
 .peekInlineRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); }
 .tabHost { flex: 1 1 0%; min-height: 0; }
 .pageWrap { display: contents; }
+/* Beside the search while they fit, else under it; one long name ends in an ellipsis rather than pushing the others off. */
+.narrowed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.narrowedName { min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filterOn { color: var(--primary); }
+.hiredDates { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .asOfControl { display: inline-flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
 .asOfPopover { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 @media (max-width: 640px) { .under { display: none; } }

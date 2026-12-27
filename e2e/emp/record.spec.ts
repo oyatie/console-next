@@ -32,9 +32,10 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   // The import went through the API behind this page's back: a fresh load reads it (the app's own import invalidates).
   await a.goto("/people");
 
-  // E1: 재직 and 휴직 counted apart, 입사 예정 apart, the exited behind their own status with the retention the law sets.
-  await expect(rosterStat(a, ko["people.stat.activeViewing"]).button).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
-  await expectStat(a, ko["people.stat.activeViewing"], "29");
+  // E1: the pressed count is the list's; 재직 and 휴직 counted apart, 입사 예정 apart, the exited behind their own status with the retention the law sets.
+  await expect(rosterStat(a, ko["roster.view.current"]).button).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+  await expectStat(a, ko["roster.view.current"], "31");
+  await expectStat(a, ko["roster.status.ACTIVE"], "29");
   await expectStat(a, ko["roster.status.ON_LEAVE"], "1");
   await expectStat(a, ko["people.stat.preHire"], "1");
   await expectAccessible(a, "E1 roster");

@@ -1,5 +1,6 @@
 import { EntityName } from "../../../reference/entity/ui/entity-name";
 import { entityNames } from "../../../reference/entity/domain/names";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import type { components } from "@console/api/schema";
@@ -70,6 +71,7 @@ function useColumns(
   rowIndex: (e: Employee) => number,
   rows: readonly Employee[],
   drop: ReadonlySet<string>,
+  hiredFilter?: ReactNode,
 ): LongColumn<Employee>[] {
   const customFieldsEnabled = useReleaseToggle("hr-custom-fields");
   const customDefs = useQuery({ ...rosterFieldsQuery, enabled: customFieldsEnabled, retry: false }).data?.items.filter((f) => Boolean(f.active) && typeof f.label === "string") ?? [];
@@ -156,7 +158,7 @@ function useColumns(
       { id: "role", card: "omit", header: t("enum.jobTitleKind.POSITION"), cell: (e) => <Label value={e.position_kind_label} />, width: 60, minWidth: 52 },
       { id: "grade", card: "omit", header: t("enum.jobTitleKind.GRADE"), cell: (e) => <Label value={e.grade_label} />, width: 52, minWidth: 48 },
       { id: "type", card: "fact", header: t("roster.col.type"), cell: (e) => (e.employment_type ? label(EMPLOYMENT_TYPE, e.employment_type) : <Empty text={t("roster.type.missing")} />), width: 60, minWidth: 52 },
-      { id: "hired", card: "fact", header: t("people.col.hired"), cell: (e) => (e.hire_date ? <bdi className="num">{e.hire_date}</bdi> : <Empty />), width: 92, minWidth: 92 },
+      { id: "hired", card: "fact", header: t("people.col.hired"), cell: (e) => (e.hire_date ? <bdi className="num">{e.hire_date}</bdi> : <Empty />), filter: hiredFilter, width: hiredFilter ? 104 : 92, minWidth: hiredFilter ? 104 : 92 },
       {
         id: "status",
         card: "status",
@@ -231,6 +233,7 @@ export function RosterTable({
   consoleMode = false,
   rowIndex,
   scope,
+  hiredFilter,
   ...p
 }: Omit<TableProps, "columns" | "density" | "rowId" | "sortDescriptor" | "onSortChange"> & {
   today: string;
@@ -243,6 +246,8 @@ export function RosterTable({
   consoleMode?: boolean;
   /** The list's scope (a legal entity, a workplace or a department): all of one entity, so its column says nothing. */
   scope?: string;
+  /** The hire dates to keep, on the hire date's header. */
+  hiredFilter?: ReactNode;
 }) {
   const indexById = new Map(p.rows.map((row, idx) => [row.id, idx + 1]));
   const resolveIndex = rowIndex ?? ((e: Employee) => indexById.get(e.id) ?? 1);
@@ -250,7 +255,7 @@ export function RosterTable({
   // the entity and the list keeps to the columns that tell people apart, so it still fits beside the record at 1440.
   const drop = new Set([...(scope || p.activeRowId ? ["entity"] : []), ...(p.activeRowId ? ["grade"] : [])]);
   const activeKey = SORTS.find(key => sort === key || sort === `-${key}`)!;
-  const columns = useColumns(today, soonDays, exited, shown, consoleMode, resolveIndex, p.rows, drop).map(column => ({ ...column, allowsSorting: Boolean(onSort) && Object.values(SORT_COLUMNS).includes(column.id) }));
+  const columns = useColumns(today, soonDays, exited, shown, consoleMode, resolveIndex, p.rows, drop, hiredFilter).map(column => ({ ...column, allowsSorting: Boolean(onSort) && Object.values(SORT_COLUMNS).includes(column.id) }));
   return <LongTable {...p} rowIndex={rowIndex} density={density} columns={columns} rowId={(e) => e.id}
     sortDescriptor={onSort ? { column: SORT_COLUMNS[activeKey], direction: sort.startsWith("-") ? "descending" : "ascending" } : undefined}
     onSortChange={onSort && (descriptor => {

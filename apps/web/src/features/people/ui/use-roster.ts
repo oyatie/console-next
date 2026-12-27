@@ -65,6 +65,12 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   const reviewRead = get("/api/v1/employees/facets", { params: { query: facets.review } });
   const probe = useFreshOnArrival(useQuery({ ...probeRead, enabled: windowSettled }), probeRead);
   const review = useFreshOnArrival(useQuery({ ...reviewRead, enabled: windowSettled }), reviewRead);
+  // The tree keeps its places while a new filter's counts load: rows leaving and coming back would move it under the pointer.
+  const [places, setPlaces] = useState(probe.data);
+  if (probe.data && places !== probe.data) setPlaces(probe.data);
+  // A typed name narrows every count, so the places it names are counted without it: what the list held before it was typed.
+  const whole = get("/api/v1/employees/facets", { params: { query: facetQueries({ ...f, q: undefined, sort: undefined }, today, soonDays).list as FacetQuery } });
+  const everywhere = useQuery({ ...whole, enabled: windowSettled && Boolean(f.q) }).data;
   /** A count read after the rows says this filter moved (someone else added or changed people); an older one never does. */
   const changed = !f.ids?.length && windowSettled && total !== undefined && probe.data !== undefined && probe.data.total !== total && !list.isFetching && probe.dataUpdatedAt > list.dataUpdatedAt;
   // An empty list that the counts say has people (an import from another tab) re-reads at once: no row is under the pointer.
@@ -87,6 +93,8 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
     review: { totals: reviewTotals(reviewCounts(windowSettled ? review.data?.review : undefined)), failed: reviewCounts().map(() => windowSettled && review.isError) },
     railCounts: windowSettled ? railReviewCounts(review.data?.review) : { inProbation: undefined, addressMissing: undefined },
     facets: windowSettled ? probe.data : undefined,
+    places,
+    everywhere: f.q ? everywhere : undefined,
     reviewFacets: windowSettled ? review.data : undefined,
     query,
   };

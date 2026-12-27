@@ -5115,7 +5115,7 @@ export interface paths {
         };
         /**
          * Roster chip counts for the employee list filters
-         * @description Counts over the same rows GET /api/v1/employees would list. status is counted without the status filter; review without the review and contract filters (one count per flag); total and employment_type with every filter.
+         * @description Counts over the same rows GET /api/v1/employees would list. status is counted without the status filter; review without the review and contract filters (one count per flag); legal_entity, workplace and departments without the place filters (legal_entity_id, workplace_id, org_unit_id); total and employment_type with every filter.
          */
         get: operations["getEmployeeFacets"];
         put?: never;
@@ -20868,7 +20868,7 @@ export interface components {
         BulkSelection: {
             /** @description Copy roster_stamp from GET /api/v1/employees with the same filters and with_roster_stamp=true before confirmation. Required at run time; a missing stamp or a membership change, even at the same count, returns 409 bulk_selection_changed before anything is recorded. */
             expected_roster_stamp?: string;
-            /** @description The GET /api/v1/employees filters as JSON (company, search, org_unit_id, legal_entity_id, workplace_id, status, employee_number, home_branch_review_required, identity_review_required, department_missing, contract_ending_before, lifecycle_apply_failed), each written as in the query string (status "ACTIVE,ON_LEAVE"); paging fields are ignored. */
+            /** @description The GET /api/v1/employees filters as JSON (company, search, org_unit_id, include_sub_units, hired_from, hired_to, legal_entity_id, workplace_id, status, employee_number, home_branch_review_required, identity_review_required, department_missing, contract_ending_before, lifecycle_apply_failed), each written as in the query string (status "ACTIVE,ON_LEAVE"); paging fields are ignored. */
             query: {
                 [key: string]: unknown;
             };
@@ -23837,10 +23837,22 @@ export interface components {
             status: components["schemas"]["EmployeeFacetCount"][];
             /** @description value null counts rows with no employment profile. */
             employment_type: components["schemas"]["EmployeeFacetCount"][];
-            /** @description Counts per legal_entity_id (value is the id; null counts rows with no assignment), with every filter except legal_entity_id. */
+            /** @description Counts per legal_entity_id (value is the id; null counts rows with no assignment), with every filter except the place filters, so a count is what choosing that place lists. */
             legal_entity: components["schemas"]["EmployeeFacetCount"][];
-            /** @description Counts per workplace_id (value is the id; null counts rows with no workplace), with every filter except workplace_id. */
+            /** @description Counts per workplace_id (value is the id; null counts rows with no workplace), with every filter except the place filters. */
             workplace: components["schemas"]["EmployeeFacetCount"][];
+            /** @description With with_departments, each department in the reader's range that has people, counted with the units under it and with every filter except the place filters. */
+            departments?: {
+                id: components["schemas"]["Uuid"];
+                name: string;
+                /** @description The nearest department above it in this list; null directly under a workplace. */
+                parent_id: components["schemas"]["Uuid"] | null;
+                legal_entity_id: components["schemas"]["Uuid"] | null;
+                /** @description The workplace it sits at today. */
+                workplace_id: components["schemas"]["Uuid"] | null;
+                /** Format: int64 */
+                count: number;
+            }[];
             review: {
                 /**
                  * Format: int64
@@ -47606,8 +47618,14 @@ export interface operations {
                 in_probation?: boolean;
                 /** @description True selects employees without a recorded statutory register address; false selects those with an address. */
                 address_missing?: boolean;
-                /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
+                /** @description Only employees bound to this OrgUnit (direct members, unless include_sub_units is true). */
                 org_unit_id?: components["schemas"]["Uuid"];
+                /** @description true also takes the people of every unit under org_unit_id. */
+                include_sub_units?: boolean;
+                /** @description Only employees hired on this day or later. */
+                hired_from?: string;
+                /** @description Only employees hired on this day or earlier. */
+                hired_to?: string;
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
                 legal_entity_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment names this workplace. */
@@ -47970,8 +47988,14 @@ export interface operations {
                 home_branch_review_required?: boolean;
                 /** @description Filter to employees whose import identity resolution needs review (true) or not (false). */
                 identity_review_required?: boolean;
-                /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
+                /** @description Only employees bound to this OrgUnit (direct members, unless include_sub_units is true). */
                 org_unit_id?: components["schemas"]["Uuid"];
+                /** @description true also takes the people of every unit under org_unit_id. */
+                include_sub_units?: boolean;
+                /** @description Only employees hired on this day or later. */
+                hired_from?: string;
+                /** @description Only employees hired on this day or earlier. */
+                hired_to?: string;
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
                 legal_entity_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment names this workplace. */
@@ -48043,8 +48067,16 @@ export interface operations {
                 in_probation?: boolean;
                 /** @description true selects employees without a recorded statutory register address; false selects all other records. Review counts ignore this filter, while total and the other facet groups apply it. */
                 address_missing?: boolean;
-                /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
+                /** @description Only employees bound to this OrgUnit (direct members, unless include_sub_units is true). */
                 org_unit_id?: components["schemas"]["Uuid"];
+                /** @description true also takes the people of every unit under org_unit_id. */
+                include_sub_units?: boolean;
+                /** @description Only employees hired on this day or later. */
+                hired_from?: string;
+                /** @description Only employees hired on this day or earlier. */
+                hired_to?: string;
+                /** @description true also answers departments. */
+                with_departments?: boolean;
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
                 legal_entity_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment names this workplace. */
