@@ -46,7 +46,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
         &w,
         w.in_a,
         json!({
-            "nationality": "VN", "residence_status": "E-7-1", "first_hire_date": "2001-03-02",
+            "nationality": "VN", "residence_status": "E-7-1", "residence_end_date": "2027-02-20", "first_hire_date": "2001-03-02",
             "leave_base_date": "2024-01-01", "leave_settlement_basis": "fiscal_year",
             "work_arrangement": "ROTATION", "qualifications": ["Electrician", " Electrician", "Welder"],
             "severance_interim_date": "2023-12-31", "personal_email": "Avery@Example.com",
@@ -60,6 +60,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
     let facts = w.hr.personal_facts(w.hr(w.hr_one), w.in_a).await.unwrap();
     assert_eq!(facts.residence_status.as_deref(), Some("E-7"));
     assert!(facts.residence_statuses.iter().any(|s| s.code == "E-9"));
+    assert_eq!(facts.residence_end_date.as_deref(), Some("2027-02-20"));
     assert_eq!(facts.first_hire_date.as_deref(), Some("2001-03-02"));
     assert_eq!(facts.leave_settlement_basis.as_deref(), Some("FISCAL_YEAR"));
     assert_eq!(facts.work_arrangement.as_deref(), Some("ROTATION"));
@@ -68,7 +69,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
         Some(vec!["Electrician".to_owned(), "Welder".to_owned()])
     );
     let rows = ledger(&pool, w.in_a).await;
-    assert_eq!(rows.len(), 11);
+    assert_eq!(rows.len(), 12);
     let listed = rows
         .iter()
         .find(|(field, _, _)| field == "qualifications")
@@ -97,6 +98,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
         (&json!("VN"), &json!("E-7"), &json!("ROTATION"))
     );
     assert_eq!(item["qualifications"], json!(["Electrician", "Welder"]));
+    assert_eq!(item["residence_end_date"], "2027-02-20");
     assert_eq!(item["severance_interim_date"], "2023-12-31");
 
     // A nationality that would leave the recorded status without a foreign one is refused.
