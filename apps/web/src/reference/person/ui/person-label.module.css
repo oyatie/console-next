@@ -4,4 +4,6 @@
 .name > span { flex: none; }
 .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line { flex-direction: row; align-items: baseline; gap: var(--space-2); }
+.line .name { flex: none; max-width: 100%; }
 .wrap .detail { white-space: normal; overflow-wrap: anywhere; }

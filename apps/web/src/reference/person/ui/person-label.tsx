@@ -5,9 +5,10 @@ import { Chip } from "../../../ui/chip";
 import { personLabel, type PersonIdentity } from "../present";
 import s from "./person-label.module.css";
 
-export function PersonLabel({ person, peers, linked = true, wrap = false, details = true }: { person: PersonIdentity; peers?: readonly PersonIdentity[]; linked?: boolean; wrap?: boolean; details?: boolean }) {
+/** `line`: name and detail on one line, for a list whose rows are one line high. */
+export function PersonLabel({ person, peers, linked = true, wrap = false, line = false, details = true }: { person: PersonIdentity; peers?: readonly PersonIdentity[]; linked?: boolean; wrap?: boolean; line?: boolean; details?: boolean }) {
   const label = personLabel(person, peers);
-  const content = <bdi className={`${s.label} ${wrap ? s.wrap : ""}`} title={label.text}>
+  const content = <bdi className={`${s.label} ${wrap ? s.wrap : ""} ${line ? s.line : ""}`} title={label.text}>
     <bdi className={s.name}><bdi className={s.text}>{label.name}</bdi>{label.sameName && <Chip>{t("people.sameName.chip")}</Chip>}</bdi>
     {details && <bdi className={`${s.detail} t-xs muted`}>{label.detail}</bdi>}
   </bdi>;

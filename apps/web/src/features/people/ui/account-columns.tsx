@@ -17,7 +17,7 @@ export const accountColumns = (peers: readonly Person[], open?: string): LongCol
     id: "name",
     header: t("accounts.col.name"),
     // The ops account is the one preset: named as such, never by a role title.
-    cell: (p) => <>{p.id === open ? <strong aria-current="true"><PersonLabel person={p} peers={peers} linked={false} /></strong> : <PersonLabel person={p} peers={peers} linked={false} />}{p.is_tenant_ops && <> <Chip tone="info">{t("accounts.ops")}</Chip></>}</>,
+    cell: (p) => <>{p.id === open ? <strong aria-current="true"><PersonLabel line person={p} peers={peers} linked={false} /></strong> : <PersonLabel line person={p} peers={peers} linked={false} />}{p.is_tenant_ops && <> <Chip tone="info">{t("accounts.ops")}</Chip></>}</>,
     rowHeader: true,
     width: "40%",
   },

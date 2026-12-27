@@ -8,6 +8,7 @@ import { Button } from "../../../ui/button/button";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordHighlightBand, RecordPaneSection, RecordSummaryList } from "../../../ui/patterns/list-record-parts";
 import { describeEvent, eventLine } from "../present";
+import { InviteButton } from "./invite-button";
 import type { Card } from "./use-card";
 
 type PanelItem = ComponentProps<typeof KeyValue>["items"][number];
@@ -29,7 +30,7 @@ export function RosterPanelTabBody({
   certsItems,
   attMonthData,
   next,
-  linked,
+  account,
   openCard,
 }: {
   active: string;
@@ -44,7 +45,8 @@ export function RosterPanelTabBody({
   certsItems: CertItem[];
   attMonthData: AttMonth | undefined;
   next: { date: string; what: string } | null | undefined;
-  linked: { display_name?: string | null; sign_in_id?: string | null; id: string } | undefined;
+  /** The person's sign-in account; undefined until read, and for a reader who may not see accounts. */
+  account: { linked: { display_name?: string | null; sign_in_id?: string | null; id: string } | undefined } | undefined;
   openCard: (act?: string, tab?: "events" | "docs" | "ledger" | "access") => void;
 }) {
   const e = d.employee;
@@ -127,6 +129,7 @@ export function RosterPanelTabBody({
     );
   }
   if (active === "account") {
+    const linked = account?.linked;
     return (
       <RecordPaneSection title={t("people.panel.tab.account")}>
         <KeyValue
@@ -135,10 +138,11 @@ export function RosterPanelTabBody({
             {
               key: "acct",
               label: t("people.account.title"),
-              value: linked ? `${linked.display_name || linked.sign_in_id || linked.id} · ${t("people.panel.account.linked")}` : t("people.panel.account.unlinked"),
+              value: linked ? `${linked.display_name || linked.sign_in_id || linked.id} · ${t("people.panel.account.linked")}` : account ? t("people.panel.account.unlinked") : "—",
             },
           ]}
         />
+        {account && !linked && e.status !== "EXITED" && <InviteButton size="sm" employeeId={e.id} />}
       </RecordPaneSection>
     );
   }

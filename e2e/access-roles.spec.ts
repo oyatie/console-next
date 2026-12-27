@@ -22,7 +22,7 @@ test("pilot roles: no presets, a role made in setup, granted for go-live, enforc
   await admin.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "권한" }).click();
   await expect(admin).toHaveURL(/\/access\/roles$/);
   await expect(admin.getByRole("heading", { name: "역할이 없습니다" })).toBeVisible();
-  await expect(admin.getByText("설정 단계 · 부여는 운영 시작과 함께 적용됩니다")).toBeVisible();
+  await expect(admin.getByRole("main").getByText("설정 단계", { exact: true })).toBeVisible();
   await expectAccessible(admin, "roles (empty)");
 
   // A role from the grid: view on HR records and the organization. Nothing is preselected.
