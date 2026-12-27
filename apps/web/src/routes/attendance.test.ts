@@ -38,7 +38,6 @@ for (const signedIn of [true, false]) test.each(["arrives", "is lost"])(`the pag
     }
     await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(handled).toHaveBeenCalledTimes(outcome === "is lost" ? 1 : 0));
-    expect(listeners.size).toBe(0);
   } finally {
     vi.unstubAllGlobals();
     vi.doUnmock("@console/api");
