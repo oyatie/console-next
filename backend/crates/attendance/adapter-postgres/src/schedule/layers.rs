@@ -11,7 +11,8 @@ use serde_json::json;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use super::org::{load_org, load_roster};
+use super::org::{Person, load_org, load_roster};
+use super::placed::person_near;
 use super::preview::{authorize_scope, branch_of, preview, reach};
 use super::universe::{Universe, today_kst};
 use super::{
@@ -78,6 +79,20 @@ async fn plan(
     let excused = owing_no_schedule(tx, caller.org_id, input.effective_from, &ids).await?;
     let p = preview(caller, &u, &roster, &excused, input, today_kst(), &closed)?;
     Ok((u, p))
+}
+
+/// Who a scope is opened for: the person it names, before they start and after they left too.
+/// Every other scope is judged by itself.
+async fn opened(
+    tx: &mut Transaction<'_, Postgres>,
+    level: Level,
+    id: Uuid,
+) -> Result<Vec<Person>, ScheduleStoreError> {
+    if level != Level::Person {
+        return Ok(Vec::new());
+    }
+    let person = person_near(tx, id, today_kst()).await?;
+    Ok(person.map(|(_, p)| p).into_iter().collect())
 }
 
 impl PgAttendanceStore {
@@ -193,7 +208,7 @@ impl PgAttendanceStore {
                 let layer = super::universe::layer_from_row(&row)?;
                 let org = load_org(tx).await?;
                 let u = Universe::load(tx, org, (layer.from.year(), layer.from.year())).await?;
-                let roster = load_roster(tx, today_kst(), (layer.level == Level::Person).then_some(layer.scope_id)).await?;
+                let roster = opened(tx, layer.level, layer.scope_id).await?;
                 authorize_scope(&caller, &u, &roster, layer.level, layer.scope_id)?;
                 let status: String = row.try_get("status")?;
                 if status != "ACTIVE" {
@@ -222,7 +237,7 @@ impl PgAttendanceStore {
                 let today = today_kst();
                 let org = load_org(tx).await?;
                 let u = Universe::load(tx, org, (today.year(), today.year())).await?;
-                let roster = load_roster(tx, today, (level == Level::Person).then_some(scope_id)).await?;
+                let roster = opened(tx, level, scope_id).await?;
                 authorize_scope(&caller, &u, &roster, level, scope_id)?;
                 let items = reads(tx, &u, caller.org_wide, "l.scope_kind = $2 AND COALESCE(l.legal_entity_id, l.workplace_id, l.org_unit_id, l.crew_id, l.employee_id) = $1", scope_id, Some(level.as_str())).await?;
                 Ok(Items { items })

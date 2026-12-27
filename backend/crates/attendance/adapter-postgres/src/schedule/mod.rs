@@ -13,6 +13,7 @@ mod layers;
 pub(crate) mod moves;
 pub(crate) mod org;
 mod patterns;
+mod placed;
 pub(crate) mod preview;
 pub(crate) mod read;
 pub use console_attendance_domain::schedule::DayKind;

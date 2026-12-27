@@ -7,6 +7,7 @@ mod calendar_refusals;
 mod layers;
 mod levels;
 mod moves;
+mod placed;
 mod refusals;
 mod stored_order;
 mod support;
