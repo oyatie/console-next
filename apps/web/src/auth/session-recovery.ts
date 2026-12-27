@@ -16,5 +16,5 @@ export function sessionRecovery(reason: string | null) {
 /** What the sign-in page says to somebody whose account or company is shut: nobody signs in here again. */
 export function shutOut(reason: string | null) {
   const recovery = sessionRecovery(reason);
-  return "bare" in recovery && !recovery.code ? recovery.bare : undefined;
+  return recovery.code ? undefined : recovery.bare;
 }
