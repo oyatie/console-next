@@ -48,13 +48,15 @@ beforeAll(() => Promise.all([loadCatalog("ko"), consoleRosterLayout.preload()]))
 beforeEach(() => { state.refused = false; state.settingsFailed = false; state.staleWindow = undefined; state.org = false; state.loading = false; state.empty = false; state.firstRun = false; state.voided = false; state.search = {}; table.mockClear(); rosterRead.mockClear(); arrangement.mockClear(); });
 const render = () => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
-  try { return renderToStaticMarkup(<QueryClientProvider client={client}><RosterPage manage={false} /></QueryClientProvider>); }
+  try { return renderToStaticMarkup(<QueryClientProvider client={client}><RosterPage manage={false} switcher={<i data-switcher="" />} /></QueryClientProvider>); }
   finally { client.clear(); }
 };
 
 test("refused organization facets do not replace an admitted roster", () => {
   const html = render();
   expect(html).toContain("roster rows");
+  // The way from the employees to their accounts stands above the list.
+  expect(html).toContain("data-switcher");
   expect(html).not.toContain('aria-label="이 화면에 접근 권한이 없습니다"');
   expect(html).not.toContain("범위 · 전체 · 변경");
   expect(html).not.toContain('data-tone="warn"');

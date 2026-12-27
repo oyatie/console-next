@@ -59,7 +59,7 @@ export function AccountPick({
       loading={loading || settling || search.isFetching}
       total={total}
       readError={!settling && search.error ? failureText(search.error) : undefined}
-      empty={<>{t("access.grants.pick.none")} <Link to="/people" search={{ view: "accounts", act: "invite" }}>{t("access.grants.pick.invite")}</Link></>}
+      empty={<>{t("access.grants.pick.none")} <Link to="/people" search={{ view: "accounts", act: "invite" }}>{t("accounts.invite")}</Link></>}
     />
   );
 }

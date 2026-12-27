@@ -143,7 +143,6 @@ export const enAccess = {
   "access.grants.pick": "Grant access to (name or employee number)",
   "access.grants.pick.group": "Accounts",
   "access.grants.pick.none": "No account matches that name or employee number",
-  "access.grants.pick.invite": "Invite account",
   "access.grants.count": "{count, plural, one {# grant} other {# grants}}",
   "access.grants.none": "No grants",
   "access.grants.none.reason": "Use “Grant access” to assign a role. Without grants, only the ops account can access the console.",

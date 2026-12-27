@@ -1,8 +1,8 @@
 {
   "baseline": {
     "apps/web/src/features/access/ui/access-routes.tsx#BulkScreen": 66,
-    "apps/web/src/features/access/ui/access-routes.tsx#GrantsScreen": 100,
-    "apps/web/src/features/access/ui/access-routes.tsx#PersonScreen": 93,
+    "apps/web/src/features/access/ui/access-routes.tsx#GrantsScreen": 99,
+    "apps/web/src/features/access/ui/access-routes.tsx#PersonScreen": 92,
     "apps/web/src/features/access/ui/access-routes.tsx#ReadyScreen": 9,
     "apps/web/src/features/access/ui/access-routes.tsx#RoleNewScreen": 29,
     "apps/web/src/features/access/ui/access-routes.tsx#RoleScreen": 29,
