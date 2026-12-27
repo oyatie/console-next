@@ -18,9 +18,10 @@ import { DayDetail } from "./day-detail";
 import { EntitySummaryStrip } from "./entity-summary-strip";
 import { IssueGroups } from "./issue-groups";
 import { MonthStateBanner } from "./month-state-banner";
-import { OvertimeTold, useOvertimePress } from "./overtime-press";
+import { OvertimeTold } from "./overtime-press";
 import type { ScopeSelection } from "./scope-picker";
 import type { useDrafts } from "./use-drafts";
+import { useOvertimePress } from "./use-overtime-press";
 import s from "./attendance-console.module.css";
 
 type TreeNode = ScheduleTree["nodes"][number];

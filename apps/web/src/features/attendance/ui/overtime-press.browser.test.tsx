@@ -21,7 +21,8 @@ beforeAll(async () => {
     import { createRoot } from 'react-dom/client';
     import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
     import { loadCatalog } from '@console/i18n';
-    import { OvertimePress, OvertimeTold, useOvertimePress } from '/apps/web/src/features/attendance/ui/overtime-press.tsx';
+    import { OvertimePress, OvertimeTold } from '/apps/web/src/features/attendance/ui/overtime-press.tsx';
+    import { useOvertimePress } from '/apps/web/src/features/attendance/ui/use-overtime-press.ts';
     import '/apps/web/src/app.css';
     await loadCatalog('ko');
     function Screen() {
