@@ -64,7 +64,7 @@ impl PgAttendanceStore {
         let id = Uuid::new_v4();
         with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
             close_month_lock(tx, caller.org_id, month).await?;
-            // No schedule or HR change may commit between judging the days and storing them.
+            // Every change that asks for the payroll period's key waits until the days are judged and stored.
             console_platform_db::lock_close_key(tx, caller.org_id).await?;
             let checks = close_checks(tx, caller.org_id, month, branch).await?;
             // The month's rule, read before this close exists: a new close has no snapshot yet.
@@ -107,8 +107,8 @@ impl PgAttendanceStore {
             records::snapshot::store(tx, caller.org_id, vec![(row, rule, days)], caller.user_id, false).await?;
             close_self_approval::record_if_self_prepared(tx, org, caller.user_id, id, month, next, branch).await;
             if branch.is_none() {
-                // Orders the new lock against clock-ins, the only writes it freezes that do not wait for the close's key:
-                // one that did not see it commits before it. Nobody clocks in from here on, so this comes last.
+                // Clock-ins do not wait for the close's key. Where the new lock refuses them, they read it under this one:
+                // whoever did not see it commits before it, and the others wait from here on, so this comes last.
                 console_platform_db::lock_period_lock_key(
                     tx,
                     console_platform_db::PeriodLockDomain::Payroll,
