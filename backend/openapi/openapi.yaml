@@ -7921,6 +7921,8 @@ paths:
         correction in the same transaction. The named assignee of an
         ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE,
         a note required) even outside the HR tier.
+        A correction of base_pay or pay_unit is applied or declined only with the payroll right over the
+        person as well (403 pay_right_required).
       security:
       - bearerAuth: []
       parameters:
@@ -10447,7 +10449,9 @@ paths:
         people whose record was read and the fields, never the values. Every selected employee is returned in id order with outcome CHANGE, PENDING (a high-risk
         field goes to a second person), UNCHANGED (every value already recorded) or REFUSED with the failed
         precondition (stale_record, exit_date_needs_exit, employee_number_in_use, employee_merged,
-        employee_correction_sole_holder_refused, a field's validation, ...), and the exact counts.
+        employee_correction_sole_holder_refused, a field's validation, ...), and the exact counts. A recorded
+        base_pay or pay_unit is REFUSED with pay_right_required, whatever the value, without the payroll right
+        over the person.
         preview_digest binds the commit; preview_id is the job id and the sole holder's step-up object.
         Needs employee_directory_manage org-wide.
       security:
@@ -12537,7 +12541,9 @@ paths:
         step_up_required without, step_up_failed when it does not verify),
         unless `authz.sole_holder.mode` is `refuse` (403). Cedar
         change_request_decide decides the sole holder's self-decision. A field
-        that holds no value yet is a first recording and applies at once. Only
+        that holds no value yet is a first recording and applies at once. A
+        recorded `base_pay` or `pay_unit` also needs the payroll right over the
+        person (403 `pay_right_required`, whatever the value). Only
         `job`, `work_email` and `probation_end_date` may be cleared (null).
         `position_id` (a promotion or transfer) and the placement text twins
         `company`, `worksite_name`, `worksite_address` and `org_unit` (the
@@ -12736,8 +12742,9 @@ paths:
       operationId: listEmployeeContracts
       summary: Contract history of an employee (EMP-MODEL G1)
       description: Every recorded contract row, newest start first, including rows a later correction superseded
-        (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). Wages are
-        compensation, so this takes org-wide employee_directory_manage; each read leaves an access log row.
+        (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). This takes
+        employee_directory_manage over the person; the wage and its unit are null (pay_withheld) without the payroll right.
+        Each read leaves an access log row.
       security:
       - bearerAuth: []
       parameters:
@@ -12774,11 +12781,16 @@ paths:
                           type: [string, 'null']
                           format: date
                         wage_won:
-                          type: integer
+                          type: [integer, 'null']
                           format: int64
                         pay_unit:
-                          type: string
-                          enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+                          type: [string, 'null']
+                          enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         weekly_minutes:
                           type: [integer, 'null']
                         daily_minutes:
@@ -12838,7 +12850,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [kind, start_date, wage_won, pay_unit]
+              required: [kind, start_date]
               properties:
                 kind:
                   type: string
@@ -12853,6 +12865,10 @@ paths:
                   type: integer
                   format: int64
                   minimum: 0
+                  description: Stated together with pay_unit, or both omitted. Omitted, the recorded pay stays - that of the
+                    corrected row, of the contract running before the new one, or of the profile while there is no contract.
+                    A first pay may be stated by whoever keeps the record; once one is recorded, stating it needs the payroll
+                    right over the person (403 pay_right_required, whatever the amount).
                 pay_unit:
                   type: string
                   enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
@@ -12907,11 +12923,16 @@ paths:
                     type: [string, 'null']
                     format: date
                   wage_won:
-                    type: integer
+                    type: [integer, 'null']
                     format: int64
                   pay_unit:
-                    type: string
-                    enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+                    type: [string, 'null']
+                    enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                  pay_withheld:
+                    type: boolean
+                    description: >-
+                      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                      their own record; the amount and its unit are left out. Absent otherwise.
                   weekly_minutes:
                     type: [integer, 'null']
                   daily_minutes:
@@ -12952,11 +12973,16 @@ paths:
                     type: [string, 'null']
                     format: date
                   wage_won:
-                    type: integer
+                    type: [integer, 'null']
                     format: int64
                   pay_unit:
-                    type: string
-                    enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+                    type: [string, 'null']
+                    enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                  pay_withheld:
+                    type: boolean
+                    description: >-
+                      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                      their own record; the amount and its unit are left out. Absent otherwise.
                   weekly_minutes:
                     type: [integer, 'null']
                   daily_minutes:
@@ -13166,6 +13192,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -13199,6 +13230,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -13232,7 +13268,8 @@ paths:
         precondition_missing for a write without its test; 409 field_conflict (error.refusals lists pointer, current,
         at) when a tested value changed, unless the record already holds the written value. Tests are checked against
         the record as read, so /birth_date is tested against its mask; any write to a recorded /birth_date is 409
-        correction_required whatever its value. Audited as
+        correction_required whatever its value. A write to a recorded pay is 403 pay_right_required, whatever its value,
+        without the payroll right over the person. Audited as
         employee.facts.update with field names only.
         403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person); nothing is written. Another holder in scope, or the ops account as the sole holder (audited authz.own_record.break_glass with review_required), records it (people-self-33).
       security:
@@ -13300,6 +13337,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -13333,6 +13375,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -14295,6 +14342,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -14328,6 +14380,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -19280,7 +19337,8 @@ paths:
       description: >-
         Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction.
         Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are
-        immutable. Errors include a support trace_id.
+        immutable. A certificate with the item wage is issued only with the payroll right over the person
+        (403 pay_right_required). Errors include a support trace_id.
       security:
         - bearerAuth: []
       responses:
@@ -19371,7 +19429,8 @@ paths:
       description: >-
         Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction.
         Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are
-        immutable. Errors include a support trace_id.
+        immutable; the snapshot leaves out wage for a reader without the payroll right over the person.
+        Errors include a support trace_id.
       security:
         - bearerAuth: []
       responses:
@@ -19423,7 +19482,8 @@ paths:
       description: >-
         Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction.
         Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are
-        immutable. Errors include a support trace_id.
+        immutable. A certificate with the item wage is issued only with the payroll right over the person
+        (403 pay_right_required). Errors include a support trace_id.
       security:
         - bearerAuth: []
       responses:
@@ -47155,6 +47215,8 @@ components:
           description: >-
             The request's details. In `changes`, a birth date, address, phone or personal email is the
             reveal mask, never the value; only POST /api/v1/employees/{id}/reveal returns a recorded one.
+            `base_pay` and `pay_unit` are null for a reader who neither filed the request nor holds the
+            payroll right over the person.
         reason_code:
           type: string
         note:
@@ -51968,12 +52030,17 @@ components:
             /api/v1/employees/{id}/reveal returns the number. Omitted for callers without employee_directory_manage
             (read-only directory access); null when not recorded (a profile an import created).
         base_pay:
-          description: Omitted for callers without employee_directory_manage (read-only directory access); null when
-            not recorded (a profile an import created, MR-7).
+          description: Omitted for callers without employee_directory_manage (read-only directory access), and without the
+            payroll right over this person unless it is their own record; null when not recorded.
           type: [string, 'null']
           minLength: 4
           maxLength: 15
           pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+        pay_withheld:
+          type: boolean
+          description: >-
+            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+            their own record; the amount and its unit are left out. Absent otherwise.
         currency:
           type: string
           enum: [KRW]
@@ -54621,12 +54688,17 @@ components:
           description: Omitted for callers without employee_directory_manage (read-only directory access); null when
             not recorded (a profile an import created, MR-7).
         base_pay:
-          description: Omitted for callers without employee_directory_manage (read-only directory access); null when
-            not recorded (a profile an import created, MR-7).
+          description: Omitted for callers without employee_directory_manage (read-only directory access), and without the
+            payroll right over this person unless it is their own record; null when not recorded.
           type: [string, 'null']
           minLength: 4
           maxLength: 15
           pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+        pay_withheld:
+          type: boolean
+          description: >-
+            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+            their own record; the amount and its unit are left out. Absent otherwise.
         currency:
           type: string
           enum: [KRW]

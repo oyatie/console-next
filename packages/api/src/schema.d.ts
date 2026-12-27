@@ -3987,7 +3987,7 @@ export interface paths {
         put?: never;
         /**
          * Apply, decline or withdraw a change request
-         * @description BW-17. APPLY and DECLINE are decided by Cedar change_request_decide: the HR tier's and never the requester's (422 change_request_self_decision); a named assignee is the only second person. WITHDRAW is the requester's alone. A closed request is 409 change_request_closed. Applying a PROFILE_CORRECTION writes the correction in the same transaction. The named assignee of an ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE, a note required) even outside the HR tier.
+         * @description BW-17. APPLY and DECLINE are decided by Cedar change_request_decide: the HR tier's and never the requester's (422 change_request_self_decision); a named assignee is the only second person. WITHDRAW is the requester's alone. A closed request is 409 change_request_closed. Applying a PROFILE_CORRECTION writes the correction in the same transaction. The named assignee of an ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE, a note required) even outside the HR tier. A correction of base_pay or pay_unit is applied or declined only with the payroll right over the person as well (403 pay_right_required).
          */
         post: operations["decideChangeRequest"];
         delete?: never;
@@ -5057,7 +5057,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a bulk correction of scalar employee fields (MR-27)
-         * @description Grid or "all n people matching the filter". Send either selection + changes (one set of values for every employee the server selection matches; status absent selects everyone but EXITED) or rows (each employee with its own values and optional expected_updated_at pin). No employee field is written and no row is locked; the rows show each person's stored values, so one employee.list_read access log row names the people whose record was read and the fields, never the values. Every selected employee is returned in id order with outcome CHANGE, PENDING (a high-risk field goes to a second person), UNCHANGED (every value already recorded) or REFUSED with the failed precondition (stale_record, exit_date_needs_exit, employee_number_in_use, employee_merged, employee_correction_sole_holder_refused, a field's validation, ...), and the exact counts. preview_digest binds the commit; preview_id is the job id and the sole holder's step-up object. Needs employee_directory_manage org-wide.
+         * @description Grid or "all n people matching the filter". Send either selection + changes (one set of values for every employee the server selection matches; status absent selects everyone but EXITED) or rows (each employee with its own values and optional expected_updated_at pin). No employee field is written and no row is locked; the rows show each person's stored values, so one employee.list_read access log row names the people whose record was read and the fields, never the values. Every selected employee is returned in id order with outcome CHANGE, PENDING (a high-risk field goes to a second person), UNCHANGED (every value already recorded) or REFUSED with the failed precondition (stale_record, exit_date_needs_exit, employee_number_in_use, employee_merged, employee_correction_sole_holder_refused, a field's validation, ...), and the exact counts. A recorded base_pay or pay_unit is REFUSED with pay_right_required, whatever the value, without the payroll right over the person. preview_digest binds the commit; preview_id is the job id and the sole holder's step-up object. Needs employee_directory_manage org-wide.
          */
         post: operations["previewBulkEmployeeCorrection"];
         delete?: never;
@@ -5715,7 +5715,7 @@ export interface paths {
         head?: never;
         /**
          * Correct employee master data
-         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile gets one from its first `employment_type`; other profile fields without it are 409 `employee_profile_missing`, except `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
+         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. A recorded `base_pay` or `pay_unit` also needs the payroll right over the person (403 `pay_right_required`, whatever the value). Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile gets one from its first `employment_type`; other profile fields without it are 409 `employee_profile_missing`, except `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
          */
         patch: operations["correctEmployee"];
         trace?: never;
@@ -5773,7 +5773,7 @@ export interface paths {
         };
         /**
          * Contract history of an employee (EMP-MODEL G1)
-         * @description Every recorded contract row, newest start first, including rows a later correction superseded (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). Wages are compensation, so this takes org-wide employee_directory_manage; each read leaves an access log row.
+         * @description Every recorded contract row, newest start first, including rows a later correction superseded (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). This takes employee_directory_manage over the person; the wage and its unit are null (pay_withheld) without the payroll right. Each read leaves an access log row.
          */
         get: operations["listEmployeeContracts"];
         put?: never;
@@ -5861,7 +5861,7 @@ export interface paths {
         head?: never;
         /**
          * Edit the facts with JSON Patch (concurrent-editing ME-6)
-         * @description A JSON Patch where every write is preceded by a `test` of its base value. It records facts that hold no value yet; each write goes through the MR-8 correction path and is ledgered (reason FIRST_RECORD). Writable paths are /birth_date, /work_email, /id_type, /employment/base_pay_won with /employment/pay_unit (together; the pay counts as recorded once its unit is), and /employment/probation_end_date. A value already recorded is changed only by a correction (PATCH /api/v1/employees/{id}), 409 correction_required. 422 precondition_missing for a write without its test; 409 field_conflict (error.refusals lists pointer, current, at) when a tested value changed, unless the record already holds the written value. Tests are checked against the record as read, so /birth_date is tested against its mask; any write to a recorded /birth_date is 409 correction_required whatever its value. Audited as employee.facts.update with field names only. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person); nothing is written. Another holder in scope, or the ops account as the sole holder (audited authz.own_record.break_glass with review_required), records it (people-self-33).
+         * @description A JSON Patch where every write is preceded by a `test` of its base value. It records facts that hold no value yet; each write goes through the MR-8 correction path and is ledgered (reason FIRST_RECORD). Writable paths are /birth_date, /work_email, /id_type, /employment/base_pay_won with /employment/pay_unit (together; the pay counts as recorded once its unit is), and /employment/probation_end_date. A value already recorded is changed only by a correction (PATCH /api/v1/employees/{id}), 409 correction_required. 422 precondition_missing for a write without its test; 409 field_conflict (error.refusals lists pointer, current, at) when a tested value changed, unless the record already holds the written value. Tests are checked against the record as read, so /birth_date is tested against its mask; any write to a recorded /birth_date is 409 correction_required whatever its value. A write to a recorded pay is 403 pay_right_required, whatever its value, without the payroll right over the person. Audited as employee.facts.update with field names only. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person); nothing is written. Another holder in scope, or the ops account as the sole holder (audited authz.own_record.break_glass with review_required), records it (people-self-33).
          */
         patch: operations["patchEmploymentFacts"];
         trace?: never;
@@ -8682,7 +8682,7 @@ export interface paths {
         put?: never;
         /**
          * issueCertificate
-         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. Errors include a support trace_id.
+         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. A certificate with the item wage is issued only with the payroll right over the person (403 pay_right_required). Errors include a support trace_id.
          */
         post: operations["issueCertificate"];
         delete?: never;
@@ -8720,7 +8720,7 @@ export interface paths {
         };
         /**
          * getCertificate
-         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. Errors include a support trace_id.
+         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable; the snapshot leaves out wage for a reader without the payroll right over the person. Errors include a support trace_id.
          */
         get: operations["getCertificate"];
         put?: never;
@@ -8742,7 +8742,7 @@ export interface paths {
         put?: never;
         /**
          * reissueCertificate
-         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. Errors include a support trace_id.
+         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. A certificate with the item wage is issued only with the payroll right over the person (403 pay_right_required). Errors include a support trace_id.
          */
         post: operations["reissueCertificate"];
         delete?: never;
@@ -21068,7 +21068,7 @@ export interface components {
             subject_id: components["schemas"]["Uuid"];
             subject_name?: string | null;
             subject_number?: string | null;
-            /** @description The request's details. In `changes`, a birth date, address, phone or personal email is the reveal mask, never the value; only POST /api/v1/employees/{id}/reveal returns a recorded one. */
+            /** @description The request's details. In `changes`, a birth date, address, phone or personal email is the reveal mask, never the value; only POST /api/v1/employees/{id}/reveal returns a recorded one. `base_pay` and `pay_unit` are null for a reader who neither filed the request nor holds the payroll right over the person. */
             payload: {
                 [key: string]: unknown;
             };
@@ -23627,8 +23627,10 @@ export interface components {
             employment_type: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN";
             /** @description The reveal mask (the prefix and last four digits) for employee_directory_manage; only POST /api/v1/employees/{id}/reveal returns the number. Omitted for callers without employee_directory_manage (read-only directory access); null when not recorded (a profile an import created). */
             phone_e164?: string | null;
-            /** @description Omitted for callers without employee_directory_manage (read-only directory access); null when not recorded (a profile an import created, MR-7). */
+            /** @description Omitted for callers without employee_directory_manage (read-only directory access), and without the payroll right over this person unless it is their own record; null when not recorded. */
             base_pay?: string | null;
+            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+            pay_withheld?: boolean;
             /** @enum {string} */
             currency: "KRW";
             /**
@@ -24860,8 +24862,10 @@ export interface components {
             employment_type: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | null;
             /** @description Omitted for callers without employee_directory_manage (read-only directory access); null when not recorded (a profile an import created, MR-7). */
             phone_e164?: string | null;
-            /** @description Omitted for callers without employee_directory_manage (read-only directory access); null when not recorded (a profile an import created, MR-7). */
+            /** @description Omitted for callers without employee_directory_manage (read-only directory access), and without the payroll right over this person unless it is their own record; null when not recorded. */
             base_pay?: string | null;
+            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+            pay_withheld?: boolean;
             /** @enum {string} */
             currency: "KRW";
             /**
@@ -49533,9 +49537,11 @@ export interface operations {
                             /** Format: date */
                             end_date: string | null;
                             /** Format: int64 */
-                            wage_won: number;
-                            /** @enum {string} */
-                            pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                            wage_won: number | null;
+                            /** @enum {string|null} */
+                            pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             weekly_minutes: number | null;
                             daily_minutes?: number | null;
                             scheduled_days_per_week?: number | null;
@@ -49576,10 +49582,13 @@ export interface operations {
                     start_date: string;
                     /** Format: date */
                     end_date?: string | null;
-                    /** Format: int64 */
-                    wage_won: number;
+                    /**
+                     * Format: int64
+                     * @description Stated together with pay_unit, or both omitted. Omitted, the recorded pay stays - that of the corrected row, of the contract running before the new one, or of the profile while there is no contract. A first pay may be stated by whoever keeps the record; once one is recorded, stating it needs the payroll right over the person (403 pay_right_required, whatever the amount).
+                     */
+                    wage_won?: number;
                     /** @enum {string} */
-                    pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                    pay_unit?: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                     weekly_minutes?: number | null;
                     /** @description Contractual working minutes in a day. The working day (daily_minutes, scheduled_days_per_week, weekly_paid_minutes) is recorded all together, with weekly_minutes, or not at all (422 contract_schedule_incomplete). It must fit its week, daily_minutes at most weekly_minutes at most daily_minutes times scheduled_days_per_week, and weekly_paid_minutes at most weekly_minutes (422 contract_schedule_invalid). A correction that omits all three keeps the corrected row's working day. The settlement derives the ordinary daily wage from it. */
                     daily_minutes?: number | null;
@@ -49607,9 +49616,11 @@ export interface operations {
                         /** Format: date */
                         end_date: string | null;
                         /** Format: int64 */
-                        wage_won: number;
-                        /** @enum {string} */
-                        pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                        wage_won: number | null;
+                        /** @enum {string|null} */
+                        pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                        /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                        pay_withheld?: boolean;
                         weekly_minutes: number | null;
                         daily_minutes?: number | null;
                         scheduled_days_per_week?: number | null;
@@ -49639,9 +49650,11 @@ export interface operations {
                         /** Format: date */
                         end_date: string | null;
                         /** Format: int64 */
-                        wage_won: number;
-                        /** @enum {string} */
-                        pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                        wage_won: number | null;
+                        /** @enum {string|null} */
+                        pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                        /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                        pay_withheld?: boolean;
                         weekly_minutes: number | null;
                         daily_minutes?: number | null;
                         scheduled_days_per_week?: number | null;
@@ -49797,6 +49810,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -49814,6 +49829,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -49875,6 +49892,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -49892,6 +49911,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -50606,6 +50627,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -50623,6 +50646,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
