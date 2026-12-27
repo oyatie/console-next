@@ -139,6 +139,7 @@ export const enAttendance = {
   "attendance.monthConsole.filter.overtime": "Overtime only",
   "attendance.monthConsole.closeStatus.open": "Open",
   "attendance.monthConsole.closeStatus.partly": "Partly closed",
+  "attendance.monthConsole.closeStatus.partlyReopened": "Partly closed · provisional",
   "attendance.monthConsole.actions.reviewIssues": "Review exceptions",
   "attendance.monthConsole.closeBlocked.blocking": "Resolve {count, number} blocking items before closing the month",
   "attendance.monthConsole.closeBlocked.closed": "This month is already closed",

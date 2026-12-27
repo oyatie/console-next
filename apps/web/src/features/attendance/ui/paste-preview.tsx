@@ -36,7 +36,7 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
     const row = groups.get(person.employee_id) ?? { key: person.employee_id, employeeNumber: person.employee_number, name: person.name, sourceName: identity?.name || null, department: identity?.department || null, writable: 0, locked: 0, values: {} };
     const taken = takes(person, cell.date);
     row[taken ? "writable" : "locked"] += 1;
-    row.values[cell.date] = taken ? cell.value : <span className="muted">{cell.value} · {t(person.on?.(cell.date) === false ? "attendanceSchedule.offSheet" : "periodLocks.strip.state.locked")}</span>;
+    row.values[cell.date] = taken ? cell.value : <span className="muted">{cell.value} · {t(person.own ? "attendanceRecords.grid.ownTag" : person.on?.(cell.date) === false ? "attendanceSchedule.offSheet" : "attendance.close.closed")}</span>;
     groups.set(person.employee_id, row);
   }
   const rows = [...groups.values()];

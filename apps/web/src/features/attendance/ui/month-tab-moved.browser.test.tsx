@@ -127,6 +127,9 @@ test("a month is closed above the grid only while no day shown takes writes", as
   await browserExpect(page.getByText(t("attendance.monthConsole.closeStatus.partly"), { exact: true })).toBeVisible();
   await day("2026-12-15", "Choi").click();
   await browserExpect(closedMonth()).toHaveCount(0);
+  // Under a period unlock the days beside the closed ones are provisional: the month says both.
+  await open("2026-12-15", "2026-12-15", [{ ...choi, month_state: { state: "REOPENED", lock_id: "lock" } }, lee]);
+  await browserExpect(page.getByText(t("attendance.monthConsole.closeStatus.partlyReopened"), { exact: true })).toBeVisible();
 });
 
 test("a day after somebody left is no closed day", async () => {
