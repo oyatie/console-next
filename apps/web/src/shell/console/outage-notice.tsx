@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { i18n, loadCatalog } from "@console/i18n";
 import { healthStatus, pickLocalized, STATUS_PAGE_URL } from "../../features/health/api/active-status";
 import { chunk } from "../../lib/chunk-guard";
@@ -26,9 +26,9 @@ export function OutageNotice() {
   );
 }
 
-/** Beside a sign-in the server did not answer: the reported outage, or the way to the status page. */
-export function UnansweredSignIn() {
+/** A sign-in the server did not answer: the reported outage says why, else what failed and the way to the status page. */
+export function UnansweredSignIn({ children }: { children: ReactNode }) {
   const outage = useSyncExternalStore(healthStatus.subscribe, () => healthStatus.get().outage, () => null);
   useEffect(() => healthStatus.mount(true), []);
-  return outage ? <OutageNotice /> : <StatusPageLink />;
+  return outage ? <OutageNotice /> : <>{children}<StatusPageLink /></>;
 }

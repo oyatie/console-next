@@ -138,7 +138,8 @@ test("a chat app's own browser says where to go before anything fails, and hands
   await page.getByRole("button", { name: "Copy address" }).click();
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await copied()).toBe(address.href);
-  // The app may be wrong about itself: the way in stays.
+  // The app may be wrong about itself: the way in stays, and the box beside the code says what belongs in it.
+  expect((await page.getByText("Date of birth").boundingBox())!.width).toBeGreaterThan(50);
   await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
 });
 
@@ -168,6 +169,7 @@ test("a sign-in the server does not answer says the outage the public status fil
   await expect(page.getByRole("main")).not.toContainText("Service outage in progress");
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(page.getByRole("main")).toContainText("Service outage in progress");
+  await expect(page.getByRole("alert")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "View status page" })).toHaveCount(1);
 });
 

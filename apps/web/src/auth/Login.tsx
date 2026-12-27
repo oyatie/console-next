@@ -16,8 +16,9 @@ import { announce } from "../lib/react/announce";
 import { consentDestination, rememberInterrupted } from "../lib/react/session";
 import { UnansweredSignIn } from "../shell/console/outage-notice";
 import { IDLE_EXPIRED } from "./idle";
+import { OtherBrowser } from "./other-browser";
+import { usePasskeyObstacle } from "./passkey-obstacle";
 import { SignInHelp } from "./sign-in-help";
-import { OtherBrowser, usePasskeyObstacle } from "./other-browser";
 import { autofillPaused, rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
 import { chunk } from "../lib/chunk-guard";
@@ -213,15 +214,15 @@ export function Login() {
     : cancelled ? (registered ? t("auth.login.cancelled", { at: fmtDateTime(registered) }) : t("auth.login.cancelledUnknown"))
     : enrolled ? t("auth.login.enrolled")
     : idle ? t("auth.login.idle") : null;
+  const failed = error && (
+    <Banner tone="danger" live="assertive">
+      {error}
+      {recovery === "code" && <div>{t(birthAsked ? "auth.login.codeOrBirthRejected" : "auth.login.codeRejected")}</div>}
+    </Banner>
+  );
   const notices = (
     <>
-      {error && (
-        <Banner tone="danger" live="assertive">
-          {error}
-          {recovery === "code" && <div>{t(birthAsked ? "auth.login.codeOrBirthRejected" : "auth.login.codeRejected")}</div>}
-        </Banner>
-      )}
-      {down && <UnansweredSignIn />}
+      {down ? <UnansweredSignIn>{failed}</UnansweredSignIn> : failed}
       {notice && <Banner live="polite" tone={obstacle ? "warn" : "info"} actions={obstacle && obstacle !== "lock" && <OtherBrowser address={address} />}>{notice}</Banner>}
     </>
   );

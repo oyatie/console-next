@@ -76,7 +76,8 @@
   background: transparent;
 }
 
-.secondary form[data-code-summary] label {
+/* Only the code: its label stands in the summary above. */
+.secondary form[data-code-summary] > :first-child label {
   position: absolute;
   width: 1px;
   height: 1px;
