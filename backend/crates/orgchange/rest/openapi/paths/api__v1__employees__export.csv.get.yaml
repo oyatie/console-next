@@ -4,7 +4,9 @@ operationId: exportEmployeesCsv
 summary: Export standardized employee directory CSV
 description: Exports canonical employee fields only. Raw import ledger values, payroll data, account numbers, resident
   identifiers, and import provenance are not included. Takes the GET /api/v1/employees filters and every matching
-  row (no cap), streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required;
+  row (no cap), headed and worded as the Korean import form (name, employee number, legal entity, workplace, department,
+  job, title, employment type, hire date, employment status, exit date, leave left), so the file can be loaded again;
+  streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required;
   the download is logged (excel_export_logs and an employee.export access log event with the row count) before the
   first byte, and a refusal is logged as employee.export_refused.
 security:

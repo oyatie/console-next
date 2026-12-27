@@ -1,8 +1,12 @@
-//! `GET /employees/export.csv`: the list's filtered rows as the standard CSV
+//! `GET /employees/export.csv`: the list's filtered rows as the standard CSV, headed and
+//! worded as the import form, so the file reads in Excel and loads again
 //! (UTF-8 BOM for Excel, formula neutralisation), with its download purpose
 //! logged before the first byte (INF-02, GOV-PEO-1; Notice 2023-6 §8②), then
 //! streamed with no row cap (PEOPLE-B).
 
+use std::sync::LazyLock;
+
+use console_hr_domain::import::form::{form_option_word, korean_heading};
 use console_kernel_core::BranchScope;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::{with_audits, with_org_snapshot};
@@ -37,23 +41,33 @@ pub const EXPORT_PURPOSES: &[&str] = &[
     "OTHER",
 ];
 
-pub(crate) const CSV_HEADER: &str = "company,name,employee_number,org_unit,worksite_name,job,position,hire_date,exit_date,status,leave_remaining\r\n";
-const CSV_COLUMNS: [&str; 11] = [
-    "company",
+/// The import field of each column, which is also its name in the SELECT.
+const CSV_COLUMNS: [&str; 12] = [
     "name",
     "employee_number",
+    "company",
+    "workplace",
     "org_unit",
-    "worksite_name",
     "job",
     "position",
+    "employment_type",
     "hire_date",
-    "exit_date",
     "employment_status",
+    "exit_date",
     "leave_remaining",
 ];
-pub(crate) const EXPORT_SELECT: &str = "SELECT e.company, e.name, e.employee_number, e.org_unit, \
-    e.worksite_name, e.job, e.position, to_char(e.hire_on, 'YYYY-MM-DD') AS hire_date, to_char(e.exit_on, 'YYYY-MM-DD') AS exit_date, entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AS employment_status, \
-    e.leave_remaining::TEXT AS leave_remaining";
+pub(crate) static CSV_HEADER: LazyLock<String> = LazyLock::new(|| {
+    let headings = CSV_COLUMNS.map(|column| korean_heading(column).unwrap_or(column));
+    format!("{}\r\n", headings.join(","))
+});
+pub(crate) const EXPORT_SELECT: &str = concat!(
+    "SELECT ",
+    crate::export_name_sql!(company, "entity_today()"),
+    " AS company, e.name, e.employee_number, e.org_unit, ",
+    crate::export_name_sql!(workplace, "entity_today()"),
+    " AS workplace, p.employment_type, e.job, e.position, to_char(e.hire_on, 'YYYY-MM-DD') AS hire_date, to_char(e.exit_on, 'YYYY-MM-DD') AS exit_date, entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AS employment_status, \
+    e.leave_remaining::TEXT AS leave_remaining"
+);
 /// Rows are sent in chunks of about this many bytes.
 const CHUNK_BYTES: usize = 64 * 1024;
 
@@ -179,7 +193,14 @@ pub(crate) fn push_csv_row(csv: &mut String, row: &sqlx::postgres::PgRow) -> Res
         if index > 0 {
             csv.push(',');
         }
-        csv.push_str(&csv_field(&optional_row_text(row, column)?));
+        let value = optional_row_text(row, column)?;
+        let word = match *column {
+            "employment_status" | "employment_type" => {
+                form_option_word(column, &value).unwrap_or_default()
+            }
+            _ => &value,
+        };
+        csv.push_str(&csv_field(word));
     }
     csv.push_str("\r\n");
     Ok(())
