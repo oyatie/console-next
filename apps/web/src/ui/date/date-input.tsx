@@ -1,28 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Component, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEventHandler, type Ref, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEventHandler, type Ref, type ReactNode } from "react";
 import { i18n, t } from "@console/i18n";
 import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { CalendarDays } from "lucide-react";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components";
-import { localChunk } from "../../lib/chunk-guard";
 import { todayKst } from "../../lib/pure/today";
 import { TextInput } from "../field/field";
-import { Skeleton } from "../skeleton/skeleton";
 import { inBounds, isDate, parseTyped } from "./days";
 import { typedProblem } from "./date-text";
+import { LazyCalendar } from "./lazy-calendar";
+import { prefetchCalendar } from "./load-calendar";
 import s from "./date.module.css";
-
-let calendar: Promise<typeof import("./date-calendar")> | undefined;
-const loadCalendar = () => calendar ??= localChunk(import("./date-calendar"));
-// Speculative loads must not reload a form or reject outside its local boundary.
-const prefetchCalendar = () => { void loadCalendar().catch(() => undefined); };
-const DateCalendar = lazy(() => loadCalendar().then(m => ({ default: m.DateCalendar })));
-
-class CalendarBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? <div role="alert">{t("uiDate.calendar.failed")}</div> : this.props.children; }
-}
 
 /** The one keyboard-and-calendar date input used by DateField and fields that already own their label. */
 export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUnsaved, onProblemShown, required = false, today = todayKst(), min, minReason, max, maxReason, disabledDates = [], label, className, disabled, showErrors = true, displayFormat = "default", "aria-describedby": describedBy, "aria-invalid": ariaInvalid, inputRef, onBlur, onKeyDown }: {
@@ -199,7 +187,7 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
         </AriaButton>
         <Popover className={s.popover} placement="bottom start">
           <Dialog aria-label={t("uiDate.calendar.label")} className={s.dialog}>
-            {open && <CalendarBoundary><Suspense fallback={<Skeleton bones={["block"]} label={t("common.loading")} />}><DateCalendar value={selected} focused={selected ?? initial} min={minimum} max={maximum} blocked={blocked} onPick={pick} /></Suspense></CalendarBoundary>}
+            {open && <LazyCalendar value={selected} focused={selected ?? initial} min={minimum} max={maximum} blocked={blocked} onPick={pick} />}
           </Dialog>
         </Popover>
       </DialogTrigger>

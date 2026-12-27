@@ -14,7 +14,7 @@ date is `""`.
 |---|---|
 | `DateField` | A date in a form: the label, the input, the calendar, and optionally quick picks, bounds with their reasons, and a weekend suggestion. |
 | `DateInput` | The input and the calendar alone, where something else owns the label: inside a [`Field`](field.md), in a table cell, in a filter row. |
-| `DateCalendar` | Nothing directly. `DateInput` loads it when the calendar is asked for, and nothing else imports it. |
+| `DateCalendar` | Nothing directly. `LazyCalendar` in `lazy-calendar.tsx` loads it when the calendar is asked for, for `DateInput` and for the picker of [`PeriodStepper`](period-stepper.md). |
 
 | Do not use it for | Use instead |
 |---|---|
@@ -383,6 +383,7 @@ phone rule of its own: in `date.module.css` the input's inline padding narrows t
 | `onPick` | yes | `(date: string) => void` |  |  |
 | `max` | no | `string` |  |  |
 | `min` | no | `string` |  |  |
+| `takesFocus` | no | `boolean` | `true` | `false` while a field above it has the keyboard. |
 | `value` | no | `string` |  |  |
 
 <!-- /ds:props -->

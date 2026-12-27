@@ -134,20 +134,12 @@ export function findDocForMonth(items: readonly InboxDocSummary[], month: string
   return items.find(item => payslipMonth(item) === month) ?? null;
 }
 
-export function stepBoundaries(currentMonth: string | null, items: readonly InboxDocSummary[]) {
+export function stepBoundaries(items: readonly InboxDocSummary[]) {
   const months = items
     .map(item => payslipMonth(item))
     .filter((m): m is string => m !== null)
     .sort();
-  const minMonth = months[0] ?? null;
-  const maxMonth = months.at(-1) ?? null;
-  return {
-    minMonth,
-    maxMonth,
-    latestDoc: items[0] ?? null,
-    disablePrev: !currentMonth || !minMonth || currentMonth <= minMonth,
-    disableNext: !currentMonth || !maxMonth || currentMonth >= maxMonth,
-  };
+  return { minMonth: months[0] ?? null, maxMonth: months.at(-1) ?? null, latestDoc: items[0] ?? null };
 }
 
 function asInt(value: unknown): number | null {

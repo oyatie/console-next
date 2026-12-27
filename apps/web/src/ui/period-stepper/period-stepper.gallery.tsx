@@ -38,6 +38,8 @@ export default function PeriodStepperGallery() {
         onChange={setCompactMonth}
         variant="plain"
         showCurrent={false}
+        min="2025-11"
+        max="2026-11"
         label={tg("periodStepper.compact")}
       />
     </section>

@@ -15,7 +15,7 @@ import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
 import { StepLine } from "../../../ui/step-line/step-line";
 import type { InboxDocSummary } from "../api";
 import { formatShortMonthDay } from "../domain/payslip";
-import { issuedOn, payslipRow, payslipYearRows, payslipYearSteps } from "../domain/payslip-year";
+import { issuedOn, payslipOfYear, payslipRow, payslipYearRows, payslipYearSteps } from "../domain/payslip-year";
 import { AnnualReview } from "./annual-withholding";
 import { PayslipPreview } from "./payslip-preview";
 import { PayslipYearTable } from "./payslip-year-table";
@@ -55,10 +55,10 @@ export function PayslipDesk({ c }: { c: PayslipState }) {
               showCurrent={false}
               value={year}
               label={t("payslip.annual.year")}
-              disablePrev={!steps?.earlier}
-              disableNext={!steps?.later}
+              min={steps?.oldestYear ?? year}
+              max={steps?.newestYear ?? year}
               onChange={next => {
-                const doc = next < year ? steps?.earlier : steps?.later;
+                const doc = payslipOfYear(items, year, next);
                 if (doc) select(doc);
               }}
             />
