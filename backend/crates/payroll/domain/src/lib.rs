@@ -24,7 +24,7 @@ pub use line_calculation::{
     LineCalculation, LineCalculationInput, build_line_calculation,
     build_line_calculation_for_assessment,
 };
-use premium_bands::national_pension_standard_income;
+use premium_bands::national_pension_basis;
 pub use premium_bands::{health_premium_band_on, health_premium_bands, national_pension_limit_on};
 pub use statutory_rates::{reference_value, statutory_contribution_rates};
 pub use withholding_annex::{
@@ -1147,10 +1147,9 @@ pub fn build_statutory_insurance_draft_for_assessment(
         // nothing", the silently-zero failure this engine refuses.
         // `employee_won` stays None via `ShareRule::EmployerOnly`.
         let basis_won = match rate.basis {
-            ContributionBasis::MonthlyStandardIncome => Some(national_pension_standard_income(
-                input
-                    .pension_standard_monthly_income_won
-                    .unwrap_or(input.monthly_remuneration_won),
+            ContributionBasis::MonthlyStandardIncome => Some(national_pension_basis(
+                input.pension_standard_monthly_income_won,
+                input.monthly_remuneration_won,
                 national_pension_limit_on(assessment_date)?,
             )),
             ContributionBasis::MonthlyRemuneration => Some(input.monthly_remuneration_won),
@@ -1533,6 +1532,7 @@ fn deduction(
 
 #[cfg(test)]
 mod tests {
+    use super::premium_bands::national_pension_standard_income;
     use super::*;
 
     fn closed_june_prerequisites() -> PayrollClosePrerequisites {

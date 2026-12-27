@@ -115,6 +115,12 @@ properties:
             to: { type: string, format: date }
             scheduled_minutes: { type: integer, minimum: 1, description: "The minutes planned on these days, shifts on public holidays included." }
             counted_in: { type: string, pattern: "^\\d{4}-\\d{2}$", description: The payroll month of the earlier run that counted them as zero; absent for this run. }
+      pension_not_insured:
+        type: boolean
+        description: "On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 for someone whose age on
+          file does not say why: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60,
+          NEXT_MONTH (insured from the next month on, so asked again then), LEAVE, SHORT_HOURS, PUBLIC_PENSION,
+          FOREIGN_SCHEME or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed."
   linked_refs:
     type: array
     description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the

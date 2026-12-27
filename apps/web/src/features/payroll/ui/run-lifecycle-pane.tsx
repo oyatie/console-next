@@ -35,6 +35,7 @@ import { ExceptionAbout, ExceptionSummary } from "./exception-about";
 import { PreflightFinding } from "./preflight-finding";
 import { RunDeliveryPane } from "./run-delivery-pane";
 import { LockRunPeriod } from "./run-period-lock";
+import { UninsuredAnswer } from "./uninsured-answer";
 import s from "./payroll-console.module.css";
 
 export type RunSideTab = "preflight" | "exceptions" | "delivery";
@@ -191,6 +192,10 @@ export function RunLifecyclePane({
                               {t("payrollRun.exceptions.enterDays", { month: fmtMonth(month) })}
                             </Link>
                           ))}
+                          {exc.detail.pension_not_insured ? (
+                            <UninsuredAnswer blocked={pending || moving} onAnswer={reason =>
+                              resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM", reason, expected_version: deciding ?? undefined })} />
+                          ) : <>
                           <Button
                             size="sm"
                             variant="primary"
@@ -212,6 +217,7 @@ export function RunLifecyclePane({
                           >
                             {t("payrollRun.exceptions.hold")}
                           </Button>
+                          </>}
                         </>
                       )}
                     </div>

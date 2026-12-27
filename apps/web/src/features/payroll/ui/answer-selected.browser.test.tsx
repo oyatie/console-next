@@ -92,3 +92,29 @@ test("one press answers the people picked about the days they were picked for, a
   const answer = (from: number, expected_version: string) => ({ action: "CONFIRM", reason: "Did not work", exception_ids: people.slice(from).filter(name => name !== "Person 2"), expected_version });
   expect(sent).toEqual([answer(1, "first"), answer(1, "second"), answer(3, "third")]);
 }, 60_000);
+
+test("a pension base of 0 is answered with a reason of the list, and never waits for the next run", async () => {
+  const { page } = h;
+  const rows = ["Person A", "Person B"].map(name => ({ ...question(name, { pension_not_insured: true }), kind: "ABSENCE_DEDUCTION" }));
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: 2, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/*/resolve", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    const row = rows.find(({ id }) => route.request().url().includes(encodeURIComponent(id)))!;
+    Object.assign(row, { status: "CONFIRMED", resolved_reason: answer.reason });
+    return route.fulfill({ json: row });
+  });
+  await page.goto(h.url);
+  await expect(page.getByText(t("payrollRun.exceptions.pensionNotInsured"), { exact: true })).toHaveCount(2, { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.hold"), exact: true })).toHaveCount(0);
+  const confirm = page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).first();
+  await expect(confirm).toBeDisabled();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.pensionReason") }).first().click();
+  const over = t("payrollRun.exceptions.pensionReason.OVER_60");
+  await page.getByRole("option", { name: over, exact: true }).click();
+  await confirm.click();
+  await expect(page.getByText(over, { exact: true }).and(page.locator(".muted"))).toBeVisible();
+  expect(sent).toEqual([{ action: "CONFIRM", reason: "OVER_60", expected_version: "first" }]);
+}, 60_000);

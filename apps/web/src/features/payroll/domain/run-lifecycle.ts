@@ -54,6 +54,9 @@ export function resolveRunStageAction(
   }
 }
 
+/** Why somebody whose pension base is 0 is not insured; the server takes no other. */
+export const PENSION_REASONS = ["OVER_60", "NEXT_MONTH", "LEAVE", "SHORT_HOURS", "PUBLIC_PENSION", "FOREIGN_SCHEME", "OPTED_OUT"] as const;
+
 export function payrollErrorMessageKey(code: string): string | null {
   switch (code) {
     case "sod_violation":
