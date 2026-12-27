@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { OWN_ECHO_MS } from "../freshness";
 import { api, ApiError, unwrap } from "@console/api";
 import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
-import { announce, watchFocus } from "./announce";
+import { announce, focusRefused, pressedNow, watchFocus } from "./announce";
 
 /**
  * 5xx refusals a handler answers before it writes anything (their routes' tests assert nothing written): a shed import
@@ -80,6 +80,7 @@ export function useCommand<I, O>(opts: {
   // Live state for `check`, which a failure keeps for later (render values would be stale by then).
   const sending = useRef(false);
   const failed = useRef<unknown>(undefined);
+  const pressed = useRef<HTMLElement | null>(null);
   const m = useMutation({
     mutationFn: async (input: I) => {
       const recover = recovery.current;
@@ -96,6 +97,8 @@ export function useCommand<I, O>(opts: {
     gcTime: opts.forget ? 0 : undefined,
     onMutate: () => {
       sending.current = true;
+      // Asking for the outcome is pressed on the notice, which goes: the refusal then returns to the form's own button.
+      if (!recovery.current) pressed.current = pressedNow();
       return watchFocus();
     },
     onSettled: (_out, error) => {
@@ -115,7 +118,10 @@ export function useCommand<I, O>(opts: {
       if (opts.announce) announce(opts.announce(out, input));
     },
     onError: (error, _input, answered) => {
-      answered?.(wentOn => { if (wentOn) focusStays.add(error); });
+      answered?.(wentOn => {
+        if (wentOn) focusStays.add(error);
+        else if (pressed.current) focusRefused(pressed.current);
+      });
       if (keepsKey(error)) {
         checking.current = error;
         if (error instanceof ApiError && error.requestKey) key.current = error.requestKey;
