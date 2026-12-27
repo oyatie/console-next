@@ -12,6 +12,7 @@ let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 beforeAll(async () => {
+  await loadCatalog("ko");
   server = await createServer({ configFile: false, cacheDir: ".cache/reauth-test", logLevel: "error", optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [{ name: "reauth-test", resolveId: id => id === "/reauth-test.js" ? "\0reauth-test" : undefined,
