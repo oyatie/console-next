@@ -1,16 +1,76 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { blankDay, moveItem, toSpec } from "./day-form";
+import { addBreak, blankDay, blankSlot, copyDay, moveItem, tidyDay, toSpec, typeBreak, typeCodes, type DayForm } from "./day-form";
 
-test("a typed working day becomes minutes; a night shift and its break roll into the next day", () => {
-  expect(toSpec({ ...blankDay("WORK"), start: "8", end: "17", breakStart: "12", breakEnd: "13" })).toEqual({ kind: "WORK", shift: { start: 480, end: 1020, breaks: [{ start: 720, end: 780 }] } });
-  expect(toSpec({ ...blankDay("WORK"), start: "21:00", end: "06:00", breakStart: "02:00", breakEnd: "03:00" })).toEqual({ kind: "WORK", shift: { start: 1260, end: 1800, breaks: [{ start: 1560, end: 1620 }] } });
+const work = (start: string, end: string, ...breaks: [string, string][]): DayForm => ({ kind: "WORK", start, end, breaks: breaks.map(([from, to], id) => ({ id, start: from, end: to })) });
+const lines = (d: DayForm) => d.breaks.map((b) => [b.start, b.end]);
+
+test("a typed working day becomes minutes; a night shift and its breaks roll into the next day", () => {
+  expect(toSpec(work("8", "17", ["12", "13"]))).toEqual({ kind: "WORK", shift: { start: 480, end: 1020, breaks: [{ start: 720, end: 780 }] } });
+  expect(toSpec(work("21:00", "06:00", ["02:00", "03:00"]))).toEqual({ kind: "WORK", shift: { start: 1260, end: 1800, breaks: [{ start: 1560, end: 1620 }] } });
+});
+
+test("a day takes several breaks, sent in the order they fall; the server refuses any other order", () => {
+  expect(toSpec(work("20:00", "05:00", ["02:00", "02:45"], ["23:50", "00:05"], ["", ""]))).toEqual({ kind: "WORK", shift: { start: 1200, end: 1740, breaks: [{ start: 1430, end: 1445 }, { start: 1560, end: 1605 }] } });
 });
 
 test("nothing is assumed: no kind, a missing clock or half a break is not a day yet", () => {
   expect(toSpec(blankDay())).toBeNull();
-  expect(toSpec({ ...blankDay("WORK"), start: "9" })).toBeNull();
-  expect(toSpec({ ...blankDay("WORK"), start: "9", end: "18", breakStart: "12" })).toBeNull();
+  expect(toSpec(work("9", ""))).toBeNull();
+  expect(toSpec(work("9", "18", ["12", ""]))).toBeNull();
+  expect(toSpec(work("9", "18", ["12", "13"], ["15", ""]))).toBeNull();
   expect(toSpec(blankDay("WEEKLY_HOLIDAY"))).toEqual({ kind: "WEEKLY_HOLIDAY" });
+});
+
+test("both times typed in the start field count at once, over an older end, and split when the field is left", () => {
+  const typed = work("9-18", "17:00", ["12~13", ""]);
+  expect(toSpec(typed)).toEqual({ kind: "WORK", shift: { start: 540, end: 1080, breaks: [{ start: 720, end: 780 }] } });
+  expect(tidyDay(typed)).toEqual(work("09:00", "18:00", ["12:00", "13:00"]));
+  expect(tidyDay(work("２２：００–０６：００", ""))).toEqual(work("22:00", "06:00"));
+  // What cannot be read stays as typed, for the person to correct.
+  expect(tidyDay(work("9-25", "", ["noon", "13"]))).toEqual(work("09:00", "25", ["noon", "13:00"]));
+  expect(tidyDay(work("9-12-18", ""))).toEqual(work("9-12-18", ""));
+});
+
+test("breaks typed as a list become lines above the one being typed, which keeps its place", () => {
+  const list = typeBreak(work("9", "18", ["", ""]), 0, "12-13, 15:00-15:15");
+  expect(lines(list)).toEqual([["12", "13"], ["15:00-15:15", ""]]);
+  expect(list.breaks[1]!.id).toBe(0);
+  expect(lines(tidyDay(list))).toEqual([["12:00", "13:00"], ["15:00", "15:15"]]);
+  // The comma alone moves on; an old end does not stay behind with the next break.
+  expect(lines(typeBreak(work("9", "18", ["12", "13"]), 0, "12-13,"))).toEqual([["12", "13"], ["", ""]]);
+  expect(lines(typeBreak(work("9", "18", ["", ""]), 0, "12 - 13 15-15:15"))).toEqual([["12", "13"], ["15-15:15", ""]]);
+  // An unreadable piece or a fifth break stays in the field: nothing typed is dropped.
+  expect(lines(typeBreak(work("9", "18", ["", ""]), 0, "12, 15-16"))).toEqual([["12, 15-16", ""]]);
+  const five = "10-10:10, 12-13, 15-15:10, 17-17:10, 18-18:10";
+  expect(lines(typeBreak(work("9", "18", ["", ""]), 0, five))).toEqual([[five, ""]]);
+});
+
+test("a break line is added with an identity of its own", () => {
+  expect(addBreak(work("9", "18", ["12", "13"], ["15", "16"])).breaks.map((b) => b.id)).toEqual([0, 1, 2]);
+  expect(addBreak(work("9", "18")).breaks).toEqual([{ id: 0, start: "", end: "" }]);
+});
+
+test("a day is copied to the days that take it; a slot keeps its own code", () => {
+  const monday = work("9", "18", ["12", "13"]);
+  const week = [monday, blankDay("WORK"), blankDay("REST_DAY")];
+  expect(copyDay(week, 0, (d) => d.kind === "WORK")).toEqual([monday, monday, blankDay("REST_DAY")]);
+  const slots = [{ ...monday, code: "D" }, { ...blankSlot(), code: "D " }, { ...blankSlot(), code: "N" }];
+  expect(copyDay(slots, 0, (d) => d.code.trim() === "D")).toEqual([slots[0], { ...monday, code: "D " }, slots[2]]);
+});
+
+test("a cycle typed or pasted as codes fills the slots from there on and adds the ones it needs", () => {
+  const codes = (text: string, i = 0, slots = [{ ...blankSlot(), ...work("9", "18") }, blankSlot()]) => typeCodes(slots, i, text).map((x) => x.code);
+  expect(codes("DDDDDOONNNNNOO")).toEqual([..."DDDDDOONNNNNOO"]);
+  expect(codes("DDDDDOO NNNNNOO")).toEqual([..."DDDDDOONNNNNOO"]);
+  expect(codes("D1\tD1\tN1\tOFF")).toEqual(["D1", "D1", "N1", "OFF"]);
+  expect(codes("D · N · O · R", 1)).toEqual(["", "D", "N", "O", "R"]);
+  // Up to four characters are one code, and a longer word is cut to four as the field always did.
+  expect(codes("DNOR")).toEqual(["DNOR", ""]);
+  expect(codes("NIGHT")).toEqual(["NIGH", ""]);
+  // The days already entered stay, and a cycle past the 56 days the server takes stays in the field.
+  expect(typeCodes([{ ...work("9", "18"), code: "" }, blankSlot()], 0, "D D O")[0]).toEqual({ ...work("9", "18"), code: "D" });
+  expect(codes("D ".repeat(57).trim())).toEqual(["D ".repeat(57).trim(), ""]);
 });
 
 test("moving a slot past either end keeps the order", () => {

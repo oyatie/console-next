@@ -1,31 +1,112 @@
-// A day or a rotation slot as typed in the pattern sheet: the kind, and the four clocks of a working day (empty
+// A day or a rotation slot as typed in the pattern sheet: the kind, the clocks of a working day and its breaks (empty
 // until typed; nothing is assumed).
-import { endOf, parseClock, type Shift } from "./minutes";
+import { clock, endOf, normalise, parseClock, type Shift } from "./minutes";
 import type { DayKind, DaySpec } from "./pattern";
 
-export type DayForm = { kind: DayKind | null; start: string; end: string; breakStart: string; breakEnd: string };
+/** `id` tells one break line from another while lines come and go; it is never sent. */
+export type BreakForm = { id: number; start: string; end: string };
+export type DayForm = { kind: DayKind | null; start: string; end: string; breaks: BreakForm[] };
 export type SlotForm = DayForm & { code: string };
 
-export const blankDay = (kind: DayKind | null = null): DayForm => ({ kind, start: "", end: "", breakStart: "", breakEnd: "" });
+/** The server's limits: breaks in a shift, slots in a cycle, characters in a slot's code. */
+export const MAX_BREAKS = 4;
+export const MAX_SLOTS = 56;
+export const MAX_CODE = 4;
+
+export const blankDay = (kind: DayKind | null = null): DayForm => ({ kind, start: "", end: "", breaks: [{ id: 0, start: "", end: "" }] });
 export const blankSlot = (): SlotForm => ({ ...blankDay(), code: "" });
+
+/** Both times typed in a start field (`9-18`), or null when the text is not two halves. */
+function halves(text: string): { start: string; end: string } | null {
+  const m = /^([^-]+)-([^-]+)$/.exec(normalise(text));
+  return m && { start: m[1]!.trim(), end: m[2]!.trim() };
+}
+/** A start and end field as typed, or the two times typed in the start field, which win over an older end. */
+const typedIn = <T extends { start: string; end: string }>(w: T): T => ({ ...w, ...halves(w.start) });
+
+/** Whether a field's text is a time, or in a start field two times. */
+export const readsAsTime = (text: string, start: boolean) => {
+  const both = start ? halves(text) : null;
+  return (both ? [both.start, both.end] : [text]).every((x) => parseClock(x) !== null);
+};
 
 /**
  * The typed day as the spec the server takes, or null while a clock is missing or unreadable. A time at or before
- * the start is the next day's (21:00–06:00); a break reads the same way from the start.
+ * the start is the next day's (21:00–06:00); a break reads the same way from the start. Breaks go in the order they fall.
  */
 export function toSpec(d: DayForm): DaySpec | null {
   if (!d.kind) return null;
   if (d.kind !== "WORK") return { kind: d.kind };
-  const [a, b] = [parseClock(d.start), parseClock(d.end)];
+  const day = typedIn(d);
+  const [a, b] = [parseClock(day.start), parseClock(day.end)];
   if (a === null || b === null) return null;
   const shift: Shift = { start: a, end: endOf(a, b), breaks: [] };
-  if (d.breakStart || d.breakEnd) {
-    const [bs, be] = [parseClock(d.breakStart), parseClock(d.breakEnd)];
+  for (const line of d.breaks.map(typedIn)) {
+    if (!line.start && !line.end) continue;
+    const [bs, be] = [parseClock(line.start), parseClock(line.end)];
     if (bs === null || be === null) return null;
     const start = bs < a ? bs + 1440 : bs;
-    shift.breaks = [{ start, end: endOf(start, be) }];
+    shift.breaks.push({ start, end: endOf(start, be) });
   }
+  shift.breaks.sort((x, y) => x.start - y.start);
   return { kind: "WORK", shift };
+}
+
+const tidyClock = (text: string) => {
+  const m = parseClock(normalise(text));
+  return m === null ? text : clock(m);
+};
+/** The day once a field is left: two times typed in one field take their own fields, and every readable time is hh:mm. */
+export function tidyDay<T extends DayForm>(d: T): T {
+  const tidy = <W extends { start: string; end: string }>(w: W): W => {
+    const both = typedIn(w);
+    return { ...both, start: tidyClock(both.start), end: tidyClock(both.end) };
+  };
+  return { ...tidy(d), breaks: d.breaks.map(tidy) };
+}
+
+const nextId = (breaks: readonly BreakForm[]) => Math.max(-1, ...breaks.map((b) => b.id)) + 1;
+export const addBreak = (d: DayForm): DayForm => ({ ...d, breaks: [...d.breaks, { id: nextId(d.breaks), start: "", end: "" }] });
+
+/**
+ * Text typed in the start of break line `id`. In a list (`12-13, 15:00-15:15`, or a space as in a record cell) each
+ * break before the last becomes a line above, so the field being typed in stays the same one and holds what follows.
+ * More breaks than fit, or a piece that is not two times, stay in the field as typed.
+ */
+export function typeBreak(d: DayForm, id: number, text: string): DayForm {
+  const pieces = normalise(text).split(/,|(?<=\d) (?=\d)/);
+  const rest = pieces.pop()!.trimStart();
+  const done = pieces.map(halves);
+  const fits = d.breaks.length + done.length <= MAX_BREAKS && done.every((w) => w && parseClock(w.start) !== null && parseClock(w.end) !== null);
+  const list = done.length > 0 && fits;
+  const first = nextId(d.breaks);
+  return {
+    ...d,
+    breaks: d.breaks.flatMap((b) => (b.id !== id ? [b] : list ? [...done.map((w, i) => ({ id: first + i, ...w! })), { id, start: rest, end: "" }] : [{ ...b, start: text }])),
+  };
+}
+
+/** Copies the kind, times and breaks of day `i` to every other day that `takes` it. */
+export const copyDay = <T extends DayForm>(days: readonly T[], i: number, takes: (d: T) => boolean): T[] => {
+  const { kind, start, end, breaks } = days[i]!;
+  return days.map((d, j) => (j !== i && takes(d) ? { ...d, kind, start, end, breaks } : d));
+};
+
+/**
+ * The code field of slot `i` once it is left. Codes with a space, comma, dot or tab between them (a row copied from a
+ * spreadsheet), or a word too long for one code whose letters repeat, are the cycle from this slot on: later slots take
+ * their code and keep their day, and missing slots are added. Anything else is this slot's own code.
+ */
+export function typeCodes(slots: readonly SlotForm[], i: number, text: string): SlotForm[] {
+  const words = text.split(/[\s,·]+/u).filter(Boolean);
+  const letters = [...words.join("")];
+  const run = words.some((w) => [...w].length > MAX_CODE) && new Set(letters).size < letters.length;
+  const codes = run ? letters : words.map((w) => [...w].slice(0, MAX_CODE).join(""));
+  if (i + codes.length > MAX_SLOTS) return slots.map((x, j) => (j === i ? { ...x, code: text } : x));
+  return Array.from({ length: Math.max(slots.length, i + codes.length) }, (_, j) => {
+    const slot = slots[j] ?? blankSlot();
+    return j === i ? { ...slot, code: codes[0] ?? "" } : j > i && j < i + codes.length ? { ...slot, code: codes[j - i]! } : slot;
+  });
 }
 
 /** Moves item `i` by `by` places; a move past either end keeps the order. */

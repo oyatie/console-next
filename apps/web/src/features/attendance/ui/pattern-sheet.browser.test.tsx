@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { afterAll, beforeAll, beforeEach, expect as assert, test } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
+import { expect, type Locator } from "@playwright/test";
+import { openBrowserTestPage, startHarness, type Page } from "../../../lib/browser-test";
+
+let harness: Awaited<ReturnType<typeof startHarness>>;
+let page: Page;
+let sent: { kind: string; days?: unknown[]; slots?: { code: string; day: { kind: string; shift?: unknown } }[] }[] = [];
+beforeAll(async () => {
+  await loadCatalog("ko");
+  harness = await startHarness("attendance-pattern-sheet", `
+    import { createElement as h } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+    import { loadCatalog } from '@console/i18n';
+    import { PatternSheet } from '/apps/web/src/features/attendance/ui/pattern-sheet.tsx';
+    import '/apps/web/src/app.css';
+    await loadCatalog('ko');
+    window.presses = 0;
+    addEventListener('pointerdown', () => window.presses++, true);
+    createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h(PatternSheet, { open: true, onClose() {}, onAdded() { document.title = 'added'; } })));
+  `);
+  page = harness.page;
+  await page.route("**/api/v1/attendance/patterns", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ status: 201, json: { id: "019a0000-0000-7000-8000-000000000001", name: "Pattern" } });
+  });
+}, 60_000);
+afterAll(async () => { await harness?.close(); });
+beforeEach(async () => {
+  sent = [];
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openBrowserTestPage(page, harness.url, page.getByRole("dialog"));
+});
+
+const box = (scope: Locator, label: string) => scope.getByRole("textbox", { name: new RegExp(`^${label}`) });
+const button = (scope: Locator | Page, name: string) => scope.getByRole("button", { name, exact: true });
+const weekday = (i: 0 | 1 | 2 | 3 | 4 | 5 | 6) => page.getByRole("group", { name: t(`attendancePatterns.weekday.${i}`), exact: true });
+const slot = (n: number) => page.getByRole("group", { name: t("attendancePatterns.slots.nth", { n }), exact: true });
+const pick = (scope: Locator | Page, text: string) => scope.getByText(text, { exact: true }).click();
+const kindOf = (scope: Locator, kind: "WORK" | "REST_DAY" | "WEEKLY_HOLIDAY") => pick(scope, t(`attendance.dayKind.${kind}`));
+const start = () => t("attendancePatterns.day.start");
+const end = () => t("attendancePatterns.day.end");
+const from = (n: number) => t("attendancePatterns.day.breakStart", { n });
+const to = (n: number) => t("attendancePatterns.day.breakEnd", { n });
+const commit = () => button(page, t("attendancePatterns.pattern.commit", { name: "Pattern" }));
+/** Name, kind and holiday rule: two presses, the name typed. */
+async function begin(kind: "WEEKLY" | "ROTATION") {
+  await box(page.getByRole("dialog"), t("attendancePatterns.pattern.name")).fill("Pattern");
+  await pick(page, t(`attendancePatterns.kind.${kind}`));
+  await pick(page, t(`attendancePatterns.holidayRule.${kind === "WEEKLY" ? "OFF" : "WORK"}`));
+}
+const presses = () => page.evaluate(() => (window as unknown as { presses: number }).presses);
+
+test("a week of five days with two breaks: one day typed the short way, one press for the other four", async () => {
+  await begin("WEEKLY");
+  const monday = weekday(0);
+  await box(monday, start()).focus();
+  await page.keyboard.type("9-18");
+  // The day's scheduled time follows each key, before the field is left.
+  await expect(monday).toContainText(t("attendancePatterns.day.scheduled", { time: "9:00" }));
+  await box(monday, from(1)).focus();
+  await expect(box(monday, start())).toHaveValue("09:00");
+  await expect(box(monday, end())).toHaveValue("18:00");
+  await page.keyboard.type("12-13, 15:00-15:15");
+  await expect(monday).toContainText(t("attendancePatterns.day.scheduled", { time: "7:45" }));
+  await expect(box(monday, from(2))).toBeFocused();
+  await button(monday, t("attendancePatterns.day.copy")).click();
+  await expect(box(monday, from(1))).toHaveValue("12:00");
+  await expect(box(monday, from(2))).toHaveValue("15:00");
+  await expect(box(monday, to(2))).toHaveValue("15:15");
+  await expect(box(weekday(4), to(2))).toHaveValue("15:15");
+  await commit().click();
+  await expect.poll(() => sent.length).toBe(1);
+  assert(await presses()).toBe(4);
+  const work = { kind: "WORK", shift: { start: 540, end: 1080, breaks: [{ start: 720, end: 780 }, { start: 900, end: 915 }] } };
+  assert(sent[0]!.days).toEqual([work, work, work, work, work, { kind: "REST_DAY" }, { kind: "WEEKLY_HOLIDAY" }]);
+}, 60_000);
+
+test("a break is added with a press, takes the keyboard, and is removed again", async () => {
+  await begin("WEEKLY");
+  const monday = weekday(0);
+  const add = button(monday, t("attendancePatterns.day.breakAdd"));
+  await expect(button(monday, t("attendancePatterns.day.breakRemove", { n: 1 }))).toHaveCount(0);
+  await add.click();
+  await expect(box(monday, from(2))).toBeFocused();
+  await page.keyboard.type("15");
+  await box(monday, to(2)).fill("15:x");
+  // A time is called unreadable once the field is left, not at each key.
+  await expect(monday.getByText(t("attendancePatterns.day.badClock"))).toHaveCount(0);
+  await box(monday, end()).focus();
+  await expect(monday.getByText(t("attendancePatterns.day.badClock"))).toHaveCount(1);
+  await expect(box(monday, from(2))).toHaveValue("15:00");
+  await button(monday, t("attendancePatterns.day.breakRemove", { n: 1 })).click();
+  await expect(box(monday, from(1))).toHaveValue("15:00");
+  await expect(add).toBeFocused();
+  for (const n of [2, 3, 4]) {
+    await add.click();
+    await expect(box(monday, from(n))).toBeFocused();
+  }
+  await expect(add).toHaveAttribute("aria-disabled", "true");
+}, 60_000);
+
+test("a 14-day two-shift cycle: the codes in one line, each shift once, then one press for its code", async () => {
+  await begin("ROTATION");
+  await box(slot(1), t("attendancePatterns.slots.code", { n: 1 })).focus();
+  await page.keyboard.type("DDDDDOONNNNNOO");
+  await page.keyboard.press("Tab");
+  await expect(page.getByText(t("attendancePatterns.slots.cycle", { days: 14 }))).toBeVisible();
+  const copy = (n: number) => button(slot(n), t("attendancePatterns.slots.copy")).click();
+  const shift = async (n: number, hours: string, rest: string) => {
+    await kindOf(slot(n), "WORK");
+    await box(slot(n), start()).focus();
+    await page.keyboard.type(hours);
+    await box(slot(n), from(1)).focus();
+    await page.keyboard.type(rest);
+    await copy(n);
+  };
+  await shift(1, "8-17", "12-13");
+  await shift(8, "20-5", "0-1");
+  await kindOf(slot(6), "REST_DAY");
+  await copy(6);
+  await kindOf(slot(7), "WEEKLY_HOLIDAY");
+  await kindOf(slot(14), "WEEKLY_HOLIDAY");
+  // A press far down a long sheet scrolls what is in it, never the sheet itself out of the window.
+  assert((await page.getByRole("dialog").boundingBox())!.y).toBe(0);
+  await commit().click();
+  await expect.poll(() => sent.length).toBe(1);
+  assert(await presses()).toBe(11);
+  const slots = sent[0]!.slots!;
+  assert(slots.map((x) => x.code).join("")).toBe("DDDDDOONNNNNOO");
+  assert(slots.map((x) => x.day.kind[0]).join("")).toBe("WWWWWRWWWWWWRW");
+  assert(slots[4]!.day.shift).toEqual({ start: 480, end: 1020, breaks: [{ start: 720, end: 780 }] });
+  assert(slots[11]!.day.shift).toEqual({ start: 1200, end: 1740, breaks: [{ start: 1440, end: 1500 }] });
+}, 60_000);
