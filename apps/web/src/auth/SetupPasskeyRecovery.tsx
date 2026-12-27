@@ -40,7 +40,7 @@ export function SetupPasskeyRecovery({
   const recoveryConsentDesc = useId();
   const [contactValue, setContactValue] = useState("");
   const [contactConsent, setContactConsent] = useState<string[]>([]);
-  const [issuedCodes, setIssuedCodes] = useState<string[] | null>(null);
+  const [issued, setIssued] = useState<{ codes: string[]; masked: string } | null>(null);
   const autoCancelled = useSyncExternalStore(subscribeCancelledRecovery, cancelledRecoveryNotice, () => false);
   const recStatus = useQuery({
     ...read("/api/v1/auth/recovery/status", recoveryStatus),
@@ -58,9 +58,9 @@ export function SetupPasskeyRecovery({
     setBusy(true);
     onError(null);
     try {
-      await upsertRecoveryContact({ channel: "EMAIL", value: contactValue.trim(), consentAccepted: true });
+      const contact = await upsertRecoveryContact({ channel: "EMAIL", value: contactValue.trim(), consentAccepted: true });
       const batch = await generateRecoveryCodes();
-      setIssuedCodes(batch.codes);
+      setIssued({ codes: batch.codes, masked: contact.masked_value });
       await recStatus.refetch();
     } catch (e) {
       onError(signInError(e));
@@ -121,21 +121,21 @@ export function SetupPasskeyRecovery({
           </div>
         </Card>
       )}
-      {issuedCodes && (
-        <Dialog open title={tr("auth.setup.recovery.codesTitle")} onClose={() => setIssuedCodes(null)} dismissable={false}>
-          <p className="muted">{tr("auth.setup.recovery.codesOnce")}</p>
-          <pre className="secret">{issuedCodes.join("\n")}</pre>
+      {issued && (
+        <Dialog open title={tr("auth.setup.recovery.codesTitle")} onClose={() => setIssued(null)} dismissable={false}>
+          <p className="muted">{tr("auth.setup.recovery.codesOnce")} {tr("auth.setup.recovery.contactTested", { masked: issued.masked })}</p>
+          <pre className="secret">{issued.codes.join("\n")}</pre>
           <div className="form__actions">
             <Button
               onClick={() =>
                 void navigator.clipboard
-                  .writeText(issuedCodes.join("\n"))
+                  .writeText(issued.codes.join("\n"))
                   .then(() => announce(tr("auth.setup.recovery.copiedAll")), () => announce(t("common.copyFailed")))
               }
             >
               {tr("auth.setup.recovery.copyAll")}
             </Button>
-            <Button variant="primary" onClick={() => setIssuedCodes(null)}>
+            <Button variant="primary" onClick={() => setIssued(null)}>
               {tr("auth.setup.recovery.savedAck")}
             </Button>
           </div>

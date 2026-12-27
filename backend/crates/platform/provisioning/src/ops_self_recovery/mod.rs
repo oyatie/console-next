@@ -17,8 +17,8 @@ pub use codes::{
     load_recovery_codes_summary_tx,
 };
 pub use contact_store::{
-    decrypt_recovery_contact_tx, load_recovery_contact_status_tx, upsert_recovery_contact,
-    upsert_recovery_contact_tx,
+    decrypt_recovery_contact_tx, load_recovery_contact_status_tx, send_recovery_contact_check,
+    upsert_recovery_contact, upsert_recovery_contact_tx,
 };
 pub use crypto::{
     KEYRING_ENV, MASTER_KEY_ENV, RECOVERY_CONTACT_NOTICE_VERSION, RecoveryChannel,

@@ -3,7 +3,7 @@ tags:
 - auth
 operationId: upsertRecoveryContact
 summary: Register or update the ops holder recovery contact
-description: Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled.
+description: Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled. Every save sends one mail to the address.
 security:
 - bearerAuth: []
 requestBody:
@@ -27,3 +27,5 @@ responses:
     $ref: '#/components/responses/ValidationError'
   '428':
     $ref: '#/components/responses/PreconditionRequired'
+  '429':
+    $ref: '#/components/responses/TooManyRequests'

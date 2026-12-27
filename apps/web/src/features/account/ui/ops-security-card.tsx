@@ -12,6 +12,7 @@ import { Card } from "../../../ui/card/card";
 import { Checks } from "../../../ui/choice/checks";
 import { Chip } from "../../../ui/chip";
 import { Dialog } from "../../../ui/dialog";
+import { Receipt } from "../../../ui/receipt/receipt";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -55,7 +56,6 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
       setModal(null);
       setContactVal("");
       setConsent([]);
-      announce(t("account.opsSecurity.contactSaved"));
     },
   });
 
@@ -178,6 +178,7 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
     <>
       <KeyValue items={groupInvitesItem ? [...items, groupInvitesItem] : items} />
       <PasskeyError error={regenCodes.error} own={ownCode} />
+      {saveContact.data && <Receipt state="recorded" message={t("auth.setup.recovery.contactTested", { masked: saveContact.data.masked_value })} />}
 
       {modal === "contact" && (
         <Dialog open title={t(contact ? "account.opsSecurity.contactEdit" : "account.opsSecurity.contactSet")} onClose={() => setModal(null)} dismissable={!saveContact.isPending}>

@@ -250,7 +250,6 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.opsSecurity.contactUnset": "미등록",
   "account.opsSecurity.contactEdit": "복구 연락처 변경",
   "account.opsSecurity.contactSet": "복구 연락처 등록",
-  "account.opsSecurity.contactSaved": "복구 연락처를 저장했습니다",
   "account.opsSecurity.codes": "복구 코드",
   "account.opsSecurity.codesRemaining": "{remaining, number}/{total, number}개 남음",
   "account.opsSecurity.codesUnset": "미발급",

@@ -243,7 +243,6 @@ export const enAccount = {
   "account.opsSecurity.contactUnset": "Not registered",
   "account.opsSecurity.contactEdit": "Update contact",
   "account.opsSecurity.contactSet": "Register contact",
-  "account.opsSecurity.contactSaved": "Updated the recovery contact",
   "account.opsSecurity.codes": "Recovery codes",
   "account.opsSecurity.codesRemaining": "{remaining, number} of {total, number} remaining",
   "account.opsSecurity.codesUnset": "Not issued",
