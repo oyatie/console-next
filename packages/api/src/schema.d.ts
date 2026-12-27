@@ -3039,6 +3039,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/lost-phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that the phone of a login is gone
+         * @description Pre-authentication. Every well-formed sign-in ID gets the same empty answer after the same time, so it never tells whether the login exists. A report on a login with a passkey reaches the action inbox of whoever hands out logins and is written down; it changes nothing about the login. While one report is open, further ones add nothing.
+         */
+        post: operations["reportLostPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/otp/redeem": {
         parameters: {
             query?: never;
@@ -18362,6 +18382,8 @@ export interface components {
             user_id: components["schemas"]["Uuid"];
             otp: string;
             expires_at: components["schemas"]["Timestamp"];
+            /** @description The person types their birth date (`YYMMDD`) beside this code. */
+            asks_birth_date?: boolean;
             delivered_to_recovery_contact?: boolean;
             masked_contact?: string | null;
         };
@@ -28640,6 +28662,10 @@ export interface components {
         /** @description Wire form of the logistics pilot datetime fields (dueAt, confirmedAt, settledAt): the time-crate default serde tuple [year, ordinal-day, hour, minute, second, nanosecond, offsetHours, offsetMinutes, offsetSeconds]. The deployed rest crate deserializes these as plain OffsetDateTime without rfc3339 serde, so an RFC3339 string is rejected with 422. Encode in UTC (offsets 0). Divergence recorded in docs/evidence/console/CAP-LOGISTICS-PILOT/manifests/openapi-applied-notes.md. */
         LogisticsTimeTuple: number[];
         LogoutRequest: components["schemas"]["RefreshTokenRequest"];
+        LostPhoneRequest: {
+            /** @description The sign-in ID `<login>@<company domain>`. */
+            identifier: string;
+        };
         /** @description The write-only view of a configured mailbox. It NEVER contains a password; has_smtp_password / has_imap_password signal whether a credential is on file. */
         MailAccountView: {
             id: components["schemas"]["Uuid"];
@@ -44224,6 +44250,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceLoginStartResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    reportLostPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LostPhoneRequest"];
+            };
+        };
+        responses: {
+            /** @description Received; says nothing about the login. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description sign_in_id_invalid — the identifier is not `<login>@<company domain>` (syntax only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             429: components["responses"]["TooManyRequests"];
