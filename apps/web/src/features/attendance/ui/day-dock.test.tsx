@@ -42,7 +42,7 @@ function reasonOf(html: string, label: string) {
   return id === undefined ? undefined : html.match(new RegExp(`id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}">([^<]*)<`))?.[1];
 }
 
-test("open overtime on a day of typed hours is offered for approval only to an approver of someone else's row", () => {
+test("open overtime on a day of typed hours is offered for approval only to an approver of someone else's row in an open month", () => {
   day.entry = { id: "entry", batch_id: "batch", kind: "DECLARED", segments: [], declared: { plain: 600 }, source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
   day.recognition = { ...day.recognition, recognised: 600, regular: 480, outside_scheduled: 120, excess_open: 120 };
   const approve = t("attendance.overtime.declared.approve");
@@ -52,7 +52,7 @@ test("open overtime on a day of typed hours is offered for approval only to an a
   expect(render(true)).not.toContain(approve);
   state.closed = true;
   expect(render()).toContain(t("attendanceRecords.grid.closedRow"));
-  expect(render()).toContain(approve);
+  expect(render()).not.toContain(approve);
   state.closed = false;
   day.recognition = { ...day.recognition, excess_open: 0 };
   expect(render()).not.toContain(approve);
