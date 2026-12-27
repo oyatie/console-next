@@ -159,7 +159,7 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockRoute(page, "get", "/api/v1/attendance/me/exceptions", { status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } });
   await mockRoute(page, "get", "/api/v1/attendance/me/week52", { status: 200, json: { status: "not_available" } });
   await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", { status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } });
-  await mockRoute(page, "post", "/api/v1/hr/attendance-records/me", { status: 403, json: failure("attendance.refuse.missing_grant") });
+  await mockRoute(page, "post", "/api/v1/hr/attendance-records/me", { status: 403, json: failure("attendance.refuse.console_clock_out_disabled") });
   await mockRoute(page, "get", "/api/v1/attendance/exceptions/{exception_id}", { status: 404, json: failure("not_found") });
   await mockRoute(page, "get", "/api/v2/leave/requests", { status: 200, json: { items: [], next_cursor: null } });
   // Postponing an item and bringing it back answer no body; a spec that cares overrides them.

@@ -7,18 +7,19 @@ import { test } from "../locale-fixture";
 import { shot } from "../shots";
 import { screens } from "../states/registry";
 import { accountReads } from "./account";
-import { screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
 import { saeonHeroProfile, saeonHeroToken, saeonHeroUser, saeonUniverse } from "./saeon";
 import { enableConsole } from "./saeon-mod5-6";
-import { CLOCKS_ONLY, HALF_DAYS, mockOwnMonth, OWN_MONTH_NOW, ownClockGrant, PART_TIME, saeonOwnClockRecords, stat } from "./saeon-own-month";
+import { CLOCKS_ONLY, HALF_DAYS, MANY_KINDS, mockOwnMonth, OWN_MONTH_NOW, PART_TIME, saeonOwnClockRecords, stat } from "./saeon-own-month";
 import { mockScreen } from "./screen";
 
 test.beforeAll(() => loadCatalog("ko"));
 
 const monthGrid = (page: Page) => page.getByRole("grid", { name: t("me.attendance.desk.month.title", { month: fmtMonth("2026-11") }), exact: true });
 
-async function openDesk(page: Page, { theme = "light", locale = "ko", own }: { theme?: "light" | "dark"; locale?: "ko" | "en"; own?: Parameters<typeof mockOwnMonth>[1] } = {}) {
+const phoneDays = (page: Page) => page.getByRole("table", { name: t("me.attendance.desk.month.title", { month: fmtMonth("2026-11") }), exact: true });
+
+async function openDesk(page: Page, { theme = "light", locale = "ko", own, clock = true }: { theme?: "light" | "dark"; locale?: "ko" | "en"; own?: Parameters<typeof mockOwnMonth>[1]; clock?: boolean } = {}) {
   await loadCatalog(locale);
   i18n.set(locale);
   await page.clock.setFixedTime(OWN_MONTH_NOW);
@@ -30,13 +31,11 @@ async function openDesk(page: Page, { theme = "light", locale = "ko", own }: { t
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: saeonHeroUser() });
   await mockRoute(page, "get", "/api/v1/me/profile", { status: 200, json: saeonHeroProfile() });
   await mockOwnMonth(page, own);
-  const items = saeonOwnClockRecords();
-  await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", { status: 200, json: { items, total: items.length, limit: 50, offset: 0, console_clock_out: true } });
+  const items = clock ? saeonOwnClockRecords() : [];
+  await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", { status: 200, json: { items, total: items.length, limit: 50, offset: 0, console_clock_out: clock } });
   await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["attendance-self-clock"] } });
-  const access = screenAccess("/me/attendance");
-  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...access, entries: [...access.entries, ownClockGrant()] } });
   await page.goto("/me/attendance");
-  await expect(monthGrid(page)).toBeVisible();
+  await expect(monthGrid(page).or(phoneDays(page))).toBeVisible();
   return fixture;
 }
 
@@ -70,6 +69,50 @@ for (const [locale, theme] of [["ko", "light"], ["ko", "dark"], ["en", "light"]]
     });
   }
 }
+
+for (const [locale, theme] of [["ko", "light"], ["ko", "dark"], ["en", "light"]] as const) {
+  test(`my month on a phone is one line a day, fits and passes axe in ${theme} ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const fixture = await openDesk(page, { theme, locale, own: MANY_KINDS });
+    const name = `me-attendance-phone--${theme}-${locale}`;
+    try {
+      await fits(page, name);
+      await expectAxe(page, name);
+      await shot(page, name);
+      expect(await cutOff(page)).toEqual([]);
+      const row = (day: string) => phoneDays(page).locator(`tr[data-id="2026-11-${day}"]`);
+      // Today stands on the first screen with the button that ends it.
+      await expect(row("10")).toBeInViewport({ ratio: 1 });
+      await expect(row("10")).toContainText("08:00–17:00");
+      await expect(row("10")).toContainText("07:52–");
+      await expect(page.getByRole("button", { name: t("me.attendance.records.clockOut"), exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(row("05")).toContainText("23:00–07:00");
+      await expect(row("05")).toContainText("22:58–07:05");
+      await expect(phoneDays(page)).toContainText(`16–30${t("me.attendance.plan.open")}`);
+      await expect(phoneDays(page)).toContainText(saeonUniverse.ownMonth.refusedReason);
+      await expect(stat(page, "me.attendance.days.worked")).toContainText(t("me.attendance.schedule.daysValue", { count: 5 }));
+      expect(fixture.unexpected).toEqual([]);
+    } finally {
+      fixture.release();
+    }
+  });
+}
+
+test("where nobody clocks in the browser, the phone shows the days and neither a button nor a list of clock records", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = await openDesk(page, { clock: false });
+  try {
+    await expect(phoneDays(page).getByRole("row").nth(2)).toBeVisible();
+    for (const word of ["me.attendance.records.clockIn", "me.attendance.records.clockOut", "me.attendance.records.title"] as const) await expect(page.getByRole("main").getByText(t(word), { exact: true })).toHaveCount(0);
+    await shot(page, "me-attendance-phone--no-clock");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(monthGrid(page)).toBeVisible();
+    await expect(page.getByRole("main").getByText(t("me.attendance.records.title"), { exact: true })).toHaveCount(0);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    fixture.release();
+  }
+});
 
 test("a day chosen in the month opens its week, by pointer and by keyboard, and the address keeps it", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

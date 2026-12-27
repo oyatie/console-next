@@ -43,7 +43,7 @@ pub(super) async fn apply_attendance_import(
 
     let report = with_audits::<_, _, HrError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            attendance_access::require(tx, org, actor, None).await?;
+            attendance_access::require(tx, org, actor).await?;
             let run = import_run_for_update(tx, org_uuid, run_id).await?;
             ensure_attendance_import_run(&run, &["DRY_RUN"])?;
             let rows = load_attendance_import_rows(tx, org_uuid, run_id).await?;

@@ -1171,7 +1171,7 @@ async fn preview_attendance_import(
 ) -> Result<Json<AttendanceImportPreviewResponse>, HrApiError> {
     let (org, actor) = (principal.org_id, principal.user_id);
     with_org_conn::<_, _, HrError>(&state.pool, org, |tx| {
-        Box::pin(async move { attendance_access::require(tx, org, actor, None).await })
+        Box::pin(async move { attendance_access::require(tx, org, actor).await })
     })
     .await?;
     let caps = state.hr.workbook_caps(principal.org_id).await?;
@@ -1221,7 +1221,7 @@ async fn preview_attendance_import(
         let parsed = parsed.clone();
         let mapping_profile = mapping_profile.clone();
         Box::pin(async move {
-            attendance_access::require(tx, org, actor, None).await?;
+            attendance_access::require(tx, org, actor).await?;
             sqlx::query(
                 r#"
                 INSERT INTO data_import_runs (
@@ -1283,7 +1283,7 @@ async fn dry_run_attendance_import(
 
     let summary = with_audits::<_, _, HrError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            attendance_access::require(tx, org, actor, None).await?;
+            attendance_access::require(tx, org, actor).await?;
             let run = import_run_for_update(tx, org_uuid, run_id).await?;
             ensure_attendance_import_run(&run, &["PREVIEWED", "DRY_RUN"])?;
             let rows = load_attendance_import_rows(tx, org_uuid, run_id).await?;

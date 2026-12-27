@@ -52,7 +52,7 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 type Kind = "CLOCK_IN" | "CLOCK_OUT";
-type Held = "access" | "records" | "month" | "post";
+type Held = "records" | "month" | "post";
 const label = (kind: Kind) => t(kind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut");
 /**
  * The clock button over a server that keeps what it is sent, on a computer whose clock runs `fast` minutes ahead; `held` answers wait to be let go.
@@ -69,10 +69,6 @@ async function desk({ records = [], shift, ended, clockOut = true, hold = [], fa
   await page.route("**/api/v1/**", async (route: Route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/release-toggles")) return route.fulfill({ json: { enabled: ["attendance-self-clock"] } });
-    if (path.endsWith("/access/me")) {
-      await held("access");
-      return route.fulfill({ json: { is_ops: false, entries: [{ domain: "attendance", enforcement: "ENFORCED", level: "edit" }] } });
-    }
     if (path.endsWith("/attendance/me/month")) { months += 1; await held("month"); return route.fulfill({ json: {} }); }
     if (!path.endsWith("/attendance-records/me")) return route.fulfill({ status: 404, json: {} });
     if (route.request().method() === "GET") await held("records");
@@ -220,8 +216,8 @@ test("whoever is at work that long clocks out all the same, once they say that t
   await expectElement(button("CLOCK_OUT")).toHaveCount(0);
 });
 
-test("the button's place is held until the grant and the records are read, so nothing lands where its neighbour was", async () => {
-  const { button, release } = await desk({ hold: ["access", "records"] });
+test("the button's place is held until the records are read, so nothing lands where its neighbour was", async () => {
+  const { button, release } = await desk({ hold: ["records"] });
   const neighbour = page.getByRole("link");
   // Its text and the button's take another width when the font arrives, which they ask for once they are laid out.
   await neighbour.waitFor();
@@ -233,17 +229,12 @@ test("the button's place is held until the grant and the records are read, so no
   expect((await neighbour.boundingBox())!.x).toBeCloseTo(before.x, 0);
 });
 
-test("without clock-out from here the button stays with its reason, and a missed one names the day and who corrects it", async () => {
+test("where the policy is off there is no button, not even for whoever is at work, and a missed clock-out names the day and who corrects it", async () => {
+  await desk({ clockOut: false });
+  await expectElement(page.locator("#read")).toHaveText("0");
+  await expectElement(page.getByRole("button")).toHaveCount(0);
   const shift = { work_date: "2026-11-09", missing_out: true, next: "CLOCK_OUT" };
-  const { sent, button } = await desk({ records: [{ kind: "CLOCK_IN", minutesAgo: 700 }], shift, clockOut: false });
-  const missed = t("me.attendance.clock.missed", { date: fmtDateShortWeekday(shift.work_date) });
-  await expectElement(page.getByText(missed)).toBeVisible();
-  await expectElement(button("CLOCK_OUT")).toHaveAttribute("aria-disabled", "true");
-  await expectElement(button("CLOCK_OUT")).toHaveAccessibleDescription(missed);
-  await button("CLOCK_OUT").click({ force: true });
-  expect(sent).toEqual([]);
-  // Too long ago for the next record: still nothing but the clock-in is offered.
-  await desk({ ...longAgo, shift: ended, clockOut: false });
-  await expectElement(button("CLOCK_IN")).toBeVisible();
-  await expectElement(button("CLOCK_OUT")).toHaveCount(0);
+  await desk({ records: [{ kind: "CLOCK_IN", minutesAgo: 700 }], shift, clockOut: false });
+  await expectElement(page.getByText(t("me.attendance.clock.missed", { date: fmtDateShortWeekday(shift.work_date) }))).toBeVisible();
+  await expectElement(page.getByRole("button")).toHaveCount(0);
 });

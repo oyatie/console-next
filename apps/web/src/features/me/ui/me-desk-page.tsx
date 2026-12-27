@@ -18,9 +18,8 @@ import { RecordSection } from "../../../ui/record/record-section";
 import { Skeleton } from "../../../ui/skeleton/skeleton";
 import {
   meUserQuery,
-  myAttendanceExceptionsQuery,
+  myAttendanceMonthQuery,
   myAttendanceRecordsQuery,
-  myAttendanceScheduleQuery,
   myAttendanceWeek52Query,
   myChangeRequestsQuery,
   myLeaveOverviewQuery,
@@ -30,7 +29,10 @@ import {
 import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { isoMondayOf } from "../domain/week";
 import { uncountedText } from "../present";
-import { MeAttendanceSections } from "./me-attendance-sections";
+import { ClockButton } from "./clock-button";
+import { ClockOutcome } from "./clock-outcome";
+import { MeDays } from "./me-days";
+import { useClock } from "./use-clock";
 import s from "./me.module.css";
 
 export type MeDeskView = "overview" | "attendance" | "requests" | "documents";
@@ -57,8 +59,8 @@ export function MeDeskPage() {
   const changes = useQuery({ ...myChangeRequestsQuery, enabled: isLinked, retry: false });
   const week52 = useQuery({ ...myAttendanceWeek52Query(week), enabled: isLinked, retry: false });
   const records = useQuery({ ...myAttendanceRecordsQuery(), enabled: isLinked, retry: false });
-  const exceptions = useQuery({ ...myAttendanceExceptionsQuery(month), enabled: isLinked, retry: false });
-  const schedule = useQuery({ ...myAttendanceScheduleQuery(month), enabled: isLinked, retry: false });
+  const clock = useClock(records);
+  const days = useQuery({ ...myAttendanceMonthQuery(month), enabled: isLinked, retry: false });
 
   // Each panel draws as its own read lands, in space held for it from the first frame (the profile in its final
   // rows, each list in a box of its own), so a slow read holds back only itself and moves nothing already drawn.
@@ -177,6 +179,24 @@ export function MeDeskPage() {
     return total > PREVIEW_ROWS ? t("me.desk.previewCount", { shown: PREVIEW_ROWS, total }) : undefined;
   };
 
+  const attendanceSection = (
+    <RecordSection
+      id="me-desk-attendance"
+      title={t("me.desk.view.attendance")}
+      tools={(
+        <div className={s.sectionTools}>
+          <ClockButton clock={clock} size="sm" />
+          {preview && <Link to="/me/attendance" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.fullSchedule")}</Link>}
+        </div>
+      )}
+    >
+      <ClockOutcome clock={clock} />
+      <div className={s.reserveWeek}><QueryState q={days} compact>
+        {data => <MeDays data={data} today={today} week={preview ? week : undefined} />}
+      </QueryState></div>
+    </RecordSection>
+  );
+
   const requestsSection = (
     <div className={s.panelSections}>
       <RecordSection
@@ -274,17 +294,7 @@ export function MeDeskPage() {
   const panel = !isLinked ? profileSection : (
     <div className={s.panelSections}>
       {(view === "overview" || view === "documents") && profileSection}
-      {(view === "overview" || view === "attendance") && (
-        <MeAttendanceSections
-          schedule={schedule}
-          recordsQuery={records}
-          exceptions={exceptions.data?.items ?? []}
-          exceptionsQuery={exceptions}
-          compactScheduleWeekStart={preview ? week : undefined}
-          fullScheduleLink={preview}
-          preview={preview ? PREVIEW_ROWS : undefined}
-        />
-      )}
+      {(view === "overview" || view === "attendance") && attendanceSection}
       {(view === "overview" || view === "requests") && requestsSection}
       {(view === "overview" || view === "documents") && documentsSection}
     </div>

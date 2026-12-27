@@ -77,6 +77,9 @@ pub struct OwnMonthDay {
     /// (no clock-out, or clock times on a day with no schedule).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worked_minutes: Option<u32>,
+    /// How many of the recognised minutes lie between 22:00 and 06:00.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub night_minutes: u32,
     /// Still to come today or later: the schedule and the overtime approved for it.
     pub expected_minutes: u32,
     /// Worked outside the schedule and approved.

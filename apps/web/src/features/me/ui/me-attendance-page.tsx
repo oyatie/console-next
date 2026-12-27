@@ -4,33 +4,30 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { todayKst } from "../../../lib/pure/today";
-import { readGroup } from "../../../lib/react/query-view";
+import { queryView, readGroup } from "../../../lib/react/query-view";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { RecordPattern } from "../../../ui/patterns/record";
 import { useEmployeeLink } from "../../../reference/person/ui/use-employee-link";
 import { SelfServiceUnlinked } from "../../../reference/person/ui/self-service-unlinked";
 import { PeriodStepper } from "../../../ui/period-stepper";
-import {
-  myAttendanceExceptionsQuery,
-  myAttendanceRecordsQuery,
-  myAttendanceScheduleQuery,
-  myAttendanceWeek52Query,
-} from "../api";
-import { isoMondayOf } from "../domain/week";
+import { myAttendanceMonthQuery, myAttendanceRecordsQuery } from "../api";
+import { ClockButton } from "./clock-button";
+import { ClockOutcome } from "./clock-outcome";
 import { MeAttendanceDesk } from "./me-attendance-desk";
-import { MeAttendanceSections, MeAttendanceStrip } from "./me-attendance-sections";
+import { MeMonth } from "./me-days";
+import { useClock } from "./use-clock";
 import s from "./me.module.css";
 
 export type MeAttendanceSearch = { month?: string; week?: string };
 
 const route = getRouteApi("/app/me/attendance");
 
-/** My attendance (`/me/attendance`): my month on a desktop, the week's figures and lists below it. */
+/** My attendance (`/me/attendance`): one read of my month, as a grid with its week on a desktop and as a list of days on a phone. */
 export function MeAttendancePage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const { me, linked } = useEmployeeLink();
-  const Screen = useIsDesktop() ? MeAttendanceDesk : MeAttendanceLists;
+  const Screen = useIsDesktop() ? MeAttendanceDesk : MeAttendancePhone;
   const head = {
     title: t("me.attendance.title"),
     titleId: "me-attendance-title",
@@ -40,52 +37,29 @@ export function MeAttendancePage() {
   return <Screen me={me} linked={linked} head={head} search={search} go={patch => void navigate({ search: prev => ({ ...prev, ...patch }) })} />;
 }
 
-function MeAttendanceLists({ me, linked, head, search, go }: ComponentProps<typeof MeAttendanceDesk>) {
+/** My month on a phone: today first, a line a day. */
+function MeAttendancePhone({ me, linked, head, search, go }: ComponentProps<typeof MeAttendanceDesk>) {
   const today = todayKst();
   const month = search.month ?? today.slice(0, 7);
-  const week = isoMondayOf(search.week ?? today);
-
-  const week52 = useQuery({ ...myAttendanceWeek52Query(week), placeholderData: keepPreviousData, enabled: linked });
+  const days = useQuery({ ...myAttendanceMonthQuery(month), placeholderData: keepPreviousData, enabled: linked });
   const records = useQuery({ ...myAttendanceRecordsQuery(), enabled: linked });
-  const exceptions = useQuery({ ...myAttendanceExceptionsQuery(month), placeholderData: keepPreviousData, enabled: linked });
-  const schedule = useQuery({ ...myAttendanceScheduleQuery(month), placeholderData: keepPreviousData, enabled: linked, retry: false });
-
-  const primary = readGroup(linked ? [week52, records, exceptions] : [me]);
-
-  const filters = (
-    <div className={s.filters}>
-      <PeriodStepper unit="month" variant="boxed" showCurrent={false} value={month} onChange={nextMonth => go({ month: nextMonth })} />
-      <PeriodStepper
-        unit="week"
-        variant="boxed"
-        showCurrent={false}
-        value={week}
-        onChange={nextWeek => go({ week: isoMondayOf(nextWeek) })}
-      />
-    </div>
-  );
-
+  const clock = useClock(records);
   return (
     <RecordPattern
-      q={primary}
-      head={{ ...head, filters }}
-      strip={<MeAttendanceStrip week52={week52.data} schedule={schedule} exceptions={exceptions.data?.items} loading={primary.isPlaceholderData} />}
-      sections={
-        <MeAttendanceSections
-          schedule={schedule}
-          recordsQuery={records}
-          exceptions={exceptions.data?.items ?? []}
-        />
-      }
-      statusSegments={
-        primary.data
-          ? [
-              { id: "month", content: t("me.attendance.status.month", { month }) },
-              { id: "week", content: t("me.attendance.status.week", { week }) },
-              { id: "records", tone: "strong", content: t("me.attendance.status.records", { count: records.data?.items.length ?? 0 }) },
-            ]
-          : undefined
-      }
+      // The month draws its own shape, so it does not wait for the account either.
+      q={queryView(me) === "loading" ? readGroup([]) : me}
+      head={{
+        ...head,
+        // The button stands beside the month, so the page keeps its place whether there is one or not.
+        filters: (
+          <div className={s.filters}>
+            <PeriodStepper unit="month" variant="boxed" showCurrent={false} value={month} onChange={next => go({ month: next })} />
+            <div className={s.clock}><ClockButton clock={clock} /></div>
+          </div>
+        ),
+      }}
+      notes={<ClockOutcome clock={clock} />}
+      sections={<MeMonth q={days} today={today} />}
     />
   );
 }

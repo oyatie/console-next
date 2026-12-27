@@ -26,6 +26,7 @@ import {
   type SettingEntry,
 } from "../domain/catalog";
 import { type SummaryCopy } from "../domain/summaries";
+import { ScopePerson, type ScopedPerson } from "./scope-person";
 import { PolicySearchBar } from "./settings-summary-strip";
 import s from "./settings-hub.module.css";
 
@@ -164,9 +165,11 @@ export function WorkplaceScopePanel({
   onEdit: (entry: SettingEntry, scopeEntityId: string | null, scopeLabel: string) => void;
 }) {
   const [scopeId, setScopeId] = useState<string>("tenant");
+  const [person, setPerson] = useState<ScopedPerson | null>(null);
+  const [personText, setPersonText] = useState("");
   const entities = useQuery({ ...entitiesRef, retry: false });
   const orgUnits = useQuery({ ...get("/api/v1/org-units"), retry: false });
-  const entityParam = scopeId === "tenant" ? null : scopeId;
+  const entityParam = person?.id ?? (scopeId === "tenant" ? null : scopeId);
   const scopedSettings = useQuery(settingsForEntityQuery(entityParam));
 
   const options: SelectOption[] = [
@@ -180,7 +183,7 @@ export function WorkplaceScopePanel({
     }),
     ...(orgUnits.data?.items ?? []).map((unit) => ({ id: unit.id, label: unit.name })),
   ];
-  const scopeLabel = options.find((o) => o.id === scopeId)?.label ?? t("settingsHub.workplace.tenantScope");
+  const scopeLabel = person?.label ?? options.find((o) => o.id === scopeId)?.label ?? t("settingsHub.workplace.tenantScope");
   const scopedDenied = scopedSettings.error instanceof ApiError && scopedSettings.error.status === 403;
 
   return (
@@ -190,10 +193,15 @@ export function WorkplaceScopePanel({
           <SelectField
             label={t("settingsHub.workplace.scopeLabel")}
             options={options}
-            value={scopeId}
-            onChange={setScopeId}
+            value={person ? null : scopeId}
+            onChange={(id) => {
+              setPerson(null);
+              setPersonText("");
+              setScopeId(id);
+            }}
             placeholder={t("settingsHub.workplace.selectPlaceholder")}
           />
+          <ScopePerson text={personText} onText={setPersonText} value={person} onChange={setPerson} />
         </div>
         {scopedDenied ? (
           <Banner tone="warn" title={t("settingsHub.workplace.scopeError")}>

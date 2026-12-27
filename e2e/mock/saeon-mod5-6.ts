@@ -373,7 +373,7 @@ export function saeonAttendanceCloses(): { items: S["AttendanceMonthCloseItem"][
           month: "2026-10",
           branch_scope: seoul.id,
           checks: [
-            { key: "exceptions_cleared", ok: true, note: t("me.attendance.exceptions.empty") },
+            { key: "exceptions_cleared", ok: true, note: t("attendance.close.closed") },
             { key: "leave_decisions_settled", ok: true, note: t("attendance.close.closed") },
           ],
           attested_by: saeonHeroUser().id,

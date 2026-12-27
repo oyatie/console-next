@@ -222,3 +222,64 @@ test("the overtime record distinguishes an unavailable confirmation from an empt
   await expect(confirmation).toContainText(t("settingsHub.attestation.effect"));
   await expect(confirmation).not.toContainText(t("settingsHub.attestation.empty"));
 });
+
+test("a setting narrows to one employee, and picking a unit leaves the employee again", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const id = "00000000-0000-4000-8000-000000000021";
+  const clock = (value: boolean, layer: string) => ({
+    key: "attendance.console_clock_out", kind: { type: "bool" }, default: false, looser_when: "higher", value, version: null,
+    governance: "tenant", source: { layer }, chain: [{ layer, value, deciding: true }], scheduled: [], legal_basis: null,
+  });
+  const reads: (string | null)[] = [];
+  let sent: unknown;
+  await page.route("**/api/v1/**", route => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === "POST") {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
+    }
+    if (url.pathname.endsWith("/settings")) {
+      const entity = url.searchParams.get("entity");
+      reads.push(entity);
+      return route.fulfill({ json: { can_change: true, items: [clock(entity === id, entity === id ? "person" : "code_default")] } });
+    }
+    if (url.pathname.endsWith("/employees")) return route.fulfill({ json: { total: 1, items: [{ id, name: "Kim Minseo", employee_number: "F-07", org_unit: "Facilities" }] } });
+    return route.fulfill({ json: { items: [] } });
+  });
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}settings-test?section=workplace`);
+    const row = page.getByRole("row", { name: new RegExp(t("settingsHub.key.attendance.console_clock_out")) });
+    await expect(row).toContainText(t("settingsHub.off"));
+    const person = page.getByRole("combobox", { name: t("settingsHub.workplace.person") });
+    const pick = async () => {
+      await person.fill("F-07");
+      await page.getByRole("option", { name: /Kim Minseo/ }).click();
+      await expect(person).toHaveValue("Kim Minseo");
+      await expect(row).toContainText(t("settingsHub.on"));
+      expect(reads.at(-1)).toBe(id);
+    };
+    await pick();
+    const scope = page.getByRole("button", { name: new RegExp(t("settingsHub.workplace.scopeLabel")) });
+    await expect(scope).toContainText(t("settingsHub.workplace.selectPlaceholder"));
+    await scope.click();
+    await page.getByRole("option", { name: t("settingsHub.workplace.tenantScope") }).click();
+    await expect(row).toContainText(t("settingsHub.off"));
+    await expect(person).toHaveValue("");
+
+    await pick();
+    await person.fill("");
+    await expect(row).toContainText(t("settingsHub.off"));
+
+    await pick();
+    await person.press("Tab");
+    await expect(row).toContainText(t("settingsHub.on"));
+    await row.getByRole("button", { name: t("settingsHub.workplace.override") }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toContainText("Kim Minseo");
+    await sheet.getByRole("radio", { name: t("settingsHub.off") }).locator("xpath=ancestor::label[1]").click();
+    await sheet.getByRole("button", { name: t("settingsHub.policy.dryRun") }).click();
+    await expect.poll(() => sent).toMatchObject({ scope_entity_id: id, value: false });
+  } finally {
+    await page.unroute("**/api/v1/**");
+  }
+});

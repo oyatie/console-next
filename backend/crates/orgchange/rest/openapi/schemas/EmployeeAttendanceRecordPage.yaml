@@ -7,7 +7,7 @@ required:
 properties:
   console_clock_out:
     type: boolean
-    description: Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint.
+    description: Whether the current employee is at work here and may clock in and out from the console under the effective policy. Returned by the self endpoint.
   open_shift:
     type: object
     description: The shift the current employee has not clocked out of. Absent once they have. Returned by the self endpoint.

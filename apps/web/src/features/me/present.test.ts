@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
 import type { OwnDay } from "./domain/own-month";
-import { clockText, entryText, overtimeOf, planText, stateText } from "./present";
+import { clockText, entryText, overtimeOf, planText, shortSpanText, stateText, workedText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -48,4 +48,19 @@ test("a day's overtime puts what waits first, then what was refused, then what w
   expect(marks.map(m => [m.tone, m.text])).toEqual([["unapproved", "+1:30"], ["refused", "0:30"], ["overtime", "+2"]]);
   expect(overtimeOf(day({ plan: { kind: "REST_DAY", holiday_work: false }, approved_minutes: 240 }), 0)).toMatchObject([{ tone: "holiday", minutes: 240 }]);
   expect(overtimeOf(day(), 0)).toEqual([]);
+});
+
+test("in a narrow column a night shift reads 22:00–07:00, and a day nobody planned is open, not off", () => {
+  expect(planText(day(), shortSpanText)).toBe("22:00–07:00");
+  expect(planText(day({ plan: { kind: "NO_SCHEDULE", holiday_work: false } }))).toBe(t("me.attendance.plan.open"));
+});
+
+test("a day's own hours come from its record, then from the clock, with the end left open while at work", () => {
+  expect(workedText(day({ entry: { kind: "TIMES", segments: [{ start: 1318, end: 1870 }] }, clock: { in_minutes: 1 } }))).toBe("21:58–07:10");
+  expect(workedText(day({ entry: { kind: "CLOCK_IN_ONLY", segments: [{ start: 472, end: 473 }] } }))).toBe("07:52–");
+  expect(workedText(day({ clock: { in_minutes: 472, out_minutes: 1024 } }))).toBe("07:52–17:04");
+  expect(workedText(day({ clock: { in_minutes: 472 } }))).toBe("07:52–");
+  // Hours entered without times stand in their own column alone; leave is named there too.
+  expect(workedText(day({ entry: { kind: "DECLARED", segments: [] } }))).toBe("");
+  expect(workedText(day())).toBe("");
 });

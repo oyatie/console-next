@@ -23408,7 +23408,7 @@ export interface components {
             duplicate: boolean;
         };
         EmployeeAttendanceRecordPage: {
-            /** @description Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint. */
+            /** @description Whether the current employee is at work here and may clock in and out from the console under the effective policy. Returned by the self endpoint. */
             console_clock_out?: boolean;
             /** @description The shift the current employee has not clocked out of. Absent once they have. Returned by the self endpoint. */
             open_shift?: {
@@ -30450,6 +30450,8 @@ export interface components {
                 missing_out?: boolean;
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;
+                /** @description The recognised minutes between 22:00 and 06:00. Absent when none. */
+                night_minutes?: number;
                 /** @description Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day. */
                 expected_minutes: number;
                 /** @description Worked outside the schedule and approved. */

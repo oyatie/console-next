@@ -13,6 +13,7 @@ type Day = S["OwnAttendanceMonth"]["days"][number];
 export const OWN_MONTH_NOW = new Date("2026-11-10T09:12:00+09:00");
 const TODAY = "2026-11-10";
 const DAY_MS = 86_400_000;
+const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const LUNCH = { start: 720, end: 780 };
 const FULL = { shift: { start: 480, end: 1020, breaks: [LUNCH], minutes: 480 }, standard: 2400 };
 const words = saeonUniverse.ownMonth;
@@ -66,6 +67,19 @@ export const HALF_DAYS: OwnMonthCase = {
     "2026-11-11": { half_leave: ["PM"], expected_minutes: 240 },
   },
 };
+const NIGHT = { shift: { start: 1380, end: 1860, breaks: [{ start: 1620, end: 1680 }], minutes: 420 }, standard: 2400 };
+const OPEN: Partial<Day> = { plan: { kind: "NO_SCHEDULE", holiday_work: false }, expected_minutes: 0, marks: ["NO_SCHEDULE"] };
+/** What a phone's list has to say of a month: leave, a night shift, a clock-out forgotten, a Saturday worked and not decided, and nothing planned from the 16th on. */
+export const MANY_KINDS: OwnMonthCase = {
+  days: {
+    ...DAYS,
+    "2026-11-04": { entry: undefined, worked_minutes: undefined, off_work: "ANNUAL_LEAVE", marks: [] },
+    "2026-11-05": { ...recorded(1378, 1865, NIGHT), plan: { kind: "WORK", holiday_work: false, shift: NIGHT.shift }, waiting_minutes: 0, worked_minutes: 420, night_minutes: 420, marks: [] },
+    "2026-11-06": { entry: undefined, worked_minutes: undefined, clock: { in_minutes: 495 }, missing_out: true, marks: ["MISSING_OUT"] },
+    "2026-11-07": { entry: times(540, 780), worked_minutes: 240, waiting_minutes: 240, marks: ["WORK_ON_REST_DAY"] },
+    ...Object.fromEntries(Array.from({ length: 21 }, (_, n) => [iso(Date.UTC(2026, 10, 16 + n)), OPEN])),
+  },
+};
 /** Yesterday and today hold clock events that no record has taken up yet. */
 export const CLOCKS_ONLY: OwnMonthCase = {
   days: {
@@ -94,8 +108,6 @@ function day(date: string, schedule: Schedule, days: Record<string, Partial<Day>
   };
 }
 
-const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
 /** A decision made the day before the work. */
 const decided = (date: string, status: "APPROVED" | "REJECTED", from: number, to: number, reason: string) =>
   ({ date, status, from_minutes: from, to_minutes: to, minutes: to - from, reason, decided_at: `${iso(Date.parse(date) - DAY_MS)}T10:00:00+09:00` });
@@ -117,7 +129,7 @@ function waitingRow({ date, entry, plan, waiting_minutes: minutes }: Day): S["Ow
 }
 
 /** `month` in whole weeks, counted from the days as the server counts them; the decisions and corrections are November's. */
-function saeonOwnMonth(month = "2026-11", { schedule = FULL, days: own = DAYS }: OwnMonthCase = {}): S["OwnAttendanceMonth"] {
+export function saeonOwnMonth(month = "2026-11", { schedule = FULL, days: own = DAYS }: OwnMonthCase = {}): S["OwnAttendanceMonth"] {
   const first = Date.parse(`${month}-01T00:00:00Z`);
   const last = Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0);
   const days: Day[] = [];
@@ -180,16 +192,3 @@ export const stat = (page: Page, label: MessageId) =>
 export const OWN_WEEK = "?month=2026-11&week=2026-11-09";
 /** What the server projects for it. */
 export const OWN_WEEK_PROJECTED = 2880;
-
-/** The grant that lets the hero clock in and out from the console. */
-export const ownClockGrant = (): S["AccessEffectiveEntry"] => ({
-  grant_id: id(8990),
-  role_id: id(8991),
-  role_name_ko: t("me.attendance.title"),
-  domain: "attendance",
-  level: "edit",
-  enforcement: "ENFORCED",
-  valid_from: "2026-01-01T00:00:00Z",
-  scope: { kind: "DEPARTMENT", node_id: id(8992), include_descendants: false },
-  caveats: [],
-});

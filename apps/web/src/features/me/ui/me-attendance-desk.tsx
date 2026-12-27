@@ -99,7 +99,7 @@ export function MeAttendanceDesk({ me, linked, head, search, go }: {
       spine={(
         <>
           {data && <MeDecisions data={data} exceptions={found?.items ?? []} />}
-          <MeClocks records={records.data?.items ?? []} shift={records.data?.open_shift} />
+          {records.data && records.data.items.length > 0 && <MeClocks records={records.data.items} shift={records.data.open_shift} />}
         </>
       )}
       statusSegments={

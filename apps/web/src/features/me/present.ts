@@ -6,20 +6,22 @@ import { ATTENDANCE_MARK, halfLeaveText, labeled } from "../../lib/labels";
 import { compactHours, isRestDay, type OwnDay, type OwnEntry } from "./domain/own-month";
 
 const pad = (n: number) => String(n).padStart(2, "0");
+const timeText = (min: number) => `${pad(Math.floor((min % 1440) / 60))}:${pad(min % 60)}`;
 /** Minutes of a work date as a clock: "17:00", and "06:00 (+1)" for the next day's. */
-export const clockText = (min: number) => {
-  const time = `${pad(Math.floor((min % 1440) / 60))}:${pad(min % 60)}`;
-  return min >= 1440 ? t("attendancePatterns.clock.next", { time }) : time;
-};
+export const clockText = (min: number) => (min >= 1440 ? t("attendancePatterns.clock.next", { time: timeText(min) }) : timeText(min));
 
 export const spanText = (start: number, end: number) => t("attendancePatterns.shift.span", { start: clockText(start), end: clockText(end) });
 
+/** The same without the "(+1)", for a narrow column: "23:00–07:00". An end not there yet stays open. */
+export const shortSpanText = (start: number, end?: number) => t("attendancePatterns.shift.span", { start: timeText(start), end: end === undefined ? "" : timeText(end) });
+
 const offWorkText = (code: string) => codeText(`attendanceRecords.offWork.${code}`, code);
 
-/** What was scheduled: leave, the shift with any half of it on leave, or the day off by its name. */
-export function planText({ plan, off_work, half_leave = [] }: OwnDay): string {
+/** What was scheduled: leave, the shift with any half of it on leave, the day off by its name, or that nobody has planned it yet. */
+export function planText({ plan, off_work, half_leave = [] }: OwnDay, span: (start: number, end: number) => string = spanText): string {
   if (off_work) return offWorkText(off_work);
-  const shift = plan.shift && spanText(plan.shift.start, plan.shift.end);
+  if (plan.kind === "NO_SCHEDULE") return t("me.attendance.plan.open");
+  const shift = plan.shift && span(plan.shift.start, plan.shift.end);
   if (plan.kind === "WORK" && shift) return [...half_leave.map(halfLeaveText), shift].join(" · ");
   if (plan.holiday_work && shift) return `${t("me.attendance.desk.key.holidayWork")} ${shift}`;
   return plan.holiday_name ?? t(`attendance.dayKind.${plan.kind}`);
@@ -37,6 +39,14 @@ export function entryText({ kind, segments, declared, break_minutes, break_added
     return t("attendanceRecords.entry.declared", { hours: fmtMinutes(Object.values(worked).reduce((n, m) => n + m, 0)) });
   }
   return codeText(`attendanceRecords.entry.${kind}`, kind);
+}
+
+/** When the person was at work, in a narrow column: the recorded stretches, else the clock's. Hours without times have none. */
+export function workedText({ entry, clock }: OwnDay): string {
+  if (entry?.kind === "TIMES") return entry.segments.map(w => shortSpanText(w.start, w.end)).join(", ");
+  if (entry?.kind === "CLOCK_IN_ONLY") return shortSpanText(entry.segments[0]?.start ?? 0);
+  if (entry) return entry.kind === "DECLARED" ? "" : entryText(entry);
+  return clock?.in_minutes === undefined ? "" : shortSpanText(clock.in_minutes, clock.out_minutes);
 }
 
 /** How many days of a week are in none of its sums yet, if any. */

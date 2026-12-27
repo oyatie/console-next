@@ -249,13 +249,16 @@ fn own_day(
     } else {
         (0, 0)
     };
+    let counts = entry.as_ref().is_some_and(|e| counted(day, e));
     OwnMonthDay {
         date,
         plan: plan_read(&day.plan),
-        worked_minutes: entry
-            .as_ref()
-            .filter(|e| counted(day, e))
-            .map(|_| r.recognised),
+        worked_minutes: counts.then_some(r.recognised),
+        night_minutes: if counts {
+            day.planned_vs_actual.night_minutes
+        } else {
+            0
+        },
         entry: entry.map(|e| own_entry(as_shown(day.plan.kind, e))),
         clock,
         expected_minutes,

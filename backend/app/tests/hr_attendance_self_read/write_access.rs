@@ -19,75 +19,96 @@ fn refused(response: &JsonResponse) {
     );
 }
 
+/// The company, or one person of it, records clock-ins and clock-outs in the browser.
+pub(super) async fn set_policy(pool: &PgPool, person: Option<Uuid>, enabled: bool) {
+    let admin = UserId::new();
+    seed_user(pool, admin, "SUPER_ADMIN").await;
+    sqlx::query("INSERT INTO tenant_setting_overrides(org_id,scope_entity_id,key,value,effective_from,set_by,reason_code) VALUES ($1,$2,'attendance.console_clock_out',$3,now(),$4,'TEST')")
+        .bind(OrgId::one().as_uuid())
+        .bind(person)
+        .bind(json!(enabled))
+        .bind(admin.as_uuid())
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn linked_employee_write_requires_live_attendance_authority(pool: PgPool) {
+async fn a_linked_employee_clocks_itself_in_and_out_without_any_right(pool: PgPool) {
     let keys = keys();
-    // Account roles and an employee link alone confer no attendance authority.
-    for role in ["MEMBER", "SUPER_ADMIN"] {
+    set_policy(&pool, None, true).await;
+    let actor = UserId::new();
+    let employee = seed_linked_employee(&pool, actor, "MEMBER", "Own").await;
+    let colleague = account_link::seed_employee(&pool, "Colleague").await;
+    empty_grants::assert_empty_grants(&pool, actor).await;
+    let app =
+        build_router(app_state(runtime_role_pool(&pool).await, keys.public_pem.clone()).unwrap());
+    let token = bearer(&pool, &keys, actor, "MEMBER").await;
+    let punch = |kind: &str| json!({"kind":kind,"idempotency_key":kind});
+    for kind in ["CLOCK_IN", "CLOCK_OUT"] {
+        let written = post(app.clone(), ME_PATH, &token, punch(kind)).await;
+        assert_eq!(written.status, StatusCode::OK, "{kind}: {}", written.json);
+        assert_eq!(written.json["employee_id"], json!(employee));
+    }
+    // It opens nobody else's day: neither from here nor on the month board.
+    let before = snapshot(&pool).await;
+    let mut named = punch("CLOCK_IN");
+    named["employee_id"] = json!(colleague);
+    let named = post(app.clone(), ME_PATH, &token, named).await;
+    assert!(named.status.is_client_error(), "{}", named.json);
+    let day = json!({"employee_id":colleague,"work_date":"2026-12-01","value":"9-18"});
+    let save = json!({"cells":[day],"source":"MANUAL","evidence":{"kind":"PAPER_SHEET"}});
+    let saved = post(app, "/api/v1/attendance/entries", &token, save).await;
+    assert_eq!(saved.status, StatusCode::FORBIDDEN, "{}", saved.json);
+    assert_eq!(snapshot(&pool).await, before);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_login_of_nobody_at_work_here_cannot_clock_in(pool: PgPool) {
+    let keys = keys();
+    set_policy(&pool, None, true).await;
+    let app =
+        build_router(app_state(runtime_role_pool(&pool).await, keys.public_pem.clone()).unwrap());
+    for status in ["EXITED", "PRE_HIRE", "ON_LEAVE"] {
         let actor = UserId::new();
-        seed_linked_employee(&pool, actor, role, role).await;
-        let app = build_router(
-            app_state(runtime_role_pool(&pool).await, keys.public_pem.clone()).unwrap(),
-        );
-        let token = bearer(&pool, &keys, actor, role).await;
-        let body = json!({"kind":"CLOCK_IN","idempotency_key":"attendance-admission"});
-        let before = snapshot(&pool).await;
-        refused(&post(app.clone(), ME_PATH, &token, body.clone()).await);
-        assert_eq!(snapshot(&pool).await, before);
-        let grant_role = grants::grant(&pool, OrgId::one(), actor, None).await;
-        assert_eq!(
-            post(app.clone(), ME_PATH, &token, body.clone())
-                .await
-                .status,
-            StatusCode::OK
-        );
-        assert_eq!(
-            get(app.clone(), ME_PATH, &token).await.json["console_clock_out"],
-            false
-        );
-        let before = snapshot(&pool).await;
-        let denied = post(
-            app.clone(),
-            ME_PATH,
-            &token,
-            json!({"kind":"CLOCK_OUT","idempotency_key":"disabled"}),
-        )
-        .await;
-        assert_eq!(denied.status, StatusCode::FORBIDDEN);
-        assert_eq!(
-            denied.json["error"]["code"],
-            "attendance.refuse.console_clock_out_disabled"
-        );
-        assert_eq!(snapshot(&pool).await, before);
-        sqlx::query("UPDATE access_grants SET status='REVOKED',revoked_at=now(),revoked_by=granted_by WHERE role_id=$1")
-            .bind(grant_role)
+        let employee = seed_linked_employee(&pool, actor, "SUPER_ADMIN", status).await;
+        // Not even the right over everybody's attendance makes up for it.
+        grants::grant(&pool, OrgId::one(), actor, None).await;
+        sqlx::query("UPDATE employees SET employment_status=$2 WHERE id=$1")
+            .bind(employee)
+            .bind(status)
             .execute(&pool)
             .await
             .unwrap();
+        let token = bearer(&pool, &keys, actor, "SUPER_ADMIN").await;
         let before = snapshot(&pool).await;
-        // A replay must recheck live authority rather than returning a cached success.
-        refused(&post(app, ME_PATH, &token, body).await);
+        let body = json!({"kind":"CLOCK_IN","idempotency_key":status});
+        let refused = post(app.clone(), ME_PATH, &token, body).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.json);
+        assert_eq!(
+            refused.json["error"]["code"],
+            "attendance.refuse.not_employed"
+        );
         assert_eq!(snapshot(&pool).await, before);
+        let read = get(app.clone(), ME_PATH, &token).await;
+        assert_eq!(read.json["console_clock_out"], false, "{status}");
     }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn desk_clock_out_uses_the_linked_persons_effective_policy(pool: PgPool) {
+async fn one_policy_of_the_linked_person_covers_clocking_in_and_out(pool: PgPool) {
     let keys = keys();
-    let admin = UserId::new();
-    seed_user(&pool, admin, "SUPER_ADMIN").await;
-    let set_policy = |person: Option<Uuid>, enabled: bool| {
-        sqlx::query("INSERT INTO tenant_setting_overrides(org_id,scope_entity_id,key,value,effective_from,set_by,reason_code) VALUES ($1,$2,'attendance.console_clock_out',$3,now(),$4,'TEST')").bind(*OrgId::one().as_uuid()).bind(person).bind(json!(enabled)).bind(*admin.as_uuid()).execute(&pool)
-    };
-    set_policy(None, true).await.unwrap();
     let actor = UserId::new();
     let employee = seed_linked_employee(&pool, actor, "MEMBER", "Desk").await;
-    grants::grant(&pool, OrgId::one(), actor, None).await;
     let app =
         build_router(app_state(runtime_role_pool(&pool).await, keys.public_pem.clone()).unwrap());
     let token = bearer(&pool, &keys, actor, "MEMBER").await;
     let out = json!({"kind":"CLOCK_OUT","idempotency_key":"desk-clock-out"});
     let punch_in = |key: &str| json!({"kind":"CLOCK_IN","idempotency_key":key});
+    // Off by default: whoever could not clock out is not let in either.
+    let off = post(app.clone(), ME_PATH, &token, punch_in("before-the-policy")).await;
+    switched_off(&off);
+    set_policy(&pool, None, true).await;
     assert_eq!(
         post(app.clone(), ME_PATH, &token, punch_in("first-in"))
             .await
@@ -95,40 +116,31 @@ async fn desk_clock_out_uses_the_linked_persons_effective_policy(pool: PgPool) {
         StatusCode::OK
     );
     let other = account_link::seed_employee(&pool, "Other").await;
-    set_policy(Some(other), false).await.unwrap();
+    set_policy(&pool, Some(other), false).await;
     assert_eq!(
         get(app.clone(), ME_PATH, &token).await.json["console_clock_out"],
         true
     );
     let written = post(app.clone(), ME_PATH, &token, out.clone()).await;
     assert_eq!(written.status, StatusCode::OK, "{}", written.json);
-    set_policy(Some(employee), false).await.unwrap();
+    set_policy(&pool, Some(employee), false).await;
     assert_eq!(
         get(app.clone(), ME_PATH, &token).await.json["console_clock_out"],
         false
     );
     let replay = post(app.clone(), ME_PATH, &token, out).await;
     assert_eq!(written.json["id"], replay.json["id"]);
-    assert_eq!(
-        post(app.clone(), ME_PATH, &token, punch_in("second-in"))
-            .await
-            .status,
-        StatusCode::OK
-    );
     let before = snapshot(&pool).await;
-    let denied = post(
-        app,
-        ME_PATH,
-        &token,
-        json!({"kind":"CLOCK_OUT","idempotency_key":"after-policy-change"}),
-    )
-    .await;
-    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    switched_off(&post(app, ME_PATH, &token, punch_in("after-the-policy")).await);
+    assert_eq!(snapshot(&pool).await, before);
+}
+
+fn switched_off(response: &JsonResponse) {
+    assert_eq!(response.status, StatusCode::FORBIDDEN, "{}", response.json);
     assert_eq!(
-        denied.json["error"]["code"],
+        response.json["error"]["code"],
         "attendance.refuse.console_clock_out_disabled"
     );
-    assert_eq!(snapshot(&pool).await, before);
 }
 
 async fn import_refusal(pool: PgPool, stage: &str) {
@@ -240,37 +252,6 @@ async fn attendance_preview_rechecks_authority_before_persisting(pool: PgPool) {
     let (status, json) = request.await.unwrap();
     refused(&JsonResponse { status, json });
     assert_eq!(snapshot(&pool).await, before);
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn attendance_record_checks_the_linked_employees_placement(pool: PgPool) {
-    let keys = keys();
-    let actor = UserId::new();
-    let employee = seed_linked_employee(&pool, actor, "MEMBER", "범위 확인").await;
-    let (inside, unit) = workplace(&pool, actor).await;
-    let (outside, _) = workplace(&pool, actor).await;
-    sqlx::query("UPDATE employees SET org_unit_id=$2 WHERE id=$1")
-        .bind(employee)
-        .bind(unit)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let wrong = grants::grant(&pool, OrgId::one(), actor, Some(outside)).await;
-    let app =
-        build_router(app_state(runtime_role_pool(&pool).await, keys.public_pem.clone()).unwrap());
-    let token = bearer(&pool, &keys, actor, "MEMBER").await;
-    let body = json!({"kind":"CLOCK_IN","idempotency_key":"scoped-attendance"});
-    let before = snapshot(&pool).await;
-    refused(&post(app.clone(), ME_PATH, &token, body.clone()).await);
-    assert_eq!(snapshot(&pool).await, before);
-    sqlx::query("UPDATE access_grants SET status='REVOKED',revoked_at=now(),revoked_by=granted_by WHERE role_id=$1")
-        .bind(wrong)
-        .execute(&pool)
-        .await
-        .unwrap();
-    grants::grant(&pool, OrgId::one(), actor, Some(inside)).await;
-    let allowed = post(app, ME_PATH, &token, body).await;
-    assert_eq!(allowed.status, StatusCode::OK, "{}", allowed.json);
 }
 
 async fn workplace(pool: &PgPool, actor: UserId) -> (Uuid, Uuid) {

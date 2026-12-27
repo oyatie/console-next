@@ -252,6 +252,45 @@ async fn a_worked_month_shows_what_the_board_shows_and_every_decision(owner: PgP
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_day_shows_how_much_of_what_counts_was_at_night(owner: PgPool) {
+    let (w, me) = linked(owner).await;
+    let day = |n: i64| date!(2026 - 10 - 12) + Duration::days(n);
+    record(
+        &w,
+        vec![cell(&w, 0, day(0), "9-23"), cell(&w, 0, day(1), "9-23")],
+    )
+    .await;
+    let (hr, month) = (w.hr(), "2026-10".to_owned());
+    let saved = w.store.person_month(&hr, w.people[0], month).await.unwrap();
+    let proof = NonWorkEvidence {
+        entry_id: saved
+            .history
+            .iter()
+            .find(|h| h.date == day(1))
+            .unwrap()
+            .entry
+            .id,
+        reason_code: "PERSONAL_PRESENCE".into(),
+        evidence_ref: "Gate log 13".into(),
+        written_notice_on: day(1),
+    };
+    let (action, late) = (OvertimeAction::NotWork, (1080, 1380));
+    decide(&w, day(1), action, late, "Waited for a lift", Some(proof)).await;
+
+    let own = read(&w, me, "2026-10").await;
+    let shown = |n: i64| {
+        (
+            on(&own, day(n)).worked_minutes,
+            on(&own, day(n)).night_minutes,
+        )
+    };
+    assert_eq!(shown(0), (Some(780), 60), "worked, and still to be decided");
+    assert_eq!(shown(1), (Some(480), 0), "the evening was no work");
+    let json = serde_json::to_value(on(&own, day(1))).unwrap();
+    assert!(json.get("night_minutes").is_none(), "no zero on the wire");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_account_with_no_record_reads_an_empty_month(owner: PgPool) {
     let w = scheduled(owner).await;
     let nobody = SelfAttendanceScope {

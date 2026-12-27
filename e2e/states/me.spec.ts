@@ -9,7 +9,6 @@ import { mockRoute } from "../mock/route";
 import {
   saeonHeroPayslipDocs,
   saeonHeroProfile,
-  saeonHeroScheduleMonth,
   saeonHeroToken,
   saeonHeroUser,
   saeonMyLeaveOverview,
@@ -45,8 +44,7 @@ for (const screen of meScreens) {
         let attempts = 0;
 
         const isPopulated = state === "populated";
-        // On a desktop the attendance page stands on the month; a phone keeps the week read and its lists.
-        const month = screen.key === "me-attendance" && width === 1440;
+        const month = screen.key === "me-attendance";
         await mockRoute(page, "get", "/api/v1/users/me", async () => {
           if (screen.key === "me-desk") {
             attempts++;
@@ -84,26 +82,8 @@ for (const screen of meScreens) {
           status: 200,
           json: isPopulated ? { items: saeonOwnExceptions(), total: 1, limit: 50, offset: 0 } : { items: [], total: 0, limit: 50, offset: 0 },
         });
-        await mockRoute(page, "get", "/api/v1/attendance/me/schedule", request => {
-          const month = new URL(request.url()).searchParams.get("month") ?? "2026-11";
-          const cal = saeonHeroScheduleMonth(month);
-          return {
-            status: 200,
-            json: isPopulated
-              ? { ...cal, days: cal.days.map(d => (d.kind === "WORK" ? { ...d, shift: { start: 540, end: 1080, breaks: [{ start: 720, end: 780 }] } } : d)) }
-              : { ...cal, days: [] },
-          };
-        });
-        await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", async () => {
-          if (screen.key === "me-attendance" && !month) {
-            attempts++;
-            if (state === "loading") await heldRead;
-            if (state === "failed") return { status: 503, json: failure("service_unavailable") };
-            if (state === "refused") return { status: 403, json: failure("forbidden") };
-          }
-          const items = isPopulated ? saeonOwnAttendanceRecords() : [];
-          return { status: 200, json: { items, total: items.length, limit: 50, offset: 0 } };
-        });
+        const items = isPopulated ? saeonOwnAttendanceRecords() : [];
+        await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", { status: 200, json: { items, total: items.length, limit: 50, offset: 0 } });
 
         try {
           await page.goto(month && isPopulated ? `${screen.path}${OWN_WEEK}` : screen.path);
@@ -127,15 +107,13 @@ for (const screen of meScreens) {
             await fits(page, `${screen.key}/refused/${width}`);
             await expectAxe(page, `${screen.key}/refused/${width}`);
           } else if (state === "empty") {
-            const emptyHeading =
-              screen.key === "me-attendance"
-                ? t("me.attendance.records.empty")
-                : t("me.desk.leave.empty");
+            const emptyHeading = t(month ? "me.attendance.desk.noDays" : "me.desk.leave.empty");
             await expect(main.getByRole("heading", { name: emptyHeading, exact: true })).toBeVisible();
             await fits(page, `${screen.key}/empty/${width}`);
             await expectAxe(page, `${screen.key}/empty/${width}`);
           } else {
-            if (month) await expect(stat(page, "me.attendance.week52.projected")).toContainText(fmtMinutes(OWN_WEEK_PROJECTED));
+            if (month && width === 1440) await expect(stat(page, "me.attendance.week52.projected")).toContainText(fmtMinutes(OWN_WEEK_PROJECTED));
+            else if (month) await expect(stat(page, "me.attendance.days.worked")).toContainText(t("me.attendance.schedule.daysValue", { count: 6 }));
             else await expect(main.getByText(fmtMinutes(2070), { exact: false })).toBeVisible();
             await fits(page, `${screen.key}/populated/${width}`);
             await expectAxe(page, `${screen.key}/populated/${width}`);

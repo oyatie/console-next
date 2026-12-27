@@ -91,6 +91,8 @@ export const enSettingsHub = {
   "settingsHub.workplace.scopeLabel": "Policy scope",
   "settingsHub.workplace.tenantScope": "All (Tenant default)",
   "settingsHub.workplace.selectPlaceholder": "Select scope",
+  "settingsHub.workplace.person": "Employee",
+  "settingsHub.workplace.personPlaceholder": "Name or employee number",
   "settingsHub.workplace.override": "Override",
   "settingsHub.workplace.chainTitle": "Effective resolution chain",
   "settingsHub.workplace.deciding": "In force",

@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useRef, useState } from "react";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDateShortWeekday, fmtTimeKst } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
-import { myAccessQuery } from "../../../reference/authz/api";
 import { createMyAttendanceRecord, type AttendanceRecordKind, type OwnAttendanceRecord } from "../api";
 import { nextPunchKind, type OpenShift } from "../domain/week";
 
 /** The records read the clock button stands on. */
 export type OwnClockRecords = UseQueryResult<{ items: OwnAttendanceRecord[]; total?: number; console_clock_out?: boolean; open_shift?: OpenShift }>;
-
-/** The line a clock button that cannot be pressed names as its reason. */
-export const CLOCK_NOTE = "me-clock-note";
 
 /** A record this soon after the last one is more often a second press than the next clock-out or clock-in. */
 const SOON_MS = 10 * 60_000;
@@ -26,17 +22,12 @@ function serverNow() {
 
 /** Clocking in and out from the console: the next record this person may make here, making it, and its receipt or refusal. */
 export function useClock(records: OwnClockRecords) {
-  const access = useQuery(myAccessQuery);
   const [receipt, setReceipt] = useState<string | null>(null);
   // When this page last made a record, on a clock the computer's own time cannot move.
   const made = useRef(-Infinity);
   // Web clock-in waits for mobile check-in; its records and API stay as they are.
   const togglesReady = useReleaseTogglesReady();
   const selfClock = useReleaseToggle("attendance-self-clock");
-  const canClock = selfClock && (access.data?.is_ops || access.data?.entries.some(entry =>
-    entry.domain === "attendance" && entry.enforcement === "ENFORCED" &&
-    (entry.level === "edit" || entry.level === "approve"),
-  ));
   const punch = useCommand<{ kind: AttendanceRecordKind; long_span_confirmed?: true }, OwnAttendanceRecord>({
     run: async (body, idempotency_key) => {
       const created = await createMyAttendanceRecord({ ...body, idempotency_key });
@@ -60,9 +51,10 @@ export function useClock(records: OwnClockRecords) {
   const latest = read?.items[0];
   const nextKind = shift?.next ?? nextPunchKind(read?.items);
   const clocksOut = nextKind === "CLOCK_OUT";
-  const barred = clocksOut && read?.console_clock_out !== true;
+  // One policy covers both, so nobody clocks in here who could not clock out here.
+  const allowed = selfClock && read?.console_clock_out === true;
   // So long after the clock-in the next one is offered, but whoever is still at work clocks out first.
-  const long = shift?.next === "CLOCK_IN" && canClock && read?.console_clock_out === true ? shift : undefined;
+  const long = shift?.next === "CLOCK_IN" && allowed ? shift : undefined;
   /** One press is one record, also when the second one comes before the page has drawn the first as under way. */
   const record = (body: { kind: AttendanceRecordKind; long_span_confirmed?: true }) => { if (!punch.underWay()) punch.mutate(body); };
   return {
@@ -71,7 +63,7 @@ export function useClock(records: OwnClockRecords) {
     dismiss: () => setReceipt(null),
     error: punch.error,
     /** The day whose missing clock-out cannot be recorded from here any more. */
-    missed: shift?.missing_out && (barred || !canClock || nextKind === "CLOCK_IN") ? shift.work_date : undefined,
+    missed: shift?.missing_out && (!allowed || nextKind === "CLOCK_IN") ? shift.work_date : undefined,
     /** Leaving only now, long after the clock-in: always asked first. */
     late: long && {
       label: t("me.attendance.records.clockOut"),
@@ -79,11 +71,12 @@ export function useClock(records: OwnClockRecords) {
       question: () => t("me.attendance.clock.late", { date: fmtDateShortWeekday(long.work_date) }),
       record: () => record({ kind: "CLOCK_OUT", long_span_confirmed: true }),
     },
+    /** Whoever clocks in here learns why there is no button when their records cannot be read. */
+    unread: selfClock && records.error ? records : undefined,
     /** Null while this person may not record from here; `undecided` until that is known. */
-    next: !records.error && (canClock || !togglesReady || (selfClock && access.isPending))
+    next: !records.error && (allowed || !togglesReady || (selfClock && !read))
       ? {
-          undecided: !canClock || !read,
-          barred,
+          undecided: !allowed,
           label: t(nextKind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut"),
           pending: punch.isPending,
           /** What to ask first when this record would follow its opposite within minutes. */
