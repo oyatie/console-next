@@ -2,6 +2,7 @@ import { lazy, Suspense, useId, useRef, useState, type ButtonHTMLAttributes, typ
 import { t } from "@console/i18n";
 import { chunk } from "../../lib/chunk-guard";
 import type { ErrorSummaryItem } from "../error-summary";
+import { labelText } from "../field/label-text";
 import type { ButtonSize, ButtonVariant } from "./button-class";
 import { Button } from "./button-base";
 export { Button, IconButton } from "./button-base";
@@ -45,16 +46,10 @@ export function Form({ onSubmit, children, onChangeCapture, ...rest }: Omit<Form
     return invalid.map((el, index) => {
       el.id ||= `${formId}-${index}`;
       const label = el.labels?.[0];
-      const text = new Range();
-      if (label) {
-        text.selectNode(label);
-        const marker = label.querySelector("[data-marker]");
-        if (marker) text.setEndBefore(marker);
-      }
       const flag = Object.keys(ValidityState.prototype).find(key => el.validity[key as keyof ValidityState]);
       return {
         field: el.id,
-        message: `${label ? text : el.name}: ${el.validity.customError ? el.validationMessage : t(`uiField.${flag as Exclude<keyof ValidityState, "valid" | "customError">}`)}`,
+        message: `${label ? labelText(label) : el.name}: ${el.validity.customError ? el.validationMessage : t(`uiField.${flag as Exclude<keyof ValidityState, "valid" | "customError">}`)}`,
       };
     });
   };

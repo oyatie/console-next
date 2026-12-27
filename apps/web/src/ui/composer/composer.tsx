@@ -10,6 +10,7 @@ import { PageHead } from "../page-head/page-head";
 import { Sheet } from "../sheet/sheet";
 import { commitLabel, type ActionDescription } from "./actions";
 import { RoutingPreview, type ComposerRouting } from "./routing";
+import { useWaitingFor } from "./waiting-for";
 import s from "./composer.module.css";
 
 const PREVIEW_ORDER = ["preflight", "effects", "approvals", "documents", "deadlines", "tasks", "access", "payroll"] as const;
@@ -41,7 +42,9 @@ export function Composer(p: {
   consequence?: ReactNode;
   signoffs?: { items: readonly { id: string; label: string }[]; value: readonly string[]; onChange: (value: string[]) => void; missing: boolean };
   tone?: "primary" | "danger";
+  /** Fields still missing after a press; the foot names them. */
   missing?: number;
+  /** The commit waits for the form; the foot names the fields it waits for. */
   incomplete?: boolean;
   blocked?: { reason: ReactNode; remedy?: ReactNode; press?: () => void };
   secondary?: ReactNode;
@@ -69,6 +72,7 @@ export function Composer(p: {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [p.open, id]);
+  const waited = useWaitingFor(id, Boolean(p.open !== false && (p.missing || p.incomplete)));
   if (p.open === false) return null;
   const sections = { ...p.sections, effects: p.sections?.effects ?? p.consequence };
   if (p.routing) sections.approvals = p.routing.routed && <RoutingPreview routing={p.routing} />;
@@ -93,10 +97,10 @@ export function Composer(p: {
       {contents}
     </Form>
   ) : <div className="form">{contents}</div>;
-  const commit = p.onSubmit && <Button className={s.commit} ref={submitter} id={p.commitId} type="submit" form={id} variant={p.tone ?? "primary"} aria-disabled={p.incomplete || undefined} disabled={p.pending || p.loading || locked}>{commitLabel(p.action)}<Kbd keys={modHint("↵")} /></Button>;
+  const commit = p.onSubmit && <Button className={s.commit} ref={submitter} id={p.commitId} type="submit" form={id} variant={p.tone ?? "primary"} aria-disabled={p.incomplete || undefined} aria-describedby={waited ? `${id}-waits` : undefined} disabled={p.pending || p.loading || locked}>{commitLabel(p.action)}<Kbd keys={modHint("↵")} /></Button>;
   const actions = <div className={p.layout === "page" ? s.pageActions : s.actions} data-recovery={p.recovery ? "" : undefined}>{p.recovery ?? <>
     {p.blocked && !refused ? <DisabledReason control={(props) => <Button {...props} ref={submitter} className={`${props.className} ${s.commit}`} id={p.commitId} variant={p.tone ?? "primary"} onClick={(event) => { props.onClick(event); if (!p.pending && !p.loading && !locked) p.blocked?.press?.(); }}>{commitLabel(p.action)}</Button>} reason={p.blocked.reason} remedy={p.blocked.remedy} /> : commit}
-    {p.missing ? <span role="status">{t("composer.missing", { count: p.missing })}</span> : null}
+    {waited && <span id={`${id}-waits`} className={s.waits} role={p.missing ? "status" : undefined}>{t("composer.missing", { fields: waited })}</span>}
     {refused && p.secondary ? <div inert>{p.secondary}</div> : p.secondary}
     {p.onSaveDraft && <Button variant={p.draftTone} disabled={p.pending || locked} title={p.localDraft ? t("composer.draftHint") : undefined} onClick={p.onSaveDraft}>{p.draftAction ? commitLabel(p.draftAction) : t("composer.saveDraft")}</Button>}
     {p.onClose && (p.layout === "page" || p.layout === "inline") && <Button variant="ghost" disabled={p.pending} onClick={p.onClose}>{t("composer.dismiss")}</Button>}
