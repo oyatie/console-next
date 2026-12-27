@@ -3,14 +3,7 @@ use super::*;
 use console_platform_test_support::MIGRATOR;
 
 async fn apply_identity_migration(pool: &PgPool) {
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../../db/migrations/20261025010000003_platform_admin_identity.sql"
-    ))
-    .execute(tx.as_mut())
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
+    MIGRATOR.run_to(20261025010000003, pool).await.unwrap();
 }
 
 // These are the non-null readers shipped in 1c7665148, before nullable-name support.
@@ -102,6 +95,8 @@ async fn migration_preserves_existing_names_and_previous_binary_sign_in(pool: Pg
     .unwrap();
     assert_eq!(previous_admin, admin);
     tx.commit().await.unwrap();
+    // This release's store meets the whole schema only.
+    MIGRATOR.run(&pool).await.unwrap();
     let now = OffsetDateTime::now_utc();
     assert!(
         BootstrapCredentialStore::default()
@@ -153,6 +148,8 @@ async fn fresh_operator_has_a_real_identifier_label_and_keeps_not_null(pool: PgP
         not_null,
         "release N retains the previous binary's schema contract"
     );
+    // This release's store meets the whole schema only.
+    MIGRATOR.run(&pool).await.unwrap();
     let now = OffsetDateTime::now_utc();
     assert!(
         BootstrapCredentialStore::default()
