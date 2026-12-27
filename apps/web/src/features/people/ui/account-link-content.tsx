@@ -14,12 +14,10 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { directorySearch, useLinkedAccount } from "./use-linked-account";
-import { BlockLogin } from "./account-block";
 import { AccountLinkEditor } from "./account-link-editor";
-import { LINK_READS, UnlinkAccount, useWaitingLink } from "./account-link-waiting";
-import { IssuedCode } from "./account-issued-code";
-import { IssueCode, ResetSignIn } from "./account-reset";
-import type { Issued } from "./use-issue-code";
+import { UnlinkAccount } from "./account-link-unlink";
+import { LINK_READS, useWaitingLink } from "./use-waiting-link";
+import { LoginActs } from "./account-login";
 import { SelfAccountLink } from "./self-account-link";
 import { selfBindingOffer } from "../api/self-binding";
 
@@ -37,7 +35,6 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
   const found = useQuery({ ...directorySearch(query.trim()), enabled: manage && mine.isSuccess && !linked && query.trim().length > 0 });
   const candidates = found.data?.items.filter((p) => p.employee_link_status === "UNLINKED" && p.is_active && p.id !== mySub()) ?? [];
   const [account, setAccount] = useState<string | null>(null);
-  const [issued, setIssued] = useState<Issued | null>(null);
   const navigate = useNavigate();
   const link = useCommand({
     run: ({ id, employeeId, requestId }: { id: string; employeeId: string | null; requestId?: string }) => linkAccount(id, employeeId, requestId),
@@ -70,15 +67,7 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
           </>}
         </div>
       ) : null}
-      {canChange && linked && <>
-        {linked.is_active && !linked.has_passkey && <IssueCode u={linked} onIssued={setIssued} />}
-        {/* No undo after an exit: a login for somebody who left follows the rehire. */}
-        {(linked.is_active || employee.status !== "EXITED") && <div className="row">
-          {linked.is_active && linked.has_passkey && <ResetSignIn u={linked} onIssued={setIssued} />}
-          <BlockLogin u={linked} onRecorded={land} />
-        </div>}
-      </>}
-      <IssuedCode issued={issued} onDone={() => (setIssued(null), land())} />
+      {canChange && linked && <LoginActs u={linked} left={employee.status === "EXITED"} onRecorded={land} />}
       {mine.isSuccess && <SelfAccountLink key={employee.id} employeeId={employee.id} employeeName={employee.name} offered={!linked && !!offer.data} />}
       <AccountLinkEditor busy={link.isPending || cancel.isPending} error={link.error ?? cancel.error} pending={pending}
         picker={mine.isSuccess && canChange && !linked && !offer.data ? {

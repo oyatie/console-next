@@ -240,7 +240,9 @@ pub async fn send_recovery_contact_check(
     channel: RecoveryChannel,
     raw_value: &str,
 ) -> Result<(), ProvisioningError> {
-    let (subject, text) = crate::catalog::RECOVERY_CONTACT_CHECK;
+    let (subject, text) = crate::catalog::RECOVERY_CONTACT_CHECK
+        .split_once('\n')
+        .unwrap_or_default();
     let mail = RenderedEmail {
         to: normalize_and_validate_contact(channel, raw_value)?,
         from_name: None,

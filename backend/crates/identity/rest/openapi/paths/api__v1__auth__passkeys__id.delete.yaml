@@ -6,7 +6,8 @@ description: Deletes a credential owned by the caller through the auth namespace
   own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This
   route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of
   the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's
-  passkey, the call returns 401 and nothing is deleted. This is the only passkey-removal route.
+  passkey, the call returns 401 and nothing is deleted. Every other session of the caller ends with it, because a lost
+  device stays signed in. This is the only passkey-removal route.
 security:
 - bearerAuth: []
 parameters:

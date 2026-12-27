@@ -170,6 +170,7 @@ export const bootEn = {
   "auth.login.cancelledUnknown": "Registration cancelled · The code works once · Ask the person who made your account for a new code",
   "auth.login.enrolled": "Your passkey is registered, but signing in with it right away didn’t work. Use “Sign in with a passkey” below to sign in with it.",
   "auth.passkey.failed": "The passkey step didn’t complete. Try again.",
+  "auth.passkey.exists": "This device already has a passkey for this account.",
   "auth.passkey.unavailable": "This browser can’t use passkeys. Open this page in the latest Chrome or Safari (iPhone: iOS 18.4 or later).",
   "auth.setup.title": "Register a passkey",
   "auth.setup.register": "Agree and register passkey",

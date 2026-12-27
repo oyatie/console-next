@@ -4,6 +4,7 @@ use crate::{
     issue_bootstrap_if_needed_tx, require_active_account_tx,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
+use console_platform_auth::{SignInChange, tell_sign_in_change_tx};
 use console_platform_db::with_audits;
 use sqlx::{PgPool, Row};
 use time::{Duration, OffsetDateTime};
@@ -208,6 +209,7 @@ impl BootstrapCredentialStore {
                 })),
             ),
         );
+        tell_sign_in_change_tx(tx, org, user_id, SignInChange::Reset).await?;
 
         Ok((issue, events))
     }
@@ -269,6 +271,17 @@ impl BootstrapCredentialStore {
                 )
                 .await?
                 .ok_or(ProvisioningError::ActiveBootstrapCredentialExists)?;
+                // A code redeems beside an existing passkey only with this mark.
+                sqlx::query(
+                    "UPDATE auth_bootstrap_credentials SET single_use = EXISTS \
+                       (SELECT 1 FROM auth_webauthn_credentials WHERE user_id = $2 AND org_id = $3) \
+                      WHERE id = $1",
+                )
+                .bind(issue.credential_id)
+                .bind(user_id)
+                .bind(*org.as_uuid())
+                .execute(tx.as_mut())
+                .await?;
 
                 let event = AuditEvent::new(
                     Some(UserId::from_uuid(user_id)),

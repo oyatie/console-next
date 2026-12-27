@@ -19,7 +19,7 @@ pub(crate) const USER_SELECT_WITH_PASSKEY: &str = r#"
            u.id, u.person_id, u.principal_kind,
            u.display_name,
            u.employee_id,
-           COALESCE(console_employee_facts(e.org_id,e.id)->>'legal_name',e.name) AS employee_name,
+           e.name AS employee_name,
            e.employee_number AS employee_number,
            e.company AS employee_company,
            e.org_unit AS employee_org_unit,
@@ -46,7 +46,7 @@ pub(crate) const USER_SELECT_WITH_PASSKEY: &str = r#"
              ) END AS login_closed_at
     FROM person_accounts_current u
     JOIN users account ON account.org_id = u.org_id AND account.id = u.id
-    LEFT JOIN employees e
+    LEFT JOIN person_employees_current e
       ON e.id = u.employee_id
      AND e.org_id = u.org_id
     WHERE u.id = $1
@@ -62,7 +62,7 @@ pub(crate) const USER_SELECT_DIRECTORY: &str = r#"
            u.id, u.person_id, u.principal_kind,
            u.display_name,
            u.employee_id,
-           COALESCE(console_employee_facts(e.org_id,e.id)->>'legal_name',e.name) AS employee_name,
+           e.name AS employee_name,
            e.employee_number AS employee_number,
            e.company AS employee_company,
            e.org_unit AS employee_org_unit,
@@ -87,7 +87,7 @@ pub(crate) const USER_SELECT_DIRECTORY: &str = r#"
                       AND (a.after_snap ->> 'suspended')::boolean))
              ) END AS login_closed_at
     FROM person_accounts_current u
-    LEFT JOIN employees e
+    LEFT JOIN person_employees_current e
       ON e.id = u.employee_id
      AND e.org_id = u.org_id
     WHERE u.id = $1

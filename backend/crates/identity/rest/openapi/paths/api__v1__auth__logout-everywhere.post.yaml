@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- auth
+operationId: logoutEverywhere
+summary: End every session of the caller
+description: Ends every session of the caller on every device, this one too, and an open code for a further device.
+  The passkeys stay, so the caller signs in again with one.
+security:
+- bearerAuth: []
+responses:
+  '204':
+    description: Every session has ended.
+  '401':
+    $ref: '#/components/responses/Unauthorized'

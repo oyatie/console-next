@@ -45,6 +45,9 @@ function reason(error: unknown, own?: (code: string) => string | undefined): str
   return t("common.networkError");
 }
 
+/** The browser's word for a device that already keeps a passkey of this account. */
+export const passkeyExists = (e: unknown) => e instanceof DOMException && e.name === "InvalidStateError";
+
 /**
  * Sign-in failures: the server's localized message, or catalog copy for anything else (a passkey
  * the browser refused, a browser too old for passkeys, a network fault) — never the browser's own
@@ -54,5 +57,6 @@ export const signInError = (e: unknown) => {
   if (e instanceof Error && e.message === "passkey_cancelled") return null;
   // A client capability gap, not a connection fault: never the network message.
   if (e instanceof Error && e.message === "passkey_unavailable") return t("auth.passkey.unavailable");
+  if (passkeyExists(e)) return t("auth.passkey.exists");
   return e instanceof ApiError || e instanceof TypeError ? failureText(e) : t("auth.passkey.failed");
 };

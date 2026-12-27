@@ -171,6 +171,7 @@ export const bootKo: Record<BootMessageId, string> = {
   "auth.login.cancelledUnknown": "등록을 취소했습니다 · 코드는 한 번만 쓸 수 있습니다 · 계정을 발급해 준 사람에게 새 코드를 요청하십시오",
   "auth.login.enrolled": "패스키를 등록했지만 이어서 로그인하지 못했습니다. 아래 “패스키로 로그인”으로 등록한 패스키를 써서 로그인하십시오.",
   "auth.passkey.failed": "패스키 인증을 완료하지 못했습니다. 다시 시도하십시오.",
+  "auth.passkey.exists": "이 기기에는 이미 이 계정의 패스키가 있습니다.",
   "auth.passkey.unavailable": "이 브라우저에서는 패스키를 쓸 수 없습니다. 최신 Chrome이나 Safari(iPhone은 iOS 18.4 이상)에서 이 페이지를 여십시오.",
   "auth.setup.title": "패스키 등록",
   "auth.setup.register": "동의하고 패스키 등록",

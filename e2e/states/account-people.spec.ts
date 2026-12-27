@@ -157,9 +157,10 @@ for (const width of [1440, 390]) {
       const body = request.postDataJSON();
       writes.push(body);
       if (!body.account_link_request_id) {
-        f.wait(id(701), "김요청");
+        const requester_name = "김요청";
+        f.wait(id(701), requester_name);
         return { status: 202, json: { ...linked, account_link: {
-          status: "PENDING" as const, request_id: id(700), requested_by: id(701), requester_name: "김요청",
+          status: "PENDING" as const, request_id: id(700), requested_by: id(701), requester_name,
           user_id: linked.id, employee_id: replacement.id,
         } } };
       }

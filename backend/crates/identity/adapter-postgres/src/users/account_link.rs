@@ -201,7 +201,7 @@ impl PgOrgStore {
                     target,
                     notice_id,
                     "REFUSED",
-                    "계정의 직원 연결 변경을 거부했습니다. 현재 연결을 유지합니다",
+                    "account_link.declined.v1",
                     employee,
                 )
                 .await

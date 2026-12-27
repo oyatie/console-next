@@ -12,7 +12,6 @@ import { Card } from "../../../ui/card/card";
 import { Checks } from "../../../ui/choice/checks";
 import { Chip } from "../../../ui/chip";
 import { Dialog } from "../../../ui/dialog";
-import { Receipt } from "../../../ui/receipt/receipt";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -52,10 +51,11 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
   const saveContact = useCommand({
     run: () => saveMyRecoveryContact(contactVal.trim()),
     invalidates: ["/api/v1/auth/recovery/status", "/api/v1/access/ops"],
-    onSuccess: () => {
+    onSuccess: ({ masked_value: masked }) => {
       setModal(null);
       setContactVal("");
       setConsent([]);
+      announce(t("auth.setup.recovery.contactTested", { masked }));
     },
   });
 
@@ -110,6 +110,7 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
         <div className="row">
           <span>{contact ? contact.masked_value : t("account.opsSecurity.contactUnset")}</span>
           {contact?.channel === "PHONE" && <span>{t("auth.setup.recovery.replacePhone")}</span>}
+          {saveContact.data && <Chip>{t("account.opsSecurity.contactTested")}</Chip>}
           {contact?.review_pending && <Chip>{t("auth.setup.recovery.reviewPending")}</Chip>}
           <Button size="sm" variant="ghost" onClick={() => setModal("contact")}>
             {t(contact ? "account.opsSecurity.contactEdit" : "account.opsSecurity.contactSet")}
@@ -178,7 +179,6 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
     <>
       <KeyValue items={groupInvitesItem ? [...items, groupInvitesItem] : items} />
       <PasskeyError error={regenCodes.error} own={ownCode} />
-      {saveContact.data && <Receipt state="recorded" message={t("auth.setup.recovery.contactTested", { masked: saveContact.data.masked_value })} />}
 
       {modal === "contact" && (
         <Dialog open title={t(contact ? "account.opsSecurity.contactEdit" : "account.opsSecurity.contactSet")} onClose={() => setModal(null)} dismissable={!saveContact.isPending}>

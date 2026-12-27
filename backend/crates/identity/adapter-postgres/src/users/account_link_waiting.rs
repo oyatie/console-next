@@ -86,10 +86,6 @@ impl PgOrgStore {
                 if ended == 0 {
                     return Err(account_link_stale().into());
                 }
-                let message = format!(
-                    "{} 계정의 직원 연결 변경 요청을 취소했습니다. 현재 연결을 유지합니다",
-                    waiting.user_name
-                );
                 let mut readers = vec![waiting.user_id, waiting.requested_by];
                 readers.retain(|reader| reader != actor.as_uuid());
                 for reader in readers {
@@ -99,7 +95,7 @@ impl PgOrgStore {
                         UserId::from_uuid(reader),
                         waiting.request_id,
                         "CANCELLED",
-                        &message,
+                        "account_link.cancelled.v1",
                         waiting.employee_id.or(waiting.previous_employee_id),
                     )
                     .await?;

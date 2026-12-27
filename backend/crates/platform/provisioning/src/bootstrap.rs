@@ -1,11 +1,13 @@
 mod cold_start;
 mod consume;
+mod further_phone;
 mod issue;
 mod issue_tx;
 mod redeem;
 mod reset;
 mod token;
 
+pub use further_phone::adds_further_phone_tx;
 pub(crate) use issue::ONE_DAY;
 pub(crate) use issue_tx::*;
 pub(crate) use token::*;

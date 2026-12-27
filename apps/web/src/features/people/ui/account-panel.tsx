@@ -31,7 +31,8 @@ import { readFailureText } from "../../../lib/refusal";
 import { focusSoon } from "../../../lib/react/announce";
 import { queryView } from "../../../lib/react/query-view";
 import { AccountLinkEditor } from "./account-link-editor";
-import { LINK_READS, UnlinkAccount, useWaitingLink } from "./account-link-waiting";
+import { UnlinkAccount } from "./account-link-unlink";
+import { LINK_READS, useWaitingLink } from "./use-waiting-link";
 import { BlockLogin } from "./account-block";
 import { IssueCode, ResetSignIn } from "./account-reset";
 
