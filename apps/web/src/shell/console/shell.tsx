@@ -294,9 +294,7 @@ function ConsoleLayout({
           </>
         )}
 
-        <ConsoleLiveNotices active={noticesActive} />
-
-        {children}
+        <ConsoleLiveNotices active={noticesActive} opening={routing}>{children}</ConsoleLiveNotices>
 
         {!isPhone ? (
           <div className={s.statusArea}>

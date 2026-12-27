@@ -117,7 +117,7 @@ export const bootKo: Record<BootMessageId, string> = {
   "common.denied.why": "이유 보기",
   "common.read.notFound.title": "기록을 찾을 수 없습니다",
   "common.read.notFound.reason": "없는 기록이거나 삭제된 기록입니다. 목록에서 다시 확인하십시오.",
-  "common.read.offline": "오프라인입니다 · 연결 후 다시 불러오십시오.",
+  "common.read.offline": "오프라인입니다 · 연결되면 이어서 불러옵니다",
   "common.read.stale": "최신 내용을 확인하지 못했습니다 · 마지막으로 불러온 내용을 표시합니다",
   "common.denied.granters.unavailable": "권한 관리 담당자에게 요청하십시오.",
   "common.loadFailed.title": "불러오지 못했습니다",

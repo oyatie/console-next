@@ -116,7 +116,7 @@ export const bootEn = {
   "common.denied.why": "View reason",
   "common.read.notFound.title": "Record not found",
   "common.read.notFound.reason": "This record does not exist or was removed.",
-  "common.read.offline": "Offline · reconnect to retry.",
+  "common.read.offline": "Offline · loading continues when you reconnect",
   "common.read.stale": "Could not check for updates · showing the last loaded data",
   "common.denied.granters.unavailable": "Ask your access administrator.",
   "common.loadFailed.title": "Couldn’t load",

@@ -1,6 +1,6 @@
 // The bundle's side of the chunk guard. public/chunk-guard.js (loaded before the entry) owns the decision: reload
 // once per build with a cache-busting navigation, then an error screen. This file routes lazy chunks through it.
-type ChunkGuard = { handled?(error: unknown): void; recover(): boolean; reload(): void; loaded(): void; fail(): void; start(statusOrigin?: string): void };
+type ChunkGuard = { away?(): boolean; line?(): Promise<void>; handled?(error: unknown): void; recover(): boolean; reload(): void; loaded(): void; fail(): void; start(statusOrigin?: string): void };
 const guard = (): ChunkGuard | undefined => (globalThis as { consoleChunkGuard?: ChunkGuard }).consoleChunkGuard;
 
 // Chromium, Firefox, Safari, and Vite's CSS preload. TanStack's lazyRouteComponent reloads on the first three itself.
@@ -8,17 +8,37 @@ const MISSING = /^(Failed to fetch dynamically imported module|error loading dyn
 export const isChunkError = (e: unknown) => e instanceof Error && MISSING.test(e.message);
 
 /**
- * A dynamic import whose chunk may be gone after a deploy. A missing chunk reloads the page once (the promise never
- * settles while it goes); after that it rejects with an error TanStack's own plain `location.reload()` ignores (its
- * test is the message prefix), so the route's error screen shows and the guard alone decides about reloads.
+ * A dynamic import whose chunk may be out of reach. Given as a function it is asked for again once the server answers,
+ * so a lost line leaves the page as it is and the part opens when the line is back. A chunk that is gone after a deploy
+ * reloads the page once (the promise never settles while it goes); after that it rejects with an error TanStack's own
+ * plain `location.reload()` ignores (its test is the message prefix), so the route's error screen shows and the guard
+ * alone decides about reloads.
  */
-export function chunk<M>(load: Promise<M>): Promise<M> {
-  return load.catch((e: unknown) => {
+export function chunk<M>(load: Promise<M> | (() => Promise<M>)): Promise<M> {
+  const gone = (e: unknown) => {
     if (!isChunkError(e)) throw e;
     if (guard()?.recover()) return new Promise<M>(() => {});
     throw new Error(`Chunk still missing after a reload: ${(e as Error).message}`, { cause: e });
+  };
+  if (typeof load !== "function") return load.catch(gone);
+  return load().catch((e: unknown) => {
+    const line = guard()?.line;
+    if (!isChunkError(e) || !line) return gone(e);
+    guard()!.handled?.(e);
+    return line().then(load).catch(gone);
   });
 }
+
+/** Whether the server was last found out of reach, as a `useSyncExternalStore` source. */
+export const lineAway = {
+  get: () => guard()?.away?.() ?? false,
+  subscribe(on: () => void) {
+    globalThis.addEventListener?.("console:line", on);
+    return () => globalThis.removeEventListener?.("console:line", on);
+  },
+};
+/** Asks whether the server answers; `lineAway` tells while it does not. */
+export const askLine = () => void guard()?.line?.();
 
 /** A local boundary keeps the surrounding form; claim Vite's preload failure before its global recovery runs. */
 export function localChunk<M>(load: Promise<M>): Promise<M> {

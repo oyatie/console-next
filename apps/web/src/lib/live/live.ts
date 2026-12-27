@@ -4,6 +4,7 @@
 import { notifyManager, type QueryClient } from "@tanstack/react-query";
 import { ApiError, refresh, session } from "@console/api";
 import { openEventStream, type EventStream, type StreamFrame, type StreamOptions, type StreamSnapshot } from "@console/api/events";
+import { askLine, lineAway } from "../chunk-guard";
 import { invalidateWhere, shownWhere } from "../query";
 import { INVALIDATE_DEBOUNCE_MS, OWN_ECHO_MS, REALTIME, RESET_JITTER_MAX_MS } from "../freshness";
 import { ALL, matchChange, matchRecord, type Match } from "./topics";
@@ -211,6 +212,7 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
       if (state === "connecting") cursor = s.lastEventId;
       if (state === "live" && wasLive && !cursor) queue(ALL);
       if (state === "live") wasLive = true;
+      if (prev === "live") askLine();
       prev = state;
     }
     statusListeners.forEach((l) => l());
@@ -219,6 +221,16 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
   // it is back before the backoff ends: either way, reconnect now, so the outage shows and ends when it happens.
   const kick = () => s.reconnect();
   for (const type of NETWORK) globalThis.addEventListener?.(type, kick);
+  // A read that got no answer asks whether there is a line at all. Once there is, what failed without it is read again.
+  const offReads = qc.getQueryCache().subscribe(event => {
+    if (event.type === "updated" && event.action.type === "failed" && event.action.error instanceof TypeError) askLine();
+  });
+  let away = lineAway.get();
+  const offLine = lineAway.subscribe(() => {
+    const back = away && !lineAway.get();
+    away = lineAway.get();
+    if (back) void retryLive();
+  });
   // A renewed access token (packages/api session.ts renews it before expiry) reopens the stream at once, before the
   // server closes the old one at its expiry: the reconnect never presents an expired token (no 401).
   let opened = session.token;
@@ -236,6 +248,8 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
     emitHeld();
     for (const type of NETWORK) globalThis.removeEventListener?.(type, kick);
     offSession();
+    offReads();
+    offLine();
     unsubscribe();
     timers.forEach(clearTimeout);
     s.close();

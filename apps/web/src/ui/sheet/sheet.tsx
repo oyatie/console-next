@@ -7,6 +7,7 @@ import { useLiveHold } from "../../lib/live/hold";
 import { useCurrentSheetDraft } from "./sheet-draft";
 import { useSheetDismiss } from "./sheet-dismiss";
 import { SheetReadContext } from "./read-context";
+import { LineStripContext } from "../../lib/react/line-strip-context";
 import { QueryState } from "../../lib/react/query-state";
 import { readGroup } from "../../lib/react/query-view";
 import s from "./sheet.module.css";
@@ -70,7 +71,7 @@ function OpenSheet(p: Props) {
           <div className={s.body} inert={p.pending || p.locked || undefined} onInputCapture={onInput} onChangeCapture={onInput}>{p.loading ? <Skeleton bones={["title", "row", "row", "row"]} label={t("common.loading")} /> : p.children}</div>
           {armed && dirty && <div className={s.unsaved} role="status">{t("composer.unsaved")}</div>}
           <div className={s.foot}>
-            {reads.length > 0 && <QueryState q={readGroup(reads)}>{() => null}</QueryState>}
+            {reads.length > 0 && <LineStripContext value={false}><QueryState q={readGroup(reads)}>{() => null}</QueryState></LineStripContext>}
             {p.notice}
             {draft && (draft.problem || draft.restored) && <div role="status">{t(draft.problem ? "draft.unavailable" : "draft.restored")}{draft.restored && !draft.problem && <Button className="btn btn--ghost" onPress={draft.discard}>{t("draft.discard")}</Button>}</div>}
             <div className={s.consequence}>{p.consequence}</div>
