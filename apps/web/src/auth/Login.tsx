@@ -1,12 +1,10 @@
-import { type KeyboardEvent, lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
 import { passkeysSupported } from "@console/api/web";
-import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, passkeyAutofill, redeemOtp, session } from "@console/api";
+import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, OTP_LENGTH, redeemOtp, session } from "@console/api";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { OTP_LENGTH, OTP_GROUP_LENGTH } from "@console/api";
-export { OTP_LENGTH } from "@console/api";
 import { signInError } from "../lib/refusal";
 import { Banner } from "../ui/banner/banner";
 import { Button, Form } from "../ui/button/button";
@@ -18,9 +16,13 @@ import { UnansweredSignIn } from "../shell/console/outage-notice";
 import { IDLE_EXPIRED } from "./idle";
 import { OtherBrowser } from "./other-browser";
 import { usePasskeyObstacle } from "./passkey-obstacle";
-import { autofillPaused, rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
+import { PublicLinks } from "./public-links";
+import { normalizeOtp, readHashOtp } from "./sign-in-code";
+import { rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
+import { useAutofill } from "./use-autofill";
 import { chunk } from "../lib/chunk-guard";
+import { shutOut } from "./session-recovery";
 
 const RecoveryLoginBody = lazy(() => chunk(import("./LoginRecovery")).then((m) => ({ default: m.RecoveryLoginBody })));
 
@@ -28,83 +30,14 @@ export { SetupPasskey } from "./SetupPasskey";
 
 const loginRoute = getRouteApi("/login");
 
-/** Canonicalize 10-char Crockford OTPs (which hold no O, I or L: read as the digits they look like); keep case-sensitive `cop_` operator tokens and legacy short codes intact. */
-export const normalizeOtp = (text: string) => {
-  const raw = text.replace(/\s/g, "");
-  if (raw.startsWith("cop_")) return raw;
-  const symbols = raw.replaceAll("-", "");
-  if (symbols.length < OTP_LENGTH) return raw;
-  const folded = symbols.toUpperCase().slice(0, OTP_LENGTH).replaceAll("O", "0").replace(/[IL]/g, "1");
-  return `${folded.slice(0, OTP_GROUP_LENGTH)}-${folded.slice(OTP_GROUP_LENGTH)}`;
-};
-
 /** Where to turn after a failed sign-in: a rejected code, or no passkey on this device. */
 type Recovery = "code" | "passkey" | null;
-const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 ? "code" : null);
+// An expired code has its own whole sentence.
+const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 && e.code !== "code_expired" ? "code" : null);
 const passkeyRecovery = (e: unknown): Recovery => (signInError(e) === null ? "passkey" : null);
 /** The server did not answer, which is not the person's doing. */
 const unanswered = (e: unknown) => (e instanceof ApiError ? e.status >= 500 : e instanceof TypeError);
 
-/**
- * The browser's passkey autofill on the sign-in ID field (LS-C38, decisions #33): one conditional request from mount,
- * renewed before its ceremony expires, aborted before any modal ceremony (a pending one makes the next fail). Not
- * started after a sign-out or a failed sign-in in this tab (auth/sign-in-id.ts) until the next sign-in.
- */
-function useAutofill(signedIn: () => Promise<void>, setBusy: (busy: boolean) => void) {
-  const pending = useRef<AbortController | null>(null);
-  // Set once a modal ceremony starts or the screen leaves: a start still awaiting the feature check then stays out.
-  const stopped = useRef(false);
-  const cancel = () => {
-    pending.current?.abort();
-    pending.current = null;
-  };
-  const start = useRef(async () => {
-    if (pending.current || !(await passkeyAutofill()) || stopped.current || pending.current) return;
-    const ctl = (pending.current = new AbortController());
-    let renew: ReturnType<typeof setTimeout> | undefined;
-    const onStart = (renewIn: number | null) => {
-      if (renewIn !== null) renew = setTimeout(() => (cancel(), void start.current()), renewIn);
-    };
-    let asserted = false;
-    const onAsserted = () => {
-      asserted = true;
-      clearTimeout(renew);
-      setBusy(true);
-    };
-    try {
-      await loginWithPasskey({ mediation: "conditional", signal: ctl.signal, onStart, onAsserted });
-      await signedIn();
-    } catch (e) {
-      void e;
-      // Conditional autofill is passive: failures are never displayed as error banners (issue #44).
-    } finally {
-      clearTimeout(renew);
-      if (asserted) setBusy(false);
-      if (pending.current === ctl) pending.current = null;
-    }
-  });
-  const stop = useCallback(() => {
-    stopped.current = true;
-    pending.current?.abort();
-    pending.current = null;
-  }, []);
-  useEffect(() => {
-    stopped.current = false;
-    if (!autofillPaused()) void start.current();
-    return stop;
-  }, [stop]);
-  return stop;
-}
-
-/** The code of an invite link, and whether it also asks the birth date. */
-function readHashOtp(): { otp: string; birth: boolean } | null {
-  if (typeof window === "undefined") return null;
-  const hash = window.location.hash;
-  if (!hash || hash.length <= 1) return null;
-  const params = new URLSearchParams(hash.slice(1));
-  const fragOtp = params.get("otp")?.trim();
-  return fragOtp ? { otp: normalizeOtp(fragOtp), birth: params.has("birth") } : null;
-}
 const needsBirthDate = (e: unknown) => e instanceof ApiError && e.code === "birth_date_required";
 const BIRTH_LENGTH = 6;
 
@@ -113,23 +46,36 @@ export function Login() {
   const { enrolled, cancelled, code, next } = loginRoute.useSearch();
   const obstacle = usePasskeyObstacle();
   // Before the code of an invite link leaves the address bar.
-  const [address] = useState(() => (typeof window === "undefined" ? "" : window.location.href));
+  const [address, setAddress] = useState(() => (typeof window === "undefined" ? "" : window.location.href));
   const codeInput = useRef<HTMLInputElement>(null);
   const codeBox = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (code) codeInput.current?.focus(); }, [code]);
-  const [initialHashOtp] = useState(() => readHashOtp());
-  const [otp, setOtp] = useState(() => initialHashOtp?.otp ?? "");
+  const [hashOtp, setHashOtp] = useState(() => readHashOtp());
+  const [otp, setOtp] = useState(() => hashOtp?.otp ?? "");
   // The birth date beside a code that asks it: known from the link, or from the server's answer to a typed code.
   const birthInput = useRef<HTMLInputElement>(null);
-  const [birthAsked, setBirthAsked] = useState(initialHashOtp?.birth ?? false);
+  const [birthAsked, setBirthAsked] = useState(hashOtp?.birth ?? false);
   const [birth, setBirth] = useState("");
   useEffect(() => { if (birthAsked) birthInput.current?.focus(); }, [birthAsked]);
-  const codeFromHash = Boolean(initialHashOtp);
+  const codeFromHash = Boolean(hashOtp);
   useEffect(() => {
-    if (!initialHashOtp || typeof window === "undefined") return;
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-    (birthInput.current ?? codeInput.current)?.focus();
-  }, [initialHashOtp]);
+    // The link of a slip opened over this page changes the address only, and nothing loads anew.
+    const read = () => {
+      const found = readHashOtp();
+      if (!found) return;
+      setAddress(window.location.href);
+      setHashOtp(found);
+      setOtp(found.otp);
+      setBirthAsked(found.birth);
+      setBirth("");
+      setError(null);
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      ((found.birth && birthInput.current) || codeInput.current)?.focus();
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
   const [id, setId] = useState("");
   const [idError, setIdError] = useState<string | null>(null);
   const [pick, setPick] = useState<{ login: string; domains: string[] } | null>(null);
@@ -144,8 +90,9 @@ export function Login() {
     codeBox.current.open = true;
     codeInput.current?.focus();
   }, [recovery]);
-  // A reload (or a new tab) after the server ended the session for inactivity lands here: say why.
-  const idle = useSyncExternalStore(session.subscribe, () => session.ended === IDLE_EXPIRED);
+  // A session that ended for inactivity, or because the account or its company was shut, lands here: say why.
+  const ended = useSyncExternalStore(session.subscribe, () => session.ended);
+  const why = ended === IDLE_EXPIRED ? "auth.login.idle" : shutOut(ended);
 
   const signedIn = async () => {
     // A code redeemed by someone who already has a passkey, for example: this session can go nowhere.
@@ -212,7 +159,7 @@ export function Login() {
     // server ended the last session for inactivity.
     : cancelled ? (registered ? t("auth.login.cancelled", { at: fmtDateTime(registered) }) : t("auth.login.cancelledUnknown"))
     : enrolled ? t("auth.login.enrolled")
-    : idle ? t("auth.login.idle") : null;
+    : why ? t(why) : null;
   const failed = error && (
     <Banner tone="danger" live="assertive">
       {error}
@@ -314,7 +261,12 @@ export function Login() {
     </>
   );
 
-  const help = <p className="muted">{t("auth.login.help")}</p>;
+  const help = (
+    <>
+      <p className="muted">{t("auth.login.help")}</p>
+      <PublicLinks status={!down} />
+    </>
+  );
   // Nothing can sign in here, so the card holds only the way out and a code is not used up for nothing.
   if (obstacle && !passkeysSupported()) return <SignInPattern title={t("auth.login.title")} context={t("app.name")} body={notices} foot={help} />;
   return (
