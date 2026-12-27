@@ -49,7 +49,7 @@ export type PeopleSearch = {
   review?: string;
   inProbation?: boolean;
   addressMissing?: boolean;
-  bulk?: "paste";
+  bulk?: "paste" | "logins";
   export?: "register";
 };
 

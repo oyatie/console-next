@@ -135,8 +135,8 @@ const people = createRoute({
     review: str(s.review),
     inProbation: flag(s.inProbation),
     addressMissing: flag(s.addressMissing),
-    // `bulk=paste` opens the bulk appointment sheet from a paste (pushed: Back closes it).
-    bulk: s.bulk === "paste" ? "paste" : undefined,
+    // `bulk=paste` opens the bulk appointment sheet from a paste, `bulk=logins` the logins of everybody listed (pushed: Back closes it).
+    bulk: s.bulk === "paste" || s.bulk === "logins" ? s.bulk : undefined,
     // Keep the existing export options; the dated register is also available in /statutory.
     export: s.export === "register" ? "register" : undefined,
   }),

@@ -2,12 +2,10 @@
 import { personName } from "../../../reference/person/present";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
-import { Sheet } from "../../../ui/sheet/sheet";
+import { Composer } from "../../../ui/composer/composer";
 import { Button } from "../../../ui/button/button";
-import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
 import { ServerPicker } from "../../../ui/server-picker/server-picker";
 import { CommandError } from "../../../lib/react/command-error";
@@ -173,36 +171,18 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
         : t("accounts.invite.consequence.nonEmployee", { name: displayName });
 
   return (
-    <Sheet
-      open
+    <Composer
       title={t("accounts.invite")}
       onClose={onClose}
       pending={pending}
       consequence={<span>{consequence}</span>}
-      actions={
-        <>
-          <Button onClick={onClose} disabled={pending}>{t("common.back")}</Button>
-          {blockedWhy ? (
-            <DisabledReason
-              control={(p) => (
-                <Button variant="primary" {...p} onClick={(e) => { p.onClick(e); commit(); }}>
-                  <KeyRound size={16} aria-hidden /> {t("accounts.invite.commit")}
-                </Button>
-              )}
-              reason={blockedWhy}
-            />
-          ) : (
-            <Button variant="primary" onClick={commit} disabled={pending}>
-              <KeyRound size={16} aria-hidden /> {created ? t("accounts.invite.retryCode") : t("accounts.invite.commit")}
-            </Button>
-          )}
-        </>
-      }
+      notice={<><CommandError error={create.error} own={own} /><PasskeyError error={issue.error} /></>}
+      action={{ kind: "account", mode: created ? "reissueCode" : "invite" }}
+      blocked={blockedWhy ? { reason: blockedWhy, press: commit } : undefined}
+      onSubmit={() => void commit()}
     >
       {accountFields}
       {created && issue.error ? <Muted>{t("accounts.invite.created", { name: created.name })}</Muted> : null}
-      <CommandError error={create.error} own={own} />
-      <PasskeyError error={issue.error} />
-    </Sheet>
+    </Composer>
   );
 }

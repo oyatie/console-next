@@ -56,6 +56,7 @@ import type { useRosterScreen } from "./use-roster-screen";
 import s from "./roster.module.css";
 
 const RosterConsolePanel = lazy(() => chunk(import("./roster-console-panel")).then(m => ({ default: m.RosterConsolePanel })));
+const LoginsOfList = lazy(() => chunk(import("./logins-sheet")).then(m => ({ default: m.LoginsOfList })));
 const RegisterExport = lazy(() => chunk(import("./register-export")).then(m => ({ default: m.RegisterExport })));
 const route = getRouteApi("/app/people");
 
@@ -279,6 +280,7 @@ export function RosterConsole({
         <>
           <PeopleJump />
           {manage && search.bulk === "paste" ? <Suspense fallback={null}><BulkSheet source={{ paste: "" }} onClose={closePaste} onDone={bulkDone} /></Suspense> : null}
+          {manage && search.bulk === "logins" ? <Suspense fallback={null}><LoginsOfList query={r.query} total={total} onClose={closePaste} /></Suspense> : null}
           <Dialog open={colsOpen} title={t("roster.columns.title")} size="sm" onClose={() => setColsOpen(false)}>
             <ConsoleColumnsBody shown={view.shown} onChange={view.set} onClose={() => setColsOpen(false)} />
           </Dialog>
