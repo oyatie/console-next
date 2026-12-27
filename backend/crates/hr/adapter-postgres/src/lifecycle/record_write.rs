@@ -19,7 +19,6 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// The kinds whose effect on many is the head and the placement: [`apply_together_in_tx`] takes them.
-/// Only a transfer of one person can name a recorded place of work, which is written after these.
 pub(super) fn applies_together(event_type: &str) -> bool {
     matches!(event_type, "APPOINT" | "TRANSFER")
 }
@@ -40,6 +39,11 @@ pub(super) async fn apply_together_in_tx(
     for (id, employee, prepared) in records {
         if prepared.scheduled {
             continue;
+        }
+        if prepared.transition.classify.to_worksite_name.is_some() {
+            return Err(HrError::internal(
+                "a recorded place of work is written for one person at a time",
+            ));
         }
         let event = super::hooks::apply_event(
             org,
