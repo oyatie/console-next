@@ -24,10 +24,11 @@ import {
   type PreviewAccessInviteResponse,
 } from "../api/access-invite";
 import { blankLine, endToWire, missing, ready, startProblem, startToWire, type DraftLine, type Start } from "../domain/grants";
+import { rulesFor } from "../domain/grid";
 import type { OrgNode } from "../domain/scope";
 import { refusalText, scopeLabel } from "../present";
 import { GrantLine } from "./grant-line";
-import { StartPick } from "./grant-sheet-parts";
+import { GrantReach, StartPick } from "./grant-sheet-parts";
 import { ScopeSheet } from "./scope-picker";
 import { useReasons } from "./use-reasons";
 import accessStyles from "./access.module.css";
@@ -100,7 +101,7 @@ export function InviteWithRolesSheet({
   if (scoping && cat.data) {
     return (
       <ScopeSheet
-        rules={cat.data.scope_kinds}
+        rules={rulesFor(cat.data.scope_kinds, roles.find((r) => r.id === scoping.role_id)?.lines, cat.data.domains)}
         value={scoping.scope}
         subtitle={[displayName || t("accounts.invite"), roles.find((r) => r.id === scoping.role_id)?.name_ko].filter(Boolean).join(" · ")}
         onDone={(scope) => (setLine({ ...scoping, scope }), setPickingKey(null))}
@@ -176,7 +177,7 @@ export function InviteWithRolesSheet({
       onClose={onClose}
       pending={atomicInvite.isPending}
       error={nonPreviewError}
-      consequence={<span>{consequence}</span>}
+      consequence={<><span>{consequence}</span>{cat.data && <GrantReach lines={lines} roles={roles} cat={cat.data} />}</>}
       blocked={
         accountBlockedWhy
           ? { reason: accountBlockedWhy, press: () => { setTried(true); onTriedAccount(); onFocusInvalid(); } }
@@ -205,6 +206,7 @@ export function InviteWithRolesSheet({
             n={i + 1}
             line={l}
             roles={roles}
+            cat={cat.data}
             today={today}
             missing={tried ? gaps[i]! : []}
             refusal={refused.get(i)}

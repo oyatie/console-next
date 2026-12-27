@@ -3,20 +3,83 @@
 
 use axum::Json;
 use axum::extract::{Extension, State};
+use console_platform_access::AccessError;
 use console_platform_authz::Principal;
-use console_platform_authz::access::{Domain, Level, NodeKind, action_group, tagged};
+use console_platform_authz::access::{Domain, Level, NodeKind, action_group, enforced, tagged};
+use console_platform_request_context::tenant_module::TenantModule;
 use serde_json::{Value, json};
 
 use crate::AccessRestState;
+use crate::error::ApiResult;
 
 pub(crate) async fn get_catalog(
     State(state): State<AccessRestState>,
-    Extension(_principal): Extension<Principal>,
-) -> Json<Value> {
-    Json(catalog(state.service.held_domains()))
+    Extension(principal): Extension<Principal>,
+) -> ApiResult<Json<Value>> {
+    let service = &state.service;
+    let modules = Domain::ALL.into_iter().filter_map(module).collect();
+    let on = TenantModule::enabled_modules(service.pool(), principal.org_id, modules)
+        .await
+        .map_err(AccessError::from)?;
+    let live = |domain, level| {
+        service.line_released(domain, level) && module(domain).is_none_or(|m| on.contains(&m))
+    };
+    Ok(Json(catalog(service.held_domains(), live)))
 }
 
-pub(crate) fn catalog(held: &[Domain]) -> Value {
+/// The module whose screens a domain's lines open; `None` for what every customer has.
+const fn module(domain: Domain) -> Option<TenantModule> {
+    use Domain as D;
+    Some(match domain {
+        D::Notice => TenantModule::Notices,
+        D::Evaluation => TenantModule::Evaluation,
+        D::Integrity => TenantModule::Integrity,
+        D::Consulting | D::ConsultingActions => TenantModule::Consulting,
+        D::InspectionScheduling | D::InspectionRounds => TenantModule::Inspections,
+        D::OrderRead
+        | D::OrderIntake
+        | D::OrderAssignment
+        | D::OrderWork
+        | D::OrderTarget
+        | D::OrderReview
+        | D::PlanRequest
+        | D::PlanReview => TenantModule::WorkOrders,
+        D::EquipmentRegister
+        | D::EquipmentImport
+        | D::EquipmentLedger
+        | D::EquipmentQuotes
+        | D::RentalObservation
+        | D::RentalRegistration
+        | D::RentalQuoting
+        | D::RentalApproval
+        | D::RentalDelivery
+        | D::RentalInspection
+        | D::RentalAssessment
+        | D::RentalDisposition => TenantModule::Equipment,
+        D::Org
+        | D::HrBasic
+        | D::Appointment
+        | D::Exit
+        | D::Attendance
+        | D::Leave
+        | D::Pay
+        | D::Bank
+        | D::Discipline
+        | D::Sensitive
+        | D::Documents
+        | D::Access
+        | D::Audit
+        | D::Settings
+        | D::Exceptions
+        | D::Retention
+        | D::Tenant
+        | D::SupportAccess
+        | D::TodoRequest => return None,
+    })
+}
+
+/// `live` says whether this customer has the screens of a line: released, and its module on.
+pub(crate) fn catalog(held: &[Domain], live: impl Fn(Domain, Level) -> bool) -> Value {
     let domains: Vec<Value> =
         Domain::ALL
             .into_iter()
@@ -34,6 +97,10 @@ pub(crate) fn catalog(held: &[Domain]) -> Value {
                     "grantable": domain.grantable() && !held.contains(&domain),
                     "levels": domain.offered(),
                     "operations": operations,
+                    "enforced": enforced(domain)
+                        .filter(|(level, _)| live(domain, *level))
+                        .map(|(level, kinds)| json!({ "level": level, "scope_kinds": kinds }))
+                        .collect::<Vec<_>>(),
                 })
             })
             .collect();
@@ -64,7 +131,7 @@ pub(crate) fn catalog(held: &[Domain]) -> Value {
 mod tests {
     #[test]
     fn payroll_sensitive_and_evaluation_are_offered_without_unused_levels() {
-        let c = super::catalog(&[]);
+        let c = super::catalog(&[], |_, _| true);
         for (domain, operations) in [
             (
                 "pay",
@@ -103,7 +170,7 @@ mod tests {
 
     #[test]
     fn a_todo_request_line_offers_only_asking() {
-        let c = super::catalog(&[]);
+        let c = super::catalog(&[], |_, _| true);
         let row = c["domains"]
             .as_array()
             .unwrap()
@@ -120,7 +187,7 @@ mod tests {
 
     #[test]
     fn the_catalog_lists_every_domain_and_marks_every_scope_kind_enforceable() {
-        let c = super::catalog(&[]);
+        let c = super::catalog(&[], |_, _| true);
         assert_eq!(
             c["domains"].as_array().unwrap().len(),
             super::Domain::ALL.len()

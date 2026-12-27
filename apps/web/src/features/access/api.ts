@@ -5,7 +5,7 @@ import { api, assertPasskey, unwrap, type components } from "@console/api";
 import { get, offsetRead, type PathPrefix } from "../../lib/query";
 import { accountAccessQuery, myAccessQuery } from "../../reference/authz/api";
 import type { Level } from "./domain/grid";
-import type { KindRule, Scope } from "./domain/scope";
+import type { KindRule, Scope, ScopeKind } from "./domain/scope";
 
 type Uuid = string;
 type Ts = string;
@@ -16,7 +16,7 @@ export type Enforcement = components["schemas"]["AccessEnforcement"];
  * ACCOUNT_INACTIVE (a deactivated account uses nothing).
  */
 export type EffectiveState = components["schemas"]["AccessEffectiveEntry"]["enforcement"];
-export type AccessCatalogDomain = { domain: string; grantable: boolean; levels: Level[]; operations: { operation: string; level: Level }[] };
+export type AccessCatalogDomain = { domain: string; grantable: boolean; levels: Level[]; operations: { operation: string; level: Level }[]; enforced?: { level: Level; scope_kinds: ScopeKind[] }[] };
 export type AccessCatalog = { domains: AccessCatalogDomain[]; levels: Level[]; scope_kinds: KindRule[]; reason_domain: "role_change" };
 export type AccessRoleLine = { domain: string; levels: Level[] };
 export type AccessRole = { id: Uuid; name_ko: string; name_en?: string | null; description?: string | null; status: "DRAFT" | "ACTIVE" | "RETIRED"; version: number; lines: AccessRoleLine[]; holder_count: number };

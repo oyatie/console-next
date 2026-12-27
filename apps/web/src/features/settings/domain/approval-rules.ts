@@ -10,9 +10,12 @@ export const MAX_POLICY_STEPS = 20;
 /** The server's limit on a delegation reason, in characters. */
 export const MAX_DELEGATION_REASON = 500;
 
-/** The permissions a permission-holder step can route to, keyed domain::level as the server reads them. */
+/**
+ * The permissions a permission-holder step can route to, keyed domain::level as the server reads them: those a role can be
+ * given, so a step never waits for a permission nobody can hold.
+ */
 export const grantKeys = (catalog: Pick<AccessCatalog, "domains">) =>
-  catalog.domains.filter((d) => d.grantable).flatMap((d) => d.levels.map((level) => ({ key: `${d.domain}::${level}`, domain: d.domain, level })));
+  catalog.domains.filter((d) => d.grantable).flatMap((d) => (d.enforced?.map((e) => e.level) ?? d.levels).map((level) => ({ key: `${d.domain}::${level}`, domain: d.domain, level })));
 
 type DelegationStatus = "scheduled" | "active" | "ended" | "revoked";
 

@@ -121,3 +121,32 @@ async fn held_domains_are_not_grantable_until_released(pool: PgPool) {
         json!({ "domain": "leave", "levels": ["approve"] })
     );
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_catalog_names_only_lines_whose_screens_this_customer_has(pool: PgPool) {
+    let w = world(pool).await;
+    let at = |catalog: &Value, domain: &str| {
+        let rows = catalog["domains"].as_array().unwrap();
+        rows.iter().find(|d| d["domain"] == domain).unwrap()["enforced"].clone()
+    };
+    let uri = "/api/v1/access/catalog";
+    let (_, catalog) = call(&w, &[Domain::Leave], Method::GET, uri, None).await;
+    assert_eq!(at(&catalog, "leave"), json!([]), "held until its release");
+    assert_eq!(at(&catalog, "order_read"), json!([]), "the module is off");
+    assert_eq!(at(&catalog, "documents"), json!([]), "nothing asks for it");
+    assert_eq!(
+        at(&catalog, "support_access"),
+        json!([{ "level": "approve", "scope_kinds": ["TENANT"] }])
+    );
+    sqlx::query("INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) VALUES ($1, 'work_orders', true, 'test')")
+        .bind(w.org)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    let (_, catalog) = call(&w, &[], Method::GET, uri, None).await;
+    assert_eq!(
+        at(&catalog, "order_read"),
+        json!([{ "level": "view", "scope_kinds": ["TENANT", "LEGAL_ENTITY", "WORKPLACE"] }])
+    );
+    assert_ne!(at(&catalog, "leave"), json!([]));
+}

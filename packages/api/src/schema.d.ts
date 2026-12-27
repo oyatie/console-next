@@ -17596,6 +17596,11 @@ export interface components {
                 operation: string;
                 level: components["schemas"]["AccessLevel"];
             }[];
+            /** @description The levels that open something for this customer now, each with the scope kinds it works at. A role editor and a grant form offer exactly these. A level left out is stored and has no effect. Absent from a server that does not send it yet. */
+            enforced?: {
+                level: components["schemas"]["AccessLevel"];
+                scope_kinds: components["schemas"]["AccessScopeKind"][];
+            }[];
         };
         AccessCatalogScopeKind: {
             kind: components["schemas"]["AccessScopeKind"];
@@ -17629,7 +17634,7 @@ export interface components {
             entries: components["schemas"]["AccessEffectiveEntry"][];
         };
         AccessEffectiveEntry: {
-            /** @description What this line does NOT reach over a scope narrower than the tenant (AX-5) — scope_people, scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch. Empty over the tenant. */
+            /** @description What this line does NOT reach over a scope narrower than the tenant (AX-5) — scope_people, scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch, tenant_wide_access_log, tenant_wide_reason_codes, tenant_wide_period_locks, tenant_wide_transfer_file. Also no_effect_at_scope, at any scope, when no door asks for the line there. */
             caveats: string[];
             domain: components["schemas"]["AccessDomain"];
             level: components["schemas"]["AccessLevel"];

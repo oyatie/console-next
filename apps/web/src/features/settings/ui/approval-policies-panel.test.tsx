@@ -146,6 +146,9 @@ test("ApprovalPoliciesEditor renders version, return/delegation flags without al
 
 test("a permission-holder step offers the Access catalog's grantable permissions, not free text", async () => {
   expect(grantKeys(CATALOG as never).map((g) => g.key)).toEqual(["org::view", "org::approve"]);
+  // A step waits for nobody when no role can be given its permission: the server's list decides.
+  const enforced = { domains: CATALOG.domains.map((d) => ({ ...d, enforced: d.domain === "org" ? [{ level: "approve", scope_kinds: ["TENANT"] }] : [] })) };
+  expect(grantKeys(enforced as never).map((g) => g.key)).toEqual(["org::approve"]);
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   await client.fetchQuery({ ...accessCatalogQuery, queryFn: async () => CATALOG as never });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><ApprovalPoliciesEditor items={SAMPLE_POLICIES} canManage /></QueryClientProvider>);

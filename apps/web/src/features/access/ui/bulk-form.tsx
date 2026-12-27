@@ -5,15 +5,16 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { ReasonField } from "../../../ui/reason/reason-field";
 import type { Reason } from "../../../ui/reason/reason";
 import type { DraftLine, Missing } from "../domain/grants";
-import type { AccessRole } from "../api";
+import type { AccessCatalog, AccessRole } from "../api";
 import { GrantLine } from "./grant-line";
 import { useReasons } from "./use-reasons";
 
 export type BulkDraft = { line: DraftLine; when: string | null; reason: Reason };
 
 /** What every picked person gets (mockup M5): one role, one scope, one end, when it applies, and why. */
-export function BulkForm({ roles, setup, today, value, onChange, tried, gaps, picked, onPickScope, children }: {
+export function BulkForm({ roles, cat, setup, today, value, onChange, tried, gaps, picked, onPickScope, children }: {
   roles: readonly AccessRole[];
+  cat: AccessCatalog;
   setup: boolean;
   today: string;
   value: BulkDraft;
@@ -28,7 +29,7 @@ export function BulkForm({ roles, setup, today, value, onChange, tried, gaps, pi
   return (
     <Card title={t("access.bulk.what")}>
       {tried && !picked && <p className="field__error" role="alert">{t("access.bulk.pick.missing")}</p>}
-      <GrantLine n={1} line={value.line} roles={roles} today={today} missing={tried ? gaps : []} stacked onChange={(line) => onChange({ ...value, line })} onPickScope={onPickScope} />
+      <GrantLine n={1} line={value.line} roles={roles} cat={cat} today={today} missing={tried ? gaps : []} stacked onChange={(line) => onChange({ ...value, line })} onPickScope={onPickScope} />
       {setup && (
         <ChoiceField
           label={t("access.grant.when")}

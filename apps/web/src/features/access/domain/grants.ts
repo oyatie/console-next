@@ -3,7 +3,7 @@
 // is exclusive (RFC 3339).
 import { addDays, addMonths } from "../../../ui/date/days";
 import { todayKst } from "../../../lib/pure/today";
-import { sameScope, type Scope } from "./scope";
+import { sameScope, type KindRule, type Scope } from "./scope";
 
 export type DraftLine = { key: string; role_id: string | null; scope: Scope | null; end: string | null };
 export type Missing = "role" | "scope" | "end" | "end_past" | "duplicate";
@@ -28,6 +28,10 @@ export function missing(line: DraftLine, all: readonly DraftLine[], today: strin
   if (line.role_id && line.scope && all.some((o) => o.key !== line.key && o.role_id === line.role_id && o.scope && sameScope(o.scope, line.scope!))) out.push("duplicate");
   return out;
 }
+
+/** A line after its role changed: the scope stays only where the new role can be given (`rules`). */
+export const withRole = (l: DraftLine, role_id: string, rules: readonly KindRule[]): DraftLine =>
+  ({ ...l, role_id, scope: l.scope && rules.some((r) => r.kind === l.scope!.kind) ? l.scope : null });
 
 export type ReadyLine = { role_id: string; scope: Scope; end: string };
 export const ready = (l: DraftLine): l is DraftLine & ReadyLine => !!l.role_id && !!l.scope && !!l.end;
