@@ -76,7 +76,7 @@ test("a blocked or closed company ends the session too, although its refusal is 
 
 test("any other refusal of a renewal keeps the session", async () => {
   const { result } = interrupted("forbidden", undefined, 403);
-  await expect(result).rejects.toMatchObject({ code: "forbidden" });
+  await expect(result).rejects.toMatchObject({ code: "session_renewal_unreachable" });
   expect(session.lost).toBe(false);
   expect(session.principal).not.toBeNull();
 });
