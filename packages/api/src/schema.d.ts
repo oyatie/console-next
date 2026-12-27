@@ -20029,6 +20029,8 @@ export interface components {
             holiday_work?: boolean;
             decided_by?: components["schemas"]["AttendanceScopeKind"];
             layer_id?: components["schemas"]["Uuid"];
+            /** @description How many people of the scope work that day, each by the schedule that decides for them; absent for a person, and where nobody has a schedule */
+            working?: number;
         };
         AttendanceScheduleKept: {
             level: components["schemas"]["AttendanceScopeKind"];
