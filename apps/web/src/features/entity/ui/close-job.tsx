@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
@@ -5,7 +6,9 @@ import { Banner } from "../../../ui/banner/banner";
 import { Chip } from "../../../ui/chip";
 import { WORKPLACE_CLOSE_STATE } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
-import { useCan } from "../../../reference/authz/ui/use-can";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
+import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import type { CloseJob, ClosePlanView } from "../../../reference/close/api";
 import { jobCounts } from "../../../reference/close/domain/plan";
 import { refusedLines, subjectName, whyText, type CloseRefusal } from "../../../reference/close/present";
@@ -57,7 +60,7 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
           </ul>
         </>
       )}
-      {job.state === "FAILED" && <Refused view={view} refusals={refusals} past={job.closed_on < todayKst()} code={failure?.code} plan={job.lines} />}
+      {job.state === "FAILED" && <Refused view={view} refusals={refusals} past={job.closed_on < todayKst()} code={failure?.code ?? ""} plan={job.lines} />}
     </section>
   );
 }
@@ -68,20 +71,20 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
  * without, it answers a press and is read out.
  */
 export function Refused({ view, refusals, past = false, code, plan = [] }: { view: ClosePlanView; refusals: readonly CloseRefusal[]; past?: boolean; code?: string; plan?: CloseJob["lines"] }) {
-  const unlocks = useCan()("period_lock_manage", "tenant");
+  const access = useQuery({ ...myAccessQuery, refetchOnMount: false }).data;
+  const unlocks = !!access && accessRefusal(access, operationAccess["GET /api/v1/period-locks"]) === null;
   const lines = refusedLines(refusals, unlocks, past);
   const named = lines.filter((l) => !l.subject).length;
   // Exits and group transfers are recorded when a close is planned and may have taken effect, whatever `done` says; only a
   // close without them is applied or refused in one go.
   const all = jobCounts(plan);
   const done = jobCounts(plan.filter((l) => l.done));
+  const kept = { ...all, moves: done.moves, units: done.units };
+  const stays = all.exits + all.groups > 0 ? (["moves", "units", "exits", "groups"] as const).filter((k) => (k === "moves" ? all : kept)[k] > 0) : [];
+  const head = code && (named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && whyText(code));
   const own = { target: "_blank", rel: "noopener noreferrer", className: "link" };
   return (
-    <Banner tone="danger" live={code === undefined ? "polite" : undefined}>
-      {code !== undefined && <p>{[
-        named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && whyText(code),
-        all.exits + all.groups > 0 ? t("workplace.close.job.kept", { ...all, moves: done.moves, units: done.units }) : t("workplace.close.job.unchanged"),
-      ].filter(Boolean).join(" · ")}</p>}
+    <Banner tone="danger" live={code === undefined ? "polite" : undefined} title={head}>
       {lines.length > 0 && <ul className={css.list}>
         {lines.map((l) => (
           <li key={`${l.employee_id ?? l.org_unit_id}${l.why}`} className="row">
@@ -91,6 +94,8 @@ export function Refused({ view, refusals, past = false, code, plan = [] }: { vie
           </li>
         ))}
       </ul>}
+      {stays.length > 0 && <ul className={css.list}>{stays.map((k) => <li key={k}>{t(`workplace.close.job.kept.${k}`, { count: kept[k] })}</li>)}</ul>}
+      {code !== undefined && <p>{t(stays.length > 0 ? "workplace.close.job.planRest" : "workplace.close.job.unchanged")}</p>}
     </Banner>
   );
 }
