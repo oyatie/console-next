@@ -73,6 +73,32 @@ async fn account(pool: &PgPool) -> UserId {
     UserId::from_uuid(id)
 }
 
+/// One more session of the same person, made with their passkey.
+async fn sign_in(owner: &PgPool, app: &axum::Router, user: UserId, soft: &mut SoftKey) -> String {
+    let sign_in_id: String = sqlx::query_scalar("SELECT s.login || '@' || o.slug FROM user_sign_in_ids s JOIN organizations o ON o.id=s.org_id WHERE s.user_id=$1 AND s.retired_at IS NULL")
+        .bind(user.as_uuid()).fetch_one(owner).await.unwrap();
+    let (status, started) = request(
+        app,
+        "POST",
+        "/api/v1/auth/passkey/login/start",
+        None,
+        json!({"identifier": sign_in_id}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let credential = soft.assert(&started["challenge"]).unwrap();
+    let (status, tokens) = request(
+        app,
+        "POST",
+        "/api/v1/auth/passkey/login/finish",
+        None,
+        json!({"ceremony_id": started["ceremony_id"], "credential": credential}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{tokens}");
+    tokens["access_token"].as_str().unwrap().to_owned()
+}
+
 struct Fixture {
     owner: PgPool,
     app: axum::Router,
@@ -86,28 +112,8 @@ impl Fixture {
         let user = account(&owner).await;
         let mut soft = SoftKey::enroll(&owner, OrgId::one(), user).await;
         let app = router(auth_state(runtime_role_pool(&owner).await));
-        let sign_in_id: String = sqlx::query_scalar("SELECT s.login || '@' || o.slug FROM user_sign_in_ids s JOIN organizations o ON o.id=s.org_id WHERE s.user_id=$1 AND s.retired_at IS NULL")
-            .bind(user.as_uuid()).fetch_one(&owner).await.unwrap();
-        let (status, started) = request(
-            &app,
-            "POST",
-            "/api/v1/auth/passkey/login/start",
-            None,
-            json!({"identifier": sign_in_id}),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{started}");
-        let credential = soft.assert(&started["challenge"]).unwrap();
-        let (status, tokens) = request(
-            &app,
-            "POST",
-            "/api/v1/auth/passkey/login/finish",
-            None,
-            json!({"ceremony_id": started["ceremony_id"], "credential": credential}),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{tokens}");
-        let token = tokens["access_token"].as_str().unwrap();
+        let token = sign_in(&owner, &app, user, &mut soft).await;
+        let token = token.as_str();
         let (status, documents) = request(
             &app,
             "POST",
@@ -141,6 +147,21 @@ impl Fixture {
             key,
             soft,
         }
+    }
+
+    async fn sign_in(&mut self) -> String {
+        let user = sqlx::query_scalar("SELECT user_id FROM auth_webauthn_credentials WHERE id=$1")
+            .bind(self.key)
+            .fetch_one(&self.owner)
+            .await
+            .unwrap();
+        sign_in(
+            &self.owner,
+            &self.app,
+            UserId::from_uuid(user),
+            &mut self.soft,
+        )
+        .await
     }
 
     async fn rename(&self, key: Uuid, label: Value) -> (StatusCode, Value) {
@@ -235,5 +256,7 @@ async fn invalid_passkey_labels_are_typed_and_write_nothing(owner: PgPool) {
     }
 }
 
+#[path = "passkey_labels/lost_phone.rs"]
+mod lost_phone;
 #[path = "passkey_labels/registration.rs"]
 mod registration;

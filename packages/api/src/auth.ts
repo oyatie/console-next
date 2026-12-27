@@ -26,6 +26,9 @@ export async function redeemOtp(otp: string) {
   session.set(tokens);
 }
 
+/** Says, signed out and from any device, that the phone of a login is gone: the same answer for every name. */
+export const reportLostPhone = (identifier: string) => authPost<void>("/api/v1/auth/lost-phone", { identifier });
+
 /** The browser's prompt (or its autofill) for one server challenge. */
 async function assertWith(start: Ceremony, how?: PasskeyGet): Promise<Assertion> {
   const { publicKey } = start.challenge as WebauthnJson<"publicKey", PublicKeyCredentialRequestOptionsJSON>;
@@ -110,11 +113,21 @@ export async function registerPasskey(opts: { stepUp?: boolean; label?: string }
 }
 
 export async function logout() {
+  // Native: the server revokes the refresh family only when the token is in the body (web: the cookie).
+  await authPost("/api/v1/auth/logout", { refresh_token: await storedRefresh() }).catch(() => undefined);
+  await forgetSession();
+}
+
+/** Ends every session of this account, this one too. A failure throws: a lost phone that is still signed in must not read as signed out. */
+export async function logoutEverywhere() {
+  await authPost("/api/v1/auth/logout-everywhere", undefined, true);
+  await forgetSession();
+}
+
+async function forgetSession() {
   signedInAs = undefined;
   signInProfile = undefined;
   notifyRecovery?.(false);
-  // Native: the server revokes the refresh family only when the token is in the body (web: the cookie).
-  await authPost("/api/v1/auth/logout", { refresh_token: await storedRefresh() }).catch(() => undefined);
   await clearStoredRefresh();
   session.set(null);
 }
