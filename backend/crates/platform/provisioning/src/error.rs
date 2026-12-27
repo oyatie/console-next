@@ -35,11 +35,15 @@ pub enum ProvisioningError {
         branch: String,
     },
 
-    /// Generic OTP-redeem failure. Unknown, expired, revoked, and
-    /// already-consumed all collapse to this single variant so the REST layer can
-    /// surface one "invalid or expired" message without revealing which it was.
+    /// Generic OTP-redeem failure. Unknown, revoked, and already-consumed all
+    /// collapse to this single variant so the REST layer can surface one
+    /// "invalid or expired" message without revealing which it was.
     #[error("invalid bootstrap credential")]
     InvalidBootstrapCredential,
+
+    /// The right code of an active account, too late. Only whoever holds the code learns it.
+    #[error("expired bootstrap credential")]
+    ExpiredBootstrapCredential,
 
     /// The code is good, but it opens only with the person's birth date and none came.
     #[error("the code also needs the birth date")]

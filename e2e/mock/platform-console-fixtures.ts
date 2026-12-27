@@ -133,7 +133,7 @@ export async function setupPlatformMocks(
   await mockRoute(page, "get", "/api/platform/orgs", () => ({ status: 200, json: orgs }));
   await mockRoute(page, "post", "/api/platform/orgs", (request) => {
     const body = request.postDataJSON() as { name: string; slug: string };
-    const created = orgRow(199, body.name, body.slug, "ACTIVE", "OPENED", 0, 1, AT);
+    const created = orgRow(199, body.name, body.slug, "ACTIVE", "CODE_ISSUED", 0, 1, AT);
     orgs.unshift(created);
     return { status: 201, json: { org: created, admin_user_id: id(10), otp: "ABC1234567", admin_otp_expires_at: AT, admin_sign_in_id: `admin@${body.slug}.test` } };
   });

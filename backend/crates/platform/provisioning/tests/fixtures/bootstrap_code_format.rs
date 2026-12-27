@@ -82,7 +82,7 @@ async fn legacy_codes_and_new_codes_accept_their_formats_once(pool: PgPool) {
         let expired = store.redeem_otp(&pool, stored, issue.expires_at).await;
         assert!(matches!(
             expired,
-            Err(ProvisioningError::InvalidBootstrapCredential)
+            Err(ProvisioningError::ExpiredBootstrapCredential)
         ));
     }
     let consumed: Option<OffsetDateTime> =

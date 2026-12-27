@@ -243,7 +243,7 @@ export const enEnum = {
   "enum.orgHistoryAction.REVISE_ENTITY": "Entity details changed",
   "enum.orgHistoryAction.CREATE_WORKPLACE": "Workplace registered",
   "enum.orgHistoryAction.REVISE_WORKPLACE": "Workplace details changed",
-  "enum.tenantLifecycle.OPENED": "Opened",
+  "enum.tenantLifecycle.OPENED": "Code expired",
   "enum.tenantLifecycle.CODE_ISSUED": "Code issued",
   "enum.tenantLifecycle.ENROLLED": "Passkey registered",
   "enum.tenantLifecycle.SETUP": "Setup",
