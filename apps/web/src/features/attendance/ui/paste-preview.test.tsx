@@ -43,7 +43,8 @@ test("a refused paste explains the issue and exposes no accept action", () => {
 
 test("a closed-month row is shown as locked and cannot be accepted", () => {
   const html = render(preview, [{ ...people[0]!, closed: () => true }]);
-  expect(html).toContain("잠김 · 반영 안 함");
+  expect(html).toContain(`>${t("attendanceRecords.paste.preview.locked")}<`);
+  expect(html).toContain(` · ${t("periodLocks.strip.state.locked")}<`);
   expect(html).not.toContain("초안에 1칸 반영");
 });
 
@@ -53,4 +54,11 @@ test("a row with days on both sides of a close says how many are added, and mark
   expect(html).toContain(t("attendanceRecords.paste.preview.partly", { writable: 1, locked: 2 }));
   const skipped = ` · ${t("periodLocks.strip.state.locked")}<`;
   expect(["9-14", "9-15", "9-16"].map((value) => html.includes(value + skipped))).toEqual([true, true, false]);
+});
+
+test("a day the person is not on the sheet is left out as such, and nothing there is called locked", () => {
+  const cells = ["15", "16"].map((day, c) => ({ r: 0, c, date: `2026-10-${day}`, value: `9-${day}` }));
+  const html = render({ ...preview, cells }, [{ ...people[0]!, on: (date) => date < "2026-10-16" }]);
+  expect(html).toContain(`9-16 · ${t("attendanceSchedule.offSheet")}<`);
+  expect(html).not.toContain(t("periodLocks.strip.state.locked"));
 });
