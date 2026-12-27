@@ -2,7 +2,7 @@
 //! Contracts and pure day-cell grouping rules for device/CSV/XLSX punch batch
 //! import (`POST /api/v1/attendance/batches/import`).
 
-use console_attendance_domain::records::{Entry, parse as parse_grammar};
+use console_attendance_domain::records::{Entry, LONGEST_VALUE, parse as parse_grammar};
 use console_attendance_domain::schedule::Window;
 use serde::{Deserialize, Serialize};
 use time::Date;
@@ -11,8 +11,6 @@ use uuid::Uuid;
 use crate::records_read::MarkCounts;
 
 time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
-
-const MAX_GRAMMAR_CHARS: usize = 40;
 
 /// One parsed punch row resolved to KST integer minutes (`0..=2880`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,8 +164,8 @@ fn format_closed_candidates(closed: &[(u16, u16, usize)]) -> Option<String> {
         .map(|&(start, end, _)| Window { start, end })
         .collect();
     let check = |s: String| {
-        (s.chars().count() <= MAX_GRAMMAR_CHARS
-            && parse_grammar(&s, u32::MAX, true) == Ok(Entry::Times(expected.clone())))
+        (s.chars().count() <= LONGEST_VALUE
+            && parse_grammar(&s, u32::MAX, true) == Ok(Entry::Times(expected.clone(), None)))
         .then_some(s)
     };
     let mut modulo = closed
@@ -199,7 +197,7 @@ fn format_closed_candidates(closed: &[(u16, u16, usize)]) -> Option<String> {
 /// # Errors
 /// Returns row-level [`PunchImportRowError`] items when open and closed punches are
 /// mixed on the same day, multiple open punches conflict, segments overlap or exceed
-/// the 40-character grammar limit, or times fall outside valid bounds.
+/// the length a day's value may have, or times fall outside valid bounds.
 pub fn build_cell_value(
     work_date: Date,
     punches: &[GroupedPunch],
@@ -271,9 +269,8 @@ pub fn build_cell_value(
     source_rows.dedup();
     let first_row = source_rows.first().copied().unwrap_or(1);
     let Some(formatted) = format_closed_candidates(&closed) else {
-        let msg = format!(
-            "punches on {work_date} exceed the {MAX_GRAMMAR_CHARS}-character day entry limit"
-        );
+        let msg =
+            format!("punches on {work_date} exceed the {LONGEST_VALUE}-character day entry limit");
         return Err(vec![err_rows(
             first_row,
             source_rows,
@@ -408,46 +405,33 @@ mod tests {
         assert_eq!(span, Some(480));
         assert_eq!(
             parse_grammar(&overnight, 960, false),
-            Ok(Entry::Times(vec![
-                Window {
-                    start: 1320,
-                    end: 1500
-                },
-                Window {
-                    start: 1560,
-                    end: 1800
-                },
-            ]))
+            Ok(Entry::Times(
+                vec![
+                    Window {
+                        start: 1320,
+                        end: 1500
+                    },
+                    Window {
+                        start: 1560,
+                        end: 1800
+                    },
+                ],
+                None
+            ))
         );
 
-        let too_many = build_cell_value(
-            DAY,
-            &[
-                GroupedPunch {
-                    row_number: 10,
-                    clock_in_minutes: 60,
-                    clock_out_minutes: Some(120),
-                },
-                GroupedPunch {
-                    row_number: 11,
-                    clock_in_minutes: 180,
-                    clock_out_minutes: Some(240),
-                },
-                GroupedPunch {
-                    row_number: 12,
-                    clock_in_minutes: 300,
-                    clock_out_minutes: Some(360),
-                },
-                GroupedPunch {
-                    row_number: 13,
-                    clock_in_minutes: 420,
-                    clock_out_minutes: Some(480),
-                },
-            ],
-        )
-        .unwrap_err();
+        // Six ranges are read; a seventh makes the value longer than a day may have.
+        let day: Vec<_> = (0..7u16)
+            .map(|i| GroupedPunch {
+                row_number: 10 + usize::from(i),
+                clock_in_minutes: 60 + 120 * i,
+                clock_out_minutes: Some(120 + 120 * i),
+            })
+            .collect();
+        assert!(build_cell_value(DAY, &day[..6]).is_ok());
+        let too_many = build_cell_value(DAY, &day).unwrap_err();
         assert_eq!(too_many[0].row_number, 10);
-        assert_eq!(too_many[0].source_rows, vec![10, 11, 12, 13]);
+        assert_eq!(too_many[0].source_rows, (10..17).collect::<Vec<_>>());
         assert_eq!(too_many[0].code, "too_many_segments_per_day");
     }
 }

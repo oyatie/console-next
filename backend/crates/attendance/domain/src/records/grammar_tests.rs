@@ -97,13 +97,14 @@ fn show_with(case: &Case, hours: bool) -> String {
     );
     match read {
         Err(r) => format!("refused {}", r.code()),
-        Ok(Entry::Times(spans)) => format!(
-            "TIMES {}",
+        Ok(Entry::Times(spans, rest)) => format!(
+            "TIMES {}{}",
             spans
                 .iter()
                 .map(|w| format!("{}-{}", hhmm(w.start), hhmm(w.end)))
                 .collect::<Vec<_>>()
-                .join(",")
+                .join(","),
+            rest.map_or_else(String::new, |m| format!(" break {}", hhmm(m)))
         ),
         Ok(Entry::ClockInOnly(m)) => format!("CLOCK_IN_ONLY {}", hhmm(m)),
         Ok(Entry::ClockOutOnly(m)) => format!("CLOCK_OUT_ONLY {}", hhmm(m)),
@@ -141,10 +142,13 @@ fn public_parser_keeps_the_three_argument_contract_without_a_plan() {
     assert_eq!(parse("22-07+", 480, false), Err(ParseRefusal::SpanTooLong));
     assert_eq!(
         parse("22-07+", 480, true),
-        Ok(Entry::Times(vec![Window {
-            start: 1320,
-            end: 1860,
-        }]))
+        Ok(Entry::Times(
+            vec![Window {
+                start: 1320,
+                end: 1860,
+            }],
+            None
+        ))
     );
 }
 
@@ -184,6 +188,9 @@ fn every_refusal_has_a_stable_code() {
         ),
         (ParseRefusal::SpanTooLong, "span_too_long"),
         (ParseRefusal::SpansOverlap, "spans_overlap"),
+        (ParseRefusal::BreakInMinutes, "break_in_minutes"),
+        (ParseRefusal::BreakOutsideTimes, "break_outside_times"),
+        (ParseRefusal::TooLong, "entry_too_long"),
         (ParseRefusal::StatusIsDerived, "status_is_derived"),
         (ParseRefusal::HoursWithoutTimes, "hours_without_times"),
         (ParseRefusal::ClockWithoutEnd, "clock_without_end"),

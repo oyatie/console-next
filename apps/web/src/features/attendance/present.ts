@@ -7,9 +7,9 @@ import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } fro
 import type { fillSchedule } from "./domain/grid";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
-import { declaredText, markTone } from "./domain/day";
-import { BUCKETS, totals, typedHours, type BucketKey } from "./domain/buckets";
+import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type Entry, type Pattern, type Week52Row } from "./api";
+import { declaredText, markTone, saysTheSame } from "./domain/day";
+import { BUCKETS, EXTRAS, totals, typedHours, type BucketKey } from "./domain/buckets";
 
 type BoardGroup = Pick<DayBoard["groups"][number], "people" | "normal" | "no_schedule" | "marks" | "rest" | "on_leave">;
 /** How many people on a leave of absence were set apart from a head count; nothing when none were. */
@@ -73,7 +73,7 @@ export const weekUncounted = ({ uncounted = [], clocked_minutes: clocked = 0 }: 
 /** "08:00–17:00 · break 1:00": the window, then its breaks as a duration. */
 export function shiftText(s: Shift): string {
   const rest = s.end - s.start - workMinutes(s);
-  const span = t("attendancePatterns.shift.span", { start: clockText(s.start), end: clockText(s.end) });
+  const span = spanText(s);
   return rest ? t("attendancePatterns.shift.withBreak", { span, rest: duration(rest) }) : span;
 }
 
@@ -111,11 +111,13 @@ export const heldRowText = ({ code, message, employee_number, person }: RowFound
     : code === "employee_name_mismatch" && employee_number ? t("attendance.import.numberOf", { name: person.name })
       : t("attendance.import.idOf", { name: [person.name, person.employee_number].filter(Boolean).join(" ") });
 
+export const spanText = ({ start, end }: { start: number; end: number }) => t("attendancePatterns.shift.span", { start: clockText(start), end: clockText(end) });
+
 /** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", "8h+2 · no clock times", or its kind (absent …). */
-export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[], declared?: DeclaredHours, breakMinutes?: number): string {
+export function entryText({ kind, segments, declared, break_minutes, break_added }: Pick<Entry, "kind" | "segments" | "declared" | "break_minutes" | "break_added">): string {
   if (kind === "TIMES") {
-    const spans = segments.map((w) => t("attendancePatterns.shift.span", { start: clockText(w.start), end: clockText(w.end) })).join(", ");
-    return breakMinutes ? t("attendance.hours.entry.withBreak", { value: spans, break: duration(breakMinutes) }) : spans;
+    const spans = segments.map(spanText).join(", ");
+    return break_minutes === undefined ? spans : t(break_added ? "attendance.hours.entry.withAddedBreak" : "attendance.hours.entry.withBreak", { value: spans, break: duration(break_minutes) });
   }
   if (kind === "CLOCK_IN_ONLY") return t("attendanceRecords.entry.inOnly", { time: clockText(segments[0]?.start ?? 0) });
   if (kind === "DECLARED" && declared) {
@@ -127,6 +129,17 @@ export function entryText(kind: Entry["kind"], segments: readonly { start: numbe
   }
   const id = `attendanceRecords.entry.${kind}`;
   return isMessageId(id) ? t(id) : kind;
+}
+
+type Held = { kind?: Entry["kind"]; segments?: Entry["segments"]; declared?: Entry["declared"]; break_minutes?: number; break_added?: boolean };
+/** What a day holds before a paste: its unsaved draft, else its record. `same`: whether a value says just that. */
+export function heldOn(entry: Held | undefined, draft: string | undefined) {
+  if (draft !== undefined) return { text: draft, same: (value: string) => value === draft };
+  if (!entry?.kind) return undefined;
+  const { kind, segments = [], declared, break_minutes, break_added } = entry;
+  // Minutes late or away were typed beside the hours, and a value without them drops them.
+  const extras = EXTRAS.flatMap((k) => (declared?.[k] ? [`${t(`attendance.hours.extra.${k}`)} ${typedHours(declared[k])}`] : []));
+  return { text: [entryText({ kind, segments, declared, break_minutes, break_added }), ...extras].join(" · "), same: (value: string) => !extras.length && saysTheSame(entry, value) };
 }
 
 const ADJUSTED = { SPLIT: "attendance.hours.adjusted.split", BREAK_ADDED: "attendance.hours.adjusted.break", REST_DAY_NOT_HOLIDAY: "attendance.hours.adjusted.restDay" } as const;

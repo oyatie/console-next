@@ -104,22 +104,23 @@ test.each(["pointer", "keyboard"])("grouped virtual detail keeps editable valida
   await input.press("ArrowRight");
   await visible(input).toBeFocused();
   await visible.poll(() => input.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(1);
-  const text = "0-0\t+2\n1-2\t+2";
+  const text = "0-0\t+2\n1-2\t9-19";
   await paste(page.getByRole("textbox", { name: "이름, 사번 검색", exact: true }), text);
   await visible(page.getByText(/붙여넣은/)).toHaveCount(0);
   await paste(input, text);
   const preview = page.getByRole("dialog", { name: "붙여넣기 미리보기" });
   await visible(preview).toBeVisible();
   await visible(page.getByRole("textbox", { name: /^1-2 입력/ })).toHaveValue("");
-  await preview.getByRole("button", { name: "초안에 2칸 반영" }).click();
+  // The one that cannot be saved goes in marked, and the button does not count it.
+  await preview.getByRole("button", { name: "초안에 1칸 반영" }).click();
   await visible(page.getByRole("status")).toContainText(/붙여넣은 2행.*일치 2/);
-  await visible(page.getByRole("textbox", { name: /^1-2 입력/ })).toHaveValue("+2");
+  await visible(page.getByRole("textbox", { name: /^1-2 입력/ })).toHaveValue("9-19");
   const anchor = page.getByRole("textbox", { name: /^1-1 입력/ });
   await paste(grids.nth(1).getByRole("gridcell").filter({ has: anchor }), "9-17");
   await visible(preview).toBeVisible();
   await preview.getByRole("button", { name: "초안에 1칸 반영" }).click();
   await visible(anchor).toHaveValue("9-17");
-  await visible(page.getByRole("textbox", { name: /^1-2 입력/ })).toHaveValue("+2");
+  await visible(page.getByRole("textbox", { name: /^1-2 입력/ })).toHaveValue("9-19");
   await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
   const paper = page.getByRole("table", { name: "일별 · 자세히" });
   await visible(paper.locator("tbody tr[data-id]")).toHaveCount(5);

@@ -16,6 +16,7 @@ import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { approvalChanged, conflictsOf, previewEntries, refusedOf, saveEntries, type CellInput, type Conflict, type SaveReceipt } from "../api";
 import { confirmationKey } from "../domain/confirmation";
 import { parseDraft } from "../domain/grammar";
+import { duration } from "../domain/minutes";
 import { draftState, splitKey, type Drafts } from "../domain/grid";
 import { dateText, entryText, monthText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
@@ -76,7 +77,7 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
     const cell = byKey.get(`${c.employee_id}|${c.work_date}`);
     if (!cell || c.long_span_minutes === undefined) return [];
     const parsed = parseDraft(cell.value, c.long_span_minutes);
-    return !parsed.ok && parsed.code === "span_too_long" ? [{ cell, threshold: c.long_span_minutes }] : [];
+    return !parsed.ok && parsed.code === "span_too_long" ? [{ cell, span: parsed.span!, threshold: c.long_span_minutes }] : [];
   });
   const refused = (p?.cells ?? []).filter((c) => c.status === "REFUSED");
   const ev = evidenceOf(evidence);
@@ -141,7 +142,7 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
               field: k,
               label: who(k),
               base: c.base_entry_id ? t("attendanceRecords.conflict.baseSaved") : t("attendanceRecords.conflict.baseEmpty"),
-              current: c.current ? t("attendanceRecords.conflict.current", { value: entryText(c.current.kind, c.current.segments, c.current.declared), evidence: enumLabel(ATTENDANCE_EVIDENCE, c.current.evidence_kind) }) : t("attendanceRecords.conflict.baseEmpty"),
+              current: c.current ? t("attendanceRecords.conflict.current", { value: entryText(c.current), evidence: enumLabel(ATTENDANCE_EVIDENCE, c.current.evidence_kind) }) : t("attendanceRecords.conflict.baseEmpty"),
               mine: c.mine,
               actor: c.current?.created_by_name,
               at: c.current ? fmtDateTime(c.current.created_at) : "",
@@ -152,7 +153,7 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
         />
       )}
       {longSpans.length > 0 && <Checks label={t("attendanceRecords.longSpan.title")}
-        items={longSpans.map(({ cell, threshold }) => ({ id: confirmationKey(cell), label: t("attendanceRecords.longSpan.confirm", { cell: who(`${cell.employee_id}|${cell.work_date}`), value: cell.value, minutes: threshold }) }))}
+        items={longSpans.map(({ cell, span, threshold }) => ({ id: confirmationKey(cell), label: t("attendanceRecords.longSpan.confirm", { cell: who(`${cell.employee_id}|${cell.work_date}`), value: cell.value, span: duration(span), minutes: threshold }) }))}
         value={confirmed} onChange={setConfirmed} isDisabled={run.isPending} />}
       <EvidenceField value={evidence} onChange={setEvidence} disabled={run.isPending} />
       {p && (

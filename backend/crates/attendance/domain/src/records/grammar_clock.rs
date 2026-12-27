@@ -2,7 +2,7 @@
 //! Clock times, AM/PM, a break typed after the times, and ranges into spans.
 
 use super::super::words::words;
-use super::{ParseRefusal, digits};
+use super::{ParseRefusal, digits, hours::amount};
 use crate::schedule::Window;
 
 /// The Korean AM/PM words ("ojeon", "ohu") · `AM` · `PM` before a clock, or `am` · `pm`
@@ -67,73 +67,126 @@ pub(super) fn clock_as(raw: &str, late: bool, carry: Option<bool>) -> Option<u16
     (m < 60 && (t <= 1440 || (late && half.is_none() && t < 2880))).then_some(t)
 }
 
-/// 9-18 then the Korean break word and 1 ("hyu1"): the break word at the end — under
-/// 10 counts hours, else
-/// minutes, or h:mm — split off, the next-day `+` kept on the body.
-pub(super) fn break_suffix(body: &str) -> Result<(String, Option<u16>), ParseRefusal> {
-    let Some((head, tail)) = words()
-        .break_mark
-        .iter()
-        .find_map(|mark| body.rsplit_once(mark.as_str()))
-    else {
-        return Ok((body.to_owned(), None));
-    };
-    let tail = tail.trim_matches(' ');
-    let (tail, plus) = tail
-        .strip_suffix('+')
-        .map_or((tail, ""), |t| (t.trim_end_matches(' '), "+"));
-    let minutes = match tail.split_once(':') {
-        Some((h, m)) if digits(h, 1..=2) && digits(m, 2..=2) => h
-            .parse::<u16>()
-            .ok()
-            .zip(m.parse::<u16>().ok())
-            .filter(|(_, m)| *m < 60)
-            .map(|(h, m)| h * 60 + m),
-        None if digits(tail, 1..=2) => tail
-            .parse::<u16>()
-            .ok()
-            .map(|n| if n < 10 { n * 60 } else { n }),
-        _ => None,
-    };
-    let minutes = minutes.ok_or(ParseRefusal::Unreadable)?;
-    Ok((
-        format!("{}{plus}", head.trim_end_matches(' ')),
-        Some(minutes),
-    ))
+/// The breaks written after the break word: their length in all, or their own clock times.
+pub(super) enum Break {
+    Length(u16),
+    Clock(String),
 }
 
+/// `body` around the first break word in it, the longest where several begin.
+fn at_break_mark(body: &str) -> Option<(&str, &str)> {
+    let marks = words().break_mark.iter();
+    marks
+        .filter_map(|mark| body.split_once(mark.as_str()))
+        .min_by_key(|(head, tail)| (head.len(), tail.len()))
+}
+
+/// Lengths added up, or `None` when `one` cannot read each of them.
+pub(super) fn sum_of(lengths: &str, one: impl Fn(&str) -> Option<u32>) -> Option<u16> {
+    let each = lengths.split(',').map(|n| one(n.trim_matches(' ')));
+    u16::try_from(each.sum::<Option<u32>>()?).ok()
+}
+
+/// 9-18 then the Korean break word and 1 ("hyu1"): the breaks after the break word, which
+/// may come again before each, split off the times. Lengths are added up (60,15): under 10
+/// counts hours, else minutes, or with its units. Or they are written by the clock
+/// (12-13,15-15:30). A next-day `+` among them is kept on the times.
+pub(super) fn break_suffix(body: &str) -> Result<(String, Option<Break>), ParseRefusal> {
+    let Some((head, mut rest)) = at_break_mark(body) else {
+        return Ok((body.to_owned(), None));
+    };
+    let mut said = Vec::new();
+    while let Some((one, more)) = at_break_mark(rest) {
+        said.push(one);
+        rest = more;
+    }
+    said.push(rest);
+    let said = said
+        .iter()
+        .map(|one| one.trim_end_matches([' ', ',']).trim_start_matches(' '))
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut head = head.trim_end_matches(' ').to_owned();
+    if said.contains('+') && !head.ends_with('+') {
+        head.push('+');
+    }
+    if said.contains('-') {
+        return Ok((head, Some(Break::Clock(said))));
+    }
+    let length = |n: &str| {
+        if digits(n, 2..=2) {
+            n.parse().ok()
+        } else {
+            amount(n)
+        }
+    };
+    let minutes = sum_of(next_day_mark(&said).0, length).ok_or(ParseRefusal::Unreadable)?;
+    Ok((head, Some(Break::Length(minutes))))
+}
+
+/// The pieces of a value with several ranges. 9-12 13-18: a space separates them only when
+/// every piece is a whole range.
+fn pieces(body: &str) -> Vec<&str> {
+    let whole = |p: &str| p.split('-').count() == 2 && p.split('-').all(|s| !s.is_empty());
+    if !body.contains(',') && body.contains(' ') && body.split(' ').all(whole) {
+        body.split(' ').collect()
+    } else {
+        body.split(',').collect()
+    }
+}
+
+/// A piece without the `+` that ends it on the next day.
+fn next_day_mark(piece: &str) -> (&str, bool) {
+    let piece = piece.trim_matches(' ');
+    piece
+        .strip_suffix('+')
+        .map_or((piece, false), |p| (p, true))
+}
+
+/// A `+` that ends neither side of a piece: overtime typed on clock times.
+pub(super) fn plus_within(body: &str) -> bool {
+    pieces(body).iter().any(|p| {
+        let (piece, _) = next_day_mark(p);
+        let (from, to) = piece.split_once('-').unwrap_or((piece, ""));
+        next_day_mark(from).0.contains('+') || to.contains('+')
+    })
+}
+
+/// The ranges of a value. `next_day`: they run into the next day, so a piece that starts or
+/// ends earlier than what comes before it is there. `overnight`: the plan does, so a range
+/// alone may.
 pub(super) fn spans(
     body: &str,
     next_day: bool,
     overnight: bool,
 ) -> Result<Vec<Window>, ParseRefusal> {
-    // 9-12 13-18: a space separates spans only when every piece is a whole range.
-    let whole = |p: &str| p.split('-').count() == 2 && p.split('-').all(|s| !s.is_empty());
-    let parts: Vec<&str> =
-        if !body.contains(',') && body.contains(' ') && body.split(' ').all(whole) {
-            body.split(' ').collect()
-        } else {
-            body.split(',').collect()
-        };
+    let parts = pieces(body);
     let wrap = next_day || (overnight && parts.len() == 1);
     let mut spans = Vec::new();
     let mut shift = 0u16;
     for part in parts {
-        let (a, b) = part.split_once('-').ok_or(ParseRefusal::Unreadable)?;
+        let (part, plus) = next_day_mark(part);
+        let (from, b) = part.split_once('-').ok_or(ParseRefusal::Unreadable)?;
+        // 23-7+,7:30+-9:30+: the second one starts the next day.
+        let (a, later) = next_day_mark(from);
+        if later {
+            shift = 1440;
+        }
+        let plus_either = plus || later;
         let start = clock(a, false).ok_or(ParseRefusal::Unreadable)?;
-        let end = clock(b, !next_day).ok_or(ParseRefusal::Unreadable)?;
+        let end = clock(b, !plus).ok_or(ParseRefusal::Unreadable)?;
         // An hour without AM/PM takes the one written on the other end when that keeps the
         // range in order: PM7-9 and 7-9pm read 19:00-21:00, 9-5pm stays 09:00-17:00. A range
         // marked for the next day (+) is read as written.
         let half = |s: &str| meridiem(s.trim_matches(' ')).0;
         let (start, end) = match (half(a), half(b)) {
-            (None, Some(pm)) if !next_day => (
+            (None, Some(pm)) if !plus_either => (
                 clock_as(a, false, Some(pm))
                     .filter(|s| *s < end)
                     .unwrap_or(start),
                 end,
             ),
-            (Some(pm), None) if !next_day => (
+            (Some(pm), None) if !plus_either => (
                 start,
                 clock_as(b, false, Some(pm))
                     .filter(|e| *e > start)
@@ -148,7 +201,10 @@ pub(super) fn spans(
             start += 1440;
             end += 1440;
         }
-        if end <= start {
+        if plus && end < 1440 {
+            // 7:52-8:12+ is a day and twenty minutes, not twenty minutes.
+            end += 1440;
+        } else if end <= start {
             if !wrap || end >= 1440 {
                 return Err(ParseRefusal::OvernightWithoutMarker);
             }
@@ -163,4 +219,49 @@ pub(super) fn spans(
         spans.push(Window { start, end });
     }
     Ok(spans)
+}
+
+/// The times around breaks written by the clock: 9-18 with 15:00-15:30 is 9-15 and 15:30-18.
+pub(super) fn around(spans: Vec<Window>, breaks: &[Window]) -> Result<Vec<Window>, ParseRefusal> {
+    let (Some(first), Some(last)) = (spans.first().map(|w| w.start), spans.last().map(|w| w.end))
+    else {
+        return Ok(spans);
+    };
+    breaks.iter().try_fold(spans, |spans, b| {
+        // Before the start of the day's work, it is the next day's.
+        let shift = if b.start < first { 1440 } else { 0 };
+        let (start, end) = (b.start + shift, b.end + shift);
+        if start <= first || end >= last {
+            return Err(ParseRefusal::BreakOutsideTimes);
+        }
+        let sides = |w: Window| {
+            [
+                Window {
+                    end: w.end.min(start),
+                    ..w
+                },
+                Window {
+                    start: w.start.max(end),
+                    ..w
+                },
+            ]
+        };
+        Ok(spans
+            .into_iter()
+            .flat_map(sides)
+            .filter(|w| w.start < w.end)
+            .collect())
+    })
+}
+
+/// The breaks written by the clock, in any order. Which day one lies on is seen from the
+/// times around it.
+pub(super) fn breaks(ranges: &str) -> Result<Vec<Window>, ParseRefusal> {
+    let mut ranges = ranges.to_owned();
+    for (marked, bare) in [("+ ", " "), ("+,", ","), ("+-", "-")] {
+        ranges = ranges.replace(marked, bare);
+    }
+    let ranges = ranges.trim_end_matches('+');
+    let each = pieces(ranges).into_iter().map(|p| spans(p, true, true));
+    Ok(each.collect::<Result<Vec<_>, _>>()?.concat())
 }

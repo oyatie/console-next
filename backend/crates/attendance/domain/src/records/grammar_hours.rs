@@ -28,7 +28,7 @@ fn without_overtime_word(s: &str) -> &str {
 /// `8` · `8.5` · `8:30` · `8h` · `8.5h` · `8h30m` · `90m`, or with the Korean hours and
 /// minutes words ("sigan", "bun") → minutes. A unit-less fraction below one hour (`0.5`)
 /// is an Excel time, not hours. A fraction must make whole minutes, counted in integers.
-fn amount(raw: &str) -> Option<u32> {
+pub(super) fn amount(raw: &str) -> Option<u32> {
     let s = raw.trim_matches(' ');
     let whole = |h: &str, m: u32| {
         let h = h.trim_end_matches(' ');
@@ -132,6 +132,9 @@ pub(super) fn hours(v: &str) -> Option<Result<Hours, ParseRefusal>> {
     let read = || {
         let work = if blank(work) {
             None
+        } else if overtime.is_some() && amount(work) == Some(0) {
+            // `0+4` is overtime with no other hours; `+4` is the schedule and 4 more.
+            Some(0)
         } else {
             Some(positive(work)?)
         };

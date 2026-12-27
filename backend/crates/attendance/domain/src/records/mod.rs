@@ -1,6 +1,7 @@
 //! Attendance records (ATT S2): the entry grammar, the recognition rule and the marks
 //! of a person-day. Pure: callers pass the plan, the entry and `today`.
 
+mod breaks;
 mod declared;
 mod grammar;
 mod half_leave;
@@ -12,19 +13,20 @@ mod recognition_interval;
 mod weekly;
 mod words;
 
+pub use breaks::{MovedBreak, moved_breaks, with_break};
 pub use declared::{
     BUCKET_KEYS, Classified, DAY_MINUTES, Declared, HOLIDAY, NIGHT, OVERTIME,
     UNSCHEDULED_REGULAR_MINUTES, classify, declared_planned_vs_actual, evaluate_declared,
     holiday_kind, sum_flag,
 };
-pub use grammar::{Entry, Hours, ParseRefusal, parse};
+pub use grammar::{Entry, Hours, LONGEST_VALUE, ParseRefusal, parse};
 pub use half_leave::HalfLeave;
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
 pub use open_clock::{OpenClockIn, open_clock_in};
 pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
 pub use recognise::{
     IntervalCategory, IntervalReason, Minutes, RECOGNITION_RULE_VERSION, Recognition,
-    RecognitionInterval, recognise, scheduled,
+    RecognitionInterval, recognise, recognise_as_taken, scheduled,
 };
 pub use weekly::{RECOGNITION_RULE_V2, WEEKLY_REGULAR_MINUTES, reclassify_week};
 
@@ -126,8 +128,9 @@ impl CellRefusal {
     }
 }
 
-/// What a typed value stores: its kind, segments (minutes) and declared hours.
-pub type Resolved = (EntryKind, Vec<Window>, Option<Declared>);
+/// What a typed value stores: its kind, segments (minutes), declared hours, and the minutes
+/// its times leave out themselves: a break typed after them, or the gaps between spans.
+pub type Resolved = (EntryKind, Vec<Window>, Option<Declared>, Option<u16>);
 
 /// The entry a typed value stores. The plan decides what the grammar cannot: `22-07` on
 /// a shift that crosses midnight, a shift code against the planned slot, the day-off mark
@@ -155,7 +158,7 @@ pub fn resolve_value(
         if future {
             Err(CellRefusal::FutureDate)
         } else {
-            Ok((kind, segments, None))
+            Ok((kind, segments, None, None))
         }
     };
     let as_scheduled = || match shift {
@@ -167,11 +170,12 @@ pub fn resolve_value(
                 end: s.end,
             }],
             None,
+            None,
         )),
         None => Err(CellRefusal::NoShiftToCopy),
     };
-    if raw.chars().take(41).count() > 40 {
-        return Err(CellRefusal::Parse(ParseRefusal::Unreadable));
+    if grammar::too_long(raw) {
+        return Err(CellRefusal::Parse(ParseRefusal::TooLong));
     }
     let value = grammar::normalise(raw);
     let read =
@@ -205,7 +209,11 @@ pub fn resolve_value(
         }
     })?;
     match entry {
-        Entry::Times(spans) => record(EntryKind::Times, spans),
+        Entry::Times(spans, rest) => {
+            let gaps = spans.windows(2).map(|p| p[1].start - p[0].end).sum();
+            let gap = rest.or((spans.len() > 1).then_some(gaps));
+            record(EntryKind::Times, spans).map(|(kind, spans, ..)| (kind, spans, None, gap))
+        }
         Entry::ClockInOnly(start) => record(
             EntryKind::ClockInOnly,
             vec![Window {
@@ -222,8 +230,8 @@ pub fn resolve_value(
         Entry::ClockOutOnly(_) => Err(CellRefusal::ClockOutOnlyNotStored),
         Entry::Leave(_) => Err(CellRefusal::LeaveNotStored),
         Entry::Absent => record(EntryKind::Absent, vec![]),
-        Entry::OutsideWork => Ok((EntryKind::OutsideWork, vec![], None)),
-        Entry::BusinessTrip => Ok((EntryKind::BusinessTrip, vec![], None)),
+        Entry::OutsideWork => Ok((EntryKind::OutsideWork, vec![], None, None)),
+        Entry::BusinessTrip => Ok((EntryKind::BusinessTrip, vec![], None, None)),
         Entry::Hours(_) if future => Err(CellRefusal::FutureDate),
         Entry::Hours(h) => {
             let work = match (h.work, shift) {
@@ -239,37 +247,6 @@ pub fn resolve_value(
             }
             resolve_hours(plan, false, Declared::of(h, work))
         }
-    }
-}
-
-/// Clock times with a break of `minutes` taken in the middle of their longest span, as the
-/// grammar places a break typed with the times. Unchanged when no span is long enough.
-#[must_use]
-pub fn with_break(segments: &[Window], minutes: u16) -> Vec<Window> {
-    let longest = segments
-        .iter()
-        .enumerate()
-        .max_by_key(|(i, w)| (w.end - w.start, std::cmp::Reverse(*i)));
-    match longest {
-        Some((i, w)) if minutes > 0 && w.end - w.start > minutes => {
-            let mid = w.start + (w.end - w.start - minutes) / 2;
-            let mut out = segments.to_vec();
-            out.splice(
-                i..=i,
-                [
-                    Window {
-                        start: w.start,
-                        end: mid,
-                    },
-                    Window {
-                        start: mid + minutes,
-                        end: w.end,
-                    },
-                ],
-            );
-            out
-        }
-        _ => segments.to_vec(),
     }
 }
 
@@ -295,7 +272,7 @@ pub fn resolve_hours(plan: &DayPlan, future: bool, d: Declared) -> Result<Resolv
     if !d.is_valid() {
         return Err(CellRefusal::Parse(ParseRefusal::Unreadable));
     }
-    Ok((EntryKind::Declared, vec![], Some(d)))
+    Ok((EntryKind::Declared, vec![], Some(d), None))
 }
 
 /// Recognition of a stored entry on its planned day. Field work · business trip count
@@ -309,10 +286,12 @@ pub fn evaluate(
     segments: &[Window],
     approved: &[Window],
 ) -> (Recorded, Recognition) {
-    evaluate_with_decisions(plan, kind, segments, (approved, &[], &[]))
+    evaluate_with_decisions(plan, kind, segments, (None, None), (approved, &[], &[]))
 }
 
-/// Evaluate only the portions of a decision covered by the current recorded entry.
+/// Evaluate only the portions of a decision covered by the current recorded entry. `gap`: the
+/// minutes its times leave out themselves, or nothing when they say nothing of a break;
+/// `half`: the half of the day taken as leave.
 /// Declared hours carry no segments: `evaluate_declared` reads them, here they record
 /// nothing.
 #[must_use]
@@ -320,6 +299,7 @@ pub fn evaluate_with_decisions(
     plan: &DayPlan,
     kind: Option<EntryKind>,
     segments: &[Window],
+    (gap, half): (Option<u16>, Option<HalfLeave>),
     (prior, post, not_work): (&[Window], &[Window], &[Window]),
 ) -> (Recorded, Recognition) {
     let regular_day = plan.kind == DayKind::Work;
@@ -353,7 +333,14 @@ pub fn evaluate_with_decisions(
         }
         Some(EntryKind::Times) => (
             Recorded::Times,
-            recognise(segments, shift, plan.kind, prior, post, not_work),
+            recognise_as_taken(
+                (segments, gap, half),
+                shift,
+                plan.kind,
+                prior,
+                post,
+                not_work,
+            ),
         ),
     }
 }
@@ -429,7 +416,7 @@ mod value_tests {
         );
         assert_eq!(
             resolve_value("x", &plan(), false, 960, false, true).unwrap(),
-            (EntryKind::Absent, vec![], None)
+            (EntryKind::Absent, vec![], None, None)
         );
         assert_eq!(
             resolve_value("7:52-", &plan(), false, 960, false, true).unwrap(),
@@ -439,6 +426,7 @@ mod value_tests {
                     start: 472,
                     end: 473
                 }],
+                None,
                 None
             )
         );
@@ -450,6 +438,7 @@ mod value_tests {
                     start: 540,
                     end: 1080
                 }],
+                None,
                 None
             )
         );
@@ -485,7 +474,7 @@ mod value_tests {
 
     fn refusal(raw: &str, plan: &DayPlan, future: bool) -> &'static str {
         resolve_value(raw, plan, future, 960, false, true)
-            .map_or_else(|r| r.code(), |(kind, _, _)| kind.as_str())
+            .map_or_else(|r| r.code(), |(kind, ..)| kind.as_str())
     }
 
     #[test]
@@ -500,6 +489,7 @@ mod value_tests {
                         start: 540,
                         end: 1080
                     }],
+                    None,
                     None
                 ))
             );
@@ -521,6 +511,7 @@ mod value_tests {
                 start: 540,
                 end: 1080,
             }],
+            None,
             None,
         ));
         for code in ["8H", "12H", "8h", "4h"] {
@@ -549,7 +540,7 @@ mod value_tests {
         let eight = slot("8H", DayKind::Work, Some((540, 1080)));
         assert!(matches!(
             resolve_value("9h", &eight, false, 960, false, true),
-            Ok((EntryKind::Declared, _, Some(_)))
+            Ok((EntryKind::Declared, _, Some(_), None))
         ));
     }
 
@@ -593,12 +584,12 @@ mod value_tests {
         let window = |start, end| vec![Window { start, end }];
         assert_eq!(
             resolve_value("22-07", &night, false, 960, false, true),
-            Ok((EntryKind::Times, window(1320, 1860), None))
+            Ok((EntryKind::Times, window(1320, 1860), None, None))
         );
         assert_eq!(refusal("22-07", &day, false), "overnight_without_marker");
         assert_eq!(
             resolve_value("n", &night, false, 960, false, true),
-            Ok((EntryKind::Times, window(1320, 1860), None))
+            Ok((EntryKind::Times, window(1320, 1860), None, None))
         );
         assert_eq!(refusal("N", &night, true), "future_date");
         assert_eq!(refusal("D", &night, false), "schedule_change_needed");
@@ -641,7 +632,12 @@ mod value_tests {
         };
         assert_eq!(
             declared("8h+2", &day),
-            Ok((EntryKind::Declared, vec![], Some(hours(480, 120, 0, 0))))
+            Ok((
+                EntryKind::Declared,
+                vec![],
+                Some(hours(480, 120, 0, 0)),
+                None
+            ))
         );
         // `+2` alone is the planned shift's work minutes plus the overtime.
         assert_eq!(declared("+2", &day).unwrap().2, Some(hours(540, 120, 0, 0)));

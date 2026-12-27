@@ -10,31 +10,23 @@ use console_attendance_application::records_read::{
     AdjustmentKind, CellPreview, Conflict, EntryRead, MarkCounts, SaveAdjustment,
 };
 use console_attendance_domain::records::{
-    CellRefusal, Declared, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
+    CellRefusal, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
 };
-use console_attendance_domain::schedule::Window;
+use console_attendance_domain::schedule::DayPlan;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::break_prefill::floor_break;
 use super::day::{as_shown, count, day_read, evaluate_day};
 use super::decisions::DayRecords;
 use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::lead;
+use super::write::Write;
 use crate::schedule::org::load_org;
 use crate::schedule::preview::{branch_of, visible};
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes, lock_months};
-
-/// What a judged cell writes.
-pub(crate) struct Write {
-    pub kind: EntryKind,
-    pub segments: Vec<Window>,
-    pub declared: Option<Declared>,
-    pub break_minutes: Option<u16>,
-}
 
 pub(crate) enum Outcome {
     Write(Write),
@@ -138,7 +130,7 @@ pub(crate) async fn judge(
                 let refs = u.layers_for(p);
                 let (_, plan) = u.day(p, &refs, date);
                 let resolved = if void {
-                    Ok((EntryKind::Void, Vec::new(), None))
+                    Ok((EntryKind::Void, Vec::new(), None, None))
                 } else if let Some(d) = cell.hours {
                     if hours {
                         resolve_hours(&plan, date > today, d)
@@ -155,79 +147,26 @@ pub(crate) async fn judge(
                         hours,
                     )
                 };
-                let resolved = resolved.map(|(kind, segments, declared)| {
-                    let (segments, break_minutes) = if hours {
-                        floor_break(&plan, kind, segments, &u, date)
-                    } else {
-                        (segments, None)
-                    };
-                    (kind, segments, declared, break_minutes)
-                });
-                match resolved {
+                match resolved.map(|r| Write::of(&plan, r, hours, &u, date)) {
                     Err(r) => refused(r.code()),
-                    Ok((kind, segments, declared, break_minutes))
-                        if now.is_some_and(|e| {
-                            e.kind == kind
-                                && e.segments == segments
-                                && e.declared == declared
-                                && e.break_minutes == break_minutes
-                        }) =>
-                    {
-                        (Outcome::Unchanged, None)
-                    }
-                    Ok((kind, segments, declared, break_minutes)) => {
-                        let c = declared.map(|d| classify(&plan, d));
-                        adjusted = [
-                            (AdjustmentKind::Split, c.map_or(0, |c| c.split)),
-                            (
-                                AdjustmentKind::BreakAdded,
-                                u32::from(break_minutes.unwrap_or(0)),
-                            ),
-                            (
-                                AdjustmentKind::RestDayNotHoliday,
-                                c.map_or(0, |c| c.not_holiday),
-                            ),
-                        ]
-                        .into_iter()
-                        .filter(|(_, minutes)| *minutes > 0)
-                        .map(|(kind, minutes)| SaveAdjustment {
-                            employee_id: id,
-                            work_date: date,
-                            kind,
-                            minutes,
-                        })
-                        .collect();
-                        let draft = EntryRead {
-                            id: Uuid::nil(),
-                            batch_id: Uuid::nil(),
-                            kind,
-                            segments: segments.clone(),
-                            declared,
-                            break_minutes,
-                            source: String::new(),
-                            evidence_kind: String::new(),
-                            reason: None,
-                            supersedes_id: None,
-                            undone: false,
-                            created_at: time::OffsetDateTime::UNIX_EPOCH,
-                            created_by_name: String::new(),
-                        };
-                        let e = evaluate_day(
-                            &u,
-                            p,
-                            date,
-                            Some(&draft),
-                            &records,
-                            today,
-                            settings.for_entity(p.legal_entity_id)?,
-                        );
-                        let write = Write {
-                            kind,
-                            segments,
-                            declared,
-                            break_minutes,
-                        };
-                        (Outcome::Write(write), Some((e, draft)))
+                    Ok(write) => {
+                        let draft = write.draft();
+                        let limits = settings.for_entity(p.legal_entity_id)?;
+                        let e = evaluate_day(&u, p, date, Some(&draft), &records, today, limits);
+                        if now.filter(|n| write.repeats(n)).is_some_and(|n| {
+                            // Times saved before their gaps were kept are the same record while
+                            // they count the same; where they do not, saving them again reads them anew.
+                            n.gap_minutes == write.gap_minutes
+                                || (n.gap_minutes.is_none()
+                                    && evaluate_day(&u, p, date, now, &records, today, limits)
+                                        .intervals
+                                        == e.intervals)
+                        }) {
+                            (Outcome::Unchanged, None)
+                        } else {
+                            adjusted = adjustments(id, date, &plan, &write);
+                            (Outcome::Write(write), Some((e, draft)))
+                        }
                     }
                 }
             }
@@ -285,6 +224,31 @@ pub(crate) async fn judge(
     }
     closes.report();
     Ok(out)
+}
+
+/// What the server changed in the day it writes.
+fn adjustments(id: Uuid, date: time::Date, plan: &DayPlan, write: &Write) -> Vec<SaveAdjustment> {
+    let c = write.declared.map(|d| classify(plan, d));
+    [
+        (AdjustmentKind::Split, c.map_or(0, |c| c.split)),
+        (
+            AdjustmentKind::BreakAdded,
+            u32::from(write.break_minutes.unwrap_or(0)),
+        ),
+        (
+            AdjustmentKind::RestDayNotHoliday,
+            c.map_or(0, |c| c.not_holiday),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, minutes)| *minutes > 0)
+    .map(|(kind, minutes)| SaveAdjustment {
+        employee_id: id,
+        work_date: date,
+        kind,
+        minutes,
+    })
+    .collect()
 }
 
 /// The refusal a save answers when any cell cannot be written as asked.

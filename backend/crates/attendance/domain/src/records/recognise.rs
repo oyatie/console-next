@@ -1,6 +1,8 @@
 //! Recorded work is paid after scheduled breaks and confirmed non-work.
 //! Approvals classify worked minutes; they never gate recognition.
 
+use super::HalfLeave;
+use super::breaks::{AsTaken, as_taken};
 use crate::schedule::{DayKind, Shift, Window};
 use serde::Serialize;
 
@@ -64,6 +66,21 @@ impl Minutes {
     fn contains(self, minute: u16) -> bool {
         let minute = usize::from(minute);
         minute < SPAN && self.0[minute / 64] & (1 << (minute % 64)) != 0
+    }
+    /// The first `n` minutes of the set.
+    #[must_use]
+    pub fn first(self, n: u32) -> Self {
+        let mut r = Self::default();
+        let mut left = n;
+        for (kept, word) in r.0.iter_mut().zip(self.0) {
+            let mut word = word;
+            while left > 0 && word != 0 {
+                *kept |= word & word.wrapping_neg();
+                word &= word - 1;
+                left -= 1;
+            }
+        }
+        r
     }
     /// Minutes before `at` / from `at` on.
     #[must_use]
@@ -156,8 +173,7 @@ pub struct Recognition {
 }
 
 fn intervals(
-    recorded: &[Window],
-    shift: Option<&Shift>,
+    taken: AsTaken,
     day: DayKind,
     prior_windows: &[Window],
     post_windows: &[Window],
@@ -166,17 +182,16 @@ fn intervals(
     use IntervalCategory as C;
     use IntervalReason as R;
 
-    let r = Minutes::of(recorded);
+    let AsTaken {
+        recorded: r,
+        scheduled,
+        breaks,
+    } = taken;
     if r.count() == 0 {
         return Vec::new();
     }
     let prior = Minutes::of(prior_windows);
     let post = Minutes::of(post_windows);
-    let scheduled = shift
-        .filter(|_| day == DayKind::Work)
-        .map(scheduled)
-        .unwrap_or_default();
-    let breaks = shift.map(|x| Minutes::of(&x.breaks)).unwrap_or_default();
     let excluded = r.minus(breaks).and(Minutes::of(not_work_windows));
     let mut out: Vec<RecognitionInterval> = Vec::new();
     for start in 0..SPAN as u16 {
@@ -218,8 +233,7 @@ fn intervals(
     out
 }
 
-/// Confirmed `not_work` windows exclude presence without work. Prior approval
-/// takes precedence over post approval where their windows overlap.
+/// Recorded work on a day whose planned breaks were taken as planned.
 #[must_use]
 pub fn recognise(
     recorded: &[Window],
@@ -229,16 +243,40 @@ pub fn recognise(
     post_approved: &[Window],
     not_work: &[Window],
 ) -> Recognition {
+    recognise_as_taken(
+        (recorded, None, None),
+        shift,
+        day,
+        prior_approved,
+        post_approved,
+        not_work,
+    )
+}
+
+/// Recorded work with the break as it was taken: `gap` is the minutes the entry's own times
+/// leave out, or nothing when they say nothing of a break and the planned one comes off;
+/// `half` is the half of the day taken as leave.
+/// Confirmed `not_work` windows exclude presence without work. Prior approval
+/// takes precedence over post approval where their windows overlap.
+#[must_use]
+pub fn recognise_as_taken(
+    (recorded, gap, half): (&[Window], Option<u16>, Option<HalfLeave>),
+    shift: Option<&Shift>,
+    day: DayKind,
+    prior_approved: &[Window],
+    post_approved: &[Window],
+    not_work: &[Window],
+) -> Recognition {
     let shift = shift.filter(|_| day != DayKind::NoSchedule);
-    let r = Minutes::of(recorded);
+    let taken = as_taken(recorded, gap, half, shift, day);
+    let AsTaken {
+        recorded: r,
+        scheduled: s,
+        breaks,
+    } = taken;
     let prior = Minutes::of(prior_approved);
     let post = Minutes::of(post_approved);
     let a = prior.or(post);
-    let s = shift
-        .filter(|_| day == DayKind::Work)
-        .map(scheduled)
-        .unwrap_or_default();
-    let breaks = shift.map(|x| Minutes::of(&x.breaks)).unwrap_or_default();
     let excluded = r.minus(breaks).and(Minutes::of(not_work));
     let recognised = r.minus(breaks).minus(excluded);
     // A missing plan leaves paid time unclassified until a schedule is assigned.
@@ -292,14 +330,7 @@ pub fn recognise(
         early_out,
         away,
         approval_unused: a.minus(s).minus(breaks).minus(recognised).count(),
-        intervals: intervals(
-            recorded,
-            shift,
-            day,
-            prior_approved,
-            post_approved,
-            not_work,
-        ),
+        intervals: intervals(taken, day, prior_approved, post_approved, not_work),
     }
 }
 

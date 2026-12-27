@@ -15,7 +15,7 @@
     "am": ["오전"],
     "pm": ["오후"],
     "hour_mark": ["시"],
-    "break_mark": ["휴"],
+    "break_mark": ["휴게시간", "휴게", "휴"],
     "overtime": ["연장"],
     "holiday": ["휴일근무", "휴일"],
     "night": ["야간"],

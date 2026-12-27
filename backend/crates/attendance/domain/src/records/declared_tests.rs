@@ -117,8 +117,13 @@ fn clock_times_on_a_holiday_classify_into_the_same_buckets_as_hours() {
     // 13:00-24:00 with an hour's break at 18:00: 10 hours, the last 2 past 8 and at night.
     let holiday = plan(DayKind::PublicHoliday, None);
     let segments = [w(780, 1080), w(1140, 1440)];
-    let (_, r) =
-        evaluate_with_decisions(&holiday, Some(EntryKind::Times), &segments, (&[], &[], &[]));
+    let (_, r) = evaluate_with_decisions(
+        &holiday,
+        Some(EntryKind::Times),
+        &segments,
+        (None, None),
+        (&[], &[], &[]),
+    );
     let timed = compute_planned_vs_actual(&holiday, &r, &r.intervals);
     let typed = declared_planned_vs_actual(&holiday, entered(&[(H, 480), (H | N, 120)]));
     assert_eq!(buckets(timed.buckets), [(H, 480), (H | O | N, 120)]);
@@ -145,8 +150,13 @@ fn a_night_shift_from_22_to_07_with_a_typed_hours_break_is_8h_of_which_7h_at_nig
     );
     // The typed hour sits in the middle of the span: 02:00-03:00.
     let segments = [w(1320, 1560), w(1620, 1860)];
-    let (_, r) =
-        evaluate_with_decisions(&night, Some(EntryKind::Times), &segments, (&[], &[], &[]));
+    let (_, r) = evaluate_with_decisions(
+        &night,
+        Some(EntryKind::Times),
+        &segments,
+        (None, None),
+        (&[], &[], &[]),
+    );
     assert_eq!(
         (r.recognised, r.regular, r.excess_open, r.away),
         (480, 480, 0, 0)
@@ -162,6 +172,7 @@ fn times_with_no_schedule_and_a_typed_break_count_only_the_time_worked() {
         &none,
         Some(EntryKind::Times),
         &[w(540, 780), w(840, 1080)],
+        (Some(60), None),
         (&[], &[], &[]),
     );
     assert_eq!((r.recognised, r.outside_scheduled), (480, 0));

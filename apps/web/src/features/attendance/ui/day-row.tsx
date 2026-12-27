@@ -5,6 +5,7 @@ import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import type { BoardRow } from "../api";
 import { GLYPH, markTone } from "../domain/day";
+import { LONGEST_VALUE } from "../domain/grammar";
 import { draftState, type Draft } from "../domain/grid";
 import { clock } from "../domain/minutes";
 import { monthOf } from "../domain/month";
@@ -35,7 +36,7 @@ export function DayRow({ row, draft, grammarHintId, onDraft, onOpen, onAssign }:
           {...p}
           aria-describedby={[grammarHintId, p["aria-describedby"]].filter(Boolean).join(" ")}
           value={typed}
-          maxLength={40}
+          maxLength={LONGEST_VALUE}
           placeholder={start !== undefined ? "18:00" : "9-18"}
           onChange={(e) => {
             const v = e.target.value.trim();

@@ -187,5 +187,12 @@ test("hours as work lines are offered only while hours entry is released, and th
   day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1080 }], break_minutes: 60, source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
   // The times stay as entered; the break a save filled in is shown beside them.
   expect(render()).toContain(t("attendance.hours.entry.withBreak", { value: "09:00–18:00", break: "1:00" }));
+  Object.assign(day.entry, { break_added: true });
+  expect(render()).toContain(t("attendance.hours.entry.withAddedBreak", { value: "09:00–18:00", break: "1:00" }));
+  // A gap at another time that stands for the planned break is named.
+  expect(render()).not.toContain(t("attendance.hours.movedBreak"));
+  Object.assign(day, { moved_breaks: [{ planned: { start: 720, end: 780 }, taken: { start: 630, end: 690 } }] });
+  expect(render()).toContain(t("attendance.hours.movedBreakValue", { taken: "10:30–11:30", planned: "12:00–13:00" }));
+  delete (day as { moved_breaks?: unknown }).moved_breaks;
   delete (day as { planned_vs_actual?: unknown }).planned_vs_actual;
 });

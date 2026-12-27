@@ -19164,6 +19164,11 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
+            /** @description The planned breaks that a gap between the clock times stands for although it lies at another time. Absent when none. */
+            moved_breaks?: {
+                planned: components["schemas"]["AttendanceWindow"];
+                taken: components["schemas"]["AttendanceWindow"];
+            }[];
             /** @description On a person's month: clock events no record of the day has taken in. Absent otherwise. */
             clock?: {
                 /** @description The first clock-in, in minutes of the date. */
@@ -19233,8 +19238,10 @@ export interface components {
             kind: components["schemas"]["AttendanceEntryKind"];
             segments: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day's reads leave this out. */
+            /** @description The break that comes out of the clock times, which stay as entered. Either the length typed with them, which is the whole break of that day in place of the planned one (0 for a break worked through); or, on a day with no work schedule, the break a save added, which the reads leave out once a schedule is assigned to the day. */
             break_minutes?: number;
+            /** @description True when a save added break_minutes and nobody typed it; absent otherwise. Times sent again without a break get the break that is due then. */
+            break_added?: boolean;
             /** @enum {string} */
             source: "MANUAL" | "BULK" | "PASTE" | "SCHEDULE" | "IMPORT" | "CORRECTION" | "VOID";
             /** @description Known evidence kinds; a client must tolerate kinds it does not know. */
@@ -19323,8 +19330,10 @@ export interface components {
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day's reads leave this out. */
+            /** @description The break that comes out of the clock times, which stay as entered. Either the length typed with them, which is the whole break of that day in place of the planned one (0 for a break worked through); or, on a day with no work schedule, the break a save added, which the reads leave out once a schedule is assigned to the day. */
             break_minutes?: number;
+            /** @description True when a save added break_minutes and nobody typed it; absent otherwise. Times sent again without a break get the break that is due then. */
+            break_added?: boolean;
             source?: string;
             recognised: number;
             unrecognised: number;
@@ -30382,8 +30391,10 @@ export interface components {
             kind: components["schemas"]["AttendanceEntryKind"];
             segments: components["schemas"]["AttendanceWindow"][];
             declared?: components["schemas"]["AttendanceDeclaredHours"];
-            /** @description The break taken out of clock times on a day with no work schedule. */
+            /** @description The break taken out of the clock times: the length typed with them (0 for a break worked through), or the one a save added on a day with no work schedule. */
             break_minutes?: number;
+            /** @description True when a save added break_minutes and nobody typed it; absent otherwise. */
+            break_added?: boolean;
         };
         OwnAttendanceException: {
             id: components["schemas"]["Uuid"];

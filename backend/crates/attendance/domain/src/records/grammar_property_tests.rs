@@ -17,7 +17,7 @@ fn every_minute_round_trips_and_confirmation_changes_only_the_policy_guard() {
                 if next { "+" } else { "" }
             );
             for limit in [1, 480, 960, 1440] {
-                let expected = Ok(Entry::Times(vec![Window { start, end }]));
+                let expected = Ok(Entry::Times(vec![Window { start, end }], None));
                 assert_eq!(parse(&raw, limit, true), expected, "{raw}");
                 let unconfirmed = parse(&raw, limit, false);
                 if u32::from(duration) > limit {
@@ -47,7 +47,12 @@ fn arbitrary_unicode_never_panics_or_produces_unbounded_or_overlapping_spans() {
                 .collect();
             for overnight in [false, true] {
                 match parse_with_overnight(&raw, 960, true, overnight, true) {
-                    Ok(Entry::Times(spans)) => {
+                    Ok(Entry::Times(spans, rest)) => {
+                        assert!(
+                            rest.is_none_or(
+                                |m| spans.len() == 1 && m < spans[0].end - spans[0].start
+                            )
+                        );
                         assert!(!spans.is_empty());
                         assert!(spans[0].start < 1440);
                         assert!(spans.iter().all(|w| w.start < w.end && w.end <= 2880));
@@ -57,7 +62,7 @@ fn arbitrary_unicode_never_panics_or_produces_unbounded_or_overlapping_spans() {
                         let total = u32::from(h.work.unwrap_or(0)) + u32::from(h.overtime);
                         assert!(total > 0 && total <= 1440, "{raw}");
                         assert!(h.work.is_none() || u32::from(h.night) <= total, "{raw}");
-                        assert!(h.work != Some(0), "{raw}");
+                        assert!(h.work != Some(0) || h.overtime > 0, "{raw}");
                     }
                     _ => {}
                 }

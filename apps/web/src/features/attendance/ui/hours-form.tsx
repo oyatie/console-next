@@ -12,11 +12,12 @@ import { DockSheet } from "../../../ui/dock-sheet/dock-sheet";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
-import { approvalChanged, correctEntry, previewEntries, saveEntries, type DayWithPlannedVsActual, type Entry } from "../api";
+import { approvalChanged, correctEntry, previewEntries, saveEntries, type AttendancePlannedVsActual, type DayWithPlannedVsActual, type Entry } from "../api";
 import { draftOf, hoursBody, totals, unreadable, type Buckets } from "../domain/buckets";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
 import { adjustedText, dateText, entryText, refusalText } from "../present";
 import { ApprovesLine } from "./approves-line";
+import { CountedChange } from "./counted-change";
 import { EvidenceField } from "./evidence-field";
 import { HoursEditor } from "./hours-editor";
 import { usePreview } from "./use-preview";
@@ -27,8 +28,10 @@ import s from "./records.module.css";
  * save), or a correction of the day's entry with a reason. Either way the evidence is named, the server's preview
  * classifies the lines before the commit, and the done message names what the server split or added.
  */
-export function HoursForm({ entry, employeeId, name, date, variant = "dock", onClose, onDone }: {
+export function HoursForm({ entry, counted, employeeId, name, date, variant = "dock", onClose, onDone }: {
   entry: Entry | null;
+  /** What the server counts for the day now. */
+  counted?: AttendancePlannedVsActual;
   employeeId: string;
   name: string;
   date: string;
@@ -93,8 +96,9 @@ export function HoursForm({ entry, employeeId, name, date, variant = "dock", onC
   );
   const body = (
     <>
-      {correcting && <KeyValue items={[{ key: "before", label: t("attendance.hours.before"), value: entryText(entry.kind, entry.segments, entry.declared, entry.break_minutes) }]} />}
+      {correcting && <KeyValue items={[{ key: "before", label: t("attendance.hours.before"), value: entryText(entry) }]} />}
       <HoursEditor draft={draft} onChange={setDraft} classified={hours ? answered.classified : undefined} pending={preview.pending} disabled={run.isPending} />
+      {correcting && <CountedChange before={counted} after={preview.data?.cells[0]?.after?.planned_vs_actual} />}
       {correcting && (
         <Field label={t("attendanceRecords.correct.reason")} required>
           {(p) => <TextArea {...p} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />}

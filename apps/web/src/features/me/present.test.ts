@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import type { OwnDay } from "./domain/own-month";
 import { clockText, entryText, overtimeOf, planText, stateText } from "./present";
 
@@ -36,6 +37,10 @@ test("leave of half a day names its half beside the shift", () => {
 
 test("a split day lists each of its spells", () => {
   expect(entryText({ kind: "TIMES", segments: [{ start: 480, end: 720 }, { start: 780, end: 1020 }] })).toBe("08:00–12:00, 13:00–17:00");
+  // A break recorded with the times is shown, a break worked through too.
+  for (const [break_minutes, shown] of [[30, fmtMinutes(30)], [0, fmtMinutes(0)]] as const)
+    expect(entryText({ kind: "TIMES", segments: [{ start: 540, end: 1080 }], break_minutes })).toBe(t("attendance.hours.entry.withBreak", { value: "09:00–18:00", break: shown }));
+  expect(entryText({ kind: "TIMES", segments: [{ start: 540, end: 780 }], break_minutes: 30, break_added: true })).toBe(t("attendance.hours.entry.withAddedBreak", { value: "09:00–13:00", break: fmtMinutes(30) }));
 });
 
 test("a day's overtime puts what waits first, then what was refused, then what was approved", () => {

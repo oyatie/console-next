@@ -7,9 +7,10 @@ use console_attendance_application::records_read::{
     RecognitionRead,
 };
 use console_attendance_domain::records::{
-    BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, OffWork, PlannedVsActual,
-    RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual, declared_planned_vs_actual,
-    evaluate_declared, evaluate_with_decisions, marks, with_break,
+    BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, MovedBreak, OffWork,
+    PlannedVsActual, RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual,
+    declared_planned_vs_actual, evaluate_declared, evaluate_with_decisions, marks, moved_breaks,
+    with_break,
 };
 use console_attendance_domain::schedule::{DayKind, DayPlan, Window};
 use sqlx::{Postgres, Transaction};
@@ -30,6 +31,7 @@ pub(crate) struct Evaluated {
     pub planned_vs_actual: PlannedVsActual,
     pub off_work: Option<OffWork>,
     pub half_leave: Vec<HalfLeave>,
+    pub moved_breaks: Vec<MovedBreak>,
     /// The minutes missing late, early and between with no leave taken out of them: what a month
     /// close stores and payroll reads.
     pub missing: [u32; 3],
@@ -83,9 +85,13 @@ pub(crate) fn evaluate_day(
         Some(e) if e.kind != EntryKind::Void => (Some(e.kind), e.segments.as_slice()),
         _ => (None, &[][..]),
     };
-    let filled = filled_break(&plan, entry);
+    let filled = entry.and_then(|e| filled_break(plan.kind, e));
     let carved = filled.map(|b| with_break(segments, b));
     let segments = carved.as_deref().unwrap_or(segments);
+    let gap = entry.and_then(|e| e.gap_minutes);
+    // One half at most: with both off the day is leave.
+    let half_leave = records.half_leave.get(&(p.id, date));
+    let half_leave = half_leave.cloned().unwrap_or_default();
     let empty = Default::default();
     let decisions = records.decisions.get(&(p.id, date)).unwrap_or(&empty);
     let declared = entry
@@ -112,6 +118,7 @@ pub(crate) fn evaluate_day(
             &plan,
             kind,
             segments,
+            (gap, half_leave.first().copied()),
             (&decisions.prior, &decisions.post, &decisions.not_work),
         ),
     };
@@ -135,8 +142,6 @@ pub(crate) fn evaluate_day(
         rec.away = 0;
     }
     let missing = [rec.late_in, rec.early_out, rec.away];
-    let half_leave = records.half_leave.get(&(p.id, date));
-    let half_leave = half_leave.cloned().unwrap_or_default();
     let shift = plan.shift.as_ref().filter(|_| plan.kind == DayKind::Work);
     // Typed hours carry only the lateness their author meant.
     if declared.is_none() {
@@ -146,6 +151,8 @@ pub(crate) fn evaluate_day(
     // A record is owed for a day that has ended, unless leave or a leave of absence took the person off work.
     let off_work = records.off_work.get(&(p.id, date)).copied();
     let owed = date < today && off_work.is_none();
+    let on_shift = plan.kind == DayKind::Work || plan.holiday_work;
+    let moved_breaks = moved_breaks(segments, gap, plan.shift.as_ref().filter(|_| on_shift));
     let mut marks = marks(
         plan.kind,
         plan.holiday_work,
@@ -170,6 +177,7 @@ pub(crate) fn evaluate_day(
         planned_vs_actual,
         off_work,
         half_leave,
+        moved_breaks,
         missing,
         declared: declared.is_some(),
     }
@@ -177,19 +185,31 @@ pub(crate) fn evaluate_day(
 
 /// The break a save filled in, while the day still has no schedule: once one is assigned
 /// to the day, its breaks apply and the filled break is dropped.
-fn filled_break(plan: &DayPlan, entry: Option<&EntryRead>) -> Option<u16> {
-    entry.and_then(|e| shown_break(plan.kind, e))
-}
-
-fn shown_break(kind: DayKind, entry: &EntryRead) -> Option<u16> {
+fn filled_break(kind: DayKind, entry: &EntryRead) -> Option<u16> {
     entry.break_minutes.filter(|_| kind == DayKind::NoSchedule)
 }
 
-/// An entry as every read shows it on a day of `kind`: the filled break only while the day
-/// has no schedule.
+/// The break that comes off the times beside the planned one: typed after them, or filled in.
+fn shown_break(kind: DayKind, entry: &EntryRead) -> Option<u16> {
+    typed_break(entry).or_else(|| filled_break(kind, entry))
+}
+
+/// Whether the break shown is the one a save filled in.
+fn break_added(kind: DayKind, entry: &EntryRead) -> bool {
+    typed_break(entry).is_none() && filled_break(kind, entry).is_some()
+}
+
+/// The length of break typed after a single span; between several spans the gaps show it.
+pub(super) fn typed_break(entry: &EntryRead) -> Option<u16> {
+    entry.gap_minutes.filter(|_| entry.segments.len() == 1)
+}
+
+/// An entry as every read shows it on a day of `kind`: the break typed with its times, or the
+/// filled one while the day has no schedule.
 pub(crate) fn as_shown(kind: DayKind, entry: EntryRead) -> EntryRead {
     EntryRead {
         break_minutes: shown_break(kind, &entry),
+        break_added: break_added(kind, &entry),
         ..entry
     }
 }
@@ -236,6 +256,7 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         planned_vs_actual: Some(pva),
         off_work: e.off_work,
         half_leave: e.half_leave,
+        moved_breaks: e.moved_breaks,
         clock: None,
     }
 }
@@ -250,7 +271,8 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         entry_kind: live.map(|x| x.kind),
         segments: live.map(|x| x.segments.clone()).unwrap_or_default(),
         declared: live.and_then(|x| x.declared),
-        break_minutes: filled_break(&e.plan, live),
+        break_minutes: live.and_then(|x| shown_break(e.plan.kind, x)),
+        break_added: live.is_some_and(|x| break_added(e.plan.kind, x)),
         source: live.map(|x| x.source.clone()),
         recognised: r.recognised,
         unrecognised: r.excess_open,

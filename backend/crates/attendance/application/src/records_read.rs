@@ -3,7 +3,7 @@
 
 use console_attendance_domain::close::MonthState;
 use console_attendance_domain::records::{
-    Declared, EntryKind, HalfLeave, Mark, OffWork, Recognition, RecognitionInterval,
+    Declared, EntryKind, HalfLeave, Mark, MovedBreak, OffWork, Recognition, RecognitionInterval,
 };
 use console_attendance_domain::schedule::{DayKind, Window};
 use serde::Serialize;
@@ -38,10 +38,17 @@ pub struct EntryRead {
     /// Hours recorded without clock times, as typed (`kind` DECLARED only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declared: Option<Declared>,
-    /// The break a save added to clock times on a day with no work schedule. The times stay as
-    /// entered; the break applies only while the day has no schedule.
+    /// The break that comes off the times in place of the planned one: typed after them, or
+    /// added by the save on a day with no work schedule, where it applies only while the day
+    /// has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub break_minutes: Option<u16>,
+    /// `break_minutes` was added by the save and typed by nobody.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub break_added: bool,
+    /// The minutes the times leave out themselves; see `attendance_entries.gap_minutes`.
+    #[serde(skip)]
+    pub gap_minutes: Option<u16>,
     pub source: String,
     pub evidence_kind: String,
     pub reason: Option<String>,
@@ -129,6 +136,9 @@ pub struct DayRead {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
+    /// The planned breaks that a gap between the times stands for at another time.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub moved_breaks: Vec<MovedBreak>,
     /// On the person's own month: clock events no record of the day has taken in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<OwnClock>,
@@ -228,6 +238,9 @@ pub struct GridCell {
     pub declared: Option<Declared>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub break_minutes: Option<u16>,
+    /// `break_minutes` was added by the save and typed by nobody.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub break_added: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub recognised: u32,

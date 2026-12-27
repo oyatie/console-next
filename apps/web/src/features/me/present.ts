@@ -26,8 +26,11 @@ export function planText({ plan, off_work, half_leave = [] }: OwnDay): string {
 }
 
 /** What was recorded: clock times, hours without them, or the kind of day. */
-export function entryText({ kind, segments, declared }: OwnEntry): string {
-  if (kind === "TIMES") return segments.map(w => spanText(w.start, w.end)).join(", ");
+export function entryText({ kind, segments, declared, break_minutes, break_added }: OwnEntry): string {
+  if (kind === "TIMES") {
+    const value = segments.map(w => spanText(w.start, w.end)).join(", ");
+    return break_minutes === undefined ? value : t(break_added ? "attendance.hours.entry.withAddedBreak" : "attendance.hours.entry.withBreak", { value, break: fmtMinutes(break_minutes) });
+  }
   if (kind === "CLOCK_IN_ONLY") return t("attendanceRecords.entry.inOnly", { time: clockText(segments[0]?.start ?? 0) });
   if (kind === "DECLARED" && declared) {
     const { break: _b, late: _l, early: _e, away: _a, ...worked } = declared;

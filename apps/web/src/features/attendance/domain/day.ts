@@ -4,6 +4,7 @@ import { ATTENDANCE_MARK, labeled } from "../../../lib/labels";
 import type { Shift, Window } from "./minutes";
 import { duration } from "./minutes";
 import { totals, typedHours, type Buckets } from "./buckets";
+import { parseDraft } from "./grammar";
 
 export const GLYPH: Partial<Record<string, string>> = { danger: "▲", warn: "◆", info: "●" };
 
@@ -43,8 +44,21 @@ export function declaredText(d: Buckets): string {
   const { worked, overtime } = totals(d);
   const plain = worked - overtime;
   if (!overtime) return typedHours(plain);
-  // Overtime alone is "+2": the grammar reads no zero before the +.
-  return `${plain ? typedHours(plain) : ""}+${overtime % 60 ? typedHours(overtime) : String(overtime / 60)}`;
+  // Overtime alone is "0h+2": "+2" would add it to the schedule.
+  return `${plain ? typedHours(plain) : "0h"}+${overtime % 60 ? typedHours(overtime) : String(overtime / 60)}`;
+}
+
+/** Whether a typed value says what is recorded already. A value that reads the schedule is never known to. */
+export function saysTheSame(held: { kind?: string; segments?: readonly Window[]; declared?: Buckets; break_minutes?: number; break_added?: boolean }, value: string): boolean {
+  const read = parseDraft(value, undefined, false, { hours: true });
+  if (!read.ok || read.entry.kind !== held.kind) return false;
+  const { entry } = read;
+  // A break the save added is due again for the same times.
+  if (entry.kind === "TIMES") return entry.rest === (held.break_added ? undefined : held.break_minutes) && JSON.stringify(entry.spans.map((w) => [w.start, w.end])) === JSON.stringify(held.segments?.map((w) => [w.start, w.end]));
+  if (entry.kind === "CLOCK_IN_ONLY") return entry.start === held.segments?.[0]?.start;
+  if (entry.kind !== "DECLARED") return entry.kind === "ABSENT" || entry.kind === "OUTSIDE_WORK" || entry.kind === "BUSINESS_TRIP";
+  const sum = totals(held.declared ?? {});
+  return entry.work !== null && entry.work + entry.overtime === sum.worked && entry.overtime === sum.overtime && entry.night === sum.night && entry.holiday === sum.holiday > 0;
 }
 
 /** The words a grid cell shows for a saved entry (the catalog renders the one-letter codes). */

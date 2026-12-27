@@ -23,6 +23,9 @@ pub struct OwnEntry {
     pub declared: Option<Declared>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub break_minutes: Option<u16>,
+    /// `break_minutes` was added by the save and typed by nobody.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub break_added: bool,
 }
 
 /// Clock-ins and clock-outs that no record of the day has taken in: the first in and the last out,

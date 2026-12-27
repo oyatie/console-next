@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { baseOf, cellFacts, dayFacts, draftState, fill, fillSchedule, ledgerParts, readPaste, type CellFacts, type PasteRefusal } from "./grid";
+import { baseOf, cellFacts, dayFacts, draftState, fill, fillSchedule, ledgerParts, readPaste, refusedOn, takePaste, type CellFacts, type PasteRefusal } from "./grid";
 import type { components } from "@console/api/schema";
 
 const { drafts: fixtureDrafts } = JSON.parse(readFileSync(new URL("../../../../../../scripts/fixtures/attendance-grammar-cases.json", import.meta.url), "utf8")) as {
@@ -218,6 +218,15 @@ test("the as-is headerless two-row shape never silently drops clock-outs", () =>
   expect(paste.cells).toEqual([]);
 });
 
+const CLOCKS_AND_OVERTIME = "사번\t구분\t1\t2\t3\n20007\t출근\t09:00\n\t퇴근\t20:00\t18:00\n\t연장\t2\t\t1";
+test("once hours are released, clock rows say the hours and the overtime rows beside them are left out by name", () => {
+  const paste = readPaste(CLOCKS_AND_OVERTIME, ["20007"], october, { r: 0, c: 0 }, () => "WORK");
+  expect(paste.cells.map((x) => draftState({ value: x.value, base: null }, "WORK", true).ok ? x.value : "refused")).toEqual(["09:00-20:00", "refused", "refused"]);
+  expect(paste.ignoredRows).toHaveLength(1);
+  // Overtime on a day nobody clocked is not taken for the schedule and one hour more.
+  expect(paste.left?.map((x) => [x.date, x.why])).toEqual([["2026-10-02", "clockOutOnly"], ["2026-10-03", "noBasicHours"]]);
+});
+
 test.each<{ shape: string; text: string; refusal: PasteRefusal; c?: number }>([
   { shape: "name-only header", text: "성명\t1\n홍길동\t9-18", refusal: "employeeNumberHeader" },
   { shape: "missing employee before labelled rows", text: "사번\t구분\t1\n\t출근\t09:00", refusal: "employeeNumberRequired" },
@@ -228,8 +237,8 @@ test.each<{ shape: string; text: string; refusal: PasteRefusal; c?: number }>([
   { shape: "wrong dated header beside a valid day", text: "사번\t1\t2026-09-15\n20007\t9-18\t10-19", refusal: "wrongMonth" },
   { shape: "day beyond month", text: "사번\t32\n20007\t9-18", refusal: "dayOutsideMonth" },
   { shape: "duplicate day aliases", text: "사번\t1\t2026-10-01\n20007\t9-18\t10-19", refusal: "duplicateDay" },
-  { shape: "three rows including overtime", text: "사번\t구분\t1\n20007\t출근\t09:00\n\t퇴근\t18:00\n\t연장\t2", refusal: "unsupportedRowType" },
-  { shape: "duplicate clock-in rows", text: "사번\t구분\t1\n20007\t출근\t09:00\n\t출근\t10:00", refusal: "unsupportedRowType" },
+  { shape: "three rows including overtime", text: CLOCKS_AND_OVERTIME, refusal: "unsupportedRowType" },
+  { shape: "duplicate clock-in rows", text: "사번\t구분\t1\n20007\t출근\t09:00\n20007\t출근\t10:00", refusal: "unsupportedRowType" },
   { shape: "clock-out without clock-in", text: "사번\t구분\t1\n20007\t퇴근\t18:00", refusal: "clockOutOnly" },
   { shape: "plain and paired rows mixed", text: "사번\t구분\t1\n20007\t\t9-18\n\t출근\t09:00\n\t퇴근\t18:00", refusal: "unlabelledMultiRow" },
   { shape: "duplicate positional destination", text: "20007\t9-18\n20007\t10-19", refusal: "unlabelledMultiRow" },
@@ -269,4 +278,25 @@ test("fill reads each destination's plan when copying a day-off word", () => {
     { ok: false, code: "already_day_off", at: undefined },
     { ok: false, code: "schedule_change_needed", at: undefined },
   ]);
+});
+
+test("a paste taken fills the open squares, and its blank clears only a draft that could not be saved", () => {
+  const plan = readPaste("20007\t9-18\t\t\t9-1x", ["20007"], october, { r: 0, c: 0 });
+  expect(plan.blank).toEqual([{ r: 0, date: "2026-10-02" }, { r: 0, date: "2026-10-03" }]);
+  const drafts = { "0|2026-10-01": { value: "8-17", base: "seen" }, "0|2026-10-02": { value: "9-1x", base: null }, "0|2026-10-03": { value: "9-18", base: null } };
+  const square = (locked: string) => ({ r, date }: { r: number; date: string }) => ({ key: `${r}|${date}`, planKind: "WORK", base: "now", open: date !== locked });
+  expect(takePaste(plan, drafts, false, square(""))).toEqual({ locked: 0, drafts: {
+    // The draft typed over keeps the version seen when it began.
+    "0|2026-10-01": { value: "9-18", base: "seen" }, "0|2026-10-03": { value: "9-18", base: null }, "0|2026-10-04": { value: "9-1x", base: "now" },
+  } });
+  expect(takePaste(plan, drafts, false, square("2026-10-02")).drafts["0|2026-10-02"]).toEqual({ value: "9-1x", base: null });
+  expect(takePaste(plan, drafts, false, square("2026-10-04"))).toMatchObject({ locked: 1 });
+});
+
+test("a pasted value is judged by the day it lands on", () => {
+  const refused = refusedOn((date) => (date === "2026-10-04" ? "REST" : "WORK"), true);
+  expect(refused({ date: "2026-10-01", value: "9-18" })).toBeUndefined();
+  expect(refused({ date: "2026-10-01", value: "9-1x" })).toBe("entry_unreadable");
+  expect(refused({ date: "2026-10-04", value: "+2" })).toBe("no_shift_to_copy");
+  expect(refusedOn(() => "WORK", false)({ date: "2026-10-01", value: "8h" })).toBe("entry_unreadable");
 });

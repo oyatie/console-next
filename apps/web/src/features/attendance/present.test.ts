@@ -6,12 +6,12 @@ import { koAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/k
 import { enAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/en/attendance-records";
 import type { DraftCode } from "./domain/grammar";
 import { ApiError } from "./api";
-import { adjustedText, boardGroupMeta, closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, entryText, refusalText, subjectsLabel, toneCounts } from "./present";
+import { adjustedText, boardGroupMeta, closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, entryText, heldOn, refusalText, subjectsLabel, toneCounts } from "./present";
 
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
     overtime_typed: true, entry_unreadable: true, overnight_without_marker: true,
-    span_too_long: true, spans_overlap: true, status_is_derived: true,
+    span_too_long: true, spans_overlap: true, break_in_minutes: true, break_outside_times: true, entry_too_long: true, status_is_derived: true,
     hours_without_times: true, excel_fraction: true, code_ambiguous: true,
     activity_not_stored: true,
     schedule_change_needed: true, already_day_off: true, no_shift_to_copy: true,
@@ -138,13 +138,37 @@ test("the day board sets people on a leave of absence apart from its head count 
 test("a day recorded as hours names its hours, words and missing clock times, and a missing schedule only informs", async () => {
   await loadCatalog("ko");
   const declared = (hours: string) => t("attendanceRecords.entry.declared", { hours });
-  expect(entryText("DECLARED", [], { plain: 480, overtime: 60, overtime_night: 60 }))
+  expect(entryText({ kind: "DECLARED", segments: [], declared: { plain: 480, overtime: 60, overtime_night: 60 } }))
     .toBe(declared(`8h+2 ${t("attendanceRecords.entry.declaredNight", { hours: "1h" })}`));
-  expect(entryText("DECLARED", [], { holiday: 300 }))
+  expect(entryText({ kind: "DECLARED", segments: [], declared: { holiday: 300 } }))
     .toBe(declared(`5h ${t("attendanceRecords.entry.declaredHoliday")}`));
-  expect(entryText("SOMETHING_NEW", [])).toBe("SOMETHING_NEW");
+  expect(entryText({ kind: "SOMETHING_NEW", segments: [] })).toBe("SOMETHING_NEW");
   expect(toneCounts(["NO_SCHEDULE", "UNAPPROVED_EXCESS"], true)).toEqual({ blocking: 0, decision: 1, info: 1 });
   expect(toneCounts(["NO_SCHEDULE"])).toEqual({ blocking: 1, decision: 0, info: 0 });
+});
+
+test("what a day holds before a paste is its draft, else its record with the minutes beside its hours", async () => {
+  await loadCatalog("en");
+  expect(heldOn(undefined, undefined)).toBeUndefined();
+  const times = { kind: "TIMES" as const, segments: [{ start: 540, end: 1080 }] };
+  expect(heldOn(times, undefined)!.text).toBe(entryText(times));
+  expect(heldOn(times, undefined)!.same("0900-1800")).toBe(true);
+  expect(heldOn(times, undefined)!.same("9-19")).toBe(false);
+  // A break typed with the times is part of what the day says.
+  const rested = heldOn({ ...times, break_minutes: 0 }, undefined)!;
+  expect(rested.text).toBe(entryText({ ...times, break_minutes: 0 }));
+  expect([rested.same("9-18/0"), rested.same("9-18"), rested.same("9-18/60"), heldOn(times, undefined)!.same("9-18/0")]).toEqual([true, false, false, false]);
+  // A draft is what the clerk typed, letter for letter.
+  // A break the save added is shown as one, and times without a break say the same day.
+  const added = heldOn({ ...times, break_minutes: 60, break_added: true }, undefined)!;
+  expect([added.text === entryText({ ...times, break_minutes: 60, break_added: true }), added.text === entryText({ ...times, break_minutes: 60 }), added.same("9-18")]).toEqual([true, false, true]);
+  expect(heldOn(times, "8-17")).toMatchObject({ text: "8-17" });
+  expect(heldOn(times, "8-17")!.same("9-18")).toBe(false);
+  // Minutes late were typed beside the hours: the same hours without them are not the same day.
+  const late = heldOn({ kind: "DECLARED", declared: { plain: 450, late: 30 } }, undefined)!;
+  expect(late.text).toContain(t("attendance.hours.extra.late"));
+  expect(late.same("7.5h")).toBe(false);
+  expect(heldOn({ kind: "DECLARED", declared: { plain: 450 } }, undefined)!.same("7.5h")).toBe(true);
 });
 
 test("a save receipt names the person and day the server split, gave a break or read holiday work on a rest day as work", async () => {

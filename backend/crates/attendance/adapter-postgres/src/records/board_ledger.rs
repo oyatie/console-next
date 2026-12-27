@@ -83,6 +83,8 @@ mod tests {
                 segments: Vec::new(),
                 declared: None,
                 break_minutes: None,
+                break_added: false,
+                gap_minutes: None,
                 source: "MANUAL".into(),
                 evidence_kind: "PAPER_SHEET".into(),
                 reason: None,
@@ -97,6 +99,7 @@ mod tests {
             planned_vs_actual: None,
             off_work,
             half_leave: Vec::new(),
+            moved_breaks: Vec::new(),
             clock: None,
         }
     }

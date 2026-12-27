@@ -22,7 +22,8 @@ async fn a_filled_break_gives_way_to_the_breaks_of_a_schedule_assigned_later(own
         .unwrap();
     let before = read(&w, 2, TUE).await;
     assert_eq!(before.plan.kind, DayKind::NoSchedule);
-    assert_eq!(before.entry.as_ref().unwrap().break_minutes, Some(60));
+    let shown = before.entry.as_ref().unwrap();
+    assert_eq!((shown.break_minutes, shown.break_added), (Some(60), true));
     assert_eq!(before.recognition.recognised, 480);
     assert_eq!(history_break(&w).await, Some(60));
     let (pattern, _) = store
@@ -61,6 +62,28 @@ async fn a_filled_break_gives_way_to_the_breaks_of_a_schedule_assigned_later(own
         panic!("a stale save conflicts: {stale:?}");
     };
     assert_eq!(conflicts[0].current.as_ref().unwrap().break_minutes, None);
+}
+
+/// Times sent again without a break get the break that is due then, not the one added before.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_changed_end_gets_the_break_due_for_the_new_times(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let store = w.store.clone().with_declared_hours(true);
+    let mut first = cell(&w, 2, TUE, "9-13");
+    for (value, added) in [("9-13", 30), ("9:00-18:00", 60), ("9:00-13:30", 30)] {
+        first.value = value.into();
+        store
+            .save_entries(&w.hr(), &key(), save(vec![first.clone()]))
+            .await
+            .unwrap();
+        let entry = read(&w, 2, TUE).await.entry.unwrap();
+        assert_eq!(
+            (entry.break_minutes, entry.break_added),
+            (Some(added), true),
+            "{value}"
+        );
+        first.base_entry_id = Some(entry.id);
+    }
 }
 
 /// The break the month's history shows on the day's entry.

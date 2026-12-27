@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json";
-import { lowersShown, parseDraft, parseEntry, recordedMinutes, suggestFix } from "./grammar";
+import { parseDraft, parseEntry, suggestFix } from "./grammar";
 
 // The one table both parsers run (backend records/grammar_tests.rs reads the same file): a draft and the save must agree.
 type Case = { raw: string; expect: string; long?: number; confirmed?: boolean; overnight?: boolean; as_is?: boolean; off?: string };
@@ -17,7 +17,7 @@ const show = (c: Case, hours = true) => {
   if (!p.ok) return `refused ${p.code}`;
   const e = p.entry;
   switch (e.kind) {
-    case "TIMES": return `TIMES ${e.spans.map((w) => `${hhmm(w.start)}-${hhmm(w.end)}`).join(",")}`;
+    case "TIMES": return `TIMES ${e.spans.map((w) => `${hhmm(w.start)}-${hhmm(w.end)}`).join(",")}${e.rest === undefined ? "" : ` break ${hhmm(e.rest)}`}`;
     case "CLOCK_IN_ONLY": return `CLOCK_IN_ONLY ${hhmm(e.start)}`;
     case "CLOCK_OUT_ONLY": return `CLOCK_OUT_ONLY ${hhmm(e.end)}`;
     case "SHIFT": return `SHIFT ${e.code}`;
@@ -66,28 +66,15 @@ test("the wrong character is located and a fix is offered", () => {
   expect(suggestFix("\u{c9c0}\u{ac01}")).toBeNull();
 });
 
-test("recorded minutes of a draft", () => {
-  const p = parseEntry("9-12,13-18");
-  expect(p.ok && recordedMinutes(p.entry)).toBe(480);
-  const hours = parseEntry("8h+1.5", undefined, false, { hours: true });
+test("overtime alone is a day of hours, and never follows clock times", () => {
   // Released hours take bare overtime as a declared day; overtime after clock times still needs its clock times.
   expect(parseEntry("+2", undefined, false, { hours: true })).toEqual({ ok: true, entry: { kind: "DECLARED", work: null, overtime: 120, holiday: false, night: 0 } });
   expect(parseEntry("9-18+2", undefined, false, { hours: true })).toMatchObject({ ok: false, code: "overtime_typed" });
-  expect(hours.ok && recordedMinutes(hours.entry)).toBe(570);
-  const out = parseEntry("-18");
-  expect(out.ok && recordedMinutes(out.entry)).toBe(0);
 });
 
-test("a correction lowers the day only against what the day shows, the filled break counted on both sides", () => {
-  const nineToSix = [{ start: 540, end: 1080 }];
-  const value = (raw: string) => { const p = parseEntry(raw); if (!p.ok) throw new Error(raw); return p.entry; };
-  // 9-18 with a filled hour shows 8h: 9-17 with no break filled is the same day, with an hour filled it is less.
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-17"))).toBe(false);
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-17"), 60)).toBe(true);
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-18"), 60)).toBe(false);
-  // Once the day has a schedule the day read carries no filled break, and the clock times count whole.
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix }, value("9-17"))).toBe(true);
-  expect(lowersShown({ kind: "DECLARED", segments: [] }, value("9-10"))).toBe(false);
+test("a range that ends the next day after its own start is a day and more, and says how long", () => {
+  expect(parseDraft("7:52-8:12+", 960)).toEqual({ ok: false, code: "span_too_long", at: undefined, span: 1460 });
+  expect(parseDraft("7:52-17,18-8:12+", 1440)).toMatchObject({ code: "span_too_long", span: 1460 });
 });
 
 test("every minute round-trips and acknowledgement changes only the threshold guard", () => {
@@ -100,4 +87,33 @@ test("every minute round-trips and acknowledgement changes only the threshold gu
     const no = parseEntry(raw, 960);
     expect(no.ok ? "ok" : no.code).toBe(duration > 960 ? "span_too_long" : "ok");
   }
+});
+
+test("lengths of break, and breaks by the clock, read alike however they are written", () => {
+  const { days } = JSON.parse(readFileSync("scripts/fixtures/attendance-break-days.json", "utf8")) as { days: { name: string; typed: string[] }[] };
+  for (const { name, typed } of days) {
+    const read = typed.map((value) => {
+      const p = parseEntry(value.replaceAll("B", entryWords.words.break_mark[1]!), 960);
+      return p.ok ? JSON.stringify(p.entry) : `${value}: ${p.code}`;
+    });
+    // One reading for its lengths, one for its clock times, and the bare times that leave the planned breaks.
+    expect(new Set(read).size, `${name}: ${read.join("\n")}`).toBe(new Set(typed.map((x) => (/\/|B \d+h?[\d,m]*$/.test(x) ? "length" : /B|,/.test(x) ? "clock" : "bare"))).size);
+    expect(read.every((x) => x.startsWith("{")), read.join("\n")).toBe(true);
+  }
+});
+
+test("a break by the clock reads as the times written around it, on any day", () => {
+  const at = (m: number) => `${Math.floor((m % 1440) / 60)}:${String(m % 60).padStart(2, "0")}`, end = (m: number) => `${at(m)}${m > 1440 ? "+" : ""}`;
+  const word = entryWords.words.break_mark[1]!;
+  let compared = 0;
+  for (const start of [360, 540, 545, 1320]) for (const length of [300, 540, 655]) {
+    const stop = start + length;
+    for (let from = start + 15; from < stop - 90; from += 30) for (const to of [from + 20, from + 60, from + 85]) {
+      const apart = parseEntry(`${at(start)}-${end(from)},${at(to)}-${end(stop)}`);
+      expect(apart).toEqual({ ok: true, entry: { kind: "TIMES", spans: [{ start, end: from }, { start: to, end: stop }] } });
+      expect(parseEntry(`${at(start)}-${end(stop)} ${word} ${at(from)}-${at(to)}`)).toEqual(apart);
+      compared += 1;
+    }
+  }
+  expect(compared).toBeGreaterThan(400);
 });

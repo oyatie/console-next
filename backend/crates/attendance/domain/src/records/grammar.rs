@@ -6,10 +6,10 @@
 //!   9-18 with the Korean hour suffix ("si") · 9-6 with the Korean AM/PM words ("ojeon",
 //!     "ohu") · AM9-PM6 · full-width digits and any dash (9–18)
 //!   22-6+ or 22-30 (ends the next day; 22-7 alone when the plan crosses midnight)
-//!   9-18/90 or 9-18 then the Korean break word ("hyu") with 1 · 60 · 1:30 (time away
-//!     in the middle)
+//!   9-18/90 or 9-18 then the Korean break word ("hyu") with 1 · 60 · 1:30 (the break of
+//!     that day), or 0 (worked through); after the slash it is minutes, so 9-18/1 is refused
 //!   7-9pm · PM7-9 (an hour without AM/PM takes the other end's when the range stays in order)
-//!   9-12,13:30-18 or 9-12 13:30-18 (stepping out between spans) · 7:52- (clock-in only) · -18
+//!   9-12,13:30-18 or 9-12 13:30-18 (a break or time away between) · 7:52- (clock-in only) · -18
 //!   (clock-out only)
 //!   = or the Korean word for contractual hours ("sojeong") (the work schedule's shift) · x
 //!     or the Korean words for absence ("gyeolgeun", "gyeol") · o or the Korean words for
@@ -20,9 +20,9 @@
 //!   read here, resolved against the day's plan by `resolve_value`.
 //!   Hours with no clock times: 8 · 8.5 · 8:30 (no dash) · 8h · 8h30m · 8 with the Korean
 //!     hours and minutes words ("sigan", "bun"); overtime 8+2 · 8h+2h · 8h then the Korean
-//!     overtime word ("yeonjang") and 2h · +2 alone (the schedule plus 2h); the Korean
-//!     holiday words ("hyuil", "hyuil geunmu"); the Korean night word ("yagan") and 2h, a
-//!     share of the hours already typed.
+//!     overtime word ("yeonjang") and 2h · +2 alone (the schedule plus 2h) · 0+4 (overtime
+//!     only); the Korean holiday words ("hyuil", "hyuil geunmu"); the Korean night word
+//!     ("yagan") and 2h, a share of the hours already typed.
 //! Refused: 9-18+2 (overtime on clock times: record the times), the Korean late-arrival
 //! and early-leave words ("jigak", "jotoe") (derived), 9 with the Korean hour suffix or
 //! 0900 alone (a clock time with no end), more than 24 hours, a night share above the
@@ -31,7 +31,7 @@
 
 use super::words::{is, words};
 use crate::schedule::Window;
-use clock::{break_suffix, clock, spans};
+use clock::{Break, around, break_suffix, breaks, clock, plus_within, spans, sum_of};
 use hours::hours as typed_hours;
 use unicode_normalization::UnicodeNormalization;
 
@@ -42,7 +42,8 @@ mod hours;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
-    Times(Vec<Window>),
+    /// The spans as typed, and the length of break typed after a single one.
+    Times(Vec<Window>, Option<u16>),
     ClockInOnly(u16),
     /// `-18`: clock-out only, clock-in missing.
     ClockOutOnly(u16),
@@ -83,6 +84,12 @@ pub enum ParseRefusal {
     OvernightWithoutMarker,
     /// Longer than the effective confirmation threshold without acknowledgement.
     SpanTooLong,
+    /// `9-18/1`: a break of one to nine minutes is almost surely meant as hours.
+    BreakInMinutes,
+    /// A break by the clock that does not lie within the times.
+    BreakOutsideTimes,
+    /// Longer than [`LONGEST_VALUE`] characters.
+    TooLong,
     /// Spans overlap or run backwards.
     SpansOverlap,
     /// The Korean words for late arrival and early leave ("jigak", "jotoe"): derived from
@@ -114,6 +121,9 @@ impl ParseRefusal {
             Self::Unreadable => "entry_unreadable",
             Self::OvernightWithoutMarker => "overnight_without_marker",
             Self::SpanTooLong => "span_too_long",
+            Self::BreakInMinutes => "break_in_minutes",
+            Self::BreakOutsideTimes => "break_outside_times",
+            Self::TooLong => "entry_too_long",
             Self::SpansOverlap => "spans_overlap",
             Self::StatusIsDerived => "status_is_derived",
             Self::HoursWithoutTimes => "hours_without_times",
@@ -196,6 +206,13 @@ fn alone(v: &str, hours: bool) -> Option<ParseRefusal> {
     }
 }
 
+/// Characters a value may have: five ranges with a next-day mark each, and room to spare.
+pub const LONGEST_VALUE: usize = 80;
+
+pub(super) fn too_long(raw: &str) -> bool {
+    raw.chars().nth(LONGEST_VALUE).is_some()
+}
+
 /// Parse a value without a day plan.
 ///
 /// # Errors
@@ -214,8 +231,8 @@ pub(super) fn parse_with_overnight(
     overnight: bool,
     hours: bool,
 ) -> Result<Entry, ParseRefusal> {
-    if raw.chars().take(41).count() > 40 {
-        return Err(ParseRefusal::Unreadable);
+    if too_long(raw) {
+        return Err(ParseRefusal::TooLong);
     }
     let v = normalise(raw);
     if let Some(read) = code(&v) {
@@ -234,61 +251,68 @@ pub(super) fn parse_with_overnight(
     if let Some(read) = hours.then(|| typed_hours(&v)).flatten() {
         return read.map(Entry::Hours);
     }
-    let (body, break_minutes) = break_suffix(&v)?;
-    let (body, next_day) = body
-        .strip_suffix('+')
-        .map_or((body.as_str(), false), |b| (b.trim_end_matches(' '), true));
-    if body.contains('+') {
+    let (body, taken) = break_suffix(&v)?;
+    // 22-7/60+ and 22-7+/60 say the same.
+    let (times, length) = match body.split_once('/') {
+        Some((times, length)) => {
+            let (length, plus) = length.strip_suffix('+').map_or((length, ""), |l| (l, "+"));
+            (
+                format!("{}{plus}", times.trim_end_matches(' ')),
+                Some(length),
+            )
+        }
+        None => (body, None),
+    };
+    let times = times.replace(" +", "+");
+    if plus_within(&times) {
         return Err(ParseRefusal::OvertimeTyped);
     }
-    if let Some(refusal) = alone(body, hours) {
+    let next_day = times.contains('+');
+    let body = times.trim_end_matches(['+', ' ']);
+    if let Some(refusal) = alone(body, hours).filter(|_| length.is_none()) {
         return Err(refusal);
     }
     if let Some(end) = body.strip_prefix('-') {
         return clock(end, false)
-            .filter(|m| *m > 0 && !next_day && break_minutes.is_none())
+            .filter(|m| *m > 0 && !next_day && taken.is_none() && length.is_none())
             .map(Entry::ClockOutOnly)
             .ok_or(ParseRefusal::Unreadable);
     }
     if let Some(start) = body.strip_suffix('-') {
         return clock(start, false)
-            .filter(|m| *m < 1440 && break_minutes.is_none())
+            .filter(|m| *m < 1440 && taken.is_none() && length.is_none())
             .map(Entry::ClockInOnly)
             .ok_or(ParseRefusal::Unreadable);
     }
-    let (body, away) = match body.split_once('/') {
-        Some(_) if break_minutes.is_some() => return Err(ParseRefusal::Unreadable),
-        Some((b, m)) => (
-            b,
-            Some(
-                m.trim_matches(' ')
-                    .parse::<u16>()
-                    .map_err(|_| ParseRefusal::Unreadable)?,
-            ),
-        ),
-        None => (body, break_minutes),
+    let (rest, by_clock) = match (length, taken) {
+        (None, None) => (None, Vec::new()),
+        (None, Some(Break::Length(m))) => (Some(m), Vec::new()),
+        (None, Some(Break::Clock(range))) => (None, breaks(&range)?),
+        (Some(lengths), None) => {
+            let minutes = |n: &str| n.parse().ok().filter(|_| digits(n, 1..=4));
+            let rest = sum_of(lengths, minutes).ok_or(ParseRefusal::Unreadable)?;
+            // 9-18/1 is almost surely meant as an hour.
+            if lengths
+                .split(',')
+                .any(|n| matches!(minutes(n.trim_matches(' ')), Some(1..=9)))
+            {
+                return Err(ParseRefusal::BreakInMinutes);
+            }
+            (Some(rest), Vec::new())
+        }
+        (Some(_), Some(_)) => return Err(ParseRefusal::Unreadable),
     };
-    let spans = spans(body, next_day, overnight)?;
+    let spans = around(spans(&times, next_day, overnight)?, &by_clock)?;
     let (first, last) = (spans[0].start, spans[spans.len() - 1].end);
     if u32::from(last - first) > long_span_minutes && !confirmed {
         return Err(ParseRefusal::SpanTooLong);
     }
-    match (away, spans.as_slice()) {
-        (Some(m), [one]) if m > 0 && m < (one.end - one.start).saturating_sub(1) => {
-            let mid = one.start + (one.end - one.start - m) / 2;
-            Ok(Entry::Times(vec![
-                Window {
-                    start: one.start,
-                    end: mid,
-                },
-                Window {
-                    start: mid + m,
-                    end: one.end,
-                },
-            ]))
+    match (rest, spans.as_slice()) {
+        (Some(m), [one]) if m >= (one.end - one.start).saturating_sub(1) => {
+            Err(ParseRefusal::Unreadable)
         }
+        (None, _) | (Some(_), [_]) => Ok(Entry::Times(spans, rest)),
         (Some(_), _) => Err(ParseRefusal::Unreadable),
-        (None, _) => Ok(Entry::Times(spans)),
     }
 }
 

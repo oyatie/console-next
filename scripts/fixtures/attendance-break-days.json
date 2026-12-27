@@ -1,0 +1,19 @@
+{
+  "about": "Days with several breaks. Every way to write one day gives the same worked, night and undecided minutes. B stands for the break word of entry-words.json. Shift and breaks run past 24:00 into the next day. Counted by attendance domain records/breaks_tests.rs; the web grammar reads each value alike.",
+  "days": [
+    { "name": "all three taken as planned", "shift": "9:00-18:00", "breaks": ["10:00-10:15", "12:00-13:00", "15:00-15:15"], "worked": 450, "night": 0, "open": 0,
+      "typed": ["9-18", "9-18/60,15,15", "9-18 B 15,60,15", "9-18 B 1h30m", "9-18 B 10-10:15,12-13,15-15:15", "9-18 B 10-10:15 B 12-13 B 15-15:15", "9-10,10:15-12,13-15,15:15-18"] },
+    { "name": "only lunch taken, as a length: the two pauses were worked", "shift": "9:00-18:00", "breaks": ["10:00-10:15", "12:00-13:00", "15:00-15:15"], "worked": 480, "night": 0, "open": 30,
+      "typed": ["9-18/60", "9-18 B 60", "9-18 B 1h"] },
+    { "name": "only lunch written by the clock: the two pauses still come off", "shift": "9:00-18:00", "breaks": ["10:00-10:15", "12:00-13:00", "15:00-15:15"], "worked": 450, "night": 0, "open": 0,
+      "typed": ["9-18 B 12-13", "9-12,13-18"] },
+    { "name": "lunch twenty minutes later", "shift": "9:00-18:00", "breaks": ["10:00-10:15", "12:00-13:00", "15:00-15:15"], "worked": 450, "night": 0, "open": 0,
+      "typed": ["9-18/90", "9-18 B 10-10:15,12:20-13:20,15-15:15", "9-10,10:15-12:20,13:20-15,15:15-18"] },
+    { "name": "one more pause at five", "shift": "9:00-18:00", "breaks": ["10:00-10:15", "12:00-13:00", "15:00-15:15"], "worked": 435, "night": 0, "open": 0,
+      "typed": ["9-18/60,15,15,15", "9-18 B 10-10:15,12-13,15-15:15,17-17:15", "9-10,10:15-12,13-15,15:15-17,17:15-18"] },
+    { "name": "a night shift with four breaks, two of them at night", "shift": "19:00-31:00", "breaks": ["21:00-21:15", "23:30-24:30", "27:00-27:30", "30:15-30:30"], "worked": 600, "night": 390, "open": 0,
+      "typed": ["19-7+", "19-7+/15,60,30,15", "19-7+ B 21-21:15,23:30-0:30,3-3:30,6:15-6:30", "19-21,21:15-23:30,0:30-3,3:30-6:15,6:30-7+"] },
+    { "name": "a night shift without any break", "shift": "19:00-31:00", "breaks": ["21:00-21:15", "23:30-24:30", "27:00-27:30", "30:15-30:30"], "worked": 720, "night": 480, "open": 120,
+      "typed": ["19-7+/0", "19-7+ B 0"] }
+  ]
+}

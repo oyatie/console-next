@@ -6,14 +6,14 @@ import { Button } from "../../../ui/button/button";
 import { at, indexOf, rectIn, type Range } from "../../../ui/sheet-grid/range";
 import type { GridRow } from "../api";
 import { cellShape } from "../domain/day";
-import { toneCounts, useDeclaredHours } from "../present";
+import { heldOn, toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, readPaste, shortOfSchedule, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, draftState, fill, readPaste, refusedOn, shortOfSchedule, takePaste, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { weekdayText } from "../present";
 import { MarkGlyph } from "./mark-chip";
 import { consoleCellContent } from "./month-console-cells";
-import { PastePreviewSheet, type PastePerson } from "./paste-preview";
+import { PasteSheet, type PasteRead } from "./paste-sheet";
 import type { useDrafts } from "./use-drafts";
 import { codeText, halfLeaveText } from "../../../lib/labels";
 
@@ -32,7 +32,7 @@ export type GridAct =
   | { kind: "month"; step: -1 | 1 }
   | { kind: "note"; message: string };
 
-type PendingPaste = { scope: string; month: string; people: PastePerson[]; plan: PasteResult; bases: (string | null)[] };
+type PendingPaste = PasteRead & { scope: string; month: string };
 
 /**
  * The month grid's cells and keys (A3-grid, spec §3): type to edit in the entry grammar, ⌘V paste by employee number and day,
@@ -137,7 +137,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     });
     return () => { active = false; };
   }, [gone]);
-  const acceptPaste = () => {
+  const acceptPaste = (plan: PasteResult) => {
     if (!pasting) return;
     if (pasting.scope !== store.scope || pasting.month !== days[0]?.slice(0, 7)) {
       setPasting(null);
@@ -145,7 +145,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       return;
     }
     const currentRows = new Map(rows.map((row) => [row.employee_id, row] as const));
-    if (pasting.plan.cells.some((cell) => {
+    if (plan.cells.some((cell) => {
       const person = pasting.people[cell.r];
       const row = person && currentRows.get(person.employee_id);
       return !days.includes(cell.date) || !row || row.own !== person.own || closed(row.month_state) !== person.closed;
@@ -154,22 +154,13 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       act({ kind: "note", message: t("attendanceRecords.paste.preview.stale") });
       return;
     }
-    const next = { ...store.drafts };
-    let locked = 0;
-    for (const [i, cell] of pasting.plan.cells.entries()) {
-      const person = pasting.people[cell.r]!;
-      const row = currentRows.get(person.employee_id)!;
-      const now = cellOn(row, cell.date);
-      if (row.own || closed(row.month_state) || !now) {
-        locked += 1;
-        continue;
-      }
-      const key = cellKey(person.employee_id, cell.date);
-      next[key] = { value: cell.value, base: baseOf(store.drafts, key, pasting.bases[i] === undefined ? now.entry_id ?? null : pasting.bases[i]!) };
-    }
+    const { drafts: next, locked } = takePaste(plan, store.drafts, declaredHours, (cell) => {
+      const row = currentRows.get(pasting.people[cell.r]!.employee_id), now = row && cellOn(row, cell.date);
+      return { key: cellKey(pasting.people[cell.r]!.employee_id, cell.date), planKind: now?.plan_kind, base: pasting.base(cell), open: Boolean(row && now && !row.own && !closed(row.month_state)) };
+    });
     store.set(next);
     setPasting(null);
-    act({ kind: "note", message: t("attendanceRecords.paste.matched", { rows: pasting.plan.matched + pasting.plan.missing.length, matched: pasting.plan.matched, missing: pasting.plan.missing.length, locked }) });
+    act({ kind: "note", message: t("attendanceRecords.paste.matched", { rows: plan.matched + plan.missing.length, matched: plan.matched, missing: plan.missing.length, locked }) });
   };
   const onKey = (e: KeyboardEvent): boolean => {
     const mod = e.metaKey || e.ctrlKey;
@@ -214,9 +205,9 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     if (!document.activeElement?.matches("button, a, input, select, textarea")) table.current?.focus({ preventScroll: true });
     onArrived();
   }, [drawn, onArrived]);
-  const box = useRef({ rows, focus: f, held, heldNote });
+  const box = useRef({ rows, focus: f, held, heldNote, declaredHours });
   useEffect(() => {
-    box.current = { rows, focus: f, held, heldNote };
+    box.current = { rows, focus: f, held, heldNote, declaredHours };
   });
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
@@ -225,17 +216,14 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       const text = e.clipboardData?.getData("text/plain");
       if (!text) return;
       e.preventDefault();
-      const { rows: rs, focus, held: shownOnly, heldNote: refuse } = box.current;
+      const { rows: rs, focus, held: shownOnly, heldNote: refuse, declaredHours: hours } = box.current;
       if (!focus) return;
       if (shownOnly) return refuse();
-      const plan = readPaste(text, rs.map((r) => r.employee_number ?? null), days, focus);
-      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), on: (date: string) => Boolean(cellOn(row, date)) }));
-      const bases = plan.cells.map((cell) => {
-        const row = rs[cell.r]!;
-        const key = cellKey(row.employee_id, cell.date);
-        return baseOf(store.drafts, key, cellOn(row, cell.date)?.entry_id ?? null);
-      });
-      setPasting({ scope: store.scope, month: days[0]!.slice(0, 7), people, plan, bases });
+      const read: PasteRead["read"] = (answers) => readPaste(text, rs.map((r) => r.employee_number ?? null), days, focus, hours ? (r, date) => cellOn(rs[r]!, date)?.plan_kind : undefined, answers);
+      const held = (row: GridRow) => (date: string) => heldOn({ ...cellOn(row, date), kind: cellOn(row, date)?.entry_kind }, store.drafts[cellKey(row.employee_id, date)]?.value);
+      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), on: (date: string) => Boolean(cellOn(row, date)), held: held(row), refused: refusedOn((date) => cellOn(row, date)?.plan_kind, hours) }));
+      const base: PasteRead["base"] = ({ r, date }) => baseOf(store.drafts, cellKey(rs[r]!.employee_id, date), cellOn(rs[r]!, date)?.entry_id ?? null);
+      setPasting({ scope: store.scope, month: days[0]!.slice(0, 7), people, read, base });
     };
     window.addEventListener("paste", paste);
     return () => window.removeEventListener("paste", paste);
@@ -322,7 +310,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       tableRef={table}
       groupOf={(r) => r.unit_name ?? ""}
     />
-      {pasting && <PastePreviewSheet plan={pasting.plan} people={pasting.people} month={pasting.month} onClose={() => setPasting(null)} onAccept={acceptPaste} />}
+      {pasting && <PasteSheet read={pasting.read} people={pasting.people} month={pasting.month} onClose={() => setPasting(null)} onAccept={acceptPaste} />}
     </>
   );
 }

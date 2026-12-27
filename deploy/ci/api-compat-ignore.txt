@@ -87,3 +87,18 @@ POST /api/v1/leave/refusal-notices added the new required request property `trac
 # it back; released clients ask only for the fields they know. backend/app/tests/bank_account_vault.rs
 # covers the new field. Remove when no supported released baseline declares the closed list.
 POST /api/v1/me/profile/reveal added the new `BANK_ACCOUNT` enum value to the `field` response property for the response status `200`
+
+# Reviewed response widening: the break shown with clock times may be 0, a break somebody typed as
+# worked through. Until now a zero could not be entered. Released web clients show a break only when
+# it is not zero and otherwise count with it as a number, so a tab still open from before shows such
+# a day as its clock times alone, with the hours the server counts.
+# backend/crates/attendance/adapter-postgres/tests/records/break_as_taken.rs covers the zero.
+# Keep these exact lines; other properties and endpoints remain errors. Remove when no supported
+# released baseline declares a minimum of one.
+GET /api/v1/attendance/days the `groups/items/rows/items/day/entry/break_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `200`
+GET /api/v1/attendance/month the `rows/items/cells/items/break_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `200`
+GET /api/v1/attendance/people/{employee_id}/month the `days/items/entry/break_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `200`
+GET /api/v1/attendance/people/{employee_id}/month the `history/items/entry/break_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `200`
+POST /api/v1/attendance/entries the `error/details/conflicts/items/current/break_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `409`
+POST /api/v1/attendance/entries the `error/details/refused/items/after/entry/break_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `409`
+POST /api/v1/attendance/entries/preview the `cells/items/after/entry/break_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `200`

@@ -15,7 +15,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::clocks::{Clocks, clocks, kst};
-use super::day::{Evaluated, as_shown, counted, plan_read};
+use super::day::{Evaluated, as_shown, counted, plan_read, typed_break};
 use super::decisions::{DayDecisions, DayRecords};
 use super::half_leave::covered;
 use super::own_decisions::waiting;
@@ -214,7 +214,8 @@ fn recorded_clock(entry: &EntryRead) -> OwnClock {
             .iter()
             .filter(|_| closed) // a clock-in alone is stored one minute long
             .map(|s| u32::from(s.end - s.start))
-            .sum(),
+            .sum::<u32>()
+            .saturating_sub(typed_break(entry).map_or(0, u32::from)),
         again_minutes: None,
     }
 }
@@ -225,6 +226,7 @@ pub(super) fn own_entry(entry: EntryRead) -> OwnEntry {
         segments: entry.segments,
         declared: entry.declared,
         break_minutes: entry.break_minutes,
+        break_added: entry.break_added,
     }
 }
 
@@ -275,6 +277,7 @@ fn expected(day: &Evaluated, decisions: &DayDecisions) -> (u32, u32) {
         &day.plan,
         kind,
         &[],
+        (None, None),
         (&decisions.prior, &decisions.post, &[]),
     );
     (
