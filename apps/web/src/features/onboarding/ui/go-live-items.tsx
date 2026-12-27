@@ -98,7 +98,7 @@ export function Blockers({ items, changed = [], owners }: { items: GoLiveItem[];
                   code={current.code}
                   title={itemText(current)}
                   owner={t("setup.owner", { owner: forOwner(current) ? owners!.map((a) => a.name).join(", ") : you })}
-                  actions={forOwner(current) ? <span className="muted">{t("setup.terms.ownerOnly")}</span> : hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
+                  actions={forOwner(current) ? t("setup.terms.ownerOnly") : hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
                 >
                   {hasEmployeeRecords(current) ? <EmployeeRecords x={current} /> : undefined}
                 </BlockedPanel>

@@ -14,6 +14,8 @@ import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { Banner } from "../../../ui/banner/banner";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { reasonCodesQuery, reasonLabel, useExitClass } from "../../../lib/reason-codes";
 import { useDraft } from "../../../lib/react/use-draft";
@@ -21,7 +23,6 @@ import { QueryState } from "../../../lib/react/query-state";
 import { eventsQuery, exitGuardsQuery, reportExit } from "../api";
 import type { ExitPerson } from "./exit-block";
 import { OpsExitNote } from "./ops-exit-note";
-import { useCan } from "../../../reference/authz/ui/use-can";
 import { StepFrame } from "./exit-foot";
 import { ExitPreflight } from "./legal-preflight";
 import { useTrailPreview } from "./lifecycle-trail-preview";
@@ -62,7 +63,9 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
   const missing = Object.values(problems).filter(Boolean).length;
   const when = date ? fmtDate(date) : "";
   // The history is the directory's; without it nothing is named here, and confirming the exit withdraws what is reserved.
-  const later = (useQuery({ ...eventsQuery(employee.id), enabled: useCan()("employee_directory_read") }).data?.items ?? []).filter((x) => x.state === "SCHEDULED" && (!date || x.effective_date > date));
+  const access = useQuery(myAccessQuery).data;
+  const history = access !== undefined && accessRefusal(access, { domain: "hr_basic", level: "view" }) === null;
+  const later = (useQuery({ ...eventsQuery(employee.id), enabled: history }).data?.items ?? []).filter((x) => x.state === "SCHEDULED" && (!date || x.effective_date > date));
   return (
     <StepFrame
       sections={preview}

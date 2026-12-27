@@ -10,7 +10,7 @@ const draft = vi.hoisted(() => ({
   set: vi.fn(), discard: vi.fn(),
 }));
 const keepPrevious = vi.hoisted(() => (previous: unknown) => previous);
-const scenario = vi.hoisted(() => ({ fields: false, error: null as Error | null, submit: vi.fn(), queries: [] as { fixture?: string; input?: unknown[]; enabled?: boolean }[] }));
+const scenario = vi.hoisted(() => ({ fields: false, reader: true, error: null as Error | null, submit: vi.fn(), queries: [] as { fixture?: string; input?: unknown[]; enabled?: boolean }[] }));
 vi.mock("../../../lib/react/use-draft", () => ({ useDraft: () => draft }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: (q: { fixture?: string; input?: unknown[]; enabled?: boolean }) => {
   scenario.queries.push(q);
@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: (q: { fixture?: string; inpu
   } : path === "reasons" ? { items: [
     { code: "PERSONAL", system: true, active: true, requires_note: false, involuntary: false, notice_required: false },
     { code: "DISCIPLINARY_DISMISSAL", system: true, active: true, requires_note: false, involuntary: true, notice_required: true },
-  ] } : { items: [] };
+  ] } : { items: [], is_ops: scenario.reader, entries: [] };
   return { isPending: false, isError: path === "guards" && Boolean(scenario.error), error: path === "guards" ? scenario.error : null, data: path === "guards" && scenario.error ? undefined : data, refetch: vi.fn() };
 }, keepPreviousData: keepPrevious, useQueries: () => [{ isPending: false, data: [{ item_key: "X12", label: "이직확인서 발급", kind: "DOC", due_rule_kind: "UNKNOWN", legal_review_required: true }] }] }));
 vi.mock("../api", async (original) => ({
@@ -45,7 +45,16 @@ beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   draft.restored = false; draft.problem = null;
   draft.value = { date: "", note: "", reason: null };
-  scenario.fields = false; scenario.error = null; scenario.queries = []; scenario.submit.mockClear();
+  scenario.fields = false; scenario.reader = true; scenario.error = null; scenario.queries = []; scenario.submit.mockClear();
+});
+
+test("the history is asked for only by a reader of the record", () => {
+  const asked = () => scenario.queries.find((q) => q.fixture === "events")?.enabled;
+  render();
+  expect(asked()).toBe(true);
+  scenario.reader = false; scenario.queries = [];
+  render();
+  expect(asked()).toBe(false);
 });
 
 test("reporting an exit previews its case paperwork through the composer sections", () => {

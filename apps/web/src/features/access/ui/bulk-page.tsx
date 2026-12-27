@@ -34,7 +34,7 @@ import { scopeLabel } from "../present";
 import { AccessNavTabs } from "./access-head";
 import { BulkForm, type BulkDraft } from "./bulk-form";
 import { BulkPreview, BulkPreviewActions, BulkPreviewConsequence } from "./bulk-preview";
-import { GrantReach } from "./grant-sheet-parts";
+import { GrantReach } from "./grant-reach";
 import { ScopeSheet } from "./scope-picker";
 import { useAccessContext } from "./use-access-context";
 import s from "./access.module.css";

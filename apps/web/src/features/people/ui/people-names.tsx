@@ -16,7 +16,7 @@ type Name = components["schemas"]["EmployeeName"];
 const PAGE = 100;
 const COLUMNS: () => LongColumn<Name>[] = () => [
   { id: "name", header: t("people.col.name"), rowHeader: true, width: "1.5fr", card: "title", cell: (p) => <Link to="/people/$id" params={{ id: p.id }} search={{}}>{p.name}</Link> },
-  { id: "number", header: t("people.col.number"), card: "fact", cell: (p) => <span className="code">{p.employee_number ?? "—"}</span> },
+  { id: "number", header: t("people.col.number"), card: "fact", cell: (p) => <bdi className="code">{p.employee_number ?? "—"}</bdi> },
   { id: "place", header: t("people.field.unit"), width: "2.5fr", card: "fact", cell: (p) => namePlace(p) || "—" },
 ];
 

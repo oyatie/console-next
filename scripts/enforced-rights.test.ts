@@ -100,3 +100,17 @@ test("the lines that bring names on the server are the ones the names read is of
   expect(brought.sort()).toEqual(read.sort());
   expect(brought.filter((pair) => !enforced.includes(pair))).toEqual([]);
 });
+
+test("every refusal of a role, a grant or an invite has its words, never the server's own", () => {
+  const crate = "crates/platform/access/src";
+  const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+  const files = ["actor", "closing", "dto", "grant_ops", "grants", "grants/apply", "grants_store", "invites", "invites_create", "pending", "requests", "roles", "roles_store"];
+  const codes = new Set(files.flatMap((f) => [...read(`${crate}/${f}.rs`).matchAll(/(?:AccessError::(?:invalid|conflict|forbidden|not_found)|refused)\(\s*"(\w+)"/g)].map(([, code]) => code!)));
+  const lines = read("crates/platform/authz/src/access/catalog.rs").split("impl CatalogError")[1]!.split("\n}")[0]!;
+  for (const [, code] of lines.matchAll(/=> "(\w+)"/g)) codes.add(code!);
+  expect(codes.size).toBeGreaterThan(35);
+  const worded = readFileSync(path.resolve(import.meta.dirname, "../packages/i18n/src/catalogs/ko/access-codes.ts"), "utf8");
+  // The request key is the client's own; no person can act on it.
+  codes.delete("idempotency_key_invalid");
+  expect([...codes].filter((code) => !worded.includes(`"accessCodes.refusal.${code}"`))).toEqual([]);
+});

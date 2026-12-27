@@ -21,7 +21,8 @@ import { accountLabel, enforcementText, grantDoneText, scheduledText, scopeLabel
 import { personLabel } from "../../../reference/person/present";
 import { PersonHead } from "./holder";
 import { GrantLine } from "./grant-line";
-import { CurrentGrants, GrantPreviewSummary, GrantReach, StartPick } from "./grant-sheet-parts";
+import { GrantReach } from "./grant-reach";
+import { CurrentGrants, GrantPreviewSummary, StartPick } from "./grant-sheet-parts";
 import { ScopeSheet } from "./scope-picker";
 import { Refused, refusalsOf } from "./use-grant-batch";
 import { useReasons } from "./use-reasons";

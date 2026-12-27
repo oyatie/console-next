@@ -26,9 +26,10 @@ import {
 import { blankLine, endToWire, missing, ready, startProblem, startToWire, type DraftLine, type Start } from "../domain/grants";
 import { rulesFor } from "../domain/grid";
 import type { OrgNode } from "../domain/scope";
-import { refusalText, scopeLabel } from "../present";
+import { accessRefusal, refusalText, scopeLabel } from "../present";
 import { GrantLine } from "./grant-line";
-import { GrantReach, StartPick } from "./grant-sheet-parts";
+import { GrantReach } from "./grant-reach";
+import { StartPick } from "./grant-sheet-parts";
 import { ScopeSheet } from "./scope-picker";
 import { useReasons } from "./use-reasons";
 import accessStyles from "./access.module.css";
@@ -43,7 +44,7 @@ class InviteRefused extends Error {
 
 const ownInviteError = (code: string) => {
   const id = `accounts.code.${code}`;
-  return isMessageId(id) ? t(id) : undefined;
+  return isMessageId(id) ? t(id) : accessRefusal(code);
 };
 
 export function InviteWithRolesSheet({

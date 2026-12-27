@@ -261,15 +261,9 @@
     },
     {
       "model": "BranchScope",
-      "file": "backend/crates/hr/adapter-postgres/src/exits/queries_service.rs",
-      "kind": "reference",
-      "count": 2
-    },
-    {
-      "model": "BranchScope",
       "file": "backend/crates/hr/adapter-postgres/src/exits/queries.rs",
       "kind": "reference",
-      "count": 4
+      "count": 3
     },
     {
       "model": "BranchScope",
