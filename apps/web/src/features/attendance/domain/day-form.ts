@@ -16,9 +16,11 @@ export const MAX_CODE = 4;
 export const blankDay = (kind: DayKind | null = null): DayForm => ({ kind, start: "", end: "", breaks: [{ id: 0, start: "", end: "" }] });
 export const blankSlot = (): SlotForm => ({ ...blankDay(), code: "" });
 
+/** A list as typed, without the comma that waits for its next piece. */
+const listed = (text: string) => normalise(text).replace(/ ?,$/, "");
 /** Both times typed in a start field (`9-18`), or null when the text is not two halves. */
 function halves(text: string): { start: string; end: string } | null {
-  const m = /^([^-]+)-([^-]+)$/.exec(normalise(text));
+  const m = /^([^-]+)-([^-]+)$/.exec(listed(text));
   return m && { start: m[1]!.trim(), end: m[2]!.trim() };
 }
 /** A start and end field as typed, or the two times typed in the start field, which win over an older end. */
@@ -65,25 +67,24 @@ export function tidyDay<T extends DayForm>(d: T): T {
   return { ...tidy(d), breaks: d.breaks.map(tidy) };
 }
 
+const blank = (b: BreakForm) => !b.start.trim() && !b.end.trim();
 const nextId = (breaks: readonly BreakForm[]) => Math.max(-1, ...breaks.map((b) => b.id)) + 1;
 export const addBreak = (d: DayForm): DayForm => ({ ...d, breaks: [...d.breaks, { id: nextId(d.breaks), start: "", end: "" }] });
 
 /**
  * Text typed in the start of break line `id`. In a list (`12-13, 15:00-15:15`, or a space as in a record cell) each
- * break before the last becomes a line above, so the field being typed in stays the same one and holds what follows.
- * More breaks than fit, or a piece that is not two times, stay in the field as typed.
+ * break before the last becomes a line above, so the field being typed in stays the same one and holds what follows;
+ * lines with nothing in them are used up. More breaks than fit, or a piece that is not two times, stay in the field as typed.
  */
 export function typeBreak(d: DayForm, id: number, text: string): DayForm {
-  const pieces = normalise(text).split(/,|(?<=\d) (?=\d)/);
+  const pieces = listed(text).split(/,|(?<=\d) (?=\d)/);
   const rest = pieces.pop()!.trimStart();
   const done = pieces.map(halves);
-  const fits = d.breaks.length + done.length <= MAX_BREAKS && done.every((w) => w && parseClock(w.start) !== null && parseClock(w.end) !== null);
-  const list = done.length > 0 && fits;
+  const others = d.breaks.filter((b) => b.id !== id && !blank(b)).length;
+  if (!done.length || others + done.length >= MAX_BREAKS || !done.every((w) => w && parseClock(w.start) !== null && parseClock(w.end) !== null))
+    return { ...d, breaks: d.breaks.map((b) => (b.id === id ? { ...b, start: text } : b)) };
   const first = nextId(d.breaks);
-  return {
-    ...d,
-    breaks: d.breaks.flatMap((b) => (b.id !== id ? [b] : list ? [...done.map((w, i) => ({ id: first + i, ...w! })), { id, start: rest, end: "" }] : [{ ...b, start: text }])),
-  };
+  return { ...d, breaks: d.breaks.flatMap((b) => (b.id === id ? [...done.map((w, i) => ({ id: first + i, ...w! })), { id, start: rest, end: "" }] : blank(b) ? [] : [b])) };
 }
 
 /** Copies the kind, times and breaks of day `i` to every other day that `takes` it. */
@@ -92,23 +93,31 @@ export const copyDay = <T extends DayForm>(days: readonly T[], i: number, takes:
   return days.map((d, j) => (j !== i && takes(d) ? { ...d, kind, start, end, breaks } : d));
 };
 
-/** Whether a word is a cycle written without spaces (`DDDDDOO`): its letters come in runs, as a name's do not. */
-const isRun = (word: string) => {
+/**
+ * Whether a word is a cycle written without spaces: three or more of the usual one-letter codes (`DNOR`), or letters
+ * that come in runs (`AAABBBCC`), as a name's do not.
+ */
+const isCycle = (word: string, usual: string) => {
   const letters = [...word];
-  return letters.length > MAX_CODE && letters.filter((x, j) => x === letters[j - 1]).length * 2 >= letters.length - 1;
+  return (letters.length > 2 && letters.every((x) => usual.includes(x.toUpperCase()))) || (letters.length > MAX_CODE && letters.filter((x, j) => x === letters[j - 1]).length * 2 >= letters.length - 1);
 };
 
+/** The codes a slot's code field holds as typed. A row copied from a spreadsheet is one code a cell, a blank cell too. */
+const codesIn = (text: string) => (text.includes("\t") ? text.split("\t").map((x) => x.trim()) : text.split(/[\s,·]+/u).filter(Boolean));
+/** Whether the field was left with more codes than a cycle holds. */
+export const tooManyCodes = (text: string) => codesIn(text).length > 1;
+
 /**
- * The code field of slot `i` once it is left. A row copied from a spreadsheet is one slot a cell, a blank cell too;
- * codes with a space, comma or dot between them are one slot each, and a run of letters one slot a letter unless codes
- * were entered after it. Later slots take their code and keep their day, and missing slots are added. Anything else is
- * this slot's own code, kept as typed when it is too long for one.
+ * The code field of slot `i` once it is left: several codes are one slot each, and a cycle written as one word one slot
+ * a letter unless codes were entered after it. Later slots take their code and keep their day, and missing slots are
+ * added. Anything else is this slot's own code, kept as typed when it is too long for one.
+ * `usual`: the one-letter codes in common use where the person works.
  */
-export function typeCodes(slots: readonly SlotForm[], i: number, text: string): SlotForm[] {
-  const words = text.split(/[\s,·]+/u).filter(Boolean);
+export function typeCodes(slots: readonly SlotForm[], i: number, text: string, usual: string): SlotForm[] {
+  const words = codesIn(text);
   const letters = [...words.join("")];
-  const run = words.some(isRun) && words.every((w) => [...w].length <= MAX_CODE || isRun(w)) && slots.slice(i + 1, i + letters.length).every((x) => !x.code.trim());
-  const codes = text.includes("\t") ? text.split("\t").map((x) => x.trim()) : run ? letters : words;
+  const cycle = !text.includes("\t") && words.some((w) => isCycle(w, usual)) && words.every((w) => [...w].length === 1 || isCycle(w, usual)) && slots.slice(i + 1, i + letters.length).every((x) => !x.code.trim());
+  const codes = cycle ? letters : words;
   if (i + codes.length > MAX_SLOTS) return slots.map((x, j) => (j === i ? { ...x, code: text } : x));
   return Array.from({ length: Math.max(slots.length, i + codes.length) }, (_, j) => {
     const slot = slots[j] ?? blankSlot();

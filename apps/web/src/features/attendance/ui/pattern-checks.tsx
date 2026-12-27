@@ -1,7 +1,8 @@
 import { Check, CircleAlert, Info } from "lucide-react";
 import { t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import { ItemList, type Item } from "../../../ui/item-list/item-list";
-import { duration, nightMinutes } from "../domain/minutes";
+import { nightMinutes } from "../domain/minutes";
 import { cycleDays, weeklyMinutes, type PatternDraft, type RuleCode } from "../domain/pattern";
 import { refusalText } from "../present";
 
@@ -24,7 +25,7 @@ export function PatternChecks({ draft, problems }: { draft: PatternDraft; proble
   const night = days.some((d) => d.shift && nightMinutes(d.shift) > 0);
   const items: Item[] = [
     line("day", has("break_below_minimum") || has("daily_hours_over_8") || has("shift_window_invalid"), t("attendancePatterns.checks.day"), DAY_ORDER.find(has)),
-    line("week", has("weekly_hours_over_40"), t("attendancePatterns.checks.week", { week: duration(weeklyMinutes(draft)), cycle: cycleDays(draft) }), "weekly_hours_over_40"),
+    line("week", has("weekly_hours_over_40"), t("attendancePatterns.checks.week", { week: fmtMinutes(weeklyMinutes(draft)), cycle: cycleDays(draft) }), "weekly_hours_over_40"),
     line("rest", has("weekly_holiday_missing"), t("attendancePatterns.checks.rest"), "weekly_holiday_missing"),
   ];
   if (draft.kind === "STAGGERED") items.push(line("starts", has("start_choice_invalid"), t("attendancePatterns.checks.starts"), "start_choice_invalid"));

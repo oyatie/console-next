@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, beforeEach, expect as assert, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMinutes } from "@console/i18n/format";
 import { expect, type Locator } from "@playwright/test";
 import { openBrowserTestPage, startHarness, type Page } from "../../../lib/browser-test";
 
@@ -43,6 +44,7 @@ const kindOf = (scope: Locator, kind: "WORK" | "REST_DAY" | "WEEKLY_HOLIDAY") =>
 const start = () => t("attendancePatterns.day.start");
 const end = () => t("attendancePatterns.day.end");
 const from = (n: number) => t("attendancePatterns.day.breakStart", { n });
+const undo = () => t("attendancePatterns.day.copyUndo");
 const to = (n: number) => t("attendancePatterns.day.breakEnd", { n });
 const commit = () => button(page, t("attendancePatterns.pattern.commit", { name: "Pattern" }));
 /** Name, kind and holiday rule: two presses, the name typed. */
@@ -59,23 +61,44 @@ test("a week of five days with two breaks: one day typed the short way, one pres
   await box(monday, start()).focus();
   await page.keyboard.type("9-18");
   // The day's scheduled time follows each key, before the field is left.
-  await expect(monday).toContainText(t("attendancePatterns.day.scheduled", { time: "9:00" }));
+  await expect(monday).toContainText(t("attendancePatterns.day.scheduled", { time: fmtMinutes(540) }));
   await box(monday, from(1)).focus();
   await expect(box(monday, start())).toHaveValue("09:00");
   await expect(box(monday, end())).toHaveValue("18:00");
   await page.keyboard.type("12-13, 15:00-15:15");
-  await expect(monday).toContainText(t("attendancePatterns.day.scheduled", { time: "7:45" }));
+  await expect(monday).toContainText(t("attendancePatterns.day.scheduled", { time: fmtMinutes(465) }));
   await expect(box(monday, from(2))).toBeFocused();
   await button(monday, t("attendancePatterns.day.copy")).click();
   await expect(box(monday, from(1))).toHaveValue("12:00");
   await expect(box(monday, from(2))).toHaveValue("15:00");
   await expect(box(monday, to(2))).toHaveValue("15:15");
   await expect(box(weekday(4), to(2))).toHaveValue("15:15");
+  assert(await presses()).toBe(3);
+  // A different Friday was written over: the way back stands beside the press until something else is entered.
+  await button(monday, undo()).click();
+  await expect(box(weekday(4), start())).toHaveValue("");
+  await expect(box(monday, to(2))).toHaveValue("15:15");
+  await button(monday, t("attendancePatterns.day.copy")).click();
+  await box(weekday(4), end()).focus();
+  await page.keyboard.press("Tab");
+  await expect(button(monday, undo())).toBeVisible();
+  await box(weekday(4), end()).fill("17");
+  await expect(button(monday, undo())).toHaveCount(0);
+  await box(weekday(4), end()).fill("18");
   await commit().click();
   await expect.poll(() => sent.length).toBe(1);
-  assert(await presses()).toBe(4);
   const work = { kind: "WORK", shift: { start: 540, end: 1080, breaks: [{ start: 720, end: 780 }, { start: 900, end: 915 }] } };
   assert(sent[0]!.days).toEqual([work, work, work, work, work, { kind: "REST_DAY" }, { kind: "WEEKLY_HOLIDAY" }]);
+}, 60_000);
+
+test("a press made while a field still holds a wrong time lands on what was pressed", async () => {
+  await begin("WEEKLY");
+  const monday = weekday(0);
+  await box(monday, from(1)).focus();
+  await page.keyboard.type("12-13:x");
+  await button(monday, t("attendancePatterns.day.breakAdd")).click();
+  await expect(box(monday, from(2))).toBeFocused();
+  await expect(monday.getByText(t("attendancePatterns.day.badClock"))).toHaveCount(1);
 }, 60_000);
 
 test("a break is added with a press, takes the keyboard, and is removed again", async () => {
@@ -142,6 +165,10 @@ test("a 14-day two-shift cycle: the codes in one line, each shift once, then one
   await kindOf(slot(14), "WEEKLY_HOLIDAY");
   // A press far down a long sheet scrolls what is in it, never the sheet itself out of the window.
   assert((await page.getByRole("dialog").boundingBox())!.y).toBe(0);
+  // A slot whose times are not entered yet has nothing to give to the finished ones of its code.
+  await box(slot(2), t("attendancePatterns.day.start")).fill("");
+  await expect(button(slot(2), t("attendancePatterns.slots.copy"))).toHaveCount(0);
+  await box(slot(2), t("attendancePatterns.day.start")).fill("8");
   await commit().click();
   await expect.poll(() => sent.length).toBe(1);
   assert(await presses()).toBe(11);

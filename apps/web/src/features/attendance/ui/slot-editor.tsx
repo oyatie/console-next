@@ -1,26 +1,28 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { t } from "@console/i18n";
+import { useAfterPress } from "../../../lib/react/after-press";
 import { Button, IconButton } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
-import { MAX_CODE, MAX_SLOTS, blankSlot, copyDay, moveItem, typeCodes, type SlotForm } from "../domain/day-form";
+import { MAX_CODE, MAX_SLOTS, blankSlot, moveItem, toSpec, tooManyCodes, typeCodes, type SlotForm } from "../domain/day-form";
 import { DayEditor } from "./day-editor";
+import { useCopyDay } from "./use-copy-day";
 import { useKeys } from "./use-keys";
 import s from "./attendance.module.css";
 
-type Row = { slot: SlotForm; i: number; count: number; error?: string; onChange: (x: SlotForm) => void; onCodes: (text: string) => void; onCopy?: () => void; onMove: (by: number) => void; onRemove?: () => void };
+type Row = { slot: SlotForm; i: number; count: number; error?: string; onChange: (x: SlotForm) => void; onCodes: (text: string) => void; copy?: { run: () => void; undo?: () => void }; onMove: (by: number) => void; onRemove?: () => void };
 
 /** One rotation slot; Alt+Up / Alt+Down move it while focus is inside. Its code field also takes the codes of a whole cycle. */
-function SlotRow({ slot, i, count, error, onChange, onCodes, onCopy, onMove, onRemove }: Row) {
+function SlotRow({ slot, i, count, error, onChange, onCodes, copy, onMove, onRemove }: Row) {
   const day = t("attendancePatterns.slots.day", { n: i + 1 });
   const [typing, setTyping] = useState(false);
-  const tooLong = !typing && [...slot.code.trim()].length > MAX_CODE;
+  const refused = useAfterPress(typing || [...slot.code.trim()].length <= MAX_CODE ? undefined : tooManyCodes(slot.code) ? t("attendancePatterns.slots.tooMany", { max: MAX_SLOTS }) : t("attendancePatterns.slots.tooLong", { max: MAX_CODE }));
   const keys = useKeys<HTMLDivElement>((e) => (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") ? (onMove(e.key === "ArrowUp" ? -1 : 1), true) : false));
   return (
     <div ref={keys} className="form__group" role="group" aria-label={t("attendancePatterns.slots.nth", { n: i + 1 })}>
       <div className={s.listHead}>
-        <Field label={t("attendancePatterns.slots.code", { n: i + 1 })} required example={t("attendancePatterns.slots.codeExample")} error={tooLong ? t("attendancePatterns.slots.tooLong", { max: MAX_CODE }) : undefined}>
-          {(p) => <TextInput {...p} value={slot.code} maxLength={MAX_SLOTS * (MAX_CODE + 1)} onChange={(e) => onChange({ ...slot, code: e.target.value })} onFocus={() => setTyping(true)} onBlur={(e) => (setTyping(false), onCodes(e.target.value))} />}
+        <Field label={t("attendancePatterns.slots.code", { n: i + 1 })} required error={refused}>
+          {(p) => <TextInput {...p} placeholder={i ? undefined : t("attendancePatterns.slots.codeExample")} value={slot.code} maxLength={MAX_SLOTS * (MAX_CODE + 1)} onChange={(e) => onChange({ ...slot, code: e.target.value })} onFocus={() => setTyping(true)} onBlur={(e) => (setTyping(false), onCodes(e.target.value))} />}
         </Field>
         <span className={s.slotTools}>
           <IconButton label={t("attendancePatterns.slots.up", { n: i + 1 })} size="sm" disabled={i === 0} onClick={() => onMove(-1)}><ChevronUp size={16} aria-hidden /></IconButton>
@@ -28,7 +30,7 @@ function SlotRow({ slot, i, count, error, onChange, onCodes, onCopy, onMove, onR
           {onRemove && <Button size="sm" variant="ghost-danger" onClick={onRemove}><Trash2 size={16} aria-hidden /> {t("attendancePatterns.slots.remove")}</Button>}
         </span>
       </div>
-      <DayEditor label={day} kindLabel={day} value={slot} onChange={(d) => onChange({ ...d, code: slot.code })} error={error} copy={onCopy && { label: t("attendancePatterns.slots.copy"), run: onCopy }} />
+      <DayEditor label={day} kindLabel={day} value={slot} onChange={(d) => onChange({ ...d, code: slot.code })} error={error} copy={copy && { label: t("attendancePatterns.slots.copy"), ...copy }} />
     </div>
   );
 }
@@ -39,6 +41,7 @@ function SlotRow({ slot, i, count, error, onChange, onCodes, onCopy, onMove, onR
  */
 export function SlotEditor({ slots, onChange, errors }: { slots: readonly SlotForm[]; onChange: (s: SlotForm[]) => void; errors: (i: number) => string | undefined }) {
   const sameCode = (i: number) => (x: SlotForm) => x.code.trim() !== "" && x.code.trim() === slots[i]!.code.trim();
+  const copyDay = useCopyDay(slots, onChange);
   return (
     <div className="form">
       <p className="muted">{t("attendancePatterns.slots.cycle", { days: slots.length })}</p>
@@ -50,8 +53,8 @@ export function SlotEditor({ slots, onChange, errors }: { slots: readonly SlotFo
           count={slots.length}
           error={errors(i)}
           onChange={(x) => onChange(slots.map((y, j) => (j === i ? x : y)))}
-          onCodes={(text) => onChange(typeCodes(slots, i, text))}
-          onCopy={slot.kind && slots.filter(sameCode(i)).length > 1 ? () => onChange(copyDay(slots, i, sameCode(i))) : undefined}
+          onCodes={(text) => onChange(typeCodes(slots, i, text, t("attendancePatterns.slots.usual")))}
+          copy={toSpec(slot) && slots.filter(sameCode(i)).length > 1 ? copyDay(i, sameCode(i)) : undefined}
           onMove={(by) => onChange(moveItem(slots, i, by))}
           onRemove={slots.length > 2 ? () => onChange(slots.filter((_, j) => j !== i)) : undefined}
         />

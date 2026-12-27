@@ -37,13 +37,20 @@ test("breaks typed as a list become lines above the one being typed, which keeps
   expect(lines(list)).toEqual([["12", "13"], ["15:00-15:15", ""]]);
   expect(list.breaks[1]!.id).toBe(0);
   expect(lines(tidyDay(list))).toEqual([["12:00", "13:00"], ["15:00", "15:15"]]);
-  // The comma alone moves on; an old end does not stay behind with the next break.
-  expect(lines(typeBreak(work("9", "18", ["12", "13"]), 0, "12-13,"))).toEqual([["12", "13"], ["", ""]]);
+  // A comma with nothing after it leaves no line behind; an old end does not stay with the next break.
+  const comma = typeBreak(work("9", "18", ["", ""]), 0, "12-13, ");
+  expect(lines(comma)).toEqual([["12-13, ", ""]]);
+  expect(toSpec(comma)!.shift!.breaks).toEqual([{ start: 720, end: 780 }]);
+  expect(lines(tidyDay(comma))).toEqual([["12:00", "13:00"]]);
+  expect(lines(typeBreak(work("9", "18", ["12", "13"]), 0, "12-13,1"))).toEqual([["12", "13"], ["1", ""]]);
+  expect(lines(typeBreak(work("9", "18", ["", ""]), 0, "12-13, 15-16,"))).toEqual([["12", "13"], ["15-16", ""]]);
   expect(lines(typeBreak(work("9", "18", ["", ""]), 0, "12 - 13 15-15:15"))).toEqual([["12", "13"], ["15-15:15", ""]]);
   // An unreadable piece or a fifth break stays in the field: nothing typed is dropped.
   expect(lines(typeBreak(work("9", "18", ["", ""]), 0, "12, 15-16"))).toEqual([["12, 15-16", ""]]);
   const five = "10-10:10, 12-13, 15-15:10, 17-17:10, 18-18:10";
   expect(lines(typeBreak(work("9", "18", ["", ""]), 0, five))).toEqual([[five, ""]]);
+  // A line with nothing in it is no break: it takes no place, and a list uses it up.
+  expect(lines(typeBreak(work("9", "18", ["10", "10:10"], ["", ""], ["", ""], ["", ""]), 1, "12-13, 15-15:10, 17-17:10"))).toEqual([["10", "10:10"], ["12", "13"], ["15", "15:10"], ["17-17:10", ""]]);
 });
 
 test("a break line is added with an identity of its own", () => {
@@ -60,24 +67,26 @@ test("a day is copied to the days that take it; a slot keeps its own code", () =
 });
 
 test("a cycle typed or pasted as codes fills the slots from there on and adds the ones it needs", () => {
-  const codes = (text: string, i = 0, slots = [{ ...blankSlot(), ...work("9", "18") }, blankSlot()]) => typeCodes(slots, i, text).map((x) => x.code);
+  const usual = "DENOR";
+  const codes = (text: string, i = 0, slots = [{ ...blankSlot(), ...work("9", "18") }, blankSlot()]) => typeCodes(slots, i, text, usual).map((x) => x.code);
   expect(codes("DDDDDOONNNNNOO")).toEqual([..."DDDDDOONNNNNOO"]);
   expect(codes("DDDDDOO NNNNNOO")).toEqual([..."DDDDDOONNNNNOO"]);
   expect(codes("D1\tD1\tN1\tOFF")).toEqual(["D1", "D1", "N1", "OFF"]);
   expect(codes("D · N · O · R", 1)).toEqual(["", "D", "N", "O", "R"]);
-  // Up to four characters are one code. A longer word is a name, kept as typed and refused as too long, unless its
-  // letters come in runs as a cycle's do; and a run never writes over codes entered after it.
-  expect(codes("DNOR")).toEqual(["DNOR", ""]);
-  for (const name of ["NIGHT", "Morning", "OFFICE", "주간(연장)"]) expect(codes(name)).toEqual([name, ""]);
+  // The usual one-letter codes need nothing between them.
+  for (const cycle of ["DNOR", "DNORDNOR", "dno"]) expect(codes(cycle)).toEqual([...cycle]);
+  // Any other word is a name, kept as typed and refused as too long past four characters, unless its letters come in
+  // runs as a cycle's do; and letters never write over codes entered after them.
+  for (const name of ["DN", "OFF", "D12", "ABC", "NIGHT", "Morning", "OFFICE"]) expect(codes(name)).toEqual([name, ""]);
   const named = [..."DDNNOO"].map((code) => ({ ...blankSlot(), code }));
   expect(codes("Morning", 1, named)).toEqual(["D", "Morning", "N", "N", "O", "O"]);
-  expect(codes("DDDNNN", 1, named)).toEqual(["D", "DDDNNN", "N", "N", "O", "O"]);
+  for (const cycle of ["DDDNNN", "DNO"]) expect(codes(cycle, 1, named)).toEqual(["D", cycle, "N", "N", "O", "O"]);
   // A copied row is one slot a cell, whatever the cell holds; a blank cell is a day still to be named.
   expect(codes("Day\tDay\tNight\tNight\tOff\tOff")).toEqual(["Day", "Day", "Night", "Night", "Off", "Off"]);
-  expect(codes("주간(연장)\t주간(연장)\t야간\t휴무")).toEqual(["주간(연장)", "주간(연장)", "야간", "휴무"]);
+  expect(codes("Day(ext)\tDay(ext)\tNight\tOff")).toEqual(["Day(ext)", "Day(ext)", "Night", "Off"]);
   expect(codes("D\tD\t\t\tN\tN\t\t")).toEqual(["D", "D", "", "", "N", "N", "", ""]);
   // The days already entered stay, and a cycle past the 56 days the server takes stays in the field.
-  expect(typeCodes([{ ...work("9", "18"), code: "" }, blankSlot()], 0, "D D O")[0]).toEqual({ ...work("9", "18"), code: "D" });
+  expect(typeCodes([{ ...work("9", "18"), code: "" }, blankSlot()], 0, "D D O", usual)[0]).toEqual({ ...work("9", "18"), code: "D" });
   expect(codes("D ".repeat(57).trim())).toEqual(["D ".repeat(57).trim(), ""]);
 });
 
