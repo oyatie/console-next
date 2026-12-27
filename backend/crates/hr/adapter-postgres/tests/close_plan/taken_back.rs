@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The transfers of a closing are written for many people at once: what it does not name stays on each
 //! record, and taking them back while the workplace is still open returns everyone as they were.
 
