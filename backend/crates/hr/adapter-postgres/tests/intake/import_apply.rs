@@ -127,6 +127,7 @@ async fn new_people_are_settled_by_what_they_are(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(onboard, "SCHEDULED");
+    crate::starts_on_the_day(&im.f, &pool, coming, &kst_day(20)).await;
     let (former, _, status, _, exit) = im.person("E-8").await;
     assert_eq!(
         (status.as_str(), exit.as_deref()),

@@ -200,21 +200,7 @@ async fn a_future_hire_date_is_pre_hire_until_the_runner_onboards_on_the_day(poo
             .unwrap();
     assert_eq!(status, "PRE_HIRE");
 
-    f.hr.apply_due(
-        time::Date::parse(&start, &time::format_description::well_known::Iso8601::DATE).unwrap(),
-    )
-    .await
-    .unwrap();
-    let (status, state): (String, String) = sqlx::query_as(
-        "SELECT e.employment_status, l.state FROM employees e \
-         JOIN employee_lifecycle_events l ON l.employee_id = e.id AND l.event_type = 'ONBOARD' \
-         WHERE e.id = $1",
-    )
-    .bind(id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!((status.as_str(), state.as_str()), ("ACTIVE", "APPLIED"));
+    crate::starts_on_the_day(&f, &pool, id, &start).await;
     assert_eq!(
         bound(pool).await,
         1,

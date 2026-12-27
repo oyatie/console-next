@@ -46,3 +46,21 @@ pub async fn register(
 pub fn kst_day(days: i64) -> String {
     (console_hr_adapter_postgres::clock::today_kst() + time::Duration::days(days)).to_string()
 }
+
+/// The nightly runner starts a planned employment on its first day, with no acknowledgement on record: nobody was asked for one.
+pub async fn starts_on_the_day(f: &fixture::Fixture, pool: &sqlx::PgPool, id: Uuid, day: &str) {
+    let day = time::Date::parse(day, &time::format_description::well_known::Iso8601::DATE).unwrap();
+    f.hr.apply_due(day).await.unwrap();
+    let started: (String, String, bool) = sqlx::query_as(
+        "SELECT e.employment_status, l.state, EXISTS (SELECT 1 FROM (SELECT value FROM jsonb_each(l.signoffs) \
+           UNION ALL SELECT value FROM jsonb_each(l.scheduled_request->'signoffs')) ack WHERE ack.value = 'true'::jsonb) \
+         FROM employees e JOIN employee_lifecycle_events l ON l.employee_id = e.id AND l.event_type = 'ONBOARD' \
+           AND l.scheduled_request IS NOT NULL \
+         WHERE e.id = $1",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(started, ("ACTIVE".into(), "APPLIED".into(), false));
+}
