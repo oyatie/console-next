@@ -240,7 +240,6 @@ export const enExit = {
   "exit.error.employee_exited_read_only": "A former employee’s record is read only. Request a governed correction.",
   "exit.error.fixed_term_basis_unconfirmed": "Contract history is missing. Record it or choose an evidenced exception.",
   "exit.error.rehire_exit_case_open": "The previous exit decision is pending. Complete HQ confirmation and acknowledge remaining steps.",
-  "exit.class.voluntary": "Voluntary exit",
   "exit.rehire.acknowledge": "I acknowledge the remaining steps of the previous exit",
   "exit.rehire.leg.hq_confirmation": "HQ confirmation pending",
   "exit.rehire.leg.settlement": "Exit settlement and approval",

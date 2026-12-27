@@ -242,7 +242,6 @@ export const koExit: Record<keyof typeof enExit, string> = {
   "exit.error.employee_exited_read_only": "퇴직한 직원의 인사기록은 읽기 전용입니다. 변경은 정정으로 요청하십시오.",
   "exit.error.fixed_term_basis_unconfirmed": "계약 이력이 없어 기간제 한도를 확인할 수 없습니다. 계약 이력을 기록하거나 증빙이 있는 예외를 선택하십시오.",
   "exit.error.rehire_exit_case_open": "이전 퇴직 결정이 끝나지 않았습니다. 본사 확인을 마친 뒤 남은 절차를 확인하십시오.",
-  "exit.class.voluntary": "자발적 퇴직",
   "exit.rehire.acknowledge": "이전 퇴직 건의 남은 절차를 확인했습니다",
   "exit.rehire.leg.hq_confirmation": "본사 확인 대기",
   "exit.rehire.leg.settlement": "퇴직 정산·결재 절차",

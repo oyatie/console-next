@@ -28,7 +28,7 @@ test("legal rules appear before submit: protected dismissal, notice pay, renewal
   await admin.getByRole("button", { name: "퇴직 보고", exact: true }).click();
   let sheet = admin.getByRole("dialog");
   await fillDate(sheet, kstDate(0), "마지막 근무일");
-  await sheet.getByRole("radiogroup", { name: /^퇴직 사유 · 비자발적 퇴직/ }).getByText("징계해고", { exact: true }).click();
+  await sheet.getByRole("radiogroup", { name: /^퇴직 사유/ }).getByText("징계해고", { exact: true }).click();
   const protection = sheet.getByRole("note", { name: "해고 보호기간" });
   await expect(protection).toContainText("제19조제3항");
   await expect(sheet).toContainText("해고 보호기간에는 해고할 수 없습니다");
