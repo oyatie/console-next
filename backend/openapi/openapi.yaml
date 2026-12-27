@@ -12565,6 +12565,7 @@ paths:
         never after the hire date (422). `photo` is the id of a confirmed upload of
         this employee (409 `photo_upload_unconfirmed`, 404
         `photo_upload_not_found`). Roster facts `residence_status`,
+        `residence_end_date`,
         `first_hire_date`, `leave_base_date`, `leave_settlement_basis`,
         `work_arrangement`, `qualifications` and `severance_interim_date` apply at
         once and may be cleared. Read them with GET
@@ -42476,6 +42477,7 @@ components:
           - home_branch_review
           - unplaced
           - contract_renewal
+          - residence_ending
           - period_unlock
           - grant_notice
           - account_security
@@ -48303,6 +48305,10 @@ components:
               description: 'Residence status code (E-9). A roster form such as e9, E-7-1 or a label with the code in brackets is read as its top-level code; checked against the official catalog on the server date (422 residence_status_unknown). Needs a recorded foreign nationality (422 residence_status_nationality_required, residence_status_not_applicable). Null clears it.'
               type: [string, 'null']
               maxLength: 100
+            residence_end_date:
+              description: The last day of the recorded stay. From 60 days before it, the person's record managers have a task until a later day is recorded.
+              type: [string, 'null']
+              format: date
             first_hire_date:
               description: First hire date, on or before the hire date. Informational; it never starts continuous service.
               type: [string, 'null']
@@ -54701,6 +54707,10 @@ components:
           type: [string, 'null']
           pattern: '^[A-Z]-[1-9][0-9]*$'
           description: Residence status code of the official catalog; null when not entered.
+        residence_end_date:
+          type: [string, 'null']
+          format: date
+          description: The last day of the recorded stay; null when not entered or without an end.
         residence_statuses:
           type: array
           description: Residence statuses in force in the official catalog, for the editor.
@@ -72759,6 +72769,9 @@ components:
           type: [string, 'null']
         residence_status:
           type: [string, 'null']
+        residence_end_date:
+          type: [string, 'null']
+          format: date
         first_hire_date:
           type: [string, 'null']
           format: date
