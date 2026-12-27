@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Suspense, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtMonth } from "@console/i18n/format";
@@ -34,6 +35,8 @@ export type PeriodStepperProps = {
   disableNext?: boolean;
   /** Accessible group label override (defaults to `attendance.period.label`). */
   label?: string;
+  /** A date field in place of the reading, for a day many steps away. The reading stands there until its script has loaded. */
+  field?: ReactNode;
 };
 
 /** Controlled business period; callers retain their own scope, URL and unsaved-change behaviour. */
@@ -46,6 +49,7 @@ export function PeriodStepper({
   disablePrev = false,
   disableNext = false,
   label,
+  field,
 }: PeriodStepperProps) {
   const today = todayKst();
   const current = unit === "month" ? today.slice(0, 7) : unit === "year" ? today.slice(0, 4) : today;
@@ -58,13 +62,15 @@ export function PeriodStepper({
     : unit === "year" ? String(Number(value) + step)
     : addDays(value, step * (unit === "week" ? 7 : 1)));
 
+  const reading = <strong className={s.text}>{text}</strong>;
+
   return (
     <div className={s.controls} role="group" aria-label={label ?? t("attendance.period.label")}>
       <div className={s.stepper} data-variant={variant}>
         <IconButton size="sm" className={s.stepBtn} label={t(labels[unit][0])} disabled={disablePrev} onClick={() => move(-1)}>
           <ChevronLeft size={16} aria-hidden />
         </IconButton>
-        <strong className={s.text}>{text}</strong>
+        {field ? <div className={s.date}><Suspense fallback={reading}>{field}</Suspense></div> : reading}
         <IconButton size="sm" className={s.stepBtn} label={t(labels[unit][1])} disabled={disableNext} onClick={() => move(1)}>
           <ChevronRight size={16} aria-hidden />
         </IconButton>

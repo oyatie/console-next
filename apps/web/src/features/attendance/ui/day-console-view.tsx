@@ -12,7 +12,6 @@ import { useOnline } from "../../../lib/react/use-online";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button";
 import { Segmented } from "../../../ui/button/segmented";
-import { addDays } from "../../../ui/date/days";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { PatternShell } from "../../../ui/patterns/pattern-shell";
@@ -28,6 +27,7 @@ import { useDrafts } from "./use-drafts";
 import { usePlanKinds } from "./use-plan-kinds";
 import s from "./attendance-console.module.css";
 
+const DateInput = lazy(() => chunk(import("../../../ui/date/date-input")).then((m) => ({ default: m.DateInput })));
 const PersonScheduleSheet = lazy(() => chunk(import("./person-schedule-sheet")).then((m) => ({ default: m.PersonScheduleSheet })));
 const SubstitutionsSheet = lazy(() => chunk(import("./substitutions-sheet")).then((m) => ({ default: m.SubstitutionsSheet })));
 const PunchImportSheet = lazy(() => chunk(import("./punch-import-sheet")).then((m) => ({ default: m.PunchImportSheet })));
@@ -39,7 +39,7 @@ export function DayConsoleView() {
   const grammarHintId = useId();
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const date = search.date ?? addDays(todayKst(), -1);
+  const date = search.date ?? todayKst();
   const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
   const mark = ATTENDANCE_MARK.values.find(value => value === search.mark);
   const board = useQuery(
@@ -122,7 +122,14 @@ export function DayConsoleView() {
         // A day with no one on it keeps its date and scope, so the way to another day or place stays in the head.
         filters: (
           <div className={s.filterPair}>
-            <PeriodStepper unit="day" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate })} />
+            <PeriodStepper
+              unit="day"
+              variant="boxed"
+              value={date}
+              onChange={nextDate => go({ date: nextDate })}
+              // What cannot be read as a date changes nothing: the day shown stands there again.
+              field={<DateInput label={t("uiDate.calendar.label")} value={date} displayFormat="weekday" showErrors={false} onChange={next => next && go({ date: next })} />}
+            />
             <ScopePicker
               compact
               includeEntities

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Component, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEventHandler, type Ref, type ReactNode } from "react";
 import { i18n, t } from "@console/i18n";
-import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
+import { fmtDate, fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { CalendarDays } from "lucide-react";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components";
 import { localChunk } from "../../lib/chunk-guard";
@@ -49,7 +49,8 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
   className?: string;
   disabled?: boolean;
   showErrors?: boolean;
-  displayFormat?: "default" | "short-weekday";
+  /** How the date reads while nobody types in it: as it is typed, or with its weekday, without the year ("short-weekday") or with it. */
+  displayFormat?: "default" | "short-weekday" | "weekday";
   onBlur?: FocusEventHandler<HTMLInputElement>;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
   "aria-describedby"?: string;
@@ -83,6 +84,12 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
   const initial = minimum && today < minimum ? minimum : maximum && today > maximum ? maximum : today;
   const selected = isDate(value) && inBounds(value, minimum, maximum) && !blocked.has(value) ? value : undefined;
   const valueTaken = value === "" || selected === value;
+  // Entered, a date with its weekday changes to the text that is typed, chosen whole as before: the next key replaces it.
+  const swapped = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => {
+    swapped.current?.select();
+    swapped.current = null;
+  });
 
   const bounds = `${minimum ?? ""}|${maximum ?? ""}|${[...blocked].sort().join()}`;
   const seenBounds = useRef(bounds);
@@ -159,7 +166,7 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
     onInvalid?.(!ok && text.trim() !== "");
   };
 
-  const shownText = !editing && displayFormat === "short-weekday" && isDate(value) && !problem ? fmtDateShortWeekday(value) : text;
+  const shownText = !editing && displayFormat !== "default" && isDate(value) && !problem ? (displayFormat === "weekday" ? fmtDate(value, { weekday: "short" }) : fmtDateShortWeekday(value)) : text;
 
   return (
     <div className={s.inputRow}>
@@ -177,10 +184,18 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
         aria-invalid={ariaInvalid || problem ? true : undefined}
         placeholder={t("uiDate.placeholder")}
         value={shownText}
-        onFocus={() => {
-          if (displayFormat === "short-weekday") {
+        // The first press would set the caret in a text that is about to change.
+        onMouseDown={(e) => {
+          if (displayFormat === "default" || disabled || e.currentTarget === document.activeElement) return;
+          e.preventDefault();
+          e.currentTarget.focus();
+        }}
+        onFocus={(e) => {
+          if (displayFormat !== "default") {
             setEditing(true);
-            if (isDate(value)) setText(fmtDateInput(value));
+            if (!isDate(value)) return;
+            setText(fmtDateInput(value));
+            swapped.current = e.currentTarget;
           }
         }}
         onChange={(e) => type(e.target.value)}

@@ -46,6 +46,30 @@
   outline-offset: -2px;
 }
 
+/* As wide while its script loads as with the field in it. */
+.date {
+  display: inline-flex;
+  justify-content: center;
+  width: calc(var(--space-6) * 5 + var(--space-2));
+}
+
+.stepper[data-variant="boxed"] .date {
+  border-inline: 1px solid var(--border);
+}
+
+.stepper[data-variant="boxed"] .date :is(input, button, .text) {
+  border-block: 0;
+  border-inline: 0;
+  height: calc(var(--target) - var(--space-half));
+  min-height: 0;
+}
+
+@media (--phone) {
+  .date {
+    width: calc(var(--space-6) * 6 + var(--space-2));
+  }
+}
+
 .stepper[data-variant="boxed"] .text {
   display: inline-flex;
   align-items: center;

@@ -350,7 +350,7 @@ phone rule of its own: in `date.module.css` the input's inline padding narrows t
 | `className` | no | `string` |  |  |
 | `disabled` | no | `boolean` |  |  |
 | `disabledDates` | no | `readonly string[]` | `[]` |  |
-| `displayFormat` | no | `"default" \| "short-weekday"` | `"default"` |  |
+| `displayFormat` | no | `"default" \| "short-weekday" \| "weekday"` | `"default"` | How the date reads while nobody types in it: as it is typed, or with its weekday, without the year ("short-weekday") or with it. |
 | `id` | no | `string` |  |  |
 | `inputRef` | no | `Ref<HTMLInputElement>` |  |  |
 | `label` | no | `string` |  |  |

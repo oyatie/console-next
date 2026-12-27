@@ -7,8 +7,9 @@
 .scopeCompact { min-inline-size: calc(var(--space-6) * 6); max-width: 100%; flex-shrink: 1; }
 .filterPair { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
 @media (--phone) {
-  .filterPair { display: flex; width: 100%; }
-  .scopeCompact { flex: 1 1 0%; min-inline-size: 0; }
+  /* Beside a date field there is no room for the name of a place: it takes the next line. */
+  .filterPair { display: flex; flex-wrap: wrap; width: 100%; }
+  .scopeCompact { flex: 1 1 0%; min-inline-size: calc(var(--space-6) * 3); }
 }
 .headTools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .headActions { display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0; white-space: nowrap; }

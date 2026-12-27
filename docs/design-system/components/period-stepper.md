@@ -11,7 +11,7 @@ Use it in a command strip, toolbar, or mobile statement bar where the user steps
 
 | Do not use it for | Use instead |
 |---|---|
-| Picking an arbitrary calendar date or date range | [`DateField`](date.md). |
+| Entering a date or a date range in a form | [`DateField`](date.md). |
 | Stepping through an approval chain | [`ChainStepper`](chain-stepper.md). |
 | Switching between named page views or tabs | View tabs or [`ModuleNavBar`](module-nav.md). |
 
@@ -23,6 +23,7 @@ Use it in a command strip, toolbar, or mobile statement bar where the user steps
 | Cluster | `<div>` (`data-variant`) | Holds the previous button, period reading, and next button. |
 | Step buttons | `IconButton` (`size="sm"`) | Steps backward (`ChevronLeft`) or forward (`ChevronRight`) by one unit. |
 | Reading | `<strong>` | Tabular-numeral formatted period string (`fmtDate`, `fmtMonth`, or year format). |
+| Date field | the `field` prop | Takes the reading's place where a person goes to a day many steps away. Pass a [`DateInput`](date.md) with `displayFormat="weekday"`, loaded with `lazy`: the reading holds its place until then. |
 | Jump button | `Button` (`size="sm"`, `variant="ghost"`) | Optional quick-jump to today / this week / this month / this year when `showCurrent` is true. |
 
 ## Looks and sizes
@@ -80,6 +81,7 @@ Dates are formatted via `fmtDate` and `fmtMonth` from `@console/i18n/format`.
 | `value` | yes | `string` |  | Current business period (`YYYY-MM-DD`, `YYYY-MM`, or `YYYY`). |
 | `disableNext` | no | `boolean` | `false` | Disable stepping forward (e.g. at the latest available period). |
 | `disablePrev` | no | `boolean` | `false` | Disable stepping backward (e.g. at the oldest available period). |
+| `field` | no | `ReactNode` |  | A date field in place of the reading, for a day many steps away. The reading stands there until its script has loaded. |
 | `label` | no | `string` |  | Accessible group label override (defaults to `attendance.period.label`). |
 | `showCurrent` | no | `boolean` | `true` | Show the quick-jump button (`today` / `this week` / `this month` / `this year`). |
 | `variant` | no | `"boxed" \| "plain"` | `"plain"` | Visual chrome: `plain` (inline chevrons) or `boxed` (unified bordered control). |
@@ -92,16 +94,16 @@ Dates are formatted via `fmtDate` and `fmtMonth` from `@console/i18n/format`.
 
 | Token | Read by |
 | --- | --- |
-| `--border` | `border-left`, `border-right` |
+| `--border` | `border-inline`, `border-left`, `border-right` |
 | `--control-border` | `border` |
 | `--fw-semibold` | `font-weight` |
 | `--radius` | `border-radius` |
 | `--space-1` | `gap` |
-| `--space-2` | `padding` |
-| `--space-6` | `min-width` |
-| `--space-half` | `min-height` |
+| `--space-2` | `padding`, `width` |
+| `--space-6` | `min-width`, `width` |
+| `--space-half` | `height`, `min-height` |
 | `--surface` | `background` |
-| `--target` | `min-height`, `width` |
+| `--target` | `height`, `min-height`, `width` |
 | `--text-sm` | `font-size` |
 
 <!-- /ds:tokens -->

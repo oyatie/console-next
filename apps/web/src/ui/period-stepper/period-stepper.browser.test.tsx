@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as expectElement } from "@playwright/test";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { mountGalleryEntry, scanWcag22Matrix, type MountedGallery } from "../../lib/gallery-browser-test";
 
 let mounted: MountedGallery;
@@ -23,22 +24,52 @@ for (const [index, unit] of ["day", "week", "month", "year"].entries()) {
   test(`${unit} arrows and current-period jump update a controlled value by keyboard`, async () => {
     const { page } = mounted;
     await page.setViewportSize({ width: 390, height: 900 });
-    const period = page.getByRole("group", { name: "기간 이동", exact: true }).nth(index);
-    const text = period.locator("strong"), buttons = period.getByRole("button");
+    const period = page.getByRole("group", { name: t("attendance.period.label"), exact: true }).nth(index);
+    const day = unit === "day", text = day ? period.getByRole("textbox") : period.locator("strong");
+    const buttons = period.getByRole("button").and(period.locator(`:not([aria-label="${t("uiDate.calendar.open")}"])`));
     await expectElement(text).toBeVisible();
-    const current = await text.innerText();
+    const current = day ? await text.inputValue() : await text.innerText();
+    const shows = (it: typeof text) => day ? expectElement(it).toHaveValue(current) : expectElement(it).toHaveText(current);
+    const moved = (it: typeof text) => day ? expectElement(it).not.toHaveValue(current) : expectElement(it).not.toHaveText(current);
     await buttons.nth(0).focus();
     await page.keyboard.press("Enter");
-    await expectElement(text).not.toHaveText(current);
+    await moved(text);
     await buttons.nth(1).focus();
     await page.keyboard.press("Space");
-    await expectElement(text).toHaveText(current);
+    await shows(text);
     await buttons.nth(0).click();
-    await expectElement(text).not.toHaveText(current);
+    await moved(text);
     await buttons.nth(2).click();
-    await expectElement(text).toHaveText(current);
+    await shows(text);
   });
 }
+
+test("a day further off is typed, or picked in the calendar, and what is no date changes nothing", async () => {
+  const { page } = mounted;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => { document.documentElement.dataset.experience = "console"; });
+  const period = page.getByRole("group", { name: t("attendance.period.label"), exact: true }).first(), field = period.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true });
+  // Entered by a press or by the Tab key, the next key replaces the date.
+  const enter = [() => field.click(), async () => { await period.getByRole("button").first().focus(); await page.keyboard.press("Tab"); }];
+  for (const [i, day] of ["2026-12-22", "2026-12-21"].entries()) {
+    await enter[i]!();
+    await page.keyboard.type(day);
+    await page.keyboard.press("Enter");
+    await field.blur();
+    await expectElement(field).toHaveValue(fmtDate(day, { weekday: "short" }));
+  }
+  await field.fill("21st");
+  await field.blur();
+  await expectElement(field).toHaveValue(fmtDate("2026-12-21", { weekday: "short" }));
+  await period.getByRole("button", { name: t("uiDate.calendar.open"), exact: true }).click();
+  await page.getByRole("dialog").getByText("14", { exact: true }).click();
+  await expectElement(field).toHaveValue(fmtDate("2026-12-14", { weekday: "short" }));
+  // The whole date is read, at both widths.
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await field.evaluate((input: HTMLInputElement) => input.scrollWidth - input.clientWidth)).toBeLessThanOrEqual(0);
+  }
+});
 
 test("PeriodStepper passes WCAG 2.2 AA axe checks and matches boxed heights across desk and phone", async () => {
   const { page } = mounted;

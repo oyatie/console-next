@@ -3,6 +3,7 @@ import { useState } from "react";
 import { t } from "@console/i18n";
 import { tg } from "@console/i18n/gallery";
 import { todayKst } from "../../lib/pure/today";
+import { DateInput } from "../date/date-input";
 import { PeriodStepper } from "./index";
 
 export const order = 84;
@@ -20,7 +21,7 @@ export default function PeriodStepperGallery() {
   return (
     <section className="card gallery__section" data-period-stepper-gallery="">
       <h2 className="toolbar__title">{t("attendance.period.label")}</h2>
-      <PeriodStepper unit="day" value={day} onChange={setDay} />
+      <PeriodStepper unit="day" value={day} onChange={setDay} field={<DateInput label={t("uiDate.calendar.label")} value={day} displayFormat="weekday" showErrors={false} onChange={next => next && setDay(next)} />} />
       <PeriodStepper unit="week" value={week} onChange={setWeek} />
       <PeriodStepper unit="month" value={month} onChange={setMonth} />
       <PeriodStepper unit="year" value={year} onChange={setYear} />
