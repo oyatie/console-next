@@ -71,6 +71,43 @@ describe("the days of a pasted sheet", () => {
     expect(values(clocks(october, row("employeeno", ["1", "2"]), "20007|9-18|", "|30|31", "20007|10-19|"))).toEqual({ "0/10-01": "9-18", "0/10-30": "10-19" });
   });
 
+  test("two lines of days above two rows for each person refuse the sheet", () => {
+    const head = row("employeeno|name|rowtype", run(1, 15)), first = row(`20007|Kim|${BASIC}`, ["8", "8"]), weekdays = row("||", Array.from({ length: 15 }, (_, i) => ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][i % 7]!));
+    const refused = { cells: [], refusal: "uncertainDays", refusedDays: "16–31" };
+    for (const lines of [
+      [head, row("||", run(16, 31)), first, row(`||${BASIC}`, ["7"])],
+      [head, row("||", run(16, 31)), first, row(`20007|Kim|${BASIC}`, ["7"])],
+      [head, row("||", run(16, 31)), first],
+      [head, weekdays, row("||", run(16, 31)), first],
+      [head, "||", row("||", run(16, 31)), first],
+      [head, row("employeeno|name|rowtype", run(16, 31)), first],
+    ]) expect(read(october, ...lines), lines[1]).toMatchObject(refused);
+    // The same days once more are the same days.
+    expect(values(read(october, head, row("||", run(1, 15)), first))).toEqual({ "0/10-01": "8h", "0/10-02": "8h" });
+  });
+
+  test("days that go back to ones no block had refuse the sheet, unless each says which day it is", () => {
+    const head = (days: readonly string[]) => row("employeeno|name|rowtype", days), kim = row(`20007|Kim|${BASIC}`, ["8"]), lee = row(`20047|Lee|${BASIC}`, ["6"]);
+    for (const second of [row("||", run(1, 20)), head(run(1, 20))]) expect(read(october, head(run(21, 30)), kim, second, kim), second).toMatchObject({ cells: [], refusal: "uncertainDays", refusedDays: "1–20" });
+    const written = read(october, head(["9/21", ...run(22, 30)]), kim, head(["10/1", ...run(2, 20)]), kim);
+    expect([values(written), written.outside]).toEqual([{ "0/10-01": "8h" }, ["2026-09-21"]]);
+    expect(values(read(october, head(["21(Wed)", "22"]), kim, head(["1(Thu)", "2"]), kim))).toEqual({ "0/10-21": "8h", "0/10-01": "8h" });
+    // The next person's page starts again.
+    const pages = [run(1, 15), run(16, 31)];
+    expect(values(read(october, ...[kim, lee].flatMap((who) => pages.flatMap((days) => [head(days), who]))))).toEqual({ "0/10-01": "8h", "0/10-16": "8h", "1/10-01": "6h", "1/10-16": "6h" });
+  });
+
+  test("a short line of days beside a strange word refuses the sheet", () => {
+    const head = row("employeeno|name|rowtype", run(1, 10)), kim = row(`20007|Kim|${BASIC}`, ["8"]);
+    for (const line of [row("|Team B|", run(11, 14)), "|Team B||31"]) expect(read(october, head, kim, line, kim), line).toMatchObject({ cells: [], refusal: "uncertainDays" });
+    // Evenings under a title nobody knows: five of them count on, among others.
+    const evenings = clocks(october, head, row(`20007|Kim|${words.clockIn[0]}`, fill(8, "9")), row("||extra", ["18", "16", "17", "18", "19", "20", "18", "18"]));
+    expect(evenings).toMatchObject({ cells: [], refusal: "uncertainDays" });
+    // Two hours or a sum of minutes under one are asked about.
+    expect(read(october, head, kim, "||extra|2|3").refusal).not.toBe("uncertainDays");
+    expect(read(october, head, kim, "||extra|40").refusal).not.toBe("uncertainDays");
+  });
+
   test("a row that may be days or hours refuses the sheet instead of moving the rows below it", () => {
     const p = clocks(october, "employeeno|name|1|2|3", "20007|Kim|9-18||", "||8|9|", "20047|Lee|9-18||");
     expect(p).toMatchObject({ cells: [], refusal: "uncertainDays", refusedDays: "8–9" });

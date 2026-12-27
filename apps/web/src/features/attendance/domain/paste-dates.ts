@@ -111,18 +111,23 @@ function dayLine(row: readonly string[], run: readonly Label[], block: Found): "
   if (strange.some(({ x }) => isRowTitle(x))) return "no";
   const single = run.slice(1).filter((l, i) => step(run[i]!, l) === 1).length, one = single === run.length - 1;
   const same = run.length === block.labels.length && run.every((l, i) => step(block.labels[i]!, l) === 0), high = run.some((l) => l.day > 24);
-  // Five numbers that count on are no hours once they reach fifteen, whatever word stands beside them.
-  const five = run.length >= 5 && single * 2 >= run.length - 1;
-  if (five && (same || run.some((l) => l.day >= 15))) return "yes";
-  if (beside.some(({ x, col }) => /\d/.test(x) && block.labels.some((l) => l.col === col))) return "no";
+  const five = run.length >= 5 && single * 2 >= run.length - 1, more = beside.some(({ x, col }) => /\d/.test(x) && block.labels.some((l) => l.col === col));
+  // Five numbers that count on are no hours once they reach fifteen, whatever word stands beside them; among other numbers they may be.
+  if (five && (same || run.some((l) => l.day >= 15))) return more ? "unclear" : "yes";
+  if (more) return "no";
   if (run.some((l) => l.sure)) return strange.length && run.length === 1 ? "no" : "yes";
-  if (strange.length) return five || (high && run.length > 1) ? "unclear" : "no";
+  if (strange.length) return five || (one && run.length > 2) || (high && (run.length > 1 || strange.some(({ col }) => col === block.name))) ? "unclear" : "no";
   if (run.some((l) => l.month !== undefined)) return five ? "yes" : "no";
   if (same || (words.length && run.length > 1)) return "yes";
   // Hours can count on as well (8, 9), but not five times in a row or past a day.
   if (run.length > 1 && one) return five || high ? "yes" : "unclear";
   return five || high ? "unclear" : "no";
 }
+
+/** Whether another line of days stands under one that nobody's row follows: two rows for each person, which would all take the days of the second. */
+const stacked = (block: Found, next: readonly Label[]) =>
+  block.rows.every((row) => [...people(block), ...block.labels.map((l) => l.col)].every((col) => !row[col]?.trim()))
+  && !(next.length === block.labels.length && next.every((l, i) => step(block.labels[i]!, l) === 0));
 
 /**
  * The blocks of a sheet with titles, null for one without. `outside`: the days of other months that hold something.
@@ -142,6 +147,7 @@ export function readBlocks(rows: readonly (readonly string[])[], days: readonly 
     if (id >= 0 || (!block && (nameCol >= 0 || department >= 0))) {
       if (labels.length && id < 0) return { refusal: "employeeNumberHeader" };
       if (labels.length) {
+        if (block && stacked(block, labels)) return { refusal: "uncertainDays", days: name(labels) };
         const taken = new Set([id, nameCol, department, role, ...labels.map((l) => l.col)]);
         const others = row.flatMap((x, col) => (x.trim() && !taken.has(col) ? [{ col, title: x.trim() }] : []));
         found.push({ id, name: nameCol, department, role, labels, others, rows: [], titles: monthsIn(block ? quiet(block) : above), head: row, spare: [] });
@@ -162,7 +168,7 @@ export function readBlocks(rows: readonly (readonly string[])[], days: readonly 
     // The weekdays above a further line of days.
     if (new Set(held.map((l) => weekdayOf(row[l.col]!))).size >= 5 && held.every((l) => weekdayOf(row[l.col]!) >= 0)) continue;
     const next = countedOn(labels, block), line = dayLine(row, next, block);
-    if (line === "unclear") return { refusal: "uncertainDays", days: name(next) };
+    if (line === "unclear" || (line === "yes" && stacked(block, next))) return { refusal: "uncertainDays", days: name(next) };
     if (line === "no") {
       block.rows.push(row);
       continue;
@@ -173,7 +179,7 @@ export function readBlocks(rows: readonly (readonly string[])[], days: readonly 
     found.push({ ...block, labels: next, others, spare, rows: [], titles: monthsIn(quiet(block)) });
   }
   if (!found.length) return headed ? { refusal: "dayHeaderRequired" } : null;
-  const blocks: PasteBlock[] = [], outside = new Set<string>(), last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const blocks: PasteBlock[] = [], outside = new Set<string>(), seen = new Map<string, boolean>(), last = new Date(Date.UTC(year, month, 0)).getUTCDate();
   for (const { labels, titles, head: _, spare, ...block } of found) {
     const holds = (col: number) => block.rows.some((row) => row[col]?.trim());
     const dates = datesOf(labels, open, holds, titles);
@@ -183,6 +189,11 @@ export function readBlocks(rows: readonly (readonly string[])[], days: readonly 
     }
     const dated = labels.flatMap(({ col }, i) => (dates[i] ? [{ col, date: dates[i] }] : []));
     if (new Set(dated.map((d) => d.date)).size < dated.length) return { refusal: "duplicateDay" };
+    // A block that goes back to days no block had, as 21-30 and then 1-20, may run over a month, unless its days say which they are.
+    const sure = labels.some((l) => l.month !== undefined || l.weekday >= 0);
+    const back = dated.filter((d) => [...seen].some(([date, known]) => date > d.date && !(known && sure)));
+    if (back.length && back.every((d) => !seen.has(d.date))) return { refusal: "uncertainDays", days: name(labels) };
+    for (const { date } of dated) seen.set(date, sure && seen.get(date) !== false);
     for (const { col, date } of dated) if (!days.includes(date) && holds(col)) outside.add(date);
     blocks.push({ ...block, others: [...block.others, ...spare.filter((o) => holds(o.col))], days: dated.filter((d) => days.includes(d.date)), dayCols: labels.map((l) => l.col) });
   }
