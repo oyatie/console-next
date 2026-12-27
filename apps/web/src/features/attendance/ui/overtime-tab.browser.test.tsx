@@ -194,3 +194,27 @@ test.each([["may manage period locks", ""], ["may not", "&approver"]])("a closed
     expect(await sheet.getByText(shut, { exact: true }).evaluateAll(all => all.filter(e => e.getBoundingClientRect().width > 1).length)).toBe(0);
   } finally { await page.close(); }
 });
+
+test("the way out of a closed month asks before it leaves something typed, and leaves at once when nothing was", async () => {
+  const page = await browser.newPage();
+  await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => route.fulfill({ json: { decisions: [], sources: [], minutes_approvals: [], month_state: { state: "CLOSED", lock_id: "lock" } } }));
+  const sheet = page.getByRole("dialog"), way = sheet.getByRole("link", { name: t("attendanceRecords.month.requestUnlock") });
+  const from = sheet.getByLabel(t("attendance.overtime.decision.from")), unsaved = sheet.getByText(t("composer.unsaved"), { exact: true });
+  const open = async () => {
+    await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions`);
+    await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
+    await expectElement(way).toBeVisible();
+  };
+  try {
+    await open();
+    await way.click();
+    await expectElement(sheet).toHaveCount(0);
+    await open();
+    await from.fill("18:00");
+    await way.click();
+    await expectElement(unsaved).toBeVisible();
+    await expectElement(from).toHaveValue("18:00");
+    await way.click();
+    await expectElement(sheet).toHaveCount(0);
+  } finally { await page.close(); }
+});
