@@ -190,13 +190,14 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     }
     return false;
   }, [isTop, pending, dirty, arm]);
-  // A link in the form leaves it as Back does. A new tab, a download and another view of the same page keep it.
+  // A link in the form leaves it as Back does. A new tab, a download and another view of the same page keep it, and what
+  // became of a request (`data-never-held`) is the way to finish it.
   useEffect(() => {
     const layer = ref.current;
     if (!layer) return;
     const onLink = (event: MouseEvent) => {
-      const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]:not([target=_blank], [download])");
-      const leaves = link && link.origin === location.origin && link.pathname !== location.pathname && !(event.ctrlKey || event.metaKey || event.shiftKey);
+      const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]:not([target=_blank], [download], [data-never-held])");
+      const leaves = link && link.origin === location.origin && link.pathname !== location.pathname && !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey);
       if (leaves && blockBack()) swallow(event);
     };
     layer.addEventListener("click", onLink, true);

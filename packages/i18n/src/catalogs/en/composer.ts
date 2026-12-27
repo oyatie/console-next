@@ -79,5 +79,6 @@ export const enComposer = {
   "composer.receipt.copy": "Copy receipt number",
   "composer.receipt.copied": "Receipt number copied",
   "composer.unsaved": "Unsaved changes · press again to close",
+  "composer.held": "You can leave once the outcome is known",
   "composer.reason": "Reason to {verb}",
 } as const;

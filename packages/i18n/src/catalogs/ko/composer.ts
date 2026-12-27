@@ -80,5 +80,6 @@ export const koComposer: Record<keyof typeof enComposer, string> = {
   "composer.receipt.copy": "접수 번호 복사",
   "composer.receipt.copied": "접수 번호를 복사했습니다",
   "composer.unsaved": "작성 중인 내용이 있습니다 · 한 번 더 누르면 닫습니다",
+  "composer.held": "처리 결과가 확인되면 이동할 수 있습니다",
   "composer.reason": "{verb} 사유",
 };
