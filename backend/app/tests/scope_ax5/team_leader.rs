@@ -229,6 +229,8 @@ async fn reading_attendance_opens_the_hours_of_the_range_and_no_other_record(poo
     let mut t = team(pool).await;
     let month = t.before[..7].to_owned();
     let leader = t.leader(&["view", "edit", "approve"]).await;
+    let position = "UPDATE employees SET position = 'Shift lead' WHERE id = ";
+    fixture(&t.w.pool, format!("{position}'{}'", t.member)).await;
     let mut seen = Vec::new();
     for path in [
         format!("/api/v1/attendance/month?month={month}"),
@@ -242,12 +244,17 @@ async fn reading_attendance_opens_the_hours_of_the_range_and_no_other_record(poo
         for hidden in [&t.mover, &t.other, &t.w.b1, &t.w.a2] {
             assert!(!text.contains(hidden), "{path}: {body}");
         }
-        // The phone number and the pay every fixture person has.
-        for secret in ["010-1234-0000", "01012340000", "3000000"] {
+        // The phone number, the pay every fixture person has, and a position.
+        for secret in ["010-1234-0000", "01012340000", "3000000", "Shift lead"] {
             assert!(!text.contains(secret), "{path}: {body}");
         }
         seen.push(body);
     }
+    // Whoever reads the staff records reads the position with the hours.
+    let path = format!("/api/v1/attendance/month?month={month}");
+    let (status, body) = t.w.ops.call("GET", &path, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.to_string().contains("Shift lead"), "{body}");
     // The month lists the department's people of today: somebody who moved out left with the move.
     assert_eq!(seen[0]["people_total"], 2, "{}", seen[0]);
     let path = format!("/api/v1/attendance/people/{}/month?month={month}", t.other);

@@ -30,13 +30,17 @@ fn seoul_only(
                 );
                 if !matches!(
                     target,
-                    BoardReadTarget::Department { .. } | BoardReadTarget::PeriodLocks
+                    BoardReadTarget::Department { .. }
+                        | BoardReadTarget::Position(..)
+                        | BoardReadTarget::PeriodLocks
                 ) {
                     asked.fetch_add(1, Ordering::Relaxed);
                 }
                 Ok(match target {
                     BoardReadTarget::Scope(_, id) => id == seoul,
-                    BoardReadTarget::Department { .. } | BoardReadTarget::PeriodLocks => false,
+                    BoardReadTarget::Department { .. }
+                    | BoardReadTarget::Position(..)
+                    | BoardReadTarget::PeriodLocks => false,
                     BoardReadTarget::Person { workplace } => workplace == Some(seoul),
                 })
             });

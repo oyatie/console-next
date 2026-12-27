@@ -3,6 +3,7 @@
 use console_attendance_adapter_postgres::{BoardReadAccess, BoardReadTarget, ScheduleStoreError};
 use console_attendance_domain::schedule::Level;
 use console_kernel_core::OrgId;
+use console_platform_authz::Feature;
 use console_platform_authz::access::{NodeKind, NodeRef};
 use console_platform_authz::cedar_pbac::visible::DecisionFacts;
 
@@ -24,7 +25,9 @@ pub(crate) fn target_node(
             },
             id,
         },
-        BoardReadTarget::Department { .. } | BoardReadTarget::PeriodLocks => {
+        BoardReadTarget::Department { .. }
+        | BoardReadTarget::Position(..)
+        | BoardReadTarget::PeriodLocks => {
             return Err(ScheduleStoreError::Forbidden);
         }
         BoardReadTarget::Person { workplace } => NodeRef {
@@ -71,6 +74,18 @@ pub(crate) fn access_for(
             }
             // A site may be selected as a filter without granting its other people.
             BoardReadTarget::Scope(Level::Workplace, id) if sites.contains(&id) => return Ok(true),
+            BoardReadTarget::Position(unit, workplace) => {
+                let staff = Feature::EmployeeDirectoryRead.as_str();
+                let place = target_node(org, BoardReadTarget::Person { workplace })?;
+                let kind = NodeKind::Department;
+                let unit = unit.map(|id| NodeRef { kind, id });
+                for node in unit.into_iter().chain([place]) {
+                    if facts.authorize(staff, node).map_err(unavailable)? {
+                        return Ok(true);
+                    }
+                }
+                return Ok(false);
+            }
             BoardReadTarget::PeriodLocks => {
                 let tenant = target_node(org, BoardReadTarget::Person { workplace: None })?;
                 return facts

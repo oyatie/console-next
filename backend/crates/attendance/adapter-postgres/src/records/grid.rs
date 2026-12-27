@@ -129,7 +129,7 @@ impl PgAttendanceStore {
                     let part_time = PartTime::load(tx, &ids, lead, last).await?;
                     let may_lock = access(BoardReadTarget::PeriodLocks)?;
                     let closes = Closes::shown(tx, first, may_lock).await?;
-                    let positions = load_positions(tx, &ids).await?;
+                    let positions = load_positions(tx, page, &access).await?;
                     let work_pattern_summary =
                         summarize_work_patterns(&u, page, today.clamp(first, last));
                     let rows = page

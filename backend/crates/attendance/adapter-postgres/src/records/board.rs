@@ -46,12 +46,14 @@ pub struct BoardQuery {
     pub limit: Option<usize>,
 }
 
-/// Authorization port: the REST face loads Cedar facts inside this read transaction.
+/// Authorization port: the REST face loads Cedar facts inside this read transaction. `Position` is
+/// about the people of a unit and workplace: a part of the staff record, which hours do not open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BoardReadTarget {
     Scope(Level, Uuid),
     Person { workplace: Option<Uuid> },
     Department { unit: Uuid, workplace: Uuid },
+    Position(Option<Uuid>, Option<Uuid>),
     PeriodLocks,
 }
 pub type BoardReadAccess =
