@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { AttentionInboxItem } from "./inbox-filter";
 import {
   buildScheduleWindow,
+  hasDistinctTaskLead,
   inlineDecisionClass,
   isInlineApprovalDecidable,
   isStatutoryDeadline,
@@ -166,6 +167,13 @@ test("approval_run items participate in inline approval decisions and canonical 
   expect(isInlineApprovalDecidable(leaveApproval)).toBe(true);
   expect(isInlineApprovalDecidable({ ...leaveApproval, can_decide: false })).toBe(false);
   expect(worklistItemHref(leaveApproval)).toBe("/approvals/run-123");
+});
+
+test("a reported phone opens where the login is reset, named by the person", () => {
+  const reported = (kind: string) => sample({ kind: "lost_phone", title: "Cook One", links: [{ kind, id: "1" }] });
+  expect(worklistItemHref(reported("employee"))).toBe("/people/1?tab=access");
+  expect(worklistItemHref(reported("user"))).toBe("/people?view=accounts&sel=1");
+  expect(hasDistinctTaskLead(reported("employee"))).toBe(false);
 });
 
 test("a payroll run waiting for approval is opened from its row, not approved there", () => {

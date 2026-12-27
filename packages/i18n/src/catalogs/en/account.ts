@@ -227,7 +227,6 @@ export const enAccount = {
   "account.accessLog.refused": "This account does not have permission to view your access history. Ask your access administrator if you need access.",
   "account.accessLog.empty": "No recent records of others viewing your information.",
   "account.accessLog.viewedField": "{actor} viewed your {field}",
-  "account.accessLog.viewedAction": "{actor} · {action}",
   "account.accessLog.field.RRN": "resident registration number",
   "account.accessLog.field.PHONE": "mobile phone",
   "account.accessLog.field.ADDRESS": "address",

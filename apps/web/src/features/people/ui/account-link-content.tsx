@@ -13,6 +13,9 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { directorySearch, useLinkedAccount } from "./use-linked-account";
 import { AccountLinkEditor } from "./account-link-editor";
+import { IssuedCode } from "./account-issued-code";
+import { IssueCode, ResetSignIn } from "./account-reset";
+import type { Issued } from "./use-issue-code";
 import { SelfAccountLink } from "./self-account-link";
 import { selfBindingOffer } from "../api/self-binding";
 
@@ -30,6 +33,7 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
   const found = useQuery({ ...directorySearch(query.trim()), enabled: manage && mine.isSuccess && !linked && query.trim().length > 0 });
   const candidates = found.data?.items.filter((p) => p.employee_link_status === "UNLINKED" && p.is_active && p.id !== mySub()) ?? [];
   const [account, setAccount] = useState<string | null>(null);
+  const [issued, setIssued] = useState<Issued | null>(null);
   const navigate = useNavigate();
   const link = useCommand({
     run: ({ id, requestId }: { id: string | null; requestId?: string }) => linkAccount(id ?? linked!.id, id ? employee.id : null, requestId),
@@ -55,6 +59,8 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
           </>}
         </div>
       ) : null}
+      {canChange && linked?.is_active && (linked.has_passkey ? <div className="row"><ResetSignIn u={linked} onIssued={setIssued} /></div> : <IssueCode u={linked} onIssued={setIssued} />)}
+      <IssuedCode issued={issued} onDone={() => setIssued(null)} />
       {mine.isSuccess && <SelfAccountLink key={employee.id} employeeId={employee.id} employeeName={employee.name} offered={!linked && !!offer.data} />}
       <AccountLinkEditor busy={link.isPending} error={link.error}
         pending={pending ? {

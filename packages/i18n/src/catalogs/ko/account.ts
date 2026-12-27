@@ -234,7 +234,6 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.accessLog.refused": "이 계정에서는 내 정보 열람 기록을 조회할 수 없습니다. 권한 관리 담당자에게 필요한 권한을 요청하십시오.",
   "account.accessLog.empty": "최근 다른 사람이 내 정보를 열람한 기록이 없습니다",
   "account.accessLog.viewedField": "{actor} 님이 {field|을를} 열람했습니다",
-  "account.accessLog.viewedAction": "{actor} · {action}",
   "account.accessLog.field.RRN": "주민등록번호",
   "account.accessLog.field.PHONE": "휴대전화",
   "account.accessLog.field.ADDRESS": "주소",

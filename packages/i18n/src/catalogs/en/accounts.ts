@@ -46,7 +46,7 @@ export const enAccounts = {
   "accounts.issueCode": "Confirm with passkey and issue one-time code",
   "accounts.reset": "Reset passkeys",
   "accounts.reset.commit": "Confirm with passkey and reset passkeys",
-  "accounts.reset.consequence": "Revokes all of {name}’s passkeys and issues a new one-time code. Every session {name} is signed in with also ends. The old passkeys stop working and this can’t be undone. To reset, you confirm it’s you with your own passkey. The code is shown only once, and the reset is recorded in the audit log.",
+  "accounts.reset.consequence": "{name}’s passkeys and open sessions end for good, and a new one-time code is shown once. First make sure the request really comes from {name}: in person, or on a number you already know. {name} can see who reset it and when.",
   "accounts.reset.done": "You reset {name}’s passkeys and issued a one-time code",
   "accounts.deactivate": "Deactivate account",
   "accounts.deactivate.commit": "Confirm with passkey and deactivate account",

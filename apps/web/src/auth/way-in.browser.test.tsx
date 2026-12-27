@@ -22,7 +22,7 @@ async function mount({ search = "", hash = "", before = "", status, login = 200 
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
       import { createBrowserHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
       import { configure } from '@console/api';
-      import { loadCatalog } from '@console/i18n';
+      import { i18n, loadCatalog } from '@console/i18n';
       ${before}
       const { Login } = await import('/apps/web/src/auth/Login.tsx');
       const { SetupPasskey } = await import('/apps/web/src/auth/SetupPasskey.tsx');
@@ -44,11 +44,13 @@ async function mount({ search = "", hash = "", before = "", status, login = 200 
           '/auth/passkey/login/finish': pair,
           '/auth/logout': {},
         };
+        if (pathname.endsWith('/lost-phone')) { window.reported = await new Request(input, init).json(); return new Response(null, { status: 204 }); }
         const answer = answers[pathname.replace('/api/v1', '')];
         if (pathname.endsWith('/login/start') && ${login} !== 200) return Response.json({ error: { code: 'service_unavailable', message: 'down' } }, { status: ${login} });
         return answer ? Response.json(answer) : Response.json({ error: { code: 'not_found', message: 'none' } }, { status: 404 });
       };
-      await loadCatalog('en');
+      i18n.set('en');
+      await loadCatalog();
       configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => window.noPasskey ? null : { id: 'credential' }, create: async () => ({ id: 'credential' }), autofill: async () => false } });
       history.replaceState(null, '', '/login' + ${JSON.stringify(search + hash)});
       const root = createRootRoute();
@@ -75,6 +77,7 @@ test("the link that was opened comes back after the first sign-in too", async ()
   await page.getByText("First time? Use a one-time code").click();
   await page.getByRole("textbox", { name: "One-time code" }).fill("ABCDE-00001");
   await page.getByRole("button", { name: "Sign in with code" }).click();
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
   for (const consent of await page.getByRole("checkbox").all()) await consent.check({ force: true });
   await page.getByRole("button", { name: "Agree and register passkey" }).click();
   await expect(page.getByRole("main")).toHaveText("page /payslips?month=2027-01#slip");
@@ -102,6 +105,24 @@ test("a lost phone or a dead code has one line, the same whatever name is typed"
   }
   expect(said[0]).toBe(said[1]);
   expect(said[0]!.split(HELP)).toHaveLength(2);
+});
+
+test("a lost phone is reported from the sign-in page, with the name already typed and one answer for every name", async () => {
+  const page = await mount();
+  await page.getByRole("textbox", { name: "Sign-in ID" }).fill("cook@bakery");
+  await page.getByText("Report a lost phone").click();
+  const report = page.locator("details", { hasText: "Report a lost phone" });
+  await expect(report.getByRole("textbox", { name: "Sign-in ID" })).toHaveValue("cook@bakery");
+  await report.getByRole("textbox", { name: "Sign-in ID" }).fill("cook at bakery");
+  await report.getByRole("button", { name: "Report", exact: true }).click();
+  await expect(report.getByRole("textbox", { name: "Sign-in ID" })).toHaveAttribute("aria-invalid", "true");
+  await report.getByRole("textbox", { name: "Sign-in ID" }).fill("nobody@nowhere");
+  await report.getByRole("button", { name: "Report", exact: true }).click();
+  // The form is gone, so the answer has the focus and is read out.
+  await expect(page.getByText("Until they reset the login it stays as it is, so call them as well.")).toBeFocused();
+  await expect(page.getByRole("main")).not.toContainText(HELP);
+  await expect(report).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { reported: object }).reported)).toEqual({ identifier: "nobody@nowhere" });
 });
 
 const userAgent = (value: string) => `Object.defineProperty(navigator, 'userAgent', { value: ${JSON.stringify(value)} });`;

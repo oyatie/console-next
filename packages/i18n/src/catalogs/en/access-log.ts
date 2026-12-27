@@ -7,6 +7,8 @@ export const enAccessLog = {
   "accessLog.target.access_log": "Access log",
   "accessLog.action.account.list_read": "View accounts",
   "accessLog.action.account.read": "View account",
+  "accessLog.action.auth.otp.issue": "Reset your passkeys and issued a new code",
+  "accessLog.action.auth.lost_phone.report": "Lost phone reported on the sign-in page",
   "accessLog.action.directory.list_read": "View members",
   "accessLog.action.employee.list_read": "View employees",
   "accessLog.action.employee.read": "View employee",

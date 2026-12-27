@@ -16,6 +16,7 @@ import { announce } from "../lib/react/announce";
 import { consentDestination, rememberInterrupted } from "../lib/react/session";
 import { UnansweredSignIn } from "../shell/console/outage-notice";
 import { IDLE_EXPIRED } from "./idle";
+import { SignInHelp } from "./sign-in-help";
 import { OtherBrowser, usePasskeyObstacle } from "./other-browser";
 import { autofillPaused, rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
@@ -313,7 +314,7 @@ export function Login() {
     </>
   );
 
-  const help = <p className="muted">{t("auth.login.help")}</p>;
+  const help = <SignInHelp defaultId={id} />;
   // Nothing can sign in here, so the card holds only the way out and a code is not used up for nothing.
   if (obstacle && !passkeysSupported()) return <SignInPattern title={t("auth.login.title")} context={t("app.name")} body={notices} foot={help} />;
   return (

@@ -85,7 +85,8 @@
   white-space: nowrap;
 }
 
-.secondary summary {
+.secondary summary,
+.foot summary {
   min-height: var(--target);
   line-height: var(--target);
 }

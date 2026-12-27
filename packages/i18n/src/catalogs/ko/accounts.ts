@@ -50,7 +50,7 @@ export const koAccounts: Record<keyof typeof enAccounts, string> = {
   "accounts.issueCode": "패스키로 확인하고 일회용 코드 발급",
   "accounts.reset": "패스키 초기화",
   "accounts.reset.commit": "패스키로 확인하고 패스키 초기화",
-  "accounts.reset.consequence": "{name}님의 패스키를 모두 폐기하고 새 일회용 코드를 발급합니다. {name}님이 로그인해 있던 세션도 모두 끝납니다. 기존 패스키로는 더 이상 로그인할 수 없고 되돌릴 수 없습니다. 초기화하려면 내 패스키로 본인 확인을 합니다. 코드는 한 번만 표시되며 초기화는 감사 기록에 남습니다.",
+  "accounts.reset.consequence": "{name}님의 패스키와 로그인된 세션을 모두 끝내며 되돌릴 수 없습니다. 새 일회용 코드는 한 번만 표시됩니다. 본인의 요청이 맞는지 직접 만나거나 이미 아는 번호로 먼저 확인하십시오. 누가 언제 초기화했는지 {name}님도 볼 수 있습니다.",
   "accounts.reset.done": "{name}님의 패스키를 초기화하고 일회용 코드를 발급했습니다",
   "accounts.deactivate": "계정 비활성화",
   "accounts.deactivate.commit": "패스키로 확인하고 계정 비활성화",
