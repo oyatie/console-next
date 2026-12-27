@@ -29,7 +29,7 @@ use time::macros::date;
 use uuid::Uuid;
 
 mod payroll_rls;
-use payroll_rls::{assert_my_payroll_line_is_readiness_not_won, seed_org};
+use payroll_rls::{assert_my_payroll_line_is_readiness_not_won, issue_slip, seed_org};
 
 async fn seed_employee(owner_pool: &PgPool, org: Uuid, name: &str) -> Uuid {
     let id = Uuid::new_v4();
@@ -243,6 +243,16 @@ async fn my_lines_are_employee_scoped_never_a_coworkers(pool: PgPool) {
     .expect("alice is linked to an employee");
     assert_eq!(alice_employee, alice);
 
+    // Not even that the run exists, until the payslip is issued.
+    let unseen = console_platform_request_context::scope_org(org_id, async {
+        store.list_my_lines(alice_employee, None, None).await
+    })
+    .await
+    .unwrap();
+    assert_eq!((unseen.total, unseen.items.len()), (0, 0));
+    issue_slip(&pool, alice, alice_user).await;
+    issue_slip(&pool, bob, admin_user).await;
+
     let alice_lines = console_platform_request_context::scope_org(org_id, async {
         store.list_my_lines(alice_employee, None, None).await
     })
@@ -289,6 +299,7 @@ async fn my_lines_for_a_foreign_org_employee_id_yields_nothing(pool: PgPool) {
     let run_a = seed_run(&pool, org_a, stager).await;
     let emp_a = seed_employee(&pool, org_a, "Alice").await;
     seed_line(&pool, org_a, run_a, emp_a, "Alice").await;
+    issue_slip(&pool, emp_a, stager).await;
 
     let rt_pool = runtime_role_pool(&pool).await;
     let store = PgPayrollStore::new(rt_pool);

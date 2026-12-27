@@ -66,7 +66,7 @@ pub struct PayrollRunPage {
     pub offset: i64,
 }
 
-/// A caller's own draft-line rows across runs (self-service). Readiness only:
+/// A caller's own lines across runs, once their payslip was issued (self-service):
 /// hours and `*_source_present`. Never a `*_won` amount. Trimmed of the
 /// admin-only source-import bookkeeping columns.
 #[derive(Debug, Clone, Serialize)]
@@ -183,7 +183,7 @@ impl PgPayrollStore {
         .await
     }
 
-    /// Self-scoped page of the caller's own draft-line rows across runs,
+    /// Self-scoped page of the caller's own issued lines across runs,
     /// newest run period first. `employee_id` must already be resolved from
     /// the authenticated principal (never accepted from client input).
     pub async fn list_my_lines(

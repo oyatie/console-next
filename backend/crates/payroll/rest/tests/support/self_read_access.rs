@@ -53,6 +53,24 @@ async fn fact_loader_failure_is_internal_never_an_empty_page_or_denial(pool: PgP
     }
 }
 
+/// Issues the payslip of one person's line, as the run's payslip step stores it.
+async fn issue_slip(owner_pool: &PgPool, employee: Uuid, recipient: UserId) {
+    // rls-arming: ok fixture stores what issuing a payslip leaves behind.
+    let issued = sqlx::query(
+        "WITH line AS (SELECT org_id, run_id, id, employee_id FROM payroll_draft_lines WHERE employee_id = $1), \
+              doc AS (INSERT INTO inbox_docs (org_id, recipient_user_id, kind, title) \
+                SELECT org_id, $2, 'payslip', 'Synthetic payslip' FROM line RETURNING id) \
+         INSERT INTO payroll_payslip_deliveries (org_id, run_id, line_id, employee_id, inbox_doc_id) \
+         SELECT line.org_id, line.run_id, line.id, line.employee_id, doc.id FROM line, doc",
+    )
+    .bind(employee)
+    .bind(recipient.as_uuid())
+    .execute(owner_pool)
+    .await
+    .unwrap();
+    assert_eq!(issued.rows_affected(), 1);
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn payslips_me_is_self_scoped_never_a_coworkers(pool: PgPool) {
     let keys = keys();
@@ -80,7 +98,7 @@ async fn payslips_me_is_self_scoped_never_a_coworkers(pool: PgPool) {
     let anon = get_unauthenticated(service.clone(), PAYROLL_MY_PAYSLIPS_PATH).await;
     assert_eq!(anon, StatusCode::UNAUTHORIZED);
 
-    // Own readiness needs no tenant pay grant; run totals still do.
+    // Own lines need no tenant pay grant; run totals still do.
     let member_runs = get(service.clone(), PAYROLL_RUNS_PATH, &alice_token).await;
     assert_eq!(
         member_runs.status,
@@ -89,6 +107,17 @@ async fn payslips_me_is_self_scoped_never_a_coworkers(pool: PgPool) {
         member_runs.json
     );
     assert_eq!(member_runs.json["error"]["code"], "forbidden");
+
+    // Nobody learns of the run before their own payslip is issued.
+    let unseen = |read: &JsonResponse| {
+        assert_eq!(read.status, StatusCode::OK, "{:?}", read.json);
+        assert_eq!(read.json["total"], 0, "{:?}", read.json);
+        assert_eq!(read.json["items"], json!([]), "{:?}", read.json);
+    };
+    unseen(&get(service.clone(), PAYROLL_MY_PAYSLIPS_PATH, &alice_token).await);
+    issue_slip(&pool, alice_employee, alice_user).await;
+    unseen(&get(service.clone(), PAYROLL_MY_PAYSLIPS_PATH, &bob_token).await);
+    issue_slip(&pool, bob_employee, bob_user).await;
 
     let alice_read = get(service.clone(), PAYROLL_MY_PAYSLIPS_PATH, &alice_token).await;
     assert_eq!(alice_read.status, StatusCode::OK, "{:?}", alice_read.json);

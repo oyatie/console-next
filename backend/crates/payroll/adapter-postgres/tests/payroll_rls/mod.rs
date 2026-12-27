@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::{MyPayrollLine, PgPool, Uuid};
+use super::{MyPayrollLine, PgPool, UserId, Uuid};
 
 pub(super) fn assert_my_payroll_line_is_readiness_not_won(line: &MyPayrollLine) {
     let value = serde_json::to_value(line).unwrap();
@@ -47,4 +47,22 @@ pub(super) async fn seed_org(owner_pool: &PgPool, org: Uuid, tag: &str) {
     .execute(owner_pool)
     .await
     .unwrap();
+}
+
+/// Issues the payslip of one person's line, as the run's payslip step stores it.
+pub(super) async fn issue_slip(owner_pool: &PgPool, employee: Uuid, recipient: UserId) {
+    // rls-arming: ok fixture stores what issuing a payslip leaves behind.
+    let issued = sqlx::query(
+        "WITH line AS (SELECT org_id, run_id, id, employee_id FROM payroll_draft_lines WHERE employee_id = $1), \
+              doc AS (INSERT INTO inbox_docs (org_id, recipient_user_id, kind, title) \
+                SELECT org_id, $2, 'payslip', 'Synthetic payslip' FROM line RETURNING id) \
+         INSERT INTO payroll_payslip_deliveries (org_id, run_id, line_id, employee_id, inbox_doc_id) \
+         SELECT line.org_id, line.run_id, line.id, line.employee_id, doc.id FROM line, doc",
+    )
+    .bind(employee)
+    .bind(recipient.as_uuid())
+    .execute(owner_pool)
+    .await
+    .unwrap();
+    assert_eq!(issued.rows_affected(), 1);
 }

@@ -252,21 +252,7 @@ async fn run_detail_bank_filters_breakdown_rbac_and_readiness_me(pool: PgPool) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{me}");
-    let item = &me["items"][0];
-    for forbidden in [
-        "gross_won",
-        "net_won",
-        "base_pay_won",
-        "overtime_pay_won",
-        "meal_allowance_won",
-        "taxable_won",
-        "deductions",
-        "kind",
-        "legal_basis",
-    ] {
-        assert!(
-            item.get(forbidden).is_none(),
-            "readiness-only /payslips/me must omit {forbidden}: {item}"
-        );
-    }
+    // The run has issued no payslip yet.
+    assert_eq!(me["items"], json!([]));
+    assert_eq!(me["total"], 0);
 }
