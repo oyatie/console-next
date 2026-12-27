@@ -68,9 +68,9 @@ pub(super) async fn post(
     let mut results = Vec::new();
     for item in body.items {
         // An item that met somebody else's work says so itself, and nothing about the request:
-        // others are saved.
-        let (mut outcome, busy) =
-            console_platform_db::watch_busy(process_item(&state, &principal, item)).await;
+        // others are saved. Boxed: by value every layer above holds the whole decision on the stack.
+        let decided = Box::pin(process_item(&state, &principal, item));
+        let (mut outcome, busy) = console_platform_db::watch_busy(decided).await;
         if let Some(code) = busy.filter(|_| outcome["status"] == "REFUSED") {
             outcome["error_code"] = json!(code);
         }
