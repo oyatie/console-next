@@ -103,9 +103,9 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
   // ROL-M4-grant-person: a narrower-than-tenant HR line says what it reaches (AX-5) before it is saved.
   const HR = new Set(["hr_basic", "appointment", "exit"]);
   const scopedHr = lines.some((l) => ready(l) && l.scope.kind !== "TENANT" && roles.find((r) => r.id === l.role_id)?.lines.some((x) => HR.has(x.domain)));
-  // The same for a department: its holder reads attendance there, and writes or decides none of it.
-  const inDepartment = (level: "edit" | "approve") => lines.some((l) => ready(l) && l.scope.kind === "DEPARTMENT" && roles.find((r) => r.id === l.role_id)?.lines.some((x) => x.domain === "attendance" && x.levels.includes(level)));
-  const limits = [scopedHr && t("accessGrants.scoped.note"), inDepartment("edit") && t("accessCodes.caveat.workplace_records"), inDepartment("approve") && t("accessCodes.caveat.workplace_overtime")].filter(Boolean);
+  // The same for a department: its holder corrects hours there and assigns no schedule.
+  const inDepartment = lines.some((l) => ready(l) && l.scope.kind === "DEPARTMENT" && roles.find((r) => r.id === l.role_id)?.lines.some((x) => x.domain === "attendance" && x.levels.includes("edit")));
+  const limits = [scopedHr && t("accessGrants.scoped.note"), inDepartment && t("accessCodes.caveat.workplace_records")].filter(Boolean);
   const consequence = blocked ? (
     <>
       <strong className={s.bad}>{t(`access.grant.blocked.${blocked}`)}</strong>

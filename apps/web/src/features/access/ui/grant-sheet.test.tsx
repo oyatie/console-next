@@ -33,13 +33,13 @@ test.each(["", "   "])("a grant for blank name %j uses the shared fallback in it
   }
 });
 
-test("a department grant says that it decides no overtime, a workplace grant does not", () => {
-  const roles = [{ id: "r", name_ko: "team", lines: [{ domain: "attendance", levels: ["view", "approve"] }] }] as unknown as AccessRole[];
-  const shown = (kind: string) => {
+test("a department grant says that it assigns no schedule, a workplace grant and one that only decides do not", () => {
+  const shown = (kind: string, level: "edit" | "approve") => {
+    const roles = [{ id: "r", name_ko: "team", lines: [{ domain: "attendance", levels: ["view", level] }] }] as unknown as AccessRole[];
     state.scope = { kind, node_id: "n", include_descendants: true };
     return renderToStaticMarkup(<GrantSheet account={{ id: "a", display_name: "Kim", has_passkey: true } as Account} me="actor" ops="ops" cat={{ domains: [], levels: [], scope_kinds: [], reason_domain: "role_change" }} roles={roles} setup onClose={() => {}} onGranted={() => {}} />);
   };
-  expect(shown("DEPARTMENT")).toContain(t("accessCodes.caveat.workplace_overtime"));
-  expect(shown("DEPARTMENT")).not.toContain(t("accessCodes.caveat.workplace_records"));
-  expect(shown("WORKPLACE")).not.toContain(t("accessCodes.caveat.workplace_overtime"));
+  expect(shown("DEPARTMENT", "edit")).toContain(t("accessCodes.caveat.workplace_records"));
+  expect(shown("DEPARTMENT", "approve")).not.toContain(t("accessCodes.caveat.workplace_records"));
+  expect(shown("WORKPLACE", "edit")).not.toContain(t("accessCodes.caveat.workplace_records"));
 });
