@@ -179,7 +179,7 @@ impl PlatformProvisioner {
                         return Err(ProvisioningError::TenantErase("erase_same_operator"));
                     }
                     let hours = cooling(tx, now).await?;
-                    sqlx::query("UPDATE tenant_erase_requests SET approved_by=$2,approved_at=$3,cooling_until=$4,approve_assertion=$5 WHERE id=$1")
+                    sqlx::query("UPDATE tenant_erase_requests SET approved_by=$2,approved_at=$3,cooling_until=$4,approve_assertion=$5,failed_at=NULL,failure=NULL WHERE id=$1")
                         .bind(id).bind(actor.user.as_uuid()).bind(now).bind(now+Duration::hours(hours)).bind(actor.assertion).execute(tx.as_mut()).await?;
                 } else {
                     sqlx::query("UPDATE tenant_erase_requests SET cancelled_by=$2,cancelled_at=$3 WHERE id=$1")
@@ -211,7 +211,7 @@ impl PlatformProvisioner {
     ) -> Result<Vec<OverdueTenantErase>, ProvisioningError> {
         let mut tx = pool.begin().await?;
         arm(&mut tx, OrgId::platform()).await?;
-        let overdue = sqlx::query_as("SELECT target_org_id,failure,COALESCE(failed_at>statement_timestamp()-interval '1 minute',false) AS fresh FROM tenant_erase_requests WHERE platform_organization_erase_overdue_since(target_org_id) IS NOT NULL AND cancelled_at IS NULL AND erased_at IS NULL")
+        let overdue = sqlx::query_as("SELECT target_org_id,failure,COALESCE(failed_at>statement_timestamp()-interval '1 minute',false) AS fresh FROM tenant_erase_requests WHERE (SELECT erase_notice FROM platform_organization_erase_notice(target_org_id))='OVERDUE' AND cancelled_at IS NULL AND erased_at IS NULL")
             .fetch_all(tx.as_mut())
             .await?;
         tx.commit().await?;

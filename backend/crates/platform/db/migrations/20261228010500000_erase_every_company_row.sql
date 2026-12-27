@@ -13,6 +13,29 @@ CREATE INDEX attendance_entries_supersedes_idx ON attendance_entries (supersedes
     WHERE supersedes_id IS NOT NULL;
 CREATE INDEX attendance_entries_created_by_idx ON attendance_entries (created_by, org_id);
 
+-- A record keeps the account it names when that account's company is erased: the row is hash-chained
+-- and can belong to another company. A new record still has to name an existing account.
+ALTER TABLE audit_events DROP CONSTRAINT audit_events_actor_fkey;
+CREATE FUNCTION audit_actor_exists() RETURNS TRIGGER
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM users WHERE id = NEW.actor) THEN
+        RAISE EXCEPTION 'audit actor % is not an account', NEW.actor
+            USING ERRCODE = '23503', TABLE = 'audit_events', CONSTRAINT = 'audit_actor_exists';
+    END IF;
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION audit_actor_exists() FROM PUBLIC;
+CREATE TRIGGER trg_audit_actor_exists AFTER INSERT ON audit_events
+    FOR EACH ROW WHEN (NEW.actor IS NOT NULL) EXECUTE FUNCTION audit_actor_exists();
+
+CREATE FUNCTION audit_actor_erased(p_actor UUID) RETURNS BOOLEAN
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+    SELECT p_actor IS NOT NULL AND NOT EXISTS (SELECT 1 FROM users WHERE id = p_actor)
+$$;
+REVOKE ALL ON FUNCTION audit_actor_erased(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION audit_actor_erased(UUID) TO console_rt;
+
 -- An append-only guard steps aside only while the removal command itself runs, and only for a
 -- company whose two-operator request is approved, past its cooling time and still open.
 CREATE FUNCTION tenant_erase_covers(p_org UUID) RETURNS BOOLEAN
@@ -61,7 +84,7 @@ BEGIN
 END $$;
 
 -- Every table with an org_id is company data, so a table added later is erased without being listed.
--- Not here: the audit trail moves to the platform, and three tables keep the proof of the erasure,
+-- Not here: the audit trail is kept, and three tables keep the proof of the erasure,
 -- the shredded keys and the company's reserved domains.
 CREATE FUNCTION platform_company_tables() RETURNS NAME[]
 LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
@@ -73,6 +96,9 @@ $$;
 
 -- One statement checks its foreign keys after the last row is gone, so neither the order of the
 -- tables nor a ring of references decides whether a company can be removed.
+-- The company's audit rows stay without a company. In the platform's own rows they would lie before
+-- the end of its sealed chain and read as tampering, so what our operators did in the company is
+-- written there anew.
 CREATE FUNCTION platform_delete_company_rows(p_id UUID, p_tables NAME[]) RETURNS VOID
 LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE
@@ -80,9 +106,17 @@ DECLARE
 BEGIN
     SELECT string_agg(format('d%s AS (DELETE FROM public.%I WHERE org_id = $1)', n, name), ', ')
       INTO deletes FROM unnest(p_tables) WITH ORDINALITY AS t(name, n);
+    INSERT INTO audit_events (org_id, actor, actor_display, action, target_type, target_id, after_snap,
+            trace_id, span_id, occurred_at, principal_type, actor_kind, source, outcome)
+    SELECT u.org_id, a.actor, a.actor_display, 'platform.tenant.operator_act', 'organizations', p_id::text,
+            jsonb_strip_nulls(jsonb_build_object('event_id', a.id, 'action', a.action, 'target_type', a.target_type,
+                'target_id', a.target_id, 'path', a.after_snap -> 'path')),
+            a.trace_id, a.span_id, a.occurred_at, a.principal_type, a.actor_kind, a.source, a.outcome
+      FROM audit_events a JOIN users u ON u.id = a.actor
+     WHERE a.org_id = p_id AND u.org_id = '00000000-0000-0000-0000-00000000face';
     EXECUTE 'WITH ' || deletes
-        || ' UPDATE audit_events SET org_id = $2, actor = NULL, branch_id = NULL WHERE org_id = $1'
-        USING p_id, '00000000-0000-0000-0000-00000000face'::uuid;
+        || ' UPDATE audit_events SET org_id = NULL, actor = NULL, branch_id = NULL WHERE org_id = $1'
+        USING p_id;
 END $$;
 REVOKE ALL ON FUNCTION platform_delete_company_rows(UUID, NAME[]) FROM PUBLIC;
 
@@ -177,15 +211,18 @@ BEGIN
     RETURN 0;
 END $$;
 
--- Overdue: the last run failed, or an hour has passed since the erasure was due.
-CREATE FUNCTION platform_organization_erase_overdue_since(p_id UUID) RETURNS TIMESTAMPTZ
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
-    SELECT cooling_until FROM tenant_erase_requests
+-- What a person has to look at: a due erasure that failed or has not run within the hour, and one
+-- whose approval was taken back.
+CREATE FUNCTION platform_organization_erase_notice(p_id UUID) RETURNS TABLE(erase_notice TEXT, erase_notice_since TIMESTAMPTZ)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp ROWS 1 AS $$
+    SELECT CASE WHEN approved_by IS NULL THEN 'RECONFIRM' ELSE 'OVERDUE' END, COALESCE(cooling_until,failed_at)
+    FROM tenant_erase_requests
     WHERE target_org_id=p_id AND cancelled_at IS NULL AND erased_at IS NULL
-      AND (failed_at IS NOT NULL OR cooling_until<statement_timestamp()-interval '1 hour')
+      AND (failed_at>=cooling_until OR cooling_until<statement_timestamp()-interval '1 hour'
+        OR (approved_by IS NULL AND failure='approval_withdrawn'))
 $$;
-REVOKE ALL ON FUNCTION platform_organization_erase_overdue_since(UUID) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION platform_organization_erase_overdue_since(UUID) TO console_rt;
+REVOKE ALL ON FUNCTION platform_organization_erase_notice(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_organization_erase_notice(UUID) TO console_rt;
 
 -- What opening a company, and one administrator trying the product, leaves behind.
 CREATE FUNCTION platform_tenant_start_tables() RETURNS NAME[]
@@ -299,3 +336,23 @@ EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN
     RETURN 'blocked_has_data';
 END;
 $$;
+
+-- An erasure that is already due failed without a word, so nobody expects it any more. Its second
+-- approval is taken back; the request waits until an operator approves it again.
+SET LOCAL row_security = off;
+INSERT INTO audit_events (org_id, action, target_type, target_id, before_snap, after_snap, trace_id, span_id,
+        occurred_at, principal_type, actor_kind, source)
+SELECT org_id, 'platform.tenant.erase.approval_withdrawn', 'tenant_erase_request', id::text,
+        jsonb_build_object('approved_by', approved_by, 'approved_at', approved_at,
+            'approve_assertion', approve_assertion, 'cooling_until', cooling_until),
+        jsonb_build_object('target_org_id', target_org_id, 'reason_code', 'overdue_at_upgrade'),
+        replace(gen_random_uuid()::text, '-', ''), left(replace(gen_random_uuid()::text, '-', ''), 16),
+        clock_timestamp(), 'SYSTEM', 'SYSTEM', 'SYSTEM'
+  FROM tenant_erase_requests
+ WHERE approved_by IS NOT NULL AND cancelled_at IS NULL AND erased_at IS NULL AND cooling_until <= clock_timestamp();
+ALTER TABLE tenant_erase_requests DISABLE TRIGGER tenant_erase_request_guard;
+UPDATE tenant_erase_requests
+   SET approved_by = NULL, approved_at = NULL, approve_assertion = NULL, cooling_until = NULL,
+       failed_at = clock_timestamp(), failure = 'approval_withdrawn'
+ WHERE approved_by IS NOT NULL AND cancelled_at IS NULL AND erased_at IS NULL AND cooling_until <= clock_timestamp();
+ALTER TABLE tenant_erase_requests ENABLE TRIGGER tenant_erase_request_guard;

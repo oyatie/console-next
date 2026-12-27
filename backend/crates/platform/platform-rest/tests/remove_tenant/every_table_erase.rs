@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One linked row in every company table, so a table added later is covered without being listed.
+use super::due_erase::{failure, run_due};
 use super::*;
 
 /// What stays: the proof of the erasure, the shredded keys and the reserved domains.
@@ -50,7 +51,7 @@ BEGIN
   END LOOP;
 END $$;";
 
-async fn admin_of(owner: &PgPool, org: Uuid) -> Uuid {
+pub(super) async fn admin_of(owner: &PgPool, org: Uuid) -> Uuid {
     sqlx::query_scalar("SELECT id FROM users WHERE org_id = $1")
         .bind(org)
         .fetch_one(owner)
@@ -80,23 +81,6 @@ async fn rows_of(owner: &PgPool, org: Uuid) -> Vec<(String, i64, Option<String>)
         held.push((table, count, digest));
     }
     held
-}
-
-async fn run_due(h: &Harness) -> i64 {
-    PlatformProvisioner::run_due_tenant_erases(&h.force_pool)
-        .await
-        .unwrap()
-}
-
-async fn failure(h: &Harness, org: Uuid) -> Option<String> {
-    let request = PlatformProvisioner::new(Duration::ZERO)
-        .read_tenant_erase(&h.rt_pool, org, OffsetDateTime::now_utc())
-        .await
-        .unwrap()
-        .request
-        .unwrap();
-    assert_eq!(request.failed_at.is_some(), request.failure.is_some());
-    request.failure
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -129,6 +113,14 @@ async fn a_company_with_a_row_in_every_table_is_erased_and_no_other_company_chan
             .unwrap();
     }
     tx.commit().await.unwrap();
+    // What an administrator of the leaving company did in the other one stays on the other's record.
+    sqlx::query("INSERT INTO audit_events (org_id, actor, action, target_type, target_id, trace_id, span_id, occurred_at)
+                 VALUES ($1, $2, 'platform.group.context', 'organization', $1::text, repeat('a', 32), repeat('b', 16), now())")
+        .bind(staying)
+        .bind(a)
+        .execute(&owner)
+        .await
+        .unwrap();
     let empty: Vec<_> = rows_of(&owner, leaving)
         .await
         .into_iter()
@@ -171,99 +163,39 @@ async fn no_table_outside_a_company_can_stop_an_erasure(owner: PgPool) {
     );
 }
 
+/// Consistency checks between rows: they let a company go as a whole, as the first test shows.
+const CONSISTENCY: [&str; 4] = [
+    "attendance_exception_resolution_consistent()",
+    "attendance_month_close_lock_consistent()",
+    "auth_security.account_identity_guard()",
+    "guard_support_preservation()",
+];
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_failed_erasure_is_told_and_never_stops_the_next_company(owner: PgPool) {
-    let h = Harness::new(&owner).await;
-    let admin = seed_platform_admin(&owner).await;
-    let token = h.token(admin, OrgId::platform(), true).await;
-    let service = h.service();
-    let held = onboard(&service, &token, "held").await;
-    let next = onboard(&service, &token, "next").await;
-    for org in [held, next] {
-        archive_org(&service, &token, org).await;
-        erase::due(&owner, org, *admin.as_uuid()).await;
-    }
-    sqlx::query("CREATE TABLE later_module (user_id uuid REFERENCES users(id))")
-        .execute(&owner)
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO later_module VALUES ($1)")
-        .bind(admin_of(&owner, held).await)
-        .execute(&owner)
-        .await
-        .unwrap();
-
-    assert_eq!(run_due(&h).await, 0);
-    let reason = "23503 later_module later_module_user_id_fkey";
-    assert_eq!(failure(&h, held).await.as_deref(), Some(reason));
-    assert_eq!(run_due(&h).await, 1);
-    assert!(org_exists(&owner, held).await);
-    assert!(!org_exists(&owner, next).await);
-    assert_eq!(run_due(&h).await, 0, "a failed company waits an hour");
-
-    let overdue = PlatformProvisioner::overdue_tenant_erases(&h.rt_pool)
-        .await
-        .unwrap();
-    let told: Vec<_> = overdue
-        .iter()
-        .map(|erase| (erase.target_org_id, erase.failure.as_deref(), erase.fresh))
-        .collect();
-    assert_eq!(told, [(held, Some(reason), true)]);
-    let listed = Request::builder()
-        .uri(PLATFORM_ORGS_PATH)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .body(Body::empty())
-        .unwrap();
-    let response = service.oneshot(listed).await.unwrap();
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    let orgs: Value = serde_json::from_slice(&bytes).unwrap();
-    let row = orgs
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|org| org["id"] == held.to_string());
-    assert!(row.unwrap()["erase_overdue_since"].is_string(), "{orgs}");
-
-    // A deletion that takes too long is a failure like any other.
-    sqlx::raw_sql(
-        "DROP TABLE later_module;
-         CREATE FUNCTION slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(5); RETURN OLD; END $$;
-         CREATE TRIGGER slow BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION slow();",
+async fn every_guard_against_a_delete_steps_aside_for_an_erasure(owner: PgPool) {
+    let refusing: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT t.tgfoid::regprocedure::text FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+          WHERE NOT t.tgisinternal AND t.tgtype & 8 = 8 AND p.prosrc ~* 'raise\\s+exception'
+            AND p.prosrc !~ 'tenant_erase_covers|app\\.(platform_force_remove_org|maintenance_force_remove)'
+            AND t.tgrelid IN (SELECT ('public.' || quote_ident(name))::regclass FROM unnest(platform_company_tables()) name)
+          ORDER BY 1",
     )
-    .execute(&owner)
+    .fetch_all(&owner)
     .await
     .unwrap();
-    an_hour_later(&owner, held).await;
-    let mut command = h.force_pool.acquire().await.unwrap();
-    sqlx::query("SET statement_timeout = '3s'")
-        .execute(&mut *command)
-        .await
-        .unwrap();
-    let erased: i64 = sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(&mut *command)
-        .await
-        .unwrap();
-    sqlx::query("RESET statement_timeout")
-        .execute(&mut *command)
-        .await
-        .unwrap();
-    drop(command);
-    assert_eq!(erased, 0);
-    assert_eq!(failure(&h, held).await.as_deref(), Some("57014"));
+    assert_eq!(refusing, CONSISTENCY);
 
-    sqlx::query("DROP TRIGGER slow ON users")
-        .execute(&owner)
-        .await
-        .unwrap();
-    an_hour_later(&owner, held).await;
-    assert_eq!(run_due(&h).await, 1);
-    assert!(!org_exists(&owner, held).await);
-}
-
-pub(super) async fn an_hour_later(owner: &PgPool, org: Uuid) {
-    sqlx::query("UPDATE tenant_erase_requests SET failed_at = failed_at - interval '1 hour' WHERE target_org_id = $1")
-        .bind(org)
-        .execute(owner)
-        .await
-        .unwrap();
+    // The line reads OLD.org_id, whichever event fires the trigger.
+    let (guards, misplaced): (i64, Vec<String>) = sqlx::query_as(
+        "SELECT count(*), COALESCE(array_agg(t.tgrelid::regclass || ' ' || t.tgname) FILTER (
+                WHERE t.tgtype & 1 = 0 OR NOT EXISTS (SELECT 1 FROM pg_attribute a
+                  WHERE a.attrelid = t.tgrelid AND a.attname = 'org_id' AND NOT a.attisdropped)), '{}')
+           FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+          WHERE NOT t.tgisinternal AND p.prosrc ~ 'tenant_erase_covers'",
+    )
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert!(guards > 0);
+    assert_eq!(misplaced, Vec::<String>::new());
 }

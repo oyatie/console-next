@@ -264,3 +264,27 @@ async fn access_log_requires_live_cedar_audit_view_over_the_whole_tenant(pool: P
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "access_denied");
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn access_log_keeps_a_reader_whose_company_was_erased(pool: PgPool) {
+    let mut w = world(pool.clone()).await;
+    let hr = w.hr;
+    w.hr = world(pool).await.hr;
+    seed(&w, 1).await;
+    sqlx::query("DELETE FROM users WHERE id=$1")
+        .bind(w.hr.as_uuid())
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    let erased = std::mem::replace(&mut w.hr, hr);
+    seed(&w, 1).await;
+    let (status, page) = w.call(Method::GET, PATH, w.ops, None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let items = page["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{page}");
+    for item in items {
+        let gone = item["actor_id"] == erased.to_string();
+        assert_eq!(item["actor_erased"], gone, "{item}");
+        assert_eq!(item["actor_name"], if gone { "" } else { "김인사" });
+    }
+}

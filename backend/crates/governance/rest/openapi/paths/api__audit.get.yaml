@@ -148,6 +148,9 @@ responses:
                   actor_display:
                     type: string
                     nullable: true
+                  actor_erased:
+                    type: boolean
+                    description: The account that acted belonged to a company that has been erased.
                   actor_employer:
                     type: string
                     nullable: true

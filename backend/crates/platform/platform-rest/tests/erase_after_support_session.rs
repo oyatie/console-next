@@ -115,7 +115,7 @@ async fn tenant_with_support_session_can_be_archived_and_erased(owner: PgPool) {
         .unwrap();
     assert_eq!(erased, 1);
 
-    // Organization and direct support-session child rows are removed; audit events are re-homed.
+    // Organization and direct support-session child rows are removed; what our operators did stays on the platform's record.
     let mut tx = owner.begin().await.unwrap();
     sqlx::query("SET LOCAL row_security = off")
         .execute(&mut *tx)
@@ -149,12 +149,16 @@ async fn tenant_with_support_session_can_be_archived_and_erased(owner: PgPool) {
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-    let rehomed_audits: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM audit_events WHERE org_id = $1 AND target_id = $2",
+    let kept: Vec<(String, Uuid)> = sqlx::query_as(
+        "SELECT act.after_snap->>'action', act.actor FROM audit_events act
+           JOIN audit_events original ON original.id::text = act.after_snap->>'event_id' AND original.org_id IS NULL
+          WHERE act.org_id = $1 AND act.action = 'platform.tenant.operator_act' AND act.target_id = $2
+            AND act.after_snap->>'target_id' = $3 ORDER BY act.occurred_at",
     )
     .bind(OrgId::platform().as_uuid())
+    .bind(h.org.to_string())
     .bind(session_id.to_string())
-    .fetch_one(&mut *tx)
+    .fetch_all(&mut *tx)
     .await
     .unwrap();
     tx.commit().await.unwrap();
@@ -162,8 +166,15 @@ async fn tenant_with_support_session_can_be_archived_and_erased(owner: PgPool) {
     assert_eq!(org_left, 0);
     assert_eq!(sessions_left, 0);
     assert_eq!(decisions_left, 0);
-    assert!(
-        rehomed_audits >= 2,
-        "support audit events must survive re-homed to platform sentinel"
+    let (asked, agreed) = (*h.a.id.as_uuid(), *h.b.id.as_uuid());
+    assert_eq!(
+        kept,
+        [
+            ("support.request".to_owned(), asked),
+            ("support.operator_approve".to_owned(), agreed),
+            ("support.start".to_owned(), asked),
+            ("support.access".to_owned(), asked),
+            ("support.end".to_owned(), asked),
+        ]
     );
 }
