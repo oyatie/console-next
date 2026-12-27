@@ -40,10 +40,12 @@ function DayCell({ d }: { d?: ScheduleDay }) {
   return (
     <span className={s.dayCell}>
       {d.holiday_name && <strong>{d.holiday_name}</strong>}
-      {d.kind !== "WORK" && <span>{t(`attendance.dayKind.${d.kind}`)}</span>}
+      {d.kind !== "WORK" && !(d.kind === "NO_SCHEDULE" && d.working !== undefined) && <span>{t(`attendance.dayKind.${d.kind}`)}</span>}
       {d.slot_code && <Chip>{d.slot_code}</Chip>}
       {(d.holiday_work || d.kind === "WORK") && d.shift && <span className="num">{spanText(d.shift)}</span>}
       {d.holiday_work && <span>{t("attendancePatterns.day.holidayWork")}</span>}
+      {/* Nobody at work is news on any day but a day off. */}
+      {d.working !== undefined && (d.working > 0 || !tone(d)) && <span>{t("attendanceSchedule.calendar.working", { count: d.working })}</span>}
     </span>
   );
 }
@@ -136,11 +138,12 @@ function Month({ c, month, weeks }: { c: Calendar; month: string; weeks: string[
   const common = usual(c.days);
   const winner = c.stack.find((e) => e.wins);
   const person = c.scope_kind === "PERSON";
+  const nobody = !common && c.days.every((d) => d.working === undefined);
   return (
     <>
       {/* The tree marks every other scope that is open. The levels are told for one day, so where none decides it, only a
-          month without any shift has no schedule. */}
-      {(person || winner?.layer || !common) && <p className={s.scopeLine}>
+          month without any shift, and in which nobody has a schedule of their own, has none. */}
+      {(person || winner?.layer || nobody) && <p className={s.scopeLine}>
         {person && <strong>{c.scope_name} </strong>}
         {winner?.layer
           ? t("attendanceSchedule.calendar.scopeLine", { scope: c.scope_name, pattern: winner.layer.pattern_name, shift: common ?? "", decided: winner.scope_name ?? "" })

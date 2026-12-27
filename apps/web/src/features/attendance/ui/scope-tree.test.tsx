@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import type { ScheduleTree } from "../api";
 import type { TreeNode } from "../domain/tree";
 import { ScopeTree } from "./scope-tree";
@@ -56,4 +56,10 @@ test("inherited schedules show the resolved pattern and translated source; only 
   expect(html).toContain("사무 일정 · 법인 기준");
   expect(html).not.toContain("LEGAL_ENTITY");
   expect(html).toContain("3명 모두 근무 일정이 있습니다");
+});
+
+test("a shop whose people all have schedules of their own is not said to have none", () => {
+  const html = renderTree(null, 0);
+  expect(html.match(new RegExp(t("attendanceSchedule.tree.noSchedule"), "g"))).toHaveLength(1);
+  expect(html).toContain(`data-node="crew"`);
 });

@@ -19,6 +19,7 @@ export const enAttendanceSchedule = {
   "attendanceSchedule.calendar.label": "{scope} work schedule, {month}",
   "attendanceSchedule.calendar.scopeLine": "{pattern} · {shift} · {decided}",
   "attendanceSchedule.calendar.noSchedule": "{scope} has no work schedule · assign one to this scope",
+  "attendanceSchedule.calendar.working": "{count, number} at work",
   "attendanceSchedule.calendar.notEmployed": "Not employed in this month",
   "attendanceSchedule.calendar.toScope": "Show {scope}",
   "attendanceSchedule.side.label": "Decision order and this month's holidays",

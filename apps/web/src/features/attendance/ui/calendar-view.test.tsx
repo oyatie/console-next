@@ -47,3 +47,23 @@ test("every working day prints its hours, and a month with shifts is never said 
   expect(view("PERSON")).not.toContain(says);
   expect(view("PERSON")).toContain("<strong>Scope </strong>");
 });
+
+test("a shop whose people have plans of their own says how many work each day, and asks for no schedule", () => {
+  read.error = null;
+  const own = (date: string, working?: number, kind = "NO_SCHEDULE") => ({ date, kind, working }) as ScheduleDay;
+  const count = (n: number) => t("attendanceSchedule.calendar.working", { count: n });
+  const no = t("attendance.dayKind.NO_SCHEDULE");
+  read.calendar = calendar("WORKPLACE", [own("2027-01-04", 12), own("2027-01-05", 0), own("2027-01-06")]);
+  const html = view("WORKPLACE");
+  expect(html).toContain(count(12));
+  expect(html).toContain(count(0));
+  // Only the day on which nobody has a plan.
+  expect(html.split(no)).toHaveLength(2);
+  expect(html).not.toContain(t("attendanceSchedule.calendar.noSchedule", { scope: "Scope" }));
+  // A shop with its own schedule keeps its hours beside the count, and a day off counts only who works.
+  read.calendar = calendar("WORKPLACE", [{ ...work("2027-01-04"), working: 3 }, own("2027-01-09", 0, "REST_DAY"), own("2027-01-10", 2, "WEEKLY_HOLIDAY")]);
+  const shop = view("WORKPLACE");
+  expect(shop).toContain(spanText(shift));
+  expect([3, 2].every(n => shop.includes(count(n)))).toBe(true);
+  expect(shop).not.toContain(count(0));
+});
