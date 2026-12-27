@@ -124,7 +124,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         e.preventDefault();
         const rowId = e.target.closest<HTMLElement>("tr[data-id]")?.dataset.id ?? rowIdOf(e.target);
         const anchorRow = rows.findIndex((row) => row.employee_id === rowId);
-        const plan = readPaste(text, rows.map((r) => r.employee_number ?? null), [date], { r: Math.max(0, anchorRow), c: 0 });
+        const plan = readPaste(text, rows.map((r) => r.employee_number ?? null), [date], { r: Math.max(0, anchorRow), c: 0 }, declaredHours ? (r) => rows[r]!.day.plan.kind : undefined);
         const people = rows.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state) }));
         const bases = plan.cells.map((cell) => {
           const row = rows[cell.r]!;

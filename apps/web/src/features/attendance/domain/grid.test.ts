@@ -218,6 +218,15 @@ test("the as-is headerless two-row shape never silently drops clock-outs", () =>
   expect(paste.cells).toEqual([]);
 });
 
+const CLOCKS_AND_OVERTIME = "사번\t구분\t1\t2\t3\n20007\t출근\t09:00\n\t퇴근\t20:00\t18:00\n\t연장\t2\t\t1";
+test("once hours are released, clock rows say the hours and the overtime rows beside them are left out by name", () => {
+  const paste = readPaste(CLOCKS_AND_OVERTIME, ["20007"], october, { r: 0, c: 0 }, () => "WORK");
+  expect(paste.cells.map((x) => draftState({ value: x.value, base: null }, "WORK", true).ok ? x.value : "refused")).toEqual(["09:00-20:00", "refused", "refused"]);
+  expect(paste.ignoredRows).toHaveLength(1);
+  // Overtime on a day nobody clocked is not taken for the schedule and one hour more.
+  expect(paste.left?.map((x) => [x.date, x.why])).toEqual([["2026-10-02", "clockOutOnly"], ["2026-10-03", "noBasicHours"]]);
+});
+
 test.each<{ shape: string; text: string; refusal: PasteRefusal; c?: number }>([
   { shape: "name-only header", text: "성명\t1\n홍길동\t9-18", refusal: "employeeNumberHeader" },
   { shape: "missing employee before labelled rows", text: "사번\t구분\t1\n\t출근\t09:00", refusal: "employeeNumberRequired" },
@@ -228,7 +237,7 @@ test.each<{ shape: string; text: string; refusal: PasteRefusal; c?: number }>([
   { shape: "wrong dated header beside a valid day", text: "사번\t1\t2026-09-15\n20007\t9-18\t10-19", refusal: "wrongMonth" },
   { shape: "day beyond month", text: "사번\t32\n20007\t9-18", refusal: "dayOutsideMonth" },
   { shape: "duplicate day aliases", text: "사번\t1\t2026-10-01\n20007\t9-18\t10-19", refusal: "duplicateDay" },
-  { shape: "three rows including overtime", text: "사번\t구분\t1\n20007\t출근\t09:00\n\t퇴근\t18:00\n\t연장\t2", refusal: "unsupportedRowType" },
+  { shape: "three rows including overtime", text: CLOCKS_AND_OVERTIME, refusal: "unsupportedRowType" },
   { shape: "duplicate clock-in rows", text: "사번\t구분\t1\n20007\t출근\t09:00\n\t출근\t10:00", refusal: "unsupportedRowType" },
   { shape: "clock-out without clock-in", text: "사번\t구분\t1\n20007\t퇴근\t18:00", refusal: "clockOutOnly" },
   { shape: "plain and paired rows mixed", text: "사번\t구분\t1\n20007\t\t9-18\n\t출근\t09:00\n\t퇴근\t18:00", refusal: "unlabelledMultiRow" },

@@ -3,6 +3,7 @@
 import type { components } from "@console/api/schema";
 import { NAME_TITLES, NUMBER_TITLES } from "../../../ui/sheet-grid/titles";
 import { parseDraft, type DraftCode } from "./grammar";
+import { label, readHourRows, rowTitleColumn, type PasteLeft } from "./paste-hours";
 
 type Pos = { r: number; c: number };
 
@@ -92,13 +93,16 @@ export function fillSchedule(cells: readonly CellFacts[], drafts: Drafts) {
   return { drafts: next, filled, skipped };
 }
 
-export type PasteRefusal = "employeeNumberHeader" | "employeeNumberRequired" | "dayHeaderRequired" | "wrongMonth" | "dayOutsideMonth" | "duplicateDay" | "unlabelledMultiRow" | "unsupportedRowType" | "clockOutOnly" | "noCells";
+export type PasteRefusal = "employeeNumberHeader" | "employeeNumberRequired" | "dayHeaderRequired" | "wrongMonth" | "dayOutsideMonth" | "duplicateDay" | "unlabelledMultiRow" | "unsupportedRowType" | "unknownRowTitle" | "clockOutOnly" | "noCells";
 export type PasteResult = {
   cells: { r: number; c: number; date: string; value: string }[];
   identities: { r: number; name: string; department: string }[];
   matched: number;
   missing: string[];
   ignoredColumns: string[];
+  /** Rows of a sheet of hours that hold no hours of their own: its totals, and hours beside clock times. */
+  ignoredRows?: string[];
+  left?: PasteLeft[];
   refusal: PasteRefusal | null;
 };
 
@@ -109,7 +113,6 @@ const MONTH_WORD = "\u{c6d4}";
 const DAY_WORD = "\u{c77c}";
 const YEAR_WORD = "\u{b144}";
 const WEEKDAYS = ["\u{c6d4}", "\u{d654}", "\u{c218}", "\u{baa9}", "\u{ae08}", "\u{d1a0}", "\u{c77c}"];
-const label = (s: string) => s.normalize("NFKC").trim().toLocaleLowerCase().replace(/\([^)]*\)/g, "").replace(/[\s:：·]/g, "");
 const hasAlias = (value: string, aliases: readonly string[]) => {
   const x = label(value);
   return aliases.some((a) => x === a || x.startsWith(a));
@@ -136,8 +139,11 @@ function rowKind(value: string): "in" | "out" | null {
   return null;
 }
 
-/** Parse a paste into a reviewed draft plan. Names and departments are display-only; only the declared employee number binds a row. */
-export function readPaste(text: string, numbers: readonly (string | null)[], days: readonly string[], anchor: Pos): PasteResult {
+/**
+ * Parse a paste into a reviewed draft plan. Names and departments are display-only; only the declared employee number binds a row.
+ * `planKind` (the kind of a person's planned day) comes with released hours: rows of hours under each person are then read too.
+ */
+export function readPaste(text: string, numbers: readonly (string | null)[], days: readonly string[], anchor: Pos, planKind?: (r: number, date: string) => string | undefined): PasteResult {
   const rows = text.replace(/\r/g, "").split("\n").map((line) => line.split("\t")).filter((row) => row.some((cell) => cell.trim() !== ""));
   const month = days[0]?.slice(0, 7) ?? "";
   const byNumber = new Map(numbers.map((n, i) => [n ? employeeKey(n) : "", i] as const).filter(([n]) => n));
@@ -193,18 +199,26 @@ export function readPaste(text: string, numbers: readonly (string | null)[], day
       seenDays.add(d.day);
       if (!dateByDay.has(d.day)) return empty("dayOutsideMonth");
     }
+    const body = rows.slice(header + 1);
+    if (planKind && roleCol < 0) roleCol = rowTitleColumn(body, [idCol, nameCol, departmentCol, ...dayCols.map((d) => d.col)]);
     const ignoredColumns = rows[header]!.flatMap((x, col) =>
       col !== idCol && col !== nameCol && col !== departmentCol && col !== roleCol && !dayCols.some((d) => d.col === col) && x.trim()
         ? [x.trim()]
         : [],
     );
+    const at = (row: readonly string[], col: number) => row[col]?.trim() ?? "";
+    const hourRows = planKind && readHourRows(body.map((row) => ({
+      number: employeeKey(at(row, idCol)), name: at(row, nameCol), department: at(row, departmentCol), title: at(row, roleCol), side: rowKind(at(row, roleCol)),
+      values: dayCols.map(({ col, day }) => ({ c: days.indexOf(dateByDay.get(day)!), date: dateByDay.get(day)!, value: at(row, col) })).filter((x) => x.value),
+    })), byNumber, planKind);
+    if (hourRows) return { ...hourRows, ignoredColumns };
     const records = new Map<number, { plain: Map<number, string>; in: Map<number, string>; out: Map<number, string> }>();
     const identities = new Map<number, { r: number; name: string; department: string }>();
     const missing = new Set<string>();
     const matched = new Set<number>();
     let currentNumber = "";
     let skippedWeekdayHeader = false;
-    for (const row of rows.slice(header + 1)) {
+    for (const row of body) {
       const rawNumber = employeeKey(row[idCol] ?? "");
       const roleValue = roleCol < 0 ? "" : (row[roleCol] ?? "").trim();
       const kind = roleValue ? rowKind(roleValue) : null;
@@ -217,7 +231,7 @@ export function readPaste(text: string, numbers: readonly (string | null)[], day
         continue;
       }
       if (!rawNumber && !roleValue && values.length) return empty(currentNumber ? "unlabelledMultiRow" : "employeeNumberRequired", [...missing], ignoredColumns);
-      if (roleValue && !kind) return empty("unsupportedRowType", [...missing], ignoredColumns);
+      if (roleValue && !kind) return empty(planKind ? "unknownRowTitle" : "unsupportedRowType", [...missing], ignoredColumns);
       const number = rawNumber || (kind ? currentNumber : "");
       if (rawNumber) currentNumber = rawNumber;
       if (!number && values.length) return empty("employeeNumberRequired", [...missing], ignoredColumns);

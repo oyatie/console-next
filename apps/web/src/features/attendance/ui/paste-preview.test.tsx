@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import type { PasteResult } from "../domain/grid";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 
@@ -45,4 +45,18 @@ test("a closed-month row is shown as locked and cannot be accepted", () => {
   const html = render(preview, [{ ...people[0]!, closed: true }]);
   expect(html).toContain("잠김 · 반영 안 함");
   expect(html).not.toContain("초안에 1칸 반영");
+});
+
+test("a sheet of hours names what it could not settle by person, once per reason, beside what goes in", () => {
+  const at = (day: string, words: string, why: NonNullable<PasteResult["left"]>[number]["why"], name = "Lee") => ({ number: name ? "20007" : "", name, date: `2026-10-${day}`, words, why });
+  const html = render({ ...preview, ignoredRows: ["sum"], left: [at("02", "late: 0:30", "rowTitle"), at("05", "late: 0:10", "rowTitle"), at("06", "a: 8 · b: 8", "rowsClash"), at("07", "a: 1", "excel_fraction", "")] });
+  expect(html).toContain(t("attendanceRecords.paste.preview.ignoredRows"));
+  expect(html).toContain("10-02 late: 0:30 · 10-05 late: 0:10");
+  const times = (id: "attendanceRecords.paste.left.rowTitle" | "attendanceRecords.paste.left.rowsClash" | "attendanceRecords.refusal.excel_fraction") => html.split(t(id)).length;
+  expect(times("attendanceRecords.paste.left.rowsClash")).toBeGreaterThan(1);
+  expect(times("attendanceRecords.paste.left.rowTitle")).toBe(times("attendanceRecords.paste.left.rowsClash"));
+  expect(times("attendanceRecords.refusal.excel_fraction")).toBe(times("attendanceRecords.paste.left.rowsClash"));
+  // The rest of the sheet still goes in.
+  expect(html).toContain(t("attendanceRecords.paste.preview.accept", { cells: 1 }));
+  expect(render(preview)).not.toContain(t("attendanceRecords.paste.preview.left"));
 });

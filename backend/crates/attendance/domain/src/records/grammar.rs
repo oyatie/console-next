@@ -20,9 +20,9 @@
 //!   read here, resolved against the day's plan by `resolve_value`.
 //!   Hours with no clock times: 8 · 8.5 · 8:30 (no dash) · 8h · 8h30m · 8 with the Korean
 //!     hours and minutes words ("sigan", "bun"); overtime 8+2 · 8h+2h · 8h then the Korean
-//!     overtime word ("yeonjang") and 2h · +2 alone (the schedule plus 2h); the Korean
-//!     holiday words ("hyuil", "hyuil geunmu"); the Korean night word ("yagan") and 2h, a
-//!     share of the hours already typed.
+//!     overtime word ("yeonjang") and 2h · +2 alone (the schedule plus 2h) · 0+4 (overtime
+//!     only); the Korean holiday words ("hyuil", "hyuil geunmu"); the Korean night word
+//!     ("yagan") and 2h, a share of the hours already typed.
 //! Refused: 9-18+2 (overtime on clock times: record the times), the Korean late-arrival
 //! and early-leave words ("jigak", "jotoe") (derived), 9 with the Korean hour suffix or
 //! 0900 alone (a clock time with no end), more than 24 hours, a night share above the

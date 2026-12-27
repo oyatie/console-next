@@ -132,6 +132,9 @@ pub(super) fn hours(v: &str) -> Option<Result<Hours, ParseRefusal>> {
     let read = || {
         let work = if blank(work) {
             None
+        } else if overtime.is_some() && amount(work) == Some(0) {
+            // `0+4` is overtime with no other hours; `+4` is the schedule and 4 more.
+            Some(0)
         } else {
             Some(positive(work)?)
         };

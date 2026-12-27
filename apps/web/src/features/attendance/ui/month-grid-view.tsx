@@ -214,9 +214,9 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     if (!document.activeElement?.matches("button, a, input, select, textarea")) table.current?.focus({ preventScroll: true });
     onArrived();
   }, [drawn, onArrived]);
-  const box = useRef({ rows, focus: f, held, heldNote });
+  const box = useRef({ rows, focus: f, held, heldNote, declaredHours });
   useEffect(() => {
-    box.current = { rows, focus: f, held, heldNote };
+    box.current = { rows, focus: f, held, heldNote, declaredHours };
   });
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
@@ -225,10 +225,10 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
       const text = e.clipboardData?.getData("text/plain");
       if (!text) return;
       e.preventDefault();
-      const { rows: rs, focus, held: shownOnly, heldNote: refuse } = box.current;
+      const { rows: rs, focus, held: shownOnly, heldNote: refuse, declaredHours: hours } = box.current;
       if (!focus) return;
       if (shownOnly) return refuse();
-      const plan = readPaste(text, rs.map((r) => r.employee_number ?? null), days, focus);
+      const plan = readPaste(text, rs.map((r) => r.employee_number ?? null), days, focus, hours ? (r, date) => cellOn(rs[r]!, date)?.plan_kind : undefined);
       const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), on: (date: string) => Boolean(cellOn(row, date)) }));
       const bases = plan.cells.map((cell) => {
         const row = rs[cell.r]!;

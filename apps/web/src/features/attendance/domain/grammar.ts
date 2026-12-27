@@ -6,8 +6,8 @@
 //   = (as scheduled) · x (absent) · o (outside work) · business trip
 //   day off, shift codes (D, S1 …) and leave words are read here; the save resolves them against the day's plan.
 //   hours with no clock times: 8 · 8.5 · 8:30 (no dash) · 8h · 8h30m · the hours and minutes words; overtime 8+2 · 8h+2h
-//   · 8h, the overtime word, 2h · +2 alone (the schedule plus 2h); the holiday words; the night word and 2h, a share of the
-//   hours already typed.
+//   · 8h, the overtime word, 2h · +2 alone (the schedule plus 2h) · 0+4 (overtime only); the holiday words; the night word
+//   and 2h, a share of the hours already typed.
 // Refused: 9-18+2 (overtime on clock times), status words (derived from times), a lone clock time (9 with the hour mark,
 // 0900), more than 24 hours, a night share above the hours, 0.375 (an Excel fraction), an ambiguous code, unconfirmed
 // policy-long spans, 22-6 without the + off a night plan. Until hours entry is released the hours are refused as before.
@@ -154,7 +154,7 @@ const HOUR_UNITS = [...WORDS.hours, "h", "H"];
  * `8` · `8.5` · `8:30` · `8h` · `8.5h` · `8h30m` · `90m`, or with the hours and minutes words → minutes. A unit-less fraction
  * below one hour (`0.5`) is an Excel time, not hours. A fraction must make whole minutes, counted in integers.
  */
-function amount(raw: string): number | null {
+export function amount(raw: string): number | null {
   const s = trimSpaces(raw);
   const whole = (h: string, m: number) => {
     const t = h.replace(/ +$/, "");
@@ -226,7 +226,8 @@ function hours(v: string): { ok: true; hours: Hours } | { ok: false; code: Parse
     return m !== null && m > 0 ? m : null;
   };
   const unreadable = { ok: false, code: "entry_unreadable" } as const;
-  const workMinutes = blank(work) ? null : positive(work);
+  // 0+4 is overtime with no other hours; +4 is the schedule and 4 more.
+  const workMinutes = blank(work) ? null : overtimeRaw !== null && amount(work) === 0 ? 0 : positive(work);
   if (!blank(work) && workMinutes === null) return unreadable;
   const overtime = positive(overtimeRaw);
   const night = positive(nightRaw);

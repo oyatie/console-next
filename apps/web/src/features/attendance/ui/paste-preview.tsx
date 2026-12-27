@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t, type MessageId } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
+import { SectionHead } from "../../../ui/card/section-head";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Sheet } from "../../../ui/sheet/sheet";
 import { Table, type Column } from "../../../ui/table";
 import type { PasteRefusal, PasteResult } from "../domain/grid";
+import type { PasteLeft } from "../domain/paste-hours";
+import { refusalText } from "../present";
 
 export type PastePerson = { employee_id: string; employee_number: string | null; name: string; own: boolean; closed: boolean; /** Whether the person is on the sheet that day; every day when absent. */ on?: (date: string) => boolean };
 type PreviewRow = { key: string; employeeNumber: string | null; name: string; sourceName: string | null; department: string | null; writable: boolean; values: Record<string, string> };
@@ -18,8 +21,14 @@ const refusalKey: Record<PasteRefusal, MessageId> = {
   duplicateDay: "attendanceRecords.paste.refusal.duplicateDay",
   unlabelledMultiRow: "attendanceRecords.paste.refusal.unlabelledMultiRow",
   unsupportedRowType: "attendanceRecords.paste.refusal.unsupportedRowType",
+  unknownRowTitle: "attendanceRecords.paste.refusal.unknownRowTitle",
   clockOutOnly: "attendanceRecords.paste.refusal.clockOutOnly",
   noCells: "attendanceRecords.paste.refusal.noCells",
+};
+
+const whyText = (why: PasteLeft["why"]) => {
+  if (why === "rowTitle" || why === "rowsClash" || why === "noBasicHours") return t(`attendanceRecords.paste.left.${why}`);
+  return why === "clockOutOnly" || why === "employeeNumberRequired" ? t(refusalKey[why]) : refusalText(why);
 };
 
 const takes = (person: PastePerson | undefined, date: string) => Boolean(person && !person.own && !person.closed && (person.on?.(date) ?? true));
@@ -38,6 +47,12 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
     groups.set(person.employee_id, row);
   }
   const rows = [...groups.values()];
+  // One line per person and reason, with every day it holds.
+  const left = new Map<string, PasteLeft & { values: string }>();
+  for (const x of plan.left ?? []) {
+    const key = `${x.number}|${x.name}|${x.why}`, before = left.get(key), value = `${x.date.slice(5)} ${x.words}`;
+    left.set(key, { ...x, values: before ? `${before.values} · ${value}` : value });
+  }
   const dates = [...new Set(plan.cells.map((cell) => cell.date))].sort();
   const cells = plan.cells.length;
   const writable = plan.cells.filter((cell) => takes(people[cell.r], cell.date)).length;
@@ -66,7 +81,22 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
       <KeyValue items={[
         ...(plan.missing.length ? [{ key: "missing", label: t("attendanceRecords.paste.preview.missing"), value: plan.missing.join(" · ") }] : []),
         ...(plan.ignoredColumns.length ? [{ key: "ignored", label: t("attendanceRecords.paste.preview.ignored"), value: plan.ignoredColumns.join(" · ") }] : []),
+        ...(plan.ignoredRows?.length ? [{ key: "ignoredRows", label: t("attendanceRecords.paste.preview.ignoredRows"), value: plan.ignoredRows.join(" · ") }] : []),
       ]} />
+      {left.size > 0 && <>
+        <SectionHead id="att-paste-left" level={3}>{t("attendanceRecords.paste.preview.left")}</SectionHead>
+        <Table
+          label={t("attendanceRecords.paste.preview.left")}
+          rows={[...left]}
+          rowId={([key]) => key}
+          columns={[
+            { header: t("attendanceRecords.grid.number"), cell: ([, x]) => x.number || "–", fit: true },
+            { header: t("attendanceRecords.grid.name"), cell: ([, x]) => x.name || "–", fit: true },
+            { header: t("attendanceRecords.paste.preview.values"), cell: ([, x]) => x.values },
+            { header: t("attendanceRecords.paste.preview.why"), cell: ([, x]) => whyText(x.why) },
+          ]}
+        />
+      </>}
       {rows.length > 0 && (
         <Table
           label={t("attendanceRecords.paste.preview.table")}
