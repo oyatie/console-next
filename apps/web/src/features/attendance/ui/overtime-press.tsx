@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { chunk } from "../../../lib/chunk-guard";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { Button } from "../../../ui/button/button-base";
 import type { ButtonSize } from "../../../ui/button/button-class";
-import { decideOvertimeDays, refusalCode, type OvertimeDay, type OvertimeDaysReceipt } from "../api";
+import { decideOvertimeDays, type OvertimeDay, type OvertimeDaysReceipt } from "../api";
 import { cellKey } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { refusalText } from "../present";
 import s from "./records.module.css";
-
-// Needed only after a refusal for an unlinked account.
-const LinkMyRecord = lazy(() => chunk(import("../../../reference/person/ui/link-my-record")).then((m) => ({ default: m.LinkMyRecord })));
 
 const REASONS = ["OWN", "NOT_ALLOWED", "MONTH_CLOSED", "NOT_OVER", "CHANGED"] as const;
 const amount = (count: number, minutes: number) => t("attendance.overtime.press.amount", { count, minutes: duration(minutes) });
@@ -56,7 +52,6 @@ export function useOvertimePress() {
     decide,
     told,
     error: command.error,
-    reset: command.reset,
     pending: command.isPending,
     may: access.data !== undefined && accessRefusal(access.data, { domain: "attendance", level: "approve" }) === null,
   };
@@ -79,10 +74,9 @@ export function OvertimeTold({ press, undo = true }: { press: Press; undo?: bool
   return (
     <>
       <CommandError error={press.error} own={refusalText} />
-      {refusalCode(press.error) === "overtime_approver_employee_required" && <Suspense fallback={null}><LinkMyRecord onLinked={press.reset} /></Suspense>}
       {press.told && (
         <div className={s.filterPair}>
-          <p role="status" className="muted">{press.told.text}</p>
+          <div role="status" className="muted t-sm">{press.told.text}</div>
           {undo && press.told.action && <Button size="sm" variant="ghost" onClick={press.told.action.onPress}>{press.told.action.label}</Button>}
         </div>
       )}
