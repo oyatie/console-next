@@ -113,3 +113,35 @@ pub(super) fn national_pension_basis(
         declared => national_pension_standard_income(declared.unwrap_or(remuneration_won), limit),
     }
 }
+
+/// The monthly income from which somebody under 60 hours a month is insured all the same: the amount the minister
+/// sets under art. 2 no. 4 (d) of the Enforcement Decree of the National Pension Act.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PensionIncomeThreshold {
+    pub period: EffectivePeriod,
+    pub amount_won: i64,
+    pub source_url: &'static str,
+    pub retrieved_on: Date,
+}
+
+#[must_use]
+pub fn national_pension_income_thresholds() -> Vec<PensionIncomeThreshold> {
+    // Set anew every three years, counted from 2022-07-01; it stayed the same in 2025.
+    vec![PensionIncomeThreshold {
+        period: EffectivePeriod::new(date!(2022 - 01 - 01), Some(date!(2028 - 07 - 01))),
+        amount_won: 2_200_000,
+        source_url: "https://nps.or.kr/pnsinfo/ntpsklg/getOHAF0016M0.do",
+        retrieved_on: date!(2026 - 12 - 28),
+    }]
+}
+
+pub fn national_pension_income_threshold_on(
+    day: Date,
+) -> Result<PensionIncomeThreshold, KernelError> {
+    national_pension_income_thresholds()
+        .into_iter()
+        .find(|threshold| threshold.period.contains(day))
+        .ok_or_else(|| {
+            KernelError::validation(format!("missing pension income threshold for {day}"))
+        })
+}

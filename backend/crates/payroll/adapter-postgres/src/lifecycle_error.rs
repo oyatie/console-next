@@ -50,6 +50,14 @@ pub enum LifecycleError {
         employee_display_name: String,
         refusal: KernelError,
     },
+    /// The record of these people contradicts the reason given for taking no pension.
+    #[error("{}: {}", .refusal.message, .names.join(", "))]
+    NotUninsured {
+        names: Vec<String>,
+        /// The monthly income from which they are insured, where that is what contradicts it.
+        insured_from_won: Option<i64>,
+        refusal: KernelError,
+    },
     #[error(transparent)]
     Db(#[from] DbError),
 }
@@ -99,7 +107,9 @@ impl LifecycleError {
             Self::NotFound => KernelError::not_found("run not found"),
             Self::Validation(_) => KernelError::validation(message),
             Self::Refused(err) => err,
-            Self::SourceRefused { refusal, .. } => KernelError { message, ..refusal },
+            Self::SourceRefused { refusal, .. } | Self::NotUninsured { refusal, .. } => {
+                KernelError { message, ..refusal }
+            }
             Self::InvalidTransition(_) => KernelError::invalid_transition(message),
             Self::InvalidState(_)
             | Self::PreflightBlocked(_)

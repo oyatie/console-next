@@ -117,10 +117,14 @@ properties:
             counted_in: { type: string, pattern: "^\\d{4}-\\d{2}$", description: The payroll month of the earlier run that counted them as zero; absent for this run. }
       pension_not_insured:
         type: boolean
-        description: "On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 for someone whose age on
-          file does not say why: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60,
-          NEXT_MONTH (insured from the next month on, so asked again then), LEAVE, SHORT_HOURS, PUBLIC_PENSION,
-          FOREIGN_SCHEME or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed."
+        description: "On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why:
+          nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the
+          next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension),
+          FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60,
+          PUBLIC_PENSION, FOREIGN and OPTED_OUT hold for later runs too, LEAVE while a leave on file covers the whole
+          month; the others are asked again. SHORT_HOURS is refused with 422 pension_income_insured where the income is
+          insured all the same (error.details.insured_from_won), and UNDER_A_MONTH with 422 pension_month_over the
+          second month running in one employment; error.details.names says whose. Nothing is stored then."
   linked_refs:
     type: array
     description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the

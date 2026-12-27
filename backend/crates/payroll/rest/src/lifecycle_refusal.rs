@@ -52,6 +52,14 @@ impl RestError {
                 }
                 Self::from_kernel(err.into_kernel_error()).with_details(Some(details))
             }
+            E::NotUninsured {
+                ref names,
+                insured_from_won,
+                ..
+            } => {
+                let details = json!({ "names": names, "insured_from_won": insured_from_won });
+                Self::from_kernel(err.into_kernel_error()).with_details(Some(details))
+            }
             E::StepUpRequired => Self::new(
                 StatusCode::PRECONDITION_REQUIRED,
                 "passkey_step_up_required",

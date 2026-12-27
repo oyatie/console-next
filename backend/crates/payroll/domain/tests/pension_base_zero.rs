@@ -3,6 +3,7 @@
 //! A pension base of 0 says that the person is not insured; any other base below the lower limit is raised to it.
 use console_payroll_domain::{
     DeductionCode, LineCalculationInput, VerifiedNtsTaxRow, build_line_calculation,
+    national_pension_income_threshold_on,
 };
 use time::macros::date;
 
@@ -42,4 +43,13 @@ fn a_base_of_zero_takes_no_pension_and_every_other_base_keeps_the_limits() {
         assert_eq!(others, 100_660 + 13_220 + 25_200, "{declared:?}");
         assert_eq!(line.net_won, 2_800_000 - others - pension, "{declared:?}");
     }
+}
+
+/// The amount is set for three years at a time, so the day after its last one has none until it is looked up.
+#[test]
+fn short_hours_are_insured_from_an_amount_with_an_end() {
+    let on = |day| national_pension_income_threshold_on(day).map(|threshold| threshold.amount_won);
+    assert_eq!(on(date!(2022 - 01 - 01)).unwrap(), 2_200_000);
+    assert_eq!(on(date!(2028 - 06 - 30)).unwrap(), 2_200_000);
+    assert!(on(date!(2028 - 07 - 01)).is_err());
 }

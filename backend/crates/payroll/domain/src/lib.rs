@@ -25,7 +25,7 @@ pub use line_calculation::{
     build_line_calculation_for_assessment,
 };
 use premium_bands::national_pension_basis;
-pub use premium_bands::{health_premium_band_on, health_premium_bands, national_pension_limit_on};
+pub use premium_bands::*;
 pub use statutory_rates::{reference_value, statutory_contribution_rates};
 pub use withholding_annex::{
     simplified_withholding_table_instruments, withholding_table_instrument_on,

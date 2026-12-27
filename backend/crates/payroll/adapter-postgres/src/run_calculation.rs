@@ -207,6 +207,15 @@ pub async fn calculate_run_with_options_in_tx(
                             })
                         })
                         .collect();
+                    if computed.pension_standard_monthly_income_won == Some(0)
+                        && let Some(because) = row.try_get::<Option<String>, _>("no_pension")?
+                    {
+                        for pension in &mut deductions {
+                            if pension["code"] == DeductionCode::NationalPension.as_str() {
+                                pension["none_because"] = json!(because);
+                            }
+                        }
+                    }
                     let provisional_rate_codes = computed
                         .calc
                         .lines

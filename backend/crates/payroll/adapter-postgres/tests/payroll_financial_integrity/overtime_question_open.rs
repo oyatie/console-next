@@ -102,6 +102,28 @@ impl Desk {
         next
     }
 
+    /// Somebody else on the run.
+    pub async fn join(&self, run: Uuid, name: &str) -> Uuid {
+        let who = seed_employee(&self.owner, self.org, name, name).await;
+        self.place(run, who, name).await;
+        who
+    }
+
+    pub async fn place(&self, run: Uuid, who: Uuid, name: &str) {
+        sqlx::query(
+            "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, \
+               employee_display_name, employee_company, gross_pay_source_present, nts_tax_row_status, legal_entity_id, workplace_id) \
+             SELECT org_id, run_id, $2, $2::text, $3, 'Acme', true, 'VERIFIED_SOURCE_ROW', legal_entity_id, workplace_id \
+             FROM payroll_draft_lines WHERE run_id = $1 LIMIT 1",
+        )
+        .bind(run)
+        .bind(who)
+        .bind(name)
+        .execute(&self.owner)
+        .await
+        .unwrap();
+    }
+
     async fn upload(&self, run: Uuid, who: Uuid, revision: i32, overtime: i64, itemized: bool) {
         self.record(run, pay(who, revision, overtime, itemized))
             .await;
@@ -154,13 +176,23 @@ impl Desk {
         action: &'static str,
         reason: &'static str,
     ) -> Result<(), String> {
+        self.resolve_all(run, vec![id], action, reason).await
+    }
+
+    pub async fn resolve_all(
+        &self,
+        run: Uuid,
+        ids: Vec<Uuid>,
+        action: &'static str,
+        reason: &'static str,
+    ) -> Result<(), String> {
         let (org, actor) = (*self.org.as_uuid(), self.actor);
         with_org_conn::<_, _, PgPayrollError>(&self.rt, self.org, move |tx| {
             Box::pin(async move {
                 let version = load_payroll_decision_version_in_tx(tx, org, run)
                     .await?
                     .unwrap();
-                resolve_exceptions_in_tx(tx, run, [id], actor, action, Some(reason), &version)
+                resolve_exceptions_in_tx(tx, run, ids, actor, action, Some(reason), &version)
                     .await?;
                 Ok(())
             })
