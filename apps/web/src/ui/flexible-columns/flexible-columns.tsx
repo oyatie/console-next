@@ -162,7 +162,9 @@ export function FlexibleColumns({ list, record, related, onSelect, onOpen, onFin
     const root = rootRef.current;
     if (!root) return;
     // Any other key, click or input may change what the warning was about, so the next Escape asks again.
-    const disarm = () => setArmedFor(null);
+    // Drawn after the event: drawing before the field's own handler ran would put the field back to its old value.
+    let armed = armedFor;
+    const disarm = () => { armed = null; setTimeout(() => setArmedFor(null)); };
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target;
       if (!(target instanceof Node) || !root.contains(target)) return;
@@ -179,7 +181,7 @@ export function FlexibleColumns({ list, record, related, onSelect, onOpen, onFin
       // A key held down is one press.
       if (e.repeat) return;
       if (full && onFull && !window.matchMedia("(max-width: 639px)").matches) onFull(false);
-      else if (!armedFor && activePane && hasUnsavedInput(activePane)) setArmedFor(closingKey);
+      else if (!armed && activePane && hasUnsavedInput(activePane)) setArmedFor(closingKey);
       else closePane((openRelated ?? openRecord)!);
     };
     document.addEventListener("keydown", onKeyDown, true);

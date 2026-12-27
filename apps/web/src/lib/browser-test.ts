@@ -70,6 +70,28 @@ export const pressOnceDrawn = (button: Locator, ...texts: string[]) => button.ev
   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 }), texts);
 
+/**
+ * Lets a test hold React's next drawing back, as a busy machine does, so that an answer waits to be drawn while the
+ * person types. Ask for it before the page opens; drawings that an event brings with it still happen.
+ */
+export async function holdDrawing(page: Page) {
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    let held = false;
+    MessagePort.prototype.postMessage = function (...message: unknown[]) {
+      const send = () => Reflect.apply(post, this, message);
+      if (held) waiting.push(send);
+      else send();
+    };
+    (window as unknown as { hold: (on: boolean) => void }).hold = on => {
+      held = on;
+      if (!on) for (const send of waiting.splice(0)) send();
+    };
+  });
+  return (on: boolean) => page.evaluate(value => (window as unknown as { hold: (on: boolean) => void }).hold(value), on);
+}
+
 /** The trigger of the `SelectField` with this label: its name is the shown value, a space, then the label. */
 export const selectTrigger = (page: Page, label: string) =>
   page.getByRole("button", { name: new RegExp(` ${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });

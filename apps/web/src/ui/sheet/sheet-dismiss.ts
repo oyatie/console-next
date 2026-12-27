@@ -112,6 +112,8 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     observer.observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-form-value"] });
     return () => observer.disconnect();
   }, [controlled, refresh]);
+  // For `onChangeCapture` only, which React runs together with the field's own handler. `onInputCapture` runs before it:
+  // the sheet would draw in between and put a field held in state back to its old value, and what was typed is gone.
   const onInput = (_event: FormEvent) => {
     refresh();
     disarm();

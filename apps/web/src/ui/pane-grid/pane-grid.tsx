@@ -217,9 +217,11 @@ export function PaneGrid({
     const root = rootRef.current;
     if (!root) return;
     // Any other key, click or input may change what the warning was about, so the next Escape asks again.
+    // Drawn after the event: drawing before the field's own handler ran would put the field back to its old value.
     const disarm = (e?: Event) => {
       clickedRef.current = e?.type === "click" ? liveRef.current.armedFor : null;
-      setArmedFor(null);
+      liveRef.current.armedFor = null;
+      setTimeout(() => setArmedFor(null));
     };
     const onKeyDown = (e: KeyboardEvent) => {
       const { openRecord: rec, openRelated: rel, full: isFull, onFull: setFull, closingKey: closing, armedFor: warned } = liveRef.current;
