@@ -1,5 +1,6 @@
 use super::register::RegisterQuery;
 use crate::{HrError, HrService};
+use console_hr_domain::import::grid::column_letter;
 use console_platform_authz::Principal;
 use console_platform_excel::umya_spreadsheet;
 use serde::Deserialize;
@@ -48,9 +49,11 @@ impl HrService {
         let sheet = book
             .sheet_mut(0)
             .map_err(|_| HrError::internal("workbook has no sheet"))?;
+        sheet.set_name(page.as_of.as_str());
         sheet
             .cell_mut((1u32, 1u32))
             .set_value(format!("{} · {}", page.workplace_name, page.as_of));
+        let mut widths = vec![0; page.headers.len()];
         for (n, row) in std::iter::once(&page.headers)
             .chain(page.items.iter().map(|r| &r.cells))
             .enumerate()
@@ -59,12 +62,21 @@ impl HrService {
                 .map_err(|_| HrError::internal("register exceeds workbook row limit"))?
                 + 2;
             for (x, value) in row.iter().enumerate() {
+                // A Korean letter takes two of the column's digits; longer text wraps.
+                let wide = value.chars().map(|c| 1 + u32::from(!c.is_ascii())).sum();
+                widths[x] = u32::max(widths[x], wide);
                 let x = u32::try_from(x)
                     .map_err(|_| HrError::internal("register exceeds workbook column limit"))?
                     + 1;
                 // Typed string cells: employee text is never treated as a spreadsheet formula.
                 sheet.cell_mut((x, y)).set_value_string(value);
+                sheet.style_mut((x, y)).alignment_mut().set_wrap_text(true);
             }
+        }
+        for (x, wide) in (0..).zip(widths) {
+            sheet
+                .column_dimension_mut(&column_letter(x))
+                .set_width(f64::from(wide.min(40) + 2));
         }
         let mut bytes = Vec::new();
         umya_spreadsheet::writer::xlsx::write_writer(&book, &mut bytes)

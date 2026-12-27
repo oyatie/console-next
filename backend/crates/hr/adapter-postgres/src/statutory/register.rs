@@ -150,8 +150,11 @@ impl HrService {
             push_reach_at_unit(&mut q, &reach, unit);
             if let Some(export_reach) = &export_reach { q.push(" AND "); push_reach_at_unit(&mut q, export_reach, unit); }
             q.push(") SELECT * FROM filtered");
-            if !all && let Some(after) = query.after { q.push(" WHERE employee_id > ").push_bind(after); }
-            q.push(" ORDER BY employee_id");
+            // The cursor is the last row's person; their number is read again, so the page after them starts at its place.
+            if !all && let Some(after) = query.after {
+                q.push(" WHERE (COALESCE(employee_number, ''), employee_id) > (SELECT COALESCE(a.employee_number, ''), a.id FROM employees a WHERE a.org_id = (SELECT org_id FROM point) AND a.id = ").push_bind(after).push(")");
+            }
+            q.push(" ORDER BY COALESCE(employee_number, ''), employee_id");
             let limit = query.limit.unwrap_or(100).clamp(1, 200);
             if !all { q.push(" LIMIT ").push_bind(i64::try_from(limit).unwrap_or(200) + 1); }
             let rows = q.build().fetch_all(tx.as_mut()).await?;
@@ -162,8 +165,7 @@ impl HrService {
             let more = !all && rows.len() > limit;
             let mut items = Vec::new();
             for row in rows.into_iter().take(if all {usize::MAX} else {limit}) {
-                let mut cells = register_cells(&row, !all)?;
-                if cells[13].is_empty() { cells[14].clear(); }
+                let cells = register_cells(&row, !all)?;
                 items.push(RegisterRow { employee_id: row.try_get("employee_id")?, missing: gaps(&cells), cells });
             }
             let ids = items.iter().map(|i| i.employee_id).collect::<Vec<_>>();

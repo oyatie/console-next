@@ -259,6 +259,9 @@ async fn statutory_register_is_dated_nonblocking_and_exports_all_rows_safely(poo
     assert_eq!(sheet.cell("A3").unwrap().value(), "=1+1");
     assert!(sheet.cell("A3").unwrap().formula().is_empty());
     assert_eq!(sheet.cell("D3").unwrap().value(), "1990-01-01");
+    assert_eq!(sheet.name(), "2026-09-02");
+    // Wide enough for the date it holds, not the default that cuts it.
+    assert!(sheet.column_dimension("D").unwrap().width() >= 12.0);
     let printed: serde_json::Value =
         serde_json::from_slice(&export("pdf", "AUDIT_RESPONSE").await.unwrap().bytes).unwrap();
     assert_eq!(printed["items"][0]["cells"][1], "<Kim>&");
@@ -285,4 +288,78 @@ async fn statutory_register_is_dated_nonblocking_and_exports_all_rows_safely(poo
             .total,
         1
     );
+}
+
+/// Two more people of the world's workplace, numbered out of the order their ids come in.
+async fn colleagues(pool: &PgPool, w: &world::World) -> [Uuid; 2] {
+    let mut ids = [Uuid::nil(); 2];
+    let mut tx = pool.begin().await.unwrap();
+    for (at, number) in ["E-000031", "E-000009"].into_iter().enumerate() {
+        ids[at] = support::employee(pool, w.tenant.org, number, number, "ACTIVE").await;
+        sqlx::query("SET LOCAL session_replication_role = replica")
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        // The lower number always holds the higher id.
+        let id = Uuid::from_u128(u128::MAX - 1 - (1 - at as u128));
+        sqlx::query("UPDATE employees SET id = $2, hire_on = '2026-09-01' WHERE id = $1")
+            .bind(ids[at])
+            .bind(id)
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        ids[at] = id;
+        sqlx::query("INSERT INTO employment_assignments (org_id,employee_id,legal_entity_id,workplace_id,valid_from,cause,command_id) VALUES ($1,$2,$3,$4,'2026-09-01','MIGRATION',gen_random_uuid())")
+            .bind(w.tenant.org).bind(id).bind(w.entity).bind(w.site).execute(tx.as_mut()).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    ids
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_register_comes_by_employee_number_on_every_page_and_in_the_file(pool: PgPool) {
+    let w = world(&pool).await;
+    colleagues(&pool, &w).await;
+    let p = principal(w.tenant.org, w.user);
+    let hr = &w.tenant.hr;
+    let mut paged = Vec::new();
+    let mut after = None;
+    loop {
+        let mut query = register(w.site, "2026-09-02");
+        query.after = after;
+        let page = hr.worker_register(p.clone(), query).await.unwrap();
+        assert_eq!(page.total, 3);
+        paged.extend(page.items.into_iter().map(|row| row.cells[0].clone()));
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(paged, ["=1+1", "E-000009", "E-000031"]);
+    let file = hr
+        .export_worker_register(
+            p,
+            register(w.site, "2026-09-02"),
+            RegisterExport {
+                format: "pdf".into(),
+                export_purpose: Some("AUTHORITY_SUBMISSION".into()),
+            },
+        )
+        .await
+        .unwrap();
+    let printed: Value = serde_json::from_slice(&file.bytes).unwrap();
+    let numbers: Vec<_> = printed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["cells"][0].as_str().unwrap())
+        .collect();
+    assert_eq!(numbers, ["=1+1", "E-000009", "E-000031"]);
+    let purpose: String =
+        sqlx::query_scalar("SELECT export_purpose FROM excel_export_logs WHERE org_id = $1")
+            .bind(w.tenant.org)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(purpose, "AUTHORITY_SUBMISSION");
 }
