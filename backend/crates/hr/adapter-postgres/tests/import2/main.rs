@@ -54,6 +54,7 @@ mod restricted_remap;
 mod rollback;
 mod rollback_burst;
 mod roster_emergency;
+mod roster_excel;
 mod roster_facts;
 mod roster_file;
 mod roster_identity;

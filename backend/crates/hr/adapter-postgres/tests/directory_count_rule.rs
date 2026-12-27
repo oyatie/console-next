@@ -83,6 +83,7 @@ async fn directory_statuses_filters_and_facets_follow_the_same_count_rule_as_the
                 ExportPurposeQuery {
                     export_purpose: Some("INTERNAL_REVIEW".into()),
                     layout: None,
+                    columns: None,
                 },
             )
             .await

@@ -95,6 +95,7 @@ async fn scoped_directory_home_and_exit_actions_share_the_current_node(pool: PgP
                 ExportPurposeQuery {
                     export_purpose: Some("INTERNAL_REVIEW".into()),
                     layout: None,
+                    columns: None,
                 },
             )
             .await

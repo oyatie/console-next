@@ -121,6 +121,33 @@ parameters:
     type: string
     enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
   description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
+- name: sort
+  in: query
+  required: false
+  schema:
+    type: string
+    enum:
+    - name
+    - -name
+    - employee_number
+    - -employee_number
+    - hire_date
+    - -hire_date
+    - org_unit
+    - -org_unit
+  description: The file's order, as the list's. Without it, by company and name.
+- name: columns
+  in: query
+  required: false
+  schema:
+    type: string
+  description: >-
+    The standard layout's columns, comma-separated and in this order, each once: name, employee_number, company, workplace,
+    org_unit (the department's path below its workplace), position, position_kind, grade, employment_type, hire_date,
+    employment_status, exit_date, job, contract_end_date, leave_remaining, birth_date, sex, phone, address, or rf:<id> for a
+    field the company added. The header row then holds these keys and states are codes, for the client to word. birth_date,
+    sex, phone and address need employee_directory_manage (403 without it) and are masked for people the caller does not
+    edit. The access log event names the columns. Without this parameter the columns are the import form's.
 - name: layout
   in: query
   required: false

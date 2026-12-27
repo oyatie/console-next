@@ -9777,7 +9777,7 @@ paths:
         required: false
         schema:
           type: string
-          enum: [AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
+          enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
         description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
       responses:
         '200':
@@ -10517,7 +10517,9 @@ paths:
       summary: Export standardized employee directory CSV
       description: Exports canonical employee fields only. Raw import ledger values, payroll data, account numbers, resident
         identifiers, and import provenance are not included. Takes the GET /api/v1/employees filters and every matching
-        row (no cap), streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required;
+        row (no cap), headed and worded as the Korean import form (name, employee number, legal entity, workplace, department,
+        job, title, employment type, hire date, employment status, exit date, leave left), so the file can be loaded again;
+        streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required;
         the download is logged (excel_export_logs and an employee.export access log event with the row count) before the
         first byte, and a refusal is logged as employee.export_refused.
       security:
@@ -10630,8 +10632,35 @@ paths:
         required: true
         schema:
           type: string
-          enum: [AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
+          enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
         description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - name
+          - -name
+          - employee_number
+          - -employee_number
+          - hire_date
+          - -hire_date
+          - org_unit
+          - -org_unit
+        description: The file's order, as the list's. Without it, by company and name.
+      - name: columns
+        in: query
+        required: false
+        schema:
+          type: string
+        description: >-
+          The standard layout's columns, comma-separated and in this order, each once: name, employee_number, company, workplace,
+          org_unit (the department's path below its workplace), position, position_kind, grade, employment_type, hire_date,
+          employment_status, exit_date, job, contract_end_date, leave_remaining, birth_date, sex, phone, address, or rf:<id> for a
+          field the company added. The header row then holds these keys and states are codes, for the client to word. birth_date,
+          sex, phone and address need employee_directory_manage (403 without it) and are masked for people the caller does not
+          edit. The access log event names the columns. Without this parameter the columns are the import form's.
       - name: layout
         in: query
         required: false
@@ -10640,6 +10669,8 @@ paths:
           enum: [standard, register]
           default: standard
         description: >-
+          register is kept for clients released before GET /api/v1/statutory/worker-register/export, which writes the same
+          register for one workplace on any date; the web client no longer asks for it.
           register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as
           employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일
           (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일

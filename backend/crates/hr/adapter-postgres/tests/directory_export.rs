@@ -18,6 +18,7 @@ fn purpose(value: Option<&str>) -> ExportPurposeQuery {
     ExportPurposeQuery {
         export_purpose: value.map(str::to_owned),
         layout: None,
+        columns: None,
     }
 }
 
@@ -148,6 +149,7 @@ async fn both_export_layouts_record_exact_filtered_subjects_from_the_stream_snap
                 ExportPurposeQuery {
                     export_purpose: Some("INTERNAL_REVIEW".into()),
                     layout: layout.map(str::to_owned),
+                    columns: None,
                 },
             )
             .await

@@ -104,6 +104,7 @@ async fn legacy_and_bound_joiners_share_list_total_facets_and_export(pool: PgPoo
             ExportPurposeQuery {
                 export_purpose: Some("INTERNAL_REVIEW".to_owned()),
                 layout: None,
+                columns: None,
             },
         )
         .await

@@ -70,6 +70,7 @@ async fn register_layout_writes_the_form_16_columns_and_derives_the_retirement_d
             ExportPurposeQuery {
                 export_purpose: Some("AUDIT_RESPONSE".to_owned()),
                 layout: Some("register".to_owned()),
+                columns: None,
             },
         )
         .await
@@ -118,6 +119,7 @@ async fn register_layout_is_refused_to_a_reader_without_manage(pool: PgPool) {
     let export = |layout: &str| ExportPurposeQuery {
         export_purpose: Some("AUDIT_RESPONSE".to_owned()),
         layout: Some(layout.to_owned()),
+        columns: None,
     };
 
     let Err(err) =

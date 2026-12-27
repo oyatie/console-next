@@ -22,6 +22,7 @@ use crate::authz::{HrReach, Tier, hr_reach_in};
 use crate::clock::today_kst;
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::directory::read_as_of;
+use crate::directory::read_export_columns::ExportColumns;
 use crate::directory::read_export_register::ExportLayout;
 use crate::directory::read_filters::{
     EmployeeListFilters, EmployeeListQuery, counted_employees, push_filtered_from,
@@ -77,6 +78,8 @@ pub struct ExportPurposeQuery {
     pub export_purpose: Option<String>,
     /// `standard` (default) or `register` (worker register columns).
     pub layout: Option<String>,
+    /// The standard layout's columns by key, in this order; without them, the import form's.
+    pub columns: Option<String>,
 }
 
 /// The CSV body, in order; an `Err` ends the download early.
@@ -226,6 +229,14 @@ impl HrService {
             EmployeeListFilters::from_query(&query, &principal.branch_scope)?.with_reach(reach);
         let layout = ExportLayout::parse(purpose.layout.as_deref())?;
         read_as_of::validate_export_as_of(layout, filters.as_of)?;
+        let mut columns = ExportColumns::parse(purpose.columns.as_deref(), &principal)?;
+        if layout == ExportLayout::Register && columns.is_some() {
+            return Err(HrError::validation(
+                "columns are chosen for the standard layout only",
+            ));
+        }
+        let chosen = columns.as_ref().map(ExportColumns::keys);
+        let sort = RosterPaging::from_query(query.sort.as_deref(), None, None)?;
         // The register carries date of birth and the personal phone, which a
         // read-only reader never sees (`redact_for_reader`): its rows are the
         // people the reader both exports and edits.
@@ -260,7 +271,15 @@ impl HrService {
                     if selected_subjects.send(subjects).is_err() || admitted.await.is_err() {
                         return Ok(());
                     }
-                    stream_rows(snapshot, &filters, layout, sender).await
+                    if let Some(columns) = &mut columns {
+                        columns.load(snapshot, &snapshot_principal).await?;
+                    }
+                    let table = Table {
+                        layout,
+                        columns,
+                        sort,
+                    };
+                    stream_rows(snapshot, &filters, &table, sender).await
                 })
             })
             .await;
@@ -291,6 +310,9 @@ impl HrService {
                 if let Some(as_of) = logged.as_of {
                     details["as_of"] = json!(as_of.to_string());
                 }
+                if let Some(chosen) = chosen {
+                    details["columns"] = json!(chosen);
+                }
                 let event = access_event(&principal, DirectoryAccess::Download, &subjects, me, details)?;
                 Ok(((), vec![event]))
             })
@@ -301,22 +323,47 @@ impl HrService {
     }
 }
 
+/// What the file's rows are written as, and in which order.
+struct Table {
+    layout: ExportLayout,
+    columns: Option<ExportColumns>,
+    sort: RosterPaging,
+}
+
 /// Sends the BOM and header, then the rows in [`CHUNK_BYTES`] chunks. Stops
 /// quietly when the client has gone (the receiver was dropped).
 async fn stream_rows(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     filters: &EmployeeListFilters,
-    layout: ExportLayout,
+    table: &Table,
     mut sender: mpsc::Sender<Result<String, HrError>>,
 ) -> Result<(), HrError> {
-    let mut chunk = format!("\u{feff}{}", layout.header());
     let mut query = sqlx::QueryBuilder::new("");
-    read_as_of::push_export_select(&mut query, layout, filters.as_of)?;
+    let mut chunk = match &table.columns {
+        Some(columns) => {
+            columns.push_select(&mut query, filters.as_of);
+            format!("\u{feff}{}\r\n", columns.keys().join(","))
+        }
+        None => {
+            read_as_of::push_export_select(&mut query, table.layout, filters.as_of)?;
+            format!("\u{feff}{}", table.layout.header())
+        }
+    };
     push_filtered_from(&mut query, filters);
-    query.push(" ORDER BY e.company ASC, e.name ASC, e.source_sheet ASC, e.source_row ASC");
+    match &table.sort {
+        RosterPaging::Keyset { sort, .. } => {
+            sort.push_order_of(&mut query, filters.as_of.is_some())
+        }
+        RosterPaging::Offset(_) => {
+            query.push(" ORDER BY e.company ASC, e.name ASC, e.source_sheet ASC, e.source_row ASC");
+        }
+    }
     let mut rows = query.build().fetch(tx.as_mut());
     while let Some(row) = rows.try_next().await? {
-        layout.push_row(&mut chunk, &row)?;
+        match &table.columns {
+            Some(columns) => columns.push_row(&mut chunk, &row)?,
+            None => table.layout.push_row(&mut chunk, &row)?,
+        }
         if chunk.len() >= CHUNK_BYTES && sender.send(Ok(std::mem::take(&mut chunk))).await.is_err()
         {
             return Ok(());

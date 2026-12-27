@@ -281,6 +281,7 @@ async fn the_register_export_prints_the_items_as_labels(pool: PgPool) {
                 ExportPurposeQuery {
                     export_purpose: Some("AUDIT_RESPONSE".to_owned()),
                     layout: Some("register".to_owned()),
+                    columns: None,
                 },
             )
             .await
