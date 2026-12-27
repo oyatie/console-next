@@ -144,7 +144,7 @@ test("the lists that only fill held places are asked for once the record is draw
   const held = Promise.withResolvers<void>();
   release = held.resolve;
   const waited = /\/api\/v1\/employees\/[^/]+\/contracts/;
-  const later = [LATE["legal-entities"], LATE["org-units"], LATE["lifecycle-cases"], RECORDS, TITLES];
+  const later = [LATE["legal-entities"], LATE["org-units"], LATE["lifecycle-cases"]];
   const asked: string[] = [];
   const note = (request: { url(): string }) => { asked.push(new URL(request.url()).pathname); };
   await page.route(waited, async route => { await held.promise; await route.fallback(); });

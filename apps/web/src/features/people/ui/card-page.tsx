@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { freshOnOpen } from "../../../lib/query";
-import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, factsQuery, personBindingReviewsQuery } from "../api";
-import { bankAccountQuery, employeeCorrectionsQuery, personalFactsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
+import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, factsQuery, jobTitlesQuery, personBindingReviewsQuery } from "../api";
+import { bankAccountQuery, employeeCorrectionsQuery, personalFactsQuery, recordsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
 import { answeredPlace } from "../domain/place";
 import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
 import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
@@ -64,8 +64,11 @@ export function EmployeeCard() {
   const personal = useQuery({ ...personalFactsQuery(id), enabled: manage, retry: false });
   const register = useQuery({ ...registerFactsQuery(id), enabled: manage, retry: false });
   const facts = useQuery({ ...factsQuery(id), enabled: manage, retry: false });
-  // The filings, the history entries, the job titles and the whole lists fill places the drawn record holds for them. Its
-  // sections ask for them then: beside the reads above they only take the server's time from the first view.
+  // Asked for together with the rest, and not waited for: the history counts and names its entries from these two. The
+  // filings and the whole lists fill places the drawn record holds for them, and its sections ask for them then: beside
+  // the reads above they only take the server's time from the first view.
+  useQuery({ ...recordsQuery(id), enabled: manage, retry: false });
+  useQuery({ ...jobTitlesQuery, enabled: manage });
   const loading = (authzApplies() && authz.isPending) || !togglesReady || first(events) || (correctionsEnabled && first(corrections)) || first(placed) || (needs.entities && first(entities)) || (needs.units && first(units)) || first(bankRead.access) || (bankRead.readable && first(bank)) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts)));
   if (detail.isSuccess && !loading && opened !== id) setOpened(id);
 
