@@ -11,7 +11,7 @@ import { adjustedText, boardGroupMeta, closeCheckDetail, closeCheckLabel, closeR
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
     overtime_typed: true, entry_unreadable: true, overnight_without_marker: true,
-    span_too_long: true, spans_overlap: true, status_is_derived: true,
+    span_too_long: true, spans_overlap: true, break_in_minutes: true, break_outside_times: true, entry_too_long: true, status_is_derived: true,
     hours_without_times: true, excel_fraction: true, code_ambiguous: true,
     activity_not_stored: true,
     schedule_change_needed: true, already_day_off: true, no_shift_to_copy: true,

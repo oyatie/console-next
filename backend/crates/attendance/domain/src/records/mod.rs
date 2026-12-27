@@ -19,7 +19,7 @@ pub use declared::{
     UNSCHEDULED_REGULAR_MINUTES, classify, declared_planned_vs_actual, evaluate_declared,
     holiday_kind, sum_flag,
 };
-pub use grammar::{Entry, Hours, ParseRefusal, parse};
+pub use grammar::{Entry, Hours, LONGEST_VALUE, ParseRefusal, parse};
 pub use half_leave::HalfLeave;
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
 pub use open_clock::{OpenClockIn, open_clock_in};

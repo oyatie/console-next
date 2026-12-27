@@ -1,4 +1,7 @@
+import { enAttendanceGrammar } from "../attendance-grammar/en";
+
 export const enAttendanceRecords = {
+  ...enAttendanceGrammar,
   "attendanceRecords.drafts.unavailable": "Drafts could not be kept in this tab · save the attendance records before reloading",
   "attendanceRecords.drafts.unreadable": "Stored drafts could not be read · the original is preserved · save new entries before reloading",
   "attendanceRecords.back": "Back",
@@ -52,9 +55,6 @@ export const enAttendanceRecords = {
   "attendanceRecords.paste.refusal.unsupportedRowType": "Only clock-in and clock-out row types can be combined · remove other row types or use import",
   "attendanceRecords.paste.refusal.clockOutOnly": "A clock-out without a clock-in cannot be combined · add the clock-in or remove that cell",
   "attendanceRecords.paste.refusal.noCells": "No attendance cells to add · paste at least one numbered day with a value",
-  "attendanceRecords.grammar.label": "Attendance entry format",
-  "attendanceRecords.grammar.hint": "9-18 · 9:30-18:15 · 22-6+ (ends next day) · 9-18/60 (60 minutes of break) · 9-18/0 (break worked) · 9-15,16-18 (time away) · 7:52- (in only) · = (as scheduled) · x (absent) · o (outside work)",
-  "attendanceRecords.grammar.hoursHint": "Hours without clock times: 8h · 8h30m · 8+2 (2 hours overtime) · +2 (the schedule plus 2 hours) · 8h 휴일 (holiday work) · 8h 야간 2h (2 of them at night)",
   "attendanceRecords.grid.label": "Month timesheet",
   "attendanceRecords.grid.number": "Employee no.",
   "attendanceRecords.scope.personUnavailable": "No attendance for this person is available to you here",
@@ -283,7 +283,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.refusal.entry_not_found": "This record is gone · load again",
   "attendanceRecords.refusal.batch_not_found": "This save is gone · load again",
   "attendanceRecords.longSpan.title": "Confirm long work records",
-  "attendanceRecords.longSpan.confirm": "{cell} · {value} · I checked this record exceeding the {minutes}-minute threshold against its source",
+  "attendanceRecords.longSpan.confirm": "{cell} · {value} · {span} · I checked this record exceeding the {minutes}-minute threshold against its source",
   "attendanceRecords.save.previewFailed": "Could not check the records to save · try again",
   "attendanceRecords.month.closed": "{month} attendance is closed and read-only · to change it, request a period unlock",
   "attendanceRecords.month.closedNoLock": "{month} attendance is closed for its workplace and read-only · no period lock covers this month, so lock it on Period locks and then request the unlock",

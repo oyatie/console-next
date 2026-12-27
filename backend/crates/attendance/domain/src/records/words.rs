@@ -26,7 +26,7 @@ pub(crate) struct Words {
     pub pm: Vec<String>,
     /// After a lone hour: 9 o'clock.
     pub hour_mark: Vec<String>,
-    /// Before the time away at the end of times (9-18, the mark, 1).
+    /// Before the break at the end of times (9-18, the mark, 1). Longest first.
     pub break_mark: Vec<String>,
     pub overtime: Vec<String>,
     /// Longest first: holiday work, then holiday.
@@ -95,6 +95,8 @@ mod tests {
             assert!(!list.is_empty());
             assert!(list.iter().all(|w| !w.trim().is_empty() && w.trim() == w));
         }
-        assert!(w.holiday.windows(2).all(|p| p[0].len() >= p[1].len()));
+        for list in [&w.holiday, &w.break_mark] {
+            assert!(list.windows(2).all(|p| p[0].len() >= p[1].len()));
+        }
     }
 }

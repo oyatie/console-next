@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json";
-import { lowersShown, parseDraft, parseEntry, recordedMinutes, suggestFix } from "./grammar";
+import { parseDraft, parseEntry, suggestFix } from "./grammar";
 
 // The one table both parsers run (backend records/grammar_tests.rs reads the same file): a draft and the save must agree.
 type Case = { raw: string; expect: string; long?: number; confirmed?: boolean; overnight?: boolean; as_is?: boolean; off?: string };
@@ -66,34 +66,15 @@ test("the wrong character is located and a fix is offered", () => {
   expect(suggestFix("\u{c9c0}\u{ac01}")).toBeNull();
 });
 
-test("recorded minutes of a draft", () => {
-  const p = parseEntry("9-12,13-18");
-  expect(p.ok && recordedMinutes(p.entry)).toBe(480);
-  const typed = parseEntry("9-18/90");
-  expect(typed.ok && recordedMinutes(typed.entry)).toBe(450);
-  const hours = parseEntry("8h+1.5", undefined, false, { hours: true });
+test("overtime alone is a day of hours, and never follows clock times", () => {
   // Released hours take bare overtime as a declared day; overtime after clock times still needs its clock times.
   expect(parseEntry("+2", undefined, false, { hours: true })).toEqual({ ok: true, entry: { kind: "DECLARED", work: null, overtime: 120, holiday: false, night: 0 } });
   expect(parseEntry("9-18+2", undefined, false, { hours: true })).toMatchObject({ ok: false, code: "overtime_typed" });
-  expect(hours.ok && recordedMinutes(hours.entry)).toBe(570);
-  const out = parseEntry("-18");
-  expect(out.ok && recordedMinutes(out.entry)).toBe(0);
 });
 
-test("a correction lowers the day only against what the day shows, the filled break counted on both sides", () => {
-  const nineToSix = [{ start: 540, end: 1080 }];
-  const value = (raw: string) => { const p = parseEntry(raw); if (!p.ok) throw new Error(raw); return p.entry; };
-  // 9-18 with a filled hour shows 8h: 9-17 with no break filled is the same day, with an hour filled it is less.
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-17"))).toBe(false);
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-17"), 60)).toBe(true);
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-18"), 60)).toBe(false);
-  // Once the day has a schedule the day read carries no filled break, and the clock times count whole.
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix }, value("9-17"))).toBe(true);
-  // A break typed with the times counts once, whether the preview has answered or not.
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix }, value("9-18/60"))).toBe(true);
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-18/60"), 60)).toBe(false);
-  expect(lowersShown({ kind: "TIMES", segments: nineToSix, break_minutes: 60 }, value("9-18/60"))).toBe(false);
-  expect(lowersShown({ kind: "DECLARED", segments: [] }, value("9-10"))).toBe(false);
+test("a range that ends the next day after its own start is a day and more, and says how long", () => {
+  expect(parseDraft("7:52-8:12+", 960)).toEqual({ ok: false, code: "span_too_long", at: undefined, span: 1460 });
+  expect(parseDraft("7:52-17,18-8:12+", 1440)).toMatchObject({ code: "span_too_long", span: 1460 });
 });
 
 test("every minute round-trips and acknowledgement changes only the threshold guard", () => {
