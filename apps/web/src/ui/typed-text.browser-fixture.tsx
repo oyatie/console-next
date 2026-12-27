@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 /* oxlint-disable react/jsx-no-literals, react/only-export-components -- Browser-only component fixture. */
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { loadCatalog } from "@console/i18n";
 import { installDirtyTracker } from "../experience/dirty-guard";
@@ -39,8 +39,7 @@ function Entry() {
 }
 
 const list = <label><input type="checkbox" />In the list</label>;
-const inPane: Record<string, (entry: ReactNode) => ReactNode> = {
-  "pane-grid": entry => <PaneGrid main={list} record={{ id: "a", label: "Record", onClose: none, children: entry }} />,
-  "flexible-columns": entry => <FlexibleColumns list={list} record={{ id: "a", label: "Record", onClose: none, children: entry }} />,
-};
-createRoot(document.getElementById("root")!).render((inPane[place!] ?? (entry => entry))(<Entry />));
+const record = { id: "a", label: "Record", onClose: none, children: <Entry /> };
+const shown = place === "pane-grid" ? <PaneGrid main={list} record={record} />
+  : place === "flexible-columns" ? <FlexibleColumns list={list} record={record} /> : <Entry />;
+createRoot(document.getElementById("root")!).render(shown);
