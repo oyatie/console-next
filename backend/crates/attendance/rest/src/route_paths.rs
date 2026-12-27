@@ -37,6 +37,7 @@ pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     schedule::ME_SCHEDULE_PATH,
     overtime::PATH,
     overtime::DECLARED_PATH,
+    overtime::DAYS_PATH,
     records::DAYS_PATH,
     records::MONTH_PATH,
     records::PERSON_MONTH_PATH,

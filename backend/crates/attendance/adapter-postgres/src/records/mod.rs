@@ -20,6 +20,8 @@ mod half_leave;
 pub(crate) mod next_month;
 mod off_work;
 pub(crate) mod overtime;
+mod overtime_days;
+mod overtime_days_rows;
 mod overtime_declared;
 mod overtime_holds;
 mod overtime_minutes;

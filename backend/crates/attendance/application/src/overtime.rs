@@ -79,6 +79,58 @@ pub fn written(reason: String) -> Option<String> {
     (reason != NO_NOTE).then_some(reason)
 }
 
+/// A person-day as the caller saw it: its entry, and the minutes that a decision is about. A day
+/// that no longer looks like that is left out.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OvertimeDay {
+    pub employee_id: Uuid,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub entry_id: Uuid,
+    pub minutes: u32,
+}
+
+/// One decision on many person-days: `POST_APPROVED` approves the minutes still open on each;
+/// with `undo` the newest approvals that make up the minutes are taken back.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OvertimeDaysInput {
+    pub action: OvertimeAction,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undo: bool,
+    pub days: Vec<OvertimeDay>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum DayLeftOut {
+    /// The caller's own day.
+    Own,
+    /// The caller may not decide the person's overtime.
+    NotAllowed,
+    MonthClosed,
+    /// The work is not over yet.
+    NotOver,
+    /// Another entry or other minutes than the caller saw, or a decision made elsewhere.
+    Changed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OvertimeDayLeftOut {
+    pub employee_id: Uuid,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub reason: DayLeftOut,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct OvertimeDaysReceipt {
+    pub days: u32,
+    pub minutes: u32,
+    pub left_out: Vec<OvertimeDayLeftOut>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct OvertimeDecision {
     pub id: Uuid,

@@ -5621,6 +5621,23 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/overtime-decisions:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+      tags: [attendance]
+      security: [{ bearerAuth: [] }]
+      operationId: decideAttendanceOvertimeDays
+      summary: Approve the overtime still open on many person-days in one press, or take such approvals back
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceOvertimeDaysInput' } } } }
+      responses:
+        '200': { description: 'What was decided, and each day left out with its reason', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceOvertimeDaysReceipt' } } } }
+        '409': { description: The idempotency key was used for another request, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/patterns:
     get:
       tags: [attendance]
@@ -45063,6 +45080,45 @@ components:
       description: Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null for a workplace's close without a lock of the whole organization); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box).
       required: [state]
       properties: { state: { type: string, enum: [OPEN, CLOSED, REOPENED] }, lock_id: { type: string, format: uuid, nullable: true }, no_period_lock: { type: boolean, description: 'Sent, as true, only to somebody who may manage period locks: a workplace''s close alone holds the month, and no payroll period lock is in force over any day of it, so the month can be locked.' }, relock_at: { type: string, format: date-time, nullable: true } }
+    AttendanceOvertimeDaysInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: POST_APPROVED approves the minutes still open on each day; with undo the newest approvals that make up the
+        minutes are taken back. A day whose entry or minutes changed since it was read is left out.
+      additionalProperties: false
+      required: [action, days]
+      properties:
+        action: { type: string, enum: [POST_APPROVED] }
+        undo: { type: boolean }
+        days:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items:
+            type: object
+            additionalProperties: false
+            required: [employee_id, work_date, entry_id, minutes]
+            properties:
+              employee_id: { type: string, format: uuid }
+              work_date: { type: string, format: date }
+              entry_id: { type: string, format: uuid, description: The day's entry as the caller saw it. }
+              minutes: { type: integer, minimum: 1, maximum: 2880, description: The minutes the caller saw and decides. }
+    AttendanceOvertimeDaysReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [days, minutes, left_out]
+      properties:
+        days: { type: integer, minimum: 0 }
+        minutes: { type: integer, minimum: 0 }
+        left_out:
+          type: array
+          items:
+            type: object
+            required: [employee_id, work_date, reason]
+            properties:
+              employee_id: { type: string, format: uuid }
+              work_date: { type: string, format: date }
+              reason: { type: string, x-extensible-enum: [OWN, NOT_ALLOWED, MONTH_CLOSED, NOT_OVER, CHANGED] }
     AttendanceOvertimeDecision:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
