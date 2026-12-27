@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { session } from "@console/api";
+
 const DRAFT_PREFIX = "console.draft:";
 const DRAFT_OWNER = "console.draft.principal";
 // shortcut: purge owner-less attendance keys for one release after deployment, then remove the legacy path.
@@ -10,6 +12,11 @@ export const activeDrafts = new Map<string, { principal: string; text: () => str
 export function registerDraft(key: string, draft: { principal: string; text: () => string }) {
   activeDrafts.set(key, draft);
   return () => { if (activeDrafts.get(key) === draft) activeDrafts.delete(key); };
+}
+
+/** Only drafts owned by the current account can contribute to the recovery clipboard. */
+export function recoveryDraftText() {
+  return [...activeDrafts.values()].filter((d) => d.principal === session.principal).map((d) => d.text()).filter(Boolean).join("\n\n");
 }
 
 /** Called before the new account's screen can render; an ended session still owns its drafts. */

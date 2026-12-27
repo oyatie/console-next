@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
 import { api, interactionHeaders, lastTouch, session } from "@console/api";
 import { ACTIVITY_REPORT_MS, idleCutoff, lastActive, watchSession } from "./idle";
+import { registerDraft } from "../lib/react/draft-owner";
 import { draftKey, readDraft, syncDraftPrincipal } from "../lib/react/use-draft";
 import { readRecentDestinations, recordRecentDestination } from "../shell/recent-destinations";
 
@@ -67,6 +68,27 @@ test("input counts only when trusted, is shared with other tabs, and a lost sess
   session.set(null); // a sign-out
   expect(signedOut).toHaveBeenCalledTimes(1);
   expect(session.lost).toBe(false);
+});
+
+test.each(["session_deactivated", "tenant_inactive"])("%s leaves the screens at once, and keeps them only while something typed can still be copied", (reason) => {
+  vi.stubGlobal("document", { addEventListener: vi.fn() });
+  session.set(null);
+  const qc = { clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) };
+  const signedOut = vi.fn();
+  watchSession(qc as unknown as QueryClient, signedOut);
+  session.set(pair("u-gone"));
+  const typed = registerDraft("typed", { principal: session.principal!, text: () => "half a report" });
+  session.expire(reason);
+  expect(session.lost).toBe(true);
+  expect(signedOut).not.toHaveBeenCalled();
+  typed();
+
+  session.set(pair("u-gone"));
+  qc.clear.mockClear();
+  session.expire(reason);
+  expect(signedOut).toHaveBeenCalledTimes(1);
+  expect(qc.clear).toHaveBeenCalledTimes(1);
+  expect([session.lost, session.principal, session.ended]).toEqual([false, null, reason]);
 });
 
 test("anonymous expiry keeps public screens, and sign-out is one principal transition", () => {

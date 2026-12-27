@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, refresh, session } from "@console/api";
 import { t } from "@console/i18n";
@@ -20,10 +20,23 @@ const INPUT = ["pointerdown", "keydown", "touchstart"] as const;
 
 /**
  * Mounted beside the router, outside it: a session that ends in use gets a sign-in dialog over the screen it was
- * on (the screen, and any draft in it, stays mounted), and a session near the server's idle cut-off gets a warning.
+ * on (the screen, and any draft in it, stays mounted but is not shown: whoever stands here now may be another), and a session near the server's idle cut-off gets a warning.
  */
 export function IdleGuard({ onCodeSignIn, signingIn }: { onCodeSignIn: () => void; signingIn: boolean }) {
   const lost = useSyncExternalStore(session.subscribe, () => session.lost);
+  const locked = lost && !signingIn;
+  useLayoutEffect(() => {
+    if (!locked) return;
+    const left = document.activeElement;
+    document.documentElement.dataset.locked = "";
+    // The dialog closing changes the page, and the route then names the tab again.
+    document.title = t("app.name");
+    return () => {
+      delete document.documentElement.dataset.locked;
+      // The dialog gives the focus back only to what still had it when it opened.
+      requestAnimationFrame(() => { if (left instanceof HTMLElement && document.activeElement === document.body) left.focus(); });
+    };
+  }, [locked]);
   if (signingIn) return null;
   return lost ? (
     <Suspense fallback={null}>

@@ -12,6 +12,7 @@ let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 beforeAll(async () => {
+  await loadCatalog("ko");
   server = await createServer({ configFile: false, cacheDir: ".cache/reauth-test", logLevel: "error", optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [{ name: "reauth-test", resolveId: id => id === "/reauth-test.js" ? "\0reauth-test" : undefined,
@@ -19,6 +20,7 @@ beforeAll(async () => {
         import {createElement as h,useState} from 'react'; import {createRoot} from 'react-dom/client';
         import {configure,session} from '@console/api'; import {loadCatalog} from '@console/i18n';
         import {registerDraft} from '/apps/web/src/lib/react/draft-owner.ts';
+        import {useRoutePresentation} from '/apps/web/src/lib/react/announce.ts';
         import {consentDestination} from '/apps/web/src/lib/react/session.ts';
         import {IdleGuard} from '/apps/web/src/auth/IdleGuard.tsx';
         import '/apps/web/src/app.css';
@@ -31,7 +33,9 @@ beforeAll(async () => {
         session.set({access_token:'h.'+btoa(JSON.stringify({sub:'user',org:'tenant'}))+'.s',requires_passkey_setup:false});
         const search=new URLSearchParams(location.search);
         if(search.has('draft')) registerDraft('draft',{principal:session.principal,text:()=> '작성 중인 퇴직 경위'});
-        if (!search.has('view')) session.expire(search.get('reason'));
+        if (!search.has('view') && !search.has('screen')) session.expire(search.get('reason'));
+        window.end=reason=>session.expire(reason);
+        window.signInAgain=()=>session.set({access_token:'h.'+btoa(JSON.stringify({sub:'user',org:'tenant'}))+'.s',requires_passkey_setup:false});
         function Recovery() {
           const [signingIn,setSigningIn]=useState(false);
           window.returnToDraft=()=>setSigningIn(false);
@@ -46,6 +50,13 @@ beforeAll(async () => {
           const enroll=createRoute({getParentRoute:()=>root,path:'/setup-passkey',component:SetupPasskey});
           const router=createRouter({routeTree:root.addChildren([login,enroll]),history:createMemoryHistory({initialEntries:[setup?'/setup-passkey':'/login?code=true']})});
           await router.load(); view=h(RouterProvider,{router});
+          if(search.has('ended')) { session.expire(search.get('ended')); session.leave(); }
+        }
+        // A screen with a sheet over it, as the app draws one beside the router's root.
+        if(search.has('screen')) {
+          const Screen=({children})=>{ useRoutePresentation('/screen',true); return children; };
+          view=h('div',null,h(Screen,null,h('main',null,h('h1',null,'Pay register'),h('b',{style:{visibility:'visible'}},'2,857,500'),h('input',{'aria-label':'Note'}))),h(Recovery));
+          document.body.insertAdjacentHTML('beforeend','<div class="overlay" id="sheet">Account number</div>');
         }
         // The app's font policy and boot (main.tsx) never swap a face into a drawn screen; this server keeps the upstream swap
         // faces, so they load before the first render, or one landing later rewraps text under a measurement.
@@ -88,6 +99,50 @@ test("reset code action leaves the dialog without a logout request", async () =>
   expect(await page.getByRole("button", { name: "코드로 로그인" }).count()).toBe(1);
 });
 
+
+test("an ended session shows nothing of the screen or the sheet over it, and the sign-in brings both back", async () => {
+  type Ended = { end: (reason: string) => void; signInAgain: () => void };
+  await page.goto(`${server.resolvedUrls!.local[0]}reauth-test?screen`);
+  const note = page.getByRole("textbox", { name: "Note" });
+  await note.fill("half a note");
+  // What an element shows: its own opacity times that of everything around it.
+  const shown = () => page.evaluate(() => ["main b", "#sheet"].map(selector => {
+    let opacity = 1;
+    for (let el: Element | null = document.querySelector(selector); el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
+    return opacity;
+  }));
+  expect(await shown()).toEqual([1, 1]);
+  await expect.poll(() => page.title()).toBe("Pay register · Console");
+  await page.evaluate(() => (window as unknown as Ended).end("session_idle_expired"));
+  await page.getByRole("dialog").waitFor();
+  expect(await shown()).toEqual([0, 0]);
+  // Not the name of the record, also when the page behind changes meanwhile.
+  await page.evaluate(() => { document.querySelector("h1")!.textContent = "Another person"; });
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.title()).toBe(t("app.name"));
+  expect(await page.getByRole("dialog").evaluate(el => getComputedStyle(el.closest(".overlay")!).opacity)).toBe("1");
+  await page.evaluate(() => (window as unknown as Ended).signInAgain());
+  await expect.poll(shown).toEqual([1, 1]);
+  await expect.poll(() => page.title()).toBe("Another person · Console");
+  expect(await note.inputValue()).toBe("half a note");
+  await expect.poll(() => note.evaluate(el => el === document.activeElement)).toBe(true);
+});
+
+test("a slip's link opened over the sign-in page fills in its code and leaves the address", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}reauth-test?view=login`);
+  const code = page.getByLabel(t("auth.login.code"));
+  await code.waitFor();
+  for (const [link, filled] of [["ABCDE-FGHJK", "ABCDEFGHJK"], ["KJHGF-EDCBA", "KJHGFEDCBA"]] as const) {
+    await page.evaluate(otp => { location.hash = `otp=${otp}`; }, link);
+    await expect.poll(async () => (await code.inputValue()).replace(/[^0-9A-Z]/g, "")).toBe(filled);
+    expect(await page.evaluate(() => location.hash)).toBe("");
+  }
+});
+
+test.each([["session_deactivated", "idle.reauth.deactivated.bare"], ["tenant_inactive", "common.failed.code.tenant_inactive"]] as const)("the sign-in page says why after %s", async (reason, says) => {
+  await page.goto(`${server.resolvedUrls!.local[0]}reauth-test?view=login&ended=${reason}`);
+  await page.getByText(t(says)).waitFor();
+});
 
 test("code sign-in focuses the single code field", async () => {
   await page.goto(`${server.resolvedUrls!.local[0]}reauth-test?view=login`);
