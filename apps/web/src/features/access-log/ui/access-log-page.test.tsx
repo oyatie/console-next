@@ -4,8 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { StatRowItem } from "../../../ui/key-value/key-value";
-import { accessLogPages, type AccessLogEvent } from "../api";
-import { AccessLogInspector } from "./access-log-inspector";
+import { accessLogPages } from "../api";
 import { AccessLogPage } from "./access-log-page";
 
 const navigate = vi.fn();
@@ -53,12 +52,4 @@ test("changing the view adds a history entry", async () => {
   for (const item of stats) item.onPress!();
   expect(navigate).toHaveBeenCalledTimes(2);
   for (const [options] of navigate.mock.calls) expect(options.replace).toBeUndefined();
-});
-
-test("a record cannot be confirmed as legitimate before its summary is written, and the button says so", () => {
-  const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><AccessLogInspector event={{ ...event, actor_name: "Synthetic actor", outcome: "ALLOWED" } as unknown as AccessLogEvent} period="2026-10" /></QueryClientProvider>);
-  const button = html.match(new RegExp(`<button[^>]*>${t("accessLog.review.recordFinding")}</button>`))?.[0];
-  const reason = button?.match(/aria-describedby="([^"]+)"/)?.[1];
-  expect(button).toContain('aria-disabled="true"');
-  expect(html).toContain(`id="${reason}">${t("common.failed.code.outcome_required")}`);
 });

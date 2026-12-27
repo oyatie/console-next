@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
@@ -7,7 +7,6 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
-import { DisabledReason, type DisabledProps } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
@@ -51,12 +50,15 @@ export function AccessLogInspector({
     },
   });
 
+  const summary = useRef<HTMLInputElement>(null);
+  const [tried, setTried] = useState(false);
   const needsOutcome = disposition === "confirmed";
-  const record = (props?: DisabledProps) => (
-    <Button size="sm" variant="primary" disabled={findingCmd.isPending} onClick={() => findingCmd.mutate(undefined)} {...props}>
-      {t("accessLog.review.recordFinding")}
-    </Button>
-  );
+  const noOutcome = needsOutcome && !outcome.trim();
+  const record = () => {
+    setTried(noOutcome);
+    if (noOutcome) summary.current?.focus();
+    else findingCmd.mutate(undefined);
+  };
   const actionLabel = codeText(`accessLog.action.${event.action}`, event.action);
   const targetLabel = event.target_type
     ? codeText(`accessLog.target.${event.target_type}`, event.target_type)
@@ -118,16 +120,16 @@ export function AccessLogInspector({
                 { id: "action_required", label: t("accessLog.review.disposition.action_required") },
               ]}
             />
-            <Field label={t("accessLog.review.outcomeInput")} required={needsOutcome}>
-              {(p) => <TextInput {...p} value={outcome} onChange={(e) => setOutcome(e.target.value)} />}
+            <Field label={t("accessLog.review.outcomeInput")} required={needsOutcome} error={tried && noOutcome ? t("common.failed.code.outcome_required") : undefined}>
+              {(p) => <TextInput {...p} ref={summary} value={outcome} onChange={(e) => setOutcome(e.target.value)} />}
             </Field>
             <Field label={t("accessLog.review.noteInput")} required={null}>
               {(p) => <TextInput {...p} value={note} onChange={(e) => setNote(e.target.value)} />}
             </Field>
             <div className={s.footActions}>
-              {needsOutcome && !outcome.trim()
-                ? <DisabledReason control={record} reason={t("common.failed.code.outcome_required")} />
-                : record()}
+              <Button size="sm" variant="primary" disabled={findingCmd.isPending} onClick={record}>
+                {t("accessLog.review.recordFinding")}
+              </Button>
             </div>
           </div>
         </RecordPaneSection>
