@@ -43,7 +43,7 @@ test("vendor reissues a lost first-admin code; an admin resets a user's passkeys
   // The replaced code no longer signs in.
   const stale = await (await newContext(browser)).newPage();
   await stale.goto("/login");
-  await stale.locator("summary").filter({ hasText: "처음이면 일회용 코드" }).click();
+  await stale.locator("summary").filter({ hasText: "일회용 코드로 로그인" }).click();
   await stale.getByLabel("일회용 코드").fill(lost);
   await stale.getByRole("button", { name: "코드로 로그인" }).click();
   await expect(stale.getByRole("alert")).toBeVisible();

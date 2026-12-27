@@ -212,37 +212,36 @@ export function Login() {
   );
   const showCodeDisclosure = Boolean(code || codeFromHash);
   const secondary = (
-    <>
-      <details ref={codeBox} open={showCodeDisclosure || undefined}>
-        <summary>{t(showCodeDisclosure ? "auth.login.code" : "auth.login.or")}</summary>
-        <Form className="form" data-code-summary={showCodeDisclosure || undefined} onSubmit={submitOtp}>
-          <Field label={t("auth.login.code")} required={null} hint={isOperatorInvite ? undefined : t("auth.login.codeHint", { count: otp.replaceAll("-", "").length, length: OTP_LENGTH })}>
-            {/* Enter submits only this code form; the server also accepts outstanding legacy codes. */}
-            {(p) => (
-              <TextInput
-                {...p}
-                aria-label={t("auth.login.code")}
-                readOnly={busy}
-                className="code"
-                ref={codeInput}
-                autoComplete="one-time-code"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                value={otp}
-                onChange={(e) => setOtp(normalizeOtp(e.target.value))}
-                onKeyDown={enterSubmits}
-              />
-            )}
-          </Field>
-          {birthAsked && (
-            <Field label={t("auth.login.birth")} required={null}>
-              {(p) => <TextInput {...p} readOnly={busy} ref={birthInput} inputMode="numeric" autoComplete="off" maxLength={BIRTH_LENGTH} value={birth} onChange={(e) => setBirth(e.target.value.replace(/\D/g, ""))} onKeyDown={enterSubmits} />}
-            </Field>
+    <details ref={codeBox} open={showCodeDisclosure || undefined}>
+      <summary>{t(showCodeDisclosure ? "auth.login.code" : "auth.login.or")}</summary>
+      <Form className="form" data-code-summary={showCodeDisclosure || undefined} onSubmit={submitOtp}>
+        <Field label={t("auth.login.code")} required={null} hint={isOperatorInvite ? undefined : t("auth.login.codeHint", { count: otp.replaceAll("-", "").length, length: OTP_LENGTH })}>
+          {/* Enter submits only this code form; the server also accepts outstanding legacy codes. */}
+          {(p) => (
+            <TextInput
+              {...p}
+              aria-label={t("auth.login.code")}
+              readOnly={busy}
+              className="code"
+              ref={codeInput}
+              autoComplete="one-time-code"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={otp}
+              onChange={(e) => setOtp(normalizeOtp(e.target.value))}
+              onKeyDown={enterSubmits}
+            />
           )}
-          <Button type="submit" disabled={busy || !codeReady}>{t("auth.login.submitCode")}</Button>
-        </Form>
-      </details>
+        </Field>
+        {birthAsked && (
+          <Field label={t("auth.login.birth")} required={null}>
+            {(p) => <TextInput {...p} readOnly={busy} ref={birthInput} inputMode="numeric" autoComplete="off" maxLength={BIRTH_LENGTH} value={birth} onChange={(e) => setBirth(e.target.value.replace(/\D/g, ""))} onKeyDown={enterSubmits} />}
+          </Field>
+        )}
+        <Button type="submit" disabled={busy || !codeReady}>{t("auth.login.submitCode")}</Button>
+      </Form>
+      {/* Only an administrator has these codes, so nobody else meets them on the way in. */}
       <details onToggle={(e) => e.currentTarget.open && setRecoveryOpen(true)}>
         <summary>{t("auth.recovery.open")}</summary>
         {recoveryOpen && (
@@ -259,7 +258,7 @@ export function Login() {
           </Suspense>
         )}
       </details>
-    </>
+    </details>
   );
 
   const help = (

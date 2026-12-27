@@ -36,7 +36,7 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     // Cancelling enrollment spends the code; the vendor issues a new one.
     const cancelled = await (await browser.newContext()).newPage();
     await cancelled.goto("/login");
-    await cancelled.locator("summary").filter({ hasText: "처음이면 일회용 코드" }).click();
+    await cancelled.locator("summary").filter({ hasText: "일회용 코드로 로그인" }).click();
     await cancelled.getByLabel("일회용 코드", { exact: true }).fill(code);
     await cancelled.getByRole("button", { name: "코드로 로그인" }).click();
     await cancelled.getByRole("button", { name: "로그인 취소" }).click();

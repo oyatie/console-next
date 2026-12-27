@@ -75,7 +75,7 @@ test("the link that was opened comes back after signing in", async () => {
 
 test("the link that was opened comes back after the first sign-in too", async () => {
   const page = await mount({ search: link });
-  await page.getByText("First time? Use a one-time code").click();
+  await page.getByText("Sign in with a one-time code").click();
   await page.getByRole("textbox", { name: "One-time code" }).fill("ABCDE-00001");
   await page.getByRole("button", { name: "Sign in with code" }).click();
   await expect(page.getByRole("checkbox")).toHaveCount(2);
@@ -124,6 +124,16 @@ test("a lost phone is reported from the sign-in page, with the name already type
   await expect(page.getByRole("main")).not.toContainText(HELP);
   await expect(report).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { reported: object }).reported)).toEqual({ identifier: "nobody@nowhere" });
+});
+
+test("the box for administrators' recovery codes is in nobody else's way", async () => {
+  const page = await mount();
+  const recovery = page.getByText("Sign in with an administrator’s recovery code");
+  await expect(recovery).toBeHidden();
+  await page.getByText("Sign in with a one-time code").click();
+  await recovery.click();
+  await expect(page.getByRole("button", { name: "Send verification code" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "One-time code" })).toBeVisible();
 });
 
 const userAgent = (value: string) => `Object.defineProperty(navigator, 'userAgent', { value: ${JSON.stringify(value)} });`;
