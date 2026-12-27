@@ -100,3 +100,16 @@ pub(super) fn national_pension_standard_income(declared_won: i64, limit: Monthly
         declared_won - declared_won % 1_000
     }
 }
+
+/// What the premium is taken on. A stated base of 0 is no declared income: the person is not
+/// insured, so nothing is taken and the lower limit does not apply. Unstated, it is the pay.
+pub(super) fn national_pension_basis(
+    declared_won: Option<i64>,
+    remuneration_won: i64,
+    limit: MonthlyBaseLimit,
+) -> i64 {
+    match declared_won {
+        Some(0) => 0,
+        declared => national_pension_standard_income(declared.unwrap_or(remuneration_won), limit),
+    }
+}

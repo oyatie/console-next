@@ -13,6 +13,8 @@ mod fixture;
 mod health_provenance;
 #[path = "payroll_financial_integrity/overtime_question_open.rs"]
 mod overtime_question_open;
+#[path = "payroll_financial_integrity/pension_not_insured.rs"]
+mod pension_not_insured;
 #[path = "payroll_financial_integrity/retro_withholding_ledger.rs"]
 mod retro_withholding_ledger;
 #[path = "payroll_financial_integrity/wage_source_kind.rs"]
