@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { notifyManager, QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import type { StreamOptions } from "@console/api/events";
+import { OWN_ECHO_MS } from "../freshness";
 import { get, type PathPrefix } from "../query";
 import { useCommand } from "../react/command";
 import { closeLive, holdLive, liveApplying, liveHeld, openLive, showHeld } from "./live";
@@ -100,10 +101,10 @@ test.each(["employee", "leave", "identifier_correction"])("own-write %s echoes r
 });
 
 /** Presses a real command that declares `invalidates`, and waits for its answer. */
-function press(invalidates: readonly PathPrefix[]) {
+function press(invalidates: readonly PathPrefix[], more: { run?: () => Promise<string>; settle?: boolean } = {}) {
   let command!: { mutateAsync: (input: void) => Promise<string> };
   function Probe({ collect }: { collect: (value: typeof command) => void }) {
-    collect(useCommand({ run: async () => "done", invalidates }));
+    collect(useCommand({ run: async () => "done", invalidates, ...more }));
     return null;
   }
   renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(Probe, { collect: (value) => { command = value; } })));
@@ -135,6 +136,28 @@ test.each([
     await vi.advanceTimersByTimeAsync(250);
     expect(liveHeld.get()).toBe(news);
     expect(read).toHaveBeenCalledTimes(news ? 0 : 1);
+  } finally {
+    closeLive();
+    release();
+    off();
+  }
+});
+
+test("a command that waited for a passkey past the echo window still knows its own change while it settles", async () => {
+  let reads = 0;
+  const again = Promise.withResolvers<never>();
+  const off = new QueryObserver(qc, { ...get(INBOX, { params: { query: {} } }), queryFn: async () => (reads++ ? again.promise : ({ items: [] } as never)) }).subscribe(() => {});
+  await vi.advanceTimersByTimeAsync(0);
+  const release = holdLive(true);
+  try {
+    const done = press(REVIEW_READS, { run: () => new Promise((yes) => setTimeout(() => yes("done"), OWN_ECHO_MS + 1_000)), settle: true });
+    await vi.advanceTimersByTimeAsync(OWN_ECHO_MS + 1_000);
+    expect(reads).toBe(2);
+    frame("change", { type: "period_lock", id: null });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(liveHeld.get()).toBe(0);
+    again.resolve({ items: [] } as never);
+    await expect(done).resolves.toBe("done");
   } finally {
     closeLive();
     release();

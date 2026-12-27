@@ -12,6 +12,8 @@ export function SoleHolderReview({ id }: { id: string }) {
   const review = useCommand({
     run: () => acknowledgeSoleHolderReview(id),
     invalidates: [...REVIEW_READS, "/api/v1/approvals"],
+    // The passkey may outlast the stream's echo window: until the reads land, this command still counts as writing (lib/live).
+    settle: true,
     onSuccess: () => focusSoon("inbox-title"),
     announce: () => t("periodLocks.review.done"),
   });
