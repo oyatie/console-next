@@ -21,6 +21,7 @@ pub use deciding::deciding_patterns_in_tx;
 pub use read::{EmployeeScheduleSpan, ScheduleDaySummary};
 mod tree;
 pub(crate) mod universe;
+mod working;
 
 use std::collections::{BTreeMap, BTreeSet};
 

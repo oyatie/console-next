@@ -17,6 +17,7 @@ use super::org::{Person, load_org, roster_on};
 use super::placed::person_near;
 use super::preview::authorize_scope;
 use super::universe::{StoredLayer, Universe, today_kst};
+use super::working::count_working;
 use super::{ScheduleStoreError, codes};
 use crate::PgAttendanceStore;
 
@@ -154,6 +155,7 @@ async fn calendar_for(
             holiday_work: plan.holiday_work,
             decided_by: w.as_ref().map(|w| w.level),
             layer_id: w.map(|w| w.id),
+            working: None,
         });
         if told.as_ref().is_none_or(|(day, _)| *day < at) {
             told = Some((d, p));
@@ -276,7 +278,11 @@ impl PgAttendanceStore {
                     };
                     let roster = person.as_ref().map(|(_, p)| std::slice::from_ref(p));
                     authorize_scope(&caller, &u, roster.unwrap_or_default(), level, id)?;
-                    calendar_for(tx, &u, level, id, &month, person).await
+                    let mut calendar = calendar_for(tx, &u, level, id, &month, person).await?;
+                    if level != Level::Person {
+                        count_working(tx, &u, &caller, &mut calendar).await?;
+                    }
+                    Ok(calendar)
                 })
             },
         )
