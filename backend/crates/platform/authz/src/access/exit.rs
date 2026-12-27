@@ -16,14 +16,14 @@ fn db(err: sqlx::Error) -> KernelError {
 
 fn user_event(
     action: &str,
-    actor: UserId,
+    actor: Option<UserId>,
     user: UserId,
     trace: &TraceContext,
     at: Timestamp,
     org: OrgId,
 ) -> Result<AuditEvent, KernelError> {
     Ok(AuditEvent::new(
-        Some(actor),
+        actor,
         AuditAction::new(action)?,
         "user",
         user.to_string(),
@@ -42,14 +42,14 @@ pub struct CredentialSweep {
 }
 
 /// Delete every passkey of `user` and revoke every refresh-token family and
-/// token. Idempotent. `reason` is recorded on both events.
+/// token. Idempotent. `reason` is recorded on both events; no `actor` is the daily run.
 ///
 /// # Errors
 /// A query failure; the caller rolls back.
 pub async fn sweep_credentials_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
-    actor: UserId,
+    actor: Option<UserId>,
     user: UserId,
     trace: &TraceContext,
     at: Timestamp,
@@ -146,7 +146,7 @@ pub async fn revoke_privileged_access(
     org: OrgId,
     employee: Uuid,
     ends_at: Timestamp,
-    actor: UserId,
+    actor: Option<UserId>,
     now: Timestamp,
 ) -> Result<(ExitRevocation, Vec<AuditEvent>), KernelError> {
     let account: Option<(Uuid, bool, bool)> = sqlx::query_as(
@@ -168,12 +168,13 @@ pub async fn revoke_privileged_access(
     };
     let user = UserId::from_uuid(account);
     let not_begun = sqlx::query(
-        "UPDATE access_grants SET status = 'REVOKED', revoked_by = $3, revoked_at = $5
+        // The table wants a name; when the daily run ends it, the audit event says so.
+        "UPDATE access_grants SET status = 'REVOKED', revoked_by = COALESCE($3, granted_by), revoked_at = $5
           WHERE org_id = $1 AND account_id = $2 AND status IN ('ACTIVE', 'PENDING') AND valid_from >= $4",
     )
     .bind(org.as_uuid())
     .bind(account)
-    .bind(actor.as_uuid())
+    .bind(actor.map(|actor| *actor.as_uuid()))
     .bind(ends_at)
     .bind(now)
     .execute(tx.as_mut())

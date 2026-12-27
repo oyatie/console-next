@@ -6,6 +6,8 @@
 //! after the exit date) and, once that has passed, suspends the account and
 //! ends its sessions — in the exit's own transaction. Red on 99dafebc.
 
+#[path = "exit_access/after_the_last_day.rs"]
+mod after_the_last_day;
 #[path = "support/go_live.rs"]
 mod go_live;
 
@@ -108,7 +110,7 @@ impl World {
             )
             .bind(self.org)
             .bind(ops)
-            .bind(format!("역할 {until}"))
+            .bind(format!("역할 {until} {account}"))
             .fetch_one(&self.owner)
             .await
             .unwrap();

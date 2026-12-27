@@ -271,8 +271,9 @@ async fn end_leaver_access(
     )
     .map_err(|_| HrError::from_kernel(KernelError::internal("exit date is not a date")))?;
     let ends_at = access_end(mode, exit_date, now);
-    let (_, events) = revoke_privileged_access(tx, org, context.employee_id, ends_at, actor, now)
-        .await
-        .map_err(HrError::from_kernel)?;
+    let (_, events) =
+        revoke_privileged_access(tx, org, context.employee_id, ends_at, Some(actor), now)
+            .await
+            .map_err(HrError::from_kernel)?;
     Ok(events)
 }

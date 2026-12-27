@@ -168,7 +168,7 @@ async fn sweep_user_credentials_tx(
     Ok(sweep_credentials_tx(
         tx,
         org,
-        actor,
+        Some(actor),
         user_id,
         trace,
         occurred_at,
