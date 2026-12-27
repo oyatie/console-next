@@ -424,7 +424,7 @@ test("Item 25 /audit log lookup and /audit/access-log monthly review workflow", 
   await expect(page.getByText(t("accessLog.review.startedReceipt"), { exact: true })).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: t("accessLog.review.recordFinding"), exact: true }).click();
   await expect(page.getByText(t("common.failed.code.outcome_required"))).toBeVisible();
-  await page.getByLabel(new RegExp(t("accessLog.review.outcomeInput"))).fill("Checked with the team lead");
+  await page.getByRole("dialog").getByLabel(new RegExp(t("accessLog.review.outcomeInput"))).fill("Checked with the team lead");
   await page.getByRole("button", { name: t("composer.commit", { action: t("accessLog.review.noun"), verb: t("composer.verb.record"), count: 0, unit: t("composer.unit.units") }) }).click();
   await page.getByRole("dialog").getByRole("button", { name: t("accessLog.review.complete"), exact: true }).click();
   await page.getByRole("button", { name: t("composer.commit", { action: t("accessLog.review.noun"), verb: t("composer.verb.complete"), count: 0, unit: t("composer.unit.units") }) }).click();
