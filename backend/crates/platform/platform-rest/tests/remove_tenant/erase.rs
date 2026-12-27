@@ -88,8 +88,19 @@ async fn erasure_requires_two_bound_operators_and_waits_for_cooling(owner: PgPoo
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "erase_same_operator");
     sqlx::query("INSERT INTO platform_setting_overrides(key,value) VALUES('platform.tenant_erase_cooling','24')").execute(&owner).await.unwrap();
+    sqlx::query(
+        "UPDATE tenant_erase_requests SET failed_at=now(),failure='approval_withdrawn' WHERE id=$1",
+    )
+    .bind(id)
+    .execute(&owner)
+    .await
+    .unwrap();
+    let waiting = due_erase::failure(&h, org).await;
+    assert_eq!(waiting.as_deref(), Some("approval_withdrawn"));
     let (status, body) = command(&h, &owner, b, &mut bk, &bt, org, id, "approve").await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let answered = due_erase::failure(&h, org).await;
+    assert_eq!(answered, None, "a new approval leaves no old failure");
     let duration: i64 = sqlx::query_scalar("SELECT extract(epoch FROM cooling_until-approved_at)::bigint FROM tenant_erase_requests WHERE id=$1").bind(id).fetch_one(&owner).await.unwrap();
     assert_eq!(duration, 24 * 60 * 60);
     assert!(body["cooling_until"].is_string());

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One linked row in every company table, so a table added later is covered without being listed.
-use super::due_erase::{failure, run_due};
+use super::due_erase::run_due;
 use super::*;
 
 /// What stays: the proof of the erasure, the shredded keys and the reserved domains.
@@ -131,7 +131,13 @@ async fn a_company_with_a_row_in_every_table_is_erased_and_no_other_company_chan
 
     erase::due(&owner, leaving, *admin.as_uuid()).await;
     let erased = run_due(&h).await;
-    assert_eq!((erased, failure(&h, leaving).await), (1, None));
+    let failure: Option<String> =
+        sqlx::query_scalar("SELECT failure FROM tenant_erase_requests WHERE target_org_id=$1")
+            .bind(leaving)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    assert_eq!((erased, failure), (1, None));
 
     assert!(!org_exists(&owner, leaving).await);
     let left: Vec<_> = rows_of(&owner, leaving)

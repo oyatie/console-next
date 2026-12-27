@@ -44,7 +44,10 @@ async fn request(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
 ) -> Result<Option<TenantEraseRequest>, ProvisioningError> {
-    Ok(sqlx::query_as("SELECT id,target_org_id,requested_by,opened_at,approved_by,cooling_until,cancelled_at,erased_at,failed_at,failure FROM tenant_erase_requests WHERE target_org_id=$1 ORDER BY opened_at DESC,id DESC LIMIT 1")
+    // A failure from before the current approval is over.
+    Ok(sqlx::query_as("SELECT id,target_org_id,requested_by,opened_at,approved_by,cooling_until,cancelled_at,erased_at,
+            CASE WHEN approved_at>failed_at THEN NULL ELSE failed_at END AS failed_at,CASE WHEN approved_at>failed_at THEN NULL ELSE failure END AS failure
+        FROM tenant_erase_requests WHERE target_org_id=$1 ORDER BY opened_at DESC,id DESC LIMIT 1")
         .bind(org).fetch_optional(tx.as_mut()).await?)
 }
 impl PlatformProvisioner {
@@ -179,7 +182,7 @@ impl PlatformProvisioner {
                         return Err(ProvisioningError::TenantErase("erase_same_operator"));
                     }
                     let hours = cooling(tx, now).await?;
-                    sqlx::query("UPDATE tenant_erase_requests SET approved_by=$2,approved_at=$3,cooling_until=$4,approve_assertion=$5,failed_at=NULL,failure=NULL WHERE id=$1")
+                    sqlx::query("UPDATE tenant_erase_requests SET approved_by=$2,approved_at=$3,cooling_until=$4,approve_assertion=$5 WHERE id=$1")
                         .bind(id).bind(actor.user.as_uuid()).bind(now).bind(now+Duration::hours(hours)).bind(actor.assertion).execute(tx.as_mut()).await?;
                 } else {
                     sqlx::query("UPDATE tenant_erase_requests SET cancelled_by=$2,cancelled_at=$3 WHERE id=$1")
