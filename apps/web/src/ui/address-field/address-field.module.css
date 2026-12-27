@@ -14,5 +14,5 @@
 
 @media (--phone) {
   .chosen { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-  .unverified, .chosen > :global(.btn) { grid-column: 2; justify-self: start; }
+  .chosen > :global(.btn) { grid-column: 2; justify-self: start; }
 }

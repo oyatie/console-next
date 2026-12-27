@@ -104,7 +104,6 @@ test("the certificate wizard refuses a taken number and a future date, warns on 
   const place = admin.getByRole("group", { name: "사업장 소재지", exact: true });
   await place.getByLabel("도로명주소").fill("충청북도 청주시 흥덕구 오송읍 오송생명로 21");
   await place.getByLabel("우편번호 (5자리)").fill("28160");
-  await place.getByRole("button", { name: "이 주소로 저장" }).click();
   await c.click(admin.getByLabel("본점 소재지가 사업장 소재지와 같음"));
   await admin.getByRole("textbox", { name: /^업태/ }).first().fill("제조업");
   await admin.getByRole("textbox", { name: /^종목/ }).first().fill("의약품 원료");

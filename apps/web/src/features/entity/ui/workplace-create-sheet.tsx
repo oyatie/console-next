@@ -26,8 +26,11 @@ import css from "../../../reference/org/ui/structure.module.css";
 export function WorkplaceCreateSheet({ e, kinds, setup, onClose, onSaved }: { e: LegalEntity; kinds?: readonly WorkplaceKind[]; setup: boolean; onClose: () => void; onSaved: (id: string, another: boolean) => void }) {
   // the kind list is ENT-KIND (MR-19); a server without it (or a failed read) saves without a kind and the section is not drawn.
   const kindsServed = kinds !== undefined;
-  const c = useWorkplaceCreate(e, { kinds: kindsServed, setup, onSaved });
   const search = useAddressSearch();
+  const c = useWorkplaceCreate(e, { kinds: kindsServed, setup, onSaved: (id, another) => {
+    if (another) search.setQuery("");
+    onSaved(id, another);
+  } });
   const head = e.workplaces.find((w) => w.id === e.head_office_workplace_id);
   // org-18: a sibling with the same name is named as it is typed (two identical names cannot be told apart in pickers).
   const [workplaces, setWorkplaces] = useState(e.workplaces);

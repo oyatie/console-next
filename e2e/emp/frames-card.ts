@@ -21,7 +21,6 @@ export async function cardFrames(a: Page) {
   await sheet(a).getByRole("button", { name: "주소를 직접 입력" }).first().click();
   await sheet(a).getByLabel("도로명주소").fill("경기도 평택시 포승읍 새온로 118");
   await sheet(a).getByLabel("우편번호 (5자리)").fill("17960");
-  await sheet(a).getByRole("button", { name: "이 주소로 저장" }).click();
   await pick(sheet(a), /왜 정정합니까/, "원본 서류와 다름").click();
   await sheet(a).getByRole("button", { name: "정정", exact: true }).click();
   await expect(sheet(a)).toBeHidden();

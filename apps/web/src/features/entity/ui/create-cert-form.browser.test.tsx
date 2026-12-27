@@ -37,7 +37,7 @@ beforeAll(async () => {
         function Demo() {
           const params = new URLSearchParams(location.search);
           const [draft, setDraft] = useState(() => ({ ...emptyDraft(), bizKind: params.get('kind'),
-            businessAddress: params.has('address') ? { road: '검증로 123', zip: '06236', detail: '', verified: false } : null }));
+            businessAddress: params.has('address') ? { road: '검증로 123', zip: '06236', detail: '', verified: true } : null }));
           const form = h(CertForm, { c: { draft, put: (key, value) => setDraft(d => ({ ...d, [key]: value })), problems: {}, brnClasses: [], today: '2026-10-27', crnWarn: false } });
           return params.has('frame') ? h('div', { className: s.page }, h('div', { className: s.body }, h('section', { className: 'card ' + s.main }, h('div', { className: s.cardBody }, form)))) : form;
         }

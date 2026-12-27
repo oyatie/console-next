@@ -17,8 +17,6 @@ export const koUiAddressField: Record<keyof typeof enUiAddressField, string> = {
   "uiAddressField.road": "도로명주소",
   "uiAddressField.roadExample": "서울특별시 종로구 세종대로 209",
   "uiAddressField.zipLabel": "우편번호 (5자리)",
-  "uiAddressField.useManual": "이 주소로 저장",
-  "uiAddressField.manualNeeds": "도로명주소와 5자리 우편번호가 필요합니다.",
   "uiAddressField.noDistrict": "이 주소에서 시·군·구를 읽을 수 없습니다. 주소를 검색하거나 시·군·구를 넣어 다시 입력하십시오(예: 강서구).",
   "uiAddressField.backToSearch": "검색으로 돌아가기",
 };

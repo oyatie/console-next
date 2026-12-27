@@ -47,7 +47,6 @@ test("capture: the district comes from the bundled list, other lists say they ar
   await a.getByRole("button", { name: "주소를 직접 입력" }).first().click();
   await place.getByLabel("도로명주소").fill("서울특별시 강남구 테헤란로 152");
   await place.getByLabel("우편번호 (5자리)").fill("06236");
-  await place.getByRole("button", { name: "이 주소로 저장" }).click();
   const district = a.getByRole("combobox", { name: "행정구역" });
   await district.fill("강남");
   await a.getByRole("option", { name: /강남구/ }).first().click();

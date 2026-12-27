@@ -11,6 +11,7 @@ import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import { todayKst } from "../../../lib/pure/today";
 import type { DirectorDraft } from "../domain/draft";
+import { addressChange } from "../domain/capture";
 import { addressLine } from "../domain/view";
 import { AddressEdit } from "./record-address-edit";
 import { DirectorsEditor } from "./record-directors-editor";
@@ -60,7 +61,7 @@ export function entityFields(e: LegalEntity) {
       label: t("entityRecord.field.headOffice"), group: cert, owner: { kind: "entity" }, reissue: true,
       current: dash(addressLine(c?.head_office_address)), initial: toAddr(c?.head_office_address),
       edit: (v, set) => <AddressEdit label={t("entityRecord.field.headOffice")} v={v} set={set} />,
-      show: (v) => dash(v?.road), patch: (v) => ({ head_office_address: toKr(v, c?.head_office_address) }), ready: (v) => !lacksDistrict(v) && (v !== null && v.road !== (c?.head_office_address?.road_addr_part1 ?? "") || (v?.detail ?? "") !== (c?.head_office_address?.detail ?? "")),
+      show: (v) => dash(v?.road), patch: (v) => ({ head_office_address: toKr(v, c?.head_office_address) }), ready: (v) => v !== null && !lacksDistrict(v) && addressChange(c?.head_office_address, v) !== undefined,
     } satisfies FieldSpec<Addr | null>,
     capital: {
       label: t("entityRecord.field.capital"), group: registry, owner: { kind: "entity" }, current: won(c?.capital_won), initial: c?.capital_won != null ? String(c.capital_won) : "",

@@ -10,6 +10,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { validEmail } from "../domain/draft";
 import type { BusinessTypeDraft } from "../domain/draft";
+import { addressChange } from "../domain/capture";
 import { addressLine } from "../domain/view";
 import { BusinessRows } from "./create-business-rows";
 import { AddressEdit } from "./record-address-edit";
@@ -79,7 +80,7 @@ export function registrationFields(r: BusinessRegistration) {
       label: t("entityRecord.field.businessAddress"), group, owner, empty: !c?.business_address, current: dash(addressLine(c?.business_address)), initial: toAddr(c?.business_address),
       edit: (v, set) => <AddressEdit label={t("entityRecord.field.businessAddress")} v={v} set={set} />,
       show: (v) => dash(v?.road), patch: (v) => ({ business_address: toKr(v, c?.business_address)! }),
-      ready: (v) => v !== null && !lacksDistrict(v) && (v.road !== (c?.business_address?.road_addr_part1 ?? "") || v.detail !== (c?.business_address?.detail ?? "")),
+      ready: (v) => v !== null && !lacksDistrict(v) && addressChange(c?.business_address, v) !== undefined,
     } satisfies FieldSpec<Addr | null>,
     businessTypes: {
       label: t("entityRecord.field.businessTypes"), group, owner, empty: types.length === 0, current: typesText(types), initial: types,

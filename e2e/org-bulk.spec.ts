@@ -21,7 +21,6 @@ async function typeAddress(scope: Locator, c: ReturnType<typeof clickCounter>) {
   await c.click(scope.getByRole("button", { name: "주소를 직접 입력" }));
   await g.getByLabel("도로명주소").fill("충청북도 청주시 흥덕구 오송읍 오송생명로 200");
   await g.getByLabel("우편번호 (5자리)").fill("28160");
-  await c.click(g.getByRole("button", { name: "이 주소로 저장" }));
 }
 
 const paste = (page: Page) => page.getByLabel("붙여넣은 내용");

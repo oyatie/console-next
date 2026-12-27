@@ -38,7 +38,7 @@ export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, setu
   const [on, setOn] = useState("");
   const base = workplaceInput(e, w);
   const next = toKr(addr, w.current?.address);
-  const changed = Boolean(next) && addressLine(next) !== addressLine(w.current?.address);
+  const changed = next !== null && (addressLine(next) !== addressLine(w.current?.address) || (next.zip_no ?? null) !== (w.current?.address?.zip_no ?? null));
   const ready = mode !== null && changed && !lacksDistrict(addr) && (mode === "CORRECTION" || on !== "") && base !== null;
   const save = useCommand({
     run: (_: undefined, key: string) =>

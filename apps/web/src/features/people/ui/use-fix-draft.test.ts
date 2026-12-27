@@ -27,3 +27,13 @@ test("a probation recorded without an employment type is corrected, not recorded
   const untyped = { ...c, d: {}, facts: { data: { employment: null, pending_employment: { probation_end_date: "2024-06-03" } } } } as unknown as Card;
   expect(currentOf(untyped, "probation_end_date")).toMatchObject({ raw: "2024-06-03", first: false });
 });
+
+test("an address typed by hand may leave its postcode open, one found keeps its codes, and one naming no district waits", () => {
+  const [si_nm, sgg_nm] = ["경기도", "평택시"];
+  const road = `${si_nm} ${sgg_nm} Hangno 1`;
+  const typed = { road: ` ${road}`, zip: "", detail: "3F", verified: false };
+  expect(toChange("address", typed, c)).toEqual({ address: expect.objectContaining({ source: "MANUAL_UNVERIFIED", road_addr_part1: road, si_nm, sgg_nm, zip_no: null, detail: "3F" }) as unknown });
+  const juso = { source: "JUSO" as const, road_addr_part1: road, si_nm, sgg_nm, zip_no: "17960", adm_cd: "4122025300", bd_mgt_sn: "4122025300112270007000001" };
+  expect(toChange("address", { ...typed, road, zip: "17960", verified: true, juso }, c)).toEqual({ address: { ...juso, detail: "3F", as_printed: null } });
+  expect(toChange("address", { ...typed, road: "Hangno 1" }, c)).toBeNull();
+});

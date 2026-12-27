@@ -72,7 +72,6 @@ test("a new 등록증 changing 대표자 and 소재지 is one dated change every
   await sheet.getByRole("button", { name: "홍길동 퇴임" }).click();
   await sheet.getByRole("button", { name: "대표자 선임" }).click();
   await sheet.getByLabel("새 대표자 1 이름").fill("김대표");
-  await sheet.getByRole("group", { name: "사업장 소재지", exact: true }).getByRole("button", { name: "주소 다시 찾기" }).click();
   await typeAddress(a, "사업장 소재지", BUSAN, "48058");
   // Before saving, old → new for the certificate and every changed fact.
   const diff = sheet.getByRole("region", { name: "기록하면 바뀌는 내용" });
@@ -153,7 +152,6 @@ test("a reissue cannot hide a scheduled 본점 move", { tag: ["@org", "@regressi
 
   const scheduled = kstDate(30);
   const move = await reviseFact(a, "본점 소재지", "rev", scheduled);
-  await move.getByRole("group", { name: "본점 소재지", exact: true }).getByRole("button", { name: "주소 다시 찾기" }).click();
   await typeAddress(a, "본점 소재지", "대전광역시 유성구 대학로 99", "34134");
   const revised = answer(a, "PUT", /\/api\/v1\/legal-entities\/[^/]+$/);
   await move.getByRole("button", { name: "변경 기록" }).click();
@@ -293,7 +291,6 @@ test("the 사업장 holding the certificate shows the 소재지 the reissue move
   await expect(sheet.getByRole("radio", { name: "변경 · 정정신고로 다시 받음" })).toBeChecked();
   await fillDate(sheet, kstDate(), "발급일");
   await sheet.getByRole("group", { name: "바뀐 항목" }).getByRole("button", { name: /^사업장 소재지/ }).click();
-  await sheet.getByRole("group", { name: "사업장 소재지", exact: true }).getByRole("button", { name: "주소 다시 찾기" }).click();
   await typeAddress(a, "사업장 소재지", BUSAN, "48058");
   const recorded = answer(a, "POST", /\/api\/v1\/business-registrations\/[^/]+\/reissues$/);
   await sheet.getByRole("button", { name: "재발급·정정 기록" }).click();

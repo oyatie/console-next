@@ -3,6 +3,7 @@ import { t } from "@console/i18n";
 import type { CreateWorkplaceRequest, LegalEntity } from "@console/api/pending";
 import { addRegistration, createWorkplace, readVersion, reviseEntity, stepKey } from "../api";
 import { krAddress, planRegistration } from "../domain/plan";
+import { entityPlace } from "../domain/record-values";
 import { entityInput, headOfficeSettled, samePlace, unheld, unitRegistration } from "../domain/view";
 import { asksOf, emptyWorkplace, INSURERS, planWorkplace, workplaceProblems, type RegMode, type WorkplaceDraft } from "../domain/workplace";
 import { useEntityDraft } from "./use-entity-draft";
@@ -26,7 +27,13 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
   const free = unheld(e);
   const unit = unitRegistration(e);
   const fresh = (): WorkplaceDraft => (opts.setup ? emptyWorkplace() : { ...emptyWorkplace(), openedOn: todayKst() });
-  const [w, setW] = useState<WorkplaceDraft>(fresh);
+  // The first workplace is mostly where, and as old as, the legal entity itself: it starts from what was entered there.
+  const first = (): WorkplaceDraft => {
+    const draft = fresh();
+    const { address, openedOn } = entityPlace(e);
+    return { ...draft, address: draft.address ?? address, openedOn: openedOn || draft.openedOn };
+  };
+  const [w, setW] = useState<WorkplaceDraft>(() => (e.workplaces.length ? fresh() : first()));
   const [kind, setKind] = useState<string | null>(null);
   const [ins, setIns] = useState<InsuranceAnswer>(null);
   const [joint, setJoint] = useState<string | null>(null);
