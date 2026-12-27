@@ -29,6 +29,7 @@ test("a person hired or gone in the middle of the month keeps each day under its
   const { page, url } = harness;
   let sent: Sent[] = [];
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
+  await page.route("**/api/v1/access/me", (route) => route.fulfill({ json: { is_ops: true, entries: [] } }));
   await page.route("**/api/v1/attendance/month?*", (route: Route) => {
     const month = new URL(route.request().url()).searchParams.get("month")!;
     return route.fulfill({ json: { month, people_total: 2, work_pattern_summary: null, next_cursor: null, rows: [person(month, 1, "Kim", "E-000001", 10, 31), person(month, 2, "Lee", "GN-0101", 1, 20)] } });

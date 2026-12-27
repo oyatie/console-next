@@ -48,6 +48,7 @@ beforeAll(async () => {
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await platformFromAddress(page);
   await page.route("**/api/v1/**", route => route.fulfill({ status: 404, json: { code: "not_found" } }));
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: true, entries: [] } }));
   await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: board }));
   await page.route(`**/api/v1/attendance/people/${LEE}/month?*`, route => route.fulfill({ json: leeMonth }));
   await page.route("**/day-console-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Day board</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
