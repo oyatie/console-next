@@ -24,13 +24,14 @@ import { MonthConsoleView } from "./month-console-view";
 import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
 import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
-import { OvertimePress, OvertimeTold, useOvertimePress } from "./overtime-press";
+import { OvertimePress, OvertimeTold } from "./overtime-press";
 import { SaveDock } from "./save-dock";
 import type { AssignTarget } from "./assign-sheet";
 import { UndoBatchSheet } from "./undo-batch-sheet";
 import { useDrafts } from "./use-drafts";
 import { useOnline } from "../../../lib/react/use-online";
 import { queryView } from "../../../lib/react/query-view";
+import { useOvertimePress } from "./use-overtime-press";
 import { usePlanKinds } from "./use-plan-kinds";
 import s from "./records.module.css";
 

@@ -11,7 +11,8 @@ import { monthOf } from "../domain/month";
 import { closed } from "../domain/month-state";
 import { problemText, refusalText, useDeclaredHours } from "../present";
 import { DayBar } from "./day-bar";
-import { OvertimePress, type useOvertimePress } from "./overtime-press";
+import { OvertimePress } from "./overtime-press";
+import type { useOvertimePress } from "./use-overtime-press";
 import s from "./records.module.css";
 
 /**

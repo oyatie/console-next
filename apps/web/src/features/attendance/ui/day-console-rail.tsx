@@ -13,7 +13,7 @@ import { closed } from "../domain/month-state";
 import { boardGroupMeta, fillText, subjectsLabel, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { DayRow } from "./day-row";
-import type { useOvertimePress } from "./overtime-press";
+import type { useOvertimePress } from "./use-overtime-press";
 import { SaveDock } from "./save-dock";
 import r from "./records.module.css";
 import s from "./attendance-console.module.css";

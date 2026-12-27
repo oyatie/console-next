@@ -24,7 +24,8 @@ import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
 import { MarkChip } from "./mark-chip";
-import { OvertimePress, OvertimeTold, useOvertimePress } from "./overtime-press";
+import { OvertimePress, OvertimeTold } from "./overtime-press";
+import { useOvertimePress } from "./use-overtime-press";
 import s from "./records.module.css";
 
 /**

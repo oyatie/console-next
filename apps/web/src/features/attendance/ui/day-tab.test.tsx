@@ -39,7 +39,8 @@ vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts }) }))
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("./day-row", () => ({ DayRow: () => null }));
 vi.mock("./use-may-lock", () => ({ useMayLock: () => true }));
-vi.mock("./overtime-press", () => ({ useOvertimePress: () => null, OvertimeTold: () => null }));
+vi.mock("./overtime-press", () => ({ OvertimeTold: () => null }));
+vi.mock("./use-overtime-press", () => ({ useOvertimePress: () => null }));
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
