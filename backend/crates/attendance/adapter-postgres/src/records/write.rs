@@ -59,6 +59,7 @@ impl Write {
             segments: self.segments.clone(),
             declared: self.declared,
             break_minutes: self.break_minutes,
+            break_added: false,
             gap_minutes: self.gap_minutes,
             source: String::new(),
             evidence_kind: String::new(),

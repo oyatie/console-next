@@ -189,6 +189,11 @@ fn shown_break(kind: DayKind, entry: &EntryRead) -> Option<u16> {
     typed_break(entry).or_else(|| filled_break(kind, entry))
 }
 
+/// Whether the break shown is the one a save filled in.
+fn break_added(kind: DayKind, entry: &EntryRead) -> bool {
+    typed_break(entry).is_none() && filled_break(kind, entry).is_some()
+}
+
 /// The length of break typed after a single span; between several spans the gaps show it.
 pub(super) fn typed_break(entry: &EntryRead) -> Option<u16> {
     entry.gap_minutes.filter(|_| entry.segments.len() == 1)
@@ -199,6 +204,7 @@ pub(super) fn typed_break(entry: &EntryRead) -> Option<u16> {
 pub(crate) fn as_shown(kind: DayKind, entry: EntryRead) -> EntryRead {
     EntryRead {
         break_minutes: shown_break(kind, &entry),
+        break_added: break_added(kind, &entry),
         ..entry
     }
 }
@@ -260,6 +266,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         segments: live.map(|x| x.segments.clone()).unwrap_or_default(),
         declared: live.and_then(|x| x.declared),
         break_minutes: live.and_then(|x| shown_break(e.plan.kind, x)),
+        break_added: live.is_some_and(|x| break_added(e.plan.kind, x)),
         source: live.map(|x| x.source.clone()),
         recognised: r.recognised,
         unrecognised: r.excess_open,
