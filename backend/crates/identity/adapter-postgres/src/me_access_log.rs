@@ -223,4 +223,5 @@ impl PgOrgStore {
 }
 
 #[cfg(test)]
+#[path = "me_access_log_tests.rs"]
 mod tests;
