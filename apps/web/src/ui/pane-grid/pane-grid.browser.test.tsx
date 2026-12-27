@@ -281,8 +281,8 @@ describe("StrictMode PaneGrid", () => {
     await expect.poll(() => main.getAttribute("data-select-log")).toBe("a");
 
     await page.locator('[data-row-id="a"]').focus();
-    await page.keyboard.press("j");
-    await page.keyboard.press("j");
+    // Sent together: waiting for the first answer lets a busy machine pass FOCUS_SETTLE_MS between the two keys.
+    await Promise.all([page.keyboard.press("j"), page.keyboard.press("j")]);
     await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-row-id"))).toBe("c");
     await expect.poll(() => main.getAttribute("data-select-log")).toBe("a,c");
   });
@@ -293,16 +293,18 @@ describe("StrictMode PaneGrid", () => {
     await page.locator('[data-row-id="a"]').click();
     await expect.poll(() => main.getAttribute("data-select-log")).toBe("a");
 
+    // Both moves in one step of the page: over two calls a busy machine lets FOCUS_SETTLE_MS pass between them.
+    const throughRowB = (to: string) => page.evaluate((selector) => {
+      for (const at of ['[data-row-id="b"]', selector]) document.querySelector<HTMLElement>(at)!.focus();
+    }, to);
     // Move focus to row B then immediately to a non-row element inside centerRef before FOCUS_SETTLE_MS.
-    await page.locator('[data-row-id="b"]').focus();
-    await page.locator("[data-center-other]").focus();
+    await throughRowB("[data-center-other]");
     await new Promise(done => setTimeout(done, 250));
     expect(await main.getAttribute("data-selected")).toBe("a");
     expect(await main.getAttribute("data-select-log")).toBe("a");
 
     // Move focus to row B then immediately outside centerRef before FOCUS_SETTLE_MS.
-    await page.locator('[data-row-id="b"]').focus();
-    await page.locator("[data-outside]").focus();
+    await throughRowB("[data-outside]");
     await new Promise(done => setTimeout(done, 250));
     expect(await main.getAttribute("data-selected")).toBe("a");
     expect(await main.getAttribute("data-select-log")).toBe("a");
