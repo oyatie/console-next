@@ -54,10 +54,7 @@ beforeAll(async () => {
         import { canonicalTabTarget } from '/apps/web/src/shell/console/tab-titles.ts';
         import { useWorkspaceTabs } from '/apps/web/src/shell/console/workspace-tabs-state.ts';
         import { openWorkspaceTab, resolveAppHref } from '/apps/web/src/ui/workspace-tabs/open-tab.ts';
-        import { singleKeysOn } from '/apps/web/src/lib/prefs.ts';
-        import { isImeKey } from '/apps/web/src/lib/pure/ime.ts';
-        import { singleKey } from '/apps/web/src/lib/pure/keys.ts';
-        import { editable } from '/apps/web/src/ui/long-table/row-keys.ts';
+        import { useKeys } from '/apps/web/src/lib/react/use-keys.ts';
         import '/apps/web/src/app.css';
         configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
         await loadCatalog('ko');
@@ -82,24 +79,7 @@ beforeAll(async () => {
           useEffect(() => {
             window.__openTab = openWorkspaceTab;
           }, []);
-          useEffect(() => {
-            const onKeyDown = event => {
-              if (event.defaultPrevented || isImeKey(event)) return;
-              if (!singleKey(event) || event.key !== '/') return;
-              if (!singleKeysOn() || editable(event.target)) return;
-              if (document.querySelector('[role=dialog], [role=alertdialog]') !== null) return;
-              event.preventDefault();
-              const mainEl = document.getElementById('main');
-              const inPageFind = mainEl?.querySelector('[data-list-find] input, input[type="search"]');
-              if (inPageFind && inPageFind.offsetParent !== null) {
-                inPageFind.focus();
-                return;
-              }
-              setSearchOpens(n => n + 1);
-            };
-            document.addEventListener('keydown', onKeyDown);
-            return () => document.removeEventListener('keydown', onKeyDown);
-          }, []);
+          useKeys({ 'shell.search': () => setSearchOpens(n => n + 1) });
           return React.createElement(
             React.Fragment,
             null,
@@ -149,7 +129,7 @@ afterAll(async () => {
   await server?.close();
 });
 
-test("slash shortcut opens search, yields to in-page find, and respects singleKeysOn and input focus", async () => {
+test("the slash opens the top search, also over a list with its own find, and respects single keys and typing", async () => {
   expect(t("shell.scope.allEntities")).toBeTruthy();
 
   await page.keyboard.press("/");
@@ -161,19 +141,18 @@ test("slash shortcut opens search, yields to in-page find, and respects singleKe
   await page.keyboard.press("/");
   await expect.poll(async () => await page.locator("[data-opens]").textContent()).toBe("1");
 
-  // With an in-page find field visible, `/` focuses that find field instead of opening global search.
+  // The key is drawn on the top search, so a find field on the page does not take it.
   await page.getByRole("button", { name: "toggle" }).click();
   await page.getByRole("button", { name: "toggle" }).focus();
   await page.keyboard.press("/");
-  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("find");
-  await expect.poll(async () => await page.locator("[data-opens]").textContent()).toBe("1");
+  await expect.poll(async () => await page.locator("[data-opens]").textContent()).toBe("2");
 
   // With single-key shortcuts disabled on the device ("off"), `/` does not act.
   await page.evaluate(() => localStorage.setItem("console.singleKeys", "off"));
   await page.getByRole("button", { name: "toggle" }).click();
   await page.getByRole("button", { name: "toggle" }).focus();
   await page.keyboard.press("/");
-  await expect.poll(async () => await page.locator("[data-opens]").textContent()).toBe("1");
+  await expect.poll(async () => await page.locator("[data-opens]").textContent()).toBe("2");
 });
 
 test("ConsoleAccountMenu holds the shared language, theme and sign-out controls by their shared names and closes on Escape", async () => {

@@ -211,7 +211,6 @@ export const enStructure = {
   "structure.shortcuts.focus": "Focus on this unit",
   "structure.shortcuts.expand": "Expand or collapse child units",
   "structure.shortcuts.open": "Open details",
-  "structure.shortcuts.find": "Search units or codes · ↑↓ through results · Enter to select · Esc to clear",
   "structure.shortcuts.addBelow": "Add the next department",
   "structure.shortcuts.nest": "While typing: nest or unnest (departments stay within their workplace)",
   "structure.shortcuts.finish": "Finish editing",

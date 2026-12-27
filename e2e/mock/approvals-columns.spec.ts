@@ -73,9 +73,11 @@ for (const theme of ["light", "dark"]) test(`the document opens beside the list,
   await expect(column(page).getByRole("heading", { name: "조직 개편안 1", exact: true })).toBeVisible();
 
   await row(1).focus();
+  // `/` opens the search it is drawn on, from the list too; Escape gives the cursor back.
   await page.keyboard.press("/");
-  await expect(page.getByRole("searchbox", { name: t("approvals.filters.search"), exact: true })).toBeFocused();
-  await row(1).focus();
+  await expect(page.getByRole("dialog", { name: t("peopleJump.label"), exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(row(1)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(column(page)).toHaveCount(0);
   await expect(page).not.toHaveURL(/sel=/);

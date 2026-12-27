@@ -162,5 +162,4 @@ export const koRoster: Record<keyof typeof enRoster, string> = {
   "roster.foot.move": "이동",
   "roster.foot.open": "미리 보기",
   "roster.foot.card": "인사카드",
-  "roster.foot.find": "찾기",
 };

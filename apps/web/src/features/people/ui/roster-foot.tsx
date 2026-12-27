@@ -15,7 +15,6 @@ export function RosterFoot({ shown, total, changed }: { shown: number; total?: n
       <span className={s.key}><Kbd k="J" /><Kbd k="K" /> {t("roster.foot.move")}</span>
       <span className={s.key}><Kbd k="Enter" /> {t("roster.foot.open")}</span>
       <span className={s.key}><Kbd k="O" /> {t("roster.foot.card")}</span>
-      <span className={s.key}><Kbd k="/" /> {t("roster.foot.find")}</span>
     </Band>
   );
 }
