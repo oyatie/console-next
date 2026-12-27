@@ -64,13 +64,11 @@ impl Member {
 
     /// Intersect each assignment with the department intervals the reader may
     /// see. Never substitute today's department for an unknown historical owner.
-    /// The person card requires the entire employed portion of each assignment.
     pub(super) fn restrict_to_grants(
         &mut self,
         access: &BoardReadAccess,
         first: Date,
         last: Date,
-        whole_month: bool,
     ) -> Result<bool, ScheduleStoreError> {
         let department = |unit: Option<Uuid>, workplace: Option<Uuid>| match (unit, workplace) {
             (Some(unit), Some(workplace)) => {
@@ -97,25 +95,17 @@ impl Member {
                 .next_day()
                 .ok_or(ScheduleStoreError::Corrupt("roster date"))?;
             let end = end.min(span.to.unwrap_or(end));
-            let mut covered_until = start;
             for owner in &self.departments {
                 let from = start.max(owner.from);
                 let until = end.min(owner.to.unwrap_or(end));
                 if from >= until || !department(owner.value, workplace)? {
                     continue;
                 }
-                if whole_month && from > covered_until {
-                    return Ok(false);
-                }
-                covered_until = until;
                 allowed.push(Span {
                     from,
                     to: Some(until),
                     value: span.value,
                 });
-            }
-            if whole_month && covered_until < end {
-                return Ok(false);
             }
         }
         self.places = allowed;

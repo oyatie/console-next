@@ -168,13 +168,13 @@ async fn a_leaver_stays_readable_in_the_place_they_left_from_until_their_last_da
         .collect();
     let departments = |units: &[Uuid]| Grant::Departments(site, units.to_vec());
 
-    // The department they left from, from the move on; their whole month needs both.
+    // The department they left from, from the move on.
     let team = departments(&[w.team]);
     assert_eq!(
         read(&w, &team).await,
         BTreeMap::from([(first, since_move.clone())])
     );
-    assert_eq!(month(&w, first, &team).await, None);
+    assert_eq!(month(&w, first, &team).await, Some(since_move.clone()));
     let both = departments(&[w.dept, w.team]);
     for grant in [&both, &Grant::Workplace(site)] {
         assert_eq!(
@@ -189,13 +189,13 @@ async fn a_leaver_stays_readable_in_the_place_they_left_from_until_their_last_da
     assert_eq!(
         theirs,
         BTreeMap::from([
-            (second, since_move),
+            (second, since_move.clone()),
             (stayed, october(date!(2026 - 10 - 31)))
         ])
     );
-    for who in [first, second] {
-        assert_eq!(month(&w, who, &Grant::Workplace(seoul)).await, None);
-    }
+    let seoul_only = Grant::Workplace(seoul);
+    assert_eq!(month(&w, second, &seoul_only).await, Some(since_move));
+    assert_eq!(month(&w, first, &seoul_only).await, None);
 
     // The old department, a sibling and the same department at another site read nobody.
     for refused in [

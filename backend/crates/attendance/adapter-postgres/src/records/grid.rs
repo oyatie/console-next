@@ -93,7 +93,7 @@ impl PgAttendanceStore {
                     let mut whole = HashMap::new();
                     for mut member in load_members(tx, lead, last, None).await? {
                         whole.insert(member.id, member.clone());
-                        if !member.restrict_to_grants(&access, first, last, false)? {
+                        if !member.restrict_to_grants(&access, first, last)? {
                             continue;
                         }
                         let mut visible = false;
@@ -220,7 +220,8 @@ impl PgAttendanceStore {
                         .await?
                         .pop()
                         .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?;
-                    if !m.restrict_to_grants(&access, first, last, true)? {
+                    // The days the month table shows this reader, and no other.
+                    if !m.restrict_to_grants(&access, first, last)? {
                         return Err(ScheduleStoreError::Forbidden);
                     }
                     // A grant over the employee's time does not extend to the

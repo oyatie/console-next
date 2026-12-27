@@ -151,7 +151,7 @@ impl PgAttendanceStore {
                     let mut whole = HashMap::new();
                     for mut member in load_members(tx, from, date, None).await? {
                         whole.insert(member.id, member.clone());
-                        if member.restrict_to_grants(&access, first, date, false)? {
+                        if member.restrict_to_grants(&access, first, date)? {
                             members.push(member);
                         }
                     }

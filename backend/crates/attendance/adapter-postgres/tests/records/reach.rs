@@ -137,7 +137,7 @@ async fn a_scoped_reader_decides_each_workplace_once_however_many_people_the_ten
     }
 
     let asked = Arc::new(AtomicUsize::new(0));
-    let refused = w
+    let card = w
         .store
         .person_month_with_access(
             &caller,
@@ -145,14 +145,19 @@ async fn a_scoped_reader_decides_each_workplace_once_however_many_people_the_ten
             "2026-11".to_owned(),
             seoul_only(seoul, asked.clone()),
         )
-        .await;
+        .await
+        .unwrap();
     assert!(
-        matches!(refused, Err(ScheduleStoreError::Forbidden)),
-        "half the mover's month is outside the reader's reach"
+        card.days
+            .iter()
+            .map(|d| d.date)
+            .eq(moved.cells.iter().map(|c| c.date)),
+        "the mover's card holds the days of their row and no other"
     );
+    // One more than the workplaces: whether the reader may see who entered a day.
     let decisions = asked.load(Ordering::Relaxed);
     assert!(
-        decisions <= bound,
+        decisions <= bound + 1,
         "person month: {decisions} access decisions"
     );
 }

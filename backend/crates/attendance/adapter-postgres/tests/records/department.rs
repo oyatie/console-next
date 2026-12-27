@@ -92,7 +92,7 @@ async fn department_requires_both_ends_before_paging_and_every_history_day(owner
             .unwrap();
         assert_eq!(board.ledger.people, count);
     }
-    for id in [mover, missing, away] {
+    for id in [missing, away] {
         assert!(matches!(
             w.store
                 .person_month_with_access(&caller, id, query.month.clone(), allowed())
@@ -100,6 +100,14 @@ async fn department_requires_both_ends_before_paging_and_every_history_day(owner
             Err(ScheduleStoreError::Forbidden)
         ));
     }
+    let card = w
+        .store
+        .person_month_with_access(&caller, mover, query.month.clone(), allowed())
+        .await
+        .unwrap();
+    let days: Vec<_> = card.days.iter().map(|d| d.date).collect();
+    let shown: Vec<_> = grid.rows[0].cells.iter().map(|c| c.date).collect();
+    assert_eq!(days, shown);
     let old_only = w
         .store
         .month_grid_with_access(&caller, query.clone(), department(site, vec![old]))
