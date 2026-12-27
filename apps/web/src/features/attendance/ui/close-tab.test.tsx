@@ -13,7 +13,7 @@ import { monthText } from "../present";
 import { CloseTab } from "./close-tab";
 
 type Row = components["schemas"]["AttendanceMonthCloseItem"];
-const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[], closeRead: "" }));
+const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[], closeRead: "", desktop: false }));
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", wp: state.wp }), useNavigate: () => vi.fn() }),
   Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> }) => (
@@ -36,6 +36,7 @@ vi.mock("@tanstack/react-query", async original => ({
     };
   },
 }));
+vi.mock("../../../lib/react/use-desktop", () => ({ useIsDesktop: () => state.desktop }));
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("../../../lib/react/query-state", () => ({ QueryState: ({ children }: { children: () => ReactNode }) => children() }));
 vi.mock("../../../ui/long-table/long-table", () => ({ LongTable: ({ rows, columns }: { rows: Row[]; columns: { id: string; header: ReactNode; cell: (r: Row) => ReactNode }[] }) => <>{columns.map(c => <div key={c.id}>{c.header}{rows.map(r => <span key={r.branch_scope}>{c.cell(r)}</span>)}</div>)}</> }));
@@ -44,6 +45,7 @@ beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   state.wp = undefined;
   state.closeRead = "";
+  state.desktop = false;
   state.items = [{ branch_scope: "branch", closed: false, open_exceptions: 7, pending_leave: 2 }];
 });
 const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><CloseTab /></QueryClientProvider>);
@@ -105,6 +107,8 @@ test("missing close details or lock ids never invent a timestamp or unlock link"
 });
 
 test("a workplace's own close says that no lock covers it and leads to the period locks", () => {
+  // The row's pane opens by itself on a desktop only.
+  state.desktop = true;
   state.items[0] = { ...state.items[0]!, closed: true, close: {
     id: "close", month: "2026-10-01", branch_scope: "branch", checks: [], attested_by: "actor",
     attested_at: "2026-11-02T01:00:00Z", closed_at: "2026-11-02T01:00:00Z", amendments: [{ id: "old", reason: "Typed earlier", actor: "actor", created_at: "2026-11-03T01:00:00Z" }],
@@ -116,7 +120,6 @@ test("a workplace's own close says that no lock covers it and leads to the perio
   // What was typed as an amendment before stays readable.
   expect(html).toContain("Typed earlier");
 });
-
 
 test("only served period locks get a column, including when a filter is present", () => {
   expect(render()).not.toContain(t("attendance.close.periodLock"));

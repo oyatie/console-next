@@ -12,6 +12,7 @@ let server: ViteDevServer;
 let browser: Browser;
 let pages: [Page, Page];
 let decisionPage: Page;
+let closedPage: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
@@ -59,6 +60,7 @@ beforeAll(async () => {
   await server.listen();
   browser = await chromium.launch();
   decisionPage = await browser.newPage();
+  closedPage = await browser.newPage();
   pages = await Promise.all([browser.newPage({ viewport: { width: 1440, height: 900 } }), browser.newPage({ viewport: { width: 390, height: 900 } })]);
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
@@ -157,7 +159,7 @@ test("an approver records an overnight interval through the decision composer wi
 });
 
 test("no decision is asked for on a day of a closed month", async () => {
-  const page = await browser.newPage();
+  const page = closedPage;
   await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => route.fulfill({ json: { decisions: [], sources: [] } }));
   await page.route("**/api/v1/attendance/people/*/month**", route => route.fulfill({ json: {
     days: [], history: [], month_state: { state: route.request().url().includes("2026-10") ? "CLOSED" : "OPEN" },
