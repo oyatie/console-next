@@ -43,7 +43,8 @@ const dateOnly = (value: string): Date | null => {
   const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const check = new Date(Date.UTC(year, month - 1, day));
   if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
-  return new Date(`${value}T00:00:00+09:00`);
+  // Noon: Korea's clock stood half an hour back in some years, where midnight at +09:00 is still the day before.
+  return new Date(`${value}T12:00:00+09:00`);
 };
 
 /** Parse an RFC 3339 backend timestamp. */
