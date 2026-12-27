@@ -8,7 +8,7 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
 import { EnumValue } from "../../../ui/enum-value";
 import { SectionHead } from "../../../ui/card/section-head";
-import { applyJobQuery, crewsQuery, runQuery } from "../api";
+import { applyJobQuery, crewsQuery, runQuery, type ImportRun } from "../api";
 import { IMPORT_RUN_STATUS } from "../../../lib/labels";
 import type { ImportReport } from "../domain/contract";
 import { ImportCrews } from "./import-crews";
@@ -20,6 +20,16 @@ import { RollbackPanel } from "./rollback-panel";
 import { HeldChanges } from "./held-changes";
 import type { Uploaded } from "../api/skipped-workbook";
 import { SkippedDownload, SkippedRows } from "./skipped-rows";
+import css from "./import.module.css";
+
+/** What the import left out of the file: each skipped sheet, and the columns that it did not read, named as beside the button that confirmed them. */
+function SheetsLeftOut({ sheets }: { sheets: NonNullable<ImportRun["sheets"]> }) {
+  const lines = sheets.flatMap(({ name, status, left_out: columns = [] }) => {
+    const left = status === "skipped" ? t("importSheet.status.skipped") : columns.length > 0 ? t("importSheet.leftOut", { names: columns.map((c) => c.heading).join(", ") }) : null;
+    return left ? [{ name, left }] : [];
+  });
+  return lines.length > 0 && <ul className={css.saved}>{lines.map(({ name, left }) => <li key={name}>{name} · {left}</li>)}</ul>;
+}
 
 /** What apply wrote. Differences import never writes stay with their own flows (appointment, exit, correction). */
 export function DoneStep({ report, runId, uploaded, shellActions = false }: {
@@ -75,6 +85,7 @@ export function DoneStep({ report, runId, uploaded, shellActions = false }: {
         </time> : t("importRollback.run.notApplied")}
         {r.apply_summary && <> · {t("import.summary", { inserted: r.apply_summary.inserted, updated: r.apply_summary.updated, skipped: r.apply_summary.skipped })}</>}
       </p>
+      {r.status === "APPLIED" && <SheetsLeftOut sheets={r.sheets ?? []} />}
       {(!shellActions || skippedRows.length > 0) && <div className="form__actions">
         {!shellActions && <Link to="/people/import" search={{}} className="btn" reloadDocument>{t("import.again")}</Link>}
         {skippedRows.length > 0 && <SkippedDownload rows={skippedRows} uploaded={uploaded} />}

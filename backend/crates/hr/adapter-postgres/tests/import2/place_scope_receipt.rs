@@ -52,7 +52,7 @@ async fn mixed_import_receipt_counts_only_owned_current_inserts(pool: PgPool) {
     };
     let reader = |kind, id| scoped(vec![grant(kind, id)]);
     let full = i.f.hr.import_run(i.f.principal.clone(), run).await.unwrap();
-    assert!(!full.scope_limited);
+    assert!(!full.scope_limited && full.sheets.is_some());
     assert_eq!(full.apply_summary.unwrap()["inserted"], 2);
     for (kind, id) in [
         (NodeKind::Workplace, o.a_head),
@@ -67,7 +67,7 @@ async fn mixed_import_receipt_counts_only_owned_current_inserts(pool: PgPool) {
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].id, run);
         let receipt = i.f.hr.import_run(principal, run).await.unwrap();
-        assert!(receipt.scope_limited && receipt.allowed.is_empty());
+        assert!(receipt.scope_limited && receipt.allowed.is_empty() && receipt.sheets.is_none());
         assert!(receipt.source_filename.is_empty() && receipt.applied_by.is_none());
         assert_eq!(receipt.apply_summary.unwrap()["inserted"], 1);
         assert_eq!(

@@ -24925,6 +24925,18 @@ export interface components {
             } & {
                 [key: string]: unknown;
             }) | null;
+            /** @description What became of each sheet of the file. Only where one run is read, and never on a restricted receipt. */
+            sheets?: {
+                name: string;
+                /** @enum {string} */
+                status: "mapped" | "needs_mapping" | "empty" | "skipped";
+                /** @description The columns with a heading and values that were not imported, as the preview's left_out names them. Absent when there are none and on runs read before columns were counted. */
+                left_out?: {
+                    /** @description Column letter. */
+                    column: string;
+                    heading: string;
+                }[];
+            }[];
             /** Format: date-time */
             rolled_back_at: string | null;
             rolled_back_by: {
@@ -25001,6 +25013,15 @@ export interface components {
                     /** @description How many people have a date here and nothing in the sheet's other exit columns, so that no other date contradicts a wrong answer; 0 with no other column. */
                     alone: number;
                 };
+            }[];
+            /** @description In the response only (never stored) — the columns with a heading and values that are not imported, in the file's order. Absent when there are none. */
+            left_out?: {
+                /** @description Column letter. */
+                column: string;
+                /** @description The column's heading by the samples rule with no header, "••••" where that rule hides it - a row read as the header by mistake holds a person's data. */
+                heading: string;
+                /** @description The field the catalogue maps the heading to, whatever the memory or a person said of the column. Absent when it knows none, for a column of registration numbers under another field's heading, and for days and hours when the upload has no pay period. */
+                catalogue_target?: string;
             }[];
             header_row?: number;
             /** @description In the response only (never stored) — the rows (1-based) of the first data rows under the header, at most three, that each column's samples are read from. */

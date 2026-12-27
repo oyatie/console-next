@@ -36,7 +36,7 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 
 export function ImportConsole() {
   const ws = useImportWorkspace();
-  const { references, guided, failedName, mode, run, source, mapping, setMapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
+  const { references, guided, failedName, mode, run, source, mapping, setMapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, forgetReading, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
   const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, foot, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
@@ -84,10 +84,11 @@ export function ImportConsole() {
         picks={picks}
         mapping={mapping}
         rereading={reread.isPending || reperiod.isPending}
+        reading={reread.isSending || reperiod.isSending}
         remapError={reread.error ?? reperiod.error}
-        onRemap={(m) => reread.mutate(m)}
         onAnswer={setMapping}
-        onReread={() => reread.mutateAsync(mapping)}
+        onReread={(m) => reread.mutateAsync(m)}
+        onCurrent={forgetReading}
         onPeriod={(period) => reperiod.mutate(period)}
         signal={signal}
         onDryRun={setDry}

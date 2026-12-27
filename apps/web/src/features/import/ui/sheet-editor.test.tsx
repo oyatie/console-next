@@ -5,6 +5,7 @@ import { loadCatalog, t } from "@console/i18n";
 import type { ImportSheet } from "../domain/contract";
 import { fmtDateInput } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
+import { draftOf } from "../domain/mapping";
 import { SheetEditor } from "./sheet-editor";
 
 beforeAll(() => loadCatalog("ko"));
@@ -21,7 +22,7 @@ const sheet: ImportSheet = {
 const row = (html: string, letter: string) => html.split("<tr").find((r) => r.includes(`<span class="code">${letter}</span>`)) ?? "";
 
 test("each column says what the import does with it, and a column left out says how many values it drops", () => {
-  const html = renderToStaticMarkup(<SheetEditor sheet={sheet} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
+  const html = renderToStaticMarkup(<SheetEditor sheet={sheet} draft={draftOf(sheet)} onAnswer={() => undefined} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
   expect(html).toContain(`>${t("importSheet.col.how")}</th>`);
   expect(row(html, "A")).toContain(t("import.class.canonical"));
   expect(row(html, "B")).toContain(t("import.class.restrictedKept"));
@@ -36,7 +37,7 @@ test("each column says what the import does with it, and a column left out says 
 
 test("a run read before columns carried a count says only that the column is not stored", () => {
   const old = { ...sheet, columns: sheet.columns!.map((c) => ({ ...c, filled: undefined })) };
-  const html = renderToStaticMarkup(<SheetEditor sheet={old} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
+  const html = renderToStaticMarkup(<SheetEditor sheet={old} draft={draftOf(old)} onAnswer={() => undefined} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
   expect(row(html, "C")).toContain(`>${t("import.class.restricted")}</span>`);
 });
 
@@ -50,7 +51,7 @@ test("each column shows its first values as served (masks included) and why it w
       { ...sheet.columns![3]!, samples: [null, null, null] },
     ],
   };
-  const html = renderToStaticMarkup(<SheetEditor sheet={served} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
+  const html = renderToStaticMarkup(<SheetEditor sheet={served} draft={draftOf(served)} onAnswer={() => undefined} targets={["name", "rrn"]} busy={false} onSave={() => undefined} />);
   expect(html).toContain(`>${t("importSheet.col.samples", { count: 3, first: 2, last: 4 })}</th>`);
   expect(html).toContain(`>${t("importSheet.col.source")}</th>`);
   const empty = t("importSheet.sample.empty");
@@ -64,14 +65,14 @@ test("each column shows its first values as served (masks included) and why it w
 
 test("a cleared two-digit-year day keeps Save off and says why", () => {
   const dated = { ...sheet, columns: [...(sheet.columns ?? []), { column: "E", label: "Synthetic hired", target: "hire_date", source: "catalog", filled: 3 }] } as ImportSheet;
-  const html = renderToStaticMarkup(<SheetEditor sheet={dated} held={{ two_digit_year_base: "" }} targets={["name", "rrn", "hire_date"]} busy={false} onSave={() => undefined} />);
+  const html = renderToStaticMarkup(<SheetEditor sheet={dated} draft={draftOf(dated, { two_digit_year_base: "" })} onAnswer={() => undefined} targets={["name", "rrn", "hire_date"]} busy={false} onSave={() => undefined} />);
   expect(html).toContain(t("importSheet.map.problem.yearBase"));
   expect(html).toMatch(/<button[^>]*aria-disabled="true"/);
 });
 
 test("the two-digit-year day shows today until changed, and Save needs no touch", () => {
   const dated = { ...sheet, columns: [...(sheet.columns ?? []), { column: "E", label: "Synthetic hired", target: "hire_date", source: "catalog", filled: 3 }] } as ImportSheet;
-  const html = renderToStaticMarkup(<SheetEditor sheet={dated} targets={["name", "rrn", "hire_date"]} busy={false} onSave={() => undefined} />);
+  const html = renderToStaticMarkup(<SheetEditor sheet={dated} draft={draftOf(dated)} onAnswer={() => undefined} targets={["name", "rrn", "hire_date"]} busy={false} onSave={() => undefined} />);
   expect(html).toContain(t("importSheet.map.twoDigitYearBase"));
   expect(html).toContain(`value="${fmtDateInput(todayKst())}"`);
   expect(html).not.toContain(t("importSheet.map.problem.yearBase"));

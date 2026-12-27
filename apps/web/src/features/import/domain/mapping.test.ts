@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 import type { ImportSheet } from "./contract";
-import { confirmingSaved, draftOf, draftProblem, mappingJson, rereadsSkipped, savedMappingSheets, sheetMapping, sheetsToMap, withHeaderRow, withTarget } from "./mapping";
+import { answer, changedSince, confirmingSaved, draftOf, draftProblem, mappingJson, rereadsSkipped, savedMappingSheets, sheetMapping, sheetsToMap, type Answers } from "./mapping";
 import type { ReviewItem } from "./contract";
 import { filterQueue, heldAnswer, placeOf, resolveKind } from "./review";
 import { initialPicks, withChoice } from "./steps";
@@ -30,29 +30,33 @@ describe("sheet mapping", () => {
   });
 
   it("needs a header row and a name column, and no field twice; a skipped sheet needs nothing", () => {
+    const answered = (C: string | null) => draftOf(unread, undefined, { columns: { A: "employee_number", B: "name", C } });
     let d = draftOf(unread);
     expect(draftProblem({ ...d, header_row: null })).toBe("header");
     expect(draftProblem(d)).toBe("name");
-    d = withTarget(withTarget(d, "B", "name"), "A", "employee_number");
+    d = answered(null);
     expect(draftProblem(d)).toBeNull();
-    expect(draftProblem(withTarget(d, "C", "name"))).toBe("duplicate");
+    expect(draftProblem(answered("name"))).toBe("duplicate");
     expect(draftProblem({ ...d, header_row: null, skip: true })).toBeNull();
   });
 
   it("takes qualifications from several columns (one per certificate) without calling it a duplicate", () => {
     const four: ImportSheet = { ...unread, header_candidates: [{ row: 3, cells: [{ column: "A", label: "Name" }, { column: "B", label: "Qualification 1" }, { column: "C", label: "Qualification 2" }] }] };
-    const d = withTarget(withTarget(withTarget(draftOf(four), "A", "name"), "B", "qualifications"), "C", "qualifications");
+    const d = draftOf(four, undefined, { columns: { A: "name", B: "qualifications", C: "qualifications" } });
     expect(draftProblem(d)).toBeNull();
     expect(sheetMapping(d)).toEqual({ header_row: 3, columns: { A: "name", B: "qualifications", C: "qualifications" } });
   });
 
   it("moving the header row starts its columns over from that row's labels", () => {
-    const d = withHeaderRow(unread, withTarget(draftOf(unread), "B", "name"), 1);
-    expect(d.columns).toEqual([{ column: "A", label: "2026년 인사 명부", target: null }]);
+    const moved = answer({ columns: { A: "name" } }, { header_row: 1 });
+    expect(draftOf(unread, undefined, moved).columns).toEqual([{ column: "A", label: "2026년 인사 명부", target: null }]);
+    expect(answer(moved, { columns: { A: "job" } })).toEqual({ header_row: 1, columns: { A: "job" } });
+    // A row that a later reading offers no more is asked for again.
+    expect(draftProblem(draftOf(read, undefined, { header_row: 7, columns: { A: "name" } }))).toBe("header");
   });
 
   it("sends every column of an edited sheet (null: not imported), or skip; nothing when no sheet was edited", () => {
-    const d = withTarget(withTarget(draftOf(unread), "B", "name"), "A", "employee_number");
+    const d = draftOf(unread, undefined, { columns: { A: "employee_number", B: "name" } });
     expect(sheetMapping(d)).toEqual({ header_row: 3, columns: { A: "employee_number", B: "name", C: null } });
     expect(sheetMapping({ ...d, skip: true })).toEqual({ skip: true });
     expect(mappingJson({})).toBeUndefined();
@@ -147,8 +151,9 @@ describe("one confirmation for sheets the saved mapping covers", () => {
 test("a two-digit-year base date goes with the sheet only when a hire or exit date column is mapped", () => {
   const d = { header_row: 5, skip: false, two_digit_year_base: "2026-12-14", columns: [{ column: "G", label: "Name", target: "name" }, { column: "M", label: "Hired", target: null }] };
   expect(sheetMapping(d)).toEqual({ header_row: 5, columns: { G: "name", M: null } });
-  expect(sheetMapping(withTarget(d, "M", "hire_date"))).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" }, two_digit_year_base: "2026-12-14" });
-  expect(sheetMapping({ ...withTarget(d, "M", "hire_date"), two_digit_year_base: null })).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" } });
+  const hired = { ...d, columns: [d.columns[0]!, { ...d.columns[1]!, target: "hire_date" }] };
+  expect(sheetMapping(hired)).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" }, two_digit_year_base: "2026-12-14" });
+  expect(sheetMapping({ ...hired, two_digit_year_base: null })).toEqual({ header_row: 5, columns: { G: "name", M: "hire_date" } });
 });
 
 test("a held base date survives reopening the sheet and confirming saved mappings", () => {
@@ -168,7 +173,7 @@ test("a column the operator maps reads as their pick, and the samples never leav
     name: "Synthetic", status: "mapped", rows: 1, header_row: 1, sample_rows: [2],
     columns: [{ column: "A", label: "Synthetic name", target: null, source: "catalog", samples: ["Synthetic sample"] }],
   };
-  const d = withTarget(draftOf(s), "A", "name");
+  const d = draftOf(s, undefined, { columns: { A: "name" } });
   expect(d.columns[0]).toMatchObject({ target: "name", source: "operator", samples: ["Synthetic sample"] });
   expect(JSON.stringify(sheetMapping(d))).not.toContain("Synthetic sample");
 });
@@ -179,5 +184,15 @@ test("an approval to read two-digit years whose day was cleared or refused holds
   expect(draftProblem({ ...d, two_digit_year_base: "2026-12-14" })).toBeNull();
   expect(draftProblem({ ...d, two_digit_year_base: null })).toBeNull();
   // With no hire or exit date mapped the approval is not offered or sent, so it holds nothing.
-  expect(draftProblem(withTarget(d, "M", null))).toBeNull();
+  expect(draftProblem({ ...d, columns: d.columns.slice(0, 1) })).toBeNull();
+});
+
+test("a sheet that was read says that it was changed, until it stands as it was read again", () => {
+  const read = { name: "Roster", rows: 1, status: "mapped", needs_confirmation: false, header_row: 1, header_candidates: [{ row: 2, cells: [] }], columns: [{ column: "A", label: "Name", target: "name", source: "operator" }, { column: "B", label: "Hired", target: "hire_date", source: "operator" }] } as ImportSheet;
+  const changed = (own: Answers, s = read) => changedSince(s, draftOf(s, { two_digit_year_base: "2026-12-14" }, own), { two_digit_year_base: "2026-12-14" });
+  expect(changed({})).toBe(false);
+  for (const own of [{ columns: { B: null } }, { skip: true }, { header_row: 2 }, { two_digit_year_base: "2026-12-01" }]) expect(changed(own)).toBe(true);
+  expect(changed({ columns: { B: "hire_date" }, skip: false, header_row: 1, two_digit_year_base: "2026-12-14" })).toBe(false);
+  expect(changed({ skip: false }, { ...read, status: "skipped" })).toBe(true);
+  expect(changed({ columns: { B: null } }, { ...read, status: "needs_mapping" })).toBe(false);
 });

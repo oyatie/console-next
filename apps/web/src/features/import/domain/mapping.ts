@@ -1,5 +1,6 @@
 // How the operator tells the server where a sheet's header is and what each column is (IMPORT-2 `mapping`), sent with
 // the file again. Only sheets the operator edited are sent; the server detects the rest on its own.
+import { repeats } from "../../../reference/import/aliases.json";
 import type { ImportSheet } from "./contract";
 import { exitsAnswered, keepingExits, type ExitDay } from "./exit-columns";
 import { isAllowedTargetForHeader } from "./restricted";
@@ -15,6 +16,14 @@ export type Mapping = Record<string, SheetMapping>;
 export type DraftColumn = { column: string; label: string; target: string | null; hidden?: boolean; filled?: number; source?: string; samples?: (string | null)[] };
 /** `two_digit_year_base`: the base date the operator approved for reading the sheet's two-digit-year dates, or null. */
 export type Draft = { header_row: number | null; columns: DraftColumn[]; skip: boolean; two_digit_year_base?: string | null };
+
+/** What a person answered for a sheet and no reading holds yet: only that, never what the reading said beside it. */
+export type Answers = Omit<SheetMapping, "exit_day">;
+/** The answers by the sheet's name. */
+export type Unsent = ReadonlyMap<string, Answers>;
+/** One more answer. Another header row starts the columns over. */
+export const answer = (before: Answers | undefined, next: Answers): Answers =>
+  ({ ...before, ...next, columns: { ...(next.header_row == null ? before?.columns : {}), ...next.columns } });
 
 /** The `mapping` form part, or nothing when every sheet is as the server read it. */
 export const mappingJson = (m: Mapping) => (Object.keys(m).length ? JSON.stringify({ sheets: m }) : undefined);
@@ -34,34 +43,40 @@ export function columnsAt(s: ImportSheet, row: number | null): DraftColumn[] {
 }
 
 /**
- * The editor's starting point: the sheet as the server read it (or its likeliest header row when it read none), keeping
- * the base date for two-digit years the operator already approved for it.
+ * A sheet as it stands on the page: as the server read it (or at its likeliest header row when it read none), under what
+ * a person answered since. It keeps the base date for two-digit years the operator already approved for it.
  */
-export function draftOf(s: ImportSheet, held?: SheetMapping): Draft {
-  const row = s.header_row ?? s.header_candidates?.[0]?.row ?? null;
-  return { header_row: row, columns: columnsAt(s, row), skip: s.status === "skipped", two_digit_year_base: held?.two_digit_year_base ?? null };
+export function draftOf(s: ImportSheet, held?: SheetMapping, own: Answers = {}): Draft {
+  const served = s.header_row ?? s.header_candidates?.[0]?.row ?? null;
+  // A row that this reading does not offer is asked for again.
+  const row = own.header_row == null ? served : own.header_row === s.header_row || s.header_candidates?.some((c) => c.row === own.header_row) ? own.header_row : null;
+  const columns = columnsAt(s, row).map((c) => {
+    const target = own.columns?.[c.column];
+    return target === undefined ? c : { ...c, target, source: "operator" };
+  });
+  return { header_row: row, columns, skip: own.skip ?? s.status === "skipped", two_digit_year_base: own.two_digit_year_base ?? held?.two_digit_year_base ?? null };
 }
-
-/** Moving the header row starts its columns over (another row's labels). */
-export const withHeaderRow = (s: ImportSheet, d: Draft, row: number): Draft => ({ ...d, header_row: row, columns: columnsAt(s, row) });
-export const withTarget = (d: Draft, column: string, target: string | null): Draft => ({
-  ...d,
-  columns: d.columns.map((c) => (c.column === column ? { ...c, target, source: "operator" } : c)),
-});
 
 export type DraftProblem = "header" | "name" | "duplicate" | "restricted" | "yearBase";
 /** Why a draft cannot be sent yet (the server refuses the same: mapping_header_row_required, _name_required, _duplicate_target, mapping_restricted_column). */
 export function draftProblem(d: Draft): DraftProblem | null {
   if (d.skip) return null;
   if (d.header_row == null) return "header";
-  if (d.columns.some((c) => !isAllowedTargetForHeader(c.label, c.target))) return "restricted";
+  if (problemColumns(d, "restricted").length > 0) return "restricted";
   const targets = d.columns.map((c) => c.target).filter((x): x is string => x != null);
   if (!targets.includes("name")) return "name";
-  const single = targets.filter((x) => !LISTED.has(x));
-  if (new Set(single).size !== single.length) return "duplicate";
+  if (problemColumns(d, "duplicate").length > 0) return "duplicate";
   // A ticked approval whose day the date field cleared or refused (it hands over "") would be dropped from the mapping.
   if (d.two_digit_year_base === "" && targets.some((x) => DATED.has(x))) return "yearBase";
   return null;
+}
+
+/** The columns a problem is about: those that may not bring their field, or all that bring the first field chosen for more than one. */
+export function problemColumns(d: Draft, problem: DraftProblem): DraftColumn[] {
+  if (problem === "restricted") return d.columns.filter((c) => !isAllowedTargetForHeader(c.label, c.target));
+  if (problem !== "duplicate") return [];
+  const alike = (target: string | null) => d.columns.filter((c) => c.target === target);
+  return alike(d.columns.find((c) => c.target && !REPEATS.has(c.target) && alike(c.target).length > 1)?.target ?? "");
 }
 
 /**
@@ -77,11 +92,8 @@ export const sheetMapping = (d: Draft): SheetMapping =>
     ...(d.two_digit_year_base && d.columns.some((c) => DATED.has(c.target ?? "")) ? { two_digit_year_base: d.two_digit_year_base } : {}),
   };
 
-/**
- * Targets several columns may take together: a roster lists qualifications one per column, and its exit dates under more
- * than one heading.
- */
-const LISTED = new Set(["qualifications", "exit_date"]);
+/** Fields that several columns may bring together, by the server's own list: a roster names qualifications one per column, and its exit dates under more than one heading. */
+export const REPEATS: ReadonlySet<string> = new Set(repeats);
 
 /** The targets whose two-digit years a base date the operator approves lets the server read. */
 export const DATED = new Set(["hire_date", "exit_date"]);
@@ -91,6 +103,10 @@ export const rereadsSkipped = (s: ImportSheet, d: Draft) => !d.skip && s.status 
 
 /** Column sources a person already chose: the tenant's saved mapping, the columns of our own form, or this file's own mapping. */
 const SAVED_SOURCES = new Set(["remembered", "form", "operator"]);
+
+/** Whether a sheet that was read stands changed since. One that waits is sent as it stands, so it has nothing to say. */
+export const changedSince = (s: ImportSheet, d: Draft, held?: SheetMapping) =>
+  s.status !== "needs_mapping" && JSON.stringify(sheetMapping(d)) !== JSON.stringify(sheetMapping(draftOf(s, held)));
 
 /**
  * Sheets waiting for a confirmation whose every column is as the tenant's saved mapping (or our form) reads it and whose
@@ -102,9 +118,9 @@ export const savedMappingSheets = (sheets: readonly ImportSheet[], mapping: Mapp
     // A column that holds values under no header is never remembered: it is listed, mapped to nothing.
     && s.columns!.every((c) => SAVED_SOURCES.has(c.source) || (c.label === "" && c.target == null)) && draftProblem(draftOf(s)) === null);
 
-/** The mapping that confirms those sheets exactly as they were read. */
-export const confirmingSaved = (mapping: Mapping, sheets: readonly ImportSheet[]): Mapping =>
-  ({ ...mapping, ...Object.fromEntries(sheets.map((s) => [s.name, keepingExits(sheetMapping(draftOf(s, mapping[s.name])), s, mapping)])) });
+/** The mapping that confirms those sheets exactly as they stand on the page. */
+export const confirmingSaved = (mapping: Mapping, sheets: readonly ImportSheet[], unsent: Unsent = new Map()): Mapping =>
+  ({ ...mapping, ...Object.fromEntries(sheets.map((s) => [s.name, keepingExits(sheetMapping(draftOf(s, mapping[s.name], unsent.get(s.name))), s, mapping)])) });
 
 /** Sheets that keep the dry run closed until the operator confirms their bindings. */
 export const sheetsToMap = (sheets: readonly ImportSheet[]) => sheets.filter((s) => s.status === "needs_mapping");

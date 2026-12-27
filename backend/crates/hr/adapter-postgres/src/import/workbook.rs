@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use console_hr_domain::import::detect::{
     MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
 };
+use console_hr_domain::import::detect_values::catalogue_target;
 use console_hr_domain::import::exit_day::ExitColumns;
 use console_hr_domain::import::form::{Unread, own_sheet, read_marker, without_own_lines};
 use console_hr_domain::import::grid::GridSheet;
@@ -20,6 +21,7 @@ use crate::HrError;
 use crate::import::exit_question::ExitQuestions;
 use crate::import::header::{allowed_column_target, reject_rrn_label};
 use crate::import::parsed::ParsedEmployeeImportWorkbook;
+use crate::import::period::PERIOD_TARGETS;
 use crate::import::sheet::{SheetContext, sheet_rows};
 
 fn unprocessable(code: &'static str, message: String) -> HrError {
@@ -166,6 +168,16 @@ pub fn parse_workbook(
                     c.target.is_some()
                         && !matches!(c.source, MappingSource::Operator | MappingSource::Form)
                 });
+                for c in plans {
+                    let key = memory_key(&c.label);
+                    let field = match memory.get(&key) {
+                        Some(kept) => kept.as_deref(),
+                        None => catalogue_target(sheet, *header_row, c),
+                    };
+                    if let Some(field) = field.filter(|f| PERIOD_TARGETS.contains(f)) {
+                        (parsed.period_headings).insert(key, field.to_owned());
+                    }
+                }
                 // What each exit column holds is asked for this file and sheet alone.
                 let given = operator.map(|m| m.exit_day.clone()).unwrap_or_default();
                 let exits = ExitColumns::of(plans, &given);
@@ -303,6 +315,10 @@ mod former_form_tests;
 #[path = "workbook_exit_day_tests.rs"]
 mod exit_day_tests;
 
+#[cfg(test)]
+#[path = "workbook_left_out_tests.rs"]
+mod left_out_tests;
+
 #[path = "workbook_report.rs"]
 mod report;
-pub use report::sheet_report;
+pub use report::{left_out, sheet_report};

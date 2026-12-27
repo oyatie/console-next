@@ -373,8 +373,8 @@ pub use guide::{GuideKind, GuideLine, cell_help, guide_lines, tier_line};
 #[path = "form_marker.rs"]
 mod marker;
 pub use marker::{
-    FormMarker, Unread, marker_rows, marker_rows_with_reason, own_sheet, read_marker,
-    without_own_lines,
+    FormMarker, Unread, is_reason_heading, marker_rows, marker_rows_with_reason, own_sheet,
+    read_marker, without_own_lines,
 };
 
 #[cfg(test)]

@@ -61,6 +61,15 @@ pub fn marker_rows_with_reason(ko: bool) -> Vec<Vec<String>> {
     rows
 }
 
+/// The heading that our form writes over why a row was left out: it is for the person who corrects
+/// the row, and no field takes it.
+#[must_use]
+pub fn is_reason_heading(label: &str) -> bool {
+    [&SPEC.reason.en, &SPEC.reason.ko]
+        .into_iter()
+        .any(|ours| ours == label.trim())
+}
+
 fn is_reserved_sheet(name: &str) -> bool {
     name == MARKER_SHEET || name == LISTS_SHEET
 }
@@ -268,9 +277,7 @@ impl FormMarker {
         for (at, (key, written)) in self.columns.iter().enumerate() {
             let column = u32::try_from(at).ok()?;
             let label = header.text(column);
-            // Why a row was left out is for the person correcting it: no field takes it.
-            if at == 0 && key == REASON_KEY && [&SPEC.reason.en, &SPEC.reason.ko].contains(&&label)
-            {
+            if at == 0 && key == REASON_KEY && is_reason_heading(&label) {
                 columns.push(ColumnPlan {
                     column,
                     label,

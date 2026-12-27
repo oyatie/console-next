@@ -26,7 +26,7 @@ pub const HEADER_SCAN_ROWS: usize = 25;
 pub const LIST_TARGETS: [&str; 1] = ["qualifications"];
 
 /// Whether several columns may fill one target: a list's, and the exit date's, read in one order.
-fn repeats(target: &str) -> bool {
+pub(super) fn repeats(target: &str) -> bool {
     LIST_TARGETS.contains(&target) || target == EXIT_DATE
 }
 
@@ -150,7 +150,7 @@ pub fn memory_key(label: &str) -> String {
 }
 
 /// A header label's suggestion: remembered exclusion, exact key, memory, synonyms.
-fn target_of(
+pub(super) fn target_of(
     label: &str,
     memory: &BTreeMap<String, Option<String>>,
 ) -> (Option<&'static str>, MappingSource) {

@@ -8,6 +8,7 @@ import type { ImportPreview, ImportRow } from "../domain/contract";
 import { routeLabel } from "../present";
 import { RowDetail } from "./row-detail";
 import { SheetsPanel } from "./sheets-panel";
+import { useSheetAnswers } from "./use-sheet-answers";
 
 vi.mock("@tanstack/react-router", () => ({ Link: ({ to, params, children }: { to: string; params?: { id: string }; children: ReactNode }) => <span data-to={to.replace("$id", params?.id ?? "")}>{children}</span> }));
 beforeAll(() => loadCatalog("ko"));
@@ -15,7 +16,8 @@ beforeAll(() => loadCatalog("ko"));
 test("people typed on the form's example sheet can be read in place, as a sheet skipped before can", () => {
   const sheet = { name: "Example", status: "skipped", source: "form", needs_confirmation: false, rows: 2 };
   const preview = { sheets: [sheet], available_targets: ["name"] } as unknown as ImportPreview;
-  const html = renderToStaticMarkup(<SheetsPanel preview={preview} mapping={{}} busy={false} onRemap={() => undefined} onAnswer={() => undefined} />);
+  const Panel = () => <SheetsPanel preview={preview} mapping={{}} busy={false} answers={useSheetAnswers(preview, {}, () => Promise.resolve(preview))} onAnswer={() => undefined} />;
+  const html = renderToStaticMarkup(<Panel />);
   expect(html).toContain(t("importSheet.unskip", { name: "Example" }));
   expect(html).not.toContain(t("importSheet.status.remembered"));
 });

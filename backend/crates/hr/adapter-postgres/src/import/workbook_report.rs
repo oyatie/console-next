@@ -2,6 +2,8 @@
 //! What the preview says of one sheet.
 
 use console_hr_domain::import::detect::SheetDetection;
+use console_hr_domain::import::detect_values::catalogue_target;
+use console_hr_domain::import::form::is_reason_heading;
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::samples::{SAMPLE_ROWS, SampleColumn};
 use serde_json::{Value, json};
@@ -80,6 +82,16 @@ pub fn sheet_report(
                     })
                     .collect::<Vec<_>>()
             );
+            let mut left = left_out(&report["columns"]);
+            for column in left.iter_mut().filter(|_| shown) {
+                let plan = (columns.iter()).find(|c| column["column"] == column_letter(c.column));
+                if let Some(target) = plan.and_then(|c| catalogue_target(sheet, *header_row, c)) {
+                    column["catalogue_target"] = target.into();
+                }
+            }
+            if shown && !left.is_empty() {
+                report["left_out"] = left.into();
+            }
         }
         SheetDetection::NeedsMapping { candidates } if shown => {
             // A candidate row may be data, so its cells are shown as samples are.
@@ -92,4 +104,19 @@ pub fn sheet_report(
         _ => {}
     }
     report
+}
+
+/// The headings of a sheet's reported columns that hold values and are not imported, as a sample is
+/// shown: a row read as the header by mistake holds a person's data. A column that was not counted
+/// is not named, nor is our own form's column of why a row was left out.
+#[must_use]
+pub fn left_out(columns: &Value) -> Vec<Value> {
+    let heading = |c: &Value| {
+        let label = c["label"].as_str().filter(|l| !is_reason_heading(l))?;
+        SampleColumn::new("", None).sample(label)
+    };
+    (columns.as_array().into_iter().flatten())
+        .filter(|c| c["target"].is_null() && c["filled"].as_u64().is_some_and(|n| n > 0))
+        .filter_map(|c| Some(json!({ "column": c["column"], "heading": heading(c)? })))
+        .collect()
 }

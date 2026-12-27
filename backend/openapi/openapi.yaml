@@ -54643,6 +54643,31 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/EmployeeImportCompanySummary'
+        sheets:
+          type: array
+          description: What became of each sheet of the file. Only where one run is read, and never on a restricted receipt.
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name:
+                type: string
+              status:
+                type: string
+                enum: [mapped, needs_mapping, empty, skipped]
+              left_out:
+                type: array
+                description: The columns with a heading and values that were not imported, as the preview's left_out names them.
+                  Absent when there are none and on runs read before columns were counted.
+                items:
+                  type: object
+                  required: [column, heading]
+                  properties:
+                    column:
+                      type: string
+                      description: Column letter.
+                    heading:
+                      type: string
         rolled_back_at:
           type: string
           format: date-time
@@ -54811,6 +54836,26 @@ components:
                     minimum: 0
                     description: How many people have a date here and nothing in the sheet's other exit columns, so that no other date
                       contradicts a wrong answer; 0 with no other column.
+        left_out:
+          type: array
+          description: In the response only (never stored) — the columns with a heading and values that are not imported, in
+            the file's order. Absent when there are none.
+          items:
+            type: object
+            required: [column, heading]
+            properties:
+              column:
+                type: string
+                description: Column letter.
+              heading:
+                type: string
+                description: The column's heading by the samples rule with no header, "••••" where that rule hides it - a row read
+                  as the header by mistake holds a person's data.
+              catalogue_target:
+                type: string
+                description: The field the catalogue maps the heading to, whatever the memory or a person said of the column.
+                  Absent when it knows none, for a column of registration numbers under another field's heading, and for
+                  days and hours when the upload has no pay period.
         header_row:
           type: integer
           minimum: 1

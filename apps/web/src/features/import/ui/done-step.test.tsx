@@ -34,6 +34,24 @@ test("an applied run draws its gaps and rollback only with the crews' answer, so
   expect(render()).toContain(t("importRollback.title"));
 });
 
+test("the result names the columns left out of each sheet, and a sheet left out whole as skipped", async () => {
+  const client = new QueryClient();
+  await client.prefetchQuery({ ...runQuery("synthetic-run"), queryFn: async () => ({
+    id: "synthetic-run", allowed: [], rollback: { pending_request: null, refusal_code: null, job: null, window_days: 7, window_until: null }, status: "APPLIED", source_filename: "synthetic.xlsx", apply_job_state: null, applied_at: null, applied_by: null, apply_summary: null,
+    sheets: [
+      { name: "Staff", status: "mapped", left_out: [{ column: "B", heading: "Mobile" }, { column: "C", heading: "Remark" }] },
+      { name: "Site", status: "mapped" }, { name: "Notes", status: "skipped" }, { name: "Blank", status: "empty" },
+    ],
+  }) });
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
+  const out = renderToStaticMarkup(<RouterContextProvider router={router}><QueryClientProvider client={client}><DoneStep runId="synthetic-run" /></QueryClientProvider></RouterContextProvider>);
+  expect(out).toContain(`Staff · ${t("importSheet.leftOut", { names: "Mobile, Remark" })}</li>`);
+  expect(out).toContain(`Notes · ${t("importSheet.status.skipped")}</li>`);
+  expect(out).not.toMatch(/Site|Blank/);
+  // The file goes in again from here, in one press.
+  expect(out).toContain(t("import.again"));
+});
+
 test("a failed atomic apply promises no saved rows and drops the running heading", async () => {
   const client = new QueryClient();
   await client.prefetchQuery({ ...applyJobQuery("synthetic-run"), queryFn: async () => ({
