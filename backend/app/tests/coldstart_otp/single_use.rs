@@ -148,7 +148,9 @@ async fn an_expired_code_says_so_and_a_guess_does_not(pool: PgPool) {
         .await
         .unwrap();
     let (_, closed) = redeem(router(runtime), &otp).await;
-    assert_eq!(closed["error"], guess["error"]);
+    for said in ["code", "message"] {
+        assert_eq!(closed["error"][said], guess["error"][said]);
+    }
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

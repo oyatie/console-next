@@ -131,6 +131,39 @@ test("recent destinations belong to one account: a sign-out or another account i
   expect(readRecentDestinations()).toEqual([]);
 });
 
+test("the windows of one person end and come back together", () => {
+  const sent: unknown[] = [];
+  let hear: (data: unknown) => void = () => undefined;
+  vi.stubGlobal("document", { addEventListener: vi.fn() });
+  vi.stubGlobal("window", { addEventListener: vi.fn() });
+  vi.stubGlobal("BroadcastChannel", class {
+    addEventListener(_: string, fn: (e: { data: unknown }) => void) { hear = (data) => fn({ data }); }
+    postMessage(data: unknown) { sent.push(data); }
+  });
+  const fetch = vi.fn(async () => new Response(JSON.stringify(pair("w1")), { headers: { "content-type": "application/json" } }));
+  vi.stubGlobal("fetch", fetch);
+  session.set(null);
+  watchSession({ clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) } as unknown as QueryClient, vi.fn());
+  session.set(pair("w1"));
+  const mine = session.principal;
+
+  hear({ lost: JSON.stringify(["o1", "somebody"]), reason: "session_idle_expired" });
+  hear({ lost: null, reason: "session_idle_expired" });
+  expect(session.lost).toBe(false);
+  sent.length = 0;
+  hear({ lost: mine, reason: "session_idle_expired" });
+  expect([session.lost, session.ended]).toEqual([true, "session_idle_expired"]);
+  expect(sent).toEqual([{ lost: mine, reason: "session_idle_expired" }]);
+  hear({ lost: mine, reason: "session_expired" }); // the answer of the other window
+  expect(session.ended).toBe("session_idle_expired");
+  expect(sent).toHaveLength(1);
+  session.set(pair("w1"));
+  expect(sent.at(-1)).toEqual({ resumed: mine });
+  hear({ resumed: mine });
+  expect(fetch).not.toHaveBeenCalled(); // nothing to bring back here
+  session.set(null);
+});
+
 test.each(["draft-user", "another-user"])("an expired cold reload keeps drafts until %s is identified", (nextUser) => {
   session.set(null); // a new page has no in-memory claims yet
   vi.stubGlobal("document", { addEventListener: vi.fn() });

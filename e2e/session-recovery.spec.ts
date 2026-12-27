@@ -24,25 +24,20 @@ async function openDraft(page: Page) {
   await form.getByRole("textbox", { name: /^퇴직 경위/ }).fill(note);
   return form;
 }
-async function copyInput(page: Page) {
-  // The clipboard permission differs by engine. Exercise the real button with a deterministic platform boundary.
-  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
-    writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text; },
-  } }));
-  await page.getByRole("dialog", { name: "다시 로그인" }).getByRole("button", { name: "입력 내용 복사" }).click();
-  const copied = await page.evaluate(() => (window as unknown as { copied: string }).copied);
-  expect(copied).toContain(note);
-  expect(copied).toContain(kstDate(30));
+/** Whoever stands at the locked screen reads and copies nothing of the report; its author finds it after signing in. */
+async function nothingOfTheReport(page: Page) {
+  const recovery = page.getByRole("dialog", { name: t("idle.reauth.title") });
+  await expect(recovery.getByRole("button", { name: t("idle.reauth.copy") })).toHaveCount(0);
+  await expect(recovery).not.toContainText(note);
 }
 
 for (const [reason, message, passkey] of [
   ["session_expired", "로그인 시간이 만료되었습니다", true],
   ["session_revoked", "보안을 위해 세션이 종료되었습니다", true],
   ["session_passkey_reset", "관리자가 패스키를 초기화했습니다", false],
-  ["session_deactivated", "계정이 비활성화되었습니다", false],
   ["session_signed_out_elsewhere", "다른 곳에서 로그아웃했습니다", true],
 ] as const) {
-  test(`recovery ${reason}: copy, usable actions and original-key replay`, async ({ browser }) => {
+  test(`recovery ${reason}: usable actions and original-key replay`, async ({ browser }) => {
     const page = await soloTenant(browser, `rec${reason.slice(8, 15).replaceAll("_", "")}`, "복구상사");
     const api = apiAs(page);
     await setupCompany(page, "복구상사");
@@ -66,7 +61,7 @@ for (const [reason, message, passkey] of [
     const recovery = page.getByRole("dialog", { name: "다시 로그인" });
     await expect(recovery).toContainText(message);
     await expect(recovery.getByRole("button", { name: "패스키로 다시 로그인" })).toHaveCount(passkey ? 1 : 0);
-    await copyInput(page);
+    await nothingOfTheReport(page);
     await expectAccessible(page, `session recovery: ${reason}`);
     if (passkey) {
       denied = false;
@@ -200,7 +195,7 @@ test("attendance drafts never cross accounts after same-tab sign-out and passkey
   expect(await stored()).toEqual([]);
 });
 
-test("S23 passkey reset and S25 deactivation deliver their actual server reasons and keep copy usable", async ({ browser }) => {
+test("S23 passkey reset and S25 deactivation deliver their actual server reasons", async ({ browser }) => {
   test.setTimeout(240_000);
   const { admin, exec } = await tenantInSetup(browser, "recreal", "세션상사", false, "본점", "full");
   await startOperations(admin);
@@ -220,7 +215,7 @@ test("S23 passkey reset and S25 deactivation deliver their actual server reasons
   const recovery = exec.getByRole("dialog", { name: "다시 로그인" });
   await expect(recovery).toContainText("관리자가 패스키를 초기화했습니다");
   await expect(recovery.getByRole("button", { name: "패스키로 다시 로그인" })).toHaveCount(0);
-  await copyInput(exec);
+  await nothingOfTheReport(exec);
 
   const again = await firstSignIn(browser, code);
   await go(again, record);
@@ -236,12 +231,11 @@ test("S23 passkey reset and S25 deactivation deliver their actual server reasons
   const deactivated = again.waitForResponse((r) => r.url().endsWith("/auth/token/refresh") && r.status() === 401, { timeout: 15_000 });
   await nextForm.getByRole("button", { name: "퇴직 보고 1명 적용", exact: true }).click();
   expect((await (await deactivated).json()).error.code).toBe("session_deactivated");
-  const end = again.getByRole("dialog", { name: "다시 로그인" });
-  await expect(end).toContainText("계정이 비활성화되었습니다");
-  await expect(end.getByRole("button", { name: "패스키로 다시 로그인" })).toHaveCount(0);
-  await again.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("denied"); } } }));
-  await end.getByRole("button", { name: "입력 내용 복사" }).click();
-  await expect.poll(() => end.getByRole("textbox", { name: "입력 내용 복사" }).inputValue()).toContain(note);
+  // A closed account takes nothing of a report about somebody else along: the sign-in page says why.
+  await expect(again).toHaveURL(/\/login/);
+  await expect(again.getByRole("main")).toContainText(t("idle.reauth.deactivated.bare"));
+  await expect(again.getByText(note)).toHaveCount(0);
+  expect(await drafts(again)).toHaveLength(0);
 });
 
 
@@ -286,7 +280,7 @@ for (const different of [false, true]) {
     await expect(recovery).toContainText("관리자가 패스키를 초기화했습니다");
     await expect(recovery.getByRole("button", { name: "패스키로 다시 로그인" })).toHaveCount(0);
     await expect(recovery.getByRole("button", { name: "코드로 로그인" })).toBeVisible();
-    await copyInput(user);
+    await nothingOfTheReport(user);
     if (!different) await recoveryScreenProof(user, "reset");
     await recovery.getByRole("button", { name: "코드로 로그인" }).click();
     await expect(user).toHaveURL(/\/login\?code=true/);

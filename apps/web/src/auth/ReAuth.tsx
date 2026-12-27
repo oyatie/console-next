@@ -7,9 +7,10 @@ import { Button } from "../ui/button/button";
 import { Dialog } from "../ui/dialog";
 import { TextArea } from "../ui/field/text-area";
 import { PasskeyError } from "../lib/react/passkey-error";
+import { hasPersistedSessionDraft } from "../experience/dirty-guard";
 import { recoveryDraftText } from "../lib/react/use-draft";
 import { rememberInterrupted } from "../lib/react/session";
-import { sessionRecovery } from "./session-recovery";
+import { sessionRecovery, shutOut } from "./session-recovery";
 
 /** Sign in again over the screen the session ended on; signing out instead discards what was typed. */
 export default function ReAuth({ onCodeSignIn }: { onCodeSignIn: () => void }) {
@@ -17,7 +18,10 @@ export default function ReAuth({ onCodeSignIn }: { onCodeSignIn: () => void }) {
   const [busy, setBusy] = useState(false);
   const reason = useSyncExternalStore(session.subscribe, () => session.ended);
   const recovery = sessionRecovery(reason);
-  const draftText = recoveryDraftText();
+  // Whoever can sign in again finds their typing on the screen behind; before that it is shown to nobody.
+  const draftText = shutOut(reason) ? recoveryDraftText() : "";
+  // The code opens the same screen with the draft kept beside it.
+  const kept = Boolean(draftText) || (recovery.code && hasPersistedSessionDraft());
   const noSafeAction = !recovery.passkey && !recovery.code && !draftText;
   const reasonRef = useRef<HTMLSpanElement>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
@@ -52,7 +56,7 @@ export default function ReAuth({ onCodeSignIn }: { onCodeSignIn: () => void }) {
   return (
     <Dialog open title={t("idle.reauth.title")} onClose={() => undefined} dismissable={false}>
       <div className="dialog__body" aria-busy={busy || undefined} data-lock>
-        <span tabIndex={noSafeAction ? -1 : undefined} ref={reasonRef}>{t((!draftText && recovery.bare) || recovery.message)}</span>
+        <span tabIndex={noSafeAction ? -1 : undefined} ref={reasonRef}>{t((!kept && recovery.bare) || recovery.message)}</span>
         {recovery.passkey && <span className="muted">{t("idle.reauth.other")}</span>}
         <PasskeyError error={error} />
         <span role="status">{draftText && copyStatus ? t(`idle.reauth.${copyStatus}`) : null}</span>
