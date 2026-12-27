@@ -243,6 +243,16 @@ test("a link to a person in an open month speaks for them only while they are se
   await browserExpect(unlock).toHaveCount(0);
 });
 
+test("a value typed into a closed day is not kept, and the note says that the month is closed", async () => {
+  const kim = { ...person("2026-12", 1, "Kim", "E-000001", true), month_state: { state: "CLOSED" as const, lock_id: null, no_period_lock: true } };
+  await open("arrival=clean", 1280, undefined, (m) => ({ ...unrecorded(m), rows: [kim] }));
+  await day("Kim", "2026-12-02").click();
+  await page.keyboard.type("9-18");
+  await page.keyboard.press("Enter");
+  await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.card.closed", { month: fmtMonth("2026-12") }) })).toBeVisible();
+  await browserExpect(grid().getByRole("gridcell", { name: /9-18/ })).toHaveCount(0);
+});
+
 // Like the cases above from the first link on, these set the page's clock, which stays. Opened by the clock (KST), the tab shows its month; a step
 // back to a month not read yet keeps the clock's month drawn whole, its rows under its own days, until the month before
 // lands. Drawn under the new month's days, a row's cells shift when the right ones land (a mark widens a day), so a press

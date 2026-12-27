@@ -5,7 +5,7 @@ import { fmtDate, fmtDateTime, fmtMinutes, fmtMonth, fmtWeekday } from "@console
 import { commitLabel } from "../../ui/composer/actions";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { fillSchedule } from "./domain/grid";
-import type { MonthState, PageState } from "./domain/month-state";
+import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
 import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
 import { declaredText, markTone } from "./domain/day";
@@ -178,9 +178,8 @@ export function problemText(row: BoardRow): string {
   });
 }
 
-/** Why a day of a closed month takes nothing, with the way to change it: none is named beside a pay group's lock, which no unlock of the month opens. */
-export const closedText = (state: MonthState | undefined, date: string) =>
-  state?.lock_id ? t("attendanceRecords.grid.closedRow") : t(state?.no_period_lock ? "attendanceRecords.month.closedNoLock" : "attendanceRecords.card.closed", { month: monthText(date.slice(0, 7)) });
+/** Why a day of a closed month takes nothing. The way to change it is the banner's to name, for whoever may use it. */
+export const closedText = (date: string) => t("attendanceRecords.card.closed", { month: monthText(date.slice(0, 7)) });
 
 /** The sentence for a closed or reopened month, and where its link goes (a closed month's to the lock behind it). */
 export function monthStateText(state: PageState, month: string) {
@@ -188,7 +187,8 @@ export function monthStateText(state: PageState, month: string) {
   if (state.state === "REOPENED") {
     return { text: state.relockAt ? t("attendanceRecords.month.reopened", { month: m, at: fmtDateTime(state.relockAt) }) : t("attendanceRecords.month.reopenedOpenEnded", { month: m }), link: t("attendanceRecords.month.locks"), unlock: undefined };
   }
-  return { text: t(state.lockId ? "attendanceRecords.month.closed" : "attendanceRecords.month.closedNoLock", { month: m }), link: t(state.lockId ? "attendanceRecords.month.requestUnlock" : "attendanceRecords.month.locks"), unlock: state.lockId ?? undefined };
+  // Beside a pay group's lock no way is named: no unlock of the month opens it.
+  return { text: t(state.lockId ? "attendanceRecords.month.closed" : state.noLock ? "attendanceRecords.month.closedNoLock" : "attendanceRecords.card.closed", { month: m }), link: t(state.lockId ? "attendanceRecords.month.requestUnlock" : "attendanceRecords.month.locks"), unlock: state.lockId ?? undefined };
 }
 
 export function provenanceLabel(code: string): string {

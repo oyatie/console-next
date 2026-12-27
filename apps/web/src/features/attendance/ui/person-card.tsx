@@ -17,6 +17,7 @@ import { dateText, entryText, monthStateText, monthText, shiftText } from "../pr
 import { AttendanceTabNav } from "./attendance-head";
 import { DayBar, DayBars } from "./day-bar";
 import { MarkChip } from "./mark-chip";
+import { useMayLock } from "./use-may-lock";
 import s from "./records.module.css";
 
 const route = getRouteApi("/app/attendance");
@@ -148,6 +149,7 @@ function DayLine({ day }: { day: Day }) {
 /** A closed or reopened month on the card: its state, and the way to the lock behind it (the card itself never edits). */
 function MonthStateChip({ state, month }: { state: PageState; month: string }) {
   const { link, unlock } = monthStateText(state, month);
+  const mayLock = useMayLock();
   const label =
     state.state === "CLOSED"
       ? t("attendanceRecords.card.closed", { month: monthText(month) })
@@ -157,9 +159,7 @@ function MonthStateChip({ state, month }: { state: PageState; month: string }) {
   return (
     <>
       <Chip tone={ATTENDANCE_MONTH_STATE.tone?.[state.state]}>{label}</Chip>
-      <Link to="/people/period-locks" search={unlock ? { unlock } : {}}>
-        {link}
-      </Link>
+      {mayLock ? <Link to="/people/period-locks" search={unlock ? { unlock } : {}}>{link}</Link> : mayLock === false && state.state === "CLOSED" && t("attendanceClose.askLocks")}
     </>
   );
 }

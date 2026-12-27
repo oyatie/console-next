@@ -12,7 +12,19 @@ import { ItemList } from "../../../ui/item-list/item-list";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import type { AttendanceMonthCloseItem, ClosePreflight } from "../api";
 import { closeCheckDetail, closeCheckLabel } from "../present";
+import { useMayLock } from "./use-may-lock";
 import s from "./attendance-console.module.css";
+
+/** The way to the unlock of the lock behind the close, or who has it. */
+function RequestUnlock({ lock }: { lock: string }) {
+  const mayLock = useMayLock();
+  if (!mayLock) return mayLock === false && t("attendanceClose.askLocks");
+  return (
+    <Link to="/people/period-locks" search={{ unlock: lock }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
+      {t("attendanceRecords.month.requestUnlock")}
+    </Link>
+  );
+}
 
 export function CloseConsoleActions({
   row,
@@ -38,15 +50,7 @@ export function CloseConsoleActions({
             from={{ who: t("attendance.close.closed"), note: t("attendance.close.handoffSummary") }}
             to={{
               who: t("attendanceRecords.month.requestUnlock"),
-              note: (
-                <Link
-                  to="/people/period-locks"
-                  search={{ unlock: row.close.period_lock_id }}
-                  className={buttonClass("secondary", { size: "sm", className: s.nowrap })}
-                >
-                  {t("attendanceRecords.month.requestUnlock")}
-                </Link>
-              ),
+              note: <RequestUnlock lock={row.close.period_lock_id} />,
             }}
           />
         </RecordPaneSection>

@@ -169,7 +169,7 @@ test("a decision is held back by the close of its own day's workplace, not by th
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions`);
     await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
-    const closed = page.getByText(t("attendanceRecords.month.closedNoLock", { month: fmtMonth("2026-10") }));
+    const closed = page.getByText(t("attendanceRecords.card.closed", { month: fmtMonth("2026-10") }));
     // On the date itself and under the button it holds back.
     await expectElement(closed).toHaveCount(2);
     await page.getByRole("textbox", { name: new RegExp(t("attendance.overtime.decision.date")) }).fill("2026-10-20");

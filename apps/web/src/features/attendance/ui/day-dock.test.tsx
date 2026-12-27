@@ -31,7 +31,8 @@ vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
-beforeAll(() => loadCatalog("ko"));
+let shut = "";
+beforeAll(async () => { await loadCatalog("ko"); shut = t("attendanceRecords.card.closed", { month: monthText("2026-10") }); });
 beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; delete day.month_state; day.marks = []; });
 const render = (own = false) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
 /** The reason a verb itself carries: the text its button's aria-describedby names; undefined while it can be pressed. */
@@ -51,7 +52,7 @@ test("open overtime on a day of typed hours is offered for approval only to an a
   expect(render()).toContain(approve);
   expect(render(true)).not.toContain(approve);
   state.closed = true;
-  expect(render()).toContain(t("attendanceRecords.grid.closedRow"));
+  expect(render()).toContain(shut);
   expect(render()).not.toContain(approve);
   state.closed = false;
   day.recognition = { ...day.recognition, excess_open: 0 };
@@ -60,7 +61,6 @@ test("open overtime on a day of typed hours is offered for approval only to an a
 
 test("a day is read-only by the close of its own workplace, and by the month's only where the server does not say", () => {
   const verb = t("attendanceRecords.day.rewrite");
-  const shut = t("attendanceRecords.grid.closedRow");
   // Moved out of a closed workplace in mid-month: the month is closed, the day after the move is not.
   state.closed = true;
   day.month_state = { state: "OPEN" };
@@ -71,12 +71,11 @@ test("a day is read-only by the close of its own workplace, and by the month's o
   expect(reasonOf(render(), verb)).toBe(shut);
 });
 
-test("a day only its workplace's close holds asks for no unlock: there is no lock, or only a pay group's", () => {
-  const reason = () => reasonOf(render(), t("attendanceRecords.day.rewrite")), month = { month: monthText("2026-10") };
-  day.month_state = { state: "CLOSED", lock_id: null, no_period_lock: true };
-  expect(reason()).toBe(t("attendanceRecords.month.closedNoLock", month));
-  day.month_state = { state: "CLOSED", lock_id: null };
-  expect(reason()).toBe(t("attendanceRecords.card.closed", month));
+test("a closed day says so and leaves the way to change it to the banner, whatever closed it", () => {
+  for (const month_state of [{ lock_id: "lock" }, { lock_id: null, no_period_lock: true }, { lock_id: null }]) {
+    day.month_state = { state: "CLOSED", ...month_state };
+    expect(reasonOf(render(), t("attendanceRecords.day.rewrite"))).toBe(shut);
+  }
 });
 
 test("the person-day dock offers exactly the three served tabs", () => {
@@ -194,7 +193,7 @@ test("hours as work lines are offered only while hours entry is released, and th
   expect(reasonOf(render(true), verb)).toBe(t("attendanceRecords.grid.ownRow"));
   expect(hoursMode(true)).not.toContain("data-hours-form");
   state.closed = true;
-  expect(reasonOf(render(), verb)).toBe(t("attendanceRecords.grid.closedRow"));
+  expect(reasonOf(render(), verb)).toBe(shut);
   expect(hoursMode(false)).not.toContain("data-hours-form");
   state.closed = false;
   expect(hoursMode(false)).toContain('data-hours-form="new"');

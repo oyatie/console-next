@@ -16,7 +16,6 @@ import { CloseTab } from "./close-tab";
 type Row = components["schemas"]["AttendanceMonthCloseItem"];
 const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[], closeRead: "", desktop: false, locks: true }));
 vi.mock("@tanstack/react-router", () => ({
-  useRouter: () => ({ routesByPath: { "/people/period-locks": { options: { staticData: { access: { domain: "exceptions", level: "edit", tenant: true, scopes: ["TENANT"] } } } } } }),
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", wp: state.wp }), useNavigate: () => vi.fn() }),
   Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> }) => (
     <span data-href={search ? `${to}?${new URLSearchParams(search)}` : to}>{children}</span>
@@ -155,6 +154,18 @@ test("only served period locks get a column, including when a filter is present"
   state.items[0]!.close = { id: "close", month: "2026-10", branch_scope: "branch", checks: [], attested_by: "actor", attested_at: "2026-11-02T01:00:00Z", closed_at: "2026-11-02T01:00:00Z", amendments: [], period_lock_id: "lock" };
   expect(render()).toContain(t("attendance.close.periodLock"));
   expect(render()).toContain("/people/period-locks?unlock=lock");
+});
+
+test("the unlock of the lock behind a close is offered only to whoever may manage period locks", () => {
+  state.desktop = true;
+  state.items[0] = { ...closedAlone(false), close: { ...closedAlone().close!, period_lock_id: "lock" } };
+  const column = `>${t("attendance.close.periodLock")}<`;
+  expect(render()).toContain(column);
+  state.locks = false;
+  const html = render();
+  expect(html).not.toContain("/people/period-locks");
+  expect(html).not.toContain(column);
+  expect(html).toContain(t("attendanceClose.askLocks"));
 });
 
 test("closed counts explicitly remain frozen at close, even without receipt details", () => {
