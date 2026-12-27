@@ -31,7 +31,7 @@ requestBody:
       schema:
         type: object
         additionalProperties: false
-        required: [kind, start_date, wage_won, pay_unit]
+        required: [kind, start_date]
         properties:
           kind:
             type: string
@@ -46,6 +46,10 @@ requestBody:
             type: integer
             format: int64
             minimum: 0
+            description: Stated together with pay_unit, or both omitted. Omitted, the recorded pay stays - that of the
+              corrected row, of the contract running before the new one, or of the profile while there is no contract.
+              A first pay may be stated by whoever keeps the record; once one is recorded, stating it needs the payroll
+              right over the person (403 pay_right_required, whatever the amount).
           pay_unit:
             type: string
             enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
@@ -100,11 +104,16 @@ responses:
               type: [string, 'null']
               format: date
             wage_won:
-              type: integer
+              type: [integer, 'null']
               format: int64
             pay_unit:
-              type: string
-              enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+              type: [string, 'null']
+              enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+            pay_withheld:
+              type: boolean
+              description: >-
+                A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                their own record; the amount and its unit are left out. Absent otherwise.
             weekly_minutes:
               type: [integer, 'null']
             daily_minutes:
@@ -145,11 +154,16 @@ responses:
               type: [string, 'null']
               format: date
             wage_won:
-              type: integer
+              type: [integer, 'null']
               format: int64
             pay_unit:
-              type: string
-              enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+              type: [string, 'null']
+              enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+            pay_withheld:
+              type: boolean
+              description: >-
+                A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                their own record; the amount and its unit are left out. Absent otherwise.
             weekly_minutes:
               type: [integer, 'null']
             daily_minutes:

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::RecordContractRequest;
+use super::{RecordContractRequest, Stored};
 use crate::HrError;
+use crate::pay_right::guard_pay_change;
 use console_hr_application::contract::ContractRowsPort;
 use console_hr_domain::contract::{
     ContractRow, ContractTerms, MonthlyStandardHours, in_force, monthly_standard_hours,
     ordinary_day, validate_terms,
 };
+use console_hr_domain::profile::enums::PayUnit;
 use console_hr_domain::text::parse_yyyy_mm_dd;
+use console_platform_authz::Principal;
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
@@ -61,8 +64,70 @@ pub(crate) async fn insert_row(
     .await?)
 }
 
+/// The pay a request states, or the recorded one it leaves alone: that of the corrected row, of the
+/// contract running before the new one, or of the profile while there is no contract. An earlier
+/// contract than any recorded takes none of them, so a pay is never carried back unseen.
+pub(super) async fn pay_of(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    employee: Uuid,
+    command_id: Uuid,
+    request: &RecordContractRequest,
+    all: &[Stored],
+) -> Result<(i64, PayUnit), HrError> {
+    match (request.wage_won, request.pay_unit) {
+        (Some(won), Some(unit)) => {
+            // A replay repeats what its sender typed; the caller compares it with the stored row.
+            if !all.iter().any(|stored| stored.command_id == command_id) {
+                guard_pay_change(tx, principal, employee).await?;
+            }
+            return Ok((won, unit));
+        }
+        (None, None) => {}
+        _ => {
+            return Err(HrError::validation(
+                "wage_won and pay_unit are stated together",
+            ));
+        }
+    }
+    let start = parse_yyyy_mm_dd(&request.start_date)?;
+    let kept = match request.supersedes_id {
+        Some(target) => all.iter().find(|stored| stored.row.id == target),
+        None => all
+            .iter()
+            .filter(|stored| {
+                stored.row.terms.start_date <= start
+                    && !(all.iter()).any(|later| later.row.supersedes_id == Some(stored.row.id))
+            })
+            .max_by_key(|stored| stored.row.terms.start_date),
+    };
+    if let Some(stored) = kept {
+        return Ok((stored.row.terms.wage_won, stored.row.terms.pay_unit));
+    }
+    if all.is_empty() {
+        let profile: Option<(Option<i64>, Option<String>)> = sqlx::query_as(
+            "SELECT base_pay_won, pay_unit FROM employee_employment_profiles \
+             WHERE org_id = $1 AND employee_id = $2",
+        )
+        .bind(principal.org_id.as_uuid())
+        .bind(employee)
+        .fetch_optional(tx.as_mut())
+        .await?;
+        if let Some((Some(won), Some(unit))) = profile {
+            return Ok((won, PayUnit::parse(&unit)?));
+        }
+    }
+    guard_pay_change(tx, principal, employee).await?;
+    Err(HrError::validation(
+        "wage_won and pay_unit are required: no pay is recorded to keep",
+    ))
+}
+
 /// The terms a record or correction request states, validated at the boundary.
-pub(super) fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms, HrError> {
+pub(super) fn terms_of(
+    request: &RecordContractRequest,
+    (wage_won, pay_unit): (i64, PayUnit),
+) -> Result<ContractTerms, HrError> {
     let terms = ContractTerms {
         kind: request.kind,
         start_date: parse_yyyy_mm_dd(&request.start_date)?,
@@ -71,8 +136,8 @@ pub(super) fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms,
             .as_deref()
             .map(parse_yyyy_mm_dd)
             .transpose()?,
-        wage_won: request.wage_won,
-        pay_unit: request.pay_unit,
+        wage_won,
+        pay_unit,
         weekly_minutes: request.weekly_minutes,
         daily_minutes: request.daily_minutes,
         scheduled_days_per_week: request.scheduled_days_per_week,

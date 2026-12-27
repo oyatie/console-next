@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use console_hr_domain::corrections::bulk::{FieldPath, RowOutcome, field_path};
 use console_hr_domain::corrections::{CorrectionRoute, route_for_current};
 use console_hr_domain::profile::mask::RevealField;
+use console_platform_authz::Principal;
 use http::StatusCode;
 use serde::Serialize;
 use sqlx::{Postgres, Transaction};
@@ -24,6 +25,7 @@ use crate::corrections::{
     refusal,
 };
 use crate::digest::json_sha256_hex;
+use crate::pay_right::{is_pay_field, pay_closed, pay_right_required};
 
 /// One employee's plan: the preview row, and for CHANGE / PENDING the record
 /// read and the differing values with their path.
@@ -100,7 +102,7 @@ async fn plan_row<'a>(
     org: Uuid,
     input: RowInput<'a>,
     holders: SecondPersonContext,
-    setup: bool,
+    (setup, pay_closed): (bool, bool),
     numbers: &mut BTreeSet<String>,
 ) -> Result<
     Result<(LockedEmployee, Vec<(&'a FieldValue, FieldPath)>), Vec<BulkCorrectionRefusal>>,
@@ -127,10 +129,16 @@ async fn plan_row<'a>(
         .iter()
         .filter(|change| {
             let (field, value) = &change.value;
-            writes(&head, field, value.as_deref())
+            // Refused below, before the comparison: "unchanged" would confirm a guess.
+            !(pay_closed && is_pay_field(field)) && writes(&head, field, value.as_deref())
         })
         .collect();
     checked.sort_by(|a, b| a.value.0.cmp(&b.value.0));
+    if pay_closed {
+        for change in input.changes.iter().filter(|c| is_pay_field(&c.value.0)) {
+            refusals.push(row_refusal(Some(&change.value.0), pay_right_required())?);
+        }
+    }
     // check_against_record sees the database only: an employee number given
     // twice in one batch is refused here, before the commit could meet it.
     let number = checked
@@ -180,7 +188,7 @@ async fn plan_row<'a>(
 /// fault aborts the whole plan.
 pub(super) async fn plan<'a>(
     tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
+    principal: &Principal,
     inputs: ResolvedRows<'a>,
     holders: SecondPersonContext,
     reason: &str,
@@ -201,7 +209,13 @@ pub(super) async fn plan<'a>(
         })
         .collect();
     let mut numbers = BTreeSet::new();
+    let org = *principal.org_id.as_uuid();
     let setup = in_setup(tx, org).await?;
+    let paid: Vec<Uuid> = (inputs.rows.iter())
+        .filter(|input| input.changes.iter().any(|c| is_pay_field(&c.value.0)))
+        .map(|input| input.employee_id)
+        .collect();
+    let closed = pay_closed(tx, principal, &paid).await?;
     let mut planned = Vec::with_capacity(inputs.rows.len());
     for input in inputs.rows {
         let mut row = BulkCorrectionPreviewRow {
@@ -215,7 +229,8 @@ pub(super) async fn plan<'a>(
             message: None,
             refusals: Vec::new(),
         };
-        match plan_row(tx, org, input, holders, setup, &mut numbers).await? {
+        let facts = (setup, closed.contains(&input.employee_id));
+        match plan_row(tx, org, input, holders, facts, &mut numbers).await? {
             Ok((head, writes)) => {
                 row.name = Some(head.name.clone());
                 row.employee_number = head.employee_number.clone();

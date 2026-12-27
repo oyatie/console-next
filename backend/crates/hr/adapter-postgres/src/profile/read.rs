@@ -20,6 +20,7 @@ use crate::authz::{authorize_hr_person, hr_reach};
 use crate::clock::today_kst;
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::metrics::record_hr_read;
+use crate::pay_right::{may_read_pay, pay_recorded};
 use crate::{HrError, HrService};
 
 /// no probation end reminder window until the settings key exists
@@ -52,6 +53,9 @@ pub struct EmploymentProfileFacts {
     pub worker_classification: Option<WorkerClassification>,
     pub base_pay_won: Option<i64>,
     pub pay_unit: Option<PayUnit>,
+    /// A pay is recorded and the reader does not hold the payroll right: both fields are left out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pay_withheld: bool,
     pub probation_end_date: Option<String>,
     #[serde(with = "time::serde::rfc3339::option")]
     pub probation_confirmed_at: Option<OffsetDateTime>,
@@ -67,6 +71,29 @@ impl EmploymentFacts {
             .birth_date
             .map(|date| RevealField::BirthDate.masked(&date));
         self
+    }
+
+    /// [`Self::masked`], with the pay left out for a reader who may not read it.
+    pub(crate) async fn served(
+        self,
+        tx: &mut sqlx::Transaction<'_, Postgres>,
+        reader: &Principal,
+    ) -> Result<Self, HrError> {
+        let mut facts = self.masked();
+        if facts.employment.is_none() || may_read_pay(tx, reader, facts.employee_id).await? {
+            return Ok(facts);
+        }
+        let recorded = pay_recorded(tx, *reader.org_id.as_uuid(), facts.employee_id).await?;
+        for profile in facts
+            .employment
+            .iter_mut()
+            .chain(facts.pending_employment.iter_mut())
+        {
+            profile.base_pay_won = None;
+            profile.pay_unit = None;
+            profile.pay_withheld = recorded;
+        }
+        Ok(facts)
     }
 
     /// The record tests and edits run on: its `employment` is the profile, with or without a type.
@@ -153,6 +180,7 @@ pub(crate) async fn load_facts(
                 worker_classification: employment_type.map(EmploymentType::worker_classification),
                 base_pay_won: row.try_get("base_pay_won")?,
                 pay_unit: pay_unit.as_deref().map(PayUnit::parse).transpose()?,
+                pay_withheld: false,
                 probation_end_date: date_text(end),
                 probation_confirmed_at: confirmed_at,
                 probation_state: state,
@@ -187,10 +215,9 @@ fn serialize_classified_profile<S: serde::Serializer>(
 }
 
 impl HrService {
-    /// GET the facts. Birth date, ID type and pay are personal data: only the
-    /// org-wide directory manager reads them (the same tier that sees pay in
-    /// the employee detail), the birth date only as its mask, and each read
-    /// leaves an access log row.
+    /// GET the facts. Birth date and ID type are personal data: only the
+    /// directory manager reads them, the birth date only as its mask, the pay
+    /// only with the payroll right as well, and each read leaves an access log row.
     pub async fn employment_facts(
         &self,
         principal: Principal,
@@ -208,7 +235,10 @@ impl HrService {
                     employee_id,
                 )
                 .await?;
-                let facts = load_facts(tx, org_uuid, employee_id, false).await?;
+                let facts = load_facts(tx, org_uuid, employee_id, false)
+                    .await?
+                    .served(tx, &principal)
+                    .await?;
                 let me = actor_employee_id(tx, &principal).await?;
                 let event = access_event(
                     &principal,
@@ -221,6 +251,5 @@ impl HrService {
             })
         })
         .await
-        .map(EmploymentFacts::masked)
     }
 }

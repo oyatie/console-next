@@ -119,7 +119,7 @@ impl HrService {
                     .execute(tx.as_mut())
                     .await?;
                 let CorrectionPlan { preview: fresh, records } =
-                    plan(tx, org_uuid, inputs, holders, &reason, note.as_deref()).await?;
+                    plan(tx, &principal, inputs, holders, &reason, note.as_deref()).await?;
                 if fresh.preview_digest != expected {
                     let rows = fresh.rows.into_iter().map(serde_json::to_value)
                         .collect::<Result<Vec<_>, _>>()

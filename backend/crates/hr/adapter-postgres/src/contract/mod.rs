@@ -21,6 +21,7 @@ use crate::clock::today_kst;
 use crate::directory::access_log::lookup_event;
 use crate::metrics::record_hr_read;
 use crate::own_record::own_record_guard;
+use crate::pay_right::may_read_pay;
 use crate::profile::date_text;
 use crate::{HrError, HrService};
 mod refusal;
@@ -34,8 +35,12 @@ pub struct RecordContractRequest {
     pub kind: ContractKind,
     pub start_date: String,
     pub end_date: Option<String>,
-    pub wage_won: i64,
-    pub pay_unit: PayUnit,
+    /// The pay: both or neither. A record that states none keeps the one recorded before it, so a
+    /// client that was not shown the amount cannot erase it.
+    #[serde(default)]
+    pub wage_won: Option<i64>,
+    #[serde(default)]
+    pub pay_unit: Option<PayUnit>,
     pub weekly_minutes: Option<i32>,
     /// The working day: recorded all together or not at all. A correction that omits them keeps
     /// the corrected row's.
@@ -52,8 +57,11 @@ pub struct ContractView {
     pub kind: ContractKind,
     pub start_date: String,
     pub end_date: Option<String>,
-    pub wage_won: i64,
-    pub pay_unit: PayUnit,
+    pub wage_won: Option<i64>,
+    pub pay_unit: Option<PayUnit>,
+    /// The reader does not hold the payroll right: wage and unit are null.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pay_withheld: bool,
     pub weekly_minutes: Option<i32>,
     pub daily_minutes: Option<i32>,
     pub scheduled_days_per_week: Option<i32>,
@@ -133,7 +141,7 @@ async fn load_stored(
         .collect()
 }
 
-fn view(all: &[Stored], stored: &Stored, today: Date) -> ContractView {
+fn view(all: &[Stored], stored: &Stored, today: Date, pay_open: bool) -> ContractView {
     let rows: Vec<ContractRow> = all.iter().map(|s| s.row.clone()).collect();
     let row = &stored.row;
     ContractView {
@@ -141,8 +149,9 @@ fn view(all: &[Stored], stored: &Stored, today: Date) -> ContractView {
         kind: row.terms.kind,
         start_date: row.terms.start_date.to_string(),
         end_date: date_text(row.terms.end_date),
-        wage_won: row.terms.wage_won,
-        pay_unit: row.terms.pay_unit,
+        wage_won: pay_open.then_some(row.terms.wage_won),
+        pay_unit: pay_open.then_some(row.terms.pay_unit),
+        pay_withheld: !pay_open,
         weekly_minutes: row.terms.weekly_minutes,
         daily_minutes: row.terms.daily_minutes,
         scheduled_days_per_week: row.terms.scheduled_days_per_week,
@@ -185,11 +194,11 @@ pub(crate) async fn require_employee(
 }
 
 pub(crate) use terms::insert_row;
-use terms::terms_of;
+use terms::{pay_of, terms_of};
 
 impl HrService {
-    /// Wages are compensation: the manager tier, as in the employee detail,
-    /// and each read leaves an access log row.
+    /// The manager tier reads the contracts, their pay only with the payroll right
+    /// as well; each read leaves an access log row.
     pub async fn employee_contracts(
         &self,
         principal: Principal,
@@ -204,8 +213,11 @@ impl HrService {
                 require_employee(tx, org_uuid, employee_id, false).await?;
                 let all = load_stored(tx, org_uuid, employee_id).await?;
                 let today = today_kst();
+                let pay_open = may_read_pay(tx, &principal, employee_id).await?;
                 let list = ContractList {
-                    items: all.iter().map(|s| view(&all, s, today)).collect(),
+                    items: (all.iter())
+                        .map(|s| view(&all, s, today, pay_open))
+                        .collect(),
                 };
                 let event = lookup_event(tx, &principal, employee_id, "contracts").await?;
                 Ok((list, vec![event]))
@@ -223,7 +235,6 @@ impl HrService {
         request: RecordContractRequest,
     ) -> Result<(ContractView, bool), HrError> {
         hr_reach(&principal, MANAGE)?;
-        let terms = terms_of(&request)?;
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
         let actor = principal.user_id;
@@ -236,6 +247,9 @@ impl HrService {
                 own_record_guard(tx, org, actor, employee_id, manage).await?;
                 let all = load_stored(tx, org_uuid, employee_id).await?;
                 let today = today_kst();
+                let pay = pay_of(tx, &principal, employee_id, command_id, &request, &all).await?;
+                let pay_open = may_read_pay(tx, &principal, employee_id).await?;
+                let terms = terms_of(&request, pay)?;
                 let terms = if let Some(original) =
                     all.iter().find(|s| Some(s.row.id) == request.supersedes_id)
                 {
@@ -246,7 +260,7 @@ impl HrService {
                 if let Some(prior) = all.iter().find(|s| s.command_id == command_id) {
                     if prior.row.terms == terms && prior.row.supersedes_id == request.supersedes_id
                     {
-                        return Ok(((view(&all, prior, today), false), Vec::new()));
+                        return Ok(((view(&all, prior, today, pay_open), false), Vec::new()));
                     }
                     return Err(HrError::from_kernel(KernelError::conflict(
                         "this Idempotency-Key was already used for a different contract",
@@ -282,7 +296,7 @@ impl HrService {
                 let created = all
                     .iter()
                     .find(|s| s.row.id == id)
-                    .map(|s| view(&all, s, today))
+                    .map(|s| view(&all, s, today, pay_open))
                     .ok_or_else(|| HrError::internal("recorded contract was not read back"))?;
                 // No wage in the audit row: compensation stays in its table.
                 let audit = AuditEvent::new(

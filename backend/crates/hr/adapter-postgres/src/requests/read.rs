@@ -17,6 +17,7 @@ use crate::authz::{hr_reach, push_subject_in_reach};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::metrics::record_hr_read;
 use crate::paging::{DEFAULT_LIMIT, MAX_LIMIT};
+use crate::pay_right::{asks_for_pay, pay_changeable, pay_readable};
 use crate::{HrError, HrService};
 
 /// The `change_requests` columns [`change_request_from_row`] reads, as a
@@ -215,7 +216,7 @@ impl HrService {
                 rows.push_bind(limit);
                 rows.push(" OFFSET ");
                 rows.push_bind(offset);
-                let items = rows
+                let mut items = rows
                     .build()
                     .fetch_all(tx.as_mut())
                     .await?
@@ -230,6 +231,21 @@ impl HrService {
                         Ok(request)
                     })
                     .collect::<Result<Vec<_>, HrError>>()?;
+                let about_pay: Vec<Uuid> = (items.iter())
+                    .filter(|r| r.subject_type == "EMPLOYEE" && asks_for_pay(&r.payload))
+                    .map(|r| r.subject_id)
+                    .collect();
+                if !about_pay.is_empty() {
+                    let readable = pay_readable(tx, &principal, &about_pay).await?;
+                    let changeable = pay_changeable(tx, &principal, &about_pay).await?;
+                    for request in items.iter_mut().filter(|r| asks_for_pay(&r.payload)) {
+                        // What one asked for oneself is no news.
+                        if request.requested_by != me && !readable.contains(&request.subject_id) {
+                            request.withhold_pay();
+                        }
+                        request.can_review &= changeable.contains(&request.subject_id);
+                    }
+                }
                 let mut corrected: Vec<Uuid> = items
                     .iter()
                     .filter(|r| r.kind == "PROFILE_CORRECTION" && r.subject_type == "EMPLOYEE")

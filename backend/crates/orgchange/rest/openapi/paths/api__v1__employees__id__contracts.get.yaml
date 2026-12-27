@@ -3,8 +3,9 @@ tags:
 operationId: listEmployeeContracts
 summary: Contract history of an employee (EMP-MODEL G1)
 description: Every recorded contract row, newest start first, including rows a later correction superseded
-  (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). Wages are
-  compensation, so this takes org-wide employee_directory_manage; each read leaves an access log row.
+  (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). This takes
+  employee_directory_manage over the person; the wage and its unit are null (pay_withheld) without the payroll right.
+  Each read leaves an access log row.
 security:
 - bearerAuth: []
 parameters:
@@ -41,11 +42,16 @@ responses:
                     type: [string, 'null']
                     format: date
                   wage_won:
-                    type: integer
+                    type: [integer, 'null']
                     format: int64
                   pay_unit:
-                    type: string
-                    enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+                    type: [string, 'null']
+                    enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                  pay_withheld:
+                    type: boolean
+                    description: >-
+                      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                      their own record; the amount and its unit are left out. Absent otherwise.
                   weekly_minutes:
                     type: [integer, 'null']
                   daily_minutes:

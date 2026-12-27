@@ -10,7 +10,8 @@ description: A JSON Patch where every write is preceded by a `test` of its base 
   precondition_missing for a write without its test; 409 field_conflict (error.refusals lists pointer, current,
   at) when a tested value changed, unless the record already holds the written value. Tests are checked against
   the record as read, so /birth_date is tested against its mask; any write to a recorded /birth_date is 409
-  correction_required whatever its value. Audited as
+  correction_required whatever its value. A write to a recorded pay is 403 pay_right_required, whatever its value,
+  without the payroll right over the person. Audited as
   employee.facts.update with field names only.
   403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person); nothing is written. Another holder in scope, or the ops account as the sole holder (audited authz.own_record.break_glass with review_required), records it (people-self-33).
 security:
@@ -78,6 +79,11 @@ responses:
                   pay_unit:
                     type: [string, 'null']
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                  pay_withheld:
+                    type: boolean
+                    description: >-
+                      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                      their own record; the amount and its unit are left out. Absent otherwise.
                   probation_end_date:
                     type: [string, 'null']
                     format: date
@@ -111,6 +117,11 @@ responses:
                   pay_unit:
                     type: [string, 'null']
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                  pay_withheld:
+                    type: boolean
+                    description: >-
+                      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                      their own record; the amount and its unit are left out. Absent otherwise.
                   probation_end_date:
                     type: [string, 'null']
                     format: date

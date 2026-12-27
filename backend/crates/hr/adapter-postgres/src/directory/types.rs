@@ -177,9 +177,12 @@ pub struct EmployeeEmploymentDetail {
     /// Omitted for callers without `employee_directory_manage`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phone_e164: Option<String>,
-    /// Omitted for callers without `employee_directory_manage`.
+    /// Omitted for callers without `employee_directory_manage`, or without the payroll right.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_pay: Option<String>,
+    /// A pay is recorded and the reader does not hold the payroll right: it is left out.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pay_withheld: bool,
     pub currency: String,
     /// CONTRACT window (`YYYY-MM-DD`); null when not a fixed-term contract or
     /// registered before contract dates were recorded.
@@ -257,6 +260,20 @@ impl EmployeeDetailResponse {
     /// CAS token for the command-side home-branch assignment.
     pub fn employee_updated_at(&self) -> time::OffsetDateTime {
         self.employee.updated_at
+    }
+
+    /// Leaves out the pay, and the notice that judges it.
+    pub(crate) fn withhold_pay(&mut self, recorded: bool) {
+        for employment in self
+            .employment
+            .iter_mut()
+            .chain(self.pending_employment.iter_mut())
+        {
+            employment.base_pay = None;
+            employment.pay_withheld = recorded;
+        }
+        self.warnings
+            .retain(|warning| warning.code != "pay_below_minimum_wage");
     }
 
     /// The read-only (`employee_directory_read` without manage) view: contact

@@ -2,6 +2,7 @@
 use crate::{
     HrError,
     authz::{hr_may_person, hr_reach},
+    pay_right::{may_read_pay, pay_right_required},
 };
 use console_platform_authz::{
     Feature, Principal,
@@ -10,6 +11,19 @@ use console_platform_authz::{
 };
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
+
+/// A certificate that states the pay is issued by somebody who may read that pay.
+pub(super) async fn require_wage(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    items: &[String],
+    person: Uuid,
+) -> Result<(), HrError> {
+    if items.iter().any(|item| item == "wage") && !may_read_pay(tx, principal, person).await? {
+        return Err(pay_right_required());
+    }
+    Ok(())
+}
 
 pub(super) fn feature(action: &str) -> Feature {
     if action == certificates::SETTINGS_MANAGE {

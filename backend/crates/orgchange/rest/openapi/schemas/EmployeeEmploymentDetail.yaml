@@ -10,12 +10,17 @@ properties:
       /api/v1/employees/{id}/reveal returns the number. Omitted for callers without employee_directory_manage
       (read-only directory access); null when not recorded (a profile an import created).
   base_pay:
-    description: Omitted for callers without employee_directory_manage (read-only directory access); null when
-      not recorded (a profile an import created, MR-7).
+    description: Omitted for callers without employee_directory_manage (read-only directory access), and without the
+      payroll right over this person unless it is their own record; null when not recorded.
     type: [string, 'null']
     minLength: 4
     maxLength: 15
     pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+  pay_withheld:
+    type: boolean
+    description: >-
+      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+      their own record; the amount and its unit are left out. Absent otherwise.
   currency:
     type: string
     enum: [KRW]

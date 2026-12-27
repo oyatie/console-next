@@ -45,6 +45,7 @@ impl HrService {
     ) -> Result<ChangeRequestInboxPage, HrError> {
         // AX-5: HR acts on the open requests about people inside its grant set.
         let reach = hr_reach(principal, Feature::EmployeeDirectoryManage).ok();
+        let pay = hr_reach(principal, Feature::PayrollRunManage).ok();
         let limit = limit.clamp(1, 200);
         let me = *principal.user_id.as_uuid();
         let push_where = move |q: &mut QueryBuilder<Postgres>| {
@@ -62,7 +63,15 @@ impl HrService {
                     q.push(") AND c.kind IN ('ACCESS_EXPLANATION', 'POLICY_QUESTION')");
                 }
             }
-            q.push(" AND c.created_at <= ");
+            // Another pay is decided by a holder of the payroll right over that person.
+            q.push(
+                " AND (NOT COALESCE(c.payload->'changes' ?| ARRAY['base_pay', 'pay_unit'], FALSE)",
+            );
+            if let Some(pay) = &pay {
+                q.push(" OR ");
+                push_subject_in_reach(q, pay, "c.");
+            }
+            q.push(") AND c.created_at <= ");
             q.push_bind(as_of);
         };
         with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {

@@ -46,6 +46,7 @@ fn read_only_directory_reader_sees_only_directory_allow_list() {
     let read_only = CorrectionsReadAccess {
         person_manage: false,
         org_wide_manage: false,
+        pay: true,
     };
     for field in [
         "sex",
@@ -91,6 +92,7 @@ fn person_scoped_manager_cannot_see_org_wide_register_fields_or_unmasked_reveals
     let scoped = CorrectionsReadAccess {
         person_manage: true,
         org_wide_manage: false,
+        pay: true,
     };
     for field in [
         "sex",
@@ -143,6 +145,7 @@ fn org_wide_manager_sees_register_fields_with_address_masked_and_fails_closed_on
     let org_wide = CorrectionsReadAccess {
         person_manage: true,
         org_wide_manage: true,
+        pay: false,
     };
     for field in ["sex", "careers", "exit_reason", "register_note"] {
         let out = project_for_access(sample(field, Some(json!("Old")), json!("New")), org_wide);
@@ -156,6 +159,17 @@ fn org_wide_manager_sees_register_fields_with_address_masked_and_fails_closed_on
     );
     assert_eq!(addr.before, Some(json!("••••")));
     assert_eq!(addr.after, json!("••••"));
+
+    for field in ["base_pay", "pay_unit"] {
+        let out = project_for_access(sample(field, Some(json!("Old")), json!("New")), org_wide);
+        assert_eq!(
+            out.before,
+            Some(json!(null)),
+            "{field} needs the payroll right"
+        );
+        assert_eq!(out.after, json!(null), "{field} needs the payroll right");
+        assert_eq!(out.note, None, "{field} note");
+    }
 
     let unknown = project_for_access(
         sample("unlisted_field", Some(json!("Old")), json!("New")),

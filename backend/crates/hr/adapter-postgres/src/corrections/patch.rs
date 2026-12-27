@@ -23,6 +23,7 @@ use super::{
 use crate::authz::{authorize_hr_person, hr_reach};
 use crate::digest::sha256_hex;
 use crate::own_record::own_record_guard;
+use crate::pay_right::{guard_pay_change, is_pay_field};
 use crate::requests::cedar::sole_holder_cedar;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
 use crate::requests::note;
@@ -114,6 +115,9 @@ impl HrService {
                 let head = lock_employee(tx, org_uuid, employee_id).await?;
                 let actor = UserId::from_uuid(me);
                 own_record_guard(tx, org, actor, employee_id, Feature::EmployeeDirectoryManage).await?;
+                if checked.iter().any(|change| is_pay_field(&change.value.0)) {
+                    guard_pay_change(tx, &principal, employee_id).await?;
+                }
                 if head.updated_at != expected {
                     return Err(HrError::from_kernel(KernelError::conflict(
                         "employee changed since it was read; reload before correcting",

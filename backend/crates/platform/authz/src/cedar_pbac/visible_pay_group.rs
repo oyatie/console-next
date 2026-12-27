@@ -55,10 +55,14 @@ impl DecisionFacts {
         entity: Uuid,
         sensitive: bool,
     ) -> Result<bool, AccessEngineError> {
-        self.pay_group_allowed(Feature::PayrollRunManage, entity, sensitive)
+        self.authorize_pay_group(Feature::PayrollRunManage, entity, sensitive)
     }
 
-    fn pay_group_allowed(
+    /// The payroll right over a pay group of `entity`; a sensitive one needs both rights.
+    ///
+    /// # Errors
+    /// Any Cedar evaluation failure, which must refuse the caller.
+    pub fn authorize_pay_group(
         &self,
         action: Feature,
         entity: Uuid,
@@ -97,7 +101,7 @@ impl DecisionFacts {
         let mut ids = Vec::new();
         for group in groups {
             if self
-                .pay_group_allowed(action, group.legal_entity_id, group.sensitive)
+                .authorize_pay_group(action, group.legal_entity_id, group.sensitive)
                 .map_err(|_| KernelError::unavailable("pay-group Cedar decision unavailable"))?
             {
                 ids.push(group.id);

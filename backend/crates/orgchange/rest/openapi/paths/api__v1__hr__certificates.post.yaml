@@ -6,7 +6,8 @@ summary: issueCertificate
 description: >-
   Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction.
   Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are
-  immutable. Errors include a support trace_id.
+  immutable. A certificate with the item wage is issued only with the payroll right over the person
+  (403 pay_right_required). Errors include a support trace_id.
 security:
   - bearerAuth: []
 responses:

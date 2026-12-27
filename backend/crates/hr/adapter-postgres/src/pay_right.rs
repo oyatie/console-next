@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Who may read, or change, what a person is paid. Staff records are kept by people who do not run
+//! the payroll: the amount and its unit leave the server only for a holder of the payroll right over
+//! that person, or for the person themselves. Whoever registers someone types a first amount; one
+//! that is recorded changes only by the payroll right.
+
+use std::collections::HashSet;
+
+use console_platform_authz::cedar_pbac::visible::load_facts;
+use console_platform_authz::{Feature, Principal};
+use http::StatusCode;
+use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
+use crate::HrError;
+use crate::authz::{hr_reach, people_in_reach};
+use crate::corrections::refusal;
+use crate::directory::access_log::actor_employee_id;
+
+/// Whether a correction field says what a person is paid.
+#[must_use]
+pub fn is_pay_field(field: &str) -> bool {
+    matches!(field, "base_pay" | "pay_unit")
+}
+
+/// Whether a change request's payload asks for another pay.
+pub(crate) fn asks_for_pay(payload: &serde_json::Value) -> bool {
+    payload
+        .get("changes")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(|changes| changes.keys().any(|field| is_pay_field(field)))
+}
+
+/// 403 `pay_right_required`: the same answer whatever the amount is, so none can be guessed.
+pub(crate) fn pay_right_required() -> HrError {
+    refusal(
+        StatusCode::FORBIDDEN,
+        "pay_right_required",
+        "this person's pay is recorded; only a holder of the payroll right over them reads or changes it",
+    )
+}
+
+/// Of `people`, those whose pay the holder of `feature` reaches. Someone in a sensitive pay group is
+/// reached only with the sensitive right as well, as payroll itself decides.
+async fn reached(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    feature: Feature,
+    people: &[Uuid],
+) -> Result<HashSet<Uuid>, HrError> {
+    let Ok(reach) = hr_reach(principal, feature) else {
+        return Ok(HashSet::new());
+    };
+    let mut open: HashSet<Uuid> = people_in_reach(tx, &reach, people)
+        .await?
+        .into_iter()
+        .collect();
+    let sensitive: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
+        "SELECT e.id, g.legal_entity_id FROM employees e",
+        crate::assignment_lateral!(),
+        " JOIN pay_groups g ON g.org_id = e.org_id AND g.legal_entity_id = ea.legal_entity_id \
+          WHERE e.org_id = $1 AND e.id = ANY($2) AND COALESCE(g.sensitive, TRUE) \
+            AND (NOT EXISTS (SELECT 1 FROM pay_groups other WHERE other.org_id = g.org_id \
+                              AND other.legal_entity_id = g.legal_entity_id AND other.id <> g.id) \
+                 OR EXISTS (SELECT 1 FROM employee_pay_group_assignments m WHERE m.org_id = g.org_id \
+                             AND m.employee_id = e.id AND m.pay_group_id = g.id AND m.superseded_at IS NULL \
+                             AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > $3)))"
+    ))
+    .bind(principal.org_id.as_uuid())
+    .bind(people)
+    .bind(crate::clock::today_kst())
+    .fetch_all(tx.as_mut())
+    .await?;
+    if !sensitive.is_empty() {
+        let facts = load_facts(tx, principal.org_id, *principal.user_id.as_uuid())
+            .await
+            .map_err(HrError::from_kernel)?;
+        for (person, entity) in sensitive {
+            let allowed = facts
+                .authorize_pay_group(feature, entity, true)
+                .map_err(|error| HrError::internal(format!("pay decision unavailable: {error}")))?;
+            if !allowed {
+                open.remove(&person);
+            }
+        }
+    }
+    Ok(open)
+}
+
+/// Of `people`, those whose pay `principal` may read: over the payroll right, or the reader's own.
+pub(crate) async fn pay_readable(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    people: &[Uuid],
+) -> Result<HashSet<Uuid>, HrError> {
+    if people.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut open = reached(tx, principal, Feature::PayrollRunRead, people).await?;
+    open.extend(
+        actor_employee_id(tx, principal)
+            .await?
+            .filter(|me| people.contains(me)),
+    );
+    Ok(open)
+}
+
+pub(crate) async fn may_read_pay(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    person: Uuid,
+) -> Result<bool, HrError> {
+    Ok(!pay_readable(tx, principal, &[person]).await?.is_empty())
+}
+
+/// Of `people`, those whose recorded pay `principal` may change.
+pub(crate) async fn pay_changeable(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    people: &[Uuid],
+) -> Result<HashSet<Uuid>, HrError> {
+    reached(tx, principal, Feature::PayrollRunManage, people).await
+}
+
+/// Of `people`, those with a pay recorded, on the employment profile or in a contract.
+async fn recorded(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    people: &[Uuid],
+) -> Result<HashSet<Uuid>, HrError> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT p.employee_id FROM employee_employment_profiles p \
+          WHERE p.org_id = $1 AND p.employee_id = ANY($2) \
+            AND (p.base_pay IS NOT NULL OR p.base_pay_won IS NOT NULL OR p.pay_unit IS NOT NULL) \
+         UNION SELECT c.employee_id FROM employee_contracts c \
+          WHERE c.org_id = $1 AND c.employee_id = ANY($2)",
+    )
+    .bind(org)
+    .bind(people)
+    .fetch_all(tx.as_mut())
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+pub(crate) async fn pay_recorded(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    person: Uuid,
+) -> Result<bool, HrError> {
+    Ok(!recorded(tx, org, &[person]).await?.is_empty())
+}
+
+/// Of `people`, those whose pay `principal` may not write: one is recorded, and the payroll right is
+/// missing. A first amount stays open to whoever registers the person.
+pub(crate) async fn pay_closed(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    people: &[Uuid],
+) -> Result<HashSet<Uuid>, HrError> {
+    let mut closed = recorded(tx, *principal.org_id.as_uuid(), people).await?;
+    if !closed.is_empty() {
+        for person in pay_changeable(tx, principal, people).await? {
+            closed.remove(&person);
+        }
+    }
+    Ok(closed)
+}
+
+/// Before a write that names a pay, and before any comparison with the recorded one.
+pub(crate) async fn guard_pay_change(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    person: Uuid,
+) -> Result<(), HrError> {
+    if pay_closed(tx, principal, &[person]).await?.is_empty() {
+        Ok(())
+    } else {
+        Err(pay_right_required())
+    }
+}

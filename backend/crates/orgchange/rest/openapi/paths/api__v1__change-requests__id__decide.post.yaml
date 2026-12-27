@@ -11,6 +11,8 @@ description: >-
   correction in the same transaction. The named assignee of an
   ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE,
   a note required) even outside the HR tier.
+  A correction of base_pay or pay_unit is applied or declined only with the payroll right over the
+  person as well (403 pay_right_required).
 security:
 - bearerAuth: []
 parameters:

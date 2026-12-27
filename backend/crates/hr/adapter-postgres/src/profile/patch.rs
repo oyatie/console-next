@@ -20,6 +20,7 @@ use crate::authz::{authorize_hr_person, hr_reach};
 use crate::corrections::{
     FIRST_RECORD_REASON, FieldValue, LedgerMeta, apply_fields_in_tx, lock_employee, normalize_value,
 };
+use crate::pay_right::guard_pay_change;
 use crate::{HrError, HrService};
 
 /// The only paths a PATCH may write. Everything else on the record is read
@@ -108,6 +109,10 @@ fn writes_birth_date(op: &PatchOp) -> bool {
     matches!(op, PatchOp::Add { path, .. } | PatchOp::Replace { path, .. } | PatchOp::Remove { path } if path == "/birth_date")
 }
 
+fn writes_pay(op: &PatchOp) -> bool {
+    matches!(op, PatchOp::Add { path, .. } | PatchOp::Replace { path, .. } | PatchOp::Remove { path } if path == "/employment/base_pay_won" || path == "/employment/pay_unit")
+}
+
 fn touches_employment(op: &PatchOp) -> bool {
     let path = match op {
         PatchOp::Test { path, .. }
@@ -193,9 +198,14 @@ impl HrService {
                 if current.employment.is_none() && ops.iter().any(touches_employment) {
                     return Err(no_profile());
                 }
+                // Before any test or comparison: the refusal never says whether the amount typed is the recorded one.
+                if ops.iter().any(writes_pay) {
+                    guard_pay_change(tx, &principal, employee_id).await?;
+                }
                 let mut doc = current.document()?;
-                // Tests and their refusals see the record as served, so neither confirms the birth date.
-                let served = current.clone().masked().document()?;
+                // Tests and their refusals see the record as served, so neither confirms a value left out of it.
+                let shown = current.clone().served(tx, &principal).await?;
+                let served = shown.document()?;
                 // The route is manager-only and the record is the manager's
                 // own read: every path passes the read check (ME-11).
                 check_patch(&ops, &served, &provenance(&current)?, |_| true)
@@ -228,7 +238,7 @@ impl HrService {
                     return Err(correction_required(&recorded));
                 }
                 if fields.is_empty() {
-                    return Ok((current.masked(), Vec::new()));
+                    return Ok((shown, Vec::new()));
                 }
                 let head = lock_employee(tx, org_uuid, employee_id).await?;
                 let meta = LedgerMeta {
@@ -241,7 +251,10 @@ impl HrService {
                     batch_id: None,
                 };
                 apply_fields_in_tx(tx, org_uuid, employee_id, &head, &fields, &meta).await?;
-                let after = load_facts(tx, org_uuid, employee_id, false).await?;
+                let after = load_facts(tx, org_uuid, employee_id, false)
+                    .await?
+                    .served(tx, &principal)
+                    .await?;
                 let changed: Vec<&str> = changes.iter().map(|(field, _, _)| *field).collect();
                 // Field names only: the values are personal data (PII minimisation).
                 let audit = AuditEvent::new(
@@ -254,7 +267,7 @@ impl HrService {
                 )
                 .with_org(org)
                 .with_snapshots(None, Some(json!({ "changed": changed })));
-                Ok((after.masked(), vec![audit]))
+                Ok((after, vec![audit]))
             })
         })
         .await

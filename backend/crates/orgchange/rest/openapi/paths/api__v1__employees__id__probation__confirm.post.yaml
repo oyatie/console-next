@@ -71,6 +71,11 @@ responses:
                   pay_unit:
                     type: [string, 'null']
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                  pay_withheld:
+                    type: boolean
+                    description: >-
+                      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                      their own record; the amount and its unit are left out. Absent otherwise.
                   probation_end_date:
                     type: [string, 'null']
                     format: date
@@ -104,6 +109,11 @@ responses:
                   pay_unit:
                     type: [string, 'null']
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                  pay_withheld:
+                    type: boolean
+                    description: >-
+                      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                      their own record; the amount and its unit are left out. Absent otherwise.
                   probation_end_date:
                     type: [string, 'null']
                     format: date

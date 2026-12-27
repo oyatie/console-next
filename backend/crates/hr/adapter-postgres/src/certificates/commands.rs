@@ -96,6 +96,7 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, p.org_id, move |tx| {
             Box::pin(async move {
                 access::person(tx, &p, "certificate_issue", body.employee_id).await?;
+                access::require_wage(tx, &p, &body.items, body.employee_id).await?;
                 // Resolve absence before reserving an intent or revealing any stored response.
                 let exists: bool = sqlx::query_scalar(
                     "SELECT EXISTS(SELECT 1 FROM employees WHERE org_id=$1 AND id=$2)",
@@ -165,6 +166,7 @@ impl HrService {
         let key = validate_idempotency_key(key.as_deref()).map_err(HrError::validation)?;
         with_audits::<_,_,HrError>(&self.pool,p.org_id,move|tx|Box::pin(async move {
             let original=read::load(tx,&p,id,action,true).await?;
+            if reissue {access::require_wage(tx,&p,&original.items,original.employee_id).await?;}
             let fingerprint=json!({"actor":p.user_id,"id":id,"body":body});
             match claim_idempotency_key(tx,operation,&key,&fingerprint).await? {
                 IdempotencyClaim::Replay(response)=>return Ok((response,vec![])),

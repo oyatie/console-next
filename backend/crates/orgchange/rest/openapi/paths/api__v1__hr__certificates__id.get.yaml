@@ -6,7 +6,8 @@ summary: getCertificate
 description: >-
   Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction.
   Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are
-  immutable. Errors include a support trace_id.
+  immutable; the snapshot leaves out wage for a reader without the payroll right over the person.
+  Errors include a support trace_id.
 security:
   - bearerAuth: []
 responses:

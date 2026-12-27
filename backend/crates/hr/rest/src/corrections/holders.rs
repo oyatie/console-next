@@ -8,7 +8,7 @@
 use console_hr_adapter_postgres::corrections::SecondPersonContext;
 use console_hr_adapter_postgres::{HrError, HrService};
 use console_identity_adapter_postgres::second_person::{
-    SecondPersonQuery, second_person_fact_in_tx,
+    SecondPersonQuery, second_person_facts_in_tx,
 };
 use console_kernel_core::KernelError;
 use console_platform_authz::{Feature, Principal};
@@ -38,6 +38,16 @@ pub(crate) async fn second_person_context(
     principal: &Principal,
     policy: Option<SettingKey>,
 ) -> Result<SecondPersonContext, HrApiError> {
+    second_person_holding(hr, principal, policy, &[Feature::EmployeeDirectoryManage]).await
+}
+
+/// [`second_person_context`] for an act whose second person must hold every one of `features`.
+pub(crate) async fn second_person_holding(
+    hr: &HrService,
+    principal: &Principal,
+    policy: Option<SettingKey>,
+    features: &'static [Feature],
+) -> Result<SecondPersonContext, HrApiError> {
     let org = principal.org_id;
     let requester = principal.user_id;
     let context = with_org_conn::<_, _, HrError>(hr.pool(), org, move |tx| {
@@ -64,20 +74,25 @@ pub(crate) async fn second_person_context(
                 setting(&settings, keys[1])?,
                 SettingValue::Code("step_up_notice_review")
             );
-            let fact = second_person_fact_in_tx(
-                tx,
-                &SecondPersonQuery {
+            let queries: Vec<SecondPersonQuery> = features
+                .iter()
+                .map(|feature| SecondPersonQuery {
                     org,
-                    feature: Feature::EmployeeDirectoryManage,
+                    feature: *feature,
                     // A correction is an org-wide HR act: all-scope holders only.
                     branch: None,
                     requester,
                     excluded: Vec::new(),
                     case_created_at: now,
                     min_grant_age_days,
-                },
-            )
-            .await?;
+                })
+                .collect();
+            let others = second_person_facts_in_tx(tx, &queries, None)
+                .await?
+                .into_iter()
+                .map(|fact| fact.eligible)
+                .reduce(|all, holders| &all & &holders)
+                .unwrap_or_default();
             // The route as configured: this read commits before the write, so the write decides
             // setup itself under its own phase lock (`in_setup`) and never trusts a stale phase.
             let routed = match policy {
@@ -85,7 +100,7 @@ pub(crate) async fn second_person_context(
                 None => true,
             };
             Ok(SecondPersonContext {
-                other_eligible_holders: u64::try_from(fact.other_eligible_holders).unwrap_or(0),
+                other_eligible_holders: u64::try_from(others.len()).unwrap_or(0),
                 sole_holder_refuse,
                 routed,
             })
