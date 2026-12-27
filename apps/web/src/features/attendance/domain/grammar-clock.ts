@@ -2,6 +2,7 @@
 // The clock times of the entry grammar (grammar.ts): one clock, ranges of them, and the break written with them.
 // The server's half is attendance domain records/grammar_clock.rs.
 import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json" with { type: "json" };
+import { amount } from "./grammar-amount";
 import type { Window } from "./minutes";
 
 const WORDS = entryWords.words;
@@ -36,28 +37,37 @@ export function clock(raw: string, late = false, carry: boolean | null = null): 
   return min < 60 && (t <= 1440 || (late && pm === null && t < 2880)) ? t : null;
 }
 
-/** The break after the break word at the end (9-18, break word, 1): under 10 counts hours, else minutes, or h:mm, or its own clock times (15:00-15:30). Null when malformed. */
+const BREAK_MARK = new RegExp(WORDS.break_mark.join("|"), "gu");
+/** One length of break: under 10 counts hours, else minutes, or with its units. */
+const lengthOf = (text: string) => (/^\d\d$/.test(text) ? Number(text) : amount(text));
+/** Lengths added up, null when one is none. */
+export const sumOf = (texts: readonly string[], read: (text: string) => number | null) => texts.reduce<number | null>((sum, text) => {
+  const one = read(text.trim());
+  return sum === null || one === null ? null : sum + one;
+}, 0);
+
+/**
+ * The breaks after the break word (9-18, break word, 1), which may come again before each: lengths added up (60,15), or
+ * their own clock times (12-13,15-15:30). Null when malformed.
+ */
 export function breakSuffix(body: string): { body: string; rest: number | null; range?: string } | null {
-  const mark = WORDS.break_mark.find((w) => body.includes(w));
-  if (!mark) return { body, rest: null };
-  const i = body.lastIndexOf(mark);
-  let tail = body.slice(i + mark.length).trim();
-  const plus = tail.endsWith("+");
-  if (plus) tail = tail.slice(0, -1).trimEnd();
-  const head = `${body.slice(0, i).trimEnd()}${plus ? "+" : ""}`;
-  if (tail.includes("-")) return { body: head, rest: null, range: tail };
-  const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(tail);
-  if (!m || (m[2] !== undefined && Number(m[2]) >= 60)) return null;
-  const n = Number(m[1]);
-  return { body: head, rest: m[2] === undefined ? (n < 10 ? n * 60 : n) : n * 60 + Number(m[2]) };
+  const at = body.search(BREAK_MARK);
+  if (at < 0) return { body, rest: null };
+  const said = body.slice(at).split(BREAK_MARK).slice(1).map((x) => x.replace(/[ ,]+$/, "").trimStart()).join(",");
+  // 22-7, break word, 2-3+ and 22-7+, break word, 2-3 say the same.
+  let head = body.slice(0, at).trimEnd();
+  if (said.includes("+") && !head.endsWith("+")) head += "+";
+  if (said.includes("-")) return { body: head, rest: null, range: said };
+  const rest = sumOf(said.replace(/ ?\+$/, "").split(","), lengthOf);
+  return rest === null ? null : { body: head, rest };
 }
 
 /** The pieces of a value with several ranges. 9-12 13-18: a space separates them only when every piece is a whole range. */
 const pieces = (body: string) => (!body.includes(",") && body.includes(" ") && body.split(" ").every((p) => /^[^-]+-[^-]+$/.test(p)) ? body.split(" ") : body.split(","));
 /** A piece without the `+` that ends it on the next day. */
 const unmarked = (piece: string) => piece.trim().replace(/\+$/, "");
-/** A `+` that ends no piece: overtime typed on clock times. */
-export const plusWithin = (body: string) => pieces(body).some((p) => unmarked(p).includes("+"));
+/** A `+` that ends neither side of a piece: overtime typed on clock times. */
+export const plusWithin = (body: string) => pieces(body).some((p) => unmarked(p).replace(/\+ ?-/, "-").includes("+"));
 
 /**
  * The ranges of a value, or why they cannot be read. `nextDay`: they run into the next day, so a piece that starts or ends
@@ -70,14 +80,17 @@ export function spansOf(body: string, nextDay: boolean, overnight: boolean): Win
   let shift = 0;
   for (const piece of parts) {
     const part = unmarked(piece), plus = part !== piece.trim();
-    const [a, b, more] = part.split("-");
+    const [from, b, more] = part.split("-");
     if (b === undefined || more !== undefined) return "entry_unreadable";
-    let [s0, e0] = [clock(a!), clock(b, !plus)];
+    // 23-7+,7:30+-9:30+: the second one starts the next day.
+    const a = unmarked(from!), later = a !== from!.trim();
+    if (later) shift = 1440;
+    let [s0, e0] = [clock(a), clock(b, !plus)];
     if (s0 === null || e0 === null) return "entry_unreadable";
     // An hour without AM/PM takes the one written on the other end when that keeps the range in order: PM7-9 and 7-9pm read
     // 19:00-21:00, 9-5pm stays 09:00-17:00. A range marked for the next day (+) is read as written.
-    const [ha, hb] = [meridiem(a!.trim()).pm, meridiem(b.trim()).pm];
-    const carried = plus || (ha === null) === (hb === null) ? null : ha === null ? clock(a!, false, hb) : clock(b, false, ha);
+    const [ha, hb] = [meridiem(a.trim()).pm, meridiem(b.trim()).pm];
+    const carried = plus || later || (ha === null) === (hb === null) ? null : ha === null ? clock(a, false, hb) : clock(b, false, ha);
     if (carried !== null && (ha === null ? carried < e0 : carried > s0)) [s0, e0] = ha === null ? [carried, e0] : [s0, carried];
     let start = s0 + shift;
     let end = e0 + shift;
@@ -103,12 +116,23 @@ export function spansOf(body: string, nextDay: boolean, overnight: boolean): Win
 /** The times around breaks written by the clock: 9-18 with 15:00-15:30 is 9-15 and 15:30-18. */
 export function around(spans: Window[], breaks: readonly Window[]): Window[] | ClockCode {
   let out = spans;
+  const [first, last] = [spans[0]!.start, spans.at(-1)!.end];
   for (const b of breaks) {
     // Before the start of the day's work, it is the next day's.
-    const shift = b.start < spans[0]!.start ? 1440 : 0, start = b.start + shift, end = b.end + shift;
-    const worked = out.find((w) => w.start < start && end < w.end);
-    if (!worked) return "break_outside_times";
-    out = out.flatMap((w) => (w === worked ? [{ start: w.start, end: start }, { start: end, end: w.end }] : [w]));
+    const shift = b.start < first ? 1440 : 0, start = b.start + shift, end = b.end + shift;
+    if (start <= first || end >= last) return "break_outside_times";
+    out = out.flatMap((w) => [{ start: w.start, end: Math.min(w.end, start) }, { start: Math.max(w.start, end), end: w.end }].filter((x) => x.start < x.end));
+  }
+  return out;
+}
+
+/** The breaks written by the clock, in any order. Which day one lies on is seen from the times around it. */
+export function breaksOf(ranges: string): Window[] | ClockCode {
+  const out: Window[] = [];
+  for (const piece of pieces(ranges.replace(/\+(?=[ ,-]|$)/g, ""))) {
+    const read = spansOf(piece, true, true);
+    if (typeof read === "string") return read;
+    out.push(...read);
   }
   return out;
 }

@@ -88,3 +88,32 @@ test("every minute round-trips and acknowledgement changes only the threshold gu
     expect(no.ok ? "ok" : no.code).toBe(duration > 960 ? "span_too_long" : "ok");
   }
 });
+
+test("lengths of break, and breaks by the clock, read alike however they are written", () => {
+  const { days } = JSON.parse(readFileSync("scripts/fixtures/attendance-break-days.json", "utf8")) as { days: { name: string; typed: string[] }[] };
+  for (const { name, typed } of days) {
+    const read = typed.map((value) => {
+      const p = parseEntry(value.replaceAll("B", entryWords.words.break_mark[1]!), 960);
+      return p.ok ? JSON.stringify(p.entry) : `${value}: ${p.code}`;
+    });
+    // One reading for its lengths, one for its clock times, and the bare times that leave the planned breaks.
+    expect(new Set(read).size, `${name}: ${read.join("\n")}`).toBe(new Set(typed.map((x) => (/\/|B \d+h?[\d,m]*$/.test(x) ? "length" : /B|,/.test(x) ? "clock" : "bare"))).size);
+    expect(read.every((x) => x.startsWith("{")), read.join("\n")).toBe(true);
+  }
+});
+
+test("a break by the clock reads as the times written around it, on any day", () => {
+  const at = (m: number) => `${Math.floor((m % 1440) / 60)}:${String(m % 60).padStart(2, "0")}`, end = (m: number) => `${at(m)}${m > 1440 ? "+" : ""}`;
+  const word = entryWords.words.break_mark[1]!;
+  let compared = 0;
+  for (const start of [360, 540, 545, 1320]) for (const length of [300, 540, 655]) {
+    const stop = start + length;
+    for (let from = start + 15; from < stop - 90; from += 30) for (const to of [from + 20, from + 60, from + 85]) {
+      const apart = parseEntry(`${at(start)}-${end(from)},${at(to)}-${end(stop)}`);
+      expect(apart).toEqual({ ok: true, entry: { kind: "TIMES", spans: [{ start, end: from }, { start: to, end: stop }] } });
+      expect(parseEntry(`${at(start)}-${end(stop)} ${word} ${at(from)}-${at(to)}`)).toEqual(apart);
+      compared += 1;
+    }
+  }
+  expect(compared).toBeGreaterThan(400);
+});

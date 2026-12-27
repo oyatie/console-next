@@ -31,7 +31,7 @@
 
 use super::words::{is, words};
 use crate::schedule::Window;
-use clock::{Break, around, break_suffix, clock, plus_within, spans};
+use clock::{Break, around, break_suffix, breaks, clock, plus_within, spans, sum_of};
 use hours::hours as typed_hours;
 use unicode_normalization::UnicodeNormalization;
 
@@ -284,13 +284,23 @@ pub(super) fn parse_with_overnight(
             .map(Entry::ClockInOnly)
             .ok_or(ParseRefusal::Unreadable);
     }
-    let (rest, by_clock) = match (length.map(|m| m.trim_matches(' ').parse::<u16>()), taken) {
+    let (rest, by_clock) = match (length, taken) {
         (None, None) => (None, Vec::new()),
         (None, Some(Break::Length(m))) => (Some(m), Vec::new()),
-        (None, Some(Break::Clock(range))) => (None, spans(range, true, true)?),
-        (Some(Ok(1..=9)), None) => return Err(ParseRefusal::BreakInMinutes),
-        (Some(Ok(m)), None) => (Some(m), Vec::new()),
-        (Some(_), _) => return Err(ParseRefusal::Unreadable),
+        (None, Some(Break::Clock(range))) => (None, breaks(&range)?),
+        (Some(lengths), None) => {
+            let minutes = |n: &str| n.parse().ok().filter(|_| digits(n, 1..=4));
+            let rest = sum_of(lengths, minutes).ok_or(ParseRefusal::Unreadable)?;
+            // 9-18/1 is almost surely meant as an hour.
+            if lengths
+                .split(',')
+                .any(|n| matches!(minutes(n.trim_matches(' ')), Some(1..=9)))
+            {
+                return Err(ParseRefusal::BreakInMinutes);
+            }
+            (Some(rest), Vec::new())
+        }
+        (Some(_), Some(_)) => return Err(ParseRefusal::Unreadable),
     };
     let spans = around(spans(&times, next_day, overnight)?, &by_clock)?;
     let (first, last) = (spans[0].start, spans[spans.len() - 1].end);
