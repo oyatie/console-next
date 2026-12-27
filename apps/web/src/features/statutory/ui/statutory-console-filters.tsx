@@ -66,7 +66,7 @@ export function StatutoryFilters({
           label={t("statutory.asOf")}
           required
           value={date}
-          onChange={onDateChange}
+          onChange={(next, entered) => entered && onDateChange(next)}
           today={today}
           max={today}
           presets={[{ label: t("statutory.today"), date: today }]}

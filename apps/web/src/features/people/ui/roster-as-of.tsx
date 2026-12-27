@@ -43,7 +43,8 @@ export function RosterAsOfControl({
               value={effective}
               today={today}
               label={t("roster.head.asof")}
-              onChange={(next) => {
+              onChange={(next, entered) => {
+                if (!entered) return;
                 onChange(!next || next === today ? undefined : next);
                 close();
               }}

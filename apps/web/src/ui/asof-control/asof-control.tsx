@@ -66,7 +66,7 @@ export function AsOfControl({ today, value, knownAt, onChange, changeDates, load
               {ribbon && <span className={styles.navigation} data-reason={t("asof.noPrevious")}>{previous ?
                 <Button onClick={() => choose(previous)}>{t("asof.previous")}</Button>
                 : <DisabledReason reason={t(loadingDates ? "common.loading" : "asof.noPrevious")} control={(p) => <Button {...p}>{t("asof.previous")}</Button>} />}</span>}
-              <DateField label={t("asof.label")} required={null} today={today} value={date} onChange={choose} error={!isDate(date) ? t("asof.dateInvalid") : undefined} />
+              <DateField label={t("asof.label")} required={null} today={today} value={date} onChange={(chosen, entered) => (entered ? choose(chosen) : setDate(chosen))} error={!isDate(date) ? t("asof.dateInvalid") : undefined} />
               <Button onClick={() => { returnToday(); close(); }}>{t("asof.today")}</Button>
               {ribbon && <span className={styles.navigation} data-reason={t("asof.noNext")}>{next ?
                 <Button onClick={() => choose(next)}>{t("asof.next")}</Button>

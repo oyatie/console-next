@@ -13,7 +13,7 @@ export function EffectiveDateChip({ setup, today, value, onChange }: { setup: bo
   const range = setup ? { max: today, maxReason: t("orgUnit.gov.setupPast") } : { min: today };
   return (
     <PopoverButton chip label={text} title={t("orgUnit.gov.date")} trigger={<><CalendarDays size={14} aria-hidden />{text}</>}>
-      {(close) => <div className="row"><DateField label={t("orgUnit.gov.date")} required value={value} onChange={(d) => { onChange(d); if (dayAllowed(setup, today, d)) close(); }} today={today} {...range} /><Button onClick={() => { onChange(today); close(); }}>{t("asof.today")}</Button></div>}
+      {(close) => <div className="row"><DateField label={t("orgUnit.gov.date")} required value={value} onChange={(d, entered) => { onChange(d); if (entered && dayAllowed(setup, today, d)) close(); }} today={today} {...range} /><Button onClick={() => { onChange(today); close(); }}>{t("asof.today")}</Button></div>}
     </PopoverButton>
   );
 }

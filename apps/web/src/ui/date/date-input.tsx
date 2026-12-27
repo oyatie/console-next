@@ -28,7 +28,11 @@ class CalendarBoundary extends Component<{ children: ReactNode }, { failed: bool
 export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUnsaved, onProblemShown, required = false, today = todayKst(), min, minReason, max, maxReason, disabledDates = [], label, className, disabled, showErrors = true, displayFormat = "default", "aria-describedby": describedBy, "aria-invalid": ariaInvalid, inputRef, onBlur, onKeyDown }: {
   id?: string;
   value: string;
-  onChange: (value: string) => void;
+  /**
+   * The date as soon as its text is complete, and again once it is entered (Enter, leaving the field, a calendar day).
+   * A caller that acts on the date at once (closes a popover, saves, navigates) waits for `entered`.
+   */
+  onChange: (value: string, entered: boolean) => void;
   today?: string;
   /** Keep incomplete text in specialized import rows; ordinary fields only receive valid business dates. */
   onDraftChange?: (text: string) => void;
@@ -74,7 +78,7 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
     : undefined;
   const problemShown = Boolean(problem);
   useLayoutEffect(() => onProblemShown?.(problemShown), [onProblemShown, problemShown]);
-  const unsaved = text.trim() !== "" && text !== (isDate(value) ? fmtDateInput(value) : value);
+  const unsaved = text.trim() !== "" && text !== (isDate(value) ? fmtDateInput(value) : value) && (!typedDate || typedDate !== value);
   useLayoutEffect(() => {
     onUnsaved?.(unsaved);
     return () => onUnsaved?.(false);
@@ -113,9 +117,9 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
     mark(draft);
     onDraftChange(draft);
   };
-  const emitValue = (next: string) => {
+  const emitValue = (next: string, entered = true) => {
     mark(next);
-    onChange(next);
+    onChange(next, entered);
   };
 
   // Bounds that now let a refused date in (the form moved a limit) hand it to the form, so the form never misses, or holds
@@ -124,7 +128,7 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
   useEffect(() => {
     if (seenBounds.current === bounds) return;
     seenBounds.current = bounds;
-    if (!onDraftChange && !editing && typedDate && !unavailable && typedDate !== value) onChange(typedDate);
+    if (!onDraftChange && !editing && typedDate && !unavailable && typedDate !== value) onChange(typedDate, true);
   }, [bounds, onDraftChange, editing, typedDate, unavailable, value, onChange]);
   const pick = (next: string) => {
     if (!isDate(next) || !inBounds(next, minimum, maximum) || blocked.has(next)) return;
@@ -142,6 +146,11 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
     setEditing(true);
     setText(draft);
     emitDraft(draft);
+    // "2026. 1. 1" may still become the 15th; two digits or the closing point end a day.
+    const result = parseTyped(draft);
+    if (!("date" in result) || result.date === value || !/(\d\d|\.)\s*$/.test(draft) || !inBounds(result.date, minimum, maximum) || blocked.has(result.date)) return;
+    emitValue(result.date, false);
+    onInvalid?.(false);
   };
   const commit = (exitEditing = true) => {
     if (exitEditing) setEditing(false);

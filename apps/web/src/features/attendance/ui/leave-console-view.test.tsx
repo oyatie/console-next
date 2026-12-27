@@ -39,7 +39,7 @@ const { postApi, h } = vi.hoisted(() => ({
     onSearch: null as null | ((v: string) => void),
     onSelect: null as null | ((id: string) => void),
     selects: [] as Array<{ value: string; onChange?: (e: { target: { value: string } }) => void }>,
-    dateField: null as null | { value: string; onChange: (v: string) => void },
+    dateField: null as null | { value: string; onChange: (v: string, entered: boolean) => void },
     designatedField: null as null | { value: string; onChange?: (e: { target: { value: string } }) => void },
     buttons: new Map<string, { disabled?: boolean; onClick?: () => void }>(),
   },
@@ -203,7 +203,7 @@ test("LeaveConsoleView isolates notice draft inputs when switching employees via
 
   renderView();
   trackSelect().onChange?.({ target: { value: "first_year_late" } });
-  h.dateField!.onChange("2027-04-30");
+  h.dateField!.onChange("2027-04-30", true);
   h.designatedField!.onChange?.({ target: { value: "2027-04-10, 2027-04-11" } });
   renderView();
   expect(trackSelect().value).toBe("first_year_late");
@@ -230,7 +230,7 @@ test("LeaveConsoleView isolates notice inputs when search or segment filter shif
 
   renderView();
   trackSelect().onChange?.({ target: { value: "first_year_early" } });
-  h.dateField!.onChange("2027-06-30");
+  h.dateField!.onChange("2027-06-30", true);
   h.designatedField!.onChange?.({ target: { value: "2027-06-15" } });
   renderView();
 

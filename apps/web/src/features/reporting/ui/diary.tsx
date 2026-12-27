@@ -24,7 +24,7 @@ export function WorkDiary() {
     actions: input === date && !invalid && row?.status === "DRAFT" && <>
       <Button onClick={() => open({ original: row, confirm: false })}>{t("reports.edit")}</Button>
       <Button onClick={() => open({ original: row, confirm: true })}>{t("reports.confirm")}</Button></> }}
-    find={<DateField label={t("reports.date")} today={today} required onInvalid={setInvalid} value={input} onChange={next => { setInput(next); if (next) setDate(next); }} />}
+    find={<DateField label={t("reports.date")} today={today} required onInvalid={setInvalid} value={input} onChange={(next, entered) => { setInput(next); if (next && entered) setDate(next); }} />}
     list={row && <><KeyValue label={row.date} items={[
       { key: "status", label: t("reports.status"), value: row.status === "DRAFT" ? t("reports.draft") : t("reports.confirmed") },
       ...(row.confirmed_at ? [{ key: "at", label: t("reports.confirmedAt"), value: fmtDateTime(row.confirmed_at) }] : []),
