@@ -38,6 +38,9 @@ for (const [width, theme] of [[1440, "light"], [390, "dark"]] as const) {
         await page.getByRole("button", { name: t("attendanceRecords.board.open"), exact: true }).first().click();
         await page.getByRole("button", { name: t("attendanceRecords.day.correct"), exact: true }).click();
         input = page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.correct.after")}`) });
+        // The correction opens with the saved times; this one is typed anew.
+        await expect(input).toHaveValue("09:00-18:00");
+        await input.clear();
       }
       await input.click();
       const before = previews;
