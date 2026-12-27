@@ -225,7 +225,10 @@ impl PlatformProvisioner {
                     notified = notice(tx, org, "cancel").await?;
                 }
                 OpsRecoveryCommand::Issue => {
-                    require_issue(state).map_err(|error| match error {
+                    // Every issue removes the passkeys, so one that exists was enrolled with a code of this recovery.
+                    let over: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM auth_webauthn_credentials WHERE user_id=$2) OR EXISTS(SELECT 1 FROM ops_recovery_requests WHERE org_id=$1 AND opened_at>$3)")
+                        .bind(org.as_uuid()).bind(row.target_user_id).bind(row.opened_at).fetch_one(tx.as_mut()).await?;
+                    require_issue(state, over).map_err(|error| match error {
                         ProvisioningError::OpsRecovery("ops_recovery_hold_active") => {
                             ProvisioningError::OpsRecoveryHoldActive(row.hold_until)
                         }

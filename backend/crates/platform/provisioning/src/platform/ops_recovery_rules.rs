@@ -32,9 +32,11 @@ pub fn recovery_state(
     }
 }
 
-pub fn require_issue(state: OpsRecoveryState) -> Result<(), ProvisioningError> {
+/// An approved recovery gives a fresh code until it is `over`: a passkey was enrolled with one, or a newer request took its place.
+pub fn require_issue(state: OpsRecoveryState, over: bool) -> Result<(), ProvisioningError> {
     match state {
         OpsRecoveryState::Ready => Ok(()),
+        OpsRecoveryState::Issued if !over => Ok(()),
         OpsRecoveryState::Cancelled => {
             Err(ProvisioningError::OpsRecovery("ops_recovery_cancelled"))
         }
@@ -43,7 +45,7 @@ pub fn require_issue(state: OpsRecoveryState) -> Result<(), ProvisioningError> {
             Err(ProvisioningError::OpsRecovery("ops_recovery_not_approved"))
         }
         OpsRecoveryState::Issued => Err(ProvisioningError::Conflict(
-            "recovery code already issued".into(),
+            "recovery already used or replaced".into(),
         )),
     }
 }
@@ -75,10 +77,11 @@ mod tests {
             ),
         ] {
             assert!(
-                matches!(require_issue(state), Err(ProvisioningError::OpsRecovery(c)) if c==code)
+                matches!(require_issue(state, false), Err(ProvisioningError::OpsRecovery(c)) if c==code)
             );
         }
-        assert!(require_issue(OpsRecoveryState::Issued).is_err());
-        assert!(require_issue(OpsRecoveryState::Ready).is_ok());
+        assert!(require_issue(OpsRecoveryState::Issued, true).is_err());
+        assert!(require_issue(OpsRecoveryState::Issued, false).is_ok());
+        assert!(require_issue(OpsRecoveryState::Ready, false).is_ok());
     }
 }

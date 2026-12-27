@@ -32,7 +32,9 @@ export function OpsRecovery({ org, data, embedded = false, onIssued }: { org: Or
   const user = operatorId();
   const requester = Boolean(user && request?.requested_by === user);
   const party = Boolean(user && (requester || request?.approved_by === user));
-  const primary = recoveryAction(data.state, data.recovery_available, data.second_operator_available, data.state === "WAITING_APPROVAL" ? requester : party, org.status === "ACTIVE", holdUntil, clock);
+  // An issued recovery gives a fresh code until somebody has a passkey again.
+  const again = data.state === "ISSUED" && party && !data.ops_has_passkey;
+  const primary = recoveryAction(again ? "READY" : data.state, data.recovery_available, data.second_operator_available, data.state === "WAITING_APPROVAL" ? requester : party, org.status === "ACTIVE", holdUntil, clock);
   const write = useCommand({
     run: (command: RecoveryCommand, key: string) => recoveryWrite(org, request!.id, command, key),
     invalidates: ["/api/platform"],
@@ -57,14 +59,14 @@ export function OpsRecovery({ org, data, embedded = false, onIssued }: { org: Or
     {request && <p className={s.note}>
       {t("opsRecovery.openedBy", { actor: request.requested_by_name ?? t("opsRecovery.operator") })} {data.state === "WAITING_APPROVAL" && t("opsRecovery.waiting")}
       {request.hold_until && (data.state === "HOLD" || data.state === "READY") && <>{t("opsRecovery.holdUntil", { at: fmtDateTime(request.hold_until) })} {t("opsRecovery.cancellable")}</>}
-      {primary === "issued" && t("opsRecovery.issued", { minutes: data.code_ttl_minutes })}
+      {data.state === "ISSUED" && t("opsRecovery.issued", { minutes: data.code_ttl_minutes })}
       {primary === "cancelled" && t("opsRecovery.cancelled", { actor: request.cancelled_by_name ?? t("opsRecovery.operator"), reason: request.cancel_reason ?? "—" })}
     </p>}
     {!cancelling && <PasskeyError error={write.error} own={refusal} />}
     <div className={s.actions}>
       {(primary === "open" || ((primary === "cancelled" || primary === "issued") && data.recovery_available && data.second_operator_available && org.status === "ACTIVE")) && <Button size={btnSize} onClick={() => setOpening(true)}>{t("opsRecovery.open")}</Button>}
       {primary === "approve" && <Button disabled={write.isPending} onClick={() => write.mutate({ action: "approve" })}>{t("opsRecovery.approve")}</Button>}
-      {primary === "issue" && <Button disabled={write.isPending} onClick={() => write.mutate({ action: "issue" })}>{t("opsRecovery.issue")}</Button>}
+      {primary === "issue" && <Button disabled={write.isPending} onClick={() => write.mutate({ action: "issue" })}>{t(again ? "opsRecovery.issueAgain" : "opsRecovery.issue")}</Button>}
       {reasonText && <DisabledReason reason={reasonText} control={(p) => <Button size={btnSize} {...p}>{data.state === "WAITING_APPROVAL" ? t("opsRecovery.approve") : data.state === "READY" ? t("opsRecovery.issue") : t("opsRecovery.open")}</Button>} />}
       {primary === "hold" && <DisabledReason reason={t("opsRecovery.hold")} control={(p) => <Button size={btnSize} {...p}>{t("opsRecovery.issue")}</Button>} />}
       {canCancel && <Button size={btnSize} disabled={write.isPending} onClick={() => { setTried(false); setCancelling(true); }}>{t("opsRecovery.cancel")}</Button>}
