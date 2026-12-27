@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRoute, lazyRouteComponent, type AnyRoute } from "@tanstack/react-router";
 import { app, screen } from "./app";
-import { overtimeReadAccess, benefitsAccess } from "./route-reads";
+import { alternativeRouteAccess, benefitsAccess } from "./route-reads";
 import { settingsRequirement } from "../shell/settings-destinations";
 
 export const settingsRoute = createRoute({
@@ -22,7 +22,7 @@ export const settingsRoute = createRoute({
 export const overtimeSettingsRoute = createRoute({
   getParentRoute: () => app,
   path: "/settings/overtime",
-  staticData: { access: overtimeReadAccess, floorplan: "P-05", pattern: "settings" },
+  staticData: { access: alternativeRouteAccess["/settings/overtime"], floorplan: "P-05", pattern: "settings" },
   component: lazyRouteComponent(screen(() => import("../features/settings/ui/overtime-work-rule")), "OvertimeWorkRule"),
 });
 

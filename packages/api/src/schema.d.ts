@@ -2534,7 +2534,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve the overtime still open on a day recorded as hours without clock times, or cancel such an approval */
+        /**
+         * Approve the overtime still open on a day recorded as hours without clock times, or cancel such an approval
+         * @deprecated
+         */
         post: operations["decideAttendanceDeclaredOvertime"];
         delete?: never;
         options?: never;

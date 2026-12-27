@@ -10,7 +10,7 @@ import { expectAxe } from "./a11y";
 import { apiOf, bearerOf } from "./helpers/api";
 import { redirectTargets, routeList } from "./helpers/route-list";
 import { readQuery } from "./helpers/read-query";
-import { alternativeRouteReads, overtimeReadAccess, readRequirement, servedRouteReads } from "../apps/web/src/routes/route-reads";
+import { alternativeRouteAccess, readRequirement, servedRouteReads } from "../apps/web/src/routes/route-reads";
 import { go, routeReady } from "./flows";
 import { tenantBeforeSetup } from "./setup-flows";
 
@@ -91,7 +91,7 @@ export async function refusalWithoutControls({ themedPages }: Grantless, path: s
   await expect(card.getByRole("button", { name: bootKo["common.denied.request"], exact: true })).toBeVisible();
   const permission = await card.locator(".state > .muted").innerText();
   const need = Object.hasOwn(servedRouteReads, path) ? servedRouteReads[path as keyof typeof servedRouteReads].access
-    : Object.hasOwn(alternativeRouteReads, path) ? overtimeReadAccess : readRequirement(path as Parameters<typeof readRequirement>[0]);
+    : Object.hasOwn(alternativeRouteAccess, path) ? alternativeRouteAccess[path as keyof typeof alternativeRouteAccess] : readRequirement(path as Parameters<typeof readRequirement>[0]);
   const required = "destinations" in need ? need.destinations : "allOf" in need ? need.allOf : [need];
   for (const entry of required) {
     if ("servedCapability" in entry) {

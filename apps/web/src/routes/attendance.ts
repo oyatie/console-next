@@ -1,4 +1,4 @@
-import { readRequirement } from "./route-reads";
+import { alternativeRouteAccess } from "./route-reads";
 import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import type { AttendanceSearch } from "../features/attendance/ui/attendance-page";
 import { app, gridDays, screen, str } from "./app";
@@ -12,7 +12,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 // the URL so a link reopens the same view.
 const attendance = createRoute({
   getParentRoute: () => app,
-  path: "/attendance", staticData: { access: readRequirement("/attendance"), floorplan: "P-03", pattern: "month-grid" },
+  path: "/attendance", staticData: { access: alternativeRouteAccess["/attendance"], floorplan: "P-03", pattern: "month-grid" },
   validateSearch: (s: Record<string, unknown>): AttendanceSearch => ({
     view: VIEWS.find((v) => v === s.view),
     kind: KINDS.find((k) => k === s.kind),

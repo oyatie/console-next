@@ -7,13 +7,13 @@ const r1 = {"domain":"access","level":"edit","tenant":true,"scopes":["TENANT"]} 
 const r2 = {"domain":"access","level":"edit"} as const satisfies Requirement;
 const r3 = {"domain":"audit","level":"view"} as const satisfies Requirement;
 const r4 = {"domain":"audit","level":"view","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
-const r5 = {"domain":"hr_basic","level":"view"} as const satisfies Requirement;
-const r6 = {"domain":"org","level":"view"} as const satisfies Requirement;
-const r7 = {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
-const r8 = {"domain":"org","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
-const r9 = {"domain":"org","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
-const r10 = {"domain":"tenant","level":"approve","tenant":true,"scopes":[]} as const satisfies Requirement;
-const r11 = {"domain":"tenant","level":"edit","tenant":true,"scopes":[]} as const satisfies Requirement;
+const r5 = {"domain":"org","level":"view"} as const satisfies Requirement;
+const r6 = {"domain":"org","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
+const r7 = {"domain":"org","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
+const r8 = {"domain":"org","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
+const r9 = {"domain":"tenant","level":"approve","tenant":true,"scopes":[]} as const satisfies Requirement;
+const r10 = {"domain":"tenant","level":"edit","tenant":true,"scopes":[]} as const satisfies Requirement;
+const r11 = {"domain":"hr_basic","level":"view"} as const satisfies Requirement;
 const r12 = {"domain":"hr_basic","level":"edit"} as const satisfies Requirement;
 const r13 = {"action":"bulk_appointment"} as const satisfies Requirement;
 const r14 = {"domain":"hr_basic","level":"edit","tenant":true,"scopes":["TENANT"]} as const satisfies Requirement;
@@ -24,7 +24,10 @@ const r18 = {"domain":"pay","level":"view"} as const satisfies Requirement;
 const r19 = {"domain":"pay","level":"view","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
 const r20 = {"domain":"pay","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies Requirement;
 
-export const overtimeReadAccess = {"destinations":[{"domain":"settings","level":"view"},{"domain":"attendance","level":"view"}]} as const satisfies AccessRequirement;
+export const alternativeRouteAccess = {
+  "/attendance": {"destinations":[{"domain":"attendance","level":"view"},{"domain":"hr_basic","level":"view"}]},
+  "/settings/overtime": {"destinations":[{"domain":"settings","level":"view"},{"domain":"attendance","level":"view"}]},
+} as const satisfies Record<string, AccessRequirement>;
 
 export const routeAccess = {
   "/access": r0,
@@ -41,39 +44,38 @@ export const routeAccess = {
   "/access/check": { allOf: [r0, r1] },
   "/audit": r3,
   "/audit/access-log": r4,
-  "/attendance": r5,
-  "/org": r6,
-  "/org/entities": r7,
-  "/org/entities/new": { allOf: [r7, r8] },
-  "/org/entities/bulk": { allOf: [r7, r8] },
-  "/org/entities/$id/workplaces/new": { allOf: [r6, r9] },
-  "/org/changes": r7,
-  "/org/history": { allOf: [r7, r6] },
-  "/org/move": { allOf: [r6, r9] },
-  "/org/paste": { allOf: [r6, r9] },
-  "/org/import": { allOf: [r6, r9] },
-  "/org/workplaces/edit": { allOf: [r6, r7, r9] },
-  "/setup/org": r6,
-  "/setup/company-names": r7,
-  "/setup/go-live": r10,
-  "/settings/company-domain": r11,
-  "/people": r5,
-  "/people/appointments": r5,
-  "/team": r5,
-  "/people/new": { allOf: [r5, r7, r6, r12] },
-  "/people/run": { allOf: [r7, r6, r12] },
-  "/people/grid": { allOf: [r5, r7, r6, r12] },
-  "/people/bulk": { allOf: [r5, r7, r6, r13] },
-  "/people/renew": { allOf: [r5, r13] },
+  "/org": r5,
+  "/org/entities": r6,
+  "/org/entities/new": { allOf: [r6, r7] },
+  "/org/entities/bulk": { allOf: [r6, r7] },
+  "/org/entities/$id/workplaces/new": { allOf: [r5, r8] },
+  "/org/changes": r6,
+  "/org/history": { allOf: [r6, r5] },
+  "/org/move": { allOf: [r5, r8] },
+  "/org/paste": { allOf: [r5, r8] },
+  "/org/import": { allOf: [r5, r8] },
+  "/org/workplaces/edit": { allOf: [r5, r6, r8] },
+  "/setup/org": r5,
+  "/setup/company-names": r6,
+  "/setup/go-live": r9,
+  "/settings/company-domain": r10,
+  "/people": r11,
+  "/people/appointments": r11,
+  "/team": r11,
+  "/people/new": { allOf: [r11, r6, r5, r12] },
+  "/people/run": { allOf: [r6, r5, r12] },
+  "/people/grid": { allOf: [r11, r6, r5, r12] },
+  "/people/bulk": { allOf: [r11, r6, r5, r13] },
+  "/people/renew": { allOf: [r11, r13] },
   "/people/numbering": { allOf: [r12, r14] },
-  "/people/notices": r5,
+  "/people/notices": r11,
   "/people/notices/new": r14,
   "/people/import": r14,
-  "/people/records/import": r5,
+  "/people/records/import": r11,
   "/people/unplaced": r14,
-  "/people/data-health": r5,
-  "/people/job-titles": r5,
-  "/people/roster-fields": r5,
+  "/people/data-health": r11,
+  "/people/job-titles": r11,
+  "/people/roster-fields": r11,
   "/people/certificates": r12,
   "/people/exits": r15,
   "/people/period-locks": r16,
