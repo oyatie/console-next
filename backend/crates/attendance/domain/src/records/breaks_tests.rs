@@ -196,6 +196,8 @@ fn half_a_day_of_leave_takes_the_worked_break_before_overtime() {
         (Pm, "9-14/0", (240, 60, 240)),
         (Pm, "9-13:15/0", (240, 15, 240)),
         (Pm, "9-12:30/0", (210, 0, 270)),
+        // The late lunch already took up the half hour worked at noon.
+        (Pm, "9-12:30,13:30-13:45", (225, 0, 255)),
         (Am, "12-16/0", (240, 0, 240)),
         (Am, "12-17/0", (240, 60, 240)),
         (Am, "14-18", (240, 0, 240)),
@@ -327,4 +329,12 @@ fn a_day_saved_again_never_loses_hours_but_a_long_evening_break_can_move_into_th
     // 14-23/120 with a break at 20:30: it was 17:30-19:30, and is 20:30-22:30.
     let two_hours = saved_again(&shifts[2], &[w(840, 1380)], Some(120));
     assert_eq!(two_hours, [(360, 60, 0), (420, 30, 0)]);
+    // 18-3/120 with a break at 22:00: as many hours, and half an hour less of them at night.
+    let into_night = Shift {
+        start: 1080,
+        end: 1620,
+        breaks: vec![w(1320, 1380)],
+    };
+    let same_hours = saved_again(&into_night, &[w(1080, 1620)], Some(120));
+    assert_eq!(same_hours, [(420, 210, 0), (420, 180, 0)]);
 }
