@@ -274,7 +274,7 @@ async fn otp_redeem_rechecks_expiry_after_account_wait(owner: PgPool) {
     held.rollback().await.unwrap();
     assert!(matches!(
         timeout(WAIT, task).await.unwrap().unwrap(),
-        Err(ProvisioningError::InvalidBootstrapCredential)
+        Err(ProvisioningError::ExpiredBootstrapCredential)
     ));
     let state:(bool,i64)=sqlx::query_as("SELECT (SELECT consumed_at IS NULL FROM auth_bootstrap_credentials WHERE id=$1),(SELECT count(*) FROM audit_events WHERE actor=$2 AND action='auth.otp.redeem')").bind(id).bind(user).fetch_one(&owner).await.unwrap();
     assert_eq!(state, (true, 0));

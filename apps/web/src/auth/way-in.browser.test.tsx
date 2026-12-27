@@ -8,11 +8,11 @@ import { mountBrowserModule, type MountedGallery } from "../lib/gallery-browser-
 let mounted: MountedGallery | undefined;
 afterEach(async () => { await mounted?.close(); mounted = undefined; });
 
-const HELP = "Ask the person at your company who gives out logins";
-type Setting = { search?: string; hash?: string; before?: string; status?: object; login?: number };
+const HELP = "Ask the person who made your account";
+type Setting = { search?: string; hash?: string; before?: string; status?: object; login?: number; code?: string };
 
 /** The sign-in page and the pages a sign-in leads to; `login` is what the server answers a passkey, `before` prepares the browser. */
-async function mount({ search = "", hash = "", before = "", status, login = 200 }: Setting = {}) {
+async function mount({ search = "", hash = "", before = "", status, login = 200, code = "" }: Setting = {}) {
   mounted = await mountBrowserModule({
     slug: "way-in-test", lang: "en", readySelector: "main",
     moduleCode: `
@@ -47,6 +47,7 @@ async function mount({ search = "", hash = "", before = "", status, login = 200 
         if (pathname.endsWith('/lost-phone')) { window.reported = await new Request(input, init).json(); return new Response(null, { status: 204 }); }
         const answer = answers[pathname.replace('/api/v1', '')];
         if (pathname.endsWith('/login/start') && ${login} !== 200) return Response.json({ error: { code: 'service_unavailable', message: 'down' } }, { status: ${login} });
+        if (pathname.endsWith('/otp/redeem') && ${JSON.stringify(code)}) return Response.json({ error: { code: ${JSON.stringify(code)}, message: 'refused' } }, { status: 401 });
         return answer ? Response.json(answer) : Response.json({ error: { code: 'not_found', message: 'none' } }, { status: 404 });
       };
       i18n.set('en');
@@ -181,5 +182,26 @@ test("without a reported outage a sign-in the server does not answer still links
   page = await mount({ login: 403 });
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page.getByRole("link", { name: "View status page" })).toHaveCount(0);
+  await expect(page.getByRole("alert").getByRole("link")).toHaveCount(0);
+});
+
+test("before signing in the page leads to the privacy policy and to the status page", async () => {
+  const page = await mount();
+  await expect(page.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "https://cosskorea.com/privacy");
+  await expect(page.getByRole("link", { name: "View status page" })).toHaveCount(1);
+});
+
+test("an expired code and a mistyped one are told apart, and the new link opened over the page asks its birth date", async () => {
+  const page = await mount({ hash: "#otp=ABCDE-00001", code: "code_expired" });
+  await page.getByRole("button", { name: "Sign in with code" }).click();
+  await expect(page.getByRole("alert")).toHaveText("This one-time code has expired. Ask the person who made your account for a new one.");
+  await page.evaluate(() => { location.hash = "otp=ABCDE-00002&birth=1"; });
+  await expect(page.getByRole("textbox", { name: "One-time code" })).toHaveValue("ABCDE-00002");
+  await expect(page.getByRole("textbox", { name: /Date of birth/ })).toBeFocused();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await page.evaluate(() => location.hash)).toBe("");
+  await mounted!.close();
+  const other = await mount({ hash: "#otp=ABCDE-00001", code: "unauthorized" });
+  await other.getByRole("button", { name: "Sign in with code" }).click();
+  await expect(other.getByRole("alert")).toContainText("Check for a typing error.");
 });

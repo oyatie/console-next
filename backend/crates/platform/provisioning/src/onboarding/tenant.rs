@@ -1,6 +1,6 @@
 use crate::{
-    IssueMode, PlatformProvisioner, ProvisioningError, TenantAdminOtpReissue, TenantOnboarding,
-    fetch_org_tx, issue_bootstrap_if_needed_tx,
+    IssueMode, ONE_DAY, PlatformProvisioner, ProvisioningError, TenantAdminOtpReissue,
+    TenantOnboarding, fetch_org_tx, issue_bootstrap_if_needed_tx,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
 use console_platform_db::insert_audit_event;
@@ -35,7 +35,6 @@ impl PlatformProvisioner {
                 "slug and name are required to onboard a tenant".to_owned(),
             ));
         }
-        let ttl = self.onboarding_otp_ttl;
         let hmac_key = self.resolve_otp_hmac_key()?;
 
         let mut tx = pool.begin().await?;
@@ -76,7 +75,7 @@ impl PlatformProvisioner {
             admin_user_id,
             OrgId::from_uuid(org_id),
             now,
-            ttl,
+            ONE_DAY,
             IssueMode::RejectIfPresent,
         )
         .await?
@@ -178,7 +177,7 @@ impl PlatformProvisioner {
             admin_user_id,
             org,
             now,
-            self.onboarding_otp_ttl,
+            ONE_DAY,
             IssueMode::Reissue,
         )
         .await

@@ -32,9 +32,9 @@ impl BootstrapCredentialStore {
     /// * Expiry and revocation are still enforced here, so an expired or revoked
     ///   OTP cannot mint a session.
     ///
-    /// All failure modes collapse to [`ProvisioningError::InvalidBootstrapCredential`]
-    /// so the caller can return a single generic "invalid or expired" message
-    /// without revealing whether the token was unknown, expired, or already used.
+    /// A right code that came too late is [`ProvisioningError::ExpiredBootstrapCredential`]; all
+    /// other failures collapse to [`ProvisioningError::InvalidBootstrapCredential`], so a guess
+    /// never learns whether a token was unknown, revoked, or already used.
     pub async fn redeem_otp(
         &self,
         pool: &PgPool,
@@ -158,7 +158,7 @@ impl BootstrapCredentialStore {
         let now = authentication_time_tx(tx, now).await?;
         let expires: OffsetDateTime = source.try_get("expires_at")?;
         if expires <= now {
-            return Err(ProvisioningError::InvalidBootstrapCredential);
+            return Err(ProvisioningError::ExpiredBootstrapCredential);
         }
 
         let single_use = source.try_get::<bool, _>("single_use")?;

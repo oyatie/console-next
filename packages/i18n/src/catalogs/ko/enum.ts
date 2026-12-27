@@ -247,7 +247,7 @@ export const koEnum: Record<keyof typeof enEnum, string> = {
   "enum.orgHistoryAction.REVISE_ENTITY": "법인 정보 변경",
   "enum.orgHistoryAction.CREATE_WORKPLACE": "사업장 등록",
   "enum.orgHistoryAction.REVISE_WORKPLACE": "사업장 정보 변경",
-  "enum.tenantLifecycle.OPENED": "개설",
+  "enum.tenantLifecycle.OPENED": "코드 만료",
   "enum.tenantLifecycle.CODE_ISSUED": "코드 발급",
   "enum.tenantLifecycle.ENROLLED": "패스키 등록",
   "enum.tenantLifecycle.SETUP": "설정 단계",

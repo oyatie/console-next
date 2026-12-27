@@ -11,13 +11,13 @@ const passkeys: Platform["passkeys"] = { get: async () => null, create: async ()
 const reasons = ["session_expired", "session_revoked", "session_passkey_reset", "session_deactivated", "session_signed_out_elsewhere", "session_idle_expired"];
 afterEach(() => { session.set(null); vi.unstubAllGlobals(); });
 
-function interrupted(reason: string, signal?: AbortSignal) {
+function interrupted(reason: string, signal?: AbortSignal, status = 401) {
   configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "cookie" } });
   session.set(pair());
   const writes: Request[] = [];
   const fetch = vi.fn(async (input: Request | string, init?: RequestInit) => {
     const request = new Request(input, init);
-    if (request.url.endsWith("/refresh")) return json(401, { error: { code: reason, message: "ended" } });
+    if (request.url.endsWith("/refresh")) return json(status, { error: { code: reason, message: "ended" } });
     writes.push(request);
     return writes.length === 1 ? json(401, { error: { code: "unauthorized", message: "ended" } }) : json(200, { saved: true });
   });
@@ -62,4 +62,21 @@ test("an aborted screen never replays after signing in", async () => {
   expect(await refused).toMatchObject({ error: { name: "AbortError" } });
   session.set(pair());
   expect(writes).toHaveLength(1);
+});
+
+test("a blocked or closed company ends the session too, although its refusal is no 401", async () => {
+  const { result, writes } = interrupted("tenant_inactive", undefined, 403);
+  await vi.waitFor(() => expect(session.ended).toBe("tenant_inactive"));
+  expect(session.lost).toBe(true);
+  session.leave();
+  expect((await result).status).toBe(401);
+  expect(writes).toHaveLength(1);
+  expect([session.lost, session.principal, session.ended]).toEqual([false, null, "tenant_inactive"]);
+});
+
+test("any other refusal of a renewal keeps the session", async () => {
+  const { result } = interrupted("forbidden", undefined, 403);
+  await expect(result).rejects.toMatchObject({ code: "session_renewal_unreachable" });
+  expect(session.lost).toBe(false);
+  expect(session.principal).not.toBeNull();
 });
