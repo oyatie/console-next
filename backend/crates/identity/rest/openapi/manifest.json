@@ -539,6 +539,12 @@
     "/api/v1/users/me/own-record/prepare": [
       "post"
     ],
+    "/api/v1/users/account-link-requests": [
+      "get"
+    ],
+    "/api/v1/users/account-link-requests/{id}/cancel": [
+      "post"
+    ],
     "/api/v1/users/{id}": [
       "get",
       "patch"
@@ -808,6 +814,7 @@
     "UserPage",
     "UserSummary",
     "UserTenant",
+    "WaitingAccountLink",
     "WorkbenchActionInboxItem",
     "WorkbenchActionSourceEnvelope",
     "WorkbenchActionSourceOk",

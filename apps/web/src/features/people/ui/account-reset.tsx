@@ -54,15 +54,15 @@ export function ResetSignIn({ u, onIssued, onRecorded }: { u: User; onIssued: (r
     <DisabledReason
       reason={t("accounts.reset.own")}
       remedy={<Link to="/account">{t("accounts.reset.ownFix")}</Link>}
-      control={(c) => <Button variant="ghost-danger" {...c}>{t("accounts.reset")}</Button>}
+      control={(c) => <Button {...c}>{t("accounts.reset")}</Button>}
     />
   );
   if (u.is_tenant_ops && me.data && !me.data.is_tenant_ops) return (
-    <DisabledReason reason={t("accounts.reset.peerOpsOnly")} control={(c) => <Button variant="ghost-danger" {...c}>{t("accounts.reset")}</Button>} />
+    <DisabledReason reason={t("accounts.reset.peerOpsOnly")} control={(c) => <Button {...c}>{t("accounts.reset")}</Button>} />
   );
   return (
     <>
-      <Button variant="ghost-danger" onClick={() => setOpen(true)}>{t("accounts.reset")}</Button>
+      <Button onClick={() => setOpen(true)}>{t("accounts.reset")}</Button>
       <ConfirmOnAccount open={open} title={t("accounts.reset")} consequence={t("accounts.reset.consequence", { name })} commit={t("accounts.reset.commit")} command={reset} onClose={() => setOpen(false)} />
     </>
   );

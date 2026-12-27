@@ -50,6 +50,13 @@ pub struct UserSummary {
     pub has_passkey: bool,
     /// Derived setup state (`is_active` + `has_passkey`) for the console badge.
     pub account_status: AccountStatus,
+    /// When a login that is closed today was closed, by an exit or by hand.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub login_closed_at: Option<Timestamp>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: Timestamp,
 }
@@ -86,6 +93,13 @@ pub struct DirectoryPerson {
     pub is_tenant_ops: bool,
     pub has_passkey: bool,
     pub account_status: AccountStatus,
+    /// When a login that is closed today was closed, by an exit or by hand.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub login_closed_at: Option<Timestamp>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: Timestamp,
 }
@@ -120,6 +134,7 @@ impl From<UserSummary> for DirectoryPerson {
             is_tenant_ops,
             has_passkey,
             account_status,
+            login_closed_at,
             created_at,
         } = user;
         Self {
@@ -144,6 +159,7 @@ impl From<UserSummary> for DirectoryPerson {
             is_tenant_ops,
             has_passkey,
             account_status,
+            login_closed_at,
             created_at,
         }
     }

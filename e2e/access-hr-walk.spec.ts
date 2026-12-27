@@ -114,8 +114,8 @@ test("an HR worker granted 인사 실무 over the 법인 and 권한 관리 over 
   await admin.reload();
   await routeReady(admin);
   await expect(admin.getByRole("row", { name: /김인사/ })).toHaveCount(0);
-  await admin.getByRole("button", { name: "비활성 계정 포함" }).click();
-  await expect(admin.getByRole("row", { name: /김인사/ })).toContainText("비활성화됨");
+  await admin.getByRole("button", { name: "로그인 꺼진 계정 포함" }).click();
+  await expect(admin.getByRole("row", { name: /김인사/ })).toContainText("로그인 꺼짐");
 
   // The leaver's session is gone: the next load cannot refresh it and lands on sign-in, reaching no data.
   await go(hr, "/people", true);

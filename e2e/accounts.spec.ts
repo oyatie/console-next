@@ -59,15 +59,15 @@ test("accounts: invite with no role, continue into 권한 부여, find the exist
   await expect(admin.getByRole("dialog", { name: "권한 부여" })).toContainText("정하늘");
   await admin.getByRole("dialog", { name: "권한 부여" }).getByRole("button", { name: "취소" }).click();
 
-  // The ops account is the one preset: named 운영 계정, and 비활성화 is replaced by its reason (governance-22).
+  // The ops account is the one preset: named 운영 계정, and 로그인 차단 is replaced by its reason (governance-22).
   await go(admin, "/people?view=accounts");
   const ops = admin.getByRole("row", { name: /운영 계정/ });
   await expect(ops).toBeVisible();
   await expect(admin.getByRole("row", { name: /Tenant Admin/ })).toHaveCount(0);
   await ops.click();
   const opsPanel = admin.getByRole("complementary", { name: "운영 계정" });
-  await expect(opsPanel).toContainText("운영 계정은 비활성화할 수 없습니다");
+  await expect(opsPanel).toContainText("운영 계정의 로그인은 차단할 수 없습니다");
   await expect(opsPanel).toContainText("역할 없이 모든 권한");
-  await expect(opsPanel.getByRole("button", { name: "계정 비활성화" })).toHaveCount(0);
+  await expect(opsPanel.getByRole("button", { name: "로그인 차단" })).toHaveCount(0);
   await expectAccessible(admin, "ops account panel");
 });

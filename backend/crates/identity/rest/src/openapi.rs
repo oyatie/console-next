@@ -1619,6 +1619,22 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/users/account-link-requests",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__users__account-link-requests.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/users/account-link-requests/{id}/cancel",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__users__account-link-requests__id__cancel.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/users/{id}",
         operations: &[
             Operation {
@@ -2663,6 +2679,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "UserTenant",
         body: include_str!("../openapi/schemas/UserTenant.yaml"),
+    },
+    NamedYaml {
+        name: "WaitingAccountLink",
+        body: include_str!("../openapi/schemas/WaitingAccountLink.yaml"),
     },
     NamedYaml {
         name: "WorkbenchActionInboxItem",

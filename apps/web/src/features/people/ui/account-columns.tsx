@@ -3,6 +3,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { ACCOUNT_STATUS, labeled } from "../../../lib/labels";
+import { closedLogin } from "../../../reference/person/present";
 import { PersonLabel, PersonRef } from "../../../reference/person/ui/person-label";
 import { Chip } from "../../../ui/chip";
 import type { LongColumn } from "../../../ui/long-table/long-table";
@@ -32,7 +33,7 @@ export const accountColumns = (peers: readonly Person[], open?: string): LongCol
     header: t("accounts.col.status"),
     cell: (p) => {
       const st = labeled(ACCOUNT_STATUS, p.account_status);
-      return <>{<Chip tone={st.tone}>{st.label}</Chip>} {!p.is_active && <Chip>{t("accounts.inactive")}</Chip>}</>;
+      return <>{<Chip tone={st.tone}>{st.label}</Chip>} {!p.is_active && <Chip>{closedLogin(p)}</Chip>}</>;
     },
   },
   { id: "passkey", header: t("accounts.col.passkey"), cell: (p) => t(p.has_passkey ? "accounts.passkey.yes" : "accounts.passkey.no"), width: 96 },

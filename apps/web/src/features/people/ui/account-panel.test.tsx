@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadCatalog, t } from "@console/i18n";
+import { queryPath } from "../../../lib/query";
 import { AccountPanel } from "./account-panel";
 import { chromium, type Browser, type Page } from "../../../lib/browser-test";
 
@@ -11,19 +12,20 @@ type LinkCommand = {
   invalidates: readonly string[];
 };
 const state = vi.hoisted(() => ({
-  result: undefined as unknown, command: undefined as LinkCommand | undefined,
+  waiting: [] as object[], command: undefined as LinkCommand | undefined,
   assertion: vi.fn(), patch: vi.fn(), recorded: vi.fn(),
 }));
 vi.mock("@console/api", async (original) => (await import("./account-link-test-api")).accountLinkApi(await original<object>(), state));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: (target: Parameters<typeof queryPath>[0]) =>
+  queryPath(target) === "/api/v1/users/account-link-requests" ? { data: { items: state.waiting } } : {} }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true }));
 vi.mock("./binding-evidence", () => ({ BindingReviewChip: () => <span data-binding-review />, BindingEvidence: () => null }));
 vi.mock("./use-issue-code", () => ({ useIssueCode: () => ({}) }));
 vi.mock("./account-sign-in-id", () => ({ SignInId: () => null }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: (opts: LinkCommand) => {
-  if (opts.invalidates.includes("/api/v1/employees")) state.command = opts;
-  return { data: state.result, mutate: vi.fn() };
+  if (opts.invalidates.includes("/api/v1/employees")) state.command ??= opts;
+  return { mutate: vi.fn() };
 } }));
 const row: NonNullable<Parameters<typeof AccountPanel>[0]["row"]> = {
   id: "account", display_name: "김계정", employee_id: "employee", employee_name: "김직원",
@@ -36,9 +38,10 @@ const panel = (id = "account", employeeId: string | null = "employee", admin = t
   <AccountPanel id={id} row={{ ...row, id, employee_id: employeeId }}
     admin={admin} onClose={() => {}} onIssued={() => {}} onRecorded={state.recorded} />,
 );
-const pending = (requestedBy = "01a15d08-533d-780f-8624-5284d9060bf9") => ({ ...row, account_link: {
-  status: "PENDING", request_id: "request", requested_by: requestedBy, requester_name: "김요청", employee_id: null, user_id: "account",
-} });
+const waiting = (requestedBy = "01a15d08-533d-780f-8624-5284d9060bf9", over: object = {}) => [{
+  request_id: "request", requested_by: requestedBy, requester_name: "김요청", user_id: "account", user_name: "김계정",
+  previous_employee_id: "employee", employee_id: null, employee_name: null, requested_at: "2026-12-28T00:00:00Z", ...over,
+}];
 let browser: Browser;
 let page: Page;
 beforeAll(async () => {
@@ -48,13 +51,14 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); });
 beforeEach(() => {
-  state.command = undefined; state.result = undefined; state.recorded.mockReset();
+  state.command = undefined; state.waiting = []; state.recorded.mockReset();
   state.assertion.mockReset().mockResolvedValue({ ceremony_id: "ceremony", credential: {} });
   state.patch.mockReset().mockResolvedValue({});
 });
 
-test("unlink explains the passkey check before submission", () => {
-  expect(panel()).toContain(t("uiOverrideSheet.stepUp", { action: t("accounts.employee.unlink") }));
+test("taking the link away stands behind the menu, never as a press of its own", () => {
+  expect(panel()).toContain(`aria-label="${t("people.account.more")}"`);
+  expect(panel()).not.toContain(t("people.account.unlink"));
 });
 test("a linked account offers a direct employee change without unlinking first", async () => {
   await page.setContent(panel());
@@ -87,37 +91,39 @@ test("a cancelled passkey never sends a link change", async () => {
 });
 test("a pending receipt does not claim that the link was applied", () => {
   panel();
-  state.command!.onSuccess(pending());
+  state.command!.onSuccess({ ...row, account_link: {} });
   expect(state.recorded).toHaveBeenCalledWith("확인 대기");
 });
-test("pending names the account and requester without repeated correction copy or self-approval", () => {
-  state.result = pending();
+test("a waiting request names the account and requester, and its requester can take it back but not approve it", () => {
+  state.waiting = waiting();
   const html = panel();
   expect(html).toContain("확인 대기");
   expect(html).not.toContain("01a15d08-533d-780f-8624-5284d9060bf9");
   expect(html).toContain("김계정 → 연결 안 됨 · 요청자 김요청");
   expect(html).not.toContain(t("uiRecordActions.path.second"));
   expect(html).not.toContain(t("uiOverrideSheet.stepUp", { action: t("org.change.step.APPROVED") }));
-  expect(html).not.toContain(t("uiOverrideSheet.stepUp", { action: t("accounts.employee.unlink") }));
+  expect(html).toContain(t("people.account.cancelRequest"));
+  expect(html).not.toContain(`aria-label="${t("people.account.more")}"`);
 });
-test("another holder can offer approval with step-up", () => {
-  state.result = pending("other");
+test("another holder can approve with step-up, or take the request back", () => {
+  state.waiting = waiting("other");
+  expect(panel()).toContain(t("people.account.cancelRequest"));
   expect(panel()).toContain(t("uiOverrideSheet.stepUp", { action: t("org.change.step.APPROVED") }));
 });
 test("the signed-in account offers neither unlink nor a new employee picker", () => {
-  expect(panel("01a15d08-533d-780f-8624-5284d9060bf9")).not.toMatch(/<button[^>]*>[^<]*연결 해제/);
+  expect(panel("01a15d08-533d-780f-8624-5284d9060bf9")).not.toContain(t("people.account.more"));
   expect(panel("01a15d08-533d-780f-8624-5284d9060bf9", null)).not.toContain('role="combobox"');
 });
 test("read-only viewers cannot change or approve a link", () => {
   expect(panel("account", null, false)).not.toContain('role="combobox"');
-  state.result = pending("other");
+  state.waiting = waiting("other");
+  expect(panel("account", "employee", false)).not.toContain(t("people.account.cancelRequest"));
   expect(panel("account", "employee", false)).not.toContain(t("uiOverrideSheet.stepUp", { action: t("org.change.step.APPROVED") }));
 });
 
 test("a proposed employee absent from the search never displays its id", () => {
   const employeeId = "01a15d08-533d-780f-8624-5284d9060bfa";
-  const result = pending();
-  state.result = { ...result, account_link: { ...result.account_link, employee_id: employeeId } };
+  state.waiting = waiting(undefined, { employee_id: employeeId, employee_name: "김직원" });
   const html = panel();
   expect(html).toContain("확인 대기");
   expect(html).not.toContain(employeeId);

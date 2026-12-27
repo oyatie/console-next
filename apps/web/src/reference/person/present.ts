@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { i18n, t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtDateTime } from "@console/i18n/format";
 
 export type PersonIdentity = {
   id: string;
@@ -24,6 +24,10 @@ export const maskedAccount = (bankName: string, last4: string) => `${bankName} $
 
 /** A person name stays visible even for an account whose name has not been set. */
 export const personName = (name?: string | null, fallback = t("account.name.unset")) => name?.trim().normalize("NFC") || fallback;
+
+/** A login nobody can use now, with the day it was closed where that is known. */
+export const closedLogin = (a: { login_closed_at?: string | null }) =>
+  [t("accounts.inactive"), a.login_closed_at && fmtDate(a.login_closed_at)].filter(Boolean).join(" · ");
 
 const nameOf = (p: PersonIdentity) => (p.display_name?.trim() || p.name?.trim() || "").normalize("NFC");
 const personId = (p: PersonIdentity) => p.employee_id || p.id;

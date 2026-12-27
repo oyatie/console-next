@@ -39,6 +39,11 @@ pub(crate) const USER_SELECT_WITH_PASSKEY: &str = r#"
                 JOIN organizations o ON o.id = s.org_id
                WHERE s.org_id = u.org_id AND s.user_id = u.id AND s.retired_at IS NULL
              ) AS sign_in_id
+           , CASE WHEN NOT u.is_active THEN (SELECT max(a.occurred_at) FROM audit_events a
+               WHERE a.org_id = u.org_id AND a.target_type = 'user' AND a.target_id = u.id::text
+                 AND (a.action = 'user.deactivate' OR (a.action = 'user.access.end_on_exit'
+                      AND (a.after_snap ->> 'suspended')::boolean))
+             ) END AS login_closed_at
     FROM person_accounts_current u
     JOIN users account ON account.org_id = u.org_id AND account.id = u.id
     LEFT JOIN employees e
@@ -76,6 +81,11 @@ pub(crate) const USER_SELECT_DIRECTORY: &str = r#"
                 JOIN organizations o ON o.id = s.org_id
                WHERE s.org_id = u.org_id AND s.user_id = u.id AND s.retired_at IS NULL
              ) AS sign_in_id
+           , CASE WHEN NOT u.is_active THEN (SELECT max(a.occurred_at) FROM audit_events a
+               WHERE a.org_id = u.org_id AND a.target_type = 'user' AND a.target_id = u.id::text
+                 AND (a.action = 'user.deactivate' OR (a.action = 'user.access.end_on_exit'
+                      AND (a.after_snap ->> 'suspended')::boolean))
+             ) END AS login_closed_at
     FROM person_accounts_current u
     LEFT JOIN employees e
       ON e.id = u.employee_id
@@ -208,6 +218,7 @@ fn user_from_row_with_phone(
         is_tenant_ops: row.try_get("is_tenant_ops")?,
         has_passkey,
         account_status: account_status_for(is_active, has_passkey),
+        login_closed_at: row.try_get("login_closed_at")?,
         created_at: row.try_get("created_at")?,
     })
 }

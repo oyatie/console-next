@@ -223,6 +223,8 @@ async fn a_reset_follows_the_first_codes_rule_and_the_person_reads_who_did_it(ow
                 e["actor_name"].as_str().unwrap(),
             )
         })
+        // The log also names whoever read the person's record.
+        .filter(|(action, _)| action.starts_with("auth."))
         .collect();
     assert_eq!(
         seen,

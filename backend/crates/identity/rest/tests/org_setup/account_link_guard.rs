@@ -256,3 +256,6 @@ pub(super) async fn seed_employee_link(
 
 #[path = "account_link_approval.rs"]
 mod approval;
+
+#[path = "account_link_waiting.rs"]
+mod waiting_requests;
