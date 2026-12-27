@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { mockNavigate } from "../mock/navigation";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
 import { clearShifts, expectStable, recordShifts } from "../stability";
@@ -243,6 +243,12 @@ for (const width of [1440, 390]) test(`home post-go-live receipt link at ${width
   }
 });
 
+/** Whether Home is drawn unseen, under the phase band's hold, once its inbox has answered and while the phase is unknown. */
+async function drawnBeforePhase(page: Page, answered: Promise<Response>) {
+  await (await answered).finished();
+  return page.locator("[data-phase-pending] #home-title").waitFor({ state: "attached", timeout: 1_000 }).then(() => true, () => false);
+}
+
 for (const late of ["receipt", "phase and receipt"] as const) test(`home post-go-live receipt arrives with Home, never under the queue it sits above (late ${late}) @ui-state`, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.addInitScript(recordShifts);
@@ -251,12 +257,13 @@ for (const late of ["receipt", "phase and receipt"] as const) test(`home post-go
   const phase = Promise.withResolvers<void>();
   if (late === "receipt") phase.resolve();
   const requested = page.waitForRequest(request => new URL(request.url()).pathname === "/api/v1/onboarding/go-live/receipt");
+  const answered = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/me/action-inbox");
   await mockReceiptHome(page, held.promise, phase.promise);
   try {
     await page.goto("/");
     if (late === "phase and receipt") {
-      // Home lays out under the phase band's hold before the phase says a receipt is due.
-      await page.locator("[data-phase-pending] #home-title").waitFor({ state: "attached" });
+      // Drawn now, Home would go again for the receipt this phase calls for.
+      expect(await drawnBeforePhase(page, answered), "Home drawn before the phase answered").toBe(false);
       phase.resolve();
     }
     await requested;
@@ -270,6 +277,42 @@ for (const late of ["receipt", "phase and receipt"] as const) test(`home post-go
   } finally {
     held.resolve();
     phase.resolve();
+    await page.close();
+    fixture.release();
+  }
+});
+
+test("home asks for each list once when its inbox answers before the phase @ui-state", async ({ page }) => {
+  const fixture = await mockScreen(page, homeSetupScreen, "empty");
+  const [phase, receipt, answers] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const lists = ["/api/v1/employees/facets", "/api/v1/org-structure"];
+  const asked: string[] = [];
+  page.on("request", request => { asked.push(new URL(request.url()).pathname); });
+  await page.route(url => lists.includes(url.pathname), async route => { await answers.promise; await route.fallback().catch(() => undefined); });
+  const answered = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/me/action-inbox");
+  const requested = page.waitForRequest(request => new URL(request.url()).pathname === "/api/v1/onboarding/go-live/receipt");
+  await mockReceiptHome(page, receipt.promise, phase.promise);
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: {
+    ...screenAccess("/", "OPERATING"), is_ops: true, entries: [...screenAccess("/org").entries, ...screenAccess("/people").entries],
+  } });
+  await mockRoute(page, "get", "/api/v1/me/action-inbox", { status: 200, json: inbox(3) });
+  try {
+    await page.goto("/");
+    await drawnBeforePhase(page, answered);
+    phase.resolve();
+    await requested;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    receipt.resolve();
+    await expect(page.getByRole("main").locator("[data-setup-receipt]")).toBeVisible();
+    for (const list of lists) await expect.poll(() => asked.filter(path => path === list).length, list).toBe(1);
+    answers.resolve();
+    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
+    expect(lists.map(list => asked.filter(path => path === list).length)).toEqual([1, 1]);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    phase.resolve();
+    receipt.resolve();
+    answers.resolve();
     await page.close();
     fixture.release();
   }
