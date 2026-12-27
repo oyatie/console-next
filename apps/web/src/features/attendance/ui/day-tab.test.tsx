@@ -38,6 +38,8 @@ vi.mock("../../../ui/button/button", async original => {
 vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts }) }));
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("./day-row", () => ({ DayRow: () => null }));
+vi.mock("./use-may-lock", () => ({ useMayLock: () => true }));
+vi.mock("./overtime-press", () => ({ useOvertimePress: () => null, OvertimeTold: () => null }));
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
