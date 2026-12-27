@@ -14,6 +14,7 @@ struct MonthCloseItemDto {
     closed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     close: Option<MonthCloseDto>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     no_period_lock: bool,
     open_exceptions: i64,
     pending_leave: i64,
@@ -64,12 +65,12 @@ pub(crate) async fn list_closes(
     };
     // The list holds one workplace's close at most, the requested one's.
     let no_period_lock = match closes.iter().find_map(|close| close.branch_id) {
-        Some(branch) => state
+        Some(branch) if require_for_branch(&p, CLOSE, None).is_ok() => state
             .store
             .no_period_lock(*p.org_id.as_uuid(), month, branch)
             .await
             .map_err(RestError::store)?,
-        None => false,
+        _ => false,
     };
     let mut subjects: Vec<_> = closes
         .iter()

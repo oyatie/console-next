@@ -127,7 +127,8 @@ impl PgAttendanceStore {
                     let ids: Vec<Uuid> = page.iter().map(|m| m.id).collect();
                     let mut records = DayRecords::load(tx, caller.org_id, lead, last, &ids).await?;
                     let part_time = PartTime::load(tx, &ids, lead, last).await?;
-                    let closes = Closes::load(tx).await?;
+                    let may_lock = access(BoardReadTarget::PeriodLocks)?;
+                    let closes = Closes::shown(tx, first, may_lock).await?;
                     let positions = load_positions(tx, &ids).await?;
                     let work_pattern_summary =
                         summarize_work_patterns(&u, page, today.clamp(first, last));
@@ -259,7 +260,8 @@ impl PgAttendanceStore {
                     }
                     let mut clocks = clocks(tx, &[employee], first, last).await?;
                     let mut clocks = clocks.remove(&employee).unwrap_or_default();
-                    let closes = Closes::load(tx).await?;
+                    let may_lock = access(BoardReadTarget::PeriodLocks)?;
+                    let closes = Closes::shown(tx, first, may_lock).await?;
                     let month_state = closes.state(first, &branches);
                     for (day, branch) in days.iter_mut().zip(branches) {
                         day.month_state = Some(closes.state(day.date, &[branch]));

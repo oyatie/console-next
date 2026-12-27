@@ -10,7 +10,9 @@ use console_platform_authz::{Action, Feature, Principal, authorize_org_wide};
 use console_platform_db::idempotency::{
     IdempotencyClaim, claim_idempotency_key, complete_idempotency_key,
 };
-use console_platform_db::{PeriodLockDomain, lock_period_lock_key, with_audits, with_org_conn};
+use console_platform_db::{
+    PeriodLockDomain, lock_period_lock_key, period_lock_overlaps, with_audits, with_org_conn,
+};
 use console_settings_adapter_postgres::validate_reason_in_tx;
 use console_settings_domain::code_lists::ReasonDomain;
 use serde::Deserialize;
@@ -192,19 +194,7 @@ pub(super) async fn create_period_lock(
             lock_period_lock_key(tx, domain, *org.as_uuid()).await?;
             // Refuse a duplicate active lock covering the same window: one
             // active lock per (domain, scope, window) keeps unlock semantics obvious.
-            let overlapping: i64 = sqlx::query_scalar(
-                "SELECT COUNT(*) FROM period_locks \
-                 WHERE domain = $1 AND period_lock_effective(period_locks) \
-                   AND (pay_group_id IS NULL OR $4::uuid IS NULL OR pay_group_id = $4) \
-                   AND period_start <= $3 AND period_end >= $2",
-            )
-            .bind(domain.as_str())
-            .bind(period_start)
-            .bind(period_end)
-            .bind(pay_group_id)
-            .fetch_one(tx.as_mut())
-            .await?;
-            if overlapping > 0 {
+            if period_lock_overlaps(tx, domain, pay_group_id, period_start, period_end).await? {
                 return Err(LifecycleError::from_kernel(KernelError::conflict(format!(
                     "an active {domain} lock already overlaps {period_start}..{period_end}"
                 ))));

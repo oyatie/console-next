@@ -201,7 +201,7 @@ fn read_access(
                 Ok(caller.org_wide
                     || match target {
                         BoardReadTarget::Scope(_, id) => workplaces.contains(&id),
-                        BoardReadTarget::Department { .. } => false,
+                        BoardReadTarget::Department { .. } | BoardReadTarget::PeriodLocks => false,
                         BoardReadTarget::Person {
                             workplace: Some(id),
                         } => workplaces.contains(&id),

@@ -28,12 +28,15 @@ fn seoul_only(
                     seen.lock().unwrap().insert(target),
                     "duplicate decision {target:?}"
                 );
-                if !matches!(target, BoardReadTarget::Department { .. }) {
+                if !matches!(
+                    target,
+                    BoardReadTarget::Department { .. } | BoardReadTarget::PeriodLocks
+                ) {
                     asked.fetch_add(1, Ordering::Relaxed);
                 }
                 Ok(match target {
                     BoardReadTarget::Scope(_, id) => id == seoul,
-                    BoardReadTarget::Department { .. } => false,
+                    BoardReadTarget::Department { .. } | BoardReadTarget::PeriodLocks => false,
                     BoardReadTarget::Person { workplace } => workplace == Some(seoul),
                 })
             });

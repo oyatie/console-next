@@ -31,7 +31,8 @@ impl PgAttendanceStore {
         .await
     }
 
-    /// Whether the workplace's close alone holds the month, with no period lock over any day of it.
+    /// Whether the workplace's close alone holds the month, with no period lock over any day of
+    /// it: only for a reader who may lock it.
     pub async fn no_period_lock(
         &self,
         org_id: Uuid,
@@ -43,7 +44,7 @@ impl PgAttendanceStore {
             OrgId::from_uuid(org_id),
             move |tx| {
                 Box::pin(async move {
-                    let state = schedule::Closes::load(tx)
+                    let state = schedule::Closes::shown(tx, month, true)
                         .await?
                         .state(month, &[Some(branch)]);
                     Ok(matches!(

@@ -25,7 +25,9 @@ pub(crate) fn target_node(
             },
             id,
         },
-        BoardReadTarget::Department { .. } => return Err(ScheduleStoreError::Forbidden),
+        BoardReadTarget::Department { .. } | BoardReadTarget::PeriodLocks => {
+            return Err(ScheduleStoreError::Forbidden);
+        }
         BoardReadTarget::Person { workplace } => NodeRef {
             kind: if workplace.is_some() {
                 NodeKind::Workplace
@@ -71,6 +73,12 @@ pub(crate) fn access_for(
             }
             // A site may be selected as a filter without granting its other people.
             BoardReadTarget::Scope(Level::Workplace, id) if sites.contains(&id) => return Ok(true),
+            BoardReadTarget::PeriodLocks => {
+                let tenant = target_node(org, BoardReadTarget::Person { workplace: None })?;
+                return facts
+                    .authorize(crate::CLOSE.as_str(), tenant)
+                    .map_err(unavailable);
+            }
             _ => {}
         }
         let node = target_node(org, target)?;

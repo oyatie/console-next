@@ -3,7 +3,6 @@ use console_attendance_application::CallerScope;
 use console_attendance_application::overtime::{
     OvertimeAction, OvertimeDecision, OvertimeDecisionInput,
 };
-use console_attendance_domain::close::MonthState;
 use console_attendance_domain::records::{IntervalCategory, IntervalReason, Thresholds};
 use console_kernel_core::OrgId;
 use console_platform_db::{with_audits, with_org_snapshot};
@@ -23,18 +22,12 @@ use crate::schedule::{
     Closes, ScheduleStoreError as Error, audit, claim_key, codes, fingerprint, lock_months,
 };
 
-/// The state of `date`'s month at the workplace the person has on that date.
-async fn month_state(
-    tx: &mut Transaction<'_, Postgres>,
-    p: &Person,
-    date: Date,
-) -> Result<MonthState, Error> {
+/// The branch of the person's workplace, whose close decides over their day.
+async fn branch(tx: &mut Transaction<'_, Postgres>, p: &Person) -> Result<Option<Uuid>, Error> {
     let org = load_org(tx).await?;
-    let branch = p
-        .workplace_id
+    Ok(p.workplace_id
         .and_then(|w| org.workplaces.get(&w))
-        .and_then(|w| w.branch_id);
-    Ok(Closes::load(tx).await?.state(date, &[branch]))
+        .and_then(|w| w.branch_id))
 }
 
 /// A closed month is frozen: a decision into it waits until the month is reopened.
@@ -43,7 +36,12 @@ pub(crate) async fn refuse_closed_month(
     p: &Person,
     date: Date,
 ) -> Result<(), Error> {
-    if month_state(tx, p, date).await?.takes_writes() {
+    let branch = branch(tx, p).await?;
+    if Closes::load(tx)
+        .await?
+        .state(date, &[branch])
+        .takes_writes()
+    {
         return Ok(());
     }
     Err(Error::Conflict(codes::MONTH_CLOSED))
@@ -212,11 +210,14 @@ impl PgAttendanceStore {
                 let sources = super::overtime_register::sources(tx, org, &p, date).await?;
                 let minutes_approvals =
                     super::overtime_minutes::minutes_approvals(tx, org, employee, date).await?;
+                let branch = branch(tx, &p).await?;
+                let may_lock = access(BoardReadTarget::PeriodLocks)?;
+                let closes = Closes::shown(tx, date, may_lock).await?;
                 Ok(console_attendance_application::overtime::OvertimeRegister {
                     decisions,
                     sources,
                     minutes_approvals,
-                    month_state: month_state(tx, &p, date).await?,
+                    month_state: closes.state(date, &[branch]),
                 })
             })
         })
