@@ -5,12 +5,12 @@ import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import type { BoardRow } from "../api";
 import { GLYPH, markTone } from "../domain/day";
-import { draftState, type Draft } from "../domain/grid";
+import { boardCell, draftState, fillable, type Draft } from "../domain/grid";
 import { clock } from "../domain/minutes";
 import { monthOf } from "../domain/month";
 import { closed } from "../domain/month-state";
 import { problemText, refusalText, useDeclaredHours } from "../present";
-import { DayBar } from "./day-bar";
+import { DayHours } from "./day-bar";
 import s from "./records.module.css";
 
 /**
@@ -25,7 +25,7 @@ export function DayRow({ row, draft, grammarHintId, onDraft, onOpen, onAssign }:
   const start = row.day.entry?.kind === "CLOCK_IN_ONLY" ? row.day.entry.segments[0]?.start : undefined;
   const typed = draft ? (start !== undefined ? draft.value.slice(draft.value.indexOf("-") + 1) : draft.value) : "";
   const state = draft ? draftState(draft, row.day.plan.kind, declaredHours) : null;
-  const inline = !row.own && !closed(row.month_state) && (mark === "MISSING_OUT" || mark === "NO_RECORD");
+  const inline = !row.own && !closed(row.month_state) && (mark === "MISSING_OUT" || mark === "NO_RECORD" || (!mark && fillable(boardCell(row))));
   const action = row.day.plan.kind === "NO_SCHEDULE" ? (
     <Button size="sm" onClick={onAssign}>{t("attendanceRecords.unscheduled.assign")}</Button>
   ) : inline ? (
@@ -54,8 +54,8 @@ export function DayRow({ row, draft, grammarHintId, onDraft, onOpen, onAssign }:
         <Link from="/attendance" to="." search={(x) => ({ ...x, month: monthOf(row.day.date), person: row.employee_id })}>{row.name}</Link> <span className="muted num">{row.employee_number}</span>
         {row.own && <span className="muted"> {t("attendanceRecords.grid.ownTag")}</span>}
       </span>
-      <DayBar day={row.day} />
-      <span>{mark && <strong>{t(`attendanceRecords.mark.${mark}`)} </strong>}{problemText(row)}{row.day.entry && <bdi data-day-source=""><br /><Chip>{t(`attendanceRecords.source.${row.day.entry.source}`)}</Chip></bdi>}</span>
+      <DayHours day={row.day} />
+      <span>{mark && <strong>{t(`attendanceRecords.mark.${mark}`)} </strong>}{(mark || (row.day.entry && row.day.entry.kind !== "CLOCK_IN_ONLY")) && problemText(row)}{row.day.entry && <bdi data-day-source=""><br /><Chip>{t(`attendanceRecords.source.${row.day.entry.source}`)}</Chip></bdi>}</span>
       <div className={s.rowAction} data-day-action="" role="group" aria-label={t("attendanceRecords.board.nextActionFor", { name: row.name })}>
         {action}
       </div>

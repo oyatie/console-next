@@ -8,9 +8,9 @@ import { ItemList } from "../../../ui/item-list/item-list";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { type DayBoard } from "../api";
-import { cellKey, dayFacts, fillSchedule } from "../domain/grid";
-import { closed } from "../domain/month-state";
+import { boardCell, cellKey, fillable, fillSchedule } from "../domain/grid";
 import { boardGroupMeta, fillText, subjectsLabel, type DayDockMode } from "../present";
+import { ShiftScale } from "../../../ui/shift-bar/shift-bar";
 import { DayDock } from "./day-dock";
 import { DayRow } from "./day-row";
 import { SaveDock } from "./save-dock";
@@ -42,6 +42,7 @@ export function DayLedgerStats({
           value: t("attendance.people", { count: ledger.people }),
           meta: scopeMeta,
         },
+        ...(ledger.pending > 0 ? [{ key: "pending", label: t("attendanceOverview.day.pending"), value: ledger.pending }] : []),
         ...(ledger.normal > 0 ? [{ key: "normal", label: t("attendanceRecords.ledger.normal", { count: ledger.normal }), value: ledger.normal, tone: "ok" as const }] : []),
         ...(ledger.no_record > 0 ? [{ key: "noRecord", label: t("attendanceRecords.mark.NO_RECORD"), value: ledger.no_record, tone: "danger" as const }] : []),
         ...(ledger.missing_out > 0 ? [{ key: "missingOut", label: t("attendanceRecords.mark.MISSING_OUT"), value: ledger.missing_out, tone: "danger" as const }] : []),
@@ -77,7 +78,7 @@ export function DayGroupSections({
         <div className={r.boardHead}>
           <div>{t("attendanceRecords.board.status")}</div>
           <div>{t("attendanceRecords.board.person")}</div>
-          <div>{t("attendanceRecords.board.time")}</div>
+          <div className={r.hours}><ShiftScale /><div>{t("attendanceRecords.board.time")}</div></div>
           <div>{t("attendanceRecords.board.result")}</div>
           <div>{t("attendanceRecords.board.nextAction")}</div>
         </div>
@@ -93,7 +94,7 @@ export function DayGroupSections({
             </div>
             {g.hidden > 0 && g.unit_id ? (
               <Button size="sm" variant="ghost" onClick={() => onExpandUnit(g.unit_id!)}>
-                {t("attendanceRecords.board.expand", { count: g.hidden })}
+                {t(g.hidden === g.normal ? "attendanceRecords.board.expand" : "attendanceRecords.board.expandOpen", { count: g.hidden })}
               </Button>
             ) : null}
           </div>
@@ -120,7 +121,7 @@ export function DayGroupSections({
 export function DayConsoleRail({
   peopleCount,
   openCount,
-  blockingGroups,
+  groups,
   date,
   drafts,
   onSetDrafts,
@@ -129,14 +130,17 @@ export function DayConsoleRail({
 }: {
   peopleCount: number;
   openCount: number;
-  blockingGroups: readonly DayGroup[];
+  groups: readonly DayGroup[];
   date: string;
   drafts: DraftMap;
   onSetDrafts: (next: DraftMap) => void;
   onSetNote: (msg: string) => void;
   onGoIssues: () => void;
 }) {
-  if (peopleCount <= 0 || (openCount === 0 && blockingGroups.length === 0)) return undefined;
+  // A group is listed for what holds the month, and for what can be entered here though nothing holds yet: a schedule
+  // before the first one, a record of a day before the company started.
+  const empty = groups.map(g => ({ g, cells: g.rows.map(boardCell) })).filter(({ g, cells }) => g.marks.blocking > 0 || cells.some(c => fillable(c) || (c.unscheduled && !c.entryId)));
+  if (peopleCount <= 0 || (openCount === 0 && empty.length === 0)) return undefined;
   return (
     <RecordPaneSection
       title={t("attendanceRecords.rail.title")}
@@ -148,27 +152,17 @@ export function DayConsoleRail({
         ) : undefined
       }
     >
-      {blockingGroups.length > 0 ? (
+      {empty.length > 0 ? (
         <ItemList
           label={t("attendanceRecords.rail.groups")}
-          items={blockingGroups.map(g => ({
+          items={empty.map(({ g, cells }) => ({
             key: `${g.workplace_id}-${g.unit_id}`,
-            text: t("attendanceRecords.rail.groupLine", { name: g.name, blocking: g.marks.blocking }),
-            end: g.rows.some(r => r.day.marks.includes("NO_RECORD")) ? (
+            text: g.marks.blocking > 0 ? t("attendanceRecords.rail.groupLine", { name: g.name, blocking: g.marks.blocking }) : g.name,
+            end: cells.some(fillable) ? (
               <Button
                 size="sm"
                 onClick={() => {
-                  const result = fillSchedule(
-                    g.rows.map(r => ({
-                      key: cellKey(r.employee_id, date),
-                      planKind: r.day.plan.kind,
-                      entryId: r.day.entry?.id ?? null,
-                      own: r.own,
-                      closed: closed(r.month_state),
-                      ...dayFacts(date, r.day),
-                    })),
-                    drafts,
-                  );
+                  const result = fillSchedule(cells, drafts);
                   onSetDrafts(result.drafts);
                   onSetNote(fillText(result));
                 }}

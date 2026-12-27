@@ -168,6 +168,7 @@ export const enAttendance = {
   "attendance.monthConsole.bottom.toggleSummary": "{count, number} open exceptions · recognition basis",
   "attendance.monthConsole.bottom.expand": "Show",
   "attendance.monthConsole.bottom.collapse": "Hide",
+  "attendance.monthConsole.legend.plan": "Start time or shift code (scheduled)",
   "attendance.monthConsole.legend.blocking": "Blocking (missing record or schedule)",
   "attendance.monthConsole.legend.decision": "Needs decision (unapproved excess, rest-day work)",
   "attendance.monthConsole.legend.info": "Reference (late, early out, away, absent)",

@@ -31,8 +31,14 @@
 .monthLayout[data-docked] .boardRow > :nth-child(n + 3), [data-detail] .boardRow > :nth-child(n + 3) { grid-column: 2; }
 @media (max-width: 1360px) { .dayLayout { grid-template-columns: minmax(0, 1fr); } }
 .boardHead { composes: t-label t-medium from global; }
-.boardHead, .boardRow { display: grid; grid-template-columns: var(--space-6) minmax(calc(var(--space-6) * 4), 1fr) minmax(calc(var(--space-6) * 6), 2fr) minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-3); align-items: center; }
+.boardHead, .boardRow { display: grid; grid-template-columns: var(--space-6) minmax(calc(var(--space-6) * 4), 1fr) minmax(calc(var(--space-6) * 6), 3fr) minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-3); align-items: center; }
 .boardHeadDock { position: sticky; top: 0; z-index: 2; }
+/* The bar and, in a column of one width on every row, its times: the scale in the head stands over the bars alone. */
+.hours { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--space-6) * 4 + var(--space-3)); gap: var(--space-3); align-items: center; }
+.hours > svg { min-width: 0; }
+.hoursLine { display: flex; gap: var(--space-1); }
+.hoursLine > dt { white-space: nowrap; }
+.hours :is(dl, dd) { margin: 0; }
 .boardRow > * { min-width: 0; overflow-wrap: normal; }
 .rowAction { display: flex; min-width: 0; align-items: flex-end; gap: var(--space-2); }
 .rowAction > :last-child { min-width: 0; }

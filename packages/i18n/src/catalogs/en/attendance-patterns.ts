@@ -62,7 +62,7 @@ export const enAttendancePatterns = {
   "attendancePatterns.weekday.4": "Fri",
   "attendancePatterns.weekday.5": "Sat",
   "attendancePatterns.weekday.6": "Sun",
-  "attendancePatterns.day.kind": "{day}",
+  "attendancePatterns.day.kind": "Day type",
   "attendancePatterns.day.start": "Start",
   "attendancePatterns.day.end": "End",
   "attendancePatterns.day.breakStart": "Break start",

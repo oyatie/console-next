@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
-import { afterAll, beforeAll, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import type { components } from "@console/api/schema";
@@ -117,6 +117,57 @@ test("the save chord pressed on the board while a correction is open keeps the c
   await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toHaveCount(0);
   await element(reason).toHaveValue("Clock-out written on the paper sheet");
   await element(page.locator("body")).toHaveAttribute("data-prevented", "true");
+}, 60_000);
+
+// The question a paper roster answers: a night shift that began the day before is still at work at six, the office is not.
+test("a time typed over the day lists who is at work then, by workplace, and emptying it brings the day back", async () => {
+  const [office] = board.groups, [kim] = office!.rows;
+  const nightPlan = { ...plan, shift: { start: 1320, end: 1860, breaks: [{ start: 1560, end: 1620 }] } };
+  const night = (id: string, name: string, date: string) => ({ ...kim!, employee_id: id, employee_number: `E-${name}`, name, day: { date, plan: nightPlan, marks: [], recognition } });
+  const plant = (rows: ReturnType<typeof night>[]) => ({ ...office!, workplace_id: "00000000-0000-4000-8000-0000000000a2", name: "Plant › Crew B", people: rows.length, rows });
+  const asked: string[] = [];
+  await page.route("**/api/v1/attendance/days?*", route => {
+    const search = new URL(route.request().url()).searchParams, date = search.get("date")!;
+    asked.push(`${date} ${search.get("rows")}`);
+    return route.fulfill({ json: { ...board, date, groups: date === "2026-11-16" ? [office, plant([night("n2", "Night Two", date)])] : [plant([night("n1", "Night One", date)])] } });
+  });
+  const kimsDay = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, kimsDay);
+  const time = page.getByRole("textbox", { name: t("attendanceOverview.moment.field"), exact: true });
+  const people = () => page.getByRole("row").getByRole("link");
+  await time.pressSequentially("6");
+  // Half a time is no question yet.
+  await element(kimsDay).toBeVisible();
+  await time.fill("06:00");
+  await time.press("Enter");
+  await element(people()).toHaveText(["Night One"]);
+  await element(page.getByRole("row", { name: /Night One/ })).toContainText(t("attendanceOverview.moment.before", { hours: "22:00–07:00 (+1)" }));
+  expect(asked).toEqual(expect.arrayContaining(["2026-11-16 all", "2026-11-15 all"]));
+  await time.fill("23:30");
+  await time.press("Enter");
+  await element(people()).toHaveText(["Night Two"]);
+  await time.fill("10:00");
+  await time.press("Enter");
+  await element(people()).toHaveText(["Kim", "Lee"]);
+  await time.fill("20:00");
+  await time.press("Enter");
+  await element(page.getByText(t("attendanceOverview.moment.nobody", { time: "20:00" }), { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("attendanceOverview.moment.clear"), exact: true }).click();
+  await element(kimsDay).toBeVisible();
+  await element(time).toHaveValue("");
+  await page.unroute("**/api/v1/attendance/days?*");
+  await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: board }));
+}, 60_000);
+
+test("the scale in the head stands over every row's bar, with the hours beside it", async () => {
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field);
+  const edges = (box: { x: number; width: number } | null) => [box!.x, box!.x + box!.width].map(Math.round);
+  const scale = edges(await page.locator("[data-board-head] svg").boundingBox());
+  const bars = page.locator('[data-day-row] svg[viewBox$=" 20"]');
+  await element(bars).toHaveCount(2);
+  for (const bar of await bars.all()) expect(edges(await bar.boundingBox())).toEqual(scale);
+  await element(page.locator("[data-day-row]").first()).toContainText("09:00–18:00");
 }, 60_000);
 
 // Last in the file: its board stays on the page. Half of Choi's day is approved leave, and Han's hours are typed already.

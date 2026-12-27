@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* A week on the wall, a page for each workplace: laid over the register's print styles, on the paper every office printer has. */
+@page { size: A4 landscape; }
+section + section { break-before: page; }
+table { table-layout: fixed; }
+th, td { text-align: center; white-space: pre-line; }
+tr > :first-child { width: 22%; text-align: start; }

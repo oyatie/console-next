@@ -8,6 +8,7 @@ export const enAttendanceCrews = {
   "attendanceCrews.crews.none.reason": "When people rotate together apart from their departments, as in shift work, add a crew and place people in it from a date.",
   "attendanceCrews.crews.col.name": "Crew",
   "attendanceCrews.crews.col.people": "Members today",
+  "attendanceCrews.crews.joining": "{count, number} more from {from}",
   "attendanceCrews.crews.col.schedule": "Schedule",
   "attendanceCrews.crews.col.actions": "Actions",
   "attendanceCrews.crews.col.number": "Employee no.",

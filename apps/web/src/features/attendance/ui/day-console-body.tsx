@@ -88,7 +88,6 @@ export function DayConsoleBody({
   const nobody = !b.groups.length || b.ledger.people === 0;
   const declaredHours = useDeclaredHours();
   const openCount = b.marks.blocking + b.marks.decision;
-  const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
   return (
     <div className={s.dayMain} data-day-board="">
       <div className={s.entitySummaryStack}>
@@ -114,7 +113,6 @@ export function DayConsoleBody({
           <div className={s.dayGroups} role="region" aria-label={t("attendance.tab.day")}>
             {feedback ? <div role="status" aria-live="polite" className="muted t-sm">{feedback}</div> : null}
             <MonthStateBanner state={pageState(b.groups.flatMap(g => g.rows.map(r => r.month_state)))} month={date.slice(0, 7)} />
-            {!b.judged && <RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>}
             {!ledger.adds && <RecordBannerBand tone="warn">{t("attendanceRecords.board.ledgerGap")}</RecordBannerBand>}
             {b.issue_groups && b.issue_groups.some(g => g.count > 0) ? (
               <IssueGroups
@@ -172,7 +170,7 @@ export function DayConsoleBody({
                 onAssign={r => onSetAssign({ kind: "PERSON", id: r.employee_id, name: r.name })}
               />
             ) : (
-              <DayBars days={rows.map(r => r.day)} labels={rows.map(r => `${r.name} ${r.employee_number ?? ""}`)}>
+              <DayBars days={rows.map(r => r.day)} labels={rows.map(r => `${r.name} ${r.employee_number ?? ""}`)} scaled>
                 <DayGroupSections
                   groups={b.groups}
                   date={date}
@@ -190,7 +188,7 @@ export function DayConsoleBody({
             <DayConsoleRail
               peopleCount={b.ledger.people}
               openCount={openCount}
-              blockingGroups={blockingGroups}
+              groups={b.groups}
               date={date}
               drafts={store.drafts}
               onSetDrafts={store.set}

@@ -11,6 +11,7 @@ export const koAttendanceCrews: Record<keyof typeof enAttendanceCrews, string> =
   "attendanceCrews.crews.none.reason": "교대 근무처럼 부서와 달리 함께 도는 사람들이 있으면 근무조를 추가하고, 사람을 날짜부터 넣습니다.",
   "attendanceCrews.crews.col.name": "근무조",
   "attendanceCrews.crews.col.people": "인원 · 오늘",
+  "attendanceCrews.crews.joining": "{from}부터 {count, number}명 추가",
   "attendanceCrews.crews.col.schedule": "근무 일정",
   "attendanceCrews.crews.col.actions": "작업",
   "attendanceCrews.crews.col.number": "사번",

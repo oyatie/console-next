@@ -178,6 +178,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.monthConsole.bottom.toggleSummary": "미확인 예외 {count, number}건 · 집계 기준",
   "attendance.monthConsole.bottom.expand": "펼치기",
   "attendance.monthConsole.bottom.collapse": "접기",
+  "attendance.monthConsole.legend.plan": "시작 시각이나 조 이름 (예정)",
   "attendance.monthConsole.legend.blocking": "마감 불가 (미기록·퇴근 누락·일정 없음)",
   "attendance.monthConsole.legend.decision": "결정 필요 (미승인 초과·휴일근로)",
   "attendance.monthConsole.legend.info": "참고 (지각·조퇴·이탈·결근)",

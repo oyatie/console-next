@@ -12,8 +12,8 @@ import { DayTab } from "./day-tab";
 
 const stateQuery = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({
-  marks: ["NO_SCHEDULE"] as Mark[], mark: undefined as Mark | undefined, issueGroups: [] as IssueGroup[], issues: false,
-  people: 1, onLeave: 0, blocking: 1, judged: true, ledgerGap: false, drafts: {} as Drafts, detail: false, load: "ready" as "ready" | "loading" | "error",
+  marks: ["NO_SCHEDULE"] as Mark[], kind: "NO_SCHEDULE", mark: undefined as Mark | undefined, issueGroups: [] as IssueGroup[], issues: false,
+  people: 1, onLeave: 0, blocking: 1, judged: true, pending: 0, hidden: 0, ledgerGap: false, drafts: {} as Drafts, detail: false, load: "ready" as "ready" | "loading" | "error",
   buttons: [] as Parameters<typeof Button>[0][], navigate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -25,9 +25,9 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
   data: state.load === "ready" ? {
     date: "2026-10-06", judged: state.judged, marks: { blocking: state.blocking, decision: 0 },
     issue_groups: state.issueGroups,
-    ledger: { people: state.people, no_schedule: state.ledgerGap ? 0 : state.people, rest: 0, no_record: 0, missing_out: 0, absent: 0, outside: 0, trip: 0, late_or_early: 0, normal: 0, pending: 0, on_leave: state.onLeave },
-    groups: state.people ? [{ workplace_id: "site", unit_id: "team", name: "Team", people: state.people, normal: 0, no_schedule: state.people, hidden: 0, marks: { blocking: state.blocking, decision: 0 },
-      rows: [{ employee_id: "person", name: "Person", month_state: { state: "OPEN" }, day: { recognition: { recognised: 0 }, marks: state.marks, plan: { kind: "NO_SCHEDULE" } } }],
+    ledger: { people: state.people, no_schedule: state.ledgerGap ? 0 : state.people - state.pending, rest: 0, no_record: 0, missing_out: 0, absent: 0, outside: 0, trip: 0, late_or_early: 0, normal: 0, pending: state.pending, on_leave: state.onLeave },
+    groups: state.people ? [{ workplace_id: "site", unit_id: "team", name: "Team", people: state.people, normal: state.judged ? state.hidden : 0, no_schedule: state.people, hidden: state.hidden, marks: { blocking: state.blocking, decision: 0 },
+      rows: [{ employee_id: "person", name: "Person", month_state: { state: "OPEN" }, day: { date: "2026-10-06", recognition: { recognised: 0 }, marks: state.marks, plan: { kind: state.kind } } }],
     }] : state.onLeave ? [{ workplace_id: "site", unit_id: "team", name: "Team", people: 0, normal: 0, no_schedule: 0, hidden: 0, on_leave: state.onLeave, marks: { blocking: 0, decision: 0 }, rows: [] }] : [],
   } : undefined,
 }); } }));
@@ -42,10 +42,12 @@ vi.mock("./day-row", () => ({ DayRow: () => null }));
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   state.marks = ["NO_SCHEDULE"];
+  state.kind = "NO_SCHEDULE";
   state.people = 1;
   state.onLeave = 0;
   state.blocking = 1;
   state.judged = true;
+  state.pending = state.hidden = 0;
   state.ledgerGap = false;
   state.drafts = {};
   state.load = "ready";
@@ -90,6 +92,8 @@ test("a filtered board whose people are all on a leave of absence says how many 
 
 test("a settled board omits zero-valued next steps", () => {
   state.blocking = 0;
+  state.marks = [];
+  state.kind = "REST_DAY";
   const html = renderToStaticMarkup(<DayTab />);
   expect(html).not.toContain(t("attendanceRecords.rail.process", { count: 0 }));
   expect(html).not.toContain(t("attendanceRecords.rail.groups"));
@@ -118,14 +122,24 @@ test("the first draft exposes the save status and save command", () => {
   expect(html).toContain(`>${t("attendanceRecords.toolbar.save")} `);
 });
 
-test.each([[false, false], [false, true], [true, false], [true, true]])("day notices retain their separate tones (judged=%s, ledgerGap=%s)", (judged, ledgerGap) => {
-  state.judged = judged;
+test.each([false, true])("parts that do not add up are named (ledgerGap=%s)", ledgerGap => {
   state.ledgerGap = ledgerGap;
   const html = renderToStaticMarkup(<DayTab />);
-  const info = renderToStaticMarkup(<RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>);
   const warning = renderToStaticMarkup(<RecordBannerBand tone="warn">{t("attendanceRecords.board.ledgerGap")}</RecordBannerBand>);
-  expect(html.includes(info)).toBe(!judged);
   expect(html.includes(warning)).toBe(ledgerGap);
+});
+
+test("a day that has not ended counts who still waits for a record, and calls nobody normal", () => {
+  state.judged = false;
+  state.people = 7;
+  state.pending = 4;
+  state.hidden = 6;
+  const html = renderToStaticMarkup(<DayTab />);
+  expect(html).toContain(`>${t("attendanceOverview.day.pending")}<`);
+  expect(html).toContain(`>${t("attendanceRecords.board.expandOpen", { count: 6 })}<`);
+  expect(html).not.toContain(t("attendanceRecords.board.expand", { count: 6 }));
+  state.judged = true;
+  expect(renderToStaticMarkup(<DayTab />)).toContain(`>${t("attendanceRecords.board.expand", { count: 6 })}<`);
 });
 
 test.each(["loading", "error"] as const)("%s keeps its command-strip navigation and filters", (load) => {
@@ -146,7 +160,21 @@ test("the rail offers schedule assignment instead of recording when every row la
 
 test("the rail offers recording for a group with a missing record", () => {
   state.marks = ["NO_RECORD"];
-  expect(renderToStaticMarkup(<DayTab />)).toContain("소정대로 기록");
+  state.kind = "WORK";
+  expect(renderToStaticMarkup(<DayTab />)).toContain(t("attendanceRecords.rail.asScheduled"));
+});
+
+// Before the first schedule, and before the company started, no day is marked; both can still be entered from here.
+test.each([
+  ["NO_SCHEDULE", () => t("attendanceRecords.unscheduled.view", { count: 1 })],
+  ["WORK", () => t("attendanceRecords.rail.asScheduled")],
+] as const)("the rail offers the next step of an unmarked %s day without a warning", (kind, step) => {
+  state.marks = [];
+  state.kind = kind;
+  state.blocking = 0;
+  const html = renderToStaticMarkup(<DayTab />);
+  expect(html.slice(html.indexOf(`aria-label="${t("attendanceRecords.rail.groups")}"`))).toContain(step());
+  expect(html).not.toContain("▲");
 });
 
 test("the fill receipt names unscheduled skips without claiming a locked row", () => {

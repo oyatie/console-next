@@ -7,12 +7,13 @@ import { chunk } from "../../../lib/chunk-guard";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
 import { modHint } from "../../../lib/mod-hint";
 import { todayKst } from "../../../lib/pure/today";
+import { failureText } from "../../../lib/refusal";
 import { useKeys } from "../../../lib/react/use-keys";
 import { useOnline } from "../../../lib/react/use-online";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button";
 import { Segmented } from "../../../ui/button/segmented";
-import { addDays } from "../../../ui/date/days";
+import { addDays, nextMonday } from "../../../ui/date/days";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { PatternShell } from "../../../ui/patterns/pattern-shell";
@@ -21,6 +22,7 @@ import { dateText, refusalText, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
 import { DayConsoleBody } from "./day-console-body";
+import { DayMoment, MomentField } from "./day-moment";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
@@ -39,11 +41,13 @@ export function DayConsoleView() {
   const grammarHintId = useId();
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const date = search.date ?? addDays(todayKst(), -1);
+  const date = search.date ?? todayKst();
   const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
   const mark = ATTENDANCE_MARK.values.find(value => value === search.mark);
   const board = useQuery(
-    dayBoardQuery(date, search.wp, search.unit, search.issues, search.unscheduled, search.detail ? "all" : undefined, mark, entityId),
+    search.at
+      ? dayBoardQuery(date, search.wp, undefined, undefined, undefined, "all", undefined, entityId)
+      : dayBoardQuery(date, search.wp, search.unit, search.issues, search.unscheduled, search.detail ? "all" : undefined, mark, entityId),
   );
   const tree = useQuery(treeQuery(date));
   const treeNodes = Array.isArray(tree.data?.nodes) ? tree.data.nodes : [];
@@ -83,7 +87,7 @@ export function DayConsoleView() {
     store.problem && t(`attendanceRecords.drafts.${store.problem}`),
   ].filter(Boolean).join(" · ");
   const saveWhy = !online ? t("attendanceRecords.save.offline") : null;
-  const saveOffered = drafts > 0 && !board.error;
+  const saveOffered = drafts > 0 && !board.error && !search.at;
   const empty = board.data?.ledger.people === 0;
   const filterValue = search.unscheduled ? "unscheduled" : search.issues ? "issues" : "all";
   const modeValue = search.detail ? "detail" : "simple";
@@ -94,6 +98,21 @@ export function DayConsoleView() {
     "attendanceDay.save": e => { if ((!open || open.mode === "view") && !(e.target instanceof Element && e.target.closest('[data-pane="record"]'))) setSave(true); },
   } : {});
 
+  // Seven boards of everybody are read for it, so a large company prints one workplace at a time.
+  const weekHeld = !search.wp && workplaceNodes.length > 1 && (board.data?.ledger.people ?? 0) > 200;
+  const printWeek = async () => {
+    setNote(null);
+    const monday = addDays(nextMonday(date), -7);
+    try {
+      const [sheet, boards] = await Promise.all([
+        chunk(import("./week-sheet-print")),
+        Promise.all(Array.from({ length: 7 }, (_, i) => dayBoardQuery(addDays(monday, i), search.wp, undefined, undefined, undefined, "all", undefined, entityId).queryFn())),
+      ]);
+      sheet.printWeekSheet(boards);
+    } catch (error) {
+      setNote(failureText(error, refusalText));
+    }
+  };
   const phaseLine = useAttendancePhaseLine();
   return (
     <PatternShell
@@ -131,7 +150,9 @@ export function DayConsoleView() {
               onChange={wp => go({ wp, kind: undefined, id: undefined, unit: undefined })}
               onSelectScope={selectScope}
             />
-            {!empty && <>
+            {(!empty || search.at) && <MomentField value={search.at} onChange={at => go({ at })} />}
+            {search.at && <Button size="sm" variant="ghost" onClick={() => go({ at: undefined })}>{t("attendanceOverview.moment.clear")}</Button>}
+            {!empty && !search.at && <>
             <Segmented
               label={t("attendance.dayConsole.filter.label")}
               size="sm"
@@ -185,6 +206,13 @@ export function DayConsoleView() {
             <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => window.print()}>
               {t("attendance.dayConsole.print")}
             </Button>
+            {weekHeld ? (
+              <DisabledReason reason={t("attendanceOverview.weekSheet.pick")} control={p => <Button {...p} size="sm" variant="secondary" className={s.nowrap}>{t("attendanceOverview.weekSheet.print")}</Button>} />
+            ) : (
+              <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => void printWeek()}>
+                {t("attendanceOverview.weekSheet.print")}
+              </Button>
+            )}
           </div>
         ) : undefined,
       }}
@@ -219,7 +247,7 @@ export function DayConsoleView() {
           : undefined
       }
     >
-      {() => (
+      {() => search.at ? <>{note && <div role="status" className="muted t-sm">{note}</div>}<DayMoment board={board.data!} time={search.at} wp={search.wp} entityId={entityId} /></> : (
         <DayConsoleBody
           board={board.data!}
           date={date}
