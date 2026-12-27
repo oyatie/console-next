@@ -6,6 +6,8 @@
 mod alone;
 #[path = "leave_approvals_api/alone_accounts.rs"]
 mod alone_accounts;
+#[path = "leave_approvals_api/busy.rs"]
+mod busy;
 #[path = "leave_approvals_api/charge.rs"]
 mod charge;
 #[path = "leave_approvals_api/closing.rs"]

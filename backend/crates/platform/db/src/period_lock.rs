@@ -319,6 +319,12 @@ const PERIOD_BUSY: &str = "period_busy";
 /// An attendance month that a calculation, a close or another save works on.
 const MONTH_BUSY: &str = "payroll_busy";
 
+/// Names the wait for a person's row that ended with `error`: whoever has it for long closes their workplace
+/// or changes their record, and works on a period like the others.
+pub fn mark_person_busy(error: &sqlx::Error) {
+    mark_busy(error, PERIOD_BUSY);
+}
+
 /// The changes of a company's attendance that go one at a time, each kind with the seed of its key.
 #[derive(Clone, Copy)]
 pub enum AttendanceQueue {

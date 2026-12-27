@@ -52,6 +52,8 @@ impl PgLeaveStore {
         let row = query
             .fetch_one(tx.as_mut())
             .await
+            // Such a command waits for a person, or for a request whose decision waits for a period.
+            .inspect_err(console_platform_db::mark_person_busy)
             .map_err(map_leave_command_sqlx)?;
         tx.commit().await?;
         Ok(row)

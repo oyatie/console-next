@@ -1,8 +1,8 @@
 use super::*;
 pub use console_leave_application::DecideLeaveRequestCommand;
 use console_leave_domain::LeaveChargeEvidence;
-use console_platform_db::PeriodLockDomain;
 use console_platform_db::period_lock::{lock_attendance_month, lock_period_lock_key};
+use console_platform_db::{PeriodLockDomain, mark_person_busy};
 
 #[path = "other_days.rs"]
 pub mod other_days;
@@ -115,7 +115,8 @@ impl PgLeaveStore {
                 .bind(org.as_uuid())
                 .bind(request_id.as_uuid())
                 .execute(tx.as_mut())
-                .await?;
+                .await
+                .inspect_err(mark_person_busy)?;
             lock_periods(&mut tx, org, existing.start_date, existing.end_date).await?;
         }
         if let Some(refusal) =

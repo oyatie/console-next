@@ -46,7 +46,8 @@ pub async fn lock_approval_in_tx(
         .bind(request.org_id.as_uuid())
         .bind(request.subject_employee_id)
         .execute(tx.as_mut())
-        .await?;
+        .await
+        .inspect_err(console_platform_db::mark_person_busy)?;
     lock_periods(tx, request.org_id, request.start_date, request.end_date).await
 }
 
