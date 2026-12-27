@@ -7,6 +7,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
+import { DisabledReason, type DisabledProps } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
@@ -50,6 +51,12 @@ export function AccessLogInspector({
     },
   });
 
+  const needsOutcome = disposition === "confirmed";
+  const record = (props?: DisabledProps) => (
+    <Button size="sm" variant="primary" disabled={findingCmd.isPending} onClick={() => findingCmd.mutate(undefined)} {...props}>
+      {t("accessLog.review.recordFinding")}
+    </Button>
+  );
   const actionLabel = codeText(`accessLog.action.${event.action}`, event.action);
   const targetLabel = event.target_type
     ? codeText(`accessLog.target.${event.target_type}`, event.target_type)
@@ -111,21 +118,16 @@ export function AccessLogInspector({
                 { id: "action_required", label: t("accessLog.review.disposition.action_required") },
               ]}
             />
-            <Field label={t("accessLog.review.outcomeInput")} required={null}>
+            <Field label={t("accessLog.review.outcomeInput")} required={needsOutcome}>
               {(p) => <TextInput {...p} value={outcome} onChange={(e) => setOutcome(e.target.value)} />}
             </Field>
             <Field label={t("accessLog.review.noteInput")} required={null}>
               {(p) => <TextInput {...p} value={note} onChange={(e) => setNote(e.target.value)} />}
             </Field>
             <div className={s.footActions}>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={findingCmd.isPending}
-                onClick={() => findingCmd.mutate(undefined)}
-              >
-                {t("accessLog.review.recordFinding")}
-              </Button>
+              {needsOutcome && !outcome.trim()
+                ? <DisabledReason control={record} reason={t("common.failed.code.outcome_required")} />
+                : record()}
             </div>
           </div>
         </RecordPaneSection>

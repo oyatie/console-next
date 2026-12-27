@@ -66,6 +66,7 @@ export function AccessLogReviewComposer({
     },
   });
 
+  const needsOutcome = disposition === "confirmed";
   const actionMode = mode === "start" ? "apply" : mode === "record" ? "record" : "complete";
 
   return (
@@ -77,6 +78,7 @@ export function AccessLogReviewComposer({
       pending={cmd.isPending}
       error={cmd.error}
       notice={<CommandError error={cmd.error} own={ownReviewError} />}
+      blocked={mode === "record" && needsOutcome && !outcome.trim() ? { reason: t("common.failed.code.outcome_required") } : undefined}
       onSubmit={() => {
         if (cmd.isPending) return;
         cmd.mutate(undefined);
@@ -99,7 +101,7 @@ export function AccessLogReviewComposer({
           <Field label={t("accessLog.review.eventId")} required={null}>
             {p => <TextInput {...p} value={eventId} onChange={e => setEventId(e.target.value)} />}
           </Field>
-          <Field label={t("accessLog.review.outcomeInput")} required={null}>
+          <Field label={t("accessLog.review.outcomeInput")} required={needsOutcome}>
             {p => <TextInput {...p} value={outcome} onChange={e => setOutcome(e.target.value)} />}
           </Field>
           <Field label={t("accessLog.review.noteInput")} required={null}>
