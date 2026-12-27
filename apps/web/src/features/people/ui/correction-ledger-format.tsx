@@ -33,6 +33,7 @@ const CORRECTION_FIELD_KEYS: Record<string, string> = {
   contract_end_date: "empCard.f.contractEnd",
   group_service_start_date: "empCard.f.group",
   residence_status: "rosterFacts.residenceStatus",
+  residence_end_date: "rosterFacts.residenceEnd",
   first_hire_date: "rosterFacts.firstHire",
   leave_base_date: "rosterFacts.leaveBase",
   leave_settlement_basis: "rosterFacts.leaveBasis",
@@ -72,6 +73,7 @@ export function correctionValueText(
     field === "probation_end_date" ||
     field === "contract_end_date" ||
     field === "group_service_start_date" ||
+    field === "residence_end_date" ||
     field === "first_hire_date" ||
     field === "leave_base_date" ||
     field === "severance_interim_date"

@@ -14,7 +14,7 @@ type Facts = NonNullable<Card["personal"]["data"]>;
 type Option = { id: string; name: string };
 
 /**
- * The roster facts a client's file carries beside nationality: visa status, first hire date, annual-leave base date and
+ * The roster facts a client's file carries beside nationality: visa status with its last day, first hire date, annual-leave base date and
  * settlement basis, work arrangement, qualifications and the severance interim-settlement date. Each is a quick edit
  * (no reason asked), cleared by its own control.
  */
@@ -39,7 +39,7 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
       </InlineField>
     );
   };
-  const day = (key: "first_hire_date" | "leave_base_date" | "severance_interim_date", label: string) => {
+  const day = (key: "residence_end_date" | "first_hire_date" | "leave_base_date" | "severance_interim_date", label: string) => {
     const raw = facts?.[key] ?? "";
     return (
       <InlineField key={key} label={label} raw={raw} manage={manage} sending={sending(key)} conflict={quick.conflictFor(label)} onSave={(v) => save(key, label, v || null)}
@@ -60,6 +60,7 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
   return (
     <>
       {pick("residence_status", t("rosterFacts.residenceStatus"), statuses)}
+      {facts?.residence_status && day("residence_end_date", t("rosterFacts.residenceEnd"))}
       {day("first_hire_date", t("rosterFacts.firstHire"))}
       {day("leave_base_date", t("rosterFacts.leaveBase"))}
       {pick("leave_settlement_basis", t("rosterFacts.leaveBasis"), LEAVE_BASES.map((code) => ({ id: code, name: t(`rosterFacts.leaveBasis.${code}`) })))}
