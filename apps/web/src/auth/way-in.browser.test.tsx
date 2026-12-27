@@ -22,7 +22,7 @@ async function mount({ search = "", hash = "", before = "", status, login = 200 
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
       import { createBrowserHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
       import { configure } from '@console/api';
-      import { loadCatalog } from '@console/i18n';
+      import { i18n, loadCatalog } from '@console/i18n';
       ${before}
       const { Login } = await import('/apps/web/src/auth/Login.tsx');
       const { SetupPasskey } = await import('/apps/web/src/auth/SetupPasskey.tsx');
@@ -48,7 +48,8 @@ async function mount({ search = "", hash = "", before = "", status, login = 200 
         if (pathname.endsWith('/login/start') && ${login} !== 200) return Response.json({ error: { code: 'service_unavailable', message: 'down' } }, { status: ${login} });
         return answer ? Response.json(answer) : Response.json({ error: { code: 'not_found', message: 'none' } }, { status: 404 });
       };
-      await loadCatalog('en');
+      i18n.set('en');
+      await loadCatalog();
       configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => window.noPasskey ? null : { id: 'credential' }, create: async () => ({ id: 'credential' }), autofill: async () => false } });
       history.replaceState(null, '', '/login' + ${JSON.stringify(search + hash)});
       const root = createRootRoute();
@@ -75,6 +76,7 @@ test("the link that was opened comes back after the first sign-in too", async ()
   await page.getByText("First time? Use a one-time code").click();
   await page.getByRole("textbox", { name: "One-time code" }).fill("ABCDE-00001");
   await page.getByRole("button", { name: "Sign in with code" }).click();
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
   for (const consent of await page.getByRole("checkbox").all()) await consent.check({ force: true });
   await page.getByRole("button", { name: "Agree and register passkey" }).click();
   await expect(page.getByRole("main")).toHaveText("page /payslips?month=2027-01#slip");
@@ -117,7 +119,8 @@ test("a chat app's own browser says where to go before anything fails, and hands
   await page.getByRole("button", { name: "Copy address" }).click();
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await copied()).toBe(address.href);
-  // The app may be wrong about itself: the way in stays.
+  // The app may be wrong about itself: the way in stays, and the box beside the code says what belongs in it.
+  expect((await page.getByText("Date of birth").boundingBox())!.width).toBeGreaterThan(50);
   await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
 });
 
@@ -147,6 +150,7 @@ test("a sign-in the server does not answer says the outage the public status fil
   await expect(page.getByRole("main")).not.toContainText("Service outage in progress");
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(page.getByRole("main")).toContainText("Service outage in progress");
+  await expect(page.getByRole("alert")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "View status page" })).toHaveCount(1);
 });
 

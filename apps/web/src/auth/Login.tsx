@@ -213,15 +213,15 @@ export function Login() {
     : cancelled ? (registered ? t("auth.login.cancelled", { at: fmtDateTime(registered) }) : t("auth.login.cancelledUnknown"))
     : enrolled ? t("auth.login.enrolled")
     : idle ? t("auth.login.idle") : null;
+  const failed = error && (
+    <Banner tone="danger" live="assertive">
+      {error}
+      {recovery === "code" && <div>{t(birthAsked ? "auth.login.codeOrBirthRejected" : "auth.login.codeRejected")}</div>}
+    </Banner>
+  );
   const notices = (
     <>
-      {error && (
-        <Banner tone="danger" live="assertive">
-          {error}
-          {recovery === "code" && <div>{t(birthAsked ? "auth.login.codeOrBirthRejected" : "auth.login.codeRejected")}</div>}
-        </Banner>
-      )}
-      {down && <UnansweredSignIn />}
+      {down ? <UnansweredSignIn>{failed}</UnansweredSignIn> : failed}
       {notice && <Banner live="polite" tone={obstacle ? "warn" : "info"} actions={obstacle && obstacle !== "lock" && <OtherBrowser address={address} />}>{notice}</Banner>}
     </>
   );
