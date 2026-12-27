@@ -2,11 +2,14 @@ use serde::Deserialize;
 use serde::Serialize;
 use time::OffsetDateTime;
 
-/// First sign-in via a one-time admin-issued (or cold-start) OTP. The body
-/// carries only the OTP; the user is resolved from the consumed credential.
-#[derive(Debug, Deserialize)]
+/// First sign-in via a one-time admin-issued (or cold-start) OTP. The user is
+/// resolved from the consumed credential.
+#[derive(Deserialize)]
 pub(crate) struct OtpRedeemRequest {
     pub(crate) otp: String,
+    /// `YYMMDD`, for a code that also asks the birth date.
+    #[serde(default)]
+    pub(crate) birth_date: Option<String>,
 }
 
 /// OTP first sign-in result: a normal session token pair plus a flag telling the
@@ -27,4 +30,6 @@ pub(crate) struct OtpRedeemResponse {
     pub(crate) otp_expires_at: OffsetDateTime,
     pub(crate) otp_reusable: bool,
     pub(crate) privacy_consent_accepted: bool,
+    /// Whose account it is, said only to somebody who already holds a good code.
+    pub(crate) company_name: String,
 }

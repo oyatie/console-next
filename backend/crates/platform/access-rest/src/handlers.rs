@@ -4,8 +4,8 @@ use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use console_platform_access::{
-    GrantOut, RoleOut, effective, grants, invites, log_review::record, notice, ops_holders,
-    requests, roles,
+    GrantOut, RoleOut, effective, employee_logins, grants, invites, log_review::record, notice,
+    ops_holders, requests, roles,
 };
 use console_platform_authz::Principal;
 use serde_json::Value;
@@ -235,6 +235,14 @@ pub(crate) async fn create_invite(
         StatusCode::OK
     };
     Ok((status, Json(out)))
+}
+
+pub(crate) async fn create_employee_logins(
+    State(s): S,
+    Extension(p): P,
+    Json(body): Json<employee_logins::EmployeeLoginsIn>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(employee_logins::create(&s.service, p, body).await?))
 }
 
 pub(crate) async fn ops_usage(

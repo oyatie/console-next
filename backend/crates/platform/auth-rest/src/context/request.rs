@@ -1,5 +1,4 @@
 use crate::error::RestError;
-use crate::limits::DEFAULT_OTP_TTL;
 use crate::limits::MAX_OTP_TTL;
 use crate::state::AuthServices;
 use axum::http::HeaderMap;
@@ -149,12 +148,8 @@ pub(crate) fn bearer_token(headers: &HeaderMap) -> Result<&str, RestError> {
         .ok_or_else(|| RestError::unauthorized("authorization header must use Bearer scheme"))
 }
 
-/// Resolve the admin-supplied OTP TTL, defaulting to 24h and rejecting
-/// non-positive or absurdly large values.
-pub(crate) fn resolve_otp_ttl(ttl_seconds: Option<i64>) -> Result<Duration, RestError> {
-    let Some(secs) = ttl_seconds else {
-        return Ok(DEFAULT_OTP_TTL);
-    };
+/// The admin-supplied OTP TTL, rejecting non-positive or absurdly large values.
+pub(crate) fn resolve_otp_ttl(secs: i64) -> Result<Duration, RestError> {
     if secs <= 0 {
         return Err(RestError::bad_request("ttl_seconds must be positive"));
     }

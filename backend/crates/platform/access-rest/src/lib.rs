@@ -38,6 +38,7 @@ pub const ACCESS_OPS_HOLDERS_RELEASE_PATH: &str = "/api/v1/access/ops/holders/re
 pub const ACCESS_OPS_USAGE_PATH: &str = "/api/v1/access/ops-usage";
 pub const ACCESS_INVITES_PREVIEW_PATH: &str = "/api/v1/access/invites/preview";
 pub const ACCESS_INVITES_PATH: &str = "/api/v1/access/invites";
+pub const ACCESS_INVITES_EMPLOYEES_PATH: &str = "/api/v1/access/invites/employees";
 pub const ACCESS_REQUESTS_PATH: &str = "/api/v1/access/requests";
 pub const ACCESS_REQUEST_CLOSE_PATH: &str = "/api/v1/access/requests/{requestId}/close";
 pub const ACCESS_GRANTERS_PATH: &str = "/api/v1/access/granters";
@@ -72,6 +73,7 @@ pub const ACCESS_ROUTE_PATHS: &[&str] = &[
     ACCESS_OPS_USAGE_PATH,
     ACCESS_INVITES_PREVIEW_PATH,
     ACCESS_INVITES_PATH,
+    ACCESS_INVITES_EMPLOYEES_PATH,
     ACCESS_REQUESTS_PATH,
     ACCESS_REQUEST_CLOSE_PATH,
     ACCESS_GRANTERS_PATH,
@@ -141,6 +143,10 @@ pub fn router(state: AccessRestState) -> Router {
         .route(ACCESS_OPS_USAGE_PATH, get(h::ops_usage))
         .route(ACCESS_INVITES_PREVIEW_PATH, post(h::preview_invite))
         .route(ACCESS_INVITES_PATH, post(h::create_invite))
+        .route(
+            ACCESS_INVITES_EMPLOYEES_PATH,
+            post(h::create_employee_logins),
+        )
         .route(
             ACCESS_REQUESTS_PATH,
             get(h::list_requests).post(h::create_request),

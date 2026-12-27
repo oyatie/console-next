@@ -62,6 +62,9 @@ pub struct SetupFacts {
     /// Pre-hire (PRE_HIRE): shown apart from the headcount.
     pub employees_starting_later: i64,
     pub employees_step_deferred: bool,
+    /// People employed today who never signed in; none for a reader who sees only some of them. For the checklist alone.
+    #[serde(skip)]
+    pub people_not_signed_in: Option<i64>,
     pub unplaced_people: i64,
     pub unresolved_departments: i64,
     /// People employed today without a live department, counted from their records.

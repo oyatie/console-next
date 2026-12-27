@@ -3219,6 +3219,7 @@ dependencies = [
  "console-platform-access",
  "console-platform-auth",
  "console-platform-authz",
+ "console-platform-provisioning",
  "console-platform-request-context",
  "console-platform-test-support",
  "p256",

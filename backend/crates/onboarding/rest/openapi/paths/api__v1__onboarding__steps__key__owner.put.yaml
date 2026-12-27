@@ -19,6 +19,7 @@ parameters:
     - people
     - passkey
     - employees
+    - logins
     - roles
     - overtime
     - golive

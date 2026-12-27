@@ -10,6 +10,7 @@ use crate::dto::otp::OtpRedeemResponse;
 use crate::error::RestError;
 use crate::rate_limit::RateLimitEndpoint;
 use crate::rate_limit::rate_limit;
+use crate::rate_limit::refuse_after_failures;
 use crate::state::AuthRestState;
 use crate::token::issue::issue_token_pair_in_tx;
 use axum::Json;
@@ -22,13 +23,15 @@ use console_kernel_core::BranchId;
 use console_kernel_core::BranchScope;
 use console_platform_db::DbError;
 use console_platform_db::insert_audit_event;
+use console_platform_provisioning::ProvisioningError;
 use console_platform_request_context::TrustedClientIp;
 use std::collections::BTreeSet;
 use time::OffsetDateTime;
 
 /// Redeem a one-time OTP as a FIRST SIGN-IN.
 ///
-/// Unauthenticated and rate-limited. Legacy OTP verification and its newly
+/// Unauthenticated and rate-limited: wrong codes tightly, all others for a whole
+/// office behind one address on its first morning. Legacy OTP verification and its newly
 /// minted family are committed together for the OTP's pre-provisioned user;
 /// `requires_passkey_setup` tells the frontend to force passkey enrollment in
 /// initial settings. A wrong/expired/used OTP returns a single generic 401.
@@ -40,24 +43,48 @@ pub(crate) async fn redeem_otp(
 ) -> Result<Response, RestError> {
     let services = state.services()?;
     let now = OffsetDateTime::now_utc();
+    let client_ip = trusted_client_ip.map(|Extension(ip)| ip);
     rate_limit(
         &state.pool,
         &headers,
-        trusted_client_ip.map(|Extension(ip)| ip),
+        client_ip,
         RateLimitEndpoint::OtpRedeem,
         now,
     )
     .await?;
+    refuse_after_failures(&state.pool, &headers, client_ip, now).await?;
 
     let mut tx = state.pool.begin().await.map_err(DbError::Sqlx)?;
     let redemption = match services
         .bootstrap_credentials
-        .redeem_otp_in_tx(&mut tx, body.otp.trim(), now)
+        .redeem_otp_with_birth_date_in_tx(
+            &mut tx,
+            body.otp.trim(),
+            body.birth_date.as_deref().map(str::trim),
+            now,
+        )
         .await
     {
         Ok(redemption) => redemption,
         Err(err) => {
-            tx.rollback().await.map_err(DbError::Sqlx)?;
+            if matches!(err, ProvisioningError::WrongBirthDate) {
+                // The try it cost stays.
+                tx.commit().await.map_err(DbError::Sqlx)?;
+            } else {
+                tx.rollback().await.map_err(DbError::Sqlx)?;
+            }
+            // A good code that still lacks its birth date is no failed attempt.
+            if matches!(err, ProvisioningError::BirthDateRequired) {
+                return Err(RestError::from_provisioning(err));
+            }
+            rate_limit(
+                &state.pool,
+                &headers,
+                client_ip,
+                RateLimitEndpoint::OtpRedeemFailure,
+                now,
+            )
+            .await?;
             // Audit the failed attempt WITHOUT the OTP value or any PII.
             record_anonymous_auth_audit(
                 &state.pool,
@@ -99,6 +126,11 @@ pub(crate) async fn redeem_otp(
     if bound.rows_affected() != 1 {
         return Err(RestError::unauthorized("invalid or expired one-time code"));
     }
+    let company_name: String = sqlx::query_scalar("SELECT name FROM organizations WHERE id = $1")
+        .bind(*redemption.org_id.as_uuid())
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(DbError::Sqlx)?;
     let audit = auth_audit_event(
         redemption.org_id,
         redemption.user_id,
@@ -126,6 +158,7 @@ pub(crate) async fn redeem_otp(
             otp_expires_at: redemption.expires_at,
             otp_reusable: redemption.reusable,
             privacy_consent_accepted: tokens.privacy_consent_accepted,
+            company_name,
         })
         .into_response();
         Ok(with_refresh_cookie(response, cookie))
@@ -139,6 +172,7 @@ pub(crate) async fn redeem_otp(
             otp_expires_at: redemption.expires_at,
             otp_reusable: redemption.reusable,
             privacy_consent_accepted: tokens.privacy_consent_accepted,
+            company_name,
         })
         .into_response())
     }

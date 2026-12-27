@@ -305,6 +305,8 @@ async fn combined_invite_commits_atomically_and_leaves_zero_partial_state_on_gra
     assert_eq!(revoked, StatusCode::FORBIDDEN);
 }
 
+#[path = "invites_api/employee_logins.rs"]
+mod employee_logins;
 #[path = "invites_api/receipt_upgrade.rs"]
 mod receipt_upgrade;
 #[path = "invites_api/setup_reason.rs"]

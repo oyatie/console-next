@@ -194,9 +194,15 @@ impl RestError {
         match error {
             // Generic, non-revealing message for any OTP-redeem rejection so the
             // client cannot distinguish unknown vs expired vs already-used.
-            ProvisioningError::InvalidBootstrapCredential => {
+            // A wrong birth date beside a good code reads the same.
+            ProvisioningError::InvalidBootstrapCredential | ProvisioningError::WrongBirthDate => {
                 Self::unauthorized("invalid or expired one-time code")
             }
+            ProvisioningError::BirthDateRequired => Self {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "birth_date_required",
+                message: "this one-time code also needs the birth date (YYMMDD)".to_owned(),
+            },
             ProvisioningError::UserAlreadyHasPasskey
             | ProvisioningError::ActiveBootstrapCredentialExists => {
                 Self::conflict(error.to_string())

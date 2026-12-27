@@ -41,6 +41,15 @@ pub enum ProvisioningError {
     #[error("invalid bootstrap credential")]
     InvalidBootstrapCredential,
 
+    /// The code is good, but it opens only with the person's birth date and none came.
+    #[error("the code also needs the birth date")]
+    BirthDateRequired,
+
+    /// A wrong birth date. The try it cost is written in the caller's transaction, so the
+    /// caller commits before it answers, and answers as for a wrong code.
+    #[error("invalid bootstrap credential")]
+    WrongBirthDate,
+
     #[error("user already has a registered passkey")]
     UserAlreadyHasPasskey,
 

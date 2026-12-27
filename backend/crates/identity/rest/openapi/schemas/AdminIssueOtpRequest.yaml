@@ -11,7 +11,7 @@ properties:
   ttl_seconds:
     type: integer
     format: int64
-    description: Optional code lifetime in seconds; defaults to 86400 (24 hours).
+    description: Optional code lifetime in seconds, at most a day. Without it a plain employee login with a birth date on file gets seven days (and asks the birth date), one without a birth date gets a day, any other account four hours.
   step_up:
     $ref: '#/components/schemas/PasskeyStepUpAssertion'
     description: The caller's fresh assertion of one of their own passkeys; without it, or when it fails, 401 and

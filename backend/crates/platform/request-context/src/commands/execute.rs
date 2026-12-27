@@ -165,7 +165,10 @@ async fn capture(response: Response, path: &str) -> (Response, Option<Value>, Op
     // A clear value opens only through the governed reveal, so its answer is never kept for a replay.
     // Invitations return a plaintext first-use OTP only in the immediate response.
     // Their separate receipt requires fresh step-up and current invite authority.
-    if path == "/api/v1/access/invites" {
+    if matches!(
+        path,
+        "/api/v1/access/invites" | "/api/v1/access/invites/employees"
+    ) {
         return (response, None, None);
     }
     if path.ends_with("/reveal") {

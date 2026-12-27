@@ -65,7 +65,7 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "issuing a sign-in code requires a step-up assertion of your passkey",
-        "로그인 코드를 발급하려면 먼저 본인 패스키로 확인해야 합니다.",
+        "일회용 코드를 발급하려면 먼저 본인 패스키로 확인해야 합니다.",
     ),
     (
         "adding a passkey requires a step-up assertion of an existing passkey",

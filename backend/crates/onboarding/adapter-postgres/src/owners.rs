@@ -61,7 +61,7 @@ pub(crate) fn can_assign_step_owner(
     let needs = match step_key {
         "entity" | "workplace" | "org" => "org::edit",
         "employees" => "hr_basic::edit",
-        "roles" => "access::edit",
+        "roles" | "logins" => "access::edit",
         "approval" => "settings::edit",
         "overtime" => "attendance::approve",
         "passkey" => "own_account",
@@ -70,7 +70,7 @@ pub(crate) fn can_assign_step_owner(
     if matches!(needs, "tenant_ops" | "own_account") {
         return false;
     }
-    if matches!(step_key, "entity" | "roles") {
+    if matches!(step_key, "entity" | "roles" | "logins") {
         return slice.allows(needs, &tenant) == Ok(true);
     }
     let has_direct = std::iter::once(tenant)

@@ -57,7 +57,7 @@ pub(crate) fn apply_permissions(
         step.can_act = if matches!(step.needs, "tenant_ops" | "own_account") {
             subject.is_ops
                 && slice.allows("tenant::approve", &NodePath::tenant(subject.org)) == Ok(true)
-        } else if matches!(step.key, "entity" | "roles") {
+        } else if matches!(step.key, "entity" | "roles" | "logins") {
             slice.allows(step.needs, &NodePath::tenant(subject.org)) == Ok(true)
         } else {
             let scopes = std::iter::once(NodePath::tenant(subject.org))

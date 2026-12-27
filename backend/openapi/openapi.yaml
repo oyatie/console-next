@@ -3781,6 +3781,47 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+  /api/v1/access/invites/employees:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - access
+      operationId: createEmployeeLogins
+      summary: Make first sign-in codes for many employees at once
+      description: Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
+      security:
+      - bearerAuth: []
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEmployeeLoginsRequest'
+      responses:
+        '200':
+          description: The codes, in the order they are handed out (by team, then name), and who was left out.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateEmployeeLoginsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/access/invites/preview:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -6362,7 +6403,8 @@ paths:
       summary: First sign-in by redeeming a one-time code
       description: First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or
         the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong
-        or expired code returns a single generic 401. Rate-limited per client (IP and optional device). `requires_passkey_setup`
+        or expired code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one
+        reads like a wrong code, and the fifth uses the code up. Rate-limited per client (IP and optional device). `requires_passkey_setup`
         is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
       requestBody:
         required: true
@@ -6383,6 +6425,12 @@ paths:
           description: tenant_inactive — the account's tenant is SUSPENDED or ARCHIVED (the platform tier
             excepted); no session is issued. Checked after the credential is proven, so sign-in start never
             tells the states apart.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: birth_date_required — the code is good but opens only together with the birth date.
           content:
             application/json:
               schema:
@@ -26501,6 +26549,7 @@ paths:
           - people
           - passkey
           - employees
+          - logins
           - roles
           - overtime
           - golive
@@ -43040,7 +43089,7 @@ components:
         ttl_seconds:
           type: integer
           format: int64
-          description: Optional code lifetime in seconds; defaults to 86400 (24 hours).
+          description: Optional code lifetime in seconds, at most a day. Without it a plain employee login with a birth date on file gets seven days (and asks the birth date), one without a birth date gets a day, any other account four hours.
         step_up:
           $ref: '#/components/schemas/PasskeyStepUpAssertion'
           description: The caller's fresh assertion of one of their own passkeys; without it, or when it fails, 401 and
@@ -43058,6 +43107,9 @@ components:
           type: string
         expires_at:
           $ref: '#/components/schemas/Timestamp'
+        asks_birth_date:
+          type: boolean
+          description: The person types their birth date (YYMMDD) beside this code.
     AdminWorkflowRunListResponse:
       type: object
       required:
@@ -48966,6 +49018,105 @@ components:
           $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
           description: Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as
             given.
+    CreateEmployeeLoginsRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - employees
+      additionalProperties: false
+      properties:
+        employees:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            required:
+            - employee_id
+            additionalProperties: false
+            properties:
+              employee_id:
+                $ref: '#/components/schemas/Uuid'
+              sign_in_id:
+                type:
+                - string
+                - 'null'
+                description: Suggestion for a new account; a taken one gets a number behind it. Without one the employee number is taken.
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+    CreateEmployeeLoginsResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - issued
+      - left_out
+      properties:
+        issued:
+          type: array
+          items:
+            type: object
+            required:
+            - employee_id
+            - account_id
+            - name
+            - sign_in_id
+            - otp
+            - expires_at
+            - asks_birth_date
+            - replaced
+            properties:
+              employee_id:
+                $ref: '#/components/schemas/Uuid'
+              account_id:
+                $ref: '#/components/schemas/Uuid'
+              name:
+                type: string
+              employee_number:
+                type:
+                - string
+                - 'null'
+              org_unit:
+                type:
+                - string
+                - 'null'
+              sign_in_id:
+                type:
+                - string
+                - 'null'
+              otp:
+                type: string
+              expires_at:
+                $ref: '#/components/schemas/Timestamp'
+              asks_birth_date:
+                type: boolean
+                description: The person types their birth date (YYMMDD) beside this code.
+              replaced:
+                type: boolean
+                description: An earlier code nobody used has ended with this one.
+        left_out:
+          type: array
+          items:
+            type: object
+            required:
+            - employee_id
+            - reason
+            properties:
+              employee_id:
+                $ref: '#/components/schemas/Uuid'
+              name:
+                type:
+                - string
+                - 'null'
+              reason:
+                type: string
+                x-extensible-enum:
+                - SIGNED_IN
+                - LEFT
+                - NOT_STARTED
+                - STOPPED
+                - HAS_ACCESS
+                - NOT_FOUND
+                description: HAS_ACCESS means the account holds a role; its code is made one person at a time.
     CreateEmployeeRequest:
       type: object
       additionalProperties: false
@@ -65582,6 +65733,11 @@ components:
           type: string
           pattern: ^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{5}-[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{5}$
           description: Canonical newly issued code (case insensitive). Legacy codes are also accepted by exact stored hash until expiry.
+        birth_date:
+          type:
+          - string
+          - 'null'
+          description: Birth date (YYMMDD), for a code that also asks it.
     OtpRedeemResponse:
       type: object
       required:
@@ -65604,6 +65760,9 @@ components:
           type: string
         refresh_expires_at:
           $ref: '#/components/schemas/Timestamp'
+        company_name:
+          type: string
+          description: The company the code belongs to, for the page that follows; only a good code answers it.
         requires_passkey_setup:
           type: boolean
           description: True when the signed-in user has no passkey yet and should enroll one in initial settings.

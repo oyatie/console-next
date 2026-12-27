@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- issued
+- left_out
+properties:
+  issued:
+    type: array
+    items:
+      type: object
+      required:
+      - employee_id
+      - account_id
+      - name
+      - sign_in_id
+      - otp
+      - expires_at
+      - asks_birth_date
+      - replaced
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        account_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        employee_number:
+          type:
+          - string
+          - 'null'
+        org_unit:
+          type:
+          - string
+          - 'null'
+        sign_in_id:
+          type:
+          - string
+          - 'null'
+        otp:
+          type: string
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+        asks_birth_date:
+          type: boolean
+          description: The person types their birth date (YYMMDD) beside this code.
+        replaced:
+          type: boolean
+          description: An earlier code nobody used has ended with this one.
+  left_out:
+    type: array
+    items:
+      type: object
+      required:
+      - employee_id
+      - reason
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type:
+          - string
+          - 'null'
+        reason:
+          type: string
+          x-extensible-enum:
+          - SIGNED_IN
+          - LEFT
+          - NOT_STARTED
+          - STOPPED
+          - HAS_ACCESS
+          - NOT_FOUND
+          description: HAS_ACCESS means the account holds a role; its code is made one person at a time.
