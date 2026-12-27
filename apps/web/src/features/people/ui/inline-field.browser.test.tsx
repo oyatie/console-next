@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { expect as dom } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, type Browser, type Page } from "../../../lib/browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -37,7 +37,7 @@ beforeAll(async () => {
     }],
   });
   await server.listen();
-  browser = await chromium.launch();
+  browser = await browserEngine().launch();
   page = await browser.newPage();
   await page.goto(server.resolvedUrls!.local[0]!);
 }, 60_000);
@@ -50,6 +50,16 @@ test.each([{ isComposing: true }, { isComposing: false, keyCode: 229 }])("an Esc
   await input.dispatchEvent("keydown", { key: "Escape", ...state });
   await dom(input).toHaveValue("typed");
   await dom(input).toBeFocused();
+  await input.press("Escape");
+  await dom(input).toHaveCount(0);
+});
+
+test("what is typed into a quick edit replaces the old value", async () => {
+  const input = page.getByRole("textbox");
+  await page.getByRole("button").first().click();
+  await dom(input).toBeFocused();
+  await page.keyboard.type("010-1234-5678");
+  await dom(input).toHaveValue("010-1234-5678");
   await input.press("Escape");
   await dom(input).toHaveCount(0);
 });
