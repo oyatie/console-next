@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! EXIT's apply-time checks run inside LIFE's transaction, including scheduled exits.
-use super::guards::{check_exit_guards, record_refusal};
+use super::guards::{check_exit_guards, open_reason_may_apply, record_refusal};
 use super::notice::DismissalNotice;
 use crate::lifecycle::title_reason::validate_reason_code;
 use console_hr_application::lifecycle::hooks::{
@@ -34,16 +34,12 @@ impl LifecycleApplyHooks<PgConnection> for ExitLifecycleHooks {
             return terminate_may_apply(None);
         };
         let code: Option<String> = row.get("exit_reason_code");
-        let code = code.ok_or_else(|| {
-            record_refusal(
-                event.org_id,
-                event.employee_id,
-                "apply",
-                "exit_reason_required",
-            );
-            KernelError::validation("an exit reason is required for HR confirmation")
-                .with_code("exit_reason_required")
-        })?;
+        let exit_date: String = row.get("effective_exit_date");
+        let Some(code) = code else {
+            return open_reason_may_apply(tx, event.org_id, event.employee_id, &exit_date)
+                .await
+                .map_err(kernel);
+        };
         let note: String = row.get("site_manager_note");
         let class = validate_reason_code(
             tx,
@@ -77,7 +73,7 @@ impl LifecycleApplyHooks<PgConnection> for ExitLifecycleHooks {
             tx,
             event.org_id,
             event.employee_id,
-            &row.get::<String, _>("effective_exit_date"),
+            &exit_date,
             &class,
             notice.as_ref(),
             "apply",

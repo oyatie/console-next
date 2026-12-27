@@ -97,6 +97,8 @@ mod cancel_tests;
 mod confirm_tests;
 #[path = "exit_guards/hooks.rs"]
 mod hook_tests;
+#[path = "exit_guards/newer_rows.rs"]
+mod newer_rows;
 #[path = "exit_guards/notice_pay.rs"]
 mod notice_pay;
 #[path = "exit_guards/register.rs"]

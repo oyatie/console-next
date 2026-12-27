@@ -52120,9 +52120,10 @@ components:
               format: date
             method:
               type: string
-              enum: [IN_PERSON_SIGNED, CERTIFIED_MAIL, ELECTRONIC]
+              x-extensible-enum: [IN_PERSON, IN_PERSON_SIGNED, CERTIFIED_MAIL, ELECTRONIC]
             evidence_ref:
               type: string
+              description: Empty when none was recorded.
         notice_disposition:
           type: [object, 'null']
           additionalProperties: false

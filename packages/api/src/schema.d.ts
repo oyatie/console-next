@@ -23697,8 +23697,8 @@ export interface components {
                 reason_text: string;
                 /** Format: date */
                 served_on: string;
-                /** @enum {string} */
-                method: "IN_PERSON_SIGNED" | "CERTIFIED_MAIL" | "ELECTRONIC";
+                method: string;
+                /** @description Empty when none was recorded. */
                 evidence_ref: string;
             } | null;
             /** @description The recorded pay-in-lieu or statutory exception disposition. REGISTER_EXCEPTION requires a registered ground_code and a nonblank evidence_ref, checked by the server. */

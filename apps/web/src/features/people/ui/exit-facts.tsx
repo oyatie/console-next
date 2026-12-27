@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
 import { reasonLabel } from "../../../lib/reason-codes";
 import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { DerivedValue } from "../../../ui/field/derived-value";
@@ -35,7 +35,7 @@ export function CaseFacts({ c, full = false }: { c: Case; full?: boolean }) {
         {full && <><dt>{t("exit.field.date")}</dt><dd className={`num ${s.noWrap}`}>{fmtDate(c.effective_exit_date)} <RelDay date={c.effective_exit_date} /></dd></>}
         {/* A report with its exit reason code (BE-EMP-UI) names it; the note is then the circumstances. */}
         {c.exit_reason_code && <><dt>{t("exit.field.reason")}</dt><dd>{reasonLabel("exit_reason", c.exit_reason_code)}</dd></>}
-        <dt>{t(c.exit_reason_code ? "exit.field.circumstances" : "exit.field.note")}</dt><dd><p className={s.quote}>{c.site_manager_note}</p></dd>
+        {c.site_manager_note && <><dt>{t(c.exit_reason_code ? "exit.field.circumstances" : "exit.field.note")}</dt><dd><p className={s.quote}>{c.site_manager_note}</p></dd></>}
         {c.hr_confirmed_at && <><dt>{t("exit.field.hrConfirmer")}</dt><dd>{actor(c.hr_confirmed_by_name)}</dd></>}
       </dl>
       {!full && c.notice_pay && <NoticePayFact disposition={c.notice_disposition} pay={c.notice_pay} dailyWageBasis={c.settlement_package?.daily_wage_basis} />}
@@ -124,14 +124,15 @@ export function SettlementFigures({ pkg }: { pkg: Package }) {
   );
 }
 
-function NoticeRecord({ notice }: { notice: NonNullable<Case["dismissal_notice"]> }) {
+export function NoticeRecord({ notice }: { notice: NonNullable<Case["dismissal_notice"]> }) {
+  const method = `exit.notice.method.${notice.method}`;
   return <section aria-label={t("exit.notice.title")}>
     <h3 className={s.groupTitle}>{t("exit.notice.title")}</h3>
     <KeyValue items={[
       { key: "reason_text", label: t("exit.notice.reason_text"), value: notice.reason_text },
       { key: "served_on", label: t("exit.notice.served_on"), value: fmtDate(notice.served_on) },
-      { key: "method", label: t("exit.notice.method"), value: t(`exit.notice.method.${notice.method}`) },
-      { key: "evidence_ref", label: t("exit.notice.evidence_ref"), value: notice.evidence_ref },
+      { key: "method", label: t("exit.notice.method"), value: isMessageId(method) ? t(method) : notice.method },
+      ...(notice.evidence_ref ? [{ key: "evidence_ref", label: t("exit.notice.evidence_ref"), value: notice.evidence_ref }] : []),
     ]} />
   </section>;
 }

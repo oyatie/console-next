@@ -13,7 +13,7 @@ import { peopleRefusal } from "./register-text";
 import { FactsCard } from "./facts-card";
 import { ProtectedPeriods } from "./exit-protection";
 import { LeaveProtection } from "./legal-preflight";
-import { CaseFacts } from "./exit-facts";
+import { CaseFacts, NoticeRecord } from "./exit-facts";
 
 const queries = vi.hoisted(() => ({ reads: [] as { fixture?: string; enabled?: boolean; end?: string }[], exceptions: true }));
 vi.mock("@tanstack/react-query", () => ({
@@ -161,6 +161,16 @@ test("confirmation leaves notice pay to its live preflight while the saved case 
   const c = { ...guardProps.c, reported_at: "2026-10-23T09:00:00Z", notice_pay: pay };
   expect(renderToStaticMarkup(<CaseFacts c={c} full />)).not.toContain(t("exit.noticePay.owed"));
   expect(renderToStaticMarkup(<CaseFacts c={c} />)).toContain(t("exit.noticePay.owed"));
+});
+
+test("a case a later release wrote reads in words: no text, a notice without evidence, a way unknown here", () => {
+  const facts = renderToStaticMarkup(<CaseFacts c={{ ...guardProps.c, reported_at: "2026-10-23T09:00:00Z", site_manager_note: "" }} />);
+  expect(facts).not.toContain(t("exit.field.circumstances"));
+  const record = (method: string) => renderToStaticMarkup(<NoticeRecord notice={{ ...guardProps.value, method, evidence_ref: "" }} />);
+  expect(record("IN_PERSON")).toContain(t("exit.notice.method.IN_PERSON"));
+  expect(record("IN_PERSON")).not.toContain(t("exit.notice.evidence_ref"));
+  expect(record("COURIER")).toContain("COURIER");
+  expect(record("COURIER")).not.toContain("exit.notice.method");
 });
 
 test("an unprotected leave adds no empty placeholder", () => {

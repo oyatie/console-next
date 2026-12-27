@@ -28,6 +28,7 @@ export const enExit = {
   "exit.notice.method": "Delivery method",
   "exit.notice.evidence_ref": "Evidence reference",
   "exit.notice.required": "Complete the written dismissal notice evidence",
+  "exit.notice.method.IN_PERSON": "In person",
   "exit.notice.method.IN_PERSON_SIGNED": "In person, signed receipt",
   "exit.notice.method.CERTIFIED_MAIL": "Certified mail",
   "exit.notice.method.ELECTRONIC": "Electronic document with receipt record",

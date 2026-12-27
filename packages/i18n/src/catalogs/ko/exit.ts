@@ -30,6 +30,7 @@ export const koExit: Record<keyof typeof enExit, string> = {
   "exit.notice.method": "전달 방법",
   "exit.notice.evidence_ref": "증빙 참조",
   "exit.notice.required": "해고 서면 통지 증빙을 모두 입력하십시오",
+  "exit.notice.method.IN_PERSON": "직접 교부",
   "exit.notice.method.IN_PERSON_SIGNED": "직접 교부·서명 수령",
   "exit.notice.method.CERTIFIED_MAIL": "내용증명",
   "exit.notice.method.ELECTRONIC": "전자문서 + 수신 확인 기록",
