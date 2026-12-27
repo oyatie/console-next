@@ -19058,7 +19058,7 @@ export interface components {
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
-            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, before_start or nothing_recorded; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none; nothing_recorded (not ok) stands where the whole month was before that start */
+            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
             key: string;
             ok: boolean;
             warn?: boolean;
