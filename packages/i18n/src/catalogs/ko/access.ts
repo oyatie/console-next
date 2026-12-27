@@ -80,6 +80,7 @@ export const koAccess: Record<keyof typeof enAccess, string> = {
   "access.preview.can": "할 수 있는 일",
   "access.preview.line": "범위 안 직원의 {domain}: {verbs} 수 있습니다.",
   "access.preview.line.tenant": "{domain}({help}): {verbs} 수 있습니다.",
+  "access.preview.needs": "{domain} {level} 권한도 있어야 합니다.",
   "access.preview.nothing": "아직 선택한 권한이 없습니다.",
   "access.preview.cannot": "할 수 없는 일",
   "access.preview.noExport": "{domains} 내보내기(내려받기·출력)",
