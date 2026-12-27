@@ -194,7 +194,7 @@ impl Harness {
             BootstrapCredentialStore::default()
                 .redeem_otp(&self.runtime, token, OffsetDateTime::now_utc())
                 .await,
-            Err(ProvisioningError::InvalidBootstrapCredential)
+            Err(ProvisioningError::ExpiredBootstrapCredential)
         ));
     }
 }
