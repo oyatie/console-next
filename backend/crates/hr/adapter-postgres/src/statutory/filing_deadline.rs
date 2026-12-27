@@ -7,7 +7,8 @@ use console_compliance_domain::statutory::StatutoryRegister;
 use console_hr_application::statutory::FilingAssessment;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_platform_authz::Principal;
-use sqlx::{Postgres, Row, Transaction, postgres::PgRow};
+use futures::future::BoxFuture;
+use sqlx::{PgConnection, Postgres, Row, Transaction, postgres::PgRow};
 use std::collections::HashMap;
 use time::{
     OffsetDateTime, PrimitiveDateTime,
@@ -21,7 +22,10 @@ pub(super) async fn load(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     query: &FilingQuery,
-    register: &StatutoryRegister,
+    register: impl for<'c> FnOnce(
+        &'c mut PgConnection,
+    ) -> BoxFuture<'c, Result<StatutoryRegister, HrError>>
+    + Send,
     after: Option<Position>,
 ) -> Result<(FilingPage, bool), HrError> {
     sqlx::query("SET LOCAL jit = off")
@@ -29,6 +33,8 @@ pub(super) async fn load(
         .await?;
     let limit = query.page_limit();
     let bounds = super::filing_boundary::load(tx, *principal.org_id.as_uuid(), false).await?;
+    // Asked for here and not earlier: another reader of the same request may be loading it meanwhile.
+    let register = &register(tx.as_mut()).await?;
     let mut candidates = if query.kind.as_deref() == Some("AGE60") {
         Vec::new()
     } else {
