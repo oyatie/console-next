@@ -217,3 +217,18 @@ test("ops recovery inside the Console record pane stays a single region named by
   expect(html.startsWith("<div")).toBe(true);
   expect(html).not.toContain("<section");
 });
+
+test("a scheduled erasure says when it runs, and a failed one what stopped it", () => {
+  i18n.set("ko");
+  state.error = undefined;
+  const request = { id: "e1", target_org_id: org.id, requested_by: "op-1", opened_at: "2026-10-20T00:00:00Z", approved_by: "op-2", approved_at: "2026-10-21T00:00:00Z", cooling_until: "2026-10-24T00:00:00Z", cancelled_at: null, erased_at: null };
+  const facts = { archived: true, legal_hold: false, second_operator_available: true, cooling_hours: 72 };
+  const shown = (over: object, held = {}) => render(<EraseControls org={org} data={{ ...facts, ...held, request: { ...request, ...over } }} />);
+  expect(shown({})).toContain(t("tenants.erase.scheduled"));
+  const failed = shown({ failed_at: "2026-10-24T01:00:00Z", failure: "23503 later_module" });
+  expect(failed).toContain(t("tenants.erase.failed"));
+  expect(failed).toContain("23503 later_module");
+  expect(failed).not.toContain(t("tenants.erase.scheduled"));
+  // A hold placed after the approval is the reason, whatever the last attempt said.
+  expect(shown({}, { legal_hold: true })).toContain(t("tenants.erase.blocked_legal_hold"));
+});

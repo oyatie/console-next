@@ -187,7 +187,7 @@ export function AccessLogPage() {
               setSelected(consoleRows.find(row => row.event_id === id) ?? null);
             }}
             columns={[
-              { id: "actor", header: t("accessLog.actor"), card: "title", rowHeader: true, cell: row => row.actor_name },
+              { id: "actor", header: t("accessLog.actor"), card: "title", rowHeader: true, cell: row => row.actor_erased ? t("audit.actorErased") : row.actor_name },
               { id: "action", header: t("accessLog.action"), card: "fact", cell: row => codeText(`accessLog.action.${row.action}`, row.action) },
               { id: "subjects", header: t("accessLog.subjects"), card: "omit", type: "num", width: 88, cell: row => fmtNumber(row.subject_count) },
               { id: "outcome", header: t("accessLog.outcome"), card: "status", width: 88, cell: row => <Chip tone={row.outcome === "DENIED" ? "danger" : "neutral"}>{t(`accessLog.outcome.${row.outcome}`)}</Chip> },
@@ -206,7 +206,7 @@ export function AccessLogPage() {
           ? {
               id: effectiveSelected.event_id,
               label: t("accessLog.review.inspectorTitle"),
-              title: effectiveSelected.actor_name,
+              title: effectiveSelected.actor_erased ? t("audit.actorErased") : effectiveSelected.actor_name,
               meta: codeText(`accessLog.action.${effectiveSelected.action}`, effectiveSelected.action),
               onClose: () => {
                 setSelected(null);

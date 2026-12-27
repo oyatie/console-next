@@ -17787,6 +17787,8 @@ export interface components {
             /** Format: uuid */
             actor_id: string | null;
             actor_name: string;
+            /** @description The account that acted belonged to a company that has been erased. */
+            actor_erased?: boolean;
             principal_type: string;
             action: string;
             target_type: string;
@@ -28970,6 +28972,8 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             actor_name: string;
+            /** @description The account that acted belonged to a company that has been erased. */
+            actor_erased?: boolean;
             actor_team: string | null;
             action: string;
             field: string | null;
@@ -32633,6 +32637,13 @@ export interface components {
             /** @enum {string|null} */
             removal_refusal?: "tenant_has_data" | "blocked_legal_hold" | null;
             /**
+             * @description OVERDUE is a due erasure that has not erased the tenant; RECONFIRM is one whose approval was taken back.
+             * @enum {string|null}
+             */
+            erase_notice?: "OVERDUE" | "RECONFIRM" | null;
+            /** Format: date-time */
+            erase_notice_since?: string | null;
+            /**
              * @description Derived from live credentials, enrollment and go-live facts.
              * @enum {string}
              */
@@ -36057,6 +36068,10 @@ export interface components {
             cancelled_at: string | null;
             /** Format: date-time */
             erased_at: string | null;
+            /** Format: date-time */
+            failed_at?: string | null;
+            /** @description Refusal code, or SQLSTATE with the table and constraint that stopped the last run. */
+            failure?: string | null;
         };
         TenantGroupInvitationListResponse: {
             items: components["schemas"]["PlatformGroupJoinInvitation"][];
@@ -37993,6 +38008,8 @@ export interface operations {
                             session_id?: string | null;
                             outcome?: string | null;
                             actor_display?: string | null;
+                            /** @description The account that acted belonged to a company that has been erased. */
+                            actor_erased?: boolean;
                             actor_employer?: string | null;
                             /** Format: int32 */
                             row_hash_version?: number;

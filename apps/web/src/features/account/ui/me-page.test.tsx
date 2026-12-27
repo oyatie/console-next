@@ -78,6 +78,7 @@ const state = vi.hoisted(() => ({
       reason_code: "SOCIAL_INSURANCE_FILING",
       target_type: "employee",
     },
+    { event_id: "ev2", occurred_at: "2026-11-02T02:00:00Z", actor_name: "", actor_erased: true, actor_team: null, action: "employee.read", field: "RRN", reason_code: null, target_type: "employee" },
   ],
 }));
 
@@ -199,6 +200,9 @@ test("MePage renders PhoneHub in Console mode with profile, leave, payslip, self
       actor: "HR Team Seoyeon Moon",
       field: t("account.accessLog.field.RRN"),
     }),
+  );
+  expect(consoleDesktop).toContain(
+    t("account.accessLog.viewedField", { actor: t("audit.actorErased"), field: t("account.accessLog.field.RRN") }),
   );
   expect(consoleDesktop).toContain(`${t("reason.rrn_reveal.SOCIAL_INSURANCE_FILING")} · 11-03`);
 

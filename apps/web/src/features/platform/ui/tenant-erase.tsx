@@ -45,6 +45,12 @@ export function EraseControls({
   };
   const close = () => { setOpening(false); setTyped(""); write.reset(); };
   const approveReason = reason ?? (request?.requested_by === operatorId() ? "erase_same_operator" : undefined);
+  const scheduled = {
+    label: t(request?.failed_at ? "tenants.erase.failed" : "tenants.erase.scheduled"),
+    reason: refusal(reason ?? request?.failure ?? "") ?? (request?.failed_at
+      ? t("tenants.erase.failedAt", { at: fmtDateTime(request.failed_at), code: request.failure ?? "" })
+      : t("tenants.erase.coolingUntil", { at: fmtDateTime(request?.cooling_until) })),
+  };
   const banner = <PasskeyError error={write.error} own={refusal} />;
   const dialog = (
     <Dialog open={opening} title={t("tenants.erase.open")} onClose={close} dismissable={!typed && !write.isPending}>
@@ -66,8 +72,8 @@ export function EraseControls({
       if (request.cooling_until) {
         return (
           <DisabledReason
-            control={(p) => <Button size={size} {...p}>{t("tenants.erase.scheduled")}</Button>}
-            reason={t("tenants.erase.coolingUntil", { at: fmtDateTime(request.cooling_until) })}
+            control={(p) => <Button size={size} {...p}>{scheduled.label}</Button>}
+            reason={scheduled.reason}
           >
             {({ control, reason: why }) => children({ banner, controls: <>{control}{cancelBtn}</>, reasons: why, dialog })}
           </DisabledReason>
@@ -116,8 +122,7 @@ export function EraseControls({
   return <>
     {banner}
     {pending ? <>
-      {request.cooling_until ? <DisabledReason control={p => <Button size={size} {...p}>{t("tenants.erase.scheduled")}</Button>}
-        reason={t("tenants.erase.coolingUntil", { at: fmtDateTime(request.cooling_until) })} /> : <>
+      {request.cooling_until ? <DisabledReason control={p => <Button size={size} {...p}>{scheduled.label}</Button>} reason={scheduled.reason} /> : <>
         {approveReason ? <DisabledReason control={p => <Button size={size} {...p}>{t("tenants.erase.approve")}</Button>} reason={refusal(approveReason)} />
           : <Button size={size} disabled={write.isPending} onClick={() => write.mutate("approve")}>{t("tenants.erase.approve")}</Button>}
       </>}

@@ -5,7 +5,8 @@ import { commitLabel } from "../apps/web/src/ui/composer/actions";
 import { bootKo } from "../packages/i18n/src/catalogs/boot";
 import { apiOf, bearerOf } from "./helpers/api";
 import { officeSchedule } from "./helpers/attendance-records";
-import { firstSignIn, go, kstDate, registerEmployee, stepUp, takeCode } from "./flows";
+import { eraseCustomer } from "./helpers/erase";
+import { firstSignIn, go, kstDate, registerEmployee, stepUp, takeCode, unique } from "./flows";
 import { startOperations, tenantInSetup } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -18,16 +19,18 @@ const lastMonth = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slic
 // payslip through the screens, with no second person. The month's attendance closes; payroll reads it as closed (no
 // import of hours); HR enters the salary bank account and the employee confirms it; the only holder approves on a
 // recorded exception after linking their account to an administrator record from the approval itself.
-test("one administrator pays a month from closed attendance to issued payslips", { tag: ["@payroll", "@first-run"] }, async ({ browser }) => {
+test("one administrator pays a month from closed attendance to issued payslips", { tag: ["@payroll", "@first-run"] }, async ({ browser, request }) => {
   test.setTimeout(1_200_000); // a tenant set up through the screens, then a month of payroll from close to payslip
   const { admin } = await tenantInSetup(browser, "solopay", "Solo Payroll Co", false, "HQ", "none");
-  const api = apiOf(admin, bearerOf(admin));
+  const bearer = bearerOf(admin);
+  const api = apiOf(admin, bearer);
   const worker = "Jimin Han";
   await registerEmployee(admin, { name: worker, number: "P-0001", unit: "HQ", hired: kstDate(-120) });
   // The employee has an account, so the payslip reaches them.
   await admin.getByRole("button", { name: t("accounts.invite"), exact: true }).click();
   await stepUp(admin.getByRole("dialog", { name: t("accounts.invite") }), t("uiOverrideSheet.stepUp", { action: t("accounts.invite") }), admin.getByLabel(bootKo["common.oneTimeCode"], { exact: true }));
   const staff = await firstSignIn(browser, await takeCode(admin));
+  const staffBearer = bearerOf(staff);
   await officeSchedule(admin, "direct", `${lastMonth}-01`);
   await startOperations(admin);
   const people = (await (await api("/employees?limit=10")).json()) as { items: { id: string; name: string; employee_number?: string }[] };
@@ -160,5 +163,19 @@ test("one administrator pays a month from closed attendance to issued payslips",
     // The employee opens it.
     await go(staff, "/payslips");
     await expect(staff.getByText(t("payslip.netPay")).first()).toBeVisible();
+  });
+
+  await test.step("the customer leaves: everything it used is erased", async () => {
+    const leave = await apiOf(staff, staffBearer)("/api/v2/leave/requests", "POST", {
+      leave_type: "annual", idempotency_key: crypto.randomUUID(), start_date: kstDate(7), end_date: kstDate(7),
+    });
+    expect(leave.status(), await leave.text()).toBe(201);
+    const document = await admin.request.post("/api/v1/entity-documents", {
+      headers: { authorization: bearer() },
+      multipart: { kind: "BIZ_REG_CERT", file: { name: "certificate.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") } },
+    });
+    expect(document.status(), await document.text()).toBe(201);
+    await eraseCustomer(browser, request, "Solo Payroll Co", unique("solopay"));
+    expect((await api("/employees?limit=1")).status()).toBe(401);
   });
 });

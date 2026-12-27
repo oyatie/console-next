@@ -218,7 +218,7 @@ export function AuditPage() {
                 card: "title",
                 rowHeader: true,
                 width: 112,
-                cell: row => row.actor_display ?? row.actor ?? "—",
+                cell: row => row.actor_erased ? t("audit.actorErased") : row.actor_display ?? row.actor ?? "—",
               },
               {
                 id: "action",

@@ -61,7 +61,7 @@ export function MyAccessLogBody({
         return (
           <ul className="list-plain">
             {data.items.map(item => {
-              const actor = [item.actor_team, item.actor_name].filter(Boolean).join(" ");
+              const actor = item.actor_erased ? t("audit.actorErased") : [item.actor_team, item.actor_name].filter(Boolean).join(" ");
               const field = fieldLabel(item.field);
               const reason = reasonLabel(item.reason_code);
               const when = shortKstDate(item.occurred_at);
