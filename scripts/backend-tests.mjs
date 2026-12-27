@@ -6,13 +6,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasItsLimit } from "./backend-measurements.mjs";
 import { stripRustCommentsAndStringLiterals } from "./check-executed-tests-cfg.mjs";
+import { fillTemplate, useEmptyTemplate } from "./test-database-template.mjs";
 
-export function databaseTests(sources) {
+const DATABASE_TEST = /#\s*\[\s*sqlx\s*::\s*test\b/;
+// Without a migrator (`migrations = false`, or no argument) the test expects a database with nothing in it.
+export const EMPTY_DATABASE_TEST = /#\s*\[\s*sqlx\s*::\s*test\b(?![^\]]*\bmigrat(?:or|ions)\s*=\s*(?!false\b)\S)/;
+export function databaseTests(sources, wanted = DATABASE_TEST) {
   const database = new Set(), ordinary = new Set();
   for (const source of sources) {
     const code = stripRustCommentsAndStringLiterals(source);
     const functions = /((?:#\s*\[[^\]]*\]\s*)+)(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(?:r#)?(\$?\w+)/g;
-    const kind = (attributes) => /#\s*\[\s*sqlx\s*::\s*test\b/.test(attributes) ? database
+    const kind = (attributes) => wanted.test(attributes) ? database
       : /#\s*\[\s*(?:tokio\s*::\s*)?test\s*(?:\]|\()/.test(attributes) ? ordinary : null;
     for (const [, attributes, name] of code.matchAll(functions)) {
       if (!name.startsWith("$")) kind(attributes)?.add(name);
@@ -39,8 +43,8 @@ export function databaseTests(sources) {
 }
 
 const matcher = (value) => `=${value.replace(/[\\),]/g, "\\$&")}`;
-export function classifyTests(list, byPackage) {
-  const selected = [], database = [], ignored = [], ignoredDatabase = [], excluded = [], featureGatedDatabase = [];
+export function classifyTests(list, byPackage, emptyByPackage = byPackage) {
+  const selected = [], database = [], migratedDatabase = [], ignored = [], ignoredDatabase = [], excluded = [], featureGatedDatabase = [];
   const listed = new Map();
   for (const suite of Object.values(list["rust-suites"])) {
     assert.equal(suite.status, "listed", `${suite["binary-id"]}: tests were not listed`);
@@ -57,7 +61,10 @@ export function classifyTests(list, byPackage) {
         ignored.push(id);
         if (requiresDatabase) ignoredDatabase.push(id);
       }
-      else (requiresDatabase ? database : selected).push(id);
+      else {
+        (requiresDatabase ? database : selected).push(id);
+        if (requiresDatabase && !emptyByPackage.get(suite["package-id"]).has(name.split("::").at(-1))) migratedDatabase.push(id);
+      }
     }
     const binary = `binary_id(${matcher(suite["binary-id"])})`;
     if (db.length) excluded.push(db.length === cases.length ? binary : `(${binary} & (${db.map((name) => `test(${matcher(name)})`).join(" | ")}))`);
@@ -69,7 +76,7 @@ export function classifyTests(list, byPackage) {
   assert.ok(selected.length, "zero non-database tests discovered");
   const filter = excluded.length ? `not (${excluded.join(" | ")})` : "all()";
   assert.ok(Buffer.byteLength(filter) < 128 * 1024, "nextest filter exceeds Linux's single-argument limit");
-  return { selected, database, ignored, ignoredDatabase, featureGatedDatabase, filter };
+  return { selected, database, migratedDatabase, ignored, ignoredDatabase, featureGatedDatabase, filter };
 }
 
 const identity = (id) => JSON.stringify(id);
@@ -337,11 +344,15 @@ function main() {
   const defaultArgs = nextestArgs(command.database ? [] : features), featuredArgs = nextestArgs(features);
   // Prebuilt binaries extract into this workspace, where compile-time paths such as CARGO_BIN_EXE_* point.
   const prebuilt = (variant) => ["--archive-file", path.join(command.binaries, `${variant}.tar.zst`), "--extract-to", metadata.workspace_root, "--extract-overwrite", ...config, "--ignore-default-filter"];
+  // The archive leaves its own metadata there, so a second run needs no second extraction.
+  const metadataFile = (name) => path.join(metadata.target_directory, "nextest", `${name}-metadata.json`);
+  const extracted = () => ["--cargo-metadata", metadataFile("cargo"), "--binaries-metadata", metadataFile("binaries"), "--workspace-remap", metadata.workspace_root, "--target-dir-remap", metadata.target_directory, ...config, "--ignore-default-filter"];
   const listed = (variant, args) => command.binaries ? JSON.parse(readFileSync(path.join(command.binaries, `${variant}.json`), "utf8"))
     : cargoJSON(["nextest", "list", ...args, "--message-format", "json"]);
   const packageSources = metadata.packages.filter(pkg => metadata.workspace_members.includes(pkg.id)).map((pkg) => [pkg, sources(path.dirname(pkg.manifest_path))]);
   validateIgnoredTests(packageSources.flatMap(([, files]) => files));
   const byPackage = new Map(packageSources.map(([pkg, files]) => [pkg.id, databaseTests(files)]));
+  const emptyByPackage = new Map(packageSources.map(([pkg, files]) => [pkg.id, databaseTests(files, EMPTY_DATABASE_TEST)]));
   const timings = command.timings && existsSync(command.timings) ? JSON.parse(readFileSync(command.timings, "utf8")) : {};
   if (command.build) {
     const [variant, directory] = command.build, selected = variant === "featured" ? features : [];
@@ -364,16 +375,16 @@ function main() {
   let inventory, defaultInventory;
   if (command.database) {
     // List and prune default test executables before building featured targets to avoid holding two full sets on disk.
-    defaultInventory = classifyTests(listed("default", defaultArgs), byPackage);
+    defaultInventory = classifyTests(listed("default", defaultArgs), byPackage, emptyByPackage);
     pruneTargetExecutables(metadata.target_directory);
-    inventory = classifyTests(listed("featured", featuredArgs), byPackage);
+    inventory = classifyTests(listed("featured", featuredArgs), byPackage, emptyByPackage);
   } else {
     inventory = classifyTests(cargoJSON(["nextest", "list", ...defaultArgs, "--message-format", "json"]), byPackage);
     defaultInventory = inventory;
   }
   const report = path.join(metadata.workspace_root, "target/nextest/ci");
   mkdirSync(report, { recursive: true });
-  for (const name of ["junit.xml", "junit-featured.xml", "junit-default.xml"]) rmSync(path.join(report, name), { force: true });
+  for (const name of ["junit.xml", "junit-featured.xml", "junit-featured-migrated.xml", "junit-default.xml", "junit-default-migrated.xml"]) rmSync(path.join(report, name), { force: true });
   let expected, runs, label, artifact = inventory;
   if (command.database) {
     const ordinaryKeys = new Set(defaultInventory.selected.map(identity));
@@ -397,6 +408,15 @@ function main() {
       { name: "featured", args: command.binaries ? prebuilt("featured") : featuredArgs, tests: featured.filter((id) => selected.has(identity(id))) },
       { name: "default", args: command.binaries ? prebuilt("default") : nextestArgs([], defaultDatabaseTargets(defaultTests)), tests: defaultTests },
     ].filter((run) => run.tests.length);
+    // Tests of a migrated schema run after the others of their variant, on copies of a database that is migrated once.
+    const migrated = new Set([...inventory.migratedDatabase, ...defaultInventory.migratedDatabase].map(identity));
+    runs = runs.flatMap((run) => {
+      const [others, copies] = [false, true].map(copied => run.tests.filter(id => migrated.has(identity(id)) === copied));
+      return [
+        { ...run, tests: others, first: true },
+        { ...run, name: `${run.name}-migrated`, args: command.binaries && others.length ? extracted() : run.args, tests: copies, first: !others.length, copied: true },
+      ].filter((stage) => stage.tests.length);
+    });
     label = "database";
     artifact = { ...inventory, databaseFeaturesEnabled: enabled, defaultOnlyDatabase: defaultOnly, featureOnlyNonDatabase: featureOnly };
     summary(`Rust database tests discovered: ${tests.length} (${featureOnly.length} feature-only non-database, ${enabled.length} enabled by database features, ${defaultOnly.length} requiring the default feature variant); shard ${command.shard}/${command.total} selected ${expected.length} by measured duration (${shard.seconds.toFixed(1)}s estimate).`, env);
@@ -410,12 +430,21 @@ function main() {
     label = "non-database";
   }
   writeFileSync(path.join(report, "inventory.json"), JSON.stringify(artifact, null, 2) + "\n");
+  // sqlx keeps the database of a failed test, 54 MB each: end a broken run before they fill the server's 4 GB of memory.
+  const failures = command.database ? ["--max-fail", "40"] : ["--no-fail-fast"];
   const results = [];
+  // A run that was killed may have left the migrated template in use.
+  if (runs.some((run) => run.copied)) useEmptyTemplate();
   for (const run of runs) {
-    if (command.database && run.name === "default") pruneTargetExecutables(metadata.target_directory);
+    if (run.first && run.name.startsWith("default")) pruneTargetExecutables(metadata.target_directory);
+    if (run.copied) {
+      const filling = performance.now();
+      summary(`Migrated test database: ${fillTemplate()} migrations applied in ${((performance.now() - filling) / 1000).toFixed(1)}s; ${run.tests.length} tests start from a copy.`, env);
+    }
     rmSync(path.join(report, "junit.xml"), { force: true });
     const runStarted = performance.now();
-    const result = spawnSync("cargo", ["nextest", "run", ...run.args, "--no-fail-fast", "--retries", "0", "--run-ignored", "default", "-E", run.filter ?? exactFilter(run.tests)], { ...options, stdio: "inherit" });
+    const result = spawnSync("cargo", ["nextest", "run", ...run.args, ...failures, "--retries", "0", "--run-ignored", "default", "-E", run.filter ?? exactFilter(run.tests)], { ...options, stdio: "inherit" });
+    if (run.copied) useEmptyTemplate();
     assert.ifError(result.error);
     if (command.binaries) summary(`Shard ${command.shard} ${run.name} extraction and execution: ${((performance.now() - runStarted) / 1000).toFixed(1)}s.`, env);
     // Extracted binaries fill the disk most just after a run; report it before pruning.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, globSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -37,6 +37,35 @@ test("SQLx attributes inside test macros classify their generated cases", () => 
   #[test] fn ordinary() {}`;
   assert.deepEqual([...databaseTests([source])], ["first", "second"]);
   assert.throws(() => databaseTests([source.replace("($name:ident, $value:expr)", "($value:expr, $name:ident)")]), /unsupported test macro/);
+});
+
+test("only a test that names its migrations may start from a copy of the migrated database", () => {
+  const source = `#[sqlx::test] async fn bare(pool: PgPool) {}
+    #[sqlx::test(migrations = false)] async fn refused(pool: PgPool) {}
+    #[sqlx::test(migrator = "MIGRATOR")] async fn migrated(pool: PgPool) {}
+    #[sqlx::test(migrations = "../db/migrations")] async fn folder(pool: PgPool) {}
+    #[sqlx::test(fixtures("rows"), migrator = "MIGRATOR")]
+    #[ignore = "owner=db; reason=fixture; expires=2099-01-01"]
+    async fn ignored(pool: PgPool) {}
+    macro_rules! case { ($name:ident) => { #[sqlx::test(migrations = false)] async fn $name(pool: PgPool) {} } }
+    case!(generated);
+    #[test] fn ordinary() {}`;
+  const all = databaseTests([source]), empty = databaseTests([source], backendTests.EMPTY_DATABASE_TEST);
+  assert.deepEqual([...empty].sort(), ["bare", "generated", "refused"]);
+  const names = [...all, "ordinary"], s = suite(names);
+  s.testcases.ignored.ignored = true;
+  const inventory = classifyTests(listing(s), new Map([["example", all]]), new Map([["example", empty]]));
+  assert.deepEqual(inventory.migratedDatabase.map(([, name]) => name).sort(), ["folder", "migrated"]);
+  assert.equal(inventory.database.length, 5);
+  // The same name declared both ways in one package stays on the empty database, where sqlx migrates it as before.
+  const both = databaseTests([source, "#[sqlx::test(migrations = false)] async fn migrated(pool: PgPool) {}"], backendTests.EMPTY_DATABASE_TEST);
+  assert.ok(classifyTests(listing(s), new Map([["example", all]]), new Map([["example", both]])).migratedDatabase.every(([, name]) => name !== "migrated"));
+});
+
+test("the repository still applies every migration to an empty database with sqlx", () => {
+  const source = readFileSync(new URL("../backend/crates/ontology/canonical-adapter-postgres/tests/canonical_table_ownership.rs", import.meta.url), "utf8");
+  assert.ok(databaseTests([source], backendTests.EMPTY_DATABASE_TEST).has("migrated_canonical_tables_have_only_expected_writers"));
+  assert.match(source, /SET SESSION AUTHORIZATION console_app[\s\S]*sqlx::migrate!\("\.\.\/\.\.\/platform\/db\/migrations"\)\s*\.run\(/);
 });
 
 test("custom-role PostgreSQL cases use the same database marker as pool-injected cases", () => {
@@ -376,16 +405,17 @@ else {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("database shards run one prebuilt archive per feature variant and never compile", () => {
+test("database shards extract each feature variant once, migrate one database and never compile", () => {
   const root = mkdtempSync(path.join(tmpdir(), "backend-archives-"));
   try {
     mkdirSync(path.join(root, "bin"));
     mkdirSync(path.join(root, "target/nextest/ci"), { recursive: true });
-    writeFileSync(path.join(root, "lib.rs"), '#[test] fn ordinary() {}\n#[sqlx::test] async fn database(pool: PgPool) {}\n#[cfg(not(feature = "test-postgres"))] #[sqlx::test] async fn default_database() {}\n');
+    writeFileSync(path.join(root, "lib.rs"), '#[test] fn ordinary() {}\n#[sqlx::test] async fn database(pool: PgPool) {}\n#[sqlx::test(migrator = "M")] async fn copied(pool: PgPool) {}\n#[cfg(not(feature = "test-postgres"))] #[sqlx::test(migrator = "M")] async fn default_database() {}\n');
     writeFileSync(path.join(root, "metadata.json"), JSON.stringify({ workspace_root: root, target_directory: path.join(root, "target"), workspace_members: ["example"], packages: [{ id: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [] }] }));
-    writeFileSync(path.join(root, "default-list.json"), JSON.stringify(listing(suite(["ordinary", "database", "default_database"]), { ...suite(["plain"]), "binary-id": "example::plain" })));
-    writeFileSync(path.join(root, "featured-list.json"), JSON.stringify(listing(suite(["ordinary", "database"]))));
+    writeFileSync(path.join(root, "default-list.json"), JSON.stringify(listing(suite(["ordinary", "database", "copied", "default_database"]), { ...suite(["plain"]), "binary-id": "example::plain" })));
+    writeFileSync(path.join(root, "featured-list.json"), JSON.stringify(listing(suite(["ordinary", "database", "copied"]))));
     writeFileSync(path.join(root, "featured.xml"), junit([["example::mixed", "database"]]));
+    writeFileSync(path.join(root, "extracted.xml"), junit([["example::mixed", "copied"]]));
     writeFileSync(path.join(root, "default.xml"), junit([["example::mixed", "default_database"]]));
     writeFileSync(path.join(root, "bin/cargo"), `#!${process.execPath}
 const fs = require('node:fs'), path = require('node:path');
@@ -396,9 +426,20 @@ if (args[0] === 'metadata') process.stdout.write(fs.readFileSync(path.join(root,
 else if (args[1] === 'list') process.stdout.write(fs.readFileSync(path.join(root, variant + '-list.json')));
 else if (args[1] === 'archive') fs.writeFileSync(args[args.indexOf('--archive-file') + 1], variant);
 else {
-  const archive = path.basename(args[args.indexOf('--archive-file') + 1], '.tar.zst');
+  const archive = args.includes('--archive-file') ? path.basename(args[args.indexOf('--archive-file') + 1], '.tar.zst') : 'extracted';
+  fs.appendFileSync(path.join(root, 'stages'), 'run ' + archive + '\\n');
   fs.copyFileSync(path.join(root, archive + '.xml'), path.join(root, 'target/nextest/ci/junit.xml'));
 }
+`, { mode: 0o755 });
+    // Stands for the server: it knows which template is in use and whether the migrations have run.
+    writeFileSync(path.join(root, "bin/docker"), `#!${process.execPath}
+const fs = require('node:fs'), file = require('node:path').join(process.env.FIXTURE_ROOT, 'stages');
+const sql = fs.readFileSync(0, 'utf8'), stages = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\\n') : [];
+const inUse = stages.filter(stage => stage.startsWith('use ')).at(-1) ?? 'use empty';
+const asked = sql.match(/datname = 'console_template_([a-z]+)'/)?.[1], used = sql.match(/console_template_([a-z]+) RENAME TO template1/)?.[1];
+if (asked ? inUse !== 'use ' + asked : sql.includes('shobj_description') && stages.includes('migrate')) process.stdout.write('1');
+if (sql.includes('INSERT INTO public._sqlx_migrations')) fs.appendFileSync(file, 'migrate\\n');
+if (used) fs.appendFileSync(file, 'use ' + used + '\\n');
 `, { mode: 0o755 });
     const binaries = path.join(root, "binaries");
     const calls = () => readFileSync(path.join(root, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(args => args[0] === "nextest");
@@ -420,15 +461,25 @@ else {
       assert.equal(archive.includes("-E") && archive[archive.indexOf("-E") + 1], "binary_id(=example::mixed)");
     }
     rmSync(path.join(root, "calls.jsonl"), { force: true });
-    const shard = spawnSync(process.execPath, [script, "--db", "--shard", "1/1", "--binaries", binaries], { encoding: "utf8", env: { ...env, DATABASE_URL: "postgres://postgres@127.0.0.1/postgres" } });
+    const shard = spawnSync(process.execPath, [script, "--db", "--shard", "1/1", "--binaries", binaries], { encoding: "utf8", env: { ...env, DATABASE_URL: "postgres://postgres@127.0.0.1/postgres", POSTGRES_CONTAINER: "fixture" } });
     assert.equal(shard.status, 0, shard.stdout + shard.stderr);
     const runs = calls();
-    assert.deepEqual(runs.map(args => args[1]), ["run", "run"], "a shard lists from the build's output and builds nothing");
+    assert.deepEqual(runs.map(args => args[1]), ["run", "run", "run"], "a shard lists from the build's output and builds nothing");
+    // The empty template is back before the next stage and at the end, and the migrations ran once.
+    assert.deepEqual(readFileSync(path.join(root, "stages"), "utf8").trim().split("\n"),
+      ["run featured", "migrate", "use migrated", "run extracted", "use empty", "use migrated", "run default", "use empty"]);
+    const reused = runs.splice(1, 1)[0];
+    assert.ok(!reused.includes("--archive-file") && !reused.includes("--extract-to"), "the featured binaries are extracted once");
+    assert.equal(reused[reused.indexOf("--binaries-metadata") + 1], path.join(root, "target/nextest/binaries-metadata.json"));
+    assert.equal(reused[reused.indexOf("--target-dir-remap") + 1], path.join(root, "target"));
+    assert.equal(reused.at(-1), "(binary_id(=example::mixed) & (test(=copied)))");
+    assert.deepEqual(globSync("junit-*.xml", { cwd: path.join(root, "target/nextest/ci") }).sort(), ["junit-default-migrated.xml", "junit-featured-migrated.xml", "junit-featured.xml"]);
     for (const [args, variant, name] of [[runs[0], "featured", "database"], [runs[1], "default", "default_database"]]) {
       assert.equal(args[args.indexOf("--archive-file") + 1], path.join(binaries, `${variant}.tar.zst`));
       // Compile-time paths such as CARGO_BIN_EXE_* resolve only where the binaries were built.
       assert.equal(args[args.indexOf("--extract-to") + 1], root);
-      for (const flag of ["--extract-overwrite", "--ignore-default-filter", "--no-fail-fast"]) assert.ok(args.includes(flag), flag);
+      assert.equal(args[args.indexOf("--max-fail") + 1], "40", "a broken run ends before kept databases fill the server");
+      for (const flag of ["--extract-overwrite", "--ignore-default-filter"]) assert.ok(args.includes(flag), flag);
       for (const flag of ["--workspace", "--locked", "--features", "--test"]) assert.ok(!args.includes(flag), flag);
       assert.equal(args.at(-1), `(binary_id(=example::mixed) & (test(=${name})))`);
     }
@@ -535,6 +586,7 @@ test("the database workflow is tiered, pinned and limited to four duration shard
   assert.deepEqual(dbWorkflow.on.pull_request.paths, [
     ".github/workflows/db-tests.yml",
     "scripts/backend-tests.mjs",
+    "scripts/test-database-template.mjs",
     "scripts/check-payroll-release-gate.mjs",
     "scripts/with-test-seaweedfs.sh",
     "deploy/dev/postgres-init.sh",
@@ -558,6 +610,8 @@ test("the database workflow is tiered, pinned and limited to four duration shard
   const run = job.steps.find((step) => step.run?.includes("scripts/backend-tests.mjs --db"));
   assert.match(run.run, /--shard.*matrix\.shard.*\/4/);
   assert.match(run.run, /--timings/);
+  // The runner has no psql, so the template step reaches the server through its container.
+  assert.equal(run.env.POSTGRES_CONTAINER, "${{ job.services.postgres.id }}");
   assert.equal(dbWorkflow.jobs["db-test-timings"].needs, "db-tests");
   assert.equal(dbWorkflow.jobs["db-test-timings"].if, "${{ always() && needs.db-tests.result != 'cancelled' }}");
   const steps = dbWorkflow.jobs["db-test-timings"].steps;
@@ -781,7 +835,7 @@ test("database reconciliation uses any available shard plan and refuses incomple
   const run = () => spawnSync("bash", ["-e", "-o", "pipefail", "-c", collect.run], { cwd: root, encoding: "utf8" });
   try {
     mkdirSync(path.join(root, "scripts"));
-    for (const name of ["backend-tests.mjs", "backend-measurements.mjs", "check-executed-tests-cfg.mjs"])
+    for (const name of ["backend-tests.mjs", "test-database-template.mjs", "backend-measurements.mjs", "check-executed-tests-cfg.mjs"])
       writeFileSync(path.join(root, "scripts", name), readFileSync(new URL(name, import.meta.url)));
     const results = path.join(root, ".cache/db-test-results");
     for (const shard of [1, 2]) {
