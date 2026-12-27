@@ -211,8 +211,8 @@ test("S23 passkey reset and S25 deactivation deliver their actual server reasons
   await admin.goto("/people?view=accounts");
   await admin.getByRole("row", { name: /이임원/ }).click();
   let panel = admin.getByRole("complementary", { name: "이임원" });
-  await panel.getByRole("button", { name: "패스키 초기화" }).click();
-  await stepUp(admin.getByRole("dialog", { name: "패스키 초기화" }), "패스키로 확인하고 패스키 초기화", admin.getByRole("dialog", { name: "패스키 초기화 로그인 코드" }));
+  await panel.getByRole("button", { name: "새 휴대전화 · 로그인 코드" }).click();
+  await stepUp(admin.getByRole("dialog", { name: "새 휴대전화 · 로그인 코드" }), "패스키로 확인하고 로그인 코드 발급", admin.getByRole("dialog", { name: "새 로그인 코드" }));
   const code = await takeCode(admin);
   const refused = exec.waitForResponse((r) => r.url().endsWith("/auth/token/refresh") && r.status() === 401, { timeout: 15_000 });
   await form.getByRole("button", { name: "퇴직 보고 1명 적용", exact: true }).click();
@@ -229,9 +229,9 @@ test("S23 passkey reset and S25 deactivation deliver their actual server reasons
   await admin.getByRole("row", { name: /이임원/ }).click();
   panel = admin.getByRole("complementary", { name: "이임원" });
   const disabled = admin.waitForResponse((r) => r.request().method() === "POST" && /\/users\/[^/]+\/deactivate$/.test(new URL(r.url()).pathname), { timeout: 15_000 });
-  await panel.getByRole("button", { name: /비활성화/ }).first().click();
-  const confirm = admin.getByRole("dialog", { name: "계정 비활성화", exact: true });
-  await confirm.getByRole("button", { name: "패스키로 확인하고 계정 비활성화" }).click();
+  await panel.getByRole("button", { name: /로그인 차단/ }).first().click();
+  const confirm = admin.getByRole("dialog", { name: "로그인 차단", exact: true });
+  await confirm.getByRole("button", { name: "패스키로 확인하고 로그인 차단" }).click();
   expect((await disabled).ok()).toBe(true);
   const deactivated = again.waitForResponse((r) => r.url().endsWith("/auth/token/refresh") && r.status() === 401, { timeout: 15_000 });
   await nextForm.getByRole("button", { name: "퇴직 보고 1명 적용", exact: true }).click();
@@ -274,8 +274,8 @@ for (const different of [false, true]) {
     await expect.poll(() => drafts(user)).toHaveLength(1);
     await admin.goto("/people?view=accounts");
     await admin.getByRole("row", { name: /김복구계정/ }).click();
-    await admin.getByRole("complementary", { name: "김복구계정" }).getByRole("button", { name: "패스키 초기화" }).click();
-    await stepUp(admin.getByRole("dialog", { name: "패스키 초기화" }), "패스키로 확인하고 패스키 초기화", admin.getByRole("dialog", { name: "패스키 초기화 로그인 코드" }));
+    await admin.getByRole("complementary", { name: "김복구계정" }).getByRole("button", { name: "새 휴대전화 · 로그인 코드" }).click();
+    await stepUp(admin.getByRole("dialog", { name: "새 휴대전화 · 로그인 코드" }), "패스키로 확인하고 로그인 코드 발급", admin.getByRole("dialog", { name: "새 로그인 코드" }));
     const code = await takeCode(admin);
     const keys: string[] = [];
     user.on("request", request => {
