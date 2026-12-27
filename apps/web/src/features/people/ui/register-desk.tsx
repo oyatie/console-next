@@ -38,7 +38,7 @@ const READY: ReadState = { isPending: false, error: null, data: true, refetch: (
 export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvite: (id: string) => void }) {
   const { reg, body, cands, compared, pick } = f;
   const titleId = useId();
-  const { ref, armed, dirty, held, requestClose, onInput } = useSheetDismiss<HTMLElement>({ onClose: f.onClose, pending: reg.isSending, dirty: f.dirty, page: true });
+  const { ref, armed, dirty, held, requestClose, edits } = useSheetDismiss<HTMLElement>({ onClose: f.onClose, pending: reg.isSending, dirty: f.dirty, page: true });
   const { sending, taken, whenQuiet } = useRegisterFocus(f, ref);
   const submit = () => {
     sending();
@@ -71,7 +71,7 @@ export function RegisterDesk({ form: f, onInvite }: { form: RegisterForm; onInvi
         <div className={s.desk} data-sheet-grid-step data-asked={asked || undefined}>
           {/* The form is the work and draws first; the list's column is held for it. */}
           <Suspense fallback={<Pane edge="end" className={s.upcoming}>{null}</Pane>}><RegisterUpcoming today={f.today} /></Suspense>
-          <section ref={ref} aria-labelledby={titleId} className={s.work} onInputCapture={onInput} onChangeCapture={onInput} onFocusCapture={taken}>
+          <section ref={ref} aria-labelledby={titleId} className={s.work} {...edits} onFocusCapture={taken}>
             <div ref={body} className={s.panes}>
               {/* Held rows take no focus, so the pane does: a long form is still scrolled from the keyboard. */}
               {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scroll region needs keyboard access while its fields are inert. */}

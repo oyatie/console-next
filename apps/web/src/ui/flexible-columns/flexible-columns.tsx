@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { ArrowLeft, Maximize2, Minimize2, X } from "lucide-react";
 import { t } from "@console/i18n";
 import { hasUnsavedInput } from "../../experience/dirty-guard";
+import { isTick } from "../../lib/editable";
 import { popupOpen } from "../../lib/pure/popup";
 import { Button, IconButton } from "../button/button";
 import { ROW_SELECTOR } from "../../lib/pure/row-selector";
@@ -183,17 +184,18 @@ export function FlexibleColumns({ list, record, related, onSelect, onOpen, onFin
       else closePane((openRelated ?? openRecord)!);
     };
     document.addEventListener("keydown", onKeyDown, true);
-    root.addEventListener("click", disarm, true);
-    root.addEventListener("input", disarm, true);
+    // A tick is left to its change (onChangeCapture below), as every other field is: this comes before the field's own
+    // handler, and drawing in between would put the field back to its old value.
+    const onClick = (e: Event) => { if (!isTick(e.target)) disarm(); };
+    root.addEventListener("click", onClick, true);
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
-      root.removeEventListener("click", disarm, true);
-      root.removeEventListener("input", disarm, true);
+      root.removeEventListener("click", onClick, true);
     };
   }, [closePane, onFind, openRecord, openRelated, full, onFull, closingKey, armedFor]);
 
   return (
-    <div ref={rootRef} className={s.columns} data-flexible-columns data-depth={depth} data-full={full && depth > 0 || undefined}>
+    <div ref={rootRef} className={s.columns} onChangeCapture={() => setArmedFor(null)} data-flexible-columns data-depth={depth} data-full={full && depth > 0 || undefined}>
       <div ref={listRef} className={s.list}>{list}</div>
       {openRecord && <><Splitter kind="record" container={rootRef} pane={recordRef} /><ColumnPane kind="record" full={full} onFull={!openRelated ? onFull : undefined} pane={openRecord} paneRef={recordRef} listRef={listRef} onCloseRequest={closePane} armed={Boolean(armedFor) && !openRelated} /></>}
       {openRelated && <><Splitter kind="related" container={rootRef} pane={relatedRef} /><ColumnPane kind="related" full={full} onFull={onFull} pane={openRelated} paneRef={relatedRef} listRef={listRef} onCloseRequest={closePane} armed={Boolean(armedFor)} /></>}

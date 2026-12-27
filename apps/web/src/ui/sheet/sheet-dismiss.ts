@@ -112,9 +112,18 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     observer.observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-form-value"] });
     return () => observer.disconnect();
   }, [controlled, refresh]);
-  const onInput = (_event: FormEvent) => {
+  const note = () => {
     refresh();
     disarm();
+  };
+  // Both run together with the field's own handler. Never `onInputCapture`, which runs before it: the sheet would draw in
+  // between and put a field held in state back to its old value, and what was typed is gone. For the same reason a
+  // select's `input`, sent ahead of the `change` its field hears, is left to that one.
+  const edits = {
+    onChangeCapture: note,
+    onInput: (event: FormEvent) => {
+      if (!(event.target instanceof HTMLSelectElement)) note();
+    },
   };
   const onBackdrop = () => {
     if (pending || !isTop()) return;
@@ -198,5 +207,5 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   }, [disarm, onClose]);
   useBackBlock(guarded, dirty, blockBack, shouldCloseOnPop, closeAfterPop, page);
 
-  return { ref, dirty, armed, held, requestClose, onInput, onBackdrop };
+  return { ref, dirty, armed, held, requestClose, edits, onBackdrop };
 }
