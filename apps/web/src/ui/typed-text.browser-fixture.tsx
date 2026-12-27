@@ -28,6 +28,8 @@ function Entry() {
     <input aria-label="Note" required value={draft.note} onChange={e => setDraft({ ...draft, note: e.target.value })} />
     <label><input type="checkbox" checked={draft.urgent} onChange={e => setDraft({ ...draft, urgent: e.target.checked })} />Urgent</label>
     <select aria-label="Kind" value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value })}><option>a</option><option>b</option></select>
+    {/* Held by no state, so choosing in it draws nothing. */}
+    <select aria-label="Undrawn"><option>a</option><option>b</option></select>
   </>;
   const rest = <><output aria-label="Answers">{answers}</output><output aria-label="Sent">{sent}</output></>;
   const save = <Button onClick={send}>Save</Button>;

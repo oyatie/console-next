@@ -51,6 +51,15 @@ test.each(["sheet", "dock-sheet"])("%s asks before it is left right after the fi
   await element(note()).toHaveValue("x");
 });
 
+// Nothing is drawn, and the sheet leaves a list's `input` alone, so only its change tells.
+test.each(["sheet", "dock-sheet"])("%s asks before it is left after a choice that draws nothing", async place => {
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}typed-text-test?in=${place}`, note());
+  await page.getByRole("combobox", { name: "Undrawn" }).press("b");
+  await page.keyboard.press("Escape");
+  await element(page.getByRole("status").filter({ hasText: t("composer.unsaved") })).toBeVisible();
+  await element(page.getByRole("combobox", { name: "Undrawn" })).toHaveValue("b");
+});
+
 test.each(["pane-grid", "flexible-columns"])("%s takes its warning back for a tick, in the list as in the pane", async place => {
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}typed-text-test?in=${place}`, note());
   const warning = page.getByRole("status").filter({ hasText: t("composer.unsaved") });
