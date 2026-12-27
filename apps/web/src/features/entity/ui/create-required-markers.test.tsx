@@ -22,7 +22,7 @@ const required = (name: string) => [...schema(name).match(/^required:\n((?:- [^\
 const address = { road: "등록증 소재지", zip: "06236", detail: "", verified: true };
 const { primary: { brn: completeBrn } } = JSON.parse(readFileSync(new URL("../../../../../../e2e/registration-identifiers.json", import.meta.url), "utf8")) as { primary: { brn: string } };
 const draft = (kind: Draft["bizKind"]): Draft => ({ ...emptyDraft(), bizKind: kind, headOffice: "SAME", businessAddress: address, representatives: ["대표자"] });
-const render = (d: Draft, problems: CreateState["problems"] = {}) => renderToStaticMarkup(<CertForm c={{ draft: d, put: vi.fn(), problems, brnClasses: [], today: "2026-10-24", crnWarn: false, checkAvailability: { available: false } } as unknown as CreateState} />);
+const render = (d: Draft, problems: CreateState["problems"] = {}, setup = false) => renderToStaticMarkup(<CertForm c={{ draft: d, setup, put: vi.fn(), problems, brnClasses: [], today: "2026-10-24", crnWarn: false, checkAvailability: { available: false } } as unknown as CreateState} />);
 const markers = (html: string) => [...html.matchAll(/([^<>]+)<span\b[^>]*>필수<\/span>/g)].map((match) => match[1]!.trim()).sort();
 
 test.each(["entity", "registration"] as const)("%s pending entry hides the number field without a verification status", scope => {
@@ -46,6 +46,12 @@ test.each(["CORPORATION", "INDIVIDUAL"] as const)("%s certificate marks only wha
   const server = [...entity, ...(kind === "CORPORATION" ? [corporation[1]!, corporation[2]!] : [])];
   const expected = [...new Set(server.map((field) => t(fields[field]!)))].sort();
   expect(markers(render(draft(kind)))).toEqual(expected);
+});
+
+test.each(["CORPORATION", "INDIVIDUAL"] as const)("in setup a %s certificate marks the name alone: nothing else stops the save", (kind) => {
+  view.loaded = false;
+  const d = { ...draft(kind), headOffice: "OTHER" as const };
+  expect(markers(render(d, {}, true))).toEqual([t(kind === "CORPORATION" ? "entityCreate.field.corpName" : "entityCreate.field.tradeName")]);
 });
 
 test("the tax-office picker and typed fallback carry the same marker", () => {

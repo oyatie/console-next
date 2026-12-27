@@ -50,9 +50,9 @@ test("paste a list under a 법인, undo it whole, and undo the rest from the his
   await page.getByLabel("9번째 줄 새 이름").fill("품질관리팀");
   await expect(page.getByRole("alert").filter({ hasText: "두 번 있습니다" })).toHaveCount(0);
 
-  // The new 사업장 answers its questions; the commit waits for every one.
+  // In setup the new 사업장 goes with what is answered here; nothing of it has to be.
   const card = page.getByRole("region", { name: "새 사업장 · 오송공장" });
-  await expect(card).toContainText("선택할 항목 4");
+  await expect(card).not.toContainText("선택할 항목");
   await expectAccessible(page, "paste list (questions open)");
   await c.click(radio(card, "원천징수 신고", "본점에서 함께 신고"));
   await c.click(radio(card, "4대보험", "모두 성립 · 번호는 나중에"));

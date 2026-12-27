@@ -72,8 +72,12 @@ const CERTIFICATE_FACTS = ["brn", "openedOn", "businessAddress", "businessTypes"
 const namedReps = (d: Draft) => d.representatives.map((n) => n.trim()).filter(Boolean);
 const headOfficeAddress = (d: Draft) => (d.headOffice === "SAME" ? d.businessAddress : d.headOfficeAddress);
 
-/** Server create requirements: field markers and save readiness share this source. */
-export function createRequirements(d: Draft): EntityGap[] {
+/**
+ * Server create requirements: field markers and save readiness share this source. In setup the name alone is enough: the
+ * rest is recorded as far as it was typed and stays a to-do on the company's record.
+ */
+export function createRequirements(d: Draft, setup = false): EntityGap[] {
+  if (setup) return ["name"];
   const entity: EntityGap[] = ["kind", "name", "representatives", "representationMode"];
   if (d.bizKind === "CORPORATION") {
     if (!isFounding(d)) entity.push("crn");
@@ -100,7 +104,7 @@ const requirementMet: Record<EntityGap | (typeof CERTIFICATE_FACTS)[number], (d:
 };
 
 /** What must still be entered before recording the entity. */
-export const entityGaps = (d: Draft): EntityGap[] => createRequirements(d).filter((field) => !requirementMet[field](d));
+export const entityGaps = (d: Draft, setup = false): EntityGap[] => createRequirements(d, setup).filter((field) => !requirementMet[field](d));
 /** What the certificate still misses; a unique number certificate prints its number, date and place alone. */
 export const registrationGaps = (d: Draft) =>
   CERTIFICATE_FACTS.filter((field) => !requirementMet[field](d) && (d.bizKind !== "ID_NUMBER_ORG" || ["brn", "openedOn", "businessAddress"].includes(field)));

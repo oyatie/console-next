@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OrgStructureNodeServed as Node } from "@console/api/pending";
+import { krAddress } from "../../../reference/entity/domain/address";
 import { nameKey, parseOutline } from "./outline";
 import { planCounts, planOutline } from "./plan";
 import { emptyAnswers, entityOps, openQuestions, orgOps, ready, type SiteAnswers } from "./ops";
@@ -26,8 +27,8 @@ describe("parseOutline", () => {
     expect(shape.by).toBe("path");
   });
   it("regression: puts each path below its own parent, whatever order the lines name them in", () => {
-    const { rows } = parseOutline("오송 본사 > 인사팀\n오송공장 > 생산부\n오송 본사 > 재무팀\n오송공장 > 생산부 > 원료생산1팀");
-    expect(rows.map((r) => `${r.line}:${r.depth}:${r.name}`)).toEqual(["1:0:오송 본사", "1:1:인사팀", "3:1:재무팀", "2:0:오송공장", "2:1:생산부", "4:2:원료생산1팀"]);
+    const { rows } = parseOutline("Main > People\nPlant > Production\nMain > Finance\nPlant > Production > Line 1");
+    expect(rows.map((r) => `${r.line}:${r.depth}:${r.name}`)).toEqual(["1:0:Main", "1:1:People", "3:1:Finance", "2:0:Plant", "2:1:Production", "4:2:Line 1"]);
   });
   it("compares names in NFC only, never by similarity", () => {
     expect(nameKey(" 서울본사 ".normalize("NFD"))).toBe("서울본사");
@@ -80,12 +81,21 @@ describe("ops", () => {
     expect(ready(plan, { wp3: a })).toBe(true);
   });
   // In setup a new workplace is added by its name alone: the server keeps a draft, completed on its record later.
-  it("in setup needs no answer of a new workplace and sends its name alone until it is fully answered", () => {
+  it("in setup needs no answer of a new workplace and sends every answer it was given", () => {
+    const sent = (answers: Partial<SiteAnswers>) => entityOps({ kind: "entity", node: entity }, plan, { wp3: { ...emptyAnswers(), ...answers } }, false, "", true)[0]!.workplace!;
+    const { name } = plan.find((r) => r.at === 3)!;
     expect(ready(plan, {}, "", true)).toBe(true);
-    const named = { op: "CREATE_WORKPLACE", ref: "wp3", legal_entity_id: "E", workplace: { name: plan.find((r) => r.at === 3)!.name } };
-    expect(entityOps({ kind: "entity", node: entity }, plan, {}, true, "", true)).toEqual([named]);
-    expect(entityOps({ kind: "entity", node: entity }, plan, { wp3: { ...a, address: null } }, true, "", true)).toEqual([named]);
-    expect(entityOps({ kind: "entity", node: entity }, plan, { wp3: a }, true, "", true)[0]!.workplace!.insurance).toBeDefined();
+    expect(entityOps({ kind: "entity", node: entity }, plan, {}, true, "", true)).toEqual([{ op: "CREATE_WORKPLACE", ref: "wp3", legal_entity_id: "E", workplace: { name } }]);
+    expect(sent({ openedOn: "2026-10-01" })).toEqual({ name, opened_on: "2026-10-01" });
+    expect(sent({ withholding: "HEAD" })).toEqual({ name, withholding_mode: "HEAD_OFFICE" });
+    expect(sent({ insurance: "MAIN" })).toEqual({ name });
+    expect(sent({ insurance: "LATER", address: addr })).toEqual({ name, same_address_as_registration: false, address: krAddress(addr), insurance: { shortcut: "ALL_ESTABLISHED_NUMBERS_LATER", insurers: [] } });
+  });
+  it("in setup holds only for an address the server would refuse", () => {
+    const vague = { ...emptyAnswers(), address: { ...addr, road: "1 Osong-ro" } };
+    expect(openQuestions(emptyAnswers(), true)).toBe(0);
+    expect(openQuestions(vague, true)).toBe(1);
+    expect(ready(plan, { wp3: vague }, "", true)).toBe(false);
   });
   it("writes the 사업장 first and places 부서 by the refs it returns", () => {
     const ent = entityOps({ kind: "entity", node: entity }, plan, { wp3: a }, true);

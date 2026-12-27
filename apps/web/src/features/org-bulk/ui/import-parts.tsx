@@ -69,9 +69,9 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
   }, [found.data, found.isSuccess, numbers]);
   const plan = useMemo(() => importPlan(rows, ents, items, answered, heads), [rows, ents, items, answered, heads]);
   const sum = plan.byEntity.map((b) => planCounts(b.rows)).reduce((a, c) => ({ sites: a.sites + c.workplaces, depts: a.depts + c.depts, links: a.links + c.links }), { sites: 0, depts: 0, links: 0 });
-  // The import applies during setup, where a new workplace's answers are optional: one not fully answered goes by its name.
+  // The import applies during setup, where a new workplace's answers are optional: it goes with what was answered.
   const setup = !operating;
-  const questions = setup ? 0 : plan.byEntity.reduce((n, b, i) => n + b.rows.filter((r) => r.level === "workplace" && r.status === "create").reduce((m, r) => m + openQuestions(answers[wpRef(r.at, entityPrefix(i))] ?? emptyAnswers()), 0), 0);
+  const questions = plan.byEntity.reduce((n, b, i) => n + b.rows.filter((r) => r.level === "workplace" && r.status === "create").reduce((m, r) => m + openQuestions(answers[wpRef(r.at, entityPrefix(i))] ?? emptyAnswers(), setup), 0), 0);
 
   const pickSheet = (sheets: Sheet[], i: number) => {
     const g = sheets[i]!.rows;
@@ -144,7 +144,7 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
         }} cols={cols} onCols={setCols} />
       )}
       {step === "values" && <ImportValues items={items} picks={answered} onPick={(k, p) => setPicks((x) => ({ ...x, [k]: p }))} ents={ents} rowCount={rows.length} />}
-      {step === "preview" && <ImportPreview plan={plan} answers={answers} onAnswer={(ref, a) => setAnswers((x) => ({ ...x, [ref]: a }))} />}
+      {step === "preview" && <ImportPreview plan={plan} setup={setup} answers={answers} onAnswer={(ref, a) => setAnswers((x) => ({ ...x, [ref]: a }))} />}
       {step === "apply" && done && (
         <div className={s.body}>
           <CommittedReceipt committed={done.c} message={t("orgBulk.import.done", { sites: done.sites, depts: done.depts })} again={restart} againLabel={t("orgBulk.import.again")} />

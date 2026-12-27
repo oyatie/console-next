@@ -21,9 +21,12 @@ export const emptyAnswers = (): SiteAnswers => ({ withholding: null, insurance: 
 const placed = (a: SiteAnswers) => a.address !== null && !lacksDistrict(a.address);
 export const answered = (a: SiteAnswers) =>
   a.withholding !== null && a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null) && placed(a) && a.openedOn !== "";
-/** How many of the questions are still open (the card's "n to choose"). */
-export const openQuestions = (a: SiteAnswers) =>
-  [a.withholding !== null, a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null), placed(a), a.openedOn !== ""].filter((x) => !x).length;
+/**
+ * How many of the questions still hold the save (the card's "n to choose"). In setup none has to be answered; only a typed
+ * address the server refuses does.
+ */
+export const openQuestions = (a: SiteAnswers, setup = false) =>
+  setup ? Number(a.address !== null && !placed(a)) : [a.withholding !== null, a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null), placed(a), a.openedOn !== ""].filter((x) => !x).length;
 
 const INSURERS = ["NPS", "NHIS", "EI", "IACI"] as const;
 // PART_OF goes as ESTABLISHED_NUMBER_PENDING (an ESTABLISHED row needs its own management number, which a unit that
@@ -39,23 +42,29 @@ const unitRef = (at: number, prefix: string) => `${prefix}u${at}`;
 
 /**
  * The new workplace as CREATE_WORKPLACE ops (empty when the root is a workplace or nothing new). `corp`: a corporation files
- * at its head office by statute, so only the exception is sent. `setup`: a new workplace not fully answered goes by its name
- * alone, which the server keeps as a draft whose answers, address and opening date are completed on its record.
+ * at its head office by statute, so only the exception is sent. `setup`: a new workplace goes with what was answered; the
+ * server keeps it as a draft, and the rest is completed on its record.
  */
 export function entityOps(root: PlanRoot, rows: PlanRow[], answers: Record<string, SiteAnswers>, corp: boolean, prefix = "", setup = false): EntitySetupOp[] {
   if (root.kind !== "entity") return [];
   return rows
     .filter((r) => r.level === "workplace" && r.status === "create")
     .map((r) => {
-      const a = answers[wpRef(r.at, prefix)];
-      if (setup && !(a && answered(a))) return { op: "CREATE_WORKPLACE", ref: wpRef(r.at, prefix), legal_entity_id: root.node.id, workplace: { name: r.name } };
-      if (!a) throw new Error("unanswered workplace");
-      const withholding: WithholdingMode | null = a.withholding === "OWN" ? "OWN_INDEPENDENT_ACCOUNTS" : corp ? null : "HEAD_OFFICE";
+      const a = answers[wpRef(r.at, prefix)] ?? emptyAnswers();
+      if (!setup && !answered(a)) throw new Error("unanswered workplace");
+      const withholding: WithholdingMode | null = a.withholding === "OWN" ? "OWN_INDEPENDENT_ACCOUNTS" : corp || a.withholding === null ? null : "HEAD_OFFICE";
+      const insured = a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null);
       return {
         op: "CREATE_WORKPLACE",
         ref: wpRef(r.at, prefix),
         legal_entity_id: root.node.id,
-        workplace: { name: r.name, same_address_as_registration: false, address: krAddress(a.address!), opened_on: a.openedOn, withholding_mode: withholding, insurance: insurance(a) },
+        workplace: {
+          name: r.name,
+          ...(a.address ? { same_address_as_registration: false, address: krAddress(a.address) } : {}),
+          ...(a.openedOn ? { opened_on: a.openedOn } : {}),
+          ...(a.withholding ? { withholding_mode: withholding } : {}),
+          ...(insured ? { insurance: insurance(a) } : {}),
+        },
       };
     });
 }
@@ -82,9 +91,9 @@ export function orgOps(root: PlanRoot, rows: PlanRow[], workplaceIds: Record<str
     });
 }
 
-/** Whether the plan can be committed: nothing left to fix and every new workplace answered (optional in setup). */
+/** Whether the plan can be committed: nothing left to fix and no question of a new workplace that holds it. */
 export const ready = (rows: PlanRow[], answers: Record<string, SiteAnswers>, prefix = "", setup = false) =>
   rows.length > 0 &&
   rows.every((r) => r.status === "link" || r.status === "create") &&
   rows.some((r) => r.status === "create") &&
-  (setup || rows.filter((r) => r.level === "workplace" && r.status === "create").every((r) => answers[wpRef(r.at, prefix)] && answered(answers[wpRef(r.at, prefix)]!)));
+  rows.filter((r) => r.level === "workplace" && r.status === "create").every((r) => !openQuestions(answers[wpRef(r.at, prefix)] ?? emptyAnswers(), setup));

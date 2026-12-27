@@ -16,7 +16,7 @@ const deptCount = (n: { kind: string; children: readonly { kind: string; childre
  * S7 preview: the row funnel, the new workplaces' questions first (nothing preselected), the rows with errors, and per
  * legal entity the tree the import would leave — linked, new, in text (D16). Nothing outside the file is touched.
  */
-export function ImportPreview({ plan, answers, onAnswer }: { plan: ImportPlan; answers: Record<string, SiteAnswers>; onAnswer: (ref: string, a: SiteAnswers) => void }) {
+export function ImportPreview({ plan, setup, answers, onAnswer }: { plan: ImportPlan; setup: boolean; answers: Record<string, SiteAnswers>; onAnswer: (ref: string, a: SiteAnswers) => void }) {
   const sum = plan.byEntity.map((b) => planCounts(b.rows)).reduce((a, c) => ({ workplaces: a.workplaces + c.workplaces, depts: a.depts + c.depts, links: a.links + c.links, fix: 0 }), { workplaces: 0, depts: 0, links: 0, fix: 0 });
   const untouched = plan.byEntity.reduce((n, b) => n + deptCount(b.entity) - b.rows.filter((r) => r.status === "link" && r.level === "dept").length, 0);
   return (
@@ -51,7 +51,7 @@ export function ImportPreview({ plan, answers, onAnswer }: { plan: ImportPlan; a
             .map((r) => {
               const ref = wpRef(r.at, entityPrefix(i));
               const mains = b.entity.children.filter((w) => w.kind === "WORKPLACE").map((w) => ({ id: w.id, name: w.name }));
-              return <SiteCard key={ref} name={`${r.name} · ${b.entity.name}`} value={answers[ref] ?? emptyAnswers()} onChange={(a) => onAnswer(ref, a)} mains={mains} />;
+              return <SiteCard key={ref} name={`${r.name} · ${b.entity.name}`} value={answers[ref] ?? emptyAnswers()} onChange={(a) => onAnswer(ref, a)} mains={mains} setup={setup} />;
             }),
         )}
         {plan.errors.length > 0 && (

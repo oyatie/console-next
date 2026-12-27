@@ -37,7 +37,7 @@ const CERT_LISTS = ["ksic", "admin_region", "tax_office"] as const;
  */
 export function CertForm({ c, onOpenTaken }: { c: CreateState; onOpenTaken?: () => void }) {
   const { draft: d, put, problems: p } = c;
-  const required = new Set(createRequirements(d));
+  const required = new Set(createRequirements(d, c.setup));
   const ind = d.bizKind === "INDIVIDUAL";
   const place = useAddressSearch();
   const head = useAddressSearch();

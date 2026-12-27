@@ -40,11 +40,10 @@ export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node 
   const { rows: outline, shape } = useMemo(() => parseOutline(text), [text]);
   const plan = useMemo(() => planOutline(root, outline, names), [root, outline, names]);
   const counts = planCounts(plan);
-  // In setup a new workplace's answers are optional: one not fully answered goes by its name alone, and its answers,
-  // address and opening date are completed on its record.
+  // In setup a new workplace's answers are optional: it goes with what was answered, and the rest is completed on its record.
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const newSites = plan.filter((r) => r.level === "workplace" && r.status === "create");
-  const open = setup ? 0 : newSites.reduce((n, r) => n + openQuestions(answers[wpRef(r.at)] ?? emptyAnswers()), 0);
+  const open = newSites.reduce((n, r) => n + openQuestions(answers[wpRef(r.at)] ?? emptyAnswers(), setup), 0);
   const mains = entity.children.filter((w) => w.kind === "WORKPLACE").map((w) => ({ id: w.id, name: w.name }));
   const commit = useCommand({
     run: (_: undefined, key: string) => commitBatches(key, entityOps(root, plan, answers, corp, "", setup), (ids) => orgOps(root, plan, ids), memo.current),
@@ -98,7 +97,7 @@ export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node 
   const railSection = (flat = false) => (
     <aside className={s.rail}>
       {newSites.map((r) => (
-        <SiteCard key={r.at} name={r.name} value={answers[wpRef(r.at)] ?? emptyAnswers()} onChange={(v) => setAnswers((x) => ({ ...x, [wpRef(r.at)]: v }))} mains={mains} />
+        <SiteCard key={r.at} name={r.name} value={answers[wpRef(r.at)] ?? emptyAnswers()} onChange={(v) => setAnswers((x) => ({ ...x, [wpRef(r.at)]: v }))} mains={mains} setup={setup} />
       ))}
       <section className={flat ? s.card : `card ${s.card}`}>
         <h2 className={s.cardHead}>{t("orgBulk.summary.title")}</h2>

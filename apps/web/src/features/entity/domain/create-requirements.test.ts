@@ -20,6 +20,13 @@ test("create field markers follow the server's required set and corporation rule
   expect(createRequirements(draft({ representatives: ["한 대표"] }))).toContain("representationMode");
 });
 
+test("in setup a company is recorded with its name alone, whatever else is missing", () => {
+  const d = { ...emptyDraft(), name: "Hanbit Bio", bizKind: "CORPORATION" as const, representatives: ["First", "Second"] };
+  expect(createRequirements(d, true)).toEqual(["name"]);
+  expect(entityGaps(d, true)).toEqual([]);
+  expect(entityGaps({ ...d, name: " " }, true)).toEqual(["name"]);
+});
+
 test("a complete certificate has what its schema says one has", () => {
   const facts = schema("RegistrationInput").match(/A complete one has ([\s\S]*?)\. A create/)![1]!.match(/[a-z]+(?:_[a-z]+)*/g)!.filter((word) => word in fields || word === "brn");
   expect(registrationGaps(emptyDraft()).toSorted()).toEqual([...mapped(facts.filter((word) => word !== "brn")), "brn"].sort());
