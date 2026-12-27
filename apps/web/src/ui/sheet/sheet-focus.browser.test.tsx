@@ -44,8 +44,8 @@ beforeAll(async () => {
   await mounted.page.addInitScript(() => {
     const now = MessagePort.prototype.postMessage;
     MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
-      if (window.event?.type === "message") setTimeout(() => now.call(this, message, []), 80);
-      else now.call(this, message, []);
+      if (window.event?.type === "message") setTimeout(() => now.call(this, message), 80);
+      else now.call(this, message);
     };
   });
 }, 60_000);
