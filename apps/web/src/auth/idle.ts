@@ -1,7 +1,7 @@
 // The server enforces the idle timeout. This module reports user activity and computes the warning shown by IdleGuard.
 import type { QueryClient } from "@tanstack/react-query";
-import { api, lastReported, lastTouch, session, touch } from "@console/api";
-import { recoveryDraftText, syncDraftPrincipal } from "../lib/react/draft-owner";
+import { api, lastReported, lastTouch, refresh, session, touch } from "@console/api";
+import { foreignEntry, ownDocument, recoveryDraftText, stampEntry, syncDraftPrincipal } from "../lib/react/draft-owner";
 import { clearRecentDestinations } from "../shell/recent-destinations";
 import { shutOut } from "./session-recovery";
 
@@ -37,7 +37,14 @@ export function idleCutoff(last: number | null, timeoutMs: number | null, now: n
 export function watchSession(qc: QueryClient, signedOut: () => void) {
   const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("console.session") : null;
   channel?.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
-    if (!data || typeof data !== "object" || !("previous" in data) || !("principal" in data)) return;
+    if (!data || typeof data !== "object") return;
+    // The windows share one server session: it ends and comes back in all of them at once.
+    if ("lost" in data) {
+      if (data.lost !== session.principal || session.lost) return;
+      return session.expire("reason" in data && typeof data.reason === "string" ? data.reason : null);
+    }
+    if ("resumed" in data) return void (data.resumed === session.principal && session.lost && refresh({ resumed: true }).catch(() => undefined));
+    if (!("previous" in data) || !("principal" in data)) return;
     if (data.principal === null && data.previous === session.principal)
       session.expire("reason" in data && typeof data.reason === "string" ? data.reason : "session_signed_out_elsewhere");
     else if (typeof data.principal === "string" && session.principal !== null && data.principal !== session.principal) session.set(null);
@@ -62,10 +69,15 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
 
   let principal: string | null = null;
   let wasLost = false;
+  // The browser may keep a document for Back that another person took over.
+  globalThis.window?.addEventListener("pageshow", (e) => { if (e.persisted && session.principal && !ownDocument(session.principal)) location.reload(); });
   session.subscribe(() => {
     // Shut out for good: nothing of the screen stays, except where typed text can still be copied (auth/ReAuth.tsx).
     if (session.lost && shutOut(session.ended) && !recoveryDraftText()) return session.leave();
-    if (session.lost) return void (wasLost = true);
+    if (session.lost) {
+      if (!wasLost && session.principal) channel?.postMessage({ lost: session.principal, reason: session.ended });
+      return void (wasLost = true);
+    }
     const next = session.token ? session.principal : null;
     // A cold refused refresh has not identified anyone; only a known account or its explicit sign-out decides ownership.
     if (next !== null || principal !== null) syncDraftPrincipal(next);
@@ -78,8 +90,18 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
       qc.clear();
       // The palette's recent screens can name another person's records; they end with the account.
       clearRecentDestinations();
+      // A sign-in after a sign-out goes on to its own page, which asks for the new document (lib/react/session.ts).
+      const own = next === null || ownDocument(next);
       if (replaced) return location.assign(session.claims?.platform ? "/platform" : "/");
+      if (next && own) {
+        if (foreignEntry(next)) return location.replace(location.pathname);
+        // A page loaded anew ran its guard before anybody was known.
+        stampEntry(next);
+      }
       if (!next) signedOut();
-    } else if (resumed && next) void qc.invalidateQueries();
+    } else if (resumed && next) {
+      channel?.postMessage({ resumed: next });
+      void qc.invalidateQueries();
+    }
   });
 }

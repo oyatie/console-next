@@ -357,8 +357,8 @@ let inflight: Promise<boolean> | null = null;
  * network error, 429 or 5xx rejects instead and never ends the session (decisions #8c). While the session is
  * lost, nothing is sent: only a sign-in restores it.
  */
-export function refresh(): Promise<boolean> {
-  if (lost) return Promise.resolve(false);
+export function refresh({ resumed = false } = {}): Promise<boolean> {
+  if (lost && !resumed) return Promise.resolve(false);
   inflight ??= (async () => {
     const p = platform();
     const rotate = async () => {

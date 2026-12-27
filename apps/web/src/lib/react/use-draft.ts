@@ -29,7 +29,7 @@ export function readDraft<T extends Fields>(key: string, initial: T): { base: T;
 }
 
 /** Per-tab base + input, owned by an account, route, record and form. */
-export function useDraft<T extends Fields>(opts: { route: string; record: string; form: string; initial: T; text: (value: T) => string }) {
+export function useDraft<T extends Fields>(opts: { route: string; record: string; form: string; initial: T; text?: (value: T) => string }) {
   const format = opts.text;
   const principal = useSyncExternalStore(session.subscribe, () => session.principal);
   const key = draftKey(principal ?? "", opts.route, opts.record, opts.form);
@@ -38,7 +38,7 @@ export function useDraft<T extends Fields>(opts: { route: string; record: string
   const [writeProblem, setWriteProblem] = useState<Problem>(null);
   useLayoutEffect(() => {
     if (!principal) return;
-    return registerDraft(key, { principal, text: () => format(state.yours) });
+    return registerDraft(key, { principal, text: format && (() => format(state.yours)) });
   }, [key, principal, format, state.yours]);
   useEffect(() => {
     let live = true;

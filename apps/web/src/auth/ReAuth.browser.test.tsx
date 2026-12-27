@@ -23,6 +23,7 @@ beforeAll(async () => {
         import {useRoutePresentation} from '/apps/web/src/lib/react/announce.ts';
         import {consentDestination} from '/apps/web/src/lib/react/session.ts';
         import {IdleGuard} from '/apps/web/src/auth/IdleGuard.tsx';
+        import {watchSession} from '/apps/web/src/auth/idle.ts';
         import '/apps/web/src/app.css';
         import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
         import {createMemoryHistory,createRootRoute,createRoute,createRouter,RouterProvider} from '@tanstack/react-router';
@@ -30,6 +31,8 @@ beforeAll(async () => {
         import {SetupPasskey} from '/apps/web/src/auth/SetupPasskey.tsx';
         configure({baseUrl:location.origin,refresh:{kind:'cookie'},passkeys:{get:async()=>null,create:async()=>null,autofill:async()=>false}});
         await loadCatalog('ko');
+        const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+        if(location.search.includes('watch')) watchSession(client,()=>undefined);
         session.set({access_token:'h.'+btoa(JSON.stringify({sub:'user',org:'tenant'}))+'.s',requires_passkey_setup:false});
         const search=new URLSearchParams(location.search);
         if(search.has('draft')) registerDraft('draft',{principal:session.principal,text:()=> '작성 중인 퇴직 경위'});
@@ -54,6 +57,8 @@ beforeAll(async () => {
         }
         // A screen with a sheet over it, as the app draws one beside the router's root.
         if(search.has('screen')) {
+          window.heard=[];
+          for(const [on,phase] of [[window,false],[document,true],[document,false]]) on.addEventListener('keydown',event=>window.heard.push(event.key),phase);
           const Screen=({children})=>{ useRoutePresentation('/screen',true); return children; };
           view=h('div',null,h(Screen,null,h('main',null,h('h1',null,'Pay register'),h('b',{style:{visibility:'visible'}},'2,857,500'),h('input',{'aria-label':'Note'}))),h(Recovery));
           document.body.insertAdjacentHTML('beforeend','<div class="overlay" id="sheet">Account number</div>');
@@ -61,7 +66,7 @@ beforeAll(async () => {
         // The app's font policy and boot (main.tsx) never swap a face into a drawn screen; this server keeps the upstream swap
         // faces, so they load before the first render, or one landing later rewraps text under a measurement.
         await Promise.allSettled([...document.fonts].map(face=>face.load()));
-        createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client:new QueryClient({defaultOptions:{queries:{retry:false}}})},view));
+        createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},view));
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] !== "/reauth-test") return next();
@@ -126,6 +131,65 @@ test("an ended session shows nothing of the screen or the sheet over it, and the
   await expect.poll(() => page.title()).toBe("Another person · Console");
   expect(await note.inputValue()).toBe("half a note");
   await expect.poll(() => note.evaluate(el => el === document.activeElement)).toBe(true);
+});
+
+test("no key of the page behind answers while it is locked, and the dialog's own keys do", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}reauth-test?screen`);
+  const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard.splice(0));
+  await page.getByRole("textbox", { name: "Note" }).focus();
+  await page.keyboard.press("Control+k");
+  expect(await heard()).toContain("k");
+  await page.evaluate(() => (window as unknown as { end: (reason: string) => void }).end("session_deactivated"));
+  await page.getByRole("dialog").waitFor();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-lock]") !== null)).toBe(true);
+  await heard();
+  for (const key of ["Control+k", "Meta+k", "Control+Enter", "Alt+Enter", "Escape", "/", "j", "ArrowDown", "F2"]) await page.keyboard.press(key);
+  expect((await heard()).filter(key => !["Control", "Meta", "Alt"].includes(key))).toEqual([]);
+  let out = 0;
+  await page.route("**/api/v1/auth/logout", route => { out++; return route.fulfill({ status: 204 }); });
+  await page.keyboard.press("Tab");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("BUTTON");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => out).toBe(1);
+  await page.unroute("**/api/v1/auth/logout");
+});
+
+test("an ended session closes the person's other window too, and one sign-in opens both", async () => {
+  const other = await page.context().newPage();
+  const pair = { access_token: `h.${btoa(JSON.stringify({ sub: "user", org: "tenant" }))}.s`, token_type: "Bearer", refresh_expires_at: "2099-01-01T00:00:00Z", requires_passkey_setup: false };
+  await other.route("**/api/v1/auth/token/refresh", route => route.fulfill({ json: pair }));
+  for (const each of [page, other]) {
+    await each.goto(`${server.resolvedUrls!.local[0]}reauth-test?screen&watch`);
+    await each.getByRole("textbox", { name: "Note" }).waitFor();
+  }
+  await page.evaluate(() => (window as unknown as { end: (reason: string) => void }).end("session_idle_expired"));
+  await other.getByRole("dialog").waitFor();
+  await page.evaluate(() => (window as unknown as { signInAgain: () => void }).signInAgain());
+  await expect.poll(() => other.getByRole("dialog").count()).toBe(0);
+  await other.close();
+});
+
+test.each(["a minute later", "at the first touch"])("a machine woken offline after the idle time shows nothing %s", async when => {
+  const asleep = await page.context().newPage();
+  await asleep.clock.install();
+  await asleep.route("**/api/v1/settings", route => route.fulfill({ json: { items: [{ key: "auth.idle_timeout_minutes", value: 30 }] } }));
+  await asleep.route("**/api/v1/auth/token/refresh", route => route.abort());
+  await asleep.route("**/api/v1/users/me", route => route.abort());
+  const read = asleep.waitForResponse("**/api/v1/settings");
+  await asleep.goto(`${server.resolvedUrls!.local[0]}reauth-test?screen&watch`);
+  await read;
+  const note = asleep.getByRole("textbox", { name: "Note" });
+  await note.fill("half a note");
+  await note.press("a");
+  await asleep.clock.runFor(1_000);
+  expect(await asleep.getByRole("dialog").count()).toBe(0);
+  // The clock moves on while every timer stands still.
+  await asleep.clock.setSystemTime(await asleep.evaluate(() => Date.now()) + 3 * 3_600_000);
+  if (when === "a minute later") await asleep.clock.runFor(60_000);
+  else await note.press("b");
+  await asleep.clock.runFor(1_000);
+  await asleep.getByRole("dialog").waitFor();
+  await asleep.close();
 });
 
 test("a slip's link opened over the sign-in page fills in its code and leaves the address", async () => {

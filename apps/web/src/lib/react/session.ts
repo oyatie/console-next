@@ -1,7 +1,7 @@
 // Route guards over the signed-in session: who may see sign-in, passkey set-up and the app.
 import { notFound, redirect } from "@tanstack/react-router";
 import { logout, refresh, session } from "@console/api";
-import { draftKey } from "./draft-owner";
+import { draftKey, foreignEntry, ownDocument, stampEntry } from "./draft-owner";
 
 export { observeRouteReady } from "./route-href";
 
@@ -35,11 +35,18 @@ export function rememberInterrupted(href = location.pathname + location.search +
 export const consentDestination = () => readInterrupted()?.href ?? home();
 
 /** A reload loses the in-memory access token; the refresh cookie restores it. */
-export async function ensureSession({ location }: { location: { pathname: string; href?: string } }) {
+export async function ensureSession({ location }: { location: { pathname: string; href?: string; state?: object } }) {
   // A session that ended in use stays on its screen under the re-auth dialog (auth/IdleGuard.tsx).
   if (session.lost) return;
   // Cold restoration runs inside the shell, including held or failed refreshes.
   if (!session.token) return;
+  if (session.principal) {
+    // The router writes the address in the microtask before this one.
+    await null;
+    if (!ownDocument(session.principal)) return new Promise<never>(() => globalThis.location.reload());
+    if (foreignEntry(session.principal, location.state)) throw redirect({ href: location.pathname, replace: true });
+    stampEntry(session.principal);
+  }
   if (session.stage === "enroll") throw redirect({ to: "/setup-passkey" });
   if (session.stage === "stale") return signInAgain();
   if (session.stage === "app" && !session.consentAccepted) {
