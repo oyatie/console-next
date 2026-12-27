@@ -4,7 +4,6 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
-import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -20,6 +19,7 @@ import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { PeriodStepper } from "./period-stepper";
 import { useAttendanceBranch } from "./use-attendance-branch";
 import { ScopePicker } from "./scope-picker";
+import { useShownMonth } from "./use-shown-period";
 import s from "./attendance-console.module.css";
 
 const RaiseExceptionSheet = lazy(() => chunk(import("./issues-console-sheets")).then((m) => ({ default: m.RaiseExceptionSheet })));
@@ -30,7 +30,7 @@ const route = getRouteApi("/app/attendance");
 export function IssuesConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const month = search.month ?? (search.date ?? todayKst()).slice(0, 7);
+  const month = useShownMonth();
   const scope = useAttendanceBranch(search.wp);
   const query = useInfiniteQuery({ ...exceptionsQuery(month, scope.branch), enabled: scope.enabled });
   const [selectedId, setSelectedId] = useState<string>();
@@ -61,7 +61,7 @@ export function IssuesConsoleView() {
       }}
       filters={
         <div className={s.filterPair}>
-          <PeriodStepper unit="month" variant="boxed" value={month} onChange={nextMonth => go({ month: nextMonth })} />
+          <PeriodStepper unit="month" variant="boxed" value={month} onChange={nextMonth => go({ month: nextMonth, date: undefined })} />
           <ScopePicker compact value={scope.picker} onChange={wp => go({ wp, unit: undefined })} />
         </div>
       }

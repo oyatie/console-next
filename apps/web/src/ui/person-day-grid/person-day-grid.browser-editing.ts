@@ -24,11 +24,13 @@ export const paste = (page: Page) => page.evaluate(() => {
 export function editingCases(view: () => MonthView) {
   let page: Page, month: MonthView["month"], dayCell: MonthView["dayCell"], active: MonthView["active"];
   // What the fixture prints of the drafts, and the open editor.
-  let drafts: Locator, editor: Locator;
+  let drafts: Locator, editor: Locator, keys: Locator;
   beforeAll(() => {
     ({ page, month, dayCell, active } = view());
     drafts = page.locator("#drafts");
-    editor = page.getByRole("textbox");
+    editor = page.locator("[data-editing] input");
+    // The input the active cell keeps ready has the grid's keys.
+    keys = page.locator("[data-focus] input");
   });
   const FIRST = '"0001|2026-10-01":"9-18"';
 
@@ -39,7 +41,7 @@ export function editingCases(view: () => MonthView) {
     await element(editor).toBeFocused();
     await page.keyboard.press("Enter");
     await element(drafts).toHaveText(`{${FIRST}}`);
-    await element(grid).toBeFocused();
+    await element(keys).toBeFocused();
     expect(await active()).toBe("1,0");
     // One edit is one step back: taking the focus back did not commit a second time.
     await page.keyboard.press("Control+z");
@@ -53,14 +55,14 @@ export function editingCases(view: () => MonthView) {
     await page.keyboard.type("x");
     await page.keyboard.press("Tab");
     await element(drafts).toHaveText(`{${FIRST},"0002|2026-10-02":"x"}`);
-    await element(grid).toBeFocused();
+    await element(keys).toBeFocused();
     expect(await active()).toBe("1,2");
 
     await page.keyboard.type("o");
     await element(editor).toBeFocused();
     await page.keyboard.press("Escape");
     await element(editor).toHaveCount(0);
-    await element(grid).toBeFocused();
+    await element(keys).toBeFocused();
     await element(drafts).toHaveText(`{${FIRST},"0002|2026-10-02":"x"}`);
     await page.keyboard.press("ArrowDown");
     await expect.poll(active).toBe("2,2");
@@ -79,35 +81,32 @@ export function editingCases(view: () => MonthView) {
     await element(editor).toBeFocused();
     await element(drafts).toHaveText("{}");
     // The syllable is done; what is typed next goes into the editor, and a plain Tab commits and moves right.
-    await ime.send("Input.insertText", { text: "x" });
-    await page.keyboard.type("5");
-    await element(editor).toHaveValue("9x5");
+    await ime.send("Input.insertText", { text: "-" });
+    await page.keyboard.type("18");
+    await element(editor).toHaveValue("9-18");
     await page.keyboard.press("Tab");
-    await element(drafts).toHaveText('{"0001|2026-10-01":"9x5"}');
-    await element(grid).toBeFocused();
+    await element(drafts).toHaveText(`{${FIRST}}`);
+    await element(keys).toBeFocused();
     expect(await active()).toBe("0,1");
   });
 
   test("an edit opened with the pointer gives the focus to what is pressed next", async () => {
-    const grid = await month();
-    // A press on another cell commits and the grid has the focus (cells left of the editor's column do not move as it closes).
+    await month();
+    // A press on another cell commits and the grid has the focus.
     await dayCell(1, 5).dblclick();
     await element(editor).toBeFocused();
     await page.keyboard.type("9-18");
     await dayCell(3, 3).click();
     await element(drafts).toHaveText('{"0001|2026-10-05":"9-18"}');
-    await element(grid).toBeFocused();
+    await element(keys).toBeFocused();
     expect(await active()).toBe("2,2");
-    // It has it as from any press: without the focus ring a key brings.
-    expect(await grid.evaluate(el => el.matches(":focus-visible"))).toBe(false);
     await page.keyboard.press("ArrowDown");
     await expect.poll(active).toBe("3,2");
     // Opened with a double-click and closed with a key, the grid has it too.
     await dayCell(2, 2).dblclick();
     await page.keyboard.type("x");
     await page.keyboard.press("Enter");
-    await element(grid).toBeFocused();
-    expect(await grid.evaluate(el => el.matches(":focus-visible"))).toBe(true);
+    await element(keys).toBeFocused();
     expect(await active()).toBe("2,1");
     // A press outside the grid commits and keeps the focus where the person put it.
     await dayCell(4, 4).dblclick();
@@ -118,11 +117,11 @@ export function editingCases(view: () => MonthView) {
     await element(outside).toBeFocused();
   });
 
-  test("a press that ends an edit selects the pressed cell alone, though the closing editor moves it from under the pointer", async () => {
+  test("a press that ends an edit selects the pressed cell alone", async () => {
     const grid = await month();
     const selected = grid.locator('td[aria-selected="true"]');
-    // The closing editor moves the cells in and right of its column under the pointer: below it, then right of it.
-    for (const [person, day, cell, draft] of [[2, 1, "1,0", '"0002|2026-10-01":"5"'], [1, 4, "0,3", '"0001|2026-10-04":"5"']] as const) {
+    // Below the open editor, then beside it.
+    for (const [person, day, cell, draft] of [[2, 1, "1,0", '"0002|2026-10-01":"x"'], [1, 4, "0,3", '"0001|2026-10-04":"x"']] as const) {
       await dayCell(1, 1).dblclick();
       await element(editor).toBeFocused();
       await dayCell(person, day).click();
@@ -130,7 +129,7 @@ export function editingCases(view: () => MonthView) {
       await element(selected).toHaveCount(1);
       expect(await active()).toBe(cell);
       // What is typed next is that cell's.
-      await page.keyboard.type("5");
+      await page.keyboard.type("x");
       await page.keyboard.press("Enter");
       await element(drafts).toContainText(draft);
     }
@@ -150,8 +149,8 @@ export function editingCases(view: () => MonthView) {
     await dayCell(1, 2).click();
     await dayCell(1, 1).click();
     await element(drafts).toHaveText(`{${FIRST}}`);
-    await element(grid).toBeFocused();
-    await page.keyboard.press("Tab");
+    await element(keys).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
     const link = grid.getByRole("link", { name: "Person 1", exact: true });
     await element(link).toBeFocused();
     await page.keyboard.press("Enter");
@@ -242,8 +241,8 @@ export function editingCases(view: () => MonthView) {
     await element(editor).toBeFocused();
     await element(editor).toHaveValue("12345");
     await element(drafts).toHaveText("{}");
-    // The cell is taller and wider than the input's line of text: a press on the cell beside it keeps the editor too.
-    await dayCell(1, 1).click({ position: { x: 40, y: 2 } });
+    // So does one on the cell's edge, above the line of text.
+    await dayCell(1, 1).click({ position: { x: 2, y: 2 } });
     await element(editor).toBeFocused();
     await element(editor).toHaveValue("12345");
     await element(drafts).toHaveText("{}");

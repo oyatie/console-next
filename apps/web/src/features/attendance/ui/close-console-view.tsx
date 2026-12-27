@@ -5,7 +5,6 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
-import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { useAttendanceBranch } from "./use-attendance-branch";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
@@ -21,6 +20,7 @@ import { closeCheckLabel, monthText } from "../present";
 import { CloseConsoleActions } from "./close-console-actions";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker } from "./scope-picker";
+import { useShownMonth } from "./use-shown-period";
 import { useMayLock } from "./use-may-lock";
 import s from "./attendance-console.module.css";
 
@@ -30,7 +30,7 @@ const route = getRouteApi("/app/attendance");
 
 export function CloseConsoleView() {
   const search = route.useSearch();
-  const month = search.month ?? (search.date ?? todayKst()).slice(0, 7);
+  const month = useShownMonth();
   const scope = useAttendanceBranch(search.wp, true);
   return <CloseBoard key={JSON.stringify([month, search.wp, scope.branch])} month={month} scope={scope} />;
 }
@@ -78,7 +78,7 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
       }}
       filters={
         <div className={s.filterPair}>
-          <PeriodStepper unit="month" variant="boxed" value={month} onChange={nextMonth => go({ month: nextMonth })} />
+          <PeriodStepper unit="month" variant="boxed" value={month} onChange={nextMonth => go({ month: nextMonth, date: undefined })} />
           <ScopePicker compact value={scope.picker} onChange={wp => go({ wp, unit: undefined })} />
         </div>
       }

@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
-import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { readGroup } from "../../../lib/react/query-view";
 import { Button } from "../../../ui/button/button";
@@ -22,6 +21,7 @@ import { LayerHistory } from "./layer-history";
 import { LayerStack } from "./layer-stack";
 import { PeriodStepper } from "./period-stepper";
 import { ScopeTree } from "./scope-tree";
+import { useShownMonth } from "./use-shown-period";
 import { inField, useKeys } from "./use-keys";
 import s from "./attendance.module.css";
 
@@ -66,7 +66,7 @@ export function CalendarView({ tree, search, onScope, onMonth, onAssign, onCance
 }) {
   const fallback = tree.nodes.find((n) => n.kind === "WORKPLACE") ?? tree.nodes[0];
   const scope = search.kind && search.id ? { kind: search.kind, id: search.id } : fallback && { kind: fallback.kind, id: fallback.id };
-  const month = search.month ?? monthOf(todayKst());
+  const month = useShownMonth();
   const weeks = useMemo(() => monthWeeks(month), [month]);
   const cal = useQuery({ ...calendarQuery(scope?.kind ?? "WORKPLACE", scope?.id ?? "", month), placeholderData: keepPreviousData, enabled: !!scope });
   const history = useQuery({ ...layersQuery(scope?.kind ?? "WORKPLACE", scope?.id ?? ""), placeholderData: keepPreviousData, enabled: !!scope });

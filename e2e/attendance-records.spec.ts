@@ -37,7 +37,7 @@ test("월간 근무표: type, refuse, fix, paste, save with 근거, undo, correc
   // Overtime after clock times needs its own clock times: `9-18+2` is refused with the pointer to recording times, and
   // the save stays disabled with its reason; nothing reaches the server. (Bare `+2` is a declared day once hours entry
   // is released, attendance-declared-hours; this one is refused either way.)
-  // The head takes the draft's count and save without a new line, so the month under it stays where it was.
+  // The bar under the table takes the reason, the count and the save, so the month stays where it was.
   const summary = admin.getByRole("term").filter({ hasText: new RegExp(`^${t("attendance.monthConsole.summary.scope")}$`) });
   const summaryTop = (await summary.boundingBox())!.y;
   await cellOf(admin, "윤하준", date).click();
@@ -62,6 +62,8 @@ test("월간 근무표: type, refuse, fix, paste, save with 근거, undo, correc
   }, originalTheme);
   await admin.evaluate((original) => { Storage.prototype.setItem = original; }, storageSetItem);
   await storageSetItem.dispose();
+  // The refused value keeps its cell open: closed first, the cell's draft goes.
+  await admin.keyboard.press("Escape");
   await admin.keyboard.press("Delete");
   await expect(admin.getByText(/초안을 이 탭에 보관하지 못했습니다/)).toHaveCount(0);
 

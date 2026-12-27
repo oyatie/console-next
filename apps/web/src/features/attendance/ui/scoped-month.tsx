@@ -4,7 +4,6 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate, fmtMonth } from "@console/i18n/format";
-import { todayKst } from "../../../lib/pure/today";
 import { freshOnOpen } from "../../../lib/query";
 import { Button } from "../../../ui/button/button";
 import { LongTable } from "../../../ui/long-table/long-table";
@@ -12,6 +11,7 @@ import { MonthGridPattern } from "../../../ui/patterns/month-grid";
 import { monthGridPages } from "../api";
 import { duration } from "../domain/minutes";
 import { shiftMonth } from "../domain/month";
+import { useShownMonth } from "./use-shown-period";
 
 const route = getRouteApi("/app/attendance");
 
@@ -20,7 +20,7 @@ const route = getRouteApi("/app/attendance");
 export function ScopedMonth() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const month = search.month ?? todayKst().slice(0, 7);
+  const month = useShownMonth();
   const query = monthGridPages(month, search.wp, search.unit, search.kind === "LEGAL_ENTITY" ? search.id : undefined);
   const q = freshOnOpen(useInfiniteQuery({ ...query, refetchOnMount: "always", gcTime: 0 }));
   const rows = q.data?.pages.flatMap(page => page.rows) ?? [];
@@ -34,7 +34,7 @@ export function ScopedMonth() {
   const readOn = seeking && q.hasNextPage && !q.isFetching;
   useEffect(() => { if (readOn) void fetchNextPage(); }, [readOn, fetchNextPage]);
   const select = (id?: string) => void navigate({ search: { ...search, month, person: id } });
-  const step = (delta: number) => void navigate({ search: { ...search, month: shiftMonth(month, delta), person: undefined } });
+  const step = (delta: number) => void navigate({ search: { ...search, month: shiftMonth(month, delta), date: undefined, person: undefined } });
   const label = t("attendanceRecords.grid.label");
   const empty = t("attendanceRecords.empty.filteredTitle");
   return <MonthGridPattern

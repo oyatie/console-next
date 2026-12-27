@@ -20,6 +20,8 @@ const choi = person("2026-12", 3, "Choi", "GN-0102", true);
 const lee = { ...whole, month_state: CLOSED, cells: whole.cells.map((c) => ({ ...c, marks: c.plan_kind === "WORK" ? ["NO_RECORD" as const] : [], ...(c.date < "2026-12-16" ? {} : { month_state: OPEN }) })) };
 
 const grid = () => page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
+/** What has the grid's keys: the input its active square keeps ready. */
+const keys = () => grid().locator("[data-focus] input");
 const day = (date: string, name = "Lee") => grid().getByRole("gridcell", { name: new RegExp(`^${name} ${date}`) });
 const drafted = (value: string) => new RegExp(` ${t("attendanceRecords.grid.draftOf", { value })}`);
 const drafts = () => grid().getByRole("gridcell", { name: new RegExp(` ${t("attendanceRecords.grid.draftOf", { value: "" })}`) });
@@ -29,7 +31,7 @@ const asScheduled = () => page.getByRole("button", { name: t("attendanceRecords.
 async function open(from: string, to: string, rows: Month["rows"] = [lee]) {
   await page.clock.setFixedTime(new Date("2026-12-30T09:00:00+09:00"));
   await tab.open(`arrival=clean&row=${lee.employee_id}&from=${from}&to=${to}`, 1280, undefined, (month) => ({ month, people_total: rows.length, work_pattern_summary: "Office 09-18", rows }));
-  await browserExpect(grid()).toBeFocused();
+  await browserExpect(keys()).toBeFocused();
 }
 
 test("a day since the move takes what is typed, a day before it is refused with the reason", async () => {

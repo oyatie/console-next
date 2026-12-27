@@ -23,6 +23,7 @@ import { AttendanceTabNav } from "./attendance-head";
 import { DayConsoleBody } from "./day-console-body";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
+import { useShownDate } from "./use-shown-period";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { useDrafts } from "./use-drafts";
 import { usePlanKinds } from "./use-plan-kinds";
@@ -39,7 +40,7 @@ export function DayConsoleView() {
   const grammarHintId = useId();
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const date = search.date ?? addDays(todayKst(), -1);
+  const date = useShownDate(addDays(todayKst(), -1));
   const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
   const mark = ATTENDANCE_MARK.values.find(value => value === search.mark);
   const board = useQuery(
@@ -122,7 +123,7 @@ export function DayConsoleView() {
         // A day with no one on it keeps its date and scope, so the way to another day or place stays in the head.
         filters: (
           <div className={s.filterPair}>
-            <PeriodStepper unit="day" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate })} />
+            <PeriodStepper unit="day" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate, month: undefined })} />
             <ScopePicker
               compact
               includeEntities

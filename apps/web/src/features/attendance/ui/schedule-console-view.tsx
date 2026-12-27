@@ -117,7 +117,7 @@ export function ScheduleConsoleView() {
                 tree={tr}
                 search={search}
                 onScope={(kind, scopeId) => go({ kind, id: scopeId })}
-                onMonth={month => go({ month })}
+                onMonth={month => go({ month, date: undefined })}
                 onAddPattern={() => setOpen({ pattern: true })}
                 onAssign={assign}
                 onCancel={layer => setOpen({ cancel: layer })}

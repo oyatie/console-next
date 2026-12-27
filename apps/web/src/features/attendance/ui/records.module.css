@@ -15,8 +15,17 @@
 .nowrap { white-space: nowrap; flex-shrink: 0; }
 .phoneOnly { display: none; }
 @media (--phone) { .phoneOnly { display: inline; } }
-/* A status line over the grid keeps the page's inset, as the banners beside it do. */
-.selection { margin: 0 var(--space-4); }
+/* The bar under the month table: one row high whatever it says. */
+.bar, .barLines, .barLine { display: flex; align-items: center; gap: var(--space-3); min-width: 0; font-size: var(--text-xs); }
+.bar { flex: none; box-sizing: border-box; block-size: var(--row-h); padding-inline: var(--space-4); }
+.barLines { flex: 1; }
+.barLine + .barLine { flex-shrink: 9; }
+.barLine[data-tone="danger"] { color: var(--danger-tx); }
+.barLine > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (--phone) {
+  .barLine + .barLine, .barLines:not(:empty) ~ bdi, .bar kbd { display: none; }
+  .barLine > p { max-block-size: 2lh; white-space: normal; }
+}
 /* The grid and a docked sheet side by side; the grid reflows (all four totals stay) rather than folding columns. */
 .monthLayout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
 .boardPage .monthLayout { flex: 1; height: 0; overflow: hidden; }
