@@ -11,7 +11,6 @@ import { operationAccess } from "../reference/authz/domain/operation-access";
 const attendance = getRouteApi("/app/attendance");
 const load = () => import("../features/attendance/ui/attendance-page");
 const Schedule = lazyRouteComponent(screen(load), "AttendancePage");
-const ScopedMonth = lazyRouteComponent(screen(() => import("../features/attendance/ui/scoped-month")), "ScopedMonth");
 const Month = lazyRouteComponent(screen(load), "MonthPage");
 const Day = lazyRouteComponent(screen(load), "DayPage");
 const Person = lazyRouteComponent(screen(load), "PersonPage");
@@ -25,6 +24,7 @@ export function AttendanceScreen() {
   const search = attendance.useSearch();
   const access = useQuery(myAccessQuery);
   if (!access.data) return null;
-  if (accessRefusal(access.data, operationAccess["GET /api/v1/attendance/schedule/tree"])) return createElement(ScopedMonth);
+  // Whoever has only a team reads its month, its days and its people; the other pages are about whole workplaces.
+  if (accessRefusal(access.data, operationAccess["GET /api/v1/attendance/schedule/tree"])) return createElement(search.person ? Person : search.tab === "day" ? Day : Month);
   return createElement(search.person ? Person : search.tab === "leave" ? Leave : search.tab === "import" ? Import : search.tab === "issues" ? Issues : search.tab === "close" ? Close : (search.tab === "overtime" || search.tab === "week") ? Overtime : search.tab === "schedule" ? Schedule : search.tab === "day" ? Day : Month);
 }

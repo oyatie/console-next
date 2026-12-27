@@ -6,7 +6,7 @@ import type { GridRow } from "../api";
 import { shortOfSchedule } from "../domain/grid";
 
 /** The month table's columns before the days: whose row it is and, while somebody lacks one, the way to a schedule. */
-export function monthLead(rows: readonly GridRow[], consoleOrder: boolean | undefined, onAssign: (row: GridRow) => void) {
+export function monthLead(rows: readonly GridRow[], consoleOrder: boolean | undefined, onAssign?: (row: GridRow) => void) {
   const codeLead = { key: "no", header: t("attendanceRecords.grid.number"), cell: (r: GridRow) => r.employee_number ?? "", width: "code" as const };
   const nameLead = { key: "name", header: t("attendanceRecords.grid.name"), width: "name" as const, cell: (r: GridRow) => (
     <>
@@ -20,7 +20,7 @@ export function monthLead(rows: readonly GridRow[], consoleOrder: boolean | unde
   const scheduleLead = {
     key: "schedule", header: t("attendanceRecords.day.plan"), width: "name" as const,
     cell: (r: GridRow) => r.cells.some((c) => shortOfSchedule(c.marks)) ? <>
-      {t("attendance.dayKind.NO_SCHEDULE")} <Button size="sm" onPointerDown={(e) => e.stopPropagation()} onClick={() => onAssign(r)}>{t("attendanceRecords.unscheduled.assign")}</Button>
+      {t("attendance.dayKind.NO_SCHEDULE")} {onAssign && <Button size="sm" onPointerDown={(e) => e.stopPropagation()} onClick={() => onAssign(r)}>{t("attendanceRecords.unscheduled.assign")}</Button>}
     </> : null,
   };
   const positionLead = { key: "position", header: t("attendance.monthConsole.grid.position"), width: "name" as const, hideOnPhone: true, cell: (r: GridRow) => r.position ?? "–" };

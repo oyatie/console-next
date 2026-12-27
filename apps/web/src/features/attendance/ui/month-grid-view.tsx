@@ -36,11 +36,13 @@ type PendingPaste = { scope: string; month: string; people: PastePerson[]; plan:
  * Delete clears drafts or asks to void a saved cell, P the day sheet, ⌘S the save sheet, [ ] the month. The own row
  * and the days of a closed month are read-only. All four totals stay, a docked sheet or not (FE-2 restored).
  */
-export function MonthGridView({ rows, total, days, store, held = false, range, tableRef, onArrived, onRange, act, consoleOrder, activeRowId, tailGroupHeader, footerRows }: {
+export function MonthGridView({ rows, total, days, store, rights: { writes, schedules } = { writes: true, schedules: true }, held = false, range, tableRef, onArrived, onRange, act, consoleOrder, activeRowId, tailGroupHeader, footerRows }: {
   rows: readonly GridRow[];
   total: number;
   days: readonly string[];
   store: ReturnType<typeof useDrafts>;
+  /** What the reader may do besides reading: type hours, give somebody a schedule. */
+  rights?: { writes: boolean; schedules: boolean };
   /** The rows are not the read asked for yet (another month or scope is being read): shown and moved through, never edited. */
   held?: boolean;
   range: Range | null;
@@ -187,6 +189,8 @@ export function MonthGridView({ rows, total, days, store, held = false, range, t
     if (!own) return false;
     if ((e.key === "[" || e.key === "]") && !mod) return run(() => act({ kind: "month", step: e.key === "[" ? -1 : 1 }));
     if (!f || !rect) return false;
+    if ((e.key === "p" || e.key === "P") && !mod) return run(() => act({ kind: "day", row: rows[f.r]!, day: f.c }));
+    if (!writes) return false;
     if (held && (mod ? e.key.toLowerCase() === "d" || e.key === "Enter" : e.key === "=" || e.key === "Delete" || e.key === "Backspace")) return run(heldNote);
     if (mod && e.key.toLowerCase() === "d") return run(() => {
       const x = rect;
@@ -207,7 +211,6 @@ export function MonthGridView({ rows, total, days, store, held = false, range, t
       if (cells.some((c) => drafts[c.key])) store.set(Object.fromEntries(Object.entries(drafts).filter(([k]) => !cells.some((c) => c.key === k))));
       else if (x.entryId) act(x.own || x.closed ? { kind: "note", message: x.own ? t("attendanceRecords.grid.ownRow") : closedText(days[f.c]!) } : { kind: "void", row: rows[f.r]!, day: f.c });
     });
-    if ((e.key === "p" || e.key === "P") && !mod) return run(() => act({ kind: "day", row: rows[f.r]!, day: f.c }));
     return false;
   };
 
@@ -224,6 +227,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, t
     box.current = { rows, focus: f, held, heldNote };
   });
   useEffect(() => {
+    if (!writes) return;
     const paste = (e: ClipboardEvent) => {
       // A paste goes to the text selection, so the focus says whose it is: this grid itself, not a control in it or another grid.
       if (document.activeElement !== tableRef.current) return;
@@ -244,9 +248,9 @@ export function MonthGridView({ rows, total, days, store, held = false, range, t
     };
     window.addEventListener("paste", paste);
     return () => window.removeEventListener("paste", paste);
-  }, [days, store, tableRef]);
+  }, [days, store, tableRef, writes]);
 
-  const lead = monthLead(rows, consoleOrder, (row) => act({ kind: "assign", row }));
+  const lead = monthLead(rows, consoleOrder, schedules ? (row) => act({ kind: "assign", row }) : undefined);
 
   return (
     <>
@@ -303,7 +307,7 @@ export function MonthGridView({ rows, total, days, store, held = false, range, t
       range={range}
       onRange={onRange}
       editing={editing && { value: editing.value, cell: { row: splitKey(editing.key).employee_id, col: splitKey(editing.key).work_date } }}
-      onEdit={(v) => setEditing(v === null ? null : editing ? { ...editing, value: v } : start(v))}
+      onEdit={writes ? (v) => setEditing(v === null ? null : editing ? { ...editing, value: v } : start(v)) : undefined}
       onCommit={commit}
       onKey={onKey}
       keysRef={tableRef}

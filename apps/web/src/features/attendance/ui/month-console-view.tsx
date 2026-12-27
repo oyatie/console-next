@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useMemo, type ReactNode, type RefObject } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { Badge } from "../../../ui/badge/badge";
 import { Button } from "../../../ui/button/button";
@@ -12,13 +11,14 @@ import { MonthGridPattern } from "../../../ui/patterns/month-grid";
 import type { GridFooterRow } from "../../../ui/person-day-grid/person-day-grid";
 import type { SidePaneSpec } from "../../../ui/pane-grid/pane-grid-side";
 import type { Range } from "../../../ui/sheet-grid/range";
-import { treeQuery, type GridRow } from "../api";
+import type { GridRow } from "../api";
 import { hours } from "../domain/day";
 import { duration } from "../domain/minutes";
 import type { PageState } from "../domain/month-state";
 import { refusalText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
+import { useAttendanceRights, useScheduleTree } from "./use-attendance-rights";
 import { MonthBar } from "./month-bar";
 import { MonthConsoleBottom } from "./month-console-bottom";
 import { MonthConsoleSummary } from "./month-console-summary";
@@ -119,7 +119,6 @@ export function MonthConsoleView({
   const dailyFooter = useMemo(() => summarizeDailyFooter(filteredRows, days), [filteredRows, days]);
   const footerRows: readonly GridFooterRow[] = useMemo(() => {
     if (filteredRows.length === 0) return [];
-    const hasApprovedOt = dailyFooter.approvedOtMinutes.some((m) => m > 0);
     return [
       {
         key: "worked-headcount",
@@ -132,7 +131,7 @@ export function MonthConsoleView({
           dailyFooter.issueCount > 0 ? t("attendance.count", { count: dailyFooter.issueCount }) : "–",
         ],
       },
-      ...(hasApprovedOt
+      ...(dailyFooter.approvedOtMinutes.some((m) => m > 0)
         ? [
             {
               key: "approved-ot",
@@ -144,7 +143,8 @@ export function MonthConsoleView({
         : []),
     ];
   }, [filteredRows.length, dailyFooter]);
-  const tree = useQuery(treeQuery());
+  const rights = useAttendanceRights();
+  const tree = useScheduleTree();
   const treeNodes = Array.isArray(tree.data?.nodes) ? tree.data.nodes : [];
   const entityNodes = treeNodes.filter((n) => n.kind === "LEGAL_ENTITY");
   const workplaceNodes = treeNodes.filter((n) => n.kind === "WORKPLACE");
@@ -210,7 +210,7 @@ export function MonthConsoleView({
         ) : undefined,
         tools: grid.data && !empty ? (
           <div className={s.headTools}>
-            {closeWhy ? (
+            {!rights.schedules ? null : closeWhy ? (
               <DisabledReason
                 layout="disclosure"
                 reason={closeWhy}
@@ -265,6 +265,7 @@ export function MonthConsoleView({
               total={total}
               days={days}
               store={store}
+              rights={rights}
               held={held}
               range={range}
               tableRef={tableRef}

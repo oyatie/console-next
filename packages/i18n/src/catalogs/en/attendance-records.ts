@@ -60,7 +60,6 @@ export const enAttendanceRecords = {
   "attendanceRecords.grid.label": "Month timesheet",
   "attendanceRecords.grid.number": "Employee no.",
   "attendanceRecords.scope.personUnavailable": "No attendance for this person is available to you here",
-  "attendanceRecords.scope.workDate": "Work date",
   "attendanceRecords.grid.name": "Name",
   "attendanceRecords.grid.ownTag": "You",
   "attendanceRecords.grid.ownRow": "You cannot save your own row · another HR worker records it",

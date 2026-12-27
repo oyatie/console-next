@@ -30,6 +30,7 @@ import { UndoBatchSheet } from "./undo-batch-sheet";
 import { useDrafts } from "./use-drafts";
 import { useOnline } from "../../../lib/react/use-online";
 import { queryView } from "../../../lib/react/query-view";
+import { useAttendanceRights } from "./use-attendance-rights";
 import { useOvertimePress } from "./use-overtime-press";
 import { usePlanKinds } from "./use-plan-kinds";
 
@@ -70,6 +71,7 @@ export function MonthTab() {
   const online = useOnline();
   const declaredHours = useDeclaredHours();
   const narrow = useNarrow();
+  const { schedules, writes } = useAttendanceRights();
   // Keep hook indices 0..5 stable for unit-test mocks.
   // A link may name a person's days: they open selected, with the grid ready for a key.
   const asked = search.row && search.from && search.to ? { anchor: { row: search.row, col: search.from }, focus: { row: search.row, col: search.to } } : null;
@@ -91,8 +93,7 @@ export function MonthTab() {
   // One read of the person says whether they are here at all, before the pages are gone through for their row.
   // shortcut: 100 people a page; let the month read start at a person once companies of thousands come here often.
   const theirs = useQuery({ ...personMonthQuery(asked?.focus.row ?? "", month), enabled: waiting && grid.hasNextPage, retry: false });
-  // A refusal is no answer to that: the read refuses a month of which only some days may be seen, and the grid shows those.
-  const absent = waiting && (!grid.hasNextPage || queryView(theirs) === "not-found");
+  const absent = waiting && (!grid.hasNextPage || ["not-found", "denied"].includes(queryView(theirs)));
   const looking = waiting && !absent && theirs.isFetched && !grid.isFetchingNextPage && !grid.isFetchNextPageError;
   const { fetchNextPage } = grid;
   useEffect(() => {
@@ -196,7 +197,7 @@ export function MonthTab() {
 
   const notes = (
     <>
-      {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
+      {schedules && rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
       <MonthStateBanner state={monthState} month={shown} days={theirDays} />
       <OvertimeRefused press={press} />
     </>
@@ -217,7 +218,7 @@ export function MonthTab() {
       <BarLine
         key="selection"
         action={<>
-          {picked.some((r) => !r.own && dates.some((d) => !closed(dayState(r, d)))) && <Button size="sm" onClick={() => (asScheduled(), table.current?.focus())}>{t("attendanceRecords.rail.asScheduled")}</Button>}
+          {writes && picked.some((r) => !r.own && dates.some((d) => !closed(dayState(r, d)))) && <Button size="sm" onClick={() => (asScheduled(), table.current?.focus())}>{t("attendanceRecords.rail.asScheduled")}</Button>}
           <OvertimePress press={press} days={open} size="sm" />
         </>}
       >
@@ -244,7 +245,7 @@ export function MonthTab() {
       }
     />
   ) : (
-    <EmptyState title={t("attendanceRecords.empty.title")} reason={t("attendanceRecords.empty.reason")} actions={<Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>{t("attendanceRecords.empty.toSchedule")}</Link>} />
+    <EmptyState title={t("attendanceRecords.empty.title")} reason={t("attendanceRecords.empty.reason")} actions={schedules && <Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>{t("attendanceRecords.empty.toSchedule")}</Link>} />
   );
   // While a month is kept on screen, the next page belongs to the month still being read.
   const moreButton = grid.hasNextPage && !grid.isPlaceholderData ? (

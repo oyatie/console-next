@@ -63,7 +63,6 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.grid.label": "월간 근무표",
   "attendanceRecords.grid.number": "사번",
   "attendanceRecords.scope.personUnavailable": "조회할 수 있는 해당 직원의 근태가 없습니다",
-  "attendanceRecords.scope.workDate": "근무일",
   "attendanceRecords.grid.name": "성명",
   "attendanceRecords.grid.ownTag": "본인",
   "attendanceRecords.grid.ownRow": "본인 줄은 저장할 수 없습니다 · 다른 담당자가 기록합니다",

@@ -91,7 +91,6 @@
       "src/features/account/ui/privacy-page.tsx",
       "src/features/approvals/ui/approvals-page.tsx",
       "src/features/attendance/ui/attendance-page.tsx",
-      "src/features/attendance/ui/scoped-month.tsx",
       "src/features/audit/ui/audit-page.tsx",
       "src/features/audit/ui/evidence-vault.tsx",
       "src/features/audit/ui/findings.tsx",

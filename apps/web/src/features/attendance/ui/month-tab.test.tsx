@@ -20,7 +20,7 @@ const state = vi.hoisted(() => ({
   level: "edit", own: false, picked: false,
   tree: undefined as undefined | { people_total: number; people_unscheduled: number; nodes: { id: string; kind: string; layer?: object }[] },
   treeDates: [] as (string | undefined)[],
-  orgWide: true,
+  orgWide: true, team: false,
 }));
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
@@ -39,7 +39,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(),
   // The head's phase line reads the access answer the page waits for; the other reads (the user's own among them) stay pending.
   useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me"
-    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [{ domain: "attendance", level: state.level, enforcement: "ENFORCED", grant_id: "g-attendance", scope: { kind: state.orgWide ? "TENANT" : "WORKPLACE" } }] } }
+    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: (state.team ? [["attendance", "view"]] : [["attendance", state.level], ["hr_basic", "view"]]).map(([domain, level]) => ({ domain, level, enforcement: "ENFORCED", grant_id: `g-${domain}`, scope: { kind: state.team ? "DEPARTMENT" : state.orgWide ? "TENANT" : "WORKPLACE" } })) } }
     : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
       ? { isPending: false, error: null, data: state.tree }
       : { isPending: true, error: null, data: undefined },
@@ -93,6 +93,7 @@ beforeEach(() => {
   state.tree = undefined;
   state.treeDates = [];
   state.orgWide = true;
+  state.team = false;
 });
 const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><MonthTab /></QueryClientProvider>);
 
@@ -264,4 +265,20 @@ test("a refused Console month names the server's refusal inside its disclosure",
   const html = render();
   expect(html).toContain(t("common.denied.title.plain"));
   expect(html).toContain(refusalText("forbidden")!);
+});
+
+test("whoever has only a team reads its month: no typing, no schedule, no closing", () => {
+  state.picked = true;
+  state.unscheduled = true;
+  const ways = [t("attendanceRecords.rail.asScheduled"), t("attendance.firstRun.month.title"), t("attendance.tab.close"), t("attendance.tab.schedule")];
+  const whole = render();
+  for (const way of ways) expect(whole).toContain(way);
+  state.team = true;
+  state.cursor = 0;
+  const html = render();
+  expect(html).toContain('data-pattern="month-grid"');
+  for (const way of ways) expect(html).not.toContain(way);
+  state.people = 0;
+  state.cursor = 0;
+  expect(render()).not.toContain(t("attendanceRecords.empty.toSchedule"));
 });
