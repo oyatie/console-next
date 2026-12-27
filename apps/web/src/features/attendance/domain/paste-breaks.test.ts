@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 // Breaks in a pasted sheet: rows of lengths, rows of clock times, several a day.
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json" with { type: "json" };
 import { attendanceRowTitles, attendanceSheetWords as words } from "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json" with { type: "json" };
 import { parseEntry } from "./grammar";
 import { readPaste } from "./grid";
@@ -27,6 +29,25 @@ const day = (rows: Rows, answers?: TitleAnswers) => {
 };
 const ends: Rows = [[IN, "9:00"], [OUT, "18:00"]];
 const clean = { left: [], asked: [] };
+
+test("a day with several breaks reads alike typed, as lengths in a sheet and by the clock in a sheet", () => {
+  const { days } = JSON.parse(readFileSync("scripts/fixtures/attendance-break-days.json", "utf8")) as { days: { name: string; typed: string[] }[] };
+  let compared = 0;
+  for (const { name, typed } of days) {
+    for (const value of typed) {
+      // 9-18/60,15 and 9-18 B 12-13,15-15:15 as a sheet writes them: a clock-in, a clock-out and a row for each break.
+      const [, from, to, rest = ""] = /^([\d:]+)-([\d:]+)\+?(?:(?: B |\/)(.+))?$/.exec(value) ?? [];
+      if (!from) continue;
+      const taken = rest.split(/,| B /).filter(Boolean);
+      const rows = taken.flatMap((x, i): Rows => (x.includes("-") ? [[`${BREAK}${i + 1} ${START}`, x.split("-")[0]!], [`${BREAK}${i + 1} ${END}`, x.split("-")[1]!]] : [[`${BREAK}${i + 1}`, x === "0" ? x : /^\d+$/.test(x) ? `${x}m` : x]]));
+      const p = paste([[IN, from], [OUT, value.includes("+") ? `${to}+` : to!], ...rows]);
+      expect(p.left, `${name}: ${value}`).toEqual([]);
+      expect(says(p.cells[0]!.value), `${name}: ${value}`).toEqual(says(value.replaceAll("B", entryWords.words.break_mark[1]!)));
+      compared += 1;
+    }
+  }
+  expect(compared).toBeGreaterThan(15);
+});
 
 test("the lengths of a day's breaks are added up", () => {
   const nine = { ...clean, spans: [[9, 18]] };

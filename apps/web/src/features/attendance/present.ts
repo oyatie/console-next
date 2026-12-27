@@ -129,7 +129,7 @@ export function entryText({ kind, segments, declared, break_minutes }: Pick<Entr
   return isMessageId(id) ? t(id) : kind;
 }
 
-type Held = { kind?: Entry["kind"]; segments?: Entry["segments"]; declared?: DeclaredHours; break_minutes?: number };
+type Held = { kind?: Entry["kind"]; segments?: Entry["segments"]; declared?: DeclaredHours; break_minutes?: number; break_added?: boolean };
 /** What a day holds before a paste: its unsaved draft, else its record. `same`: whether a value says just that. */
 export function heldOn(entry: Held | undefined, draft: string | undefined) {
   if (draft !== undefined) return { text: draft, same: (value: string) => value === draft };

@@ -18,8 +18,8 @@ pub(super) struct AsTaken {
 }
 
 /// How far a gap may lie from the planned break and still be it. A clocked lunch rarely meets
-/// the planned minute, and a wrong guess here is open overtime somebody approves, not an hour
-/// lost unseen.
+/// the planned minute. The price: an errand this close to a lunch that was taken as well counts
+/// as that lunch, and nothing asks about it (9-10:30,11:30-18 with lunch at 12 is 8 hours).
 const NEAR_BREAK_MINUTES: u16 = 30;
 
 /// `gap`: the minutes the entry itself leaves out (a length typed after one span, or the gaps

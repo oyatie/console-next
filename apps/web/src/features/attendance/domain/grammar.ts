@@ -15,7 +15,8 @@
 // policy-long spans, 22-6 without the + off a night plan. Until hours entry is released the hours are refused as before.
 // A draft is checked here so the typist sees the refusal at once; the server's answer is the one that counts.
 import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json" with { type: "json" };
-import { around, breakSuffix, clock, plusWithin, spansOf } from "./grammar-clock";
+import { amount, trimSpaces } from "./grammar-amount";
+import { around, breaksOf, breakSuffix, clock, plusWithin, spansOf, sumOf } from "./grammar-clock";
 import type { Window } from "./minutes";
 
 type Entry =
@@ -113,50 +114,6 @@ const TIME_WORD_CHARS = new Set(
     .join(""),
 );
 const isTimeChar = (c: string) => /[\d:\-,/+ .apmh]/i.test(c) || TIME_WORD_CHARS.has(c);
-const trimSpaces = (x: string) => x.replace(/^ +| +$/g, "");
-
-const HOUR_UNITS = [...WORDS.hours, "h", "H"];
-/**
- * `8` · `8.5` · `8:30` · `8h` · `8.5h` · `8h30m` · `90m`, or with the hours and minutes words → minutes. A unit-less fraction
- * below one hour (`0.5`) is an Excel time, not hours. A fraction must make whole minutes, counted in integers.
- */
-export function amount(raw: string): number | null {
-  const s = trimSpaces(raw);
-  const whole = (h: string, m: number) => {
-    const t = h.replace(/ +$/, "");
-    return /^\d{1,2}$/.test(t) && m < 60 ? Number(t) * 60 + m : null;
-  };
-  const decimal = (n: string) => {
-    const i = n.indexOf(".");
-    if (i < 0) return null;
-    const f = n.slice(i + 1);
-    if (!/^\d{1,2}$/.test(f)) return null;
-    const scale = f.length === 2 ? 100 : 10;
-    const share = Number(f) * 60;
-    const h = whole(n.slice(0, i), 0);
-    return share % scale === 0 && h !== null ? h + share / scale : null;
-  };
-  const minuteUnit = [...WORDS.minutes, "m", "M"].find((u) => s.endsWith(u));
-  if (minuteUnit) {
-    const n = s.slice(0, -minuteUnit.length).replace(/ +$/, "");
-    const hourUnit = HOUR_UNITS.find((u) => n.includes(u));
-    if (!hourUnit) return /^\d{1,3}$/.test(n) ? Number(n) : null;
-    const i = n.indexOf(hourUnit);
-    const m = n.slice(i + hourUnit.length).replace(/^ +/, "");
-    return /^\d{1,2}$/.test(m) ? whole(n.slice(0, i), Number(m)) : null;
-  }
-  const hourUnit = HOUR_UNITS.find((u) => s.endsWith(u));
-  if (hourUnit) {
-    const h = s.slice(0, -hourUnit.length).replace(/ +$/, "");
-    return h.includes(".") ? decimal(h) : whole(h, 0);
-  }
-  const at = s.search(/[:.]/);
-  if (at < 0) return whole(s, 0);
-  const [h, m] = [s.slice(0, at), s.slice(at + 1)];
-  if (s.includes(":")) return /^\d{2}$/.test(m) ? whole(h, Number(m)) : null;
-  // A unit-less fraction of an hour below one (`0.375`) is an Excel time.
-  return h === "" || h === "0" ? null : decimal(s);
-}
 
 /** Hours with no clock times, or null when the value is not hours at all. */
 function hours(v: string): { ok: true; hours: Hours } | { ok: false; code: ParseCode } | null {
@@ -245,11 +202,12 @@ export function parseEntry(raw: string, longSpanMinutes?: number, confirmed = fa
     return start !== null && start < 1440 ? { ok: true, entry: { kind: "CLOCK_IN_ONLY", start } } : unreadable();
   }
   if (extra !== undefined || (length !== undefined && (split.rest !== null || split.range !== undefined))) return unreadable();
-  const rest = length === undefined ? split.rest : /^\d+$/.test(length.trim()) ? Number(length) : NaN;
-  if (Number.isNaN(rest)) return unreadable();
+  const lengths = length?.split(",");
+  const rest = lengths ? sumOf(lengths, (x) => (/^\d+$/.test(x) ? Number(x) : null)) : split.rest;
+  if (lengths && rest === null) return unreadable();
   // 9-18/1 is almost surely meant as an hour.
-  if (length !== undefined && rest !== null && rest > 0 && rest < 10) return refuse("break_in_minutes");
-  const breaks = split.range === undefined ? [] : spansOf(split.range, true, true);
+  if (lengths?.some((x) => Number(x) > 0 && Number(x) < 10)) return refuse("break_in_minutes");
+  const breaks = split.range === undefined ? [] : breaksOf(split.range);
   if (typeof breaks === "string") return refuse(breaks);
   const typedSpans = spansOf(times, nextDay, plan?.overnight === true);
   const spans = typeof typedSpans === "string" ? typedSpans : around(typedSpans, breaks);

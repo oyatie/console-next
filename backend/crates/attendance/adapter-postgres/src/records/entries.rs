@@ -49,6 +49,7 @@ pub(crate) fn entry_from(
             segments,
             declared,
             break_minutes: minutes("break_minutes")?,
+            break_added: false,
             gap_minutes: minutes("gap_minutes")?,
             source: row.try_get("source")?,
             evidence_kind: row.try_get("evidence_kind")?,

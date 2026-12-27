@@ -2,9 +2,14 @@
 #![allow(clippy::unwrap_used)]
 use crate::records::{
     HalfLeave, IntervalReason, Recognition, compute_planned_vs_actual, recognise_as_taken,
-    resolve_value, with_break,
+    resolve_value, with_break, words::words,
 };
 use crate::schedule::{DayKind, DayPlan, Shift, Window};
+
+/// The break word on its own in a day of times.
+fn with_break_word(times: &str, taken: &str) -> String {
+    format!("{times} {} {taken}", words().break_mark[1])
+}
 
 fn w(start: u16, end: u16) -> Window {
     Window { start, end }
@@ -337,4 +342,115 @@ fn a_day_saved_again_never_loses_hours_but_a_long_evening_break_can_move_into_th
     };
     let same_hours = saved_again(&into_night, &[w(1080, 1620)], Some(120));
     assert_eq!(same_hours, [(420, 210, 0), (420, 180, 0)]);
+}
+
+/// A break written with the break word and its clock times is the same day as its times written
+/// with a gap, whatever the plan: near the planned break it is that break, elsewhere it is one more.
+#[test]
+fn a_break_by_the_clock_counts_like_the_gap_it_leaves() {
+    let read_both = |shift: &Shift, whole: &str, taken: &str, apart: &str| {
+        let by_word = on(DayKind::Work, Some(shift), &with_break_word(whole, taken));
+        assert_eq!(
+            by_word,
+            on(DayKind::Work, Some(shift), apart),
+            "{whole} {taken} {apart}"
+        );
+        (by_word.recognised, by_word.away)
+    };
+    assert_eq!(
+        read_both(&office(), "9-18", "15:00-15:30", "9-15,15:30-18"),
+        (450, 30)
+    );
+    assert_eq!(
+        read_both(&office(), "9-18", "12:30-13:30", "9-12:30,13:30-18"),
+        (480, 0)
+    );
+    let clock = |m: u16| {
+        let next_day = if m > 1440 { "+" } else { "" };
+        format!("{}:{:02}{next_day}", (m % 1440) / 60, m % 60)
+    };
+    let start_clock = |m: u16| clock(m).trim_end_matches('+').to_owned();
+    let mut compared = 0;
+    for shift in [office(), night()] {
+        for start in (shift.start - 60..=shift.start + 60).step_by(30) {
+            for end in (shift.end - 90..=shift.end + 90).step_by(45) {
+                for from in (start + 15..end - 90).step_by(30) {
+                    for to in [from + 20, from + 60, from + 85] {
+                        read_both(
+                            &shift,
+                            &format!("{}-{}", clock(start), clock(end)),
+                            &format!("{}-{}", start_clock(from), start_clock(to)),
+                            &format!(
+                                "{}-{},{}-{}",
+                                clock(start),
+                                clock(from),
+                                start_clock(to),
+                                clock(end)
+                            ),
+                        );
+                        compared += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(compared > 2_000, "{compared}");
+}
+
+/// Days with several breaks: however one is written, its worked, night and undecided minutes
+/// are the same.
+#[test]
+fn every_way_to_write_several_breaks_counts_the_same() {
+    #[derive(serde::Deserialize)]
+    struct Day {
+        name: String,
+        shift: String,
+        breaks: Vec<String>,
+        worked: u32,
+        night: u32,
+        open: u32,
+        typed: Vec<String>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Days {
+        days: Vec<Day>,
+    }
+    let fixture = include_str!("../../../../../../scripts/fixtures/attendance-break-days.json");
+    let Days { days } = serde_json::from_str(fixture).unwrap();
+    let minute = |clock: &str| -> u16 {
+        let (h, m) = clock.split_once(':').unwrap();
+        h.parse::<u16>().unwrap() * 60 + m.parse::<u16>().unwrap()
+    };
+    let window = |times: &str| {
+        let (start, end) = times.split_once('-').unwrap();
+        w(minute(start), minute(end))
+    };
+    for day in &days {
+        let whole = window(&day.shift);
+        let shift = Shift {
+            start: whole.start,
+            end: whole.end,
+            breaks: day.breaks.iter().map(|b| window(b)).collect(),
+        };
+        let plan = DayPlan {
+            kind: DayKind::Work,
+            shift: Some(shift.clone()),
+            ..DayPlan::unscheduled(None)
+        };
+        for value in &day.typed {
+            let value = &value.replace('B', &words().break_mark[1]);
+            let r = on(DayKind::Work, Some(&shift), value);
+            let counted = compute_planned_vs_actual(&plan, &r, &r.intervals);
+            assert_eq!(
+                (
+                    counted.actual_worked_minutes,
+                    counted.night_minutes,
+                    r.excess_open
+                ),
+                (day.worked, day.night, day.open),
+                "{}: {value}",
+                day.name
+            );
+        }
+    }
 }

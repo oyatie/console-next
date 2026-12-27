@@ -43,6 +43,9 @@ pub struct EntryRead {
     /// has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub break_minutes: Option<u16>,
+    /// `break_minutes` was added by the save and typed by nobody.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub break_added: bool,
     /// The minutes the times leave out themselves; see `attendance_entries.gap_minutes`.
     #[serde(skip)]
     pub gap_minutes: Option<u16>,
@@ -232,6 +235,9 @@ pub struct GridCell {
     pub declared: Option<Declared>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub break_minutes: Option<u16>,
+    /// `break_minutes` was added by the save and typed by nobody.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub break_added: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub recognised: u32,

@@ -5,8 +5,9 @@
 // with what was read.
 import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json" with { type: "json" };
 import { typedHours } from "./buckets";
-import { amount, parseDraft, type DraftCode } from "./grammar";
-import { spansOf } from "./grammar-clock";
+import { parseDraft, type DraftCode } from "./grammar";
+import { amount } from "./grammar-amount";
+import { breaksOf } from "./grammar-clock";
 import type { PasteResult } from "./grid";
 import type { SheetRow, Who } from "./paste-rows";
 import { ADDS, breakOf, isPlain, isTotalRow, readTitles, titleKey, type HourKind, type RowReading, type TitleAnswers } from "./paste-titles";
@@ -56,7 +57,7 @@ function breakText(parts: readonly Part[], partsOfDay: boolean): string | null {
   }
   if (!ranges.length) return length === null ? "" : length > 0 && length < 10 ? ` ${mark} 0:0${length}` : `/${length}`;
   // Their length beside their times has to be the same breaks.
-  const spans = spansOf(ranges.join(","), true, true);
+  const spans = breaksOf(ranges.join(","));
   if (length !== null && (typeof spans === "string" || spans.reduce((n, s) => n + s.end - s.start, 0) !== length)) return null;
   return ` ${mark} ${ranges.join(",")}`;
 }
