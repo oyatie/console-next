@@ -2159,7 +2159,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Crews of the caller's workplace with members on a date */
+        /** Crews of the caller's workplace with their members on a date and those who join later */
         get: operations["listAttendanceCrews"];
         put?: never;
         /** Add a crew to a workplace */
@@ -18979,14 +18979,14 @@ export interface components {
             unit_id?: components["schemas"]["Uuid"];
             name: string;
             people: number;
-            /** @description People without a mark who are not on a day off. Older servers counted days off here too. */
+            /** @description People without a mark who are not on a day off, once there is something to judge: a day with no record yet counts nobody. Older servers counted days off here too. */
             normal: number;
             no_schedule: number;
             /** @description People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0. */
             rest?: number;
             marks: components["schemas"]["AttendanceMarkCounts"];
             rows: components["schemas"]["AttendanceBoardRow"][];
-            /** @description clean rows folded behind the expand toggle */
+            /** @description Rows without a mark folded behind the expand toggle. In a scope of up to 200 people nobody still waiting for a record or a schedule is folded. */
             hidden: number;
             /** @description People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0. */
             on_leave?: number;
@@ -19058,7 +19058,7 @@ export interface components {
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
-            /** @description open_exceptions, pending_leave, not_already_closed or blocking_marks; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0 */
+            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
             key: string;
             ok: boolean;
             warn?: boolean;
@@ -19319,6 +19319,9 @@ export interface components {
             /** Format: date */
             date: string;
             plan_kind: components["schemas"]["AttendanceDayKind"];
+            shift?: components["schemas"]["AttendanceWindow"];
+            /** @description The name the day's rotation gives its shift. Absent on a day with no shift or outside a rotation. */
+            slot_code?: string;
             entry_id?: components["schemas"]["Uuid"];
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
@@ -19544,7 +19547,7 @@ export interface components {
             effective_to?: string | null;
             version: number;
         };
-        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
+        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: no record, or a clock-in without its clock-out, on a day that owes neither so far: today or later, or before the company started). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
         AttendanceLedger: {
             people: number;
             no_schedule: number;
@@ -20010,6 +20013,7 @@ export interface components {
             /** @description nearest level first */
             stack: components["schemas"]["AttendanceStackEntry"][];
             upcoming: components["schemas"]["AttendanceLayerSummary"][];
+            /** @description of a person only the days they work here */
             days: components["schemas"]["AttendanceScheduleDay"][];
             holidays_loaded: boolean;
         };
