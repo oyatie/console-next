@@ -330,9 +330,9 @@ export async function syncLines(set: ChangeSet, lines: readonly LineDraft[], rep
 /** The download purposes the server takes (export_purpose, 422 export_purpose_required without one). */
 export { EXPORT_PURPOSES, type ExportPurpose } from "../../reference/directory/domain/export";
 import type { ExportPurpose } from "../../reference/directory/domain/export";
-/** The roster's current filter as a CSV file (every matching row); the server logs the download and its purpose first. */
-export const exportRoster = (query: object, purpose: ExportPurpose) =>
-  unwrap(api.GET("/api/v1/employees/export.csv", { params: { query: { ...query, export_purpose: purpose } }, parseAs: "blob" })) as Promise<Blob>;
+/** The chosen columns of everybody the roster's filter matches, as CSV; the server logs the download and its purpose first. */
+export const exportRoster = (query: object, purpose: ExportPurpose, columns: string) =>
+  unwrap(api.GET("/api/v1/employees/export.csv", { params: { query: { ...query, export_purpose: purpose, columns } }, parseAs: "text" })) as Promise<string>;
 
 // Employment facts, contract history and the derived onboarding checklist (EMP-MODEL). Each takes org-wide
 // employee_directory_manage on the server (personal data and wages).

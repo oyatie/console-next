@@ -5095,7 +5095,7 @@ export interface paths {
         };
         /**
          * Export standardized employee directory CSV
-         * @description Exports canonical employee fields only. Raw import ledger values, payroll data, account numbers, resident identifiers, and import provenance are not included. Takes the GET /api/v1/employees filters and every matching row (no cap), streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required; the download is logged (excel_export_logs and an employee.export access log event with the row count) before the first byte, and a refusal is logged as employee.export_refused.
+         * @description Exports canonical employee fields only. Raw import ledger values, payroll data, account numbers, resident identifiers, and import provenance are not included. Takes the GET /api/v1/employees filters and every matching row (no cap), headed and worded as the Korean import form (name, employee number, legal entity, workplace, department, job, title, employment type, hire date, employment status, exit date, leave left), so the file can be loaded again; streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required; the download is logged (excel_export_logs and an employee.export access log event with the row count) before the first byte, and a refusal is logged as employee.export_refused.
          */
         get: operations["exportEmployeesCsv"];
         put?: never;
@@ -47481,7 +47481,7 @@ export interface operations {
                 after?: components["schemas"]["Uuid"];
                 limit?: number;
                 /** @description The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required. */
-                export_purpose?: "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
+                export_purpose?: "AUTHORITY_SUBMISSION" | "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
             };
             header?: never;
             path: {
@@ -47985,8 +47985,12 @@ export interface operations {
                 /** @description true lists only employees with a failed_event (a scheduled action that could not apply on its date and was not redone); false only those without. `total` counts the filtered set. */
                 lifecycle_apply_failed?: boolean;
                 /** @description The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required. */
-                export_purpose: "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
-                /** @description register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일 (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일 (last working day + 1), 퇴직(해고) 사유, 이력, 그 밖에 필요한 사항. Items not held yet (sex, address, history, other, exit reason) are empty cells. Labels only: no codes or internal ids. The workplace column is the assigned workplace's current name (else the imported worksite text); pass workplace_id for one workplace's register (§41①, for each workplace). register needs employee_directory_manage (it carries the date of birth and the personal phone); a reader gets 403. */
+                export_purpose: "AUTHORITY_SUBMISSION" | "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
+                /** @description The file's order, as the list's. Without it, by company and name. */
+                sort?: "name" | "-name" | "employee_number" | "-employee_number" | "hire_date" | "-hire_date" | "org_unit" | "-org_unit";
+                /** @description The standard layout's columns, comma-separated and in this order, each once: name, employee_number, company, workplace, org_unit (the department's path below its workplace), position, position_kind, grade, employment_type, hire_date, employment_status, exit_date, job, contract_end_date, leave_remaining, birth_date, sex, phone, address, or rf:<id> for a field the company added. The header row then holds these keys and states are codes, for the client to word. birth_date, sex, phone and address need employee_directory_manage (403 without it) and are masked for people the caller does not edit. The access log event names the columns. Without this parameter the columns are the import form's. */
+                columns?: string;
+                /** @description register is kept for clients released before GET /api/v1/statutory/worker-register/export, which writes the same register for one workplace on any date; the web client no longer asks for it. register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일 (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일 (last working day + 1), 퇴직(해고) 사유, 이력, 그 밖에 필요한 사항. Items not held yet (sex, address, history, other, exit reason) are empty cells. Labels only: no codes or internal ids. The workplace column is the assigned workplace's current name (else the imported worksite text); pass workplace_id for one workplace's register (§41①, for each workplace). register needs employee_directory_manage (it carries the date of birth and the personal phone); a reader gets 403. */
                 layout?: "standard" | "register";
             };
             header?: never;

@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { expect, test } from "@playwright/test";
+import ExcelJS from "exceljs";
 import { expectAccessible } from "./a11y";
 import { go, kstDate, registerEmployee } from "./flows";
 import { staffedTenant } from "./setup-flows";
+import { chooseWorkbook, confirmImportColumns } from "./helpers/import";
 import { expectStat, filterRail, openPaneRecord } from "./helpers/roster";
 
 // The directory reads (PEOPLE-B): the roster's employment-type column and chip counts from the facets read, a
@@ -38,7 +41,7 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   await expect(dialog).toBeHidden();
   await expect(exportButton).toBeFocused();
   await exportButton.click();
-  await dialog.getByText(ko["roster.export.directory"], { exact: true }).click();
+  await expect(dialog.getByRole("radio", { name: ko["roster.export.directory"], exact: true })).toBeChecked();
   await expect(dialog).toContainText("접속기록에 남습니다");
   await dialog.getByRole("button", { name: "2명 내려받기" }).click();
   await expect(dialog).toContainText("용도를 선택하십시오");
@@ -47,13 +50,38 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   const download = admin.waitForEvent("download");
   await dialog.getByRole("button", { name: "2명 내려받기" }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe(`직원명부-${kstDate()}.csv`);
-  const parts = await (await file.createReadStream()).toArray();
-  const csv = Buffer.concat(parts).toString("utf8");
-  expect(csv).toContain("RD-0001");
-  expect(csv).toContain("RD-0002");
-  expect(csv.split("\n")[0]).not.toMatch(/rrn|resident|pay|account/i);
+  expect(file.suggestedFilename()).toBe(`직원명부-${kstDate()}.xlsx`);
+  // The sheet is the list on screen: its columns, a number kept as text and a date as a date.
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.readFile(await file.path());
+  const list = book.worksheets[0]!;
+  const heads = (list.getRow(1).values as string[]).slice(1);
+  const screen = ["company", "workplace", "org_unit", "position"] as const;
+  expect(heads.slice(0, 6)).toEqual([ko["people.col.name"], ko["import.target.employee_number"], ...screen.map((c) => ko[`import.target.${c}`])]);
+  // Neither a resident number, an account or pay, nor the personal columns nobody chose.
+  for (const key of ["rrn", "phone", "address", "birth_date"] as const) expect(heads).not.toContain(ko[`import.target.${key}`]);
+  const column = (heading: string) => list.getColumn(heads.indexOf(heading) + 1).values.slice(2);
+  expect(column(ko["people.col.name"])).toHaveLength(2);
+  expect(column(ko["import.target.employee_number"])).toEqual(["RD-0001", "RD-0002"]);
+  expect(column(ko["import.target.employment_type"])).toEqual([ko["enum.employmentType.REGULAR"], ko["enum.employmentType.CONTRACT"]]);
+  expect(column(ko["import.target.employment_status"])).toEqual([ko["enum.employeeStatus.ACTIVE"], ko["enum.employeeStatus.ACTIVE"]]);
+  expect(column(ko["import.target.hire_date"]).every((v) => v instanceof Date)).toBe(true);
+  // What an import used to leave blank: the legal entity and the workplace in force.
+  for (const key of ["company", "workplace"] as const) expect(column(ko[`import.target.${key}`]).every(Boolean)).toBe(true);
   await expect(dialog).toBeHidden();
+  // The next download starts from the last purpose.
+  await exportButton.click();
+  await expect(dialog.getByRole("radio", { name: ko["roster.export.purpose.INTERNAL_REVIEW"], exact: true })).toBeChecked();
+  await admin.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // Taken back in, the file asks nothing and changes nobody.
+  await go(admin, "/people/import");
+  await chooseWorkbook(admin, file.suggestedFilename(), readFileSync(await file.path()));
+  await admin.getByRole("button", { name: ko["import.preview"] }).click();
+  await confirmImportColumns(admin);
+  await admin.getByRole("button", { name: ko["import.dryRun"] }).click();
+  await expect(admin.getByRole("button", { name: ko["import.apply"].replace(/\{\w+, number\}/g, "0") })).toBeVisible();
 
   // An exit case is found by the person's name or number, and the chips count the search.
   await go(admin, "/people");
