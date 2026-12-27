@@ -251,13 +251,15 @@ CREATE FUNCTION platform_tenant_start_tables() RETURNS NAME[]
 LANGUAGE sql IMMUTABLE AS $$
     SELECT ARRAY[
         'access_grant_receipts', 'access_grants', 'access_ops_usage', 'access_requests', 'access_review_decisions',
-        'access_review_items', 'access_reviews', 'access_role_lines', 'access_roles', 'action_inbox_snoozes',
+        'access_review_items', 'access_reviews', 'access_role_lines', 'access_role_versions', 'access_roles',
+        'action_inbox_snoozes',
         'api_idempotency_keys', 'approval_policies', 'approval_policy_steps', 'audit_chain_seals',
         'auth_bootstrap_credentials', 'auth_legacy_otp_family_sources', 'auth_legacy_registration_bindings',
         'auth_refresh_token_families', 'auth_refresh_tokens', 'auth_webauthn_credentials', 'authz_grant_ledger',
         'branches', 'cedar_policy_catalog_entries', 'cedar_policy_catalog_normalization_blockers',
-        'cedar_policy_drafts', 'command_outcomes', 'console_route_telemetry', 'employee_number_rules',
-        'excel_export_logs', 'group_memberships', 'me_workspace_layouts', 'notification_policies', 'notifications',
+        'cedar_policy_drafts', 'command_outcomes', 'console_route_telemetry', 'employee_number_rules', 'employee_views',
+        'excel_export_logs', 'group_memberships', 'me_workspace_layouts', 'messenger_presence', 'notification_policies',
+        'notifications',
         'ont_action_types', 'ont_builtin_catalog_installs', 'ont_link_types', 'ont_object_type_key_revisions',
         'ont_object_types', 'ont_property_defs', 'ops_account_holders', 'ops_recovery_requests',
         'org_runtime_flags', 'organization_domain_requests', 'person_revisions', 'persons',
