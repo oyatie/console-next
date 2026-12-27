@@ -331,13 +331,6 @@ async fn count_in_org(owner_pool: &PgPool, table: &str, org_id: Uuid) -> i64 {
     count
 }
 
-async fn audits_without_company(owner_pool: &PgPool) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE org_id IS NULL")
-        .fetch_one(owner_pool)
-        .await
-        .unwrap()
-}
-
 /// Whether an organizations row still exists (owner, RLS off).
 async fn org_exists(owner_pool: &PgPool, org_id: Uuid) -> bool {
     let mut tx = owner_pool.begin().await.unwrap();
@@ -649,7 +642,7 @@ async fn platform_admin_removes_empty_tenant_and_preserves_audit(owner_pool: PgP
     );
     let audit_before = count_in_org(&owner_pool, "audit_events", org_id).await;
     assert!(audit_before >= 1, "onboarding writes an audit row");
-    let kept_before = audits_without_company(&owner_pool).await;
+    let kept_before = erase::audits_without_company(&owner_pool).await;
 
     let (status, body) = delete_org(&service, &platform_token, org_id).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
@@ -681,7 +674,7 @@ async fn platform_admin_removes_empty_tenant_and_preserves_audit(owner_pool: PgP
         "no audit rows should still carry the removed org id"
     );
     assert!(
-        audits_without_company(&owner_pool).await >= kept_before + audit_before,
+        erase::audits_without_company(&owner_pool).await >= kept_before + audit_before,
         "the tenant's audit rows must survive the tenant"
     );
 
@@ -955,7 +948,7 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
     }
     let a_audit_before = count_in_org(&owner_pool, "audit_events", org_a).await;
     assert!(a_audit_before >= 1, "org A has audit rows to re-home");
-    let kept_before = audits_without_company(&owner_pool).await;
+    let kept_before = erase::audits_without_company(&owner_pool).await;
 
     erase::due(&owner_pool, org_a, *admin.as_uuid()).await;
     let erased = sqlx::query_scalar::<_, i64>("SELECT platform_run_due_tenant_erases()")
@@ -979,7 +972,7 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
 
     // Org A's audit trail SURVIVES without a company.
     assert!(
-        audits_without_company(&owner_pool).await >= kept_before + a_audit_before,
+        erase::audits_without_company(&owner_pool).await >= kept_before + a_audit_before,
         "org A's audit rows must survive org A"
     );
 

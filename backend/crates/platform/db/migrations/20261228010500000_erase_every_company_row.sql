@@ -363,7 +363,7 @@ $$;
 
 -- An erasure that is already due failed without a word, so nobody expects it any more. Its second
 -- approval is taken back; the request waits until an operator approves it again.
-SET LOCAL row_security = off;
+SELECT set_config('row_security', 'off', true);
 INSERT INTO audit_events (org_id, action, target_type, target_id, before_snap, after_snap, trace_id, span_id,
         occurred_at, principal_type, actor_kind, source)
 SELECT org_id, 'platform.tenant.erase.approval_withdrawn', 'tenant_erase_request', id::text,

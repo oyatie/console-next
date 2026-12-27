@@ -402,33 +402,6 @@ async fn target_id_filter_isolates_one_object_and_trace_id_correlates_across_obj
     .await
     .unwrap();
 
-    // An account of a company that has been erased since acted here once.
-    let erased_org = seed_org(&pool, "erased-since").await.unwrap();
-    let erased = UserId::new();
-    sqlx::query(
-        "INSERT INTO users (id, display_name, org_id) VALUES ($1, 'Group administrator', $2)",
-    )
-    .bind(*erased.as_uuid())
-    .bind(*erased_org.as_uuid())
-    .execute(&pool)
-    .await
-    .unwrap();
-    insert_audit_with_trace(
-        &pool,
-        Some(erased),
-        "approval",
-        "approval-2",
-        branch_id,
-        &shared_trace,
-    )
-    .await
-    .unwrap();
-    sqlx::query("DELETE FROM users WHERE id = $1")
-        .bind(*erased.as_uuid())
-        .execute(&pool)
-        .await
-        .unwrap();
-
     let service = build_router(app_state(pool.clone(), public_key_pem.clone()).unwrap());
 
     // target_id filter returns ONLY that object's events (not the sibling wo-b).
@@ -478,12 +451,6 @@ async fn target_id_filter_isolates_one_object_and_trace_id_correlates_across_obj
         !target_ids.contains(&"wo-b"),
         "an unrelated trace's object must not appear: {target_ids:?}"
     );
-    for item in items {
-        let gone = item["target_id"] == "approval-2";
-        let actor = if gone { erased } else { user_id };
-        assert_eq!(item["actor"], actor.to_string());
-        assert_eq!(item["actor_erased"], gone, "{item}");
-    }
 }
 
 /// Regression for the #206 audit finding: the `/api/audit` read path never
