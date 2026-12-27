@@ -1,7 +1,7 @@
 //! Setup-phase REST face (entity-depth design §5–§6).
 //!
 //! The rail is readable through live setup grants; the preview and go-live need
-//! SUPER_ADMIN, a fresh passkey step-up of the
+//! `tenant::approve` over the whole tenant, a fresh passkey step-up of the
 //! caller's own passkey and the digest of the preview they confirmed (the
 //! adapter re-checks every fact under lock; Cedar and the Rust backstop must
 //! both allow). Terms need the live ops holder; step skips need their own tenant-wide Cedar grant.
@@ -142,7 +142,6 @@ async fn actor(s: &OnboardingRestState, headers: &HeaderMap) -> Result<Onboardin
     Ok(OnboardingActor {
         org: p.org_id,
         user: p.user_id,
-        roles: p.roles.iter().map(|r| r.as_str().to_owned()).collect(),
         trace: TraceContext::generate(),
     })
 }
@@ -269,7 +268,6 @@ async fn terms(State(s): State<OnboardingRestState>, h: HeaderMap) -> Result<Res
             let actor = OnboardingActor {
                 org,
                 user,
-                roles: claims.roles,
                 trace: TraceContext::generate(),
             };
             s.store

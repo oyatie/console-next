@@ -56,6 +56,7 @@ export const koSetup: Record<keyof typeof enSetup, string> = {
   "setup.golive.registrationTodo": "사업자등록 답변 대기",
   "setup.terms.accept": "고객 계정을 대표해 이용약관 동의",
   "setup.terms.done": "고객 계정의 이용약관 동의를 기록했습니다",
+  "setup.terms.ownerOnly": "이용약관 동의는 운영 계정만 할 수 있습니다",
   "setup.fix.open": "열기",
   "setup.remedy.create_legal_entity": "법인이 먼저 있어야 합니다",
   "setup.remedy.confirm_legal_entity": "확인할 법인·등록 정보가 {count, number}건 있습니다",

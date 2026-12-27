@@ -118,22 +118,13 @@ const READY: GoLiveFacts = GoLiveFacts {
 
 #[test]
 fn tenant_go_live_forbids_any_phase_but_setup_and_every_unready_fact() {
-    let decide = |roles: &[&str], f| tenant_go_live::decide("u", "o", roles, f);
-    assert_eq!(decide(&["SUPER_ADMIN"], READY), Ok(true));
+    let decide = |f| tenant_go_live::decide("u", "o", f);
+    assert_eq!(decide(READY), Ok(true));
     let phase = GoLiveFacts {
         phase_is_setup: false,
         ..READY
     };
-    assert_eq!(
-        decide(&["SUPER_ADMIN"], phase),
-        Ok(false),
-        "OPERATING never goes live again"
-    );
-    assert_eq!(
-        decide(&["ADMIN", "EXECUTIVE"], READY),
-        Ok(false),
-        "only the tenant's SUPER_ADMIN"
-    );
+    assert_eq!(decide(phase), Ok(false), "OPERATING never goes live again");
     let flips: [fn(&mut GoLiveFacts); 5] = [
         |f| f.step_up = false,
         |f| f.org_change_route_resolvable = false,
@@ -144,22 +135,22 @@ fn tenant_go_live_forbids_any_phase_but_setup_and_every_unready_fact() {
     for flip in flips {
         let mut f = READY;
         flip(&mut f);
-        assert_eq!(decide(&["SUPER_ADMIN"], f), Ok(false), "{f:?}");
+        assert_eq!(decide(f), Ok(false), "{f:?}");
     }
     let acknowledged = GoLiveFacts {
         other_eligible_holders: 0,
         sole_holder_acknowledged: true,
         ..READY
     };
-    assert_eq!(decide(&["SUPER_ADMIN"], acknowledged), Ok(true));
+    assert_eq!(decide(acknowledged), Ok(true));
     let no_contact = GoLiveFacts {
         security_contact_recorded: false,
         ..READY
     };
-    assert_eq!(decide(&["SUPER_ADMIN"], no_contact), Ok(false));
+    assert_eq!(decide(no_contact), Ok(false));
     let no_store = GoLiveFacts {
         security_contact_store_available: false,
         ..no_contact
     };
-    assert_eq!(decide(&["SUPER_ADMIN"], no_store), Ok(true));
+    assert_eq!(decide(no_store), Ok(true));
 }

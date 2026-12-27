@@ -190,7 +190,7 @@ export function GoLive() {
     );
     const setupDetails = (
       <div className={s.body}>
-        <Blockers items={p.blockers} changed={changed} />
+        <Blockers items={p.blockers} changed={changed} owners={p.owner_accounts} />
         <Warnings items={p.warnings} changed={changed} />
         <GoLiveDetails p={p} changed={changed} />
       </div>

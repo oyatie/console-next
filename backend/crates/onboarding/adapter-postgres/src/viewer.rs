@@ -55,7 +55,8 @@ pub(crate) fn apply_permissions(
     }
     for step in &mut checklist.steps {
         step.can_act = if matches!(step.needs, "tenant_ops" | "own_account") {
-            subject.is_ops
+            // Going live can be given to a colleague; the other owner steps stay with the owner account.
+            (subject.is_ops || step.key == "golive")
                 && slice.allows("tenant::approve", &NodePath::tenant(subject.org)) == Ok(true)
         } else if matches!(step.key, "entity" | "roles") {
             slice.allows(step.needs, &NodePath::tenant(subject.org)) == Ok(true)
@@ -82,30 +83,49 @@ pub(crate) fn apply_permissions(
     Ok(())
 }
 
+/// The preview and the start of operations: the owner account, or a colleague holding
+/// `tenant::approve` over the whole tenant.
+pub(crate) async fn require_go_live(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &OnboardingActor,
+) -> Result<(), PgOnboardingError> {
+    require_tenant_approve(&load_actor(tx, actor).await?, "request_setup_permission")
+}
+
+/// These acts belong to the contracting ops holder, never to a delegated tenant grant.
 pub(crate) async fn require_ops(
     tx: &mut Transaction<'_, Postgres>,
     actor: &OnboardingActor,
 ) -> Result<(), PgOnboardingError> {
-    let mut subject = load_access_subject(
+    let mut subject = load_actor(tx, actor).await?;
+    subject.grants.clear();
+    require_tenant_approve(&subject, "tenant_ops_required")
+}
+
+async fn load_actor(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &OnboardingActor,
+) -> Result<AccessSubject, PgOnboardingError> {
+    Ok(load_access_subject(
         tx,
         actor.org,
         *actor.user.as_uuid(),
         time::OffsetDateTime::now_utc(),
     )
-    .await?;
-    // These acts belong to the contracting ops holder, never to a delegated tenant grant.
-    subject.grants.clear();
-    let allowed = AccessSlice::compile(&subject)
+    .await?)
+}
+
+fn require_tenant_approve(
+    subject: &AccessSubject,
+    remedy: &'static str,
+) -> Result<(), PgOnboardingError> {
+    let allowed = AccessSlice::compile(subject)
         .and_then(|slice| slice.allows("tenant::approve", &NodePath::tenant(subject.org)))
         .unwrap_or(false);
     if allowed {
         Ok(())
     } else {
-        Err(refused(
-            ErrorKind::Forbidden,
-            "forbidden",
-            Some("tenant_ops_required"),
-        ))
+        Err(refused(ErrorKind::Forbidden, "forbidden", Some(remedy)))
     }
 }
 

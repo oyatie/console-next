@@ -61,3 +61,4 @@ export const addPasskey = (before: number) =>
   landed(() => registerPasskey({ stepUp: true }), async () => ({ data: await passkeys.queryFn() }), (d) => d.length > before);
 /** Who is signed in, by name: the one who can clear a go-live blocker on this screen. */
 export const signedInName = () => session.claims?.name;
+export const signedInId = () => session.claims?.sub;

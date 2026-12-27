@@ -288,7 +288,10 @@ async fn regression_routed_org_changes_count_the_deciders_cedar_decides_never_a_
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
     assert_eq!(refused["error"]["code"], "forbidden");
-    assert_eq!(refused["error"]["reasons"], json!(["tenant_ops_required"]));
+    assert_eq!(
+        refused["error"]["reasons"],
+        json!(["request_setup_permission"])
+    );
     let (phase, events): (String, i64) = sqlx::query_as(
         "SELECT (SELECT phase FROM tenant_phase WHERE org_id = $1), \
          (SELECT count(*) FROM tenant_phase_events WHERE org_id = $1 AND kind = 'GO_LIVE')",

@@ -2,7 +2,7 @@
 use super::*;
 
 impl PgOnboardingStore {
-    /// Check live ops authority before starting a passkey ceremony; the write checks it again under lock.
+    /// Check the live right to start before starting a passkey ceremony; the write checks it again under lock.
     /// # Errors
     /// Cedar refusal or database faults, with refused decisions audited.
     pub async fn authorize_go_live(
@@ -11,7 +11,7 @@ impl PgOnboardingStore {
     ) -> Result<(), PgOnboardingError> {
         let a = actor.clone();
         let result = with_org_conn(&self.pool, a.org, move |tx| {
-            Box::pin(async move { viewer::require_ops(tx, &a).await })
+            Box::pin(async move { viewer::require_go_live(tx, &a).await })
         })
         .await;
         self.audit_refusal(actor, result).await
@@ -56,7 +56,7 @@ impl PgOnboardingStore {
         let result = with_phase_audits(&self.pool, actor.org, move |tx| {
             Box::pin(async move {
                 let p = phase(tx, true).await?;
-                viewer::require_ops(tx, &actor).await?;
+                viewer::require_go_live(tx, &actor).await?;
                 if p != TenantPhase::Setup {
                     return Err(refused(ErrorKind::Conflict, "phase_not_setup", None));
                 }
@@ -72,13 +72,10 @@ impl PgOnboardingStore {
                     let changed = console_onboarding_domain::changed_codes(&current, &digest, &seen);
                     return Err(PgOnboardingError::Refused { kind: ErrorKind::Conflict, code: "preview_stale", fields: Vec::new(), remedy: Some("reopen_go_live_preview"), details: Some(Box::new(json!({ "digest": current.digest, "changed_codes": changed }))) });
                 }
-                let super_admin = actor.roles.iter().any(|r| r == "SUPER_ADMIN");
-                let failing = backstop(&f, super_admin, step_up_verified, sole_holder_acknowledged, digest_matches);
-                let roles: Vec<&str> = actor.roles.iter().map(String::as_str).collect();
+                let failing = backstop(&f, step_up_verified, sole_holder_acknowledged, digest_matches);
                 let cedar = tenant_go_live::decide(
                     &actor.user.as_uuid().to_string(),
                     &actor.org.as_uuid().to_string(),
-                    &roles,
                     go_live_facts(&f, step_up_verified, sole_holder_acknowledged, digest_matches),
                 );
                 require_ready(&current, failing, cedar)?;
@@ -216,9 +213,9 @@ mod tests {
         for f in [bare, partial] {
             let current = preview(&f, &Default::default());
             assert!(current.blockers.is_empty(), "{:?}", current.blockers);
-            let failing = backstop(&f, true, true, false, true);
+            let failing = backstop(&f, true, false, true);
             let facts = go_live_facts(&f, true, false, true);
-            let cedar = tenant_go_live::decide("actor", "tenant", &["SUPER_ADMIN"], facts);
+            let cedar = tenant_go_live::decide("actor", "tenant", facts);
             assert_eq!(cedar, Ok(true), "{f:?}");
             assert!(require_ready(&current, failing, cedar).is_ok(), "{f:?}");
         }

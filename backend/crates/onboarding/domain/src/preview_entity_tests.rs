@@ -19,7 +19,7 @@ fn an_employee_with_no_legal_entity_is_a_go_live_warning_not_a_refusal() {
         .unwrap();
     assert_eq!((line.count, line.remedy), (Some(3), Some("place_people")));
     assert!(p.blockers.is_empty(), "{:?}", p.blockers);
-    assert!(backstop(&f, true, true, true, true).is_empty());
+    assert!(backstop(&f, true, true, true).is_empty());
 }
 
 /// Structure is asked for where it is used, never at go-live (owner): a tenant with its terms
@@ -34,7 +34,7 @@ fn structure_gaps_are_warnings_and_go_live_needs_only_terms_and_an_access_admin(
     };
     let p = preview(&bare, &Records::new());
     assert!(p.blockers.is_empty(), "{:?}", p.blockers);
-    assert!(backstop(&bare, true, true, false, true).is_empty());
+    assert!(backstop(&bare, true, false, true).is_empty());
     for line in [
         item("no_legal_entity", 0, "create_legal_entity"),
         item("no_department", 0, "add_department"),
@@ -53,7 +53,7 @@ fn structure_gaps_are_warnings_and_go_live_needs_only_terms_and_an_access_admin(
     };
     let p = preview(&gaps, &Records::new());
     assert!(p.blockers.is_empty(), "{:?}", p.blockers);
-    assert!(backstop(&gaps, true, true, false, true).is_empty());
+    assert!(backstop(&gaps, true, false, true).is_empty());
     for line in [
         item("entity_needs_confirmation", 1, "confirm_legal_entity"),
         item("entity_without_registration", 1, "add_registration"),

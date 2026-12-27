@@ -1,6 +1,8 @@
 //! `tenant_go_live`: the one-way SETUP → OPERATING transition
 //! (entity-depth design §5.4). The onboarding adapter computes every fact in
-//! the go-live transaction under `FOR UPDATE` on `tenant_phase`; the Rust
+//! the go-live transaction under `FOR UPDATE` on `tenant_phase`, after the same
+//! transaction decided the caller's own `tenant::approve`: this policy asks whether the
+//! tenant is ready, never who the caller is. The Rust
 //! backstop checks the same facts, and the transition needs BOTH to allow.
 
 use std::sync::OnceLock;
@@ -8,7 +10,7 @@ use std::sync::OnceLock;
 use super::{ActionBundle, Fact};
 
 pub const ACTION: &str = "tenant_go_live";
-pub const SCHEMA_VERSION: &str = "2026-12-tenant-go-live-v4";
+pub const SCHEMA_VERSION: &str = "2026-12-tenant-go-live-v5";
 
 pub const SCHEMA: &str = r#"entity Subject = { "org": String, "roles": Set<String> };
 entity Resource = { "org": String };
@@ -32,7 +34,7 @@ action tenant_go_live appliesTo {
 
 pub const POLICIES: &str = r#"permit (principal, action == Action::"tenant_go_live", resource)
 when {
-  principal.roles.contains("SUPER_ADMIN") && principal.org == resource.org
+  principal.org == resource.org
   && context.step_up && context.phase == "SETUP"
   && context.org_change_route_resolvable
   && (!context.org_change_routed || context.other_eligible_holders > 0
@@ -74,7 +76,7 @@ fn bundle() -> Result<&'static ActionBundle, String> {
 ///
 /// # Errors
 /// The Cedar diagnostics when the decision could not be made cleanly.
-pub fn decide(principal: &str, org: &str, roles: &[&str], f: GoLiveFacts) -> Result<bool, String> {
+pub fn decide(principal: &str, org: &str, f: GoLiveFacts) -> Result<bool, String> {
     let facts = [
         (
             "phase",
@@ -115,7 +117,7 @@ pub fn decide(principal: &str, org: &str, roles: &[&str], f: GoLiveFacts) -> Res
             Fact::Bool(f.preview_digest_matches),
         ),
     ];
-    bundle()?.decide(principal, org, roles, org, &facts)
+    bundle()?.decide(principal, org, &[], org, &facts)
 }
 
 #[cfg(test)]
@@ -136,9 +138,8 @@ mod tests {
     };
 
     #[test]
-    fn compiles_strictly_and_permits_a_ready_solo_super_admin() {
-        assert_eq!(decide("u", "o", &["SUPER_ADMIN"], ALL_TRUE), Ok(true));
-        assert_eq!(decide("u", "o", &["EXECUTIVE"], ALL_TRUE), Ok(false));
+    fn compiles_strictly_and_permits_a_ready_solo_tenant() {
+        assert_eq!(decide("u", "o", ALL_TRUE), Ok(true));
     }
 
     #[test]
@@ -155,18 +156,14 @@ mod tests {
         for flip in flips {
             let mut facts = ALL_TRUE;
             flip(&mut facts);
-            assert_eq!(
-                decide("u", "o", &["SUPER_ADMIN"], facts),
-                Ok(false),
-                "{facts:?}"
-            );
+            assert_eq!(decide("u", "o", facts), Ok(false), "{facts:?}");
         }
         let with_second = GoLiveFacts {
             sole_holder_acknowledged: false,
             other_eligible_holders: 1,
             ..ALL_TRUE
         };
-        assert_eq!(decide("u", "o", &["SUPER_ADMIN"], with_second), Ok(true));
+        assert_eq!(decide("u", "o", with_second), Ok(true));
     }
 
     /// decisions #26: under `approval.policy.org_structure = none` a solo
@@ -178,27 +175,23 @@ mod tests {
             sole_holder_acknowledged: false,
             ..ALL_TRUE
         };
-        assert_eq!(decide("u", "o", &["SUPER_ADMIN"], unticked), Ok(false));
+        assert_eq!(decide("u", "o", unticked), Ok(false));
         let none = GoLiveFacts {
             org_change_routed: false,
             ..unticked
         };
-        assert_eq!(decide("u", "o", &["SUPER_ADMIN"], none), Ok(true));
+        assert_eq!(decide("u", "o", none), Ok(true));
     }
 
     #[test]
     fn missing_fact_is_refused_before_evaluation() {
         let bundle = bundle().unwrap();
         let partial = [("phase", Fact::Str("SETUP".into()))];
-        assert!(
-            bundle
-                .decide("u", "o", &["SUPER_ADMIN"], "o", &partial)
-                .is_err()
-        );
+        assert!(bundle.decide("u", "o", &[], "o", &partial).is_err());
     }
     #[test]
-    fn v4_refuses_a_context_that_still_names_the_structure_facts() {
-        assert_eq!(SCHEMA_VERSION, "2026-12-tenant-go-live-v4");
+    fn v5_refuses_a_context_that_still_names_the_structure_facts() {
+        assert_eq!(SCHEMA_VERSION, "2026-12-tenant-go-live-v5");
         let mut stale = vec![
             ("phase", Fact::Str("SETUP".into())),
             ("step_up", Fact::Bool(true)),
@@ -212,15 +205,8 @@ mod tests {
             ("preview_digest_matches", Fact::Bool(true)),
         ];
         let bundle = bundle().unwrap();
-        assert_eq!(
-            bundle.decide("u", "o", &["SUPER_ADMIN"], "o", &stale),
-            Ok(true)
-        );
+        assert_eq!(bundle.decide("u", "o", &[], "o", &stale), Ok(true));
         stale.push(("departments_ready", Fact::Bool(true)));
-        assert!(
-            bundle
-                .decide("u", "o", &["SUPER_ADMIN"], "o", &stale)
-                .is_err()
-        );
+        assert!(bundle.decide("u", "o", &[], "o", &stale).is_err());
     }
 }

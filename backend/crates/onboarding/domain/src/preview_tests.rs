@@ -69,7 +69,7 @@ fn a_missing_department_is_a_go_live_warning_and_never_refuses_it() {
                     .warnings
                     .contains(&item("no_department", 0, "add_department"))
             );
-            assert!(backstop(&f, true, true, true, true).is_empty());
+            assert!(backstop(&f, true, true, true).is_empty());
 
             f.org_units = 1;
             let present = preview(&f, &Records::new());
@@ -142,7 +142,7 @@ fn regression_governance_20_one_passkey_is_a_warning_never_a_blocker() {
     assert_eq!(single.remedy, Some("add_passkey"));
     let two = preview(&ready(), &Records::new());
     assert!(!two.warnings.iter().any(|w| w.code == "single_passkey"));
-    assert!(backstop(&one, true, true, true, true).is_empty());
+    assert!(backstop(&one, true, true, true).is_empty());
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn regression_w10_under_approval_policy_none_a_solo_tenant_needs_no_approver() {
         p.becomes_governed[0],
         "org_structure_changes_through_proposals"
     );
-    assert!(backstop(&none, true, true, false, true).is_empty());
+    assert!(backstop(&none, true, false, true).is_empty());
 }
 
 #[test]
@@ -173,9 +173,9 @@ fn a_ready_solo_tenant_has_no_blockers_but_is_told_about_the_gap() {
     assert!(codes.contains(&"sole_holder"));
     assert!(codes.contains(&"org_change_needs_second_person_after_go_live"));
     assert_eq!(p.digest.len(), 64);
-    assert!(backstop(&ready(), true, true, true, true).is_empty());
+    assert!(backstop(&ready(), true, true, true).is_empty());
     assert_eq!(
-        backstop(&ready(), true, true, false, true),
+        backstop(&ready(), true, false, true),
         vec!["sole_holder_acknowledged"]
     );
 }
@@ -256,7 +256,7 @@ fn staffed_people_without_department_are_a_go_live_reminder_not_a_blocker() {
             (line.count, line.remedy, line.records.len()),
             (Some(2), Some("assign_department"), 2)
         );
-        assert!(backstop(&f, true, true, true, true).is_empty());
+        assert!(backstop(&f, true, true, true).is_empty());
         f.people_without_department = 0;
         assert!(
             !preview(&f, &Records::new())

@@ -11700,7 +11700,7 @@ export interface paths {
         put?: never;
         /**
          * Go-live (one-way)
-         * @description SUPER_ADMIN, a fresh passkey step-up and the confirmed digest; the Rust backstop and the Cedar tenant_go_live bundle must both allow.
+         * @description tenant:approve over the whole tenant, a fresh passkey step-up and the confirmed digest; the Rust backstop and the Cedar tenant_go_live bundle must both allow.
          */
         post: operations["goLive"];
         delete?: never;
@@ -26650,6 +26650,11 @@ export interface components {
                 }[];
             }[];
             access_admin_holders: {
+                id: string;
+                name: string;
+            }[];
+            /** @description The accounts that can accept the service terms. Absent from a server that does not send it yet. */
+            owner_accounts?: {
                 id: string;
                 name: string;
             }[];

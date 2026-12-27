@@ -17,11 +17,6 @@ pub(crate) async fn load(
     let actor = OnboardingActor {
         org: principal.org_id,
         user: principal.user_id,
-        roles: principal
-            .roles
-            .iter()
-            .map(|r| r.as_str().to_owned())
-            .collect(),
         trace: TraceContext::generate(),
     };
     let authorization = authorization.clone();
