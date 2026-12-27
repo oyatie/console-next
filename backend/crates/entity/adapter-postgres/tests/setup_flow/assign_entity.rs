@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Setup mode: everyone with no legal entity placed in one call.
+use super::company_name::{UNDECIDED, companies};
 use super::*;
 
 /// Someone employed today with no legal entity: `hire` (`None`: a month ahead, not yet employed)
@@ -13,7 +14,7 @@ pub(super) async fn unplaced(
     sqlx::query_scalar(
         "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, \
            source_key, employment_status, hire_on, org_unit_id) \
-         VALUES ($1, 'Unknown Co', $2, 'fixture.xlsx', 'Roster', $3, $2, 'ACTIVE', \
+         VALUES ($1, $6, $2, 'fixture.xlsx', 'Roster', $3, $2, 'ACTIVE', \
            COALESCE($4::date, CURRENT_DATE + 30), $5) RETURNING id",
     )
     .bind(ORG_A)
@@ -21,13 +22,14 @@ pub(super) async fn unplaced(
     .bind(row)
     .bind(hire)
     .bind(unit)
+    .bind(UNDECIDED)
     .fetch_one(owner)
     .await
     .unwrap()
 }
 
 /// A second legal entity with one workplace, "Branch": its id, the workplace's and its unit's.
-async fn second_entity(
+pub(super) async fn second_entity(
     store: &console_entity_adapter_postgres::PgEntityStore,
     actor: &console_entity_application::Actor,
 ) -> (Uuid, Uuid, Uuid) {
@@ -113,6 +115,18 @@ async fn one_call_places_everyone_employed_with_no_legal_entity_where_their_depa
             )
         );
     }
+    let first: String = sqlx::query_scalar(
+        "SELECT name FROM legal_entity_revisions WHERE legal_entity_id = $1 ORDER BY version LIMIT 1",
+    )
+    .bind(entity)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        companies(&owner, &[at_head, at_plant, elsewhere, pending]).await,
+        [first.as_str(), &first, "Second Corp", UNDECIDED],
+        "the first placement names the company of someone nobody had placed"
+    );
     for id in [pending] {
         let rows: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM employment_assignments WHERE employee_id = $1",

@@ -33,6 +33,40 @@ async fn leave_and_transfers_are_setup_records_in_setup(pool: PgPool) {
     );
 }
 
+/// A transfer recorded while nobody had decided the legal entity, undone after it was: the person
+/// keeps the name of where they work and never goes back to "undecided".
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_undone_transfer_never_makes_the_legal_entity_undecided_again(pool: PgPool) {
+    let f = fixture(pool, false).await;
+    let (entity, w) = f.entity(2).await;
+    f.place(entity, w[0]).await;
+    let company = async |to: &str| {
+        sqlx::query("UPDATE employees SET company = $2 WHERE id = $1")
+            .bind(f.employee)
+            .bind(to)
+            .execute(&f.owner)
+            .await
+            .unwrap();
+    };
+    company(console_hr_domain::import::plan::ENTITY_UNDECIDED).await;
+    let moved = f
+        .record(event(
+            "TRANSFER",
+            &day(-1),
+            json!({"to_workplace_id": w[1]}),
+        ))
+        .await
+        .unwrap();
+    company("주식회사 한빛").await;
+    f.rescind(&moved).await;
+    let kept: String = sqlx::query_scalar("SELECT company FROM employees WHERE id = $1")
+        .bind(f.employee)
+        .fetch_one(&f.owner)
+        .await
+        .unwrap();
+    assert_eq!(kept, "주식회사 한빛");
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_transfer_to_another_workplace_splits_the_assignment_until_rescinded(pool: PgPool) {
     let f = fixture(pool, true).await;

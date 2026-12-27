@@ -8,6 +8,7 @@
 //! RESCIND, not voided) may be voided, so the restore is just its `from_`
 //! columns. Voiding an older event needs a replay of everything after it.
 
+use console_hr_domain::import::plan::ENTITY_UNDECIDED;
 use console_hr_domain::lifecycle::classification::ClassificationColumns;
 use console_hr_domain::lifecycle::event::EmployeeForLifecycle;
 use console_hr_domain::lifecycle::schedule::ScheduleChange;
@@ -144,7 +145,11 @@ pub(super) fn restored_head(
     if let Some(status) = &original.from_status {
         head.employment_status.clone_from(status);
     }
-    if let Some(company) = &original.from_company {
+    // "Undecided" is no company to go back to: whoever is placed now keeps their legal entity's
+    // name. A group transfer undone is placed again, which names the company it goes back to.
+    if let Some(company) = &original.from_company
+        && (company != ENTITY_UNDECIDED || original.event_type == "GROUP_TRANSFER")
+    {
         head.company.clone_from(company);
     }
     head.org_unit.clone_from(&original.from_org_unit);
