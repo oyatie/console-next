@@ -19,7 +19,7 @@ import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } f
 import { duration } from "../domain/minutes";
 import { toKeep } from "../domain/month-console-summary";
 import { closed } from "../domain/month-state";
-import { bucketsText, clockedText, clockText, dateText, entryText, leftOutText, plannedVsActualSummaryText, refusalText, shiftText, shortText, useDeclaredHours, type DayDockMode } from "../present";
+import { bucketsText, clockedText, clockText, dateText, entryText, leftOutText, outsideText, plannedVsActualSummaryText, refusalText, shiftText, shortText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
@@ -61,7 +61,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   const entry = day?.entry ?? null;
   const sources = entry && !entry.undone && entry.kind !== "VOID" ? [entry] : [];
   // The clock times on screen: a form's save decides about these, never about later ones.
-  const seen = { clock: day?.clock, clockedAt: (day?.after_close ?? day?.kept)?.clocked_at };
+  const seen = { clock: day?.clock, clockedAt: (day?.clock_difference ?? day?.kept)?.clocked_at };
   const locked = own ? t("attendanceRecords.grid.ownRow") : closed(month.data?.month_state) ? t("attendanceRecords.grid.closedRow") : null;
   if (mode === "hours" && declaredHours && month.data && !locked) {
     // Keyed per person-day: a draft never carries over to another day.
@@ -82,7 +82,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
         {month.data && empty && verb(t("attendanceRecords.day.rewrite"), onRewrite)}
         {month.data && declaredHours && verb(t("attendance.hours.open"), () => setMode("hours"))}
         {/* A closed month still takes both: keeping a record changes no hours, and approvals settle what payroll carried. */}
-        {!own && <KeepRecords days={toKeep(day?.after_close)} />}
+        {!own && <KeepRecords days={toKeep(day?.clock_difference)} />}
         {!own && entry && day?.kept && <KeepRecords undo days={[{ entry_id: entry.id, clocked_at: day.kept.clocked_at }]} />}
         {!own && entry?.kind === "DECLARED" && (day?.recognition.excess_open ?? 0) > 0 && (
           <DeclaredOvertimeApproval employee={employeeId} date={date} entryId={entry.id} open={day?.recognition.excess_open ?? 0} />
@@ -134,10 +134,10 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   );
 }
 
-/** Whether the clocked times wait for a record, or came after the close and need HR or not. */
-function clockState({ after_close: late, kept }: Day) {
-  if (late) return t(late.owed ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");
-  return t(kept ? "attendanceClose.after.kind" : "me.attendance.desk.state.UNCOUNTED");
+/** Whether the clocked times wait for a record, or came after the close and need HR or not, and what is in no hours. */
+function clockState({ clock_difference: late, kept }: Day) {
+  if (!late) return t(kept ? "attendanceClose.after.kind" : "me.attendance.desk.state.UNCOUNTED");
+  return [t(late.owed ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled"), shortText(late), outsideText(late)].filter(Boolean).join(" · ");
 }
 
 function DayPanel({ day }: { day: Day }) {
@@ -150,7 +150,7 @@ function DayPanel({ day }: { day: Day }) {
         items={[
           { key: "plan", label: t("attendanceRecords.day.plan"), value: day.plan.shift ? shiftText(day.plan.shift) : t(`attendance.dayKind.${day.plan.kind}`) },
           { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry.kind, day.entry.segments, day.entry.declared, day.entry.break_minutes) : t("attendanceRecords.day.none") },
-          ...(day.clock ? [{ key: "clock", label: t("me.attendance.records.title"), value: [clockedText(day.clock), clockState(day), shortText(day.after_close ?? {})].filter(Boolean).join(" · ") }] : []),
+          ...(day.clock ? [{ key: "clock", label: t("me.attendance.records.title"), value: [clockedText(day.clock), clockState(day)].join(" · ") }] : []),
           ...(day.kept ? [{ key: "kept", label: t("attendanceClose.keep.label"), value: [day.kept.by_name, fmtDateTime(day.kept.at), leftOutText([day.kept])].join(" · ") }] : []),
           ...(pva ? [{ key: "pva", label: t("attendance.pva.label"), value: plannedVsActualSummaryText(pva) }] : []),
           ...(pva?.buckets && bucketsText(pva.buckets) ? [{ key: "classified", label: t("attendance.hours.classified"), value: bucketsText(pva.buckets) }] : []),

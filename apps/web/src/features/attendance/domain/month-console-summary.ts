@@ -6,13 +6,13 @@ import { cellOn } from "./grid";
 
 type GridRow = components["schemas"]["AttendanceGridRow"];
 type Mark = components["schemas"]["AttendanceMark"];
-type AfterClose = components["schemas"]["AttendanceAfterClose"];
+type ClockDifference = components["schemas"]["AttendanceClockDifference"];
 
-export type AfterCloseFilter = NonNullable<operations["readAttendanceMonthGrid"]["parameters"]["query"]["after_close"]>;
-export type MonthFilter = "all" | "issues" | "overtime" | AfterCloseFilter;
+export type ClockDifferenceFilter = NonNullable<operations["readAttendanceMonthGrid"]["parameters"]["query"]["clock_difference"]>;
+export type MonthFilter = "all" | "issues" | "overtime" | ClockDifferenceFilter;
 
 /** The filters that ask the server for the days clocked after a close, whoever is loaded. */
-export const afterCloseFilter = (filter: MonthFilter): AfterCloseFilter | undefined =>
+export const clockDifferenceFilter = (filter: MonthFilter): ClockDifferenceFilter | undefined =>
   filter === "owed" || filter === "as_scheduled" ? filter : undefined;
 
 export type OpenIssueRow = {
@@ -23,12 +23,15 @@ export type OpenIssueRow = {
   own: boolean;
   date: string;
   /** `CLOCKED`: it has clock times and no record. */
-  mark: Mark | "AFTER_CLOSE" | "CLOCKED";
+  mark: Mark | "CLOCK_DIFFERENCE" | "CLOCKED";
   tone: "danger" | "warn" | "info";
   recognised: number;
   unrecognised: number;
   notWorked: number;
   short_minutes?: number;
+  entry_id?: string;
+  left_out_minutes?: number;
+  time_missing?: boolean;
   clocked?: boolean;
   half_leave?: string[];
   off_work?: string;
@@ -68,21 +71,21 @@ function primaryMark(marks: readonly Mark[], declared: boolean): { mark: Mark; t
 }
 
 /** Whether a day waits for the decision that `filter` asks about. */
-const waits = (cell: GridRow["cells"][number], filter: AfterCloseFilter) => cell.after_close?.owed === (filter === "owed");
+const waits = (cell: GridRow["cells"][number], filter: ClockDifferenceFilter) => cell.clock_difference?.owed === (filter === "owed");
 
 /** Work on a day off that was only clocked: the server marks none until it is recorded, and it is in no hours. Today may still be worked. */
-export const onlyClocked = (c: GridRow["cells"][number]) => Boolean(c.clocked && !c.after_close && !c.marks?.length && c.date < todayKst());
-const isOpen = (c: GridRow["cells"][number]) => Boolean(c.after_close?.owed || c.marks?.length || onlyClocked(c));
+export const onlyClocked = (c: GridRow["cells"][number]) => Boolean(c.clocked && !c.clock_difference && !c.marks?.length && c.date < todayKst());
+const isOpen = (c: GridRow["cells"][number]) => Boolean(c.clock_difference?.owed || c.marks?.length || onlyClocked(c));
 const hasIssue = (r: GridRow) => r.totals.blocking + r.totals.decision > 0 || r.cells.some(isOpen);
 
 /** Pay may change by the day, and its record can stay as it is. */
-export const toKeep = (late: AfterClose | undefined) =>
+export const toKeep = (late: ClockDifference | undefined) =>
   late?.owed && late.entry_id ? [{ ...late, entry_id: late.entry_id }] : [];
 
 /** The records in a selection that HR can keep; nobody decides on their own. */
 export function recordsToKeep(rows: readonly GridRow[], days: readonly string[]) {
   const shown = new Set(days);
-  return rows.filter(r => !r.own).flatMap(r => r.cells.flatMap(c => (shown.has(c.date) ? toKeep(c.after_close) : [])));
+  return rows.filter(r => !r.own).flatMap(r => r.cells.flatMap(c => (shown.has(c.date) ? toKeep(c.clock_difference) : [])));
 }
 
 export function summarizeMonth(rows: readonly GridRow[], total: number, days: readonly string[]) {
@@ -165,13 +168,13 @@ export function filterMonthRows(rows: readonly GridRow[], filter: MonthFilter): 
 }
 
 /** The days with something open, or, under an after-close filter, the days it asks about. */
-export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseFilter): OpenIssueRow[] {
+export function extractOpenIssues(rows: readonly GridRow[], filter?: ClockDifferenceFilter): OpenIssueRow[] {
   const items: OpenIssueRow[] = [];
   for (const row of rows) {
     for (const cell of row.cells) {
       if (!(filter ? waits(cell, filter) : isOpen(cell))) continue;
-      const late = filter || cell.after_close?.owed;
-      const { mark, tone } = late ? { mark: "AFTER_CLOSE" as const, tone: filter === "as_scheduled" ? "info" as const : "warn" as const }
+      const late = filter || cell.clock_difference?.owed;
+      const { mark, tone } = late ? { mark: "CLOCK_DIFFERENCE" as const, tone: filter === "as_scheduled" ? "info" as const : "warn" as const }
         : onlyClocked(cell) ? { mark: "CLOCKED" as const, tone: "warn" as const } : primaryMark(cell.marks ?? [], cell.entry_kind === "DECLARED");
       items.push({
         key: `${row.employee_id}|${cell.date}`,
@@ -185,7 +188,10 @@ export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseF
         recognised: cell.recognised,
         unrecognised: cell.unrecognised,
         notWorked: cell.not_worked,
-        short_minutes: cell.after_close?.short_minutes,
+        short_minutes: cell.clock_difference?.short_minutes,
+        entry_id: cell.clock_difference?.entry_id,
+        left_out_minutes: cell.clock_difference?.left_out_minutes,
+        time_missing: cell.clock_difference?.time_missing,
         clocked: cell.clocked,
         half_leave: cell.half_leave,
         off_work: cell.off_work,
@@ -193,7 +199,7 @@ export function extractOpenIssues(rows: readonly GridRow[], filter?: AfterCloseF
     }
   }
   // Pay may change by the days clocked after the close, and nothing else asks about them. A mark from a newer server has a tone of its own.
-  const rank = (item: OpenIssueRow) => (item.mark === "AFTER_CLOSE" ? -1 : SEVERITY_RANK[item.tone] ?? SEVERITY_RANK.info);
+  const rank = (item: OpenIssueRow) => (item.mark === "CLOCK_DIFFERENCE" ? -1 : SEVERITY_RANK[item.tone] ?? SEVERITY_RANK.info);
   items.sort((a, b) => {
     const rankDiff = rank(a) - rank(b);
     if (rankDiff !== 0) return rankDiff;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Query parameter structs for attendance record read endpoints.
 
-use console_attendance_application::records_read::AfterCloseFilter;
+use console_attendance_application::records_read::ClockDifferenceFilter;
 use console_attendance_domain::records::Mark;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -36,7 +36,7 @@ pub(crate) struct MonthQuery {
     pub(crate) legal_entity_id: Option<Uuid>,
     pub(crate) workplace_id: Option<Uuid>,
     pub(crate) unit_id: Option<Uuid>,
-    pub(crate) after_close: Option<AfterCloseFilter>,
+    pub(crate) clock_difference: Option<ClockDifferenceFilter>,
     pub(crate) cursor: Option<Uuid>,
     pub(crate) limit: Option<usize>,
 }

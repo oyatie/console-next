@@ -39,7 +39,7 @@ pub(super) fn unrecorded(clock: Option<OwnClock>, entry: Option<&EntryRead>) -> 
 /// once recorded.
 pub(super) fn only_clocked(cells: &[GridCell], today: Date) -> i64 {
     let open = |c: &&GridCell| {
-        c.clocked && c.after_close.is_none() && c.marks.is_empty() && c.date < today
+        c.clocked && c.clock_difference.is_none() && c.marks.is_empty() && c.date < today
     };
     i64::try_from(cells.iter().filter(open).count()).unwrap_or(i64::MAX)
 }

@@ -79,10 +79,14 @@ pub struct OwnMonthDay {
     pub missing_out: bool,
     /// Clocked after a close that no record has taken in, and pay may change by it: HR takes it over.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub after_close: bool,
+    pub waits_for_hr: bool,
     /// HR kept the record of the day beside these clock times.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kept: Option<OwnKept>,
+    /// Clocked after a close outside the record, which stands without a decision: the minutes are few,
+    /// or came before the planned start. Zero where only a clock time is missing beside it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_out_minutes: Option<u32>,
     /// Recognised minutes; absent without a record, and while a record cannot be counted yet
     /// (no clock-out, or clock times on a day with no schedule).
     #[serde(skip_serializing_if = "Option::is_none")]

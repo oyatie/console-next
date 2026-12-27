@@ -100,7 +100,7 @@ impl Run {
         if self.told.get(&day).and_then(|told| told.value) == Some(value) {
             return;
         }
-        let late = shown.after_close.map(|late| late.clocked_at);
+        let late = shown.clock_difference.map(|late| late.clocked_at);
         let kept = shown.kept.map(|kept| kept.clocked_at);
         let clocked_at = late.or(kept).filter(|_| form);
         let base = shown.entry.as_ref();
@@ -152,7 +152,9 @@ impl Run {
     /// Keeps the record of a day that waits, or has one that was kept asked about again.
     async fn keep(&mut self, day: Day, keep: bool) {
         let shown = self.read(day).await;
-        let late = shown.after_close.filter(|late| late.entry_id.is_some());
+        let late = shown
+            .clock_difference
+            .filter(|late| late.entry_id.is_some());
         let asked = if keep {
             late.map(|late| late.clocked_at)
         } else {
@@ -183,7 +185,7 @@ impl Run {
             let left = closed && held.is_none_or(|until| last > until);
             let decided = told.decided == Some(stored);
             assert_eq!(
-                (shown.after_close.is_some(), shown.kept.is_some()),
+                (shown.clock_difference.is_some(), shown.kept.is_some()),
                 (left && !decided, left && decided),
                 "{day:?} clocked until {last}, recorded {:?}, after {after}",
                 told.value

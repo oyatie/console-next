@@ -973,10 +973,6 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         ),
     },
     NamedYaml {
-        name: "AttendanceAfterClose",
-        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceAfterClose.yaml"),
-    },
-    NamedYaml {
         name: "AttendanceBoardGroup",
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceBoardGroup.yaml"),
     },
@@ -991,6 +987,10 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AttendanceCellPreview",
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceCellPreview.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceClockDifference",
+        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceClockDifference.yaml"),
     },
     NamedYaml {
         name: "AttendanceCloseAmendment",

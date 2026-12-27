@@ -16,7 +16,7 @@ use super::support::{World, key};
 
 /// Whether the day waits, whether its record was kept, and the minutes that stay out either way.
 fn state(day: &DayRead) -> (bool, bool, Option<u32>) {
-    let waits = day.after_close.map(|late| late.left_out_minutes);
+    let waits = day.clock_difference.map(|late| late.left_out_minutes);
     let kept = day.kept.as_ref().map(|kept| kept.left_out_minutes);
     (waits.is_some(), kept.is_some(), waits.or(kept).flatten())
 }
@@ -40,7 +40,7 @@ async fn seen(w: &World, date: time::Date) -> KeepDay {
     let day = day(w, date).await;
     KeepDay {
         entry_id: day.entry.unwrap().id,
-        clocked_at: day.after_close.unwrap().clocked_at,
+        clocked_at: day.clock_difference.unwrap().clocked_at,
     }
 }
 
@@ -83,7 +83,11 @@ async fn a_save_decides_the_day_only_where_its_clock_events_were_on_screen(owner
     // The first record of a day is a decision like a correction, and its preview says what it leaves out.
     let wednesday = later(2);
     clocks(&w, 0, wednesday, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1260)]).await;
-    let clocked_at = day(&w, wednesday).await.after_close.unwrap().clocked_at;
+    let clocked_at = day(&w, wednesday)
+        .await
+        .clock_difference
+        .unwrap()
+        .clocked_at;
     let typed = |clocked_at| CellInput {
         clocked_at,
         ..cell(&w, 0, wednesday, "=")
@@ -95,7 +99,10 @@ async fn a_save_decides_the_day_only_where_its_clock_events_were_on_screen(owner
             .preview_entries(&w.hr(), PreviewInput { cells })
             .await;
         let after = preview.unwrap().cells.remove(0).after.unwrap();
-        assert_eq!(after.after_close.and_then(|l| l.left_out_minutes), left_out);
+        assert_eq!(
+            after.clock_difference.and_then(|l| l.left_out_minutes),
+            left_out
+        );
     }
     record(&w, vec![typed(Some(clocked_at))]).await;
     assert_eq!(state(&day(&w, wednesday).await), (false, true, Some(180)));

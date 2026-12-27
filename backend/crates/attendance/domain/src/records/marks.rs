@@ -77,7 +77,8 @@ pub enum Recorded {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Thresholds {
-    /// `attendance.excess.notice_minutes`: visual notice only; never hides excess.
+    /// `attendance.excess.notice_minutes`: up to so many minutes clocked after a close outside the
+    /// record or the schedule are listed without asking for a decision. It never hides excess.
     pub notice_minutes: u32,
     /// `attendance.late.grace_minutes`
     pub grace_minutes: u32,

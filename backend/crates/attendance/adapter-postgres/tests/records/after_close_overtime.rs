@@ -64,7 +64,7 @@ fn asked(grid: &MonthGrid, w: &World, who: usize, day: Date) -> bool {
     let mut rows = grid.rows.iter();
     let row = rows.find(|row| row.employee_id == w.people[who]).unwrap();
     let cell = row.cells.iter().find(|cell| cell.date == day);
-    cell.unwrap().after_close.unwrap().owed
+    cell.unwrap().clock_difference.unwrap().owed
 }
 
 /// The same for all of HR. The person hears the same when they clock out.
@@ -209,7 +209,7 @@ async fn a_reader_of_one_workplace_is_asked_about_the_same_days(owner: PgPool) {
         assert_eq!(asked(&seen, &w, who, thursday), six, "one workplace, {who}");
         let summary = seen.summary.unwrap();
         assert_eq!(
-            summary.after_close_days + summary.after_close_as_scheduled_days,
+            summary.clock_difference_days + summary.clock_difference_as_scheduled_days,
             1,
             "the day at the other workplace is not counted"
         );

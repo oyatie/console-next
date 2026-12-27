@@ -44,15 +44,17 @@ export const uncountedText = (week: { uncounted_days?: number } | undefined) =>
 export function stateText(state: string): string {
   if (state === "WORKING") return t("me.attendance.recordState.CLOCKED_IN");
   if (state === "DONE") return t("me.attendance.recordState.OFF_DUTY");
-  if (state === "PLANNED" || state === "UNCOUNTED" || state === "AFTER_CLOSE" || state === "KEPT") return t(`me.attendance.desk.state.${state}`);
+  if (state === "PLANNED" || state === "UNCOUNTED" || state === "WITH_HR" || state === "KEPT") return t(`me.attendance.desk.state.${state}`);
   if (state === "ANNUAL_LEAVE" || state === "LEAVE_OF_ABSENCE") return offWorkText(state);
   const mark = labeled(ATTENDANCE_MARK, state);
   return mark.label === state ? codeText(`attendanceRecords.entry.${state}`, state) : mark.label;
 }
 
-/** The clocked time that the record HR kept leaves out, where it is known. */
-export const leftOutText = ({ kept }: OwnDay) =>
-  kept?.left_out_minutes ? t("attendanceClose.keep.leftOut", { time: fmtMinutes(kept.left_out_minutes) }) : undefined;
+/** The clocked time that a record leaves out which HR kept, or which stands without a decision, where it is known. */
+export function leftOutText({ kept, left_out_minutes }: OwnDay) {
+  const minutes = kept?.left_out_minutes ?? left_out_minutes;
+  return minutes ? t("attendanceClose.keep.leftOut", { time: fmtMinutes(minutes) }) : undefined;
+}
 
 type TimeOf = "in_minutes" | "out_minutes";
 

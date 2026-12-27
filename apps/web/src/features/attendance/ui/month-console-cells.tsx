@@ -8,7 +8,7 @@ import { onlyClocked } from "../domain/month-console-summary";
 
 /** What is recorded for the day, with a marked corner while hours clocked after the close wait for a decision. */
 export const consoleCellContent = (cell: GridRow["cells"][number]) =>
-  cell.after_close?.owed ? <>{recordedContent(cell)}<GridCellCorner /></> : recordedContent(cell);
+  cell.clock_difference?.owed ? <>{recordedContent(cell)}<GridCellCorner /></> : recordedContent(cell);
 
 /** Clock times and no record, in the tone of what the day waits for: it blocks the close, or work on a day off needs a decision. */
 function clockedContent(cell: GridRow["cells"][number]) {

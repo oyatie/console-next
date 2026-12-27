@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use time::Date;
 use uuid::Uuid;
 
-use super::after_close::{MONDAY, after_close, at, board, later, locked_on_monday};
+use super::after_close::{MONDAY, at, board, clock_difference, later, locked_on_monday};
 use super::own_month::{linked, on, read, record, unlink_hr};
 use super::own_uncounted::clocks;
 use super::save::cell;
@@ -24,7 +24,7 @@ pub(super) async fn day(w: &World, date: Date) -> DayRead {
 
 /// What HR decides on: the record of the day and the last clock event as it is read now.
 async fn asked(w: &World, date: Date) -> KeepDay {
-    let late = day(w, date).await.after_close.unwrap();
+    let late = day(w, date).await.clock_difference.unwrap();
     KeepDay {
         entry_id: late.entry_id.unwrap(),
         clocked_at: late.clocked_at,
@@ -69,7 +69,13 @@ async fn a_kept_record_answers_the_day_until_the_person_clocks_again(owner: PgPo
     unlink_hr(&w).await;
     left_late(&w).await;
     let person = w.people[0];
-    let late = |date, minute, out| (person, date, after_close(date, minute, true, Some(out)));
+    let late = |date, minute, out| {
+        (
+            person,
+            date,
+            clock_difference(date, minute, true, Some(out)),
+        )
+    };
     let marked = [late(MONDAY, 1260, 180), late(later(1), 1260, 180)];
     assert_eq!(board(&w).await.1, marked);
 
@@ -77,12 +83,12 @@ async fn a_kept_record_answers_the_day_until_the_person_clocks_again(owner: PgPo
     assert_eq!(keep(&w, both.clone(), true).await.unwrap(), 2);
     let (grid, marked) = board(&w).await;
     assert_eq!(
-        (grid.summary.unwrap().after_close_days, marked),
+        (grid.summary.unwrap().clock_difference_days, marked),
         (0, vec![])
     );
     let kept = day(&w, MONDAY).await;
     let decided = kept.kept.unwrap();
-    assert_eq!(kept.after_close, None);
+    assert_eq!(kept.clock_difference, None);
     assert_eq!(kept.clock.unwrap().out_minutes, Some(1260));
     let named = (decided.clocked_at, decided.left_out_minutes);
     assert_eq!(named, (both[0].clocked_at, Some(180)));
@@ -90,7 +96,7 @@ async fn a_kept_record_answers_the_day_until_the_person_clocks_again(owner: PgPo
     let own = read(&w, me, "2026-09").await;
     let own = on(&own, MONDAY);
     assert_eq!(
-        (own.after_close, own.kept, own.clock.is_some()),
+        (own.waits_for_hr, own.kept, own.clock.is_some()),
         (
             false,
             Some(OwnKept {

@@ -30,7 +30,7 @@ test("a day of a leave of absence stays blank, as the board draws no mark for it
 
 test("a day clocked after the close keeps what it shows and gets a marked corner only while pay may change", () => {
   const recorded = { entry_kind: "TIMES", recognised: 420 } as const;
-  const shown = (owed: boolean) => renderToStaticMarkup(<>{consoleCellContent(cell({ ...recorded, after_close: { owed, clocked_at: "2026-10-13T12:00:00Z" } }))}</>);
+  const shown = (owed: boolean) => renderToStaticMarkup(<>{consoleCellContent(cell({ ...recorded, clock_difference: { owed, clocked_at: "2026-10-13T12:00:00Z" } }))}</>);
   expect(shown(true)).toMatch(/^7<span[^>]*data-corner/);
   expect(shown(false)).toBe("7");
 });
@@ -59,7 +59,7 @@ test("a day with clock times and no record says so on the sheet, in the tone of 
   expect(drawn({ plan_kind: "WEEKLY_HOLIDAY" })).toBe(badge("unapproved"));
   // Still at work, or clocked as scheduled after the close: nobody has to do anything.
   expect(drawn({ date: "2999-12-31" })).toBe(words);
-  expect(drawn({ after_close: { owed: false, clocked_at: "2026-10-13T12:00:00Z" } })).toBe(words);
+  expect(drawn({ clock_difference: { owed: false, clocked_at: "2026-10-13T12:00:00Z" } })).toBe(words);
   // Without a schedule that comes first.
   expect(drawn({ plan_kind: "NO_SCHEDULE", marks: ["NO_SCHEDULE"] })).not.toContain(words);
 });

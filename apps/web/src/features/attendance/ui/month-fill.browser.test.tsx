@@ -31,7 +31,7 @@ const says = (note: string) => browserExpect(page.getByRole("status").filter({ h
 // Somebody clocked from 9 to 12 on a day planned from 9 to 18, or had the afternoon off: recorded as scheduled the day is
 // paid whole, and nobody looks at it any more. Left out, it keeps its question, and what was typed stays.
 test.each<[Skip, Partial<Cell>]>([
-  ["clocked", { clocked: true, after_close: { owed: true, clocked_at: "2026-12-02T09:00:00Z", short_minutes: 300 } }],
+  ["clocked", { clocked: true, clock_difference: { owed: true, clocked_at: "2026-12-02T09:00:00Z", short_minutes: 300 } }],
   ["leave", { half_leave: ["PM"] }],
   // Three hours of overtime are recorded with the day: a drag of the sign over it would take them off again.
   ["recorded", { entry_kind: "TIMES", entry_id: "0f0f0f0f-0000-4000-8000-000000000001", recognised: 660, marks: [] }],

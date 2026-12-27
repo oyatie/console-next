@@ -16,9 +16,9 @@ use crate::schedule::ShiftRead;
 
 time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
 
-mod after_close;
+mod clock_difference;
 mod save;
-pub use after_close::{AfterClose, AfterCloseFilter, KeptRecord, PayrollLock};
+pub use clock_difference::{ClockDifference, ClockDifferenceFilter, KeptRecord, PayrollLock};
 pub use save::{AdjustmentKind, CellPreview, Conflict, SaveAdjustment, SavePreview, SaveReceipt};
 
 #[derive(Debug, Clone, Serialize)]
@@ -135,7 +135,7 @@ pub struct DayRead {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<OwnClock>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub after_close: Option<AfterClose>,
+    pub clock_difference: Option<ClockDifference>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kept: Option<KeptRecord>,
 }
@@ -248,7 +248,7 @@ pub struct GridCell {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub after_close: Option<AfterClose>,
+    pub clock_difference: Option<ClockDifference>,
     /// Clocked, with no record that holds the times: only somebody who looks at them may record it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub clocked: bool,
@@ -310,13 +310,16 @@ pub struct MonthGridSummary {
     pub overtime_people_count: i64,
     /// Everyone the filters reach, not this page alone, clocked after a close with money that may be
     /// due, and those days.
-    pub after_close_people: i64,
-    pub after_close_days: i64,
-    /// The other days clocked after a close: as scheduled.
-    pub after_close_as_scheduled_days: i64,
+    pub clock_difference_people: i64,
+    pub clock_difference_days: i64,
+    /// The other days clocked after a close: as scheduled, or as recorded.
+    pub clock_difference_as_scheduled_days: i64,
+    /// [`ClockDifference::left_out_minutes`] of all days clocked after a close: also where a decision is
+    /// due, and where HR kept the record.
+    pub clock_difference_unpaid_minutes: i64,
     /// Payroll locks in force alone leave some of them out: their attendance has no close.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub after_close_payroll_lock: Option<PayrollLock>,
+    pub clock_difference_payroll_lock: Option<PayrollLock>,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: 'What was clocked on the day and what its record says differ. Given for a day clocked after a close that no record has taken in: it has none, or one that leaves minutes out.'
+required: [owed, clocked_at]
+properties:
+  owed: { type: boolean, description: 'Pay may change: the record leaves out more minutes than the company took notice of when the month was closed, or there is no record and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no whole day of leave on it, and the day clocked as scheduled, beside half a day of leave the other half: neither outside the schedule nor short of it by more than those minutes, with no night or holiday minutes, a clock-in and a clock-out, in a week whose recorded and planned hours stay within 40 and within a part-time contract. An early arrival, minutes before the planned start that run into the shift, is due only where it was approved; work that ended before the start is due like any other. False: clocked as scheduled or as recorded, and nothing is owed.' }
+  clocked_at: { type: string, format: date-time, description: When the last of its clock events was stored. }
+  entry_id: { $ref: '#/components/schemas/Uuid' }
+  left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record entry_id, planned breaks left out, so not counted while that stays as it is; where the record holds hours without clock times, the minutes beyond them. Without entry_id no record can stay, there being none or only a clock-in: all that was clocked, less what fixed monthly pay holds of the day: its schedule, half of it beside half a day of leave, none on a day of leave. Where the last clock-in or clock-out is missing, only the stretches before it; absent when there are none, and where fixed monthly pay holds a day that has no schedule.' }
+  time_missing: { type: boolean, description: 'The last clock-in or clock-out is missing, and the record does not answer for it, so nobody knows what comes on top of left_out_minutes. Absent when false.' }
+  short_minutes: { type: integer, minimum: 1, description: 'Planned and not clocked, away in between included and approved leave left out, where no record can stay. Absent within the minutes the company takes notice of.' }

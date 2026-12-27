@@ -129,11 +129,11 @@
   },
   "schemas": [
     "AssignAttendanceSubstituteRequest",
-    "AttendanceAfterClose",
     "AttendanceBoardGroup",
     "AttendanceBoardRow",
     "AttendanceCellInput",
     "AttendanceCellPreview",
+    "AttendanceClockDifference",
     "AttendanceCloseAmendment",
     "AttendanceCloseAmendmentRequest",
     "AttendanceCloseBlockedBody",

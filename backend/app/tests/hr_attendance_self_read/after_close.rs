@@ -15,7 +15,7 @@ async fn locked_month(pool: &PgPool, toggles: &str) -> (Uuid, Uuid, axum::Router
     let token = bearer(pool, &keys, actor, "MEMBER").await;
     let open = press(&app, &token, "CLOCK_IN", "open-month").await;
     assert_eq!(open.status, StatusCode::OK, "{}", open.json);
-    assert_eq!(open.json.get("after_close"), None, "{}", open.json);
+    assert_eq!(open.json.get("waits_for_hr"), None, "{}", open.json);
     sqlx::query("INSERT INTO tenant_setting_overrides(org_id,key,value,effective_from,set_by,reason_code) VALUES ($1,'attendance.console_clock_out','true',now(),$2,'TEST')")
         .bind(*OrgId::one().as_uuid())
         .bind(*actor.as_uuid())
@@ -45,7 +45,7 @@ async fn a_press_under_a_payroll_lock_is_kept_and_names_the_lock(pool: PgPool) {
     // Placed nowhere, they are on no month of HR's.
     let unseen = press(&app, &token, "BUSINESS_TRIP", "locked-month").await;
     assert_eq!(unseen.status, StatusCode::OK, "{}", unseen.json);
-    assert_eq!(unseen.json.get("after_close"), None, "{}", unseen.json);
+    assert_eq!(unseen.json.get("waits_for_hr"), None, "{}", unseen.json);
     sqlx::query("INSERT INTO employment_assignments (org_id,employee_id,valid_from,cause,command_id) VALUES ($1,$2,'2020-01-01','MIGRATION_UNMAPPED',gen_random_uuid())")
         .bind(*OrgId::one().as_uuid())
         .bind(employee)
@@ -54,11 +54,11 @@ async fn a_press_under_a_payroll_lock_is_kept_and_names_the_lock(pool: PgPool) {
         .unwrap();
     let again = press(&app, &token, "BUSINESS_TRIP", "locked-month").await;
     assert_eq!(again.json["duplicate"], true, "{}", again.json);
-    assert_eq!(again.json.get("after_close"), None, "still at work");
+    assert_eq!(again.json.get("waits_for_hr"), None, "still at work");
     for duplicate in [false, true] {
         let left = press(&app, &token, "CLOCK_OUT", "locked-month-out").await;
         assert_eq!(
-            (&left.json["after_close"], &left.json["duplicate"]),
+            (&left.json["waits_for_hr"], &left.json["duplicate"]),
             (&json!(true), &json!(duplicate)),
             "{}",
             left.json
@@ -135,7 +135,7 @@ async fn a_pay_group_with_its_own_access_is_not_named_to_a_reader_of_attendance(
         .await
         .unwrap();
     let left = press(&app, &token, "CLOCK_OUT", "left-after-the-lock").await;
-    assert_eq!(left.json["after_close"], true, "{}", left.json);
+    assert_eq!(left.json["waits_for_hr"], true, "{}", left.json);
     let month: String =
         sqlx::query_scalar("SELECT to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM')")
             .fetch_one(&pool)
@@ -150,7 +150,7 @@ async fn a_pay_group_with_its_own_access_is_not_named_to_a_reader_of_attendance(
             .unwrap();
         let read = get(app.clone(), &uri, &token).await;
         assert_eq!(read.status, StatusCode::OK, "{}", read.json);
-        let lock = &read.json["summary"]["after_close_payroll_lock"];
+        let lock = &read.json["summary"]["clock_difference_payroll_lock"];
         let expected = json!({"whole_month": false, "pay_groups": names});
         assert_eq!(lock, &expected, "{}", read.json);
         assert_eq!(read.json.to_string().contains("Executive"), !sensitive);

@@ -382,10 +382,6 @@ const PATHS: &[PathItem] = &[
 
 const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
-        name: "AttendanceAfterClose",
-        body: include_str!("../openapi/schemas/AttendanceAfterClose.yaml"),
-    },
-    NamedYaml {
         name: "AttendanceKeepInput",
         body: include_str!("../openapi/schemas/AttendanceKeepInput.yaml"),
     },
@@ -432,6 +428,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AttendanceCellPreview",
         body: include_str!("../openapi/schemas/AttendanceCellPreview.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceClockDifference",
+        body: include_str!("../openapi/schemas/AttendanceClockDifference.yaml"),
     },
     NamedYaml {
         name: "AttendanceCloseAmendment",

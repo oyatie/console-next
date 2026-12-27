@@ -283,7 +283,7 @@ pub(crate) async fn judge(
     }
     if mode == Judging::Preview {
         show_weekly(tx, &u, &members, records, &settings, &mut out).await?;
-        show_left_out(tx, &u, &members, &settings, &mut out).await?;
+        show_left_out(tx, caller.org_id, &u, &members, &settings, &mut out).await?;
     }
     closes.report();
     Ok(out)

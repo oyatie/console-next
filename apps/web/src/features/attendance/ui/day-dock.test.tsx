@@ -34,7 +34,7 @@ vi.mock("@tanstack/react-router", async original => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.clock; delete day.after_close; delete day.kept; delete day.intervals; day.marks = []; });
+beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.clock; delete day.clock_difference; delete day.kept; delete day.intervals; day.marks = []; });
 const render = (own = false) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
 /** The reason a verb itself carries: the text its button's aria-describedby names; undefined while it can be pressed. */
 function reasonOf(html: string, label: string) {
@@ -48,20 +48,22 @@ test("clock times after the close say whether they need a decision, and the reco
   day.clock = { in_minutes: 540, out_minutes: 1260 };
   const waiting = t("me.attendance.desk.state.UNCOUNTED");
   expect(render()).toContain(waiting);
-  day.after_close = { owed: false, clocked_at: "2026-10-06T12:00:00Z" };
+  day.clock_difference = { owed: false, clocked_at: "2026-10-06T12:00:00Z" };
   expect(render()).toContain(t("attendanceClose.after.scheduled"));
-  day.after_close = { owed: true, clocked_at: "2026-10-06T12:00:00Z", short_minutes: 300 };
+  day.clock_difference = { ...day.clock_difference, left_out_minutes: 23 };
+  expect(render()).toContain(`${t("attendanceClose.after.scheduled")} · ${t("attendanceClose.after.unpaid", { time: fmtMinutes(23) })}`);
+  day.clock_difference = { owed: true, clocked_at: "2026-10-06T12:00:00Z", short_minutes: 300 };
   expect(render()).toContain(`${t("attendanceClose.after.owed")} · ${t("attendanceClose.after.short", { time: fmtMinutes(300) })}`);
   day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1080 }], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T00:30:00Z", created_by_name: "Clerk" };
-  day.after_close = { owed: true, clocked_at: "2026-10-06T12:00:00Z", entry_id: "entry", left_out_minutes: 180 };
+  day.clock_difference = { owed: true, clocked_at: "2026-10-06T12:00:00Z", entry_id: "entry", left_out_minutes: 180, time_missing: true };
   state.closed = true;
-  const keep = [t("attendanceClose.keep.action", { count: 1 }), t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) })].join(" · ");
+  const keep = [t("attendanceClose.keep.action", { count: 1 }), t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) }), t("attendanceClose.keep.unknown", { count: 1 })].join(" · ");
   expect(render()).toContain(t("attendanceClose.after.owed"));
   expect(render()).not.toContain(waiting);
   expect(reasonOf(render(), keep)).toBeUndefined();
   expect(render(true)).not.toContain(keep);
-  day.kept = { by_name: "Clerk", at: "2026-10-07T00:30:00Z", clocked_at: day.after_close.clocked_at, left_out_minutes: 180 };
-  delete day.after_close;
+  day.kept = { by_name: "Clerk", at: "2026-10-07T00:30:00Z", clocked_at: day.clock_difference.clocked_at, left_out_minutes: 180 };
+  delete day.clock_difference;
   expect(render()).toContain(`Clerk · ${fmtDateTime(day.kept.at)} · ${t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) })}`);
   expect(render()).not.toContain(keep);
   expect(reasonOf(render(), t("uiReceipt.undoApplied"))).toBeUndefined();

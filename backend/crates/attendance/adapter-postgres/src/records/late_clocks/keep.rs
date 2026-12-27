@@ -57,6 +57,7 @@ pub(super) async fn kept_records(
             at,
             clocked_at,
             left_out_minutes,
+            time_missing: false,
         };
         (entry, decision)
     });
@@ -100,7 +101,7 @@ async fn left_out_days(
     let mut settings = RecordSettings::default();
     let late = late_days(tx, caller.org_id, &u, &members, range, &mut settings).await?;
     let days = late.into_values().flat_map(BTreeMap::into_values);
-    let days = days.filter_map(|day| Some((day.after_close.entry_id?, day)));
+    let days = days.filter_map(|day| Some((day.clock_difference.entry_id?, day)));
     Ok(days.collect())
 }
 
@@ -115,7 +116,7 @@ async fn decided(
     for day in input.days.iter().copied().collect::<HashSet<_>>() {
         // The record was changed, or the person clocked again, since the caller read the day.
         let now = late.get(&day.entry_id);
-        let now = now.filter(|now| now.after_close.clocked_at == day.clocked_at);
+        let now = now.filter(|now| now.clock_difference.clocked_at == day.clocked_at);
         let now = now.ok_or(ScheduleStoreError::Conflict(codes::LATE_CLOCK_CHANGED))?;
         if now.kept.is_some() != input.keep {
             out.push((day, minutes_left_out(now)));
@@ -125,7 +126,7 @@ async fn decided(
 }
 
 fn minutes_left_out(day: &LateDay) -> Option<i32> {
-    let minutes = day.after_close.left_out_minutes?;
+    let minutes = day.clock_difference.left_out_minutes?;
     i32::try_from(minutes).ok()
 }
 
@@ -142,7 +143,7 @@ pub(in crate::records) async fn keep_written(
     let late = left_out_days(tx, caller, &written).await?;
     let days = written.into_iter().filter_map(|day| {
         let now = late.get(&day.entry_id)?;
-        let seen = now.after_close.clocked_at == day.clocked_at;
+        let seen = now.clock_difference.clocked_at == day.clocked_at;
         seen.then(|| (day, minutes_left_out(now)))
     });
     store(tx, caller, true, &days.collect::<Vec<_>>()).await

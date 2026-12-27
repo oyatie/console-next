@@ -150,7 +150,7 @@ impl PgAttendanceStore {
                                 add(&mut totals, &e);
                                 let clock = clocks.get(&m.id).and_then(|days| days.get(&d));
                                 GridCell {
-                                    after_close: late(d).and_then(LateDay::waiting),
+                                    clock_difference: late(d).and_then(LateDay::waiting),
                                     clocked: unrecorded(clock.copied(), entry.as_ref()).is_some(),
                                     ..grid_cell(d, &e, entry.as_ref())
                                 }
