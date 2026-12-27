@@ -3,9 +3,14 @@ import { t } from "@console/i18n";
 import { PageHead } from "../../../ui/page-head/page-head";
 import { tabClass } from "../../../ui/tabs/tab-class";
 import { TabNav } from "../../../ui/tabs/tabs";
-import type { Tab } from "./attendance-page";
+import type { AttendanceSearch, Tab } from "./attendance-page";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import s from "./attendance-console.module.css";
+
+/** A tab opens fresh: the month, the day and the company stay, the calendar's view and whoever it stood on do not. */
+const toTab = (search: AttendanceSearch, tab: Tab): AttendanceSearch => ({
+  ...search, tab, person: undefined, view: undefined, ...(search.kind !== "LEGAL_ENTITY" && { kind: undefined, id: undefined }),
+});
 
 /**
  * The attendance page head: title, phase line and available tabs. The chain waits for served steps. Only built tabs are listed (a tab the
@@ -17,7 +22,7 @@ export function AttendanceTabNav({ tab }: { tab: Tab }) {
     <div className={s.tabNavWrap}>
       <TabNav label={t("attendance.tabs")} overflow="scroll">
         {(["day", "month", "overtime", "leave", "schedule", "issues", "close", "import"] as const).map((k) => (
-          <Link key={k} from="/attendance" to="/attendance" search={search => ({ ...search, tab: k, person: undefined })} className={tabClass} aria-current={(tab === "week" ? "overtime" : tab) === k ? "page" : undefined}>{t(`attendance.tab.${k}`)}</Link>
+          <Link key={k} from="/attendance" to="/attendance" search={search => toTab(search, k)} className={tabClass} aria-current={(tab === "week" ? "overtime" : tab) === k ? "page" : undefined}>{t(`attendance.tab.${k}`)}</Link>
         ))}
       </TabNav>
     </div>

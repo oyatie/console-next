@@ -15,7 +15,7 @@ import { MonthGrid, type DayTone } from "../../../ui/month-grid/month-grid";
 import { calendarQuery, failedWith, layersQuery, type Calendar, type Layer, type ScheduleDay, type ScheduleTree, type ScopeKind } from "../api";
 import { monthOf, monthWeeks, shiftMonth } from "../domain/month";
 import type { TreeNode } from "../domain/tree";
-import { dateText, monthText, shiftText, weekdayText } from "../present";
+import { dateText, monthText, shiftText, spanText, weekdayText } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import type { AttendanceSearch } from "./attendance-page";
 import { LayerHistory } from "./layer-history";
@@ -28,22 +28,21 @@ import s from "./attendance.module.css";
 const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
 const tone = (d?: ScheduleDay): DayTone | undefined => (!d ? undefined : HOLIDAY.has(d.kind) ? "holiday" : d.kind === "WEEKLY_HOLIDAY" || d.kind === "REST_DAY" ? "rest" : undefined);
 
-/** The month's most common shift: a working day that keeps it says nothing ("cells show only days that differ"). */
+/** The month's most common shift, named once over the calendar. */
 function usual(days: readonly ScheduleDay[]): string | undefined {
   const n = new Map<string, number>();
   for (const d of days) if (d.kind === "WORK" && d.shift) n.set(shiftText(d.shift), (n.get(shiftText(d.shift)) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-function DayCell({ d, common }: { d?: ScheduleDay; common?: string }) {
+function DayCell({ d }: { d?: ScheduleDay }) {
   if (!d) return null;
-  const shift = d.shift ? shiftText(d.shift) : undefined;
   return (
     <span className={s.dayCell}>
       {d.holiday_name && <strong>{d.holiday_name}</strong>}
       {d.kind !== "WORK" && <span>{t(`attendance.dayKind.${d.kind}`)}</span>}
       {d.slot_code && <Chip>{d.slot_code}</Chip>}
-      {(d.holiday_work || (d.kind === "WORK" && shift !== common)) && shift && <span>{shift}</span>}
+      {(d.holiday_work || d.kind === "WORK") && d.shift && <span className="num">{spanText(d.shift)}</span>}
       {d.holiday_work && <span>{t("attendancePatterns.day.holidayWork")}</span>}
     </span>
   );
@@ -83,6 +82,17 @@ export function CalendarView({ tree, search, onScope, onMonth, onAssign, onCance
     onMonth(shiftMonth(month, e.key === "[" ? -1 : 1));
     return true;
   });
+  const scopes = <ScopeTree tree={tree} selected={scope?.id} onSelect={(n: TreeNode) => onScope(n.kind, n.id)} onPerson={(id) => onScope("PERSON", id)} />;
+  // Nobody of that id works here in the month: the teams and the months stay, to go on from.
+  if (scope?.kind === "PERSON" && failedWith(cal.error, 404)) return (
+    <div ref={keys} className={s.calendarLayout}>
+      {scopes}
+      <div className={s.centerCol}>
+        <div className={s.toolbar}><PeriodStepper unit="month" variant={consoleMode ? "boxed" : undefined} value={month} onChange={onMonth} /></div>
+        <EmptyState title={t("attendanceSchedule.calendar.notEmployed")} reason={monthText(month)} actions={fallback && <Button onClick={() => onScope(fallback.kind, fallback.id)}>{t("attendanceSchedule.calendar.toScope", { scope: fallback.name })}</Button>} />
+      </div>
+    </div>
+  );
   if (!scope) return <EmptyState title={t("attendanceSchedule.calendar.empty")} reason={t("attendanceSchedule.calendar.empty.reason")} actions={<Button variant="primary" onClick={onAddPattern}>{t("attendancePatterns.types.add")}</Button>} />;
   return (
     // History sets the shared grid row's height; settle both reads before exposing the action below it.
@@ -96,7 +106,7 @@ export function CalendarView({ tree, search, onScope, onMonth, onAssign, onCance
         </Button>
       );
       return <div ref={keys} className={s.calendarLayout}>
-      <ScopeTree tree={tree} selected={scope.id} onSelect={(n: TreeNode) => onScope(n.kind, n.id)} onPerson={(id) => onScope("PERSON", id)} />
+      {scopes}
       <div className={s.centerCol}>
         {consoleMode ? (
           // The board keeps the assign command in the period row, so the history below can grow without moving it.
@@ -125,20 +135,24 @@ function Month({ c, month, weeks }: { c: Calendar; month: string; weeks: string[
   const byDate = new Map(c.days.map((d) => [d.date, d]));
   const common = usual(c.days);
   const winner = c.stack.find((e) => e.wins);
+  const person = c.scope_kind === "PERSON";
   return (
     <>
-      <p className={s.scopeLine}>
+      {/* The tree marks every other scope that is open. The levels are told for one day, so where none decides it, only a
+          month without any shift has no schedule. */}
+      {(person || winner?.layer || !common) && <p className={s.scopeLine}>
+        {person && <strong>{c.scope_name} </strong>}
         {winner?.layer
           ? t("attendanceSchedule.calendar.scopeLine", { scope: c.scope_name, pattern: winner.layer.pattern_name, shift: common ?? "", decided: winner.scope_name ?? "" })
-          : t("attendanceSchedule.calendar.noSchedule", { scope: c.scope_name })}
-      </p>
+          : !person && t("attendanceSchedule.calendar.noSchedule", { scope: c.scope_name })}
+      </p>}
       <MonthGrid
         label={t("attendanceSchedule.calendar.label", { scope: c.scope_name, month: monthText(month) })}
         weeks={weeks}
         weekdays={weeks[0]!.map(weekdayText)}
         inMonth={(d) => monthOf(d) === month}
         tone={(d) => tone(byDate.get(d))}
-        cell={(d) => <DayCell d={byDate.get(d)} common={common} />}
+        cell={(d) => <DayCell d={byDate.get(d)} />}
       />
     </>
   );
