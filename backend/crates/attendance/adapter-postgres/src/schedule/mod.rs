@@ -119,21 +119,26 @@ impl Closes {
         .into_iter()
         .map(|(month, branch)| MonthClose { month, branch })
         .collect();
-        // The newest row of each window is the one in force or unlocked.
-        let windows = sqlx::query_as::<_, (Uuid, Date, Date, bool, Option<OffsetDateTime>)>(
-            "SELECT DISTINCT ON (period_start, period_end) id, period_start, period_end, \
-                    period_lock_effective(period_locks), relock_at \
-             FROM period_locks WHERE domain = $1 AND pay_group_id IS NULL \
-             ORDER BY period_start, period_end, locked_at DESC",
+        // The newest row of each window is the one in force or unlocked. A pay group's counts at
+        // the workplaces of its company, and only while in force: it reopens nothing.
+        let windows = sqlx::query_as::<_, (Uuid, Option<Uuid>, Date, Date, bool, Option<OffsetDateTime>)>(
+            "SELECT DISTINCT ON (w.default_branch_id, l.period_start, l.period_end) \
+                    l.id, w.default_branch_id, l.period_start, l.period_end, period_lock_effective(l), l.relock_at \
+             FROM period_locks l \
+             LEFT JOIN pay_groups g ON g.org_id = l.org_id AND g.id = l.pay_group_id \
+             LEFT JOIN workplaces w ON w.org_id = g.org_id AND w.legal_entity_id = g.legal_entity_id AND w.voided_at IS NULL \
+             WHERE l.domain = $1 AND (l.pay_group_id IS NULL OR (w.default_branch_id IS NOT NULL AND period_lock_effective(l))) \
+             ORDER BY w.default_branch_id, l.period_start, l.period_end, l.locked_at DESC",
         )
         .bind(PeriodLockDomain::Payroll.as_str())
         .fetch_all(tx.as_mut())
         .await?
         .into_iter()
-        .map(|(lock_id, start, end, in_force, relock_at)| LockWindow {
+        .map(|(lock_id, branch, start, end, in_force, relock_at)| LockWindow {
             lock_id,
             start,
             end,
+            branch,
             in_force,
             relock_at,
         })

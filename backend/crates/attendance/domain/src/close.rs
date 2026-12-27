@@ -22,6 +22,9 @@ pub struct LockWindow {
     pub lock_id: Uuid,
     pub start: Date,
     pub end: Date,
+    /// Set for a pay group's own lock, at one branch of its company: it covers days of the month
+    /// there, and neither closes nor reopens it. `None`: a lock of everyone.
+    pub branch: Option<Uuid>,
     pub in_force: bool,
     pub relock_at: Option<OffsetDateTime>,
 }
@@ -30,10 +33,12 @@ pub struct LockWindow {
 #[serde(tag = "state", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum MonthState {
     Open,
-    /// `lock_id` is the lock to request an unlock of; `None` when no payroll
-    /// lock covers the month (a branch close alone).
+    /// `lock_id` is the lock to request an unlock of; `None` for a branch close alone.
+    /// `no_period_lock`: nor does a pay group of the branch's company lock any day of the month.
     Closed {
         lock_id: Option<Uuid>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        no_period_lock: bool,
     },
     /// `relock_at` is `None` only for an unlock that predates time boxes.
     Reopened {
@@ -85,20 +90,27 @@ pub fn month_state(
     {
         return MonthState::Open;
     }
-    let overlapping = || windows.iter().filter(|w| w.start <= last && w.end >= first);
-    if let Some(w) = overlapping().find(|w| w.in_force) {
+    let overlapping = |at: Option<Uuid>| {
+        windows
+            .iter()
+            .filter(move |w| w.branch == at && w.start <= last && w.end >= first)
+    };
+    if let Some(w) = overlapping(None).find(|w| w.in_force) {
         return MonthState::Closed {
             lock_id: Some(w.lock_id),
+            no_period_lock: false,
         };
     }
-    overlapping()
+    let alone = MonthState::Closed {
+        lock_id: None,
+        no_period_lock: !overlapping(branch).any(|w| w.in_force),
+    };
+    overlapping(None)
         .filter(|w| w.start <= first && w.end >= last)
         .min_by_key(|w| w.relock_at.map_or((1, None), |at| (0, Some(at))))
-        .map_or(MonthState::Closed { lock_id: None }, |w| {
-            MonthState::Reopened {
-                lock_id: w.lock_id,
-                relock_at: w.relock_at,
-            }
+        .map_or(alone, |w| MonthState::Reopened {
+            lock_id: w.lock_id,
+            relock_at: w.relock_at,
         })
 }
 
@@ -123,7 +135,11 @@ pub fn strictest(
         .max_by_key(|s| match s {
             MonthState::Open => 0,
             MonthState::Reopened { .. } => 1,
-            MonthState::Closed { .. } => 2,
+            MonthState::Closed {
+                no_period_lock: true,
+                ..
+            } => 2,
+            MonthState::Closed { .. } => 3,
         })
         .unwrap_or(MonthState::Open)
 }
@@ -131,3 +147,7 @@ pub fn strictest(
 #[cfg(test)]
 #[path = "close_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "close_pay_group_tests.rs"]
+mod pay_group_tests;

@@ -45,10 +45,20 @@ async fn a_workplaces_close_says_that_no_period_lock_covers_its_month_only_when_
         assert_eq!(no_period_lock(&admin, branch, &month[..7]).await, true);
     }
 
-    // Payroll locks its pay group's period, here the last half of September and on.
-    sqlx::query("WITH g AS (INSERT INTO pay_groups (org_id,id,legal_entity_id,name,pay_date_rule,base_period,variable_period,proration,channel,sensitive,pay_basis_allowed) SELECT org_id,gen_random_uuid(),legal_entity_id,'Monthly pay','{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}','{\"start_day\":\"FIRST\",\"month_offset\":0}','{\"start_day\":16,\"month_offset\":-1}','CALENDAR_DAYS','ATTESTATION_ONLY',false,ARRAY['MONTHLY'] FROM workplaces WHERE org_id=$1 LIMIT 1 RETURNING org_id,id) INSERT INTO period_locks (org_id,domain,pay_group_id,period_start,period_end,reason,locked_by) SELECT org_id,'payroll',id,'2026-09-16','2026-09-30','payroll attendance close',$2 FROM g")
-        .bind(admin.org).bind(admin.user.as_uuid()).execute(&pool).await.unwrap();
-    assert_eq!(no_period_lock(&admin, branch, "2026-09").await, false);
+    // Payroll locks its pay group's period, here the last half of September. Another company's is
+    // neither the workplace's nor for its reader to learn of.
+    let own: Uuid = sqlx::query_scalar("SELECT legal_entity_id FROM workplaces WHERE org_id=$1")
+        .bind(admin.org)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let other: Uuid = sqlx::query_scalar("INSERT INTO legal_entities (org_id,id,biz_kind,created_change_mode) VALUES ($1,gen_random_uuid(),'CORPORATION','MIGRATION') RETURNING id")
+        .bind(admin.org).fetch_one(&pool).await.unwrap();
+    for (company, none_left) in [(other, true), (own, false)] {
+        sqlx::query("WITH g AS (INSERT INTO pay_groups (org_id,id,legal_entity_id,name,pay_date_rule,base_period,variable_period,proration,channel,sensitive,pay_basis_allowed) SELECT $1,gen_random_uuid(),$3,'Monthly pay','{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}','{\"start_day\":\"FIRST\",\"month_offset\":0}','{\"start_day\":16,\"month_offset\":-1}','CALENDAR_DAYS','ATTESTATION_ONLY',false,ARRAY['MONTHLY'] RETURNING org_id,id) INSERT INTO period_locks (org_id,domain,pay_group_id,period_start,period_end,reason,locked_by) SELECT org_id,'payroll',id,'2026-09-16','2026-09-30','payroll attendance close',$2 FROM g")
+            .bind(admin.org).bind(admin.user.as_uuid()).bind(company).execute(&pool).await.unwrap();
+        assert_eq!(no_period_lock(&admin, branch, "2026-09").await, none_left);
+    }
     assert_eq!(no_period_lock(&admin, branch, "2026-10").await, true);
 
     // The company closes October too, with the lock of that close.

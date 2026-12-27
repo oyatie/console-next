@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Closing an attendance month: the checks, the payroll lock of an organisation-wide close,
 //! the close row, and the snapshot of what it froze, in one transaction.
+use console_attendance_domain::close::MonthState;
+
 use super::*;
 
 impl PgAttendanceStore {
@@ -29,23 +31,31 @@ impl PgAttendanceStore {
         .await
     }
 
-    /// Whether the workplace's close alone holds the month: it takes no writes, and no effective
-    /// payroll lock, of the company or of a pay group, covers any day of it.
+    /// Whether the workplace's close alone holds the month, with no period lock over any day of it.
     pub async fn no_period_lock(
         &self,
         org_id: Uuid,
         month: Date,
         branch: Uuid,
     ) -> Result<bool, AttendanceStoreError> {
-        let next = month_after(month)?;
-        with_org_conn::<_, _, AttendanceStoreError>(&self.pool, OrgId::from_uuid(org_id), move |tx| {
-            Box::pin(async move {
-                let locked: bool = sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT 1 FROM period_locks WHERE domain='payroll' AND period_lock_effective(period_locks) AND period_start < $2 AND period_end >= $1)",
-                ).bind(month).bind(next).fetch_one(tx.as_mut()).await?;
-                Ok(!locked && !schedule::Closes::load(tx).await?.state(month, &[Some(branch)]).takes_writes())
-            })
-        })
+        with_org_conn::<_, _, AttendanceStoreError>(
+            &self.pool,
+            OrgId::from_uuid(org_id),
+            move |tx| {
+                Box::pin(async move {
+                    let state = schedule::Closes::load(tx)
+                        .await?
+                        .state(month, &[Some(branch)]);
+                    Ok(matches!(
+                        state,
+                        MonthState::Closed {
+                            no_period_lock: true,
+                            ..
+                        }
+                    ))
+                })
+            },
+        )
         .await
     }
 

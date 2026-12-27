@@ -8,7 +8,7 @@ properties:
   close: { $ref: '#/components/schemas/AttendanceMonthClose', nullable: true }
   no_period_lock:
     type: boolean
-    description: 'True when a workplace''s close alone holds the month: it takes no writes, and no period lock of the company or of a pay group covers any day of it. False for every other row.'
+    description: 'True when a workplace''s close alone holds the month: it takes no writes, and no period lock of the whole organization or of a pay group of its company covers any day of it. False for every other row.'
   open_exceptions:
     type: integer
     format: int64

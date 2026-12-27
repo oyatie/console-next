@@ -44998,7 +44998,7 @@ components:
         close: { $ref: '#/components/schemas/AttendanceMonthClose', nullable: true }
         no_period_lock:
           type: boolean
-          description: 'True when a workplace''s close alone holds the month: it takes no writes, and no period lock of the company or of a pay group covers any day of it. False for every other row.'
+          description: 'True when a workplace''s close alone holds the month: it takes no writes, and no period lock of the whole organization or of a pay group of its company covers any day of it. False for every other row.'
         open_exceptions:
           type: integer
           format: int64
@@ -45060,9 +45060,9 @@ components:
           format: int64
     AttendanceMonthState:
       type: object
-      description: Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box).
+      description: Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null for a workplace's close without a lock of the whole organization); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box).
       required: [state]
-      properties: { state: { type: string, enum: [OPEN, CLOSED, REOPENED] }, lock_id: { type: string, format: uuid, nullable: true }, relock_at: { type: string, format: date-time, nullable: true } }
+      properties: { state: { type: string, enum: [OPEN, CLOSED, REOPENED] }, lock_id: { type: string, format: uuid, nullable: true }, no_period_lock: { type: boolean, description: 'True when a workplace''s close alone holds the month: no period lock of the whole organization or of a pay group of the workplace''s company covers any day of it. Absent otherwise.' }, relock_at: { type: string, format: date-time, nullable: true } }
     AttendanceOvertimeDecision:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
