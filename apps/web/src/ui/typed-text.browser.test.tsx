@@ -51,6 +51,19 @@ test.each(["sheet", "dock-sheet"])("%s asks before it is left right after the fi
   await element(note()).toHaveValue("x");
 });
 
+test.each(["pane-grid", "flexible-columns"])("%s takes its warning back for a tick, in the list as in the pane", async place => {
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}typed-text-test?in=${place}`, note());
+  const warning = page.getByRole("status").filter({ hasText: t("composer.unsaved") });
+  await note().fill("x");
+  for (const name of ["In the list", "Urgent"]) {
+    await save().press("Escape");
+    await element(warning).toBeVisible();
+    await page.getByRole("checkbox", { name }).click();
+    await element(warning).toHaveCount(0);
+    await element(page.getByRole("checkbox", { name })).toBeChecked();
+  }
+});
+
 // A server's answer waits to be drawn while the first change is made: the change is the later of the two and stays.
 describe.each(["sheet", "dock-sheet", "form", "pane-grid", "flexible-columns"])("%s", place => {
   test.each(Object.keys(WAYS))("%s stays, and is what is sent, while an answer waits to be drawn", async way => {

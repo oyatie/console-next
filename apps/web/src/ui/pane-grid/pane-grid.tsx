@@ -299,7 +299,7 @@ export function PaneGrid({
       ref={rootRef}
       className={s.grid}
       onChangeCapture={e => {
-        if (![recordRef.current, relatedRef.current].some(pane => pane?.contains(e.target as Node))) return;
+        if (!isTick(e.target) && ![recordRef.current, relatedRef.current].some(pane => pane?.contains(e.target as Node))) return;
         clickedRef.current = null;
         setArmedFor(null);
       }}
