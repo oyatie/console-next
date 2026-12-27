@@ -35,6 +35,7 @@ afterAll(() => h?.close());
 const button = (key: "uploadAction" | "dryRunAction" | "applyAction") => h.page.getByRole("button", { name: t(`attendance.import.${key}`), exact: true });
 const tick = () => h.page.getByRole("checkbox", { name: t("attendance.import.checklistAck") });
 const column = (run: number) => h.page.getByText(`Column of run-${run}`);
+const start = () => h.page.getByRole("textbox", { name: new RegExp(t("attendance.import.periodStart")) });
 const end = () => h.page.getByRole("textbox", { name: new RegExp(t("attendance.import.periodEnd")) });
 const choose = (name: string) => h.page.locator("input[type=file]").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from("x") });
 const setEnd = async (date: string) => (await end().fill(date), end().press("Tab"));
@@ -68,6 +69,9 @@ beforeEach(async () => {
   await h.page.goto("about:blank");
   await openBrowserTestPage(h.page, `${h.url}#/attendance?tab=import`, h.page.locator("input[type=file]"));
   await choose("first.csv");
+  // The screen starts the period on the first of this month: a fixed end alone lies before it from the next month on.
+  await start().fill("2026-12-01");
+  await start().press("Tab");
   await setEnd("2026-12-24");
 });
 

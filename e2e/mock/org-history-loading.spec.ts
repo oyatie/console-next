@@ -125,11 +125,12 @@ for (const state of ["changes", "refused", "intent"] as const) {
   });
 }
 
-test("the lane pressed keeps the keyboard between the changes and their history", async ({ page }) => {
+for (const code of ["at once", "late"]) test(`the lane pressed keeps the keyboard between the changes and their history, whose code comes ${code}`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await mockScreen(page, orgChangeScreens[0], "populated");
   await mockRoute(page, "get", "/api/v1/org-structure/batches", { status: 200, json: { items: [] } });
   await mockRoute(page, "get", "/api/v1/entity-setup/batches", { status: 200, json: { items: [] } });
+  const chunks = code === "late" ? await holdChunks(page, ["src/features/org-bulk/ui/history-page.tsx"]) : undefined;
   try {
     await page.goto("/org/changes");
     await routeReady(page);
@@ -138,7 +139,14 @@ test("the lane pressed keeps the keyboard between the changes and their history"
       await lane(view).press("Enter");
       await expect(lane(view)).toHaveAttribute("aria-current", "page");
       await expect(lane(view)).toBeFocused();
+      if (view === "history") {
+        // The lanes beside the placeholder go too, once the history itself is drawn.
+        await chunks?.requested;
+        chunks?.release();
+        await expect(page.getByText(t("orgHistory.foot", { count: 3, undoable: 0 }), { exact: true })).toBeVisible();
+        await expect(lane(view)).toBeFocused();
+      }
     }
     expect(fixture.unexpected).toEqual([]);
-  } finally { await page.close(); fixture.release(); }
+  } finally { chunks?.release(); await page.close(); fixture.release(); }
 });
