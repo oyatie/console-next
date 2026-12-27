@@ -28,6 +28,7 @@ pub(crate) enum RateLimitEndpoint {
     AdminCredentialReset,
     RecoveryChallenge,
     RecoveryRedeem,
+    LostPhone,
 }
 
 impl RateLimitEndpoint {
@@ -47,6 +48,7 @@ impl RateLimitEndpoint {
             Self::AdminCredentialReset => "admin_credential_reset",
             Self::RecoveryChallenge => "recovery_challenge",
             Self::RecoveryRedeem => "recovery_redeem",
+            Self::LostPhone => "lost_phone",
         }
     }
 

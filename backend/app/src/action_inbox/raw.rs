@@ -91,6 +91,9 @@ impl ActionInboxSourcePort for Raw<'_> {
                 ActionInboxSource::AccessMoves => {
                     sources::access_moves::page(&sources.pool, &sources.principal, query).await
                 }
+                ActionInboxSource::LostPhone => {
+                    sources::lost_phone::page(&sources.pool, &sources.principal, query).await
+                }
                 ActionInboxSource::EntityCorrections => {
                     sources::entity_corrections::page(&sources.pool, &sources.principal, query)
                         .await

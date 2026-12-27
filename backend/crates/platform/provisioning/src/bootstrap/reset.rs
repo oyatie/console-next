@@ -1,3 +1,4 @@
+use super::issue::{ask_birth_date_tx, code_rule_tx};
 use crate::{
     BootstrapCredentialIssue, BootstrapCredentialStore, IssueMode, ProvisioningError,
     issue_bootstrap_if_needed_tx, require_active_account_tx,
@@ -59,6 +60,7 @@ impl BootstrapCredentialStore {
     }
 
     /// The same reset on the caller's transaction; the caller persists returned audits before commit.
+    /// The code follows the rule of a first code; `otherwise` is its life for anything but a plain employee login.
     pub async fn reset_credentials_for_user_tx(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -66,7 +68,7 @@ impl BootstrapCredentialStore {
         user_id: Uuid,
         org: OrgId,
         now: OffsetDateTime,
-        ttl: Duration,
+        otherwise: Duration,
     ) -> Result<(BootstrapCredentialIssue, Vec<AuditEvent>), ProvisioningError> {
         let hmac_key = self.resolve_hmac_key()?;
         require_active_account_tx(tx, org, user_id).await?;
@@ -114,7 +116,8 @@ impl BootstrapCredentialStore {
         // passkey-existence rejection (the rows were just deleted in this same
         // transaction) and revokes any stale open code so the new OTP is the
         // user's sole valid recovery credential.
-        let issue = issue_bootstrap_if_needed_tx(
+        let (ttl, asks_birth_date) = code_rule_tx(tx, user_id, org, now, otherwise).await?;
+        let mut issue = issue_bootstrap_if_needed_tx(
             tx,
             &hmac_key,
             user_id,
@@ -125,6 +128,9 @@ impl BootstrapCredentialStore {
         )
         .await?
         .ok_or(ProvisioningError::ActiveBootstrapCredentialExists)?;
+        if asks_birth_date {
+            ask_birth_date_tx(tx, &mut issue).await?;
+        }
 
         events.push(
             AuditEvent::new(
@@ -142,6 +148,8 @@ impl BootstrapCredentialStore {
                     "user_id": user_id,
                     "expires_at": issue.expires_at,
                     "reason": "admin_reset",
+                    // The person reads who did this, and when, in their own access history.
+                    "user_subject_ids": [user_id],
                 })),
             ),
         );

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- auth
+operationId: reportLostPhone
+summary: Say that the phone of a login is gone
+description: Pre-authentication. Every well-formed sign-in ID gets the same empty answer after the same time, so it
+  never tells whether the login exists. A report on a login with a passkey reaches the action inbox of whoever hands
+  out logins and is written down; it changes nothing about the login. While one report is open, further ones add nothing.
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/LostPhoneRequest'
+responses:
+  '204':
+    description: Received; says nothing about the login.
+  '422':
+    description: sign_in_id_invalid — the identifier is not `<login>@<company domain>` (syntax only).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '429':
+    $ref: '#/components/responses/TooManyRequests'

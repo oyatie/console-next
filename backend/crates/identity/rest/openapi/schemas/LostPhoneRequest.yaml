@@ -1,0 +1,8 @@
+type: object
+additionalProperties: false
+required:
+- identifier
+properties:
+  identifier:
+    type: string
+    description: The sign-in ID `<login>@<company domain>`.

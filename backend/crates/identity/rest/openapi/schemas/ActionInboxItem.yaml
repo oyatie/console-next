@@ -64,6 +64,7 @@ properties:
     - grant_notice
     - account_security
     - account_binding_review
+    - lost_phone
     - payroll_sole_holder_review
     - bank_account_sole_holder_review
     - setup_entity

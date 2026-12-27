@@ -6980,6 +6980,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/auth/lost-phone",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__auth__lost-phone.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/auth/otp/redeem",
         operations: &[Operation {
             method: "post",
@@ -8463,6 +8472,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "LogoutRequest",
         body: include_str!("../../identity/rest/openapi/schemas/LogoutRequest.yaml"),
+    },
+    NamedYaml {
+        name: "LostPhoneRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/LostPhoneRequest.yaml"),
     },
     NamedYaml {
         name: "MeAuthzCapability",

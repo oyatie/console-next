@@ -132,6 +132,7 @@ pub(crate) async fn reset_other_ops_holder(
         user_id: issue.user_id,
         otp: String::new(),
         expires_at: issue.expires_at,
+        asks_birth_date: issue.asks_birth_date,
         delivered_to_recovery_contact: true,
         masked_contact: Some(masked),
     }))
