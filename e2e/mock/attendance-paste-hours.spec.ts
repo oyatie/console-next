@@ -64,7 +64,7 @@ test("a sheet with rows of basic, overtime and night hours goes into the month, 
   await expect(open.getByRole("row", { name: new RegExp(`${two!.name}.*10-07 ${basic}: 8 · ${holiday}: 8.*${t("attendanceRecords.paste.left.rowsClash")}`) })).toBeVisible();
   await expect(preview.getByText("99999 Park")).toBeVisible();
   await expect(preview.getByText(total, { exact: true })).toBeVisible();
-  await preview.getByRole("button", { name: t("attendanceRecords.paste.preview.accept", { cells: 5 }) }).click();
+  await preview.getByRole("button", { name: t("attendanceRecords.paste.preview.accept", { cells: 4 }) }).click();
 
   const nightWord = entryWords.words.night[0]!;
   await expect(cell(one!.name, WORK_DAY)).toHaveAccessibleName(new RegExp(t("attendanceRecords.grid.draftOf", { value: `8h\\+2h ${nightWord} 3h` })));
