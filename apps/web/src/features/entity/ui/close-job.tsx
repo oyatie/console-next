@@ -57,7 +57,7 @@ export function CloseJobPanel({ job, view }: { job: CloseJob; view: ClosePlanVie
           </ul>
         </>
       )}
-      {job.state === "FAILED" && <Refused view={view} refusals={refusals} past={job.closed_on < todayKst()} code={failure?.code} plan={job.lines} />}
+      {job.state === "FAILED" && <Refused view={view} refusals={refusals} past={job.closed_on < todayKst()} code={failure?.code ?? ""} plan={job.lines} />}
     </section>
   );
 }
@@ -77,7 +77,7 @@ export function Refused({ view, refusals, past = false, code, plan = [] }: { vie
   const done = jobCounts(plan.filter((l) => l.done));
   const kept = { ...all, moves: done.moves, units: done.units };
   const stays = all.exits + all.groups > 0 ? (["moves", "units", "exits", "groups"] as const).filter((k) => (k === "moves" ? all : kept)[k] > 0) : [];
-  const head = code !== undefined && (named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && whyText(code));
+  const head = code && (named > 0 ? t("workplace.close.job.failure", { count: named }) : lines.length === 0 && whyText(code));
   const own = { target: "_blank", rel: "noopener noreferrer", className: "link" };
   return (
     <Banner tone="danger" live={code === undefined ? "polite" : undefined}>
