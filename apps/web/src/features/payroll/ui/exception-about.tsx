@@ -2,7 +2,7 @@
 import { t } from "@console/i18n";
 import { fmtDate, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { PayrollException } from "../api";
-import { PENSION_REASONS } from "../domain/run-lifecycle";
+import { pensionReason } from "../pension-reason";
 import { daySpan } from "../present";
 
 /** What an exception of a run asks, in one line. */
@@ -29,7 +29,7 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
 
 /** What an exception of a run is about, and the reason it was answered with. */
 export function ExceptionAbout({ exc }: { exc: PayrollException }) {
-  const uninsured = exc.detail.pension_not_insured && PENSION_REASONS.find((reason) => reason === exc.resolved_reason);
+  const uninsured = exc.detail.pension_not_insured && pensionReason(exc.resolved_reason);
   return (
     <>
       <div><ExceptionSummary exc={exc} /></div>
@@ -52,7 +52,7 @@ export function ExceptionAbout({ exc }: { exc: PayrollException }) {
       {exc.amount_delta_won != null && (
         <div className="muted">{t("payroll.employee.won", { amount: fmtNumber(exc.amount_delta_won) })}</div>
       )}
-      {exc.resolved_reason && <div className="muted">{uninsured ? t(`payrollRun.exceptions.pensionReason.${uninsured}`) : exc.resolved_reason}</div>}
+      {exc.resolved_reason && <div className="muted">{uninsured || exc.resolved_reason}</div>}
     </>
   );
 }

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
-import { pressOnceDrawn, startHarness } from "../../../lib/browser-test";
+import { dropRoutes, pressOnceDrawn, startHarness } from "../../../lib/browser-test";
 import { daySpan } from "../present";
 
 const code = `
@@ -95,6 +95,7 @@ test("one press answers the people picked about the days they were picked for, a
 
 test("a pension base of 0 is answered with a reason of the list, and never waits for the next run", async () => {
   const { page } = h;
+  await dropRoutes(page);
   const rows = ["Person A", "Person B"].map(name => ({ ...question(name, { pension_not_insured: true }), kind: "ABSENCE_DEDUCTION" }));
   const sent: unknown[] = [];
   await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
@@ -117,4 +118,35 @@ test("a pension base of 0 is answered with a reason of the list, and never waits
   await confirm.click();
   await expect(page.getByText(over, { exact: true }).and(page.locator(".muted"))).toBeVisible();
   expect(sent).toEqual([{ action: "CONFIRM", reason: "OVER_60", expected_version: "first" }]);
+}, 60_000);
+
+test("one reason answers the people ticked with a pension base of 0, and a refusal names whom it cannot stand for", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const rows = ["Person A", "Person B", "Person C"].map(name => ({ ...question(name, { pension_not_insured: true }), kind: "ABSENCE_DEDUCTION" }));
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: 3, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/resolve", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    if (answer.reason === "SHORT_HOURS") return route.fulfill({ status: 422, json: { error: { code: "pension_income_insured", message: "", details: { names: ["Person A"], insured_from_won: 2200000 } } } });
+    for (const row of rows) if (answer.exception_ids.includes(row.id)) Object.assign(row, { status: "CONFIRMED", resolved_reason: answer.reason });
+    return route.fulfill({ json: { resolved: answer.exception_ids.length } });
+  });
+  await page.goto(h.url);
+  await page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUninsured", { count: 3 }), exact: true }).check({ timeout: 15_000 });
+  await page.getByRole("checkbox", { name: "Person C", exact: true }).uncheck();
+  const together = page.getByRole("region", { name: t("payrollRun.exceptions.selectUninsured", { count: 3 }) });
+  const answer = async (reason: "SHORT_HOURS" | "FOREIGN") => {
+    await together.getByRole("button", { name: t("payrollRun.exceptions.pensionReason") }).click();
+    await page.getByRole("option", { name: t(`payrollRun.exceptions.pensionReason.${reason}`), exact: true }).click();
+    await together.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 2 }), exact: true }).click();
+  };
+  await answer("SHORT_HOURS");
+  await expect(page.getByText(t("payrollRun.error.pension_income_insured"))).toBeVisible();
+  await expect(page.getByText(`${t("payrollRun.exceptions.insuredFrom", { amount: "2,200,000" })} · Person A`, { exact: true })).toBeVisible();
+  await answer("FOREIGN");
+  await expect(page.locator(".muted").getByText(t("payrollRun.exceptions.pensionReason.FOREIGN"), { exact: true })).toHaveCount(2);
+  expect(sent).toEqual(["SHORT_HOURS", "FOREIGN"].map(reason => ({ action: "CONFIRM", reason, exception_ids: ["Person A", "Person B"], expected_version: "first" })));
 }, 60_000);

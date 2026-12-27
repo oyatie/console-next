@@ -27,7 +27,7 @@ import {
   resolvePayrollExceptions,
   type PayrollException,
 } from "../api";
-import { isStaleVersion, payrollLifecycleError, preflightLabel } from "../present";
+import { isStaleVersion, payrollLifecycleError, preflightLabel, refusedSource } from "../present";
 import { daysByMonth } from "../domain/days-by-month";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { AnswerSelected } from "./answer-selected";
@@ -72,16 +72,26 @@ export function RunLifecyclePane({
   const deciding = holdTarget?.opened ?? shown;
   const settled = useSettled(deciding);
   const questions = useSteadyRows(tab === "exceptions" && exceptions.data ? `${offset}:${shown}` : null, exceptions.data?.items ?? []);
-  const unrecorded = questions.rows.filter(exc => exc.status === "OPEN" && exc.detail.uncounted_days?.length);
-  const open = unrecorded.map(exc => exc.id);
-  const ticked = unrecorded.filter(exc => ticks.about[exc.id] != null);
-  const selected = ticked.filter(exc => ticks.about[exc.id] === about(exc)).map(exc => exc.id);
-  // A question that changed after it was ticked is not ticked any more, and the form names it.
-  const changed = ticked.filter(exc => ticks.about[exc.id] !== about(exc));
-  const tick = (ids: readonly string[]) => setTicks({ at: selected.length ? ticks.at : shown,
-    about: Object.fromEntries(unrecorded.flatMap(exc => (ids.includes(exc.id) ? [[exc.id, about(exc)]] : changed.includes(exc) ? [[exc.id, ticks.about[exc.id]!]] : []))) });
-  // Rows move when one leaves the list, and when the form above them that answers several appears, grows or goes away.
-  const still = useSettled(exceptions.data && `${questions.gone}:${open.length > 1}:${selected.length > 0}:${changed.length}:${ticks.at}`);
+  // Several people's questions of one kind take one answer.
+  const open = questions.rows.filter(exc => exc.status === "OPEN");
+  const kinds = ([
+    { label: "payrollRun.exceptions.selectUnrecorded", rows: open.filter(exc => exc.detail.uncounted_days?.length) },
+    { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured) },
+  ] satisfies { label: Parameters<typeof t>[0]; uninsured?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
+    const ticked = kind.rows.filter(exc => ticks.about[exc.id] != null);
+    return {
+      ...kind,
+      selected: ticked.filter(exc => ticks.about[exc.id] === about(exc)).map(exc => exc.id),
+      // A question that changed after it was ticked is not ticked any more, and the form names it.
+      changed: ticked.filter(exc => ticks.about[exc.id] !== about(exc)),
+    };
+  });
+  const tick = (label: string, ids: readonly string[]) => setTicks({ at: kinds.some(kind => kind.selected.length) ? ticks.at : shown,
+    about: Object.fromEntries(kinds.flatMap(kind => kind.rows.flatMap(exc => ((kind.label === label ? ids : kind.selected).includes(exc.id) ? [[exc.id, about(exc)]]
+      : kind.changed.includes(exc) ? [[exc.id, ticks.about[exc.id]!]] : [])))) });
+  // Rows move when one leaves the list, and when a form above them that answers several appears, grows or goes away.
+  const forms = kinds.map(kind => `${kind.label}:${kind.selected.length > 0}:${kind.changed.length}`);
+  const still = useSettled(exceptions.data && `${questions.gone}:${forms.join()}:${ticks.at}`);
   const moving = !settled || !still;
 
   const resolveCmd = useCommand({
@@ -113,6 +123,7 @@ export function RunLifecyclePane({
     onSuccess: () => setTicks({ about: {} }),
   });
   const pending = resolveCmd.isPending || resolveSelected.isPending;
+  const refusal = resolveCmd.error ?? resolveSelected.error;
 
   if (tab === "preflight") {
     return (
@@ -150,21 +161,25 @@ export function RunLifecyclePane({
 
   return (
     <div className={s.paneDetail}>
-      <CommandError error={resolveCmd.error ?? resolveSelected.error} own={payrollLifecycleError} />
+      <CommandError error={refusal} own={payrollLifecycleError}>{refusedSource(refusal) && <div><bdi>{refusedSource(refusal)}</bdi></div>}</CommandError>
       <QueryState q={exceptions} compact>
         {(page) => {
           return (
             <div className={s.sectionStack}>
               {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
-              {open.length > 1 && (
-                <AnswerSelected open={open} selected={selected} changed={changed.map(exc => exc.employee_display_name)} onSelect={tick} pending={pending || moving}
-                  onAnswer={(action, reason) => resolveSelected.mutate({ action, reason, exception_ids: selected, expected_version: ticks.at ?? shown ?? undefined })} />
-              )}
-              {questions.rows.map((exc) => (
+              {kinds.map(({ label, uninsured, rows, selected, changed }) => (
+                <AnswerSelected key={label} label={t(label, { count: rows.length })} uninsured={uninsured}
+                  open={rows.map(exc => exc.id)} selected={selected} changed={changed.map(exc => exc.employee_display_name)}
+                  onSelect={ids => tick(label, ids)} pending={pending || moving}
+                  onAnswer={(action, reason) => resolveSelected.mutate({ action, reason, exception_ids: [...selected], expected_version: ticks.at ?? shown ?? undefined })} />
+              ))}
+              {questions.rows.map((exc) => {
+                const kind = kinds.find(({ rows }) => rows.includes(exc));
+                return (
                 <Card
                   key={exc.id}
-                  title={open.length > 1 && open.includes(exc.id)
-                    ? <Check checked={selected.includes(exc.id)} onChange={on => tick(on ? [...selected, exc.id] : selected.filter(id => id !== exc.id))}>{exc.employee_display_name}</Check>
+                  title={kind
+                    ? <Check checked={kind.selected.includes(exc.id)} onChange={on => tick(kind.label, on ? [...kind.selected, exc.id] : kind.selected.filter(id => id !== exc.id))}>{exc.employee_display_name}</Check>
                     : exc.employee_display_name}
                   tools={
                     <Chip tone={exc.status === "OPEN" ? (exc.severity === "danger" ? "danger" : "warn") : "ok"}>
@@ -223,7 +238,8 @@ export function RunLifecyclePane({
                     </div>
                   </div>
                 </Card>
-              ))}
+                );
+              })}
               <Pager offset={offset} limit={page.limit} total={page.total} onPage={setOffset} />
             </div>
           );

@@ -55,7 +55,7 @@ export function resolveRunStageAction(
 }
 
 /** Why somebody whose pension base is 0 is not insured; the server takes no other. */
-export const PENSION_REASONS = ["OVER_60", "NEXT_MONTH", "LEAVE", "SHORT_HOURS", "PUBLIC_PENSION", "FOREIGN_SCHEME", "OPTED_OUT"] as const;
+export const PENSION_REASONS = ["OVER_60", "NEXT_MONTH", "LEAVE", "SHORT_HOURS", "UNDER_A_MONTH", "PUBLIC_PENSION", "FOREIGN", "OPTED_OUT"] as const;
 
 export function payrollErrorMessageKey(code: string): string | null {
   switch (code) {
@@ -68,6 +68,8 @@ export function payrollErrorMessageKey(code: string): string | null {
     case "payroll_earnings_mismatch":
     case "payroll_time_rate_mismatch":
     case "payroll_upload_in_progress":
+    case "pension_income_insured":
+    case "pension_month_over":
     case "payroll_assessment_claimed":
     case "employer_insurance_year_unsupported":
     case "payroll.refuse.identity_unbound":

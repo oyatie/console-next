@@ -30812,6 +30812,8 @@ export interface components {
             /** Format: int64 */
             amount_won: number;
             source_url: string;
+            /** @description On a NATIONAL_PENSION of 0, the reason a date on file gives. NEXT_MONTH, hired after the 1st and so insured from the next month on; OVER_60, the 60th birthday was in an earlier month. */
+            none_because?: string;
         };
         PayrollClosePreflight: {
             checks: components["schemas"]["PayrollPreflightCheck"][];
@@ -31008,7 +31010,7 @@ export interface components {
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
                 }[];
-                /** @description On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 for someone whose age on file does not say why: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the next month on, so asked again then), LEAVE, SHORT_HOURS, PUBLIC_PENSION, FOREIGN_SCHEME or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. */
+                /** @description On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension), FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60, PUBLIC_PENSION, FOREIGN and OPTED_OUT hold for later runs too, LEAVE while a leave on file covers the whole month; the others are asked again. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won), and UNDER_A_MONTH with 422 pension_month_over the second month running in one employment; error.details.names says whose. Nothing is stored then. */
                 pension_not_insured?: boolean;
             } & {
                 [key: string]: unknown;
