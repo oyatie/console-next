@@ -80,4 +80,5 @@ export const koShellRoutes: Record<keyof typeof enShellRoutes, string> = {
   "shellRoutes.jump.recent": "최근 이동",
   "shellRoutes.jump.modules": "메뉴 이동",
   "shellRoutes.jump.actions": "빠른 작업",
+  "shellRoutes.jump.words.schedule": "근무표 교대표 시간표",
 };

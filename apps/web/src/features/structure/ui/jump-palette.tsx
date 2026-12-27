@@ -22,12 +22,16 @@ const MODULES: readonly [string, MessageId, string, string?][] = [
   ["/people", "shell.link.people", "people roster"],
   ["/people/appointments", "shellRoutes.peopleAppointments", "appointments", "/people"],
   ["/attendance", "shell.link.attendance", "attendance"],
+  ["/attendance?tab=schedule", "attendance.tab.schedule", "work schedules", "/attendance"],
   ["/payroll", "shell.link.payroll", "payroll"],
   ["/statutory", "shell.link.statutory", "statutory"],
   ["/settings", "shell.link.settings", "settings"],
   ["/access", "shell.link.access", "access roles", "/settings"],
   ["/audit", "shell.link.audit", "audit", "/settings"],
 ];
+
+/** Other words people search a place by, in their own language. */
+const WORDS: Readonly<Record<string, MessageId>> = { "/attendance": "shellRoutes.jump.words.schedule", "/attendance?tab=schedule": "shellRoutes.jump.words.schedule" };
 
 const ACTIONS: readonly [string, string, MessageId, string, string][] = [
   ["action:people-new", "/people/new", "shellRoutes.peopleNew", "new employee", "/people"],
@@ -55,7 +59,7 @@ export function JumpPalette({ onClose, canOpen }: { onClose: () => void; canOpen
 
   const visit = (path: string) => void navigate({ href: path });
   const match = (label: string, to: string, kw: string) =>
-    !qLower || label.toLowerCase().includes(qLower) || to.includes(qLower) || kw.includes(qLower);
+    !qLower || label.toLowerCase().includes(qLower) || to.includes(qLower) || kw.includes(qLower) || (WORDS[to] !== undefined && t(WORDS[to]).toLowerCase().includes(qLower));
 
   const go = (n: ChartNode) => {
     const at = n.kind === "dept" ? n.siteId : n.kind === "site" ? n.entityId : undefined;
@@ -101,7 +105,7 @@ export function JumpPalette({ onClose, canOpen }: { onClose: () => void; canOpen
       id: "modules",
       title: t("shellRoutes.jump.modules"),
       items: MODULES.flatMap(([to, msg, kw, host]) => {
-        if (canOpen && !canOpen(to, host)) return [];
+        if (canOpen && !canOpen(to.split("?")[0]!, host)) return [];
         const label = t(msg);
         return match(label, to, kw) ? [{ id: `nav:${to}`, icon: <FileText size={16} aria-hidden />, label, detail: to, onAction: () => visit(to) }] : [];
       }),
