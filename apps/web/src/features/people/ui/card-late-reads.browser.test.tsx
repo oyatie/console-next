@@ -155,6 +155,8 @@ test("the lists that only fill held places are asked for once the record is draw
     await reached;
     await page.evaluate(() => new Promise<void>(done => { let n = 6; const tick = () => (--n ? requestAnimationFrame(tick) : done()); tick(); }));
     expect(asked.filter(path => later.some(read => read.test(path)))).toEqual([]);
+    // The history beside the record counts and names its entries from these two: they stay with the first reads.
+    expect([RECORDS, TITLES].map(read => asked.some(path => read.test(path)))).toEqual([true, true]);
     held.resolve();
     await element(page.getByRole("heading", { level: 1, name: person.employee.name })).toBeVisible();
     await element.poll(() => later.map(read => asked.some(path => read.test(path)))).toEqual(later.map(() => true));
