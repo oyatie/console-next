@@ -5336,7 +5336,7 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/days:
     get:
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "any", "engine": "cedar"}
+      x-console-authz: {"permissions": ["attendance:view", "EmployeeDirectoryRead"], "scope": "any", "engine": "cedar"}
       tags: [attendance]
       operationId: readAttendanceDayBoard
       summary: One day's board (daily · compact) — the partition ledger, then workplace › department groups with issue rows first
@@ -5602,7 +5602,7 @@ paths:
         '500': { description: Weekly policy read unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } } }
   /api/v1/attendance/month:
     get:
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "any", "engine": "cedar"}
+      x-console-authz: {"permissions": ["attendance:view", "EmployeeDirectoryRead"], "scope": "any", "engine": "cedar"}
       tags: [attendance]
       operationId: readAttendanceMonthGrid
       summary: The monthly roster — people × days, 100 people a page by keyset, with the four totals per row
@@ -5702,7 +5702,7 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/people/{employee_id}/month:
     get:
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "any", "engine": "cedar"}
+      x-console-authz: {"permissions": ["attendance:view", "EmployeeDirectoryRead"], "scope": "any", "engine": "cedar"}
       tags: [attendance]
       operationId: readAttendancePersonMonth
       summary: One person's month (personal attendance card) — every day with its plan, entry, recognition and marks, and the entry history (provisional until closed)

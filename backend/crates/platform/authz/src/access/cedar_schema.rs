@@ -14,6 +14,10 @@ pub const PRIVACY_REQUEST_INTAKE_READ: &str = "privacy_request_intake_read";
 /// Effective settings needed by signed-in clients, without administrative registry access.
 pub const SETTINGS_RUNTIME_READ: &str = "settings_runtime_read";
 
+/// Hours worked: the attendance right opens them on its own. The staff-card right did before
+/// attendance had a view of its own, and keeps doing so.
+pub const ATTENDANCE_READ: &str = "attendance_read";
+
 /// The platform schema: the node hierarchy, grants, accounts, one action group
 /// per offered (domain, level) and one action per tagged operation key.
 #[must_use]
@@ -53,6 +57,11 @@ pub fn schema_source() -> String {
         action_group(Domain::Org, super::catalog::Level::Edit),
         crate::cedar_pbac::actions::certificates::SETTINGS_MANAGE,
         action_group(Domain::Org, super::catalog::Level::Edit),
+    ));
+    src.push_str(&format!(
+        "action \"{ATTENDANCE_READ}\" in [\"{}\", \"{}\"] {APPLIES}\n",
+        action_group(Domain::Attendance, super::catalog::Level::View),
+        action_group(Domain::HrBasic, super::catalog::Level::View),
     ));
     src.push_str(&format!(
         "action \"{PRIVACY_REQUEST_INTAKE_READ}\" in [\"{}\"] {APPLIES}\n",

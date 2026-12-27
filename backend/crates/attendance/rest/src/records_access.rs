@@ -3,7 +3,6 @@
 use console_attendance_adapter_postgres::{BoardReadAccess, BoardReadTarget, ScheduleStoreError};
 use console_attendance_domain::schedule::Level;
 use console_kernel_core::OrgId;
-use console_platform_authz::Feature;
 use console_platform_authz::access::{NodeKind, NodeRef};
 use console_platform_authz::cedar_pbac::visible::DecisionFacts;
 
@@ -42,10 +41,9 @@ pub(crate) fn target_node(
 pub(crate) fn access_for(
     facts: DecisionFacts,
     org: OrgId,
-    feature: Feature,
+    action: &'static str,
     dated_roster: bool,
 ) -> Result<BoardReadAccess, ScheduleStoreError> {
-    let action = feature.as_str();
     let mut admitted = false;
     for kind in [NodeKind::Tenant, NodeKind::LegalEntity, NodeKind::Workplace] {
         admitted |= !facts
@@ -91,7 +89,7 @@ macro_rules! load {
         $crate::records::access::load!(
             $org,
             $actor,
-            console_platform_authz::Feature::EmployeeDirectoryRead,
+            console_platform_authz::access::cedar::ATTENDANCE_READ,
             true
         )
     };
@@ -99,21 +97,21 @@ macro_rules! load {
         $crate::records::access::load!(
             $org,
             $actor,
-            console_platform_authz::Feature::EmployeeDirectoryRead,
+            console_platform_authz::access::cedar::ATTENDANCE_READ,
             false
         )
     };
     ($org:expr, $actor:expr, $feature:expr) => {
-        $crate::records::access::load!($org, $actor, $feature, true)
+        $crate::records::access::load!($org, $actor, $feature.as_str(), true)
     };
-    ($org:expr, $actor:expr, $feature:expr, $dated:expr) => {{
+    ($org:expr, $actor:expr, $action:expr, $dated:expr) => {{
         let (org, actor) = ($org, $actor);
         move |tx| {
             Box::pin(async move {
                 let facts = console_platform_authz::cedar_pbac::visible::load_facts(tx, org, actor)
                     .await
                     .map_err($crate::records::access::unavailable)?;
-                $crate::records::access::access_for(facts, org, $feature, $dated)
+                $crate::records::access::access_for(facts, org, $action, $dated)
             })
         }
     }};
