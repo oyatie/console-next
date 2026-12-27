@@ -113,7 +113,7 @@ pub(crate) async fn accepted_preview(
     entity: uuid::Uuid,
     preview: Option<&console_entity_application::registration_check::PreviewAcceptance>,
     number: Option<&str>,
-    opened_on: time::Date,
+    opened_on: Option<time::Date>,
 ) -> Result<Option<CheckAnswer>, PgEntityError> {
     let Some(preview) = preview else {
         return Ok(None);
@@ -142,7 +142,7 @@ pub(crate) async fn accepted_preview(
             .and_then(|c| c.representatives)
             .and_then(|r| r.into_iter().next())
             .unwrap_or_default();
-        let request = json!({"action":"business_registration.check_preview","request":{"kind":answer.kind,"values":{"brn":number,"opened_on":opened_on.to_string(),"representative":representative}}});
+        let request = json!({"action":"business_registration.check_preview","request":{"kind":answer.kind,"values":{"brn":number,"opened_on":opened_on.map(|d| d.to_string()),"representative":representative}}});
         let same: bool=sqlx::query_scalar("SELECT request_digest=sha256(convert_to($2::jsonb::text,'UTF8')) FROM entity_commands WHERE command_id=$1").bind(preview.command_id).bind(request).fetch_one(tx.as_mut()).await?;
         if !same {
             return Err(Refusal::field("check_preview", "invalid_option").into());

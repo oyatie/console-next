@@ -18,6 +18,8 @@ mod draft_revise;
 mod go_live_from_import;
 #[path = "setup_flow/import_drafts.rs"]
 mod import_drafts;
+#[path = "setup_flow/incomplete_certificate.rs"]
+mod incomplete_certificate;
 #[path = "setup_flow/setup_mode.rs"]
 mod setup_mode;
 

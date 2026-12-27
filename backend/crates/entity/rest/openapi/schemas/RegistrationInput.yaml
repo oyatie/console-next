@@ -1,12 +1,9 @@
 type: object
-description: One business registration certificate. brn, or brn_pending_reason when the number is not issued yet.
-required:
-- opened_on
-- business_address
-- business_types
-- unit_taxation
-- tax_office_label
-- tax_type
+description: One business registration certificate. A complete one has brn (or brn_pending_reason when the number is not
+  issued yet), opened_on, business_address, business_types, unit_taxation, tax_office_label and tax_type. A create that
+  leaves some of them out keeps what is given as a certificate awaiting confirmation (needs_confirmation), and so does each
+  revision of it until none is missing; what is given is always checked. A complete certificate is not revised back
+  into an incomplete one (422 required), and a certificate with none of them is refused.
 properties:
   trade_name:
     type: [string, 'null']
