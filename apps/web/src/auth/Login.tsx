@@ -114,6 +114,7 @@ export function Login() {
       if (!found) return;
       setHashOtp(found);
       setOtp(found);
+      setError(null);
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
       codeInput.current?.focus();
     };
