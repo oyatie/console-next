@@ -65,7 +65,7 @@ test("the ID button leads somebody without a passkey to the open code box, which
 
 test("a typed code that asks the date of birth says so in place; a wrong one names both, and the company comes after both are right", async () => {
   const page = await mount([refused(422, "birth_date_required"), refused(401, "unauthorized"), good]);
-  await page.getByText("First time? Use a one-time code").click();
+  await page.getByText("Sign in with a one-time code").click();
   await page.getByRole("textbox", { name: "One-time code" }).fill("ABCDE-00001");
   await page.getByRole("button", { name: "Sign in with code" }).click();
   const birth = page.getByRole("textbox", { name: "Date of birth" });

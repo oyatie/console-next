@@ -297,7 +297,7 @@ for (const different of [false, true]) {
       await user.reload();
       await expect(user.getByLabel("일회용 코드")).toBeFocused();
       // The code screen has more than one disclosure; none offers the first-time hint.
-      await expect(user.locator("summary").filter({ hasText: "처음이면" })).toHaveCount(0);
+      await expect(user.locator("summary").filter({ hasText: "일회용 코드로 로그인" })).toHaveCount(0);
       await recoveryScreenProof(user, "code-login");
     }
     await authenticatorOf(user).clear();

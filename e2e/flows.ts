@@ -84,7 +84,7 @@ export async function acceptConsent(page: Page) {
 
 /** Reveal the first-time code form before entering a code on /login. */
 export async function openCodeSignIn(page: Page) {
-  await page.locator("summary").filter({ hasText: "처음이면 일회용 코드" }).click();
+  await page.locator("summary").filter({ hasText: "일회용 코드로 로그인" }).click();
   await expect(page.getByLabel("일회용 코드")).toBeVisible();
 }
 
