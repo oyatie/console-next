@@ -1,4 +1,4 @@
-import { type KeyboardEvent, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent, type ReactNode, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
 import { passkeysSupported } from "@console/api/web";
@@ -12,7 +12,6 @@ import { Field, TextInput } from "../ui/field/field";
 import { SignInPattern } from "../ui/patterns/sign-in";
 import { announce } from "../lib/react/announce";
 import { consentDestination, rememberInterrupted } from "../lib/react/session";
-import { UnansweredSignIn } from "../shell/console/outage-notice";
 import { IDLE_EXPIRED } from "./idle";
 import { OtherBrowser } from "./other-browser";
 import { usePasskeyObstacle } from "./passkey-obstacle";
@@ -21,9 +20,11 @@ import { normalizeOtp, readHashOtp } from "./sign-in-code";
 import { rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
 import { useAutofill } from "./use-autofill";
-import { chunk } from "../lib/chunk-guard";
+import { chunk, localChunk } from "../lib/chunk-guard";
 import { shutOut } from "./session-recovery";
 
+// The reader of the status file shares its chunk with the event client: signing in neither waits for it nor fails with it.
+const UnansweredSignIn = lazy(() => localChunk(import("../shell/console/outage-notice")).then((m) => ({ default: m.UnansweredSignIn }), () => ({ default: ({ children }: { children: ReactNode }) => children })));
 const RecoveryLoginBody = lazy(() => chunk(import("./LoginRecovery")).then((m) => ({ default: m.RecoveryLoginBody })));
 
 export { SetupPasskey } from "./SetupPasskey";
@@ -168,7 +169,7 @@ export function Login() {
   );
   const notices = (
     <>
-      {down ? <UnansweredSignIn>{failed}</UnansweredSignIn> : failed}
+      {down ? <Suspense fallback={failed}><UnansweredSignIn>{failed}</UnansweredSignIn></Suspense> : failed}
       {notice && <Banner live="polite" tone={obstacle ? "warn" : "info"} actions={obstacle && obstacle !== "lock" && <OtherBrowser address={address} />}>{notice}</Banner>}
     </>
   );
