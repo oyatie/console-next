@@ -12,15 +12,14 @@ import { monthText, refusalText } from "../present";
 import { DayOpenPaneBody } from "./day-console-rail";
 import { DayDock } from "./day-dock";
 
-const state = vi.hoisted(() => ({ load: "ready" as "ready" | "loading" | "error" | "refused", missingDay: false, approver: false, closed: false, hours: false }));
+const state = vi.hoisted(() => ({ load: "ready" as "ready" | "loading" | "error" | "refused", missingDay: false, writer: true, approver: false, closed: false, hours: false }));
 const day: Day = {
   date: "2026-10-06", plan: { kind: "REST_DAY", holiday_work: false }, marks: [],
   recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 },
 };
 // Someone who may not approve has their access loaded, without the attendance approval grant.
-const access = () => (state.approver
-  ? { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "approve", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] }
-  : { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] });
+const access = () => ({ is_ops: false, entries: ([state.writer && "edit", state.approver && "approve"].filter(Boolean)).map(level => (
+  { grant_id: "grant", domain: "attendance", level, enforcement: "ENFORCED", scope: { kind: "TENANT" } })) });
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({}), useMutation: () => ({ isPending: false, error: null }), useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me" ? { isPending: false, error: null, data: access() } : queryPath(q).startsWith("/api/v1/access/") ? { isPending: true, error: null, data: undefined } : {
   isPending: state.load === "loading", error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "day-ref") : null,
   data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: state.closed ? { state: "CLOSED", lock_id: "lock" } : { state: "OPEN" } } : undefined,
@@ -33,7 +32,7 @@ vi.mock("@tanstack/react-router", async original => ({
 }));
 let shut = "";
 beforeAll(async () => { await loadCatalog("ko"); shut = t("attendanceRecords.card.closed", { month: monthText("2026-10") }); });
-beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; delete day.month_state; day.marks = []; });
+beforeEach(() => { state.load = "ready"; state.missingDay = false; state.writer = true; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; delete day.month_state; day.marks = []; });
 const render = (own = false) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
 /** The reason a verb itself carries: the text its button's aria-describedby names; undefined while it can be pressed. */
 function reasonOf(html: string, label: string) {
@@ -214,4 +213,12 @@ test("hours as work lines are offered only while hours entry is released, and th
   // The times stay as entered; the break a save filled in is shown beside them.
   expect(render()).toContain(t("attendance.hours.entry.withBreak", { value: "09:00–18:00", break: "1:00" }));
   delete (day as { planned_vs_actual?: unknown }).planned_vs_actual;
+});
+
+test("someone who may not write hours reads the day without its verbs", () => {
+  expect(render()).toContain(t("attendanceRecords.day.rewrite"));
+  // Deciding overtime is another right than writing hours.
+  state.writer = false;
+  state.approver = true;
+  expect(render()).not.toContain(t("attendanceRecords.day.rewrite"));
 });

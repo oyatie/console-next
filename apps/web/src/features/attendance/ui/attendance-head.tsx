@@ -5,6 +5,7 @@ import { tabClass } from "../../../ui/tabs/tab-class";
 import { TabNav } from "../../../ui/tabs/tabs";
 import type { Tab } from "./attendance-page";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
+import { useAttendanceRights } from "./use-attendance-rights";
 import s from "./attendance-console.module.css";
 
 /**
@@ -13,10 +14,11 @@ import s from "./attendance-console.module.css";
  * fill in as the slices land.
  */
 export function AttendanceTabNav({ tab }: { tab: Tab }) {
+  const { schedules } = useAttendanceRights();
   return (
     <div className={s.tabNavWrap}>
       <TabNav label={t("attendance.tabs")} overflow="scroll">
-        {(["day", "month", "overtime", "leave", "schedule", "issues", "close", "import"] as const).map((k) => (
+        {(schedules ? ["day", "month", "overtime", "leave", "schedule", "issues", "close", "import"] as const : ["day", "month"] as const).map((k) => (
           <Link key={k} from="/attendance" to="/attendance" search={search => ({ ...search, tab: k, person: undefined })} className={tabClass} aria-current={(tab === "week" ? "overtime" : tab) === k ? "page" : undefined}>{t(`attendance.tab.${k}`)}</Link>
         ))}
       </TabNav>

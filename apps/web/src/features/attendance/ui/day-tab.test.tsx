@@ -14,6 +14,7 @@ const stateQuery = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({
   marks: ["NO_SCHEDULE"] as Mark[], mark: undefined as Mark | undefined, issueGroups: [] as IssueGroup[], issues: false,
   people: 1, onLeave: 0, blocking: 1, judged: true, ledgerGap: false, drafts: {} as Drafts, detail: false, load: "ready" as "ready" | "loading" | "error",
+  rights: { schedules: true, writes: true },
   buttons: [] as Parameters<typeof Button>[0][], navigate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -35,10 +36,11 @@ vi.mock("../../../ui/button/button", async original => {
   const actual = await original<typeof import("../../../ui/button/button")>();
   return { ...actual, Button: (props: Parameters<typeof Button>[0]) => { state.buttons.push(props); return <actual.Button {...props} />; } };
 });
-vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts }) }));
+vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts, set: () => {} }) }));
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("./day-row", () => ({ DayRow: () => null }));
 vi.mock("./use-may-lock", () => ({ useMayLock: () => true }));
+vi.mock("./use-attendance-rights", () => ({ useAttendanceRights: () => state.rights, useScheduleTree: () => ({ data: undefined }) }));
 vi.mock("./overtime-press", () => ({ OvertimeTold: () => null }));
 vi.mock("./use-overtime-press", () => ({ useOvertimePress: () => null }));
 
@@ -57,6 +59,7 @@ beforeEach(() => {
   state.issueGroups = [];
   state.issues = false;
   state.buttons = [];
+  state.rights = { schedules: true, writes: true };
   state.navigate.mockClear();
   stateQuery.mockClear();
 });
@@ -203,4 +206,17 @@ test("clearing a filtered empty state resets its review kind with every board fi
   expect(update({ issues: true, mark: "MISSING_OUT", unscheduled: true, wp: "site", unit: "team" })).toEqual({
     issues: undefined, mark: undefined, unscheduled: undefined, wp: undefined, unit: undefined,
   });
+});
+
+test.each([false, true])("whoever has only a team, and may not type hours, sees its day without the ways to change it (detail: %s)", detail => {
+  state.detail = detail;
+  const ways = [t("attendance.sub.openButton"), t("attendanceRecords.grammar.hint"), ...(detail ? [t("attendanceRecords.unscheduled.assign"), t("attendanceRecords.detail.inputFor", { name: "Person" })] : [])];
+  const whole = renderToStaticMarkup(<DayTab />);
+  for (const way of ways) expect(whole).toContain(way);
+  state.rights = { schedules: false, writes: false };
+  const html = renderToStaticMarkup(<DayTab />);
+  expect(html).toContain("Team");
+  for (const way of ways) expect(html).not.toContain(way);
+  state.people = 0;
+  expect(renderToStaticMarkup(<DayTab />)).not.toContain(t("attendanceRecords.empty.toSchedule"));
 });

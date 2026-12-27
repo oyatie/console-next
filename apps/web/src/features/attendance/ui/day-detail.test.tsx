@@ -36,7 +36,7 @@ beforeAll(async () => {
       const board = ${JSON.stringify(board)};
       const shut = new URLSearchParams(location.search).get('closed');
       if (shut !== null) for (const row of board.groups.flatMap(g => g.rows)) if (!shut || row.employee_id === shut) row.month_state = {state: 'CLOSED'};
-      return h('main', null, h('h1', null, 'Day detail'), h('p', {id: 'board-grammar'}, t('attendanceRecords.grammar.hint')), note && h('p', {role: 'status'}, note), h(DayDetail, {board, store, grammarHintId: 'board-grammar', onAssign() {}, onNote: setNote}));
+      return h('main', null, h('h1', null, 'Day detail'), h('p', {id: 'board-grammar'}, t('attendanceRecords.grammar.hint')), note && h('p', {role: 'status'}, note), h(DayDetail, {board, store, grammarHintId: 'board-grammar', writes: true, onAssign() {}, onNote: setNote}));
     }
     createRoot(document.getElementById('root')).render(h(Fixture));
   `);

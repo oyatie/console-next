@@ -45,3 +45,15 @@ test.each(["LATE", "EARLY_OUT"] as const)("%s is named once in the status senten
   expect(text.split(t(`attendanceRecords.mark.${mark}`))).toHaveLength(2);
   expect(text).toContain("5분");
 });
+
+test("without the way to type or to give a schedule, a day is opened to be read", () => {
+  const row: BoardRow = { employee_id: "person", name: "Person", own: false, month_state: { state: "OPEN" },
+    day: { date: "2026-10-04", plan: { kind: "WORK", holiday_work: false }, marks: ["NO_RECORD"],
+      recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 } } };
+  const html = () => renderToStaticMarkup(<DayRow row={row} grammarHintId={grammarHintId} onOpen={() => {}} />);
+  expect(html()).not.toContain("<input");
+  expect(html()).toContain(t("attendanceRecords.board.open"));
+  row.day.plan.kind = "NO_SCHEDULE";
+  expect(html()).not.toContain(t("attendanceRecords.unscheduled.assign"));
+  expect(html()).toContain(t("attendanceRecords.board.open"));
+});

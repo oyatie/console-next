@@ -25,6 +25,7 @@ import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
 import { MarkChip } from "./mark-chip";
 import { OvertimePress, OvertimeTold } from "./overtime-press";
+import { useAttendanceRights } from "./use-attendance-rights";
 import { useOvertimePress } from "./use-overtime-press";
 import s from "./records.module.css";
 
@@ -33,7 +34,7 @@ import s from "./records.module.css";
  * entries behind it and where each came from), and history (every change, voids struck through).
  * Its verbs: record of an empty day, correction (a new value with a reason), void (back to empty, kept as history),
  * record again after a void (type in the grid again), and, while hours entry is released, the day's hours as work lines.
- * The own row and a closed month are read-only.
+ * The own row and a closed month are read-only; a reader who may not write hours has no verbs.
  */
 export function DayDock({ employeeId, date, own, variant = "dock", mode: controlledMode, onModeChange, onClose, onRewrite, onDone }: {
   employeeId: string;
@@ -50,6 +51,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   const month = useQuery(personMonthQuery(employeeId, date.slice(0, 7)));
   const declaredHours = useDeclaredHours();
   const press = useOvertimePress();
+  const { writes } = useAttendanceRights();
   const [tab, setTab] = useState("day");
   const [uncontrolledMode, setUncontrolledMode] = useState<DayDockMode>("view");
   const mode = controlledMode ?? uncontrolledMode;
@@ -72,7 +74,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
     return <EntryForm employeeId={employeeId} mode={mode} entry={entry} clock={day?.clock} name={month.data?.name ?? ""} date={date} planKind={day?.plan.kind} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
   }
   const verb = (label: string, go: () => void) =>
-    locked ? <DisabledReason reason={locked} control={(p) => <Button {...p}>{label}</Button>} /> : <Button onClick={go}>{label}</Button>;
+    writes && (locked ? <DisabledReason reason={locked} control={(p) => <Button {...p}>{label}</Button>} /> : <Button onClick={go}>{label}</Button>);
   const actions = (
     <div className={s.dayActions}>
       <Button onClick={onClose}>{t("attendance.close")}</Button>

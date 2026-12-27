@@ -41,6 +41,8 @@ type Props = {
   rows: readonly BoardRow[];
   store: ReturnType<typeof useDrafts>;
   kindOf: (key: string) => string | undefined;
+  /** Whether the reader may type hours. */
+  writes: boolean;
   drafts: number;
   feedback: string;
   grammarHintId: string;
@@ -49,7 +51,8 @@ type Props = {
   onSelectScope: (scope: ScopeSelection) => void;
   onGo: (patch: Record<string, unknown>) => void;
   onSetNote: (note: string) => void;
-  onSetAssign: (target: AssignTarget) => void;
+  /** Absent for a reader who may not give a schedule. */
+  onSetAssign?: (target: AssignTarget) => void;
   onSetSave: (save: boolean) => void;
   onSetOpen: (updater: { id: string; own: boolean; mode: DayDockMode } | null | ((prev: { id: string; own: boolean; mode: DayDockMode } | null) => { id: string; own: boolean; mode: DayDockMode } | null)) => void;
 };
@@ -69,6 +72,7 @@ export function DayConsoleBody({
   rows,
   store,
   kindOf,
+  writes,
   drafts,
   feedback,
   grammarHintId,
@@ -84,11 +88,12 @@ export function DayConsoleBody({
   const openRow = rows.find(r => r.employee_id === open?.id);
   // A link asks to record a day: one that has its record, or that this reader may not enter, is read.
   const recorded = openRow?.day.entry && openRow.day.entry.kind !== "VOID";
-  const mode = open?.mode === "record" && (recorded || openRow?.own || closed(openRow?.month_state)) ? "view" : open?.mode ?? "view";
+  const mode = open?.mode === "record" && (recorded || !writes || openRow?.own || closed(openRow?.month_state)) ? "view" : open?.mode ?? "view";
   const ledger = ledgerParts(b.ledger);
   // A scope of people all on a leave of absence still lists their groups, but nobody is there to record.
   const nobody = !b.groups.length || b.ledger.people === 0;
   const declaredHours = useDeclaredHours();
+  const assign = onSetAssign && ((r: BoardRow) => onSetAssign({ kind: "PERSON", id: r.employee_id, name: r.name }));
   const press = useOvertimePress();
   const openCount = b.marks.blocking + b.marks.decision;
   const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
@@ -127,7 +132,7 @@ export function DayConsoleBody({
                 onSelect={selectedMark => onGo({ mark: selectedMark, issues: true, unscheduled: undefined })}
               />
             ) : null}
-            {!nobody ? (
+            {writes && !nobody ? (
               <div className="muted t-xs">
                 <strong>{t("attendanceRecords.grammar.label")}</strong> · <bdi id={grammarHintId}>{t("attendanceRecords.grammar.hint")}{declaredHours && <> · {t("attendanceRecords.grammar.hoursHint")}</>}</bdi>
               </div>
@@ -160,11 +165,11 @@ export function DayConsoleBody({
                   title={t("attendanceRecords.empty.title")}
                   reason={t("attendanceRecords.empty.reason")}
                   meta={onLeaveNote(b.ledger.on_leave)}
-                  actions={
+                  actions={onSetAssign && (
                     <Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>
                       {t("attendanceRecords.empty.toSchedule")}
                     </Link>
-                  }
+                  )}
                 />
               )
             ) : detail ? (
@@ -173,7 +178,8 @@ export function DayConsoleBody({
                 store={store}
                 grammarHintId={grammarHintId}
                 onNote={onSetNote}
-                onAssign={r => onSetAssign({ kind: "PERSON", id: r.employee_id, name: r.name })}
+                writes={writes}
+                onAssign={assign}
               />
             ) : (
               <DayBars days={rows.map(r => r.day)} labels={rows.map(r => `${r.name} ${r.employee_number ?? ""}`)}>
@@ -183,12 +189,12 @@ export function DayConsoleBody({
                   grammarHintId={grammarHintId}
                   press={press}
                   drafts={store.drafts}
-                  onPutDraft={(key, value, entryId) =>
+                  onPutDraft={writes ? (key, value, entryId) =>
                     store.put(key, value ? { value, base: baseOf(store.drafts, key, entryId) } : null)
-                  }
+                  : undefined}
                   onExpandUnit={unit => onGo({ unit })}
                   onOpenRow={r => onSetOpen({ id: r.employee_id, own: r.own, mode: "view" })}
-                  onAssignRow={r => onSetAssign({ kind: "PERSON", id: r.employee_id, name: r.name })}
+                  onAssignRow={assign}
                 />
               </DayBars>
             )}
@@ -198,7 +204,7 @@ export function DayConsoleBody({
               blockingGroups={blockingGroups}
               date={date}
               drafts={store.drafts}
-              onSetDrafts={store.set}
+              onSetDrafts={writes ? store.set : undefined}
               onSetNote={onSetNote}
               onGoIssues={() => onGo({ issues: true, detail: undefined })}
             />

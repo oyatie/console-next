@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-query", async original => {
       if (JSON.stringify(descriptor).includes("schedule/tree")) {
         return { isPending: false, error: null, data: treeData, refetch: () => {} };
       }
-      return { isPending: false, error: null, data: [], refetch: () => {} };
+      return { isPending: false, error: null, data: JSON.stringify(descriptor).includes("access/me") ? { is_ops: true, entries: [] } : [], refetch: () => {} };
     },
   };
 });

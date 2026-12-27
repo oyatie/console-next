@@ -69,10 +69,10 @@ export function DayGroupSections({
   grammarHintId: string;
   press: ReturnType<typeof useOvertimePress>;
   drafts: DraftMap;
-  onPutDraft: (key: string, value: string | null, entryId: string | null) => void;
+  onPutDraft?: (key: string, value: string | null, entryId: string | null) => void;
   onExpandUnit: (unitId: string) => void;
   onOpenRow: (row: Row) => void;
-  onAssignRow: (row: Row) => void;
+  onAssignRow?: (row: Row) => void;
 }) {
   return (
     <>
@@ -108,9 +108,9 @@ export function DayGroupSections({
                   press={press}
                   grammarHintId={grammarHintId}
                   draft={drafts[cellKey(r.employee_id, date)]}
-                  onDraft={v => onPutDraft(cellKey(r.employee_id, date), v, r.day.entry?.id ?? null)}
+                  onDraft={onPutDraft && (v => onPutDraft(cellKey(r.employee_id, date), v, r.day.entry?.id ?? null))}
                   onOpen={() => onOpenRow(r)}
-                  onAssign={() => onAssignRow(r)}
+                  onAssign={onAssignRow && (() => onAssignRow(r))}
                 />
               </div>
             ))}
@@ -136,7 +136,7 @@ export function DayConsoleRail({
   blockingGroups: readonly DayGroup[];
   date: string;
   drafts: DraftMap;
-  onSetDrafts: (next: DraftMap) => void;
+  onSetDrafts?: (next: DraftMap) => void;
   onSetNote: (msg: string) => void;
   onGoIssues: () => void;
 }) {
@@ -158,7 +158,7 @@ export function DayConsoleRail({
           items={blockingGroups.map(g => ({
             key: `${g.workplace_id}-${g.unit_id}`,
             text: t("attendanceRecords.rail.groupLine", { name: g.name, blocking: g.marks.blocking }),
-            end: g.rows.some(r => r.day.marks.includes("NO_RECORD")) ? (
+            end: onSetDrafts && g.rows.some(r => r.day.marks.includes("NO_RECORD")) ? (
               <Button
                 size="sm"
                 onClick={() => {

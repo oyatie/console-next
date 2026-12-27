@@ -29,7 +29,7 @@ type PendingPaste = { scope: string; date: string; people: PastePerson[]; plan: 
  * employee number (never by name) and says how many matched. The recognition column is the server's preview of the
  * drafts, "computing recognition" while it is on its way, never a guessed number.
  */
-export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { board: DayBoard; store: ReturnType<typeof useDrafts>; grammarHintId: string; onAssign: (row: BoardRow) => void; onNote: (message: string) => void }) {
+export function DayDetail({ board, store, grammarHintId, writes, onAssign, onNote }: { board: DayBoard; store: ReturnType<typeof useDrafts>; grammarHintId: string; writes: boolean; onAssign?: (row: BoardRow) => void; onNote: (message: string) => void }) {
   const rows = useMemo(() => board.groups.flatMap((g) => g.rows), [board.groups]);
   const date = board.date;
   const [query, setQuery] = useState("");
@@ -57,8 +57,8 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
   const columns: LongColumn<BoardRow>[] = [
     { id: "number", width: 120, header: t("attendanceRecords.grid.number"), cell: (r) => r.employee_number ?? "" },
     { id: "name", width: 160, rowHeader: true, header: t("attendanceRecords.grid.name"), cell: (r) => r.name },
-    { id: "plan", width: 240, focusMode: "child", header: t("attendanceRecords.day.plan"), cell: (r) => <>{r.day.plan.shift ? shiftText(r.day.plan.shift) : t(`attendance.dayKind.${r.day.plan.kind}`)}{r.day.plan.kind === "NO_SCHEDULE" && <> <TableControl><Button size="sm" onKeyDown={e => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); }} onClick={() => onAssign(r)}>{t("attendanceRecords.unscheduled.assign")}</Button></TableControl></>}</> },
-    {
+    { id: "plan", width: 240, focusMode: "child", header: t("attendanceRecords.day.plan"), cell: (r) => <>{r.day.plan.shift ? shiftText(r.day.plan.shift) : t(`attendance.dayKind.${r.day.plan.kind}`)}{r.day.plan.kind === "NO_SCHEDULE" && onAssign && <> <TableControl><Button size="sm" onKeyDown={e => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); }} onClick={() => onAssign(r)}>{t("attendanceRecords.unscheduled.assign")}</Button></TableControl></>}</> },
+    ...(writes ? [{
       id: "input", width: 320, focusMode: "child", header: t("attendanceRecords.detail.input"),
       cell: (r) => {
         const k = cellKey(r.employee_id, date);
@@ -73,7 +73,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
           </Field>
         );
       },
-    },
+    } satisfies LongColumn<BoardRow>] : []),
     { id: "recorded", width: 160, header: t("attendanceRecords.detail.recorded"), cell: (r) => (r.day.entry ? entryText(r.day.entry.kind, r.day.entry.segments, r.day.entry.declared) : "–") },
     { id: "recognised", width: 160, header: t("attendanceRecords.detail.recognised"), cell: recognised },
     { id: "result", width: 160, header: t("attendanceRecords.detail.result"), cell: (r) => r.day.marks.filter(m => m !== "NO_SCHEDULE").map((m) => <MarkChip key={m} mark={m} />) },
@@ -120,7 +120,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
     <div
       className={css.detail}
       onPaste={(e) => {
-        if (!(e.target instanceof HTMLElement) || !e.target.closest('[role="grid"], table')) return;
+        if (!writes || !(e.target instanceof HTMLElement) || !e.target.closest('[role="grid"], table')) return;
         const text = e.clipboardData.getData("text/plain");
         if (!text) return;
         if (e.target instanceof HTMLElement && e.target.matches("input, textarea") && !/[\t\n]/.test(text)) return;

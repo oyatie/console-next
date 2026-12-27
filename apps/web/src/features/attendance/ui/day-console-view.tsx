@@ -16,7 +16,7 @@ import { addDays } from "../../../ui/date/days";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { PatternShell } from "../../../ui/patterns/pattern-shell";
-import { dayBoardQuery, treeQuery } from "../api";
+import { dayBoardQuery } from "../api";
 import { dateText, refusalText, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
@@ -25,6 +25,7 @@ import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
 import { useShownDate } from "./use-shown-period";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
+import { useAttendanceRights, useScheduleTree } from "./use-attendance-rights";
 import { useDrafts } from "./use-drafts";
 import { usePlanKinds } from "./use-plan-kinds";
 import s from "./attendance-console.module.css";
@@ -46,7 +47,8 @@ export function DayConsoleView() {
   const board = useQuery(
     dayBoardQuery(date, search.wp, search.unit, search.issues, search.unscheduled, search.detail ? "all" : undefined, mark, entityId),
   );
-  const tree = useQuery(treeQuery(date));
+  const { schedules, writes } = useAttendanceRights();
+  const tree = useScheduleTree(date);
   const treeNodes = Array.isArray(tree.data?.nodes) ? tree.data.nodes : [];
   const entityNodes = treeNodes.filter(n => n.kind === "LEGAL_ENTITY");
   const workplaceNodes = treeNodes.filter(n => n.kind === "WORKPLACE");
@@ -175,14 +177,14 @@ export function DayConsoleView() {
                 saveButton
               )
             ) : null}
-            {punchImportEnabled ? (
+            {punchImportEnabled && schedules ? (
               <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setPunchOpen(true)}>
                 {t("attendance.punchImport.openButton")}
               </Button>
             ) : null}
-            <Button size="sm" variant="secondary" className={s.nowrap} disabled={Boolean(search.wp && !branch)} onClick={() => setSubsOpen(true)}>
+            {schedules && <Button size="sm" variant="secondary" className={s.nowrap} disabled={Boolean(search.wp && !branch)} onClick={() => setSubsOpen(true)}>
               {t("attendance.sub.openButton")}
-            </Button>
+            </Button>}
             <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => window.print()}>
               {t("attendance.dayConsole.print")}
             </Button>
@@ -235,6 +237,7 @@ export function DayConsoleView() {
           rows={rows}
           store={store}
           kindOf={kindOf}
+          writes={writes}
           drafts={drafts}
           feedback={feedback}
           grammarHintId={grammarHintId}
@@ -243,7 +246,7 @@ export function DayConsoleView() {
           onSelectScope={selectScope}
           onGo={go}
           onSetNote={setNote}
-          onSetAssign={setAssign}
+          onSetAssign={schedules ? setAssign : undefined}
           onSetSave={setSave}
           onSetOpen={setOpen}
         />

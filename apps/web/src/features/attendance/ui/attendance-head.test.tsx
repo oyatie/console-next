@@ -5,6 +5,8 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { AttendanceHead, AttendanceTabNav } from "./attendance-head";
 
+const rights = vi.hoisted(() => ({ schedules: true, writes: true }));
+vi.mock("./use-attendance-rights", () => ({ useAttendanceRights: () => rights }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, search, ...props }: { children: ReactNode; search: { tab: string } | ((previous: object) => { tab: string }) }) => <span {...props} data-href={`?tab=${(typeof search === "function" ? search({}) : search).tab}`}>{children}</span>,
@@ -39,4 +41,11 @@ test("AttendanceTabNav renders standalone route tabs without a page heading", ()
   expect(html).toContain("<nav");
   expect(html).not.toContain("<h1");
   expect(html).toContain(`aria-current="page" data-href="?tab=month">${t("attendance.tab.month")}<`);
+});
+
+test("whoever has only a team is offered its days and its month", () => {
+  rights.schedules = false;
+  const html = renderToStaticMarkup(<AttendanceTabNav tab="month" />);
+  rights.schedules = true;
+  expect([...html.matchAll(/data-href="([^"]+)"/g)].map(link => link[1])).toEqual(["?tab=day", "?tab=month"]);
 });
