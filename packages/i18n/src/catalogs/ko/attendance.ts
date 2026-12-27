@@ -148,6 +148,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.monthConsole.filter.issues": "예외만",
   "attendance.monthConsole.filter.overtime": "연장만",
   "attendance.monthConsole.closeStatus.open": "마감 전",
+  "attendance.monthConsole.closeStatus.partly": "일부 마감",
   "attendance.monthConsole.actions.reviewIssues": "예외 확인",
   "attendance.monthConsole.closeBlocked.blocking": "마감 불가 항목 {count, number}건을 먼저 처리하면 마감할 수 있습니다",
   "attendance.monthConsole.closeBlocked.closed": "이미 마감된 달입니다",

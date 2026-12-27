@@ -11,9 +11,9 @@ import { rowIdOf } from "../../../ui/long-table/row-keys";
 import { Table } from "../../../ui/table";
 import { previewEntries, type BoardRow, type DayBoard, type DayWithPlannedVsActual } from "../api";
 import { baseOf, cellKey, draftState, readPaste, splitKey, type PasteResult } from "../domain/grid";
-import { closed } from "../domain/month-state";
+import { closed, pageState } from "../domain/month-state";
 import { duration } from "../domain/minutes";
-import { boardGroupMeta, entryText, refusalText, shiftText, useDeclaredHours } from "../present";
+import { boardGroupMeta, closedText, entryText, refusalText, shiftText, useDeclaredHours } from "../present";
 import css from "./records.module.css";
 import { MarkChip } from "./mark-chip";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
@@ -43,6 +43,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
   }, []);
   const [pasting, setPasting] = useState<PendingPaste | null>(null);
   const kindOf = usePlanKinds(rows, date);
+  const { partly } = pageState(rows.map((r) => r.month_state));
   const declaredHours = useDeclaredHours();
   const cells = Object.entries(store.drafts).filter(([k, d]) => draftState(d, kindOf(k), declaredHours).ok).map(([k, d]) => ({ ...splitKey(k), value: d.value, base_entry_id: d.base ?? undefined }));
   const preview = usePreview(cells.length ? cells : null, previewEntries);
@@ -64,6 +65,8 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         const d = store.drafts[k];
         const s = d ? draftState(d, r.day.plan.kind, declaredHours) : null;
         if (r.own) return t("attendanceRecords.grid.ownRow");
+        // Where every day is closed the banner says it once.
+        if (partly && closed(r.month_state)) return [d?.value, closedText(date)].filter(Boolean).join(" · ");
         return (
           <Field label={t("attendanceRecords.detail.inputFor", { name: r.name })} required={null} error={s && !s.ok ? refusalText(s.code) : undefined}>
             {(p) => <TableControl><TextInput {...p} readOnly={closed(r.month_state)} aria-describedby={[grammarHintId, p["aria-describedby"]].filter(Boolean).join(" ")} value={d?.value ?? ""} placeholder={undefined} maxLength={40} onChange={(e) => store.put(k, e.target.value.trim() ? { value: e.target.value, base: baseOf(store.drafts, k, r.day.entry?.id ?? null) } : null)} /></TableControl>}

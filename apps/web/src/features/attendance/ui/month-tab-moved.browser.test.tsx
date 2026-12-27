@@ -124,7 +124,7 @@ test("a month is closed above the grid only while no day shown takes writes", as
   await open("2026-12-15", "2026-12-15", [choi, lee]);
   // Said of the linked person's day, the only one selected.
   await browserExpect(closedMonth()).toBeVisible();
-  await browserExpect(page.getByText(t("attendance.monthConsole.closeStatus.open"), { exact: true })).toBeVisible();
+  await browserExpect(page.getByText(t("attendance.monthConsole.closeStatus.partly"), { exact: true })).toBeVisible();
   await day("2026-12-15", "Choi").click();
   await browserExpect(closedMonth()).toHaveCount(0);
 });

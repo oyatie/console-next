@@ -237,12 +237,8 @@ export function MonthConsoleView({
         ) : undefined,
         actions: !empty ? (
           <div className={s.headActions}>
-            <Chip tone={monthState.state === "CLOSED" ? "info" : monthState.state === "REOPENED" ? "warn" : "neutral"} className={s.nowrap}>
-              {monthState.state === "CLOSED"
-                ? t("attendance.close.closed")
-                : monthState.state === "REOPENED"
-                  ? t("attendanceRecords.card.reopenedOpenEnded")
-                  : t("attendance.monthConsole.closeStatus.open")}
+            <Chip tone={monthState.state === "CLOSED" || monthState.partly ? "info" : monthState.state === "REOPENED" ? "warn" : "neutral"} className={s.nowrap}>
+              {t(monthState.state === "CLOSED" ? "attendance.close.closed" : monthState.partly ? "attendance.monthConsole.closeStatus.partly" : monthState.state === "REOPENED" ? "attendanceRecords.card.reopenedOpenEnded" : "attendance.monthConsole.closeStatus.open")}
             </Chip>
             {openIssues.length > 0 && (
               <Button size="sm" variant="primary" className={s.nowrap} onClick={() => onInspectIssue(openIssues[0]!)}>
