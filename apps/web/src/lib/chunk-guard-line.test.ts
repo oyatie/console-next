@@ -33,7 +33,7 @@ test("a part asked for without a line opens when it is back, and the page is nev
   const part = chunk(async () => {
     if (++asked > 1) return "part";
     const payload = new TypeError("Failed to fetch dynamically imported module: http://localhost/assets/Account-X.js");
-    p.listeners["vite:preloadError"]!({ payload, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } });
+    p.listeners["vite:preloadError"]!({ payload, defaultPrevented: false, preventDefault(this: { defaultPrevented: boolean }) { this.defaultPrevented = true; } });
     throw payload;
   });
   await turn();
