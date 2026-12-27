@@ -15,22 +15,33 @@ test("attendance preserves mark filters for server validation and drops non-stri
   expect(validate({ mark: ["MISSING_OUT"] })).not.toMatchObject({ mark: ["MISSING_OUT"] });
 });
 
-test.each(["arrives", "is lost"])("the page's code is asked for beside the access read, not after its answer: it %s", async outcome => {
+for (const signedIn of [true, false]) test.each(["arrives", "is lost"])(`the page's code is asked for ${signedIn ? "at once" : "only when somebody signs in"}, beside the access read: it %s`, async outcome => {
   vi.resetModules();
-  const asked = vi.fn();
+  const asked = vi.fn(), handled = vi.fn();
+  const listeners = new Set<() => void>();
+  const session = { token: signedIn ? "token" : null, subscribe: (listener: () => void) => { listeners.add(listener); return () => void listeners.delete(listener); } };
+  vi.doMock("@console/api", async original => ({ ...await original<typeof import("@console/api")>(), session }));
   vi.doMock("../features/attendance/ui/attendance-page", () => {
     asked();
     if (outcome === "is lost") throw new TypeError("Failed to fetch dynamically imported module");
     return {};
   });
-  const handled = vi.fn();
-  vi.stubGlobal("consoleChunkGuard", { handled, recover: vi.fn(() => { throw new Error("A code file nobody waits for yet must not reload the page"); }) });
+  vi.stubGlobal("consoleChunkGuard", { handled, recover: () => { throw new Error("A code file nobody waits for yet must not reload the page"); } });
   try {
     await import("./attendance-screen");
-    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    if (!signedIn) {
+      for (const listener of listeners) listener();
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(asked).not.toHaveBeenCalled();
+      session.token = "token";
+      for (const listener of listeners) listener();
+    }
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(handled).toHaveBeenCalledTimes(outcome === "is lost" ? 1 : 0));
+    expect(listeners.size).toBe(0);
   } finally {
     vi.unstubAllGlobals();
+    vi.doUnmock("@console/api");
     vi.doUnmock("../features/attendance/ui/attendance-page");
   }
 });
