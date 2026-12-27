@@ -5,10 +5,10 @@ import { ApiError } from "../../../reference/authz/api";
 import { i18n, LOCALES, loadCatalog, t } from "@console/i18n";
 import { SoleHolderReview } from "./sole-holder-review";
 
-const state = vi.hoisted(() => ({ error: undefined as unknown }));
+const state = vi.hoisted(() => ({ error: undefined as unknown, settle: undefined as unknown }));
 vi.mock("../../../lib/react/command", async (original) => ({
   ...(await original<typeof import("../../../lib/react/command")>()),
-  useCommand: () => ({ mutate: vi.fn(), isPending: false, error: state.error }),
+  useCommand: (options: { settle?: unknown }) => { state.settle = options.settle; return { mutate: vi.fn(), isPending: false, error: state.error }; },
 }));
 
 beforeAll(() => Promise.all(LOCALES.map(loadCatalog)));
@@ -27,6 +27,11 @@ test.each(LOCALES)("each refusal of a review reads as catalog copy in %s, never 
   const failed = refused(new ApiError(403, "step_up_failed", "raw"));
   expect(failed).toContain(t("accounts.code.step_up_failed"));
   expect(failed).not.toContain("raw");
+});
+
+test("a review stays pending until its own change is read, however long the passkey took", () => {
+  refused(undefined);
+  expect(state.settle).toBe(true);
 });
 
 test("a dismissed passkey prompt is no failure, and a browser without passkeys says so", () => {

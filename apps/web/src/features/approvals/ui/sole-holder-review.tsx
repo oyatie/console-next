@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import { focusSoon } from "../../../lib/react/announce";
+import { REVIEW_READS } from "../../../lib/live/topics";
 import { useCommand } from "../../../lib/react/command";
 import { PasskeyError } from "../../../lib/react/passkey-error";
 import { Button } from "../../../ui/button/button";
@@ -10,7 +11,9 @@ import { acknowledgeSoleHolderReview } from "../api/review";
 export function SoleHolderReview({ id }: { id: string }) {
   const review = useCommand({
     run: () => acknowledgeSoleHolderReview(id),
-    invalidates: ["/api/v1/me/action-inbox", "/api/v1/approvals"],
+    invalidates: [...REVIEW_READS, "/api/v1/approvals"],
+    // The passkey may outlast the stream's echo window: until the reads land, this command still counts as writing (lib/live).
+    settle: true,
     onSuccess: () => focusSoon("inbox-title"),
     announce: () => t("periodLocks.review.done"),
   });

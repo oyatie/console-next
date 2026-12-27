@@ -96,6 +96,8 @@ export function useCommand<I, O>(opts: {
       }
     },
     gcTime: opts.forget ? 0 : undefined,
+    // The live stream tells this command's own echo from somebody else's change by it (lib/live).
+    meta: { invalidates: opts.invalidates ?? [] },
     onMutate: () => {
       sending.current = true;
       return watchFocus();

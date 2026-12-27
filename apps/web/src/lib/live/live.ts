@@ -6,7 +6,7 @@ import { ApiError, refresh, session } from "@console/api";
 import { openEventStream, type EventStream, type StreamFrame, type StreamOptions, type StreamSnapshot } from "@console/api/events";
 import { invalidateWhere, shownWhere } from "../query";
 import { INVALIDATE_DEBOUNCE_MS, OWN_ECHO_MS, REALTIME, RESET_JITTER_MAX_MS } from "../freshness";
-import { ALL, matchChange, matchRecord, type Match } from "./topics";
+import { ALL, matchChange, matchRecord, touches, type Match } from "./topics";
 
 /**
  * A record on screen changed, and not by this tab's own write: `at` is the server's emit time (else arrival); `held`
@@ -106,9 +106,13 @@ const NETWORK = ["offline", "online"] as const;
 const jitter = (max: number) => Math.random() * max;
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 
-/** This tab wrote within the echo window (or is writing): its own change frames are not "someone else". */
-const ownWrite = (qc: QueryClient) =>
-  qc.getMutationCache().getAll().some((m) => m.state.status === "pending" || Date.now() - m.state.submittedAt < OWN_ECHO_MS);
+/**
+ * This tab wrote within the echo window (or is writing) something this topic tells of: such a frame is its own echo, not
+ * "someone else". A press on anything else says nothing about the frame, which has no actor.
+ */
+const ownWrite = (qc: QueryClient, type: string) =>
+  qc.getMutationCache().getAll().some((m) => (m.state.status === "pending" || Date.now() - m.state.submittedAt < OWN_ECHO_MS)
+    && touches(type, m.meta?.invalidates as readonly string[] | undefined));
 
 /**
  * The transport behind the shell's stream: anything that turns `StreamOptions` into an `EventStream`. Today that is
@@ -174,12 +178,12 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
     const policyChange = d.type === "role" || d.type === "user";
     if (policyChange) refreshGrants();
     // These have other actors, so nothing is left out; but beside this tab's own press it is shown at once, not offered as news.
-    if ((d.type === "leave" || d.type === "identifier_correction") && ownWrite(qc)) {
+    if ((d.type === "leave" || d.type === "identifier_correction") && ownWrite(qc, d.type)) {
       void invalidateWhere(qc, matchChange(d.type, str(d.id)), true);
       return;
     }
     // Imports and bulk jobs keep running, recovery has another actor: a recent write cannot suppress their next step.
-    if (d.type !== "import_run" && d.type !== "bulk_job" && d.type !== "bulk_job_own" && d.type !== "ops_recovery" && ownWrite(qc)) {
+    if (d.type !== "import_run" && d.type !== "bulk_job" && d.type !== "bulk_job_own" && d.type !== "ops_recovery" && ownWrite(qc, d.type)) {
       const changed = matchChange(d.type, str(d.id));
       // An approver can decide before the drafter's submit leaves its echo window.
       if (d.type === "org_change") queue((path, params) => path !== "/api/v1/me/action-inbox" && changed(path, params));
