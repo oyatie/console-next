@@ -32,7 +32,7 @@ pub(super) async fn ask_in_tx(
            JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id \
            JOIN ",
         calculation_in_force!("$1"),
-        " LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
+        " LEFT JOIN person_employees_current e ON e.org_id = l.org_id AND e.id = l.employee_id \
            WHERE r.id = $1 AND c.pension_standard_monthly_income_won = 0 \
              AND (e.birth_date IS NULL OR e.birth_date + interval '60 years' >= date_trunc('month', r.period_end)) \
              AND NOT EXISTS ( \
@@ -42,7 +42,8 @@ pub(super) async fn ask_in_tx(
                  AND a.status <> 'VOID' AND a.period_end < r.period_start \
                  AND NOT EXISTS ( \
                    SELECT 1 FROM payroll_draft_lines o JOIN payroll_draft_runs b ON b.org_id = o.org_id AND b.id = o.run_id \
-                   JOIN payroll_current_line_calculations i ON i.org_id = o.org_id AND i.line_id = o.id \
+                   JOIN payroll_line_calculations i ON i.org_id = o.org_id AND i.line_id = o.id \
+                     AND i.version = (SELECT max(v.version) FROM payroll_line_calculations v WHERE v.run_id = o.run_id) \
                    WHERE o.org_id = q.org_id AND o.employee_id = q.employee_id AND b.status <> 'VOID' \
                      AND b.period_end > a.period_end AND b.period_end < r.period_start \
                      AND i.pension_standard_monthly_income_won IS DISTINCT FROM 0)) \

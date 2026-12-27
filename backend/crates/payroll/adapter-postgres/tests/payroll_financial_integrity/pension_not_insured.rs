@@ -4,8 +4,8 @@ use super::overtime_question_open::{Desk, pay};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// The pension of a base of 410,000 won: 9.5 percent, half of it, without its last won.
-const OF_THE_LOWEST_BASE: i64 = 19_470;
+/// The pension of the lowest base until June, 400,000 won: 9.5 percent, half of it.
+const OF_THE_LOWEST_BASE: i64 = 19_000;
 
 async fn calculate(desk: &Desk, run: Uuid, revision: i32, base: Option<i64>) {
     let mut row = pay(desk.employee, revision, 0, false);
