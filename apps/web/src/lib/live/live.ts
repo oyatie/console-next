@@ -223,7 +223,7 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
   for (const type of NETWORK) globalThis.addEventListener?.(type, kick);
   // A read that got no answer asks whether there is a line at all. Once there is, what failed without it is read again.
   const offReads = qc.getQueryCache().subscribe(event => {
-    if (event.type === "updated" && event.action.type === "failed" && event.action.error instanceof TypeError) askLine();
+    if (event.type === "updated" && "error" in event.action && event.action.error instanceof TypeError) askLine();
   });
   let away = lineAway.get();
   const offLine = lineAway.subscribe(() => {
