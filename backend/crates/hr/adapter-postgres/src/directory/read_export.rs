@@ -11,7 +11,7 @@ use console_kernel_core::BranchScope;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::{with_audits, with_org_snapshot};
 use futures::channel::{mpsc, oneshot};
-use futures::{SinkExt, StreamExt, TryStreamExt};
+use futures::{StreamExt, TryStreamExt};
 use http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -24,6 +24,7 @@ use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee
 use crate::directory::read_as_of;
 use crate::directory::read_export_columns::ExportColumns;
 use crate::directory::read_export_register::ExportLayout;
+use crate::directory::read_export_turns::{hand_over, own_turn};
 use crate::directory::read_filters::{
     EmployeeListFilters, EmployeeListQuery, counted_employees, push_filtered_from,
 };
@@ -249,6 +250,7 @@ impl HrService {
         let view = json!({ "view": "employee_directory" });
         let purpose = admitted_purpose(&self.pool, &principal, given, view).await?;
 
+        let turn = own_turn().await?;
         let (sender, mut receiver) = mpsc::channel(4);
         let logged = filters.clone();
         let snapshot_principal = principal.clone();
@@ -256,6 +258,7 @@ impl HrService {
         let (ready, admitted) = oneshot::channel();
         let pool = self.pool.clone();
         tokio::spawn(async move {
+            let _turn = turn;
             let mut failed = sender.clone();
             let streamed = with_org_snapshot::<_, _, HrError>(&pool, org, move |snapshot| {
                 Box::pin(async move {
@@ -284,7 +287,8 @@ impl HrService {
             })
             .await;
             if let Err(error) = streamed {
-                let _ = failed.send(Err(error)).await;
+                // Not awaited: this sender's own first piece always fits, also when nobody reads.
+                let _ = failed.try_send(Err(error));
             }
         });
         let subjects = match selection.await {
@@ -364,11 +368,10 @@ async fn stream_rows(
             Some(columns) => columns.push_row(&mut chunk, &row)?,
             None => table.layout.push_row(&mut chunk, &row)?,
         }
-        if chunk.len() >= CHUNK_BYTES && sender.send(Ok(std::mem::take(&mut chunk))).await.is_err()
+        if chunk.len() >= CHUNK_BYTES && !hand_over(&mut sender, std::mem::take(&mut chunk)).await?
         {
             return Ok(());
         }
     }
-    let _ = sender.send(Ok(chunk)).await;
-    Ok(())
+    hand_over(&mut sender, chunk).await.map(drop)
 }

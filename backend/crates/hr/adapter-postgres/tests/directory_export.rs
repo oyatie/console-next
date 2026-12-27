@@ -12,7 +12,9 @@ use console_hr_domain::import::form::korean_heading;
 use futures::StreamExt;
 use serde_json::json;
 use sqlx::PgPool;
+use std::time::Duration;
 use support::{access_rows, employee, no_filters, principal, query, tenant, user};
+use uuid::Uuid;
 
 fn purpose(value: Option<&str>) -> ExportPurposeQuery {
     ExportPurposeQuery {
@@ -51,10 +53,7 @@ async fn export_without_a_purpose_is_refused_and_the_refusal_is_logged(pool: PgP
     assert_eq!(logs, 0);
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPool) {
-    let t = tenant(&pool).await;
-    // 10,001 ACTIVE rows (past the old LIMIT 10000) and one EXITED row.
+async fn ten_thousand_and_one(pool: &PgPool, org: Uuid, name: &str) {
     let mut tx = pool.begin().await.unwrap();
     sqlx::query("SET LOCAL session_replication_role = replica")
         .execute(tx.as_mut())
@@ -63,14 +62,22 @@ async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPo
     sqlx::query(
         "INSERT INTO employees (org_id, company, name, employee_number, employment_status, \
          source_filename, source_sheet, source_row, source_key, raw_row, source_metadata) \
-         SELECT $1, 'Test', '=SUM(A1)' || n, 'N-' || n, 'ACTIVE', 'test.xlsx', 'Sheet', n, \
+         SELECT $1, 'Test', $2 || n, 'N-' || n, 'ACTIVE', 'test.xlsx', 'Sheet', n, \
                 'key-' || n, '{}', '{}' FROM generate_series(1, 10001) n",
     )
-    .bind(t.org)
+    .bind(org)
+    .bind(name)
     .execute(tx.as_mut())
     .await
     .unwrap();
     tx.commit().await.unwrap();
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPool) {
+    let t = tenant(&pool).await;
+    // 10,001 ACTIVE rows (past the old LIMIT 10000) and one EXITED row.
+    ten_thousand_and_one(&pool, t.org, "=SUM(A1)").await;
     employee(&pool, t.org, "Gone", "X-1", "EXITED").await;
     let hr_user = user(&pool, t.org, None).await;
 
@@ -123,6 +130,48 @@ async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPo
     assert!(!body.contains("Gone"));
     // Spreadsheet formulas stay neutralised.
     assert!(lines[1].starts_with("'=SUM(A1)"), "{}", lines[1]);
+}
+
+/// The service has four connections: three downloads nobody reads yet hold one each, the log of
+/// each needs the fourth for a moment.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn three_downloads_run_at_once_and_the_next_one_waits(pool: PgPool) {
+    let t = tenant(&pool).await;
+    // Far more than the pieces that wait for a reader.
+    ten_thousand_and_one(&pool, t.org, &"n".repeat(90)).await;
+    let hr_user = user(&pool, t.org, None).await;
+    let download = || {
+        let columns = ExportPurposeQuery {
+            columns: Some("name,employee_number".into()),
+            ..purpose(Some("INTERNAL_REVIEW"))
+        };
+        (t.hr).export_employees_csv(principal(t.org, hr_user), no_filters(), columns)
+    };
+    let (a, b, c) = tokio::join!(download(), download(), download());
+    let mut open = vec![a.unwrap().1, b.unwrap().1, c.unwrap().1];
+
+    let mut next = std::pin::pin!(download());
+    let early = tokio::time::timeout(Duration::from_millis(1500), next.as_mut()).await;
+    assert!(early.is_err(), "a fourth download did not wait");
+    // Everybody else is still answered meanwhile.
+    let listed = t.hr.list_employees(principal(t.org, hr_user), no_filters());
+    assert_eq!(listed.await.unwrap().total, 10_001);
+
+    // Somebody closes the page: the place is free again.
+    drop(open.pop());
+    open.push(next.await.unwrap().1);
+    let read = futures::future::join_all(open.into_iter().map(|chunks| async move {
+        let sizes = chunks.map(|chunk| {
+            let chunk = chunk.unwrap();
+            (chunk.len(), chunk.matches("\r\n").count())
+        });
+        sizes.collect::<Vec<_>>().await
+    }));
+    for chunks in read.await {
+        assert_eq!(chunks.iter().map(|c| c.1).sum::<usize>(), 1 + 10_001);
+        // Rows leave as they come: no piece grows with the list.
+        assert!(chunks.iter().all(|c| c.0 < 66_000), "{chunks:?}");
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
