@@ -104,7 +104,7 @@ test("roles parity capture: M1–M6 from an empty database", { tag: "@parity" },
   await shot(admin, "M1-roles-empty");
 
   // Click path (1), §9.4: a role from scratch. The nav click above opened 권한.
-  await role(admin, c, "인사 실무", ["인사기본 등록·수정", "발령 등록·수정", "근태·휴가 조회"], "직원 등록과 발령 처리");
+  await role(admin, c, "인사 실무", ["인사기본 등록·수정", "발령 등록·수정", "근태 조회"], "직원 등록과 발령 처리");
   const path1 = c.done("create a role") + 1;
   expect(path1, "§9.4 (1) create a role: 9 clicks").toBeLessThanOrEqual(9);
   await role(admin, c, "인사 조회", ["인사기본 조회", "조직 조회"]);

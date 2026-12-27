@@ -103,6 +103,9 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
   // ROL-M4-grant-person: a narrower-than-tenant HR line says what it reaches (AX-5) before it is saved.
   const HR = new Set(["hr_basic", "appointment", "exit"]);
   const scopedHr = lines.some((l) => ready(l) && l.scope.kind !== "TENANT" && roles.find((r) => r.id === l.role_id)?.lines.some((x) => HR.has(x.domain)));
+  // The same for a department: its holder reads attendance there, and writes or decides none of it.
+  const inDepartment = (level: "edit" | "approve") => lines.some((l) => ready(l) && l.scope.kind === "DEPARTMENT" && roles.find((r) => r.id === l.role_id)?.lines.some((x) => x.domain === "attendance" && x.levels.includes(level)));
+  const limits = [scopedHr && t("accessGrants.scoped.note"), inDepartment("edit") && t("accessCodes.caveat.workplace_records"), inDepartment("approve") && t("accessCodes.caveat.workplace_overtime")].filter(Boolean);
   const consequence = blocked ? (
     <>
       <strong className={s.bad}>{t(`access.grant.blocked.${blocked}`)}</strong>
@@ -113,7 +116,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
       {preview ? preview.items.map((item) => <strong key={item.index}>{named[item.index]} · {scheduledText(item) ?? enforcementText(item.enforcement_after ?? "")}</strong>) : (
         <strong>{from ? t("accessGrants.consequence.from", { name, grants: named.join(", "), date: from }) : t(live ? "access.grant.consequence.now" : "access.grant.consequence.golive", { name, grants: named.join(", ") })}</strong>
       )}
-      {scopedHr && <span className="muted">{t("accessGrants.scoped.note")}</span>}
+      {limits.length > 0 && <span className="muted">{limits.join(" · ")}</span>}
       <span className="muted">{t(account.has_passkey ? "access.grant.consequence.kept" : "access.grant.consequence.noPasskey", { name })}</span>
     </>
   ) : (
