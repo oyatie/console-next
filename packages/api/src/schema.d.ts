@@ -5504,6 +5504,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people an exit, salary account or appointment line is about
+         * @description The name, the number and the place of the people at the scope of those lines, and nothing else of their record, for a holder who may not read the employee directory. People who have left are named to the exit and the salary account lines only. Each read leaves an access record.
+         */
+        get: operations["listEmployeeNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/register-facts/bulk": {
         parameters: {
             query?: never;
@@ -8778,7 +8798,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List employee exit cases in the caller's branch scope */
+        /**
+         * List employee exit cases in the caller's scope
+         * @description A reader of the directory gets the cases inside its branches. The holder of an exit line who may not read the directory gets the cases of the people at the scope of that line.
+         */
         get: operations["listEmployeeExitCases"];
         put?: never;
         /**
@@ -8838,7 +8861,7 @@ export interface paths {
         };
         /**
          * Read one employee exit case
-         * @description A case outside the caller's branch scope is 404, like an absent one.
+         * @description A case outside the caller's scope (as in the list) is 404, like an absent one.
          */
         get: operations["getEmployeeExitCase"];
         put?: never;
@@ -24793,6 +24816,24 @@ export interface components {
             payroll_cutoff_ack: boolean;
             /** @description Confirms severance/retirement settlement impact was reviewed. */
             retirement_settlement_ack: boolean;
+        };
+        /** @description Who a person is and where they work; no other field of the record. */
+        EmployeeName: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            employee_number: string | null;
+            company: string;
+            worksite_name: string | null;
+            org_unit: string | null;
+        };
+        EmployeeNamePage: {
+            items: components["schemas"]["EmployeeName"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            offset: number;
         };
         EmployeeNextEvent: {
             id: components["schemas"]["Uuid"];
@@ -48904,6 +48945,35 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    listEmployeeNames: {
+        parameters: {
+            query?: {
+                /** @description One person; outside the scope the list is empty. */
+                employee_id?: components["schemas"]["Uuid"];
+                /** @description Part of the name or the employee number (case-insensitive). */
+                search?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people, by company and name. `total` counts the people at the scope that match. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeNamePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     bulkCorrectRegisterFacts: {
         parameters: {
             query?: never;
@@ -56514,7 +56584,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Exit-case status counts in the caller's branch scope. */
+            /** @description Exit-case status counts in the caller's scope, as in the list. */
             200: {
                 headers: {
                     [name: string]: unknown;

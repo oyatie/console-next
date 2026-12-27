@@ -3,7 +3,6 @@ import { useId, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { User } from "lucide-react";
-import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { Chip } from "../../../ui/chip";
@@ -20,14 +19,15 @@ import { reasonCodesQuery, reasonLabel, useExitClass } from "../../../lib/reason
 import { useDraft } from "../../../lib/react/use-draft";
 import { QueryState } from "../../../lib/react/query-state";
 import { eventsQuery, exitGuardsQuery, reportExit } from "../api";
+import type { ExitPerson } from "./exit-block";
 import { OpsExitNote } from "./ops-exit-note";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { StepFrame } from "./exit-foot";
 import { ExitPreflight } from "./legal-preflight";
 import { useTrailPreview } from "./lifecycle-trail-preview";
 import { focusFirstInvalid, useExitCommand } from "./use-exit-command";
 import s from "./exit.module.css";
 
-type Employee = components["schemas"]["Employee"];
 const route = getRouteApi("/app/people/$id");
 const NOTE_MAX = 1000;
 
@@ -37,7 +37,7 @@ const NOTE_MAX = 1000;
  * is typed. What must be settled first is named above it: a reservation dated after that day would apply to someone
  * who has left. The exit reason is recorded once the exit is in effect (backend-followups EMP-UI 14).
  */
-export function ReportForm({ employee, contractEnd = false, onClose, onDone }: { employee: Employee; contractEnd?: boolean; onClose: () => void; onDone: (message: string, reference?: string) => void }) {
+export function ReportForm({ employee, contractEnd = false, onClose, onDone }: { employee: ExitPerson; contractEnd?: boolean; onClose: () => void; onDone: (message: string, reference?: string) => void }) {
   const today = todayKst();
   const reasons = useQuery(reasonCodesQuery("exit_reason"));
   const draft = useDraft({
@@ -61,7 +61,8 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
   const problems = { date: !date, note: !note.trim() };
   const missing = Object.values(problems).filter(Boolean).length;
   const when = date ? fmtDate(date) : "";
-  const later = (useQuery(eventsQuery(employee.id)).data?.items ?? []).filter((x) => x.state === "SCHEDULED" && (!date || x.effective_date > date));
+  // The history is the directory's; without it nothing is named here, and confirming the exit withdraws what is reserved.
+  const later = (useQuery({ ...eventsQuery(employee.id), enabled: useCan()("employee_directory_read") }).data?.items ?? []).filter((x) => x.state === "SCHEDULED" && (!date || x.effective_date > date));
   return (
     <StepFrame
       sections={preview}

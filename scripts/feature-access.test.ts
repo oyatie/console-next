@@ -47,3 +47,14 @@ test("a permission list marked all needs every permission, not any one", () => {
     Object.assign(bank, saved);
   }
 });
+
+test("an alternative with a scope of its own keeps it beside the others", () => {
+  const spec = yaml.load(readFileSync("backend/openapi/openapi.yaml", "utf8"));
+  const cases = spec.paths["/api/v1/hr/exit-cases"].get["x-console-authz"];
+  expect(operationAccess(spec)["GET /api/v1/hr/exit-cases"]).toEqual({ destinations: [
+    { domain: "hr_basic", level: "view", scopes: ["TENANT", "LEGAL_ENTITY", "WORKPLACE"] },
+    { domain: "exit", level: "view" },
+  ] });
+  cases.permissions[1].scope = "nowhere";
+  expect(() => operationAccess(spec)).toThrow("Invalid authz contract: get /api/v1/hr/exit-cases");
+});

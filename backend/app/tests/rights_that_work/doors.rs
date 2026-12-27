@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One request or more for each line, asked of the served router.
 use serde_json::{Value, json};
-use uuid::Uuid;
 
 use super::rows::Rows;
 use crate::support;
@@ -14,6 +13,8 @@ pub struct Door {
     pub method: &'static str,
     pub uri: String,
     pub body: Option<Value>,
+    /// A refusal that comes after the permission and has another reason.
+    pub later: Option<&'static str>,
 }
 
 fn door(line: &'static str, method: &'static str, uri: impl Into<String>, body: Value) -> Door {
@@ -25,6 +26,7 @@ fn door(line: &'static str, method: &'static str, uri: impl Into<String>, body: 
         method,
         uri,
         body,
+        later: None,
     }
 }
 
@@ -33,8 +35,11 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
     let person = |tail: &str| format!("/api/v1/employees/{a1}/{tail}");
     let run = |tail: &str| format!("/api/v1/payroll/runs/{}/{tail}", r.run);
     let rename = json!([{ "op": "RENAME_ORG_UNIT", "orgUnitId": w.dept_x, "name": "Renamed" }]);
-    let setting =
-        json!({ "value": true, "reason_code": "POLICY_REVIEW", "scope_entity_id": w.wp_a });
+    let confirmed = |node: &str| {
+        let uri = format!("/api/v1/settings/overtime-attestations?scope_entity_id={node}");
+        door("attendance:view", "GET", uri, json!(null))
+    };
+    let preflight = json!({ "month": "2026-10", "branch_scope": w.branch_a });
     vec![
         door("org:view", "GET", "/api/v1/org-changes", json!(null)),
         door(
@@ -77,9 +82,17 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
             "POST",
             person("lifecycle-events"),
             json!({
-            "event_type": "TRANSFER", "to_org_unit_id": w.dept_y,
-            "signoffs": { "privacy_notice_ack": true, "korean_labor_law_ack": true } }),
+            "event_type": "TRANSFER", "to_org_unit_id": w.dept_x, "comment": "Moved",
+            "effective_date": support::today_kst(), "signoffs": { "privacy_notice_ack": true, "korean_labor_law_ack": true } }),
         ),
+        door(
+            "appointment:edit",
+            "GET",
+            "/api/v1/employees/names",
+            json!(null),
+        ),
+        door("exit:view", "GET", "/api/v1/hr/exit-cases", json!(null)),
+        door("exit:view", "GET", "/api/v1/employees/names", json!(null)),
         door(
             "exit:edit",
             "POST",
@@ -91,25 +104,20 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
             "exit:approve",
             "POST",
             format!("/api/v1/hr/exit-cases/{}/confirm", r.exit),
-            json!({}),
+            json!({ "hq_confirmation": true }),
         ),
-        door(
-            "attendance:view",
-            "GET",
-            "/api/v1/attendance/exceptions",
-            json!(null),
-        ),
-        door(
-            "attendance:view",
-            "GET",
-            "/api/v1/settings/overtime-attestations",
-            json!(null),
-        ),
+        confirmed(&w.le_a),
+        confirmed(&w.wp_a),
+        confirmed(&w.dept_x),
         door(
             "attendance:edit",
-            "POST",
-            "/api/v1/attendance/closes/preflight",
-            json!({ "month": "2026-10", "branch_scope": w.branch_a }),
+            "GET",
+            format!(
+                "/api/v1/attendance/substitution-candidates?branch_id={}&covered_employee_id={a1}\
+                 &cover_date=2026-10-02&from_minutes=540&to_minutes=1080&limit=20&offset=0",
+                w.branch_a
+            ),
+            json!(null),
         ),
         door(
             "attendance:approve",
@@ -119,12 +127,16 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
             "reason": "Late delivery", "work_date": "2026-10-02", "from_minutes": 1080, "to_minutes": 1140,
             "action": "POST_APPROVED" }),
         ),
-        door(
-            "leave:approve",
-            "POST",
-            format!("/api/v1/leave/requests/{}/decide", r.leave),
-            json!({ "decision": "time_change" }),
-        ),
+        // The holder here is linked to nobody, which a leave decision refuses after the permission.
+        Door {
+            later: Some("leave.refuse.identity_unbound"),
+            ..door(
+                "leave:approve",
+                "POST",
+                format!("/api/v1/leave/requests/{}/decide", r.leave),
+                json!({ "decision": "time_change", "comment": "Busy week" }),
+            )
+        },
         door("pay:view", "GET", "/api/v1/payroll/runs", json!(null)),
         door(
             "pay:edit",
@@ -139,6 +151,7 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
             json!(null),
         ),
         door("bank:view", "GET", person("bank-account"), json!(null)),
+        door("bank:view", "GET", "/api/v1/employees/names", json!(null)),
         door(
             "bank:edit",
             "PUT",
@@ -170,7 +183,7 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
             ..door(
                 "sensitive:view",
                 "GET",
-                format!("/api/v1/payroll/pay-groups/{}", r.marked),
+                format!("/api/v1/payroll/runs/{}", r.marked_run),
                 json!(null),
             )
         },
@@ -188,7 +201,7 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
             "access:edit",
             "POST",
             "/api/v1/access/roles",
-            json!({ "name_ko": "Role", "lines": [] }),
+            json!({ "name_ko": "Role", "lines": [{ "domain": "access", "levels": ["view"] }] }),
         ),
         door("audit:view", "GET", "/api/audit", json!(null)),
         door(
@@ -218,15 +231,15 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
         ),
         door(
             "settings:edit",
-            "POST",
-            "/api/v1/settings/payroll.cutoff_day?dry_run=true",
-            setting,
+            "GET",
+            format!("/api/v1/settings?entity={}", w.wp_a),
+            json!(null),
         ),
         door(
             "exceptions:edit",
-            "GET",
-            format!("/api/v1/employees/{a1}/exceptions"),
-            json!(null),
+            "POST",
+            "/api/v1/attendance/closes/preflight",
+            preflight,
         ),
         door(
             "tenant:approve",
@@ -236,9 +249,9 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
         ),
         door(
             "support_access:approve",
-            "POST",
-            format!("/api/v1/support-sessions/{}/decision", Uuid::new_v4()),
-            json!({ "decision": "DENY" }),
+            "GET",
+            "/api/v1/support-sessions",
+            json!(null),
         ),
     ]
 }

@@ -23,6 +23,16 @@ const EVERY: &[NodeKind] = &[
     NodeKind::Department,
 ];
 
+/// The lines whose work is about people the holder must be able to find: they bring the name, the
+/// number and the place of the people at their own scope, and nothing else of the record. `true`
+/// where the work goes on after the person has left (the exit itself, and the account the last pay
+/// goes to). An edit line carries its view, so naming the view covers the whole domain.
+pub(super) const NAMES: [(Domain, Level, bool); 3] = [
+    (Domain::Exit, Level::View, true),
+    (Domain::Bank, Level::View, true),
+    (Domain::Appointment, Level::Edit, false),
+];
+
 /// The scope kinds at which a line of `domain` × `level` opens something by itself; empty when no
 /// door asks for it, or the web has no screen for the one that does.
 #[must_use]
@@ -33,7 +43,7 @@ pub const fn enforced_at(domain: Domain, level: Level) -> &'static [NodeKind] {
         D::HrBasic => [EVERY, EVERY, NONE, EVERY],
         // Reading appointments is part of reading the person.
         D::Appointment => [NONE, EVERY, NONE, NONE],
-        D::Exit => [NONE, PLACES, PLACES, NONE],
+        D::Exit => [EVERY, EVERY, EVERY, NONE],
         // View reads the overtime rule confirmations at a department, the records at a workplace.
         // Deciding for a department belongs in the approve cell, in the door that comes to allow it.
         D::Attendance => [EVERY, PLACES, PLACES, NONE],

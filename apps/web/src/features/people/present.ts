@@ -187,6 +187,8 @@ export const requestedChanges = (r: ChangeRequest) => {
 /** Who a sheet is about, under its title: employee number, unit and position (those on record). */
 export const whoLine = (e: { employee_number?: string | null; org_unit?: string | null; position?: string | null }) =>
   [e.employee_number, e.org_unit, e.position].filter(Boolean).join(" · ");
+/** Where a person named without their record works, widest first. */
+export const namePlace = (p: components["schemas"]["EmployeeName"]) => [p.company, p.worksite_name, p.org_unit].filter(Boolean).join(" › ");
 /** A workplace placement can be direct, without a department binding. */
 export const moveOrigin = (e: Pick<components["schemas"]["Employee"], "org_unit_id" | "org_unit" | "workplace_id">, unit?: components["schemas"]["OrgUnitHead"]) =>
   e.workplace_id && (!e.org_unit_id || unit?.kind === "SITE") ? t("lifecycle.changes.siteDirect") : e.org_unit ?? "—";

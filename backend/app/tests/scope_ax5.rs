@@ -38,6 +38,8 @@ mod export;
 mod go_live;
 #[path = "scope_ax5/grant_reach.rs"]
 mod grant_reach;
+#[path = "scope_ax5/names.rs"]
+mod names;
 #[path = "scope_ax5/org_change_apply.rs"]
 mod org_change_apply;
 #[path = "scope_ax5/org_change_home.rs"]

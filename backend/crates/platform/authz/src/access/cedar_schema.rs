@@ -11,6 +11,10 @@ pub const GO_LIVE_RECEIPT_READ: &str = "onboarding_go_live_receipt_read";
 pub const BULK_APPOINTMENT: &str = "bulk_appointment";
 /// Intake reads use the same scoped personal-data administration permission as decisions.
 pub const PRIVACY_REQUEST_INTAKE_READ: &str = "privacy_request_intake_read";
+/// Who the line's work is about: the name, the number and the place of the people at its scope.
+pub const PEOPLE_NAMES: &str = "people_names_read";
+/// The same for the people who have left, by the lines whose work goes on after an exit.
+pub const PAST_PEOPLE_NAMES: &str = "past_people_names_read";
 /// Effective settings needed by signed-in clients, without administrative registry access.
 pub const SETTINGS_RUNTIME_READ: &str = "settings_runtime_read";
 
@@ -64,5 +68,16 @@ pub fn schema_source() -> String {
         action_group(Domain::HrBasic, super::catalog::Level::Edit),
         action_group(Domain::Access, super::catalog::Level::Edit),
     ));
+    for (action, past) in [(PEOPLE_NAMES, false), (PAST_PEOPLE_NAMES, true)] {
+        let lines: Vec<_> = super::enforced::NAMES
+            .iter()
+            .filter(|(_, _, after_exit)| *after_exit || !past)
+            .map(|(domain, level, _)| format!("\"{}\"", action_group(*domain, *level)))
+            .collect();
+        src.push_str(&format!(
+            "action \"{action}\" in [{}] {APPLIES}\n",
+            lines.join(", ")
+        ));
+    }
     src
 }

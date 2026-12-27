@@ -4,7 +4,7 @@ import { t } from "@console/i18n";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { ready, startProblem, type DraftLine, type Start } from "../domain/grants";
-import { idleAt } from "../domain/grid";
+import { idleAt, namesPeople } from "../domain/grid";
 import { grantsQuery, type AccessCatalog, type AccessRole, type PreviewItem } from "../api";
 import { linesText, periodText, scopeText } from "../present";
 import { useOrgRoots } from "./use-org-roots";
@@ -27,14 +27,17 @@ export function CurrentGrants({ accountId }: { accountId: string }) {
   );
 }
 
-/** What the chosen roles do not do at the chosen scopes, before they are given. */
+/** What the chosen roles bring besides their lines, and what they do not do at the chosen scopes, before they are given. */
 export function GrantReach({ lines, roles, cat }: { lines: readonly DraftLine[]; roles: readonly AccessRole[]; cat: AccessCatalog }) {
-  const idle = lines.filter(ready).flatMap((l) => {
+  const said = lines.filter(ready).flatMap((l) => {
     const role = roles.find((r) => r.id === l.role_id);
     const rest = role ? idleAt(role.lines, cat.domains, l.scope.kind) : [];
-    return rest.length ? [t("accessGrants.reach.idle", { role: role!.name_ko, lines: linesText(rest as AccessRole["lines"]) })] : [];
+    return [
+      ...(role && namesPeople(role.lines) ? [t("accessGrants.names", { role: role.name_ko })] : []),
+      ...(rest.length ? [t("accessGrants.reach.idle", { role: role!.name_ko, lines: linesText(rest as AccessRole["lines"]) })] : []),
+    ];
   });
-  return idle.map((text) => <div key={text} className="muted">{text}</div>);
+  return [...new Set(said)].map((text) => <div key={text} className="muted">{text}</div>);
 }
 
 /** Read-only composed lines; the confirmation footer states their activation deadline. */

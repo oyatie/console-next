@@ -1,6 +1,7 @@
 // The role editor's permission grid (design §2.6, §9.2): domain rows × view / create & edit / approve / export.
 // view is implied by any other level (shown as "included", never a separate choice the user must remember).
 
+import { peopleNamesAccess } from "../../../reference/authz/domain/people-names";
 import type { ScopeKind } from "./scope";
 
 export const LEVELS = ["view", "edit", "approve", "export"] as const;
@@ -92,6 +93,11 @@ export const idleAt = (lines: readonly Line[], domains: readonly Enforced[], kin
     .filter((l) => domains.find((d) => d.domain === l.domain)?.enforced)
     .map((l) => ({ ...l, levels: l.levels.filter((v) => !worksAt(domains, l, v).includes(kind) && (v !== "view" || l.levels.length === 1)) }))
     .filter((l) => l.levels.length);
+/** Whether these lines name the people they are about to a holder who does not read the directory by them. */
+export const namesPeople = (lines: readonly Line[]) =>
+  !lines.some((l) => l.domain === "hr_basic") &&
+  lines.some((l) => peopleNamesAccess.destinations.some((n) => n.domain === l.domain && (n.level === "view" || l.levels.includes(n.level))));
+
 /** The grid's columns: only levels some sellable domain offers. */
 export const liveColumns = (domains: readonly Offered[], routed?: Routed, releases?: ReadonlySet<string>): Level[] =>
   LEVELS.filter((l) => domains.some((d) => sellable(d, routed, releases) && liveLevels(d, routed).includes(l)));

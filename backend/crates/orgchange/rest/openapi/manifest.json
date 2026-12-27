@@ -167,6 +167,9 @@
     "/api/v1/employees/lifecycle-events/bulk/{batch_id}/rescind": [
       "post"
     ],
+    "/api/v1/employees/names": [
+      "get"
+    ],
     "/api/v1/employees/register-facts/bulk": [
       "post"
     ],
@@ -601,6 +604,8 @@
     "EmployeeLifecycleEvent",
     "EmployeeLifecycleEventPage",
     "EmployeeLifecycleSignoffs",
+    "EmployeeName",
+    "EmployeeNamePage",
     "EmployeeNextEvent",
     "EmployeeNumberChange",
     "EmployeeNumberChangeRequest",

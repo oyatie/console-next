@@ -123,7 +123,7 @@ test("effective screen grants follow every generated route requirement without o
         referrer: new URL(`${path.replace(/\$[^/]+/g, "fixture-id")}?view=all`, location.href).href,
       })).json(), path);
       const need = readRequirement(path);
-      const requirements = "allOf" in need ? need.allOf : [need];
+      const requirements = "allOf" in need ? need.allOf : "destinations" in need ? need.destinations.slice(0, 1) : [need];
       // An empty generated scope list is ops-only; the fixture must preserve that refusal.
       const grantable = requirements.filter(need => "action" in need || need.scopes?.length !== 0);
       expect(access.is_ops).toBe(false);

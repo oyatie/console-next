@@ -24,6 +24,6 @@ export const servedRouteReads = {
   "/notifications": { access: notificationsAccess, reads: ["/api/v1/me/notifications"] },
 } as const;
 
-export function readRequirement(path: keyof typeof routeAccess): Requirement | { allOf: readonly Requirement[] } {
+export function readRequirement(path: keyof typeof routeAccess): Requirement | { allOf: readonly Requirement[] } | { destinations: readonly Requirement[] } {
   return routeAccess[path];
 }

@@ -44,6 +44,15 @@ export const exitCaseCountsQuery = (search?: string) => {
     { query: { search: trimmed } },
   );
 };
+/** Name, number and place of the people an exit, salary account or appointment line is about. */
+export const personNameQuery = (id: string) => get("/api/v1/employees/names", { params: { query: { employee_id: id } } });
+export const peopleNamesQuery = (search: string, limit: number) => ({
+  ...get("/api/v1/employees/names", { params: { query: { search: search || undefined, limit } } }),
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) =>
+    unwrap(api.GET("/api/v1/employees/names", { params: { query: { search: search || undefined, limit, offset: pageParam } }, signal })),
+  initialPageParam: 0,
+  getNextPageParam: (p: components["schemas"]["EmployeeNamePage"]) => (p.offset + p.items.length < p.total ? p.offset + p.items.length : undefined),
+});
 type CasePage = components["schemas"]["EmployeeExitCasePage"];
 /**
  * The list's pages for useInfiniteQuery: keyed by the filter and page size (the offset is the page param,

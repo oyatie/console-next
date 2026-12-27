@@ -29,7 +29,7 @@ pub mod roster_field;
 // --- lane: PEOPLE-B ---
 pub mod data_health;
 mod directory;
-pub use directory::{employee_facets, export_employees_csv};
+pub use directory::{employee_facets, export_employees_csv, people_names};
 
 // --- lane: EMP-CREATE ---
 pub mod registration;

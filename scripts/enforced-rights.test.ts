@@ -91,3 +91,12 @@ test("every permission the server asks for can be given, and every line that can
   expect(enforced.filter((pair) => !ask.has(pair) && !declared.has(pair))).toEqual([]);
   expect(Object.keys(NOT_OFFERED).filter((pair) => enforced.includes(pair) || !ask.has(pair))).toEqual([]);
 });
+
+test("the lines that bring names on the server are the ones the names read is offered for", () => {
+  const source = readFileSync(path.join(ROOT, "crates/platform/authz/src/access/enforced.rs"), "utf8");
+  const names = source.split("const NAMES")[1]!.split("];")[0]!;
+  const brought = [...names.matchAll(/Domain::(\w+), Level::(\w+)/g)].map(([, domain, level]) => `${snake(domain!)}:${snake(level!)}`);
+  const read = needs((operationAccess() as Record<string, Need>)["GET /api/v1/employees/names"]!).map((n) => `${n.domain}:${n.level}`);
+  expect(brought.sort()).toEqual(read.sort());
+  expect(brought.filter((pair) => !enforced.includes(pair))).toEqual([]);
+});

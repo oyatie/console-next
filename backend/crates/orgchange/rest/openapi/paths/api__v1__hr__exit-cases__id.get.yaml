@@ -2,7 +2,7 @@ tags:
   - hr
 operationId: getEmployeeExitCase
 summary: Read one employee exit case
-description: A case outside the caller's branch scope is 404, like an absent one.
+description: A case outside the caller's scope (as in the list) is 404, like an absent one.
 security:
 - bearerAuth: []
 parameters:

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "capability"}
+x-console-authz: {"permissions": ["EmployeeDirectoryRead", {"permission": "exit:view", "scope": "any"}], "scope": "capability"}
 tags:
   - hr
 operationId: getEmployeeExitCaseCounts
@@ -15,7 +15,7 @@ parameters:
     type: string
 responses:
   '200':
-    description: Exit-case status counts in the caller's branch scope.
+    description: Exit-case status counts in the caller's scope, as in the list.
     content:
       application/json:
         schema:

@@ -5,7 +5,7 @@ import { SelectField } from "../../../ui/select/select-field";
 import { ServerPicker } from "../../../ui/server-picker/server-picker";
 import { shouldServerSearch } from "../../../ui/server-picker/size";
 import type { AccessRole } from "../api";
-import { linesText } from "../present";
+import { roleText } from "../present";
 import s from "./access.module.css";
 
 /**
@@ -26,7 +26,7 @@ export function RolePick({ roles, value, onChange, error, label = t("access.gran
       <SelectField
         label={label}
         hideLabel={hideLabel}
-        options={roles.map((r) => ({ id: r.id, label: r.name_ko, description: linesText(r.lines) }))}
+        options={roles.map((r) => ({ id: r.id, label: r.name_ko, description: roleText(r.lines) }))}
         value={value}
         onChange={onChange}
         placeholder={t("access.grant.role.pick")}
@@ -41,7 +41,7 @@ export function RolePick({ roles, value, onChange, error, label = t("access.gran
         label={label}
         query={q}
         onQueryChange={setQ}
-        options={hits.map((r) => ({ id: r.id, name: r.name_ko, context: linesText(r.lines) }))}
+        options={hits.map((r) => ({ id: r.id, name: r.name_ko, context: roleText(r.lines) }))}
         value={value}
         onChange={(id) => id && onChange(id)}
         group={t("access.grant.role.group")}

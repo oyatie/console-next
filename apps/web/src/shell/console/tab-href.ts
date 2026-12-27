@@ -69,7 +69,7 @@ export function canonicalViewTarget(href: string): string {
     const view = params.get("view");
     const placement = params.get("placement");
     const tab = params.get("tab");
-    if (view === "accounts") kept.set("view", view);
+    if (view === "accounts" || view === "names") kept.set("view", view);
     else if (placement === "unplaced") kept.set("placement", placement);
     else if (tab) kept.set("tab", tab);
   } else if (path === "/attendance") {

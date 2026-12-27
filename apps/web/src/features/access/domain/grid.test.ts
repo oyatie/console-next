@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { approveWord, autoView, diffLines, domainGroup, effective, fromLines, groupSellableDomains, idleAt, isEmpty, isRoutedApproval, LEVELS, liveColumns, liveLevels, opened, rulesFor, sellable, toggle, toLines } from "./grid";
+import { approveWord, autoView, diffLines, domainGroup, effective, fromLines, groupSellableDomains, idleAt, isEmpty, isRoutedApproval, LEVELS, liveColumns, liveLevels, namesPeople, opened, rulesFor, sellable, toggle, toLines } from "./grid";
 import type { ScopeKind } from "./scope";
 
 /** Catalog rows that offer every level, in the given order. */
@@ -242,4 +242,13 @@ test("a grant is offered the scope kinds where the role opens something, and nam
   const silent = [{ domain: "pay" }];
   expect(rulesFor(rules, pay, silent)).toEqual(rules);
   expect(idleAt(pay, silent, "DEPARTMENT")).toEqual([]);
+});
+
+test("a role that works on people without reading their records says it names them", () => {
+  const line = (domain: string, ...levels: (typeof LEVELS)[number][]) => ({ domain, levels });
+  for (const domain of ["exit", "bank", "appointment"]) expect(namesPeople([line(domain, "view", "edit")]), domain).toBe(true);
+  expect(namesPeople([line("exit", "view")])).toBe(true);
+  // Reading appointments alone names nobody, nor does a line about hours or pay; the directory names everyone anyway.
+  expect(namesPeople([line("appointment", "view"), line("attendance", "edit"), line("pay", "view")])).toBe(false);
+  expect(namesPeople([line("exit", "view", "edit"), line("hr_basic", "view")])).toBe(false);
 });

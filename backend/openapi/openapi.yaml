@@ -11951,6 +11951,58 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/names:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["exit:view", "bank:view", "appointment:edit"], "scope": "any"}
+      tags:
+        - employees
+      operationId: listEmployeeNames
+      summary: The people an exit, salary account or appointment line is about
+      description: The name, the number and the place of the people at the scope of those lines, and nothing else of their
+        record, for a holder who may not read the employee directory. People who have left are named to the exit and the salary
+        account lines only. Each read leaves an access record.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: employee_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+        description: One person; outside the scope the list is empty.
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Part of the name or the employee number (case-insensitive).
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 200
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      responses:
+        '200':
+          description: The people, by company and name. `total` counts the people at the scope that match.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeNamePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/v1/employees/register-facts/bulk:
     post:
       tags:
@@ -19545,11 +19597,12 @@ paths:
               $ref: '#/components/schemas/CertificateActionRequest'
   /api/v1/hr/exit-cases:
     get:
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "capability"}
+      x-console-authz: {"permissions": ["EmployeeDirectoryRead", {"permission": "exit:view", "scope": "any"}], "scope": "capability"}
       tags:
         - hr
       operationId: listEmployeeExitCases
-      summary: List employee exit cases in the caller's branch scope
+      summary: List employee exit cases in the caller's scope
+      description: A reader of the directory gets the cases inside its branches. The holder of an exit line who may not read the directory gets the cases of the people at the scope of that line.
       security:
       - bearerAuth: []
       parameters:
@@ -19721,7 +19774,7 @@ paths:
   /api/v1/hr/exit-cases/counts:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "capability"}
+      x-console-authz: {"permissions": ["EmployeeDirectoryRead", {"permission": "exit:view", "scope": "any"}], "scope": "capability"}
       tags:
         - hr
       operationId: getEmployeeExitCaseCounts
@@ -19737,7 +19790,7 @@ paths:
           type: string
       responses:
         '200':
-          description: Exit-case status counts in the caller's branch scope.
+          description: Exit-case status counts in the caller's scope, as in the list.
           content:
             application/json:
               schema:
@@ -19754,7 +19807,7 @@ paths:
         - hr
       operationId: getEmployeeExitCase
       summary: Read one employee exit case
-      description: A case outside the caller's branch scope is 404, like an absent one.
+      description: A case outside the caller's scope (as in the list) is 404, like an absent one.
       security:
       - bearerAuth: []
       parameters:
@@ -54492,6 +54545,43 @@ components:
         retirement_settlement_ack:
           type: boolean
           description: Confirms severance/retirement settlement impact was reviewed.
+    EmployeeName:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      description: Who a person is and where they work; no other field of the record.
+      required: [id, name, employee_number, company, worksite_name, org_unit]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        employee_number:
+          type: [string, 'null']
+        company:
+          type: string
+        worksite_name:
+          type: [string, 'null']
+        org_unit:
+          type: [string, 'null']
+    EmployeeNamePage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeName'
+        total:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+          format: int64
+        offset:
+          type: integer
+          format: int64
     EmployeeNextEvent:
       type: object
       required: [id, event_type, effective_date]
