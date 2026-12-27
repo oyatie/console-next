@@ -6,23 +6,24 @@
 import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json" with { type: "json" };
 import { typedHours } from "./buckets";
 import { amount, parseDraft, type DraftCode } from "./grammar";
+import { spansOf } from "./grammar-clock";
 import type { PasteResult } from "./grid";
 import type { SheetRow, Who } from "./paste-rows";
-import { ADDS, isPlain, isTotalRow, readTitles, titleKey, type HourKind, type TitleAnswers, type TitleReading } from "./paste-titles";
+import { ADDS, breakOf, isPlain, isTotalRow, readTitles, titleKey, type HourKind, type RowReading, type TitleAnswers } from "./paste-titles";
 
-type LeftWhy = DraftCode | "rowTitle" | "rowsClash" | "noBasicHours" | "clockOutOnly" | "employeeNumberRequired";
+type LeftWhy = DraftCode | "rowTitle" | "rowsClash" | "noBasicHours" | "breaksDiffer" | "breakWithoutTimes" | "clockOutOnly" | "employeeNumberRequired";
 /** Values of one person's day that need a look: `words` are the sheet's, each after the title of its row. `r`: the person's row in the grid. */
 export type PasteLeft = { r?: number; number: string; name: string; date: string; words: string; why: LeftWhy };
 /** Where the sheet and what was read of it disagree: a person's day, or the total of one row. */
 export type PasteCheck = { number: string; name: string; at: { date: string } | { title: string }; sheet: string; read: number; why: "total" | "basicOverEight" };
 /** `reading` null: a row without a title, or one not entered. */
-type Part = { title: string; value: string; reading: TitleReading | null; untitled: boolean };
+type Part = { title: string; value: string; reading: RowReading | null; untitled: boolean };
 
 const none = (value: string) => /^[-\u{2013}\u{2014}]?$/u.test(value.trim());
 const EXCEL_TIME = /^0?\.\d+$/;
 
 /** Hours of a row as minutes, or null. `0.5` is half an hour here, unless the sheet writes its hours as parts of a day. */
-function minutesOf(value: string, reading: TitleReading, partsOfDay: boolean): number | null {
+function minutesOf(value: string, reading: RowReading, partsOfDay: boolean): number | null {
   if (reading.endsWith("/m") && isPlain(value)) return /^\d{1,4}$/.test(value.trim()) ? Number(value) : null;
   return amount(value) ?? (partsOfDay ? null : amount(`${value}h`));
 }
@@ -36,14 +37,41 @@ function totalOf(value: string): number[] {
 }
 const near = (total: readonly number[], read: number) => total.some((x) => Math.abs(x - read) < 1);
 
+const isBreak = ({ reading }: { reading: RowReading | null }) => reading?.startsWith("break") === true;
+/** A day's breaks as they are written after its clock times: all lengths added up, or each one's own times. Null when they do not say one thing. */
+function breakText(parts: readonly Part[], partsOfDay: boolean): string | null {
+  const ranges: string[] = [], [mark] = entryWords.words.break_mark;
+  let length: number | null = null;
+  for (const pair of Map.groupBy(parts.filter((p) => p.reading === "breakStart" || p.reading === "breakEnd"), (p) => breakOf(p.title)!.pair).values()) {
+    const [starts, ends] = [pair.filter((p) => p.reading === "breakStart"), pair.filter((p) => p.reading === "breakEnd")];
+    if (starts.length !== ends.length) return null;
+    ranges.push(...starts.map((p, i) => `${p.value}-${ends[i]!.value}`));
+  }
+  for (const { value, reading } of parts) {
+    if (reading !== "break" && reading !== "break/m") continue;
+    const times = value.normalize("NFKC").replace(/\s*[-~\u{2013}\u{301c}]\s*/gu, "-"), minutes = minutesOf(value, reading, partsOfDay);
+    if (times.includes("-")) ranges.push(times);
+    else if (minutes === null) return null;
+    else length = (length ?? 0) + minutes;
+  }
+  if (!ranges.length) return length === null ? "" : length > 0 && length < 10 ? ` ${mark} 0:0${length}` : `/${length}`;
+  // Their length beside their times has to be the same breaks.
+  const spans = spansOf(ranges.join(","), true, true);
+  if (length !== null && (typeof spans === "string" || spans.reduce((n, s) => n + s.end - s.start, 0) !== length)) return null;
+  return ` ${mark} ${ranges.join(",")}`;
+}
+
 type Day = { parts: Part[]; planKind: string | undefined; basicRows: boolean; clockRows: boolean; partsOfDay: boolean };
 /** One day's rows as a value of the grammar with the minutes worked in it (none for clock times and codes), or why they are none. */
 function settle({ parts, planKind, basicRows, clockRows, partsOfDay }: Day): { value: string; worked?: number; basic?: number } | { why: LeftWhy } {
-  const known = parts.filter((p) => p.reading !== null);
+  const known = parts.filter((p) => p.reading !== null && !isBreak(p));
   const kinds = known.map((p) => p.reading!.replace("/m", "") as HourKind | "in" | "out");
   if (new Set(kinds).size < known.length) return { why: "rowsClash" };
   const raw = (kind: HourKind | "in" | "out") => known[kinds.indexOf(kind)]?.value;
-  if (raw("in") !== undefined) return { value: `${raw("in")}-${raw("out") ?? ""}` };
+  if (raw("in") !== undefined) {
+    const breaks = raw("out") === undefined ? "" : breakText(parts.filter(isBreak), partsOfDay);
+    return breaks === null ? { why: "breaksDiffer" } : { value: `${raw("in")}-${raw("out") ?? ""}${breaks}` };
+  }
   if (raw("out") !== undefined) return { why: "clockOutOnly" };
   // A code or clock times typed in the basic row are the day's value by themselves.
   if (known.length === 1 && kinds[0] === "basic" && minutesOf(known[0]!.value, known[0]!.reading!, partsOfDay) === null) return { value: known[0]!.value };
@@ -68,7 +96,7 @@ function settle({ parts, planKind, basicRows, clockRows, partsOfDay }: Day): { v
 }
 
 /** The rows whose own total column does not hold what the row adds up to. A day written as a word may count up to 8 hours. */
-function rowTotals(rows: readonly SheetRow[], readingOf: (row: SheetRow) => TitleReading | null, partsOfDay: boolean): PasteCheck[] {
+function rowTotals(rows: readonly SheetRow[], readingOf: (row: SheetRow) => RowReading | null, partsOfDay: boolean): PasteCheck[] {
   const read = rows.flatMap((row) => {
     const reading = readingOf(row);
     if (row.who.total || row.who.r === undefined || !reading || !(reading.replace("/m", "") in ADDS)) return [];
@@ -93,8 +121,8 @@ export function readHourRows(rows: readonly SheetRow[], days: readonly string[],
   const nothing = { cells: [], identities: [], matched: 0, missing: [], titles: asked, refusal: null };
   if (asked.some((x) => x.reading === null)) return nothing;
   // A row with a number and no title is the day itself.
-  const readingOf = (row: SheetRow): TitleReading | null => (row.title ? reading.get(titleKey(row.title)) ?? null : row.numbered ? "basic" : null);
-  const has = (...some: TitleReading[]) => rows.some((row) => !row.who.total && some.includes(readingOf(row)!));
+  const readingOf = (row: SheetRow): RowReading | null => (row.title ? reading.get(titleKey(row.title)) ?? null : row.numbered ? "basic" : null);
+  const has = (...some: RowReading[]) => rows.some((row) => !row.who.total && some.includes(readingOf(row)!));
   const partsOfDay = rows.some((row) => readingOf(row) && row.all.some((value) => /^0?\.\d{3,}$/.test(value)));
   const [basicRows, clockRows] = [has("basic", "basic/m"), has("in", "out")];
   const people = new Map<Who, Map<string, Part[]>>(), sums = new Map<Who, Map<string, string>>(), missing = new Set<string>(), ignoredRows = new Set<string>();
@@ -112,9 +140,10 @@ export function readHourRows(rows: readonly SheetRow[], days: readonly string[],
     if (read === "none") ignoredRows.add(title);
     const own = people.get(who) ?? new Map<string, Part[]>();
     people.set(who, own);
-    const clock = read === "in" || read === "out";
+    // A break of 0 says that none was taken; other hours of 0 say nothing.
+    const says = read === "in" || read === "out" || isBreak({ reading: read });
     for (const { date, value } of row.values) {
-      if (!clock && (none(value) || minutesOf(value, read === null || read === "none" ? "basic" : read, partsOfDay) === 0)) continue;
+      if (none(value) || (!says && minutesOf(value, read === null || read === "none" ? "basic" : read, partsOfDay) === 0)) continue;
       own.set(date, [...(own.get(date) ?? []), { title, value, reading: read === "none" ? null : read, untitled: read === null }]);
     }
   }
@@ -141,10 +170,14 @@ export function readHourRows(rows: readonly SheetRow[], days: readonly string[],
       }
       // Clock times say the hours themselves, so the hours beside them are not entered twice.
       const clocked = all.some((p) => p.reading === "in" || p.reading === "out");
-      const parts = all.filter((p) => !clocked || p.reading === null || p.reading === "in" || p.reading === "out");
-      for (const p of all) if (!parts.includes(p)) ignoredRows.add(p.title);
+      // A break is taken off clock times; hours are written without it. One that finds no times is named.
+      const lost = all.some((p) => p.reading === "in") && all.some((p) => p.reading === "out") ? [] : all.filter((p) => isBreak(p) && minutesOf(p.value, p.reading!, partsOfDay) !== 0);
+      if (lost.length && clockRows) give(lost, "breakWithoutTimes");
+      else for (const p of lost) ignoredRows.add(p.title);
+      const parts = all.filter((p) => (clocked ? p.reading === null || p.reading === "in" || p.reading === "out" || isBreak(p) : !isBreak(p)));
+      for (const p of all) if (!parts.includes(p) && !isBreak(p)) ignoredRows.add(p.title);
       const known = parts.filter((p) => p.reading !== null);
-      if (!known.length) continue;
+      if (known.every(isBreak)) continue;
       const day = settle({ parts, planKind: planKind(r, date), basicRows, clockRows, partsOfDay });
       const read = "value" in day ? parseDraft(day.value, undefined, false, { kind: planKind(r, date), hours: true }) : null;
       cells.push({ r, c: days.indexOf(date), date, value: "value" in day ? day.value : say(known) });

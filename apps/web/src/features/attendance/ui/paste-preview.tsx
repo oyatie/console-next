@@ -38,7 +38,7 @@ const refusalKey: Record<PasteRefusal, MessageId> = {
 };
 
 const whyText = (why: PasteLeft["why"]) => {
-  if (why === "rowTitle" || why === "rowsClash" || why === "noBasicHours") return t(`attendanceRecords.paste.left.${why}`);
+  if (why === "rowTitle" || why === "rowsClash" || why === "noBasicHours" || why === "breaksDiffer" || why === "breakWithoutTimes") return t(`attendanceRecords.paste.left.${why}`);
   return why === "clockOutOnly" || why === "employeeNumberRequired" ? t(refusalKey[why]) : refusalText(why);
 };
 

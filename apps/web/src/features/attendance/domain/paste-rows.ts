@@ -2,7 +2,7 @@
 // Whose the rows of a pasted sheet are. Only an employee number names a person. A row without one goes on with the person
 // above it, until a title comes back that this person already has: that is somebody else, and the sheet does not say who.
 import type { PasteBlock } from "./paste-dates";
-import { isTotal, sideOf, titleKey } from "./paste-titles";
+import { breakOf, isTotal, sideOf, titleKey } from "./paste-titles";
 
 /** `r`: the person's row in the grid, when they are on it. `total`: the row adds up others. */
 export type Who = { number: string; name: string; department: string; r: number | undefined; total: boolean };
@@ -28,7 +28,8 @@ export function readRows(blocks: readonly PasteBlock[], byNumber: ReadonlyMap<st
     for (const row of block.rows) {
       const at = (col: number) => row[col]?.trim() ?? "";
       const number = employeeKey(at(block.id)), name = at(block.name), title = at(block.role), all = block.dayCols.map(at).filter(Boolean);
-      const again = title !== "" && titles.has(titleKey(title));
+      // A person may have several breaks under one title.
+      const again = title !== "" && titles.has(titleKey(title)) && !breakOf(title);
       if (number || !who || (name && name !== who.name) || again) {
         // Above the first person stand titles, unless they hold something that can be entered.
         if (!who && !number && !name && !title && !all.some((x) => /\d/.test(x))) continue;
