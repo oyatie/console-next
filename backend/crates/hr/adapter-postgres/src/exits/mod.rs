@@ -21,6 +21,7 @@ pub mod payment_run;
 pub mod queries;
 mod queries_service;
 mod reason;
+pub(crate) mod reason_reader;
 mod report;
 pub mod rows;
 mod seen_figures;

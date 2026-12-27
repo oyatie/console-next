@@ -182,6 +182,7 @@ pub fn exit_case_from_row(row: sqlx::postgres::PgRow) -> Result<EmployeeExitCase
         closed_by: row.try_get("closed_by")?,
         closed_at: row.try_get("closed_at")?,
         closed_reason: row.try_get("closed_reason")?,
+        reason_withheld: false,
         settlement_package,
         exit_lifecycle_event_id: row.try_get("exit_lifecycle_event_id")?,
         exit_event_state,

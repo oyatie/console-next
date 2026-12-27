@@ -110,7 +110,8 @@ pub(super) async fn load_notice(
         let event = if manager {
             event
         } else {
-            event.redact_for_reader()
+            // An order is read by the staff it names: why one of them left stays with the exit.
+            event.redact_for_reader(false)
         };
         let (name, number) = people
             .iter()

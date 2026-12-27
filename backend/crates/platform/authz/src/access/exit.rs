@@ -10,6 +10,18 @@ use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::Feature;
+
+/// Who may read why somebody left: whoever keeps the person's HR record, and whoever reports,
+/// confirms or settles the exit. Everybody else who may open the staff list reads the date only.
+pub const REASON_READERS: [Feature; 5] = [
+    Feature::EmployeeDirectoryManage,
+    Feature::ExitCaseReport,
+    Feature::ExitCaseHrConfirm,
+    Feature::ExitCaseHqConfirm,
+    Feature::ExitSettlementManage,
+];
+
 fn db(err: sqlx::Error) -> KernelError {
     KernelError::internal(format!("access revocation failed: {err}"))
 }

@@ -17,6 +17,14 @@ test("applied exit history states the derived retirement date", () => {
   expect(described.detail).toContain("2026. 11. 01.");
 });
 
+test("an exit whose reason the reader may not see says its date and nothing after it", () => {
+  for (const state of ["APPLIED", "SCHEDULED"] as const) {
+    const { detail } = describeEvent(event({ event_type: "TERMINATE", state, comment: "", reason_withheld: true }), "Synthetic employee");
+    expect(detail).toContain("2026. 10. 16.");
+    expect(detail).not.toContain("·");
+  }
+});
+
 test.each(["APPLIED", "SCHEDULED", "CANCELLED", "APPLY_FAILED"] as const)("%s history keeps a future leave type readable", (state) => {
   const described = describeEvent(event({ event_type: "LEAVE_OF_ABSENCE", leave_type: "FUTURE_LEAVE", state }), "Synthetic employee");
   expect(described.detail).toContain("확인되지 않은 항목");

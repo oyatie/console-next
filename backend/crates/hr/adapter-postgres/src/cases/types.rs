@@ -74,6 +74,9 @@ pub struct CaseItem {
     pub filing_kind: Option<String>,
     pub insurer: Option<String>,
     pub version: i64,
+    /// Only some reasons for leaving have this step, so its being there tells the reason.
+    #[serde(skip)]
+    pub tells_reason: bool,
 }
 
 #[derive(Debug, Serialize)]
