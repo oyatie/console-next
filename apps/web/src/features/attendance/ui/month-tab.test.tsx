@@ -20,7 +20,7 @@ const state = vi.hoisted(() => ({
   level: "edit", own: false, picked: false,
   tree: undefined as undefined | { people_total: number; people_unscheduled: number; nodes: { id: string; kind: string; layer?: object }[] },
   treeDates: [] as (string | undefined)[],
-  orgWide: true, team: false,
+  orgWide: true, team: false, elsewhere: 0,
 }));
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
@@ -33,7 +33,7 @@ vi.mock("react", async (original) => {
   } };
 });
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({ useSearch: () => ({ month: "2026-10" }), useNavigate: () => vi.fn() }),
+  getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", ...(state.elsewhere ? { row: "elsewhere", from: "2026-10-01", to: "2026-10-02" } : {}) }), useNavigate: () => vi.fn() }),
   Link: ({ children, to, className }: { children: ReactNode; to: string; className?: string }) => <span data-href={to} className={className}>{children}</span>,
 }));
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(),
@@ -42,8 +42,10 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
     ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: (state.team ? [["attendance", "view"]] : [["attendance", state.level], ["hr_basic", "view"]]).map(([domain, level]) => ({ domain, level, enforcement: "ENFORCED", grant_id: `g-${domain}`, scope: { kind: state.team ? "DEPARTMENT" : state.orgWide ? "TENANT" : "WORKPLACE" } })) } }
     : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
       ? { isPending: false, error: null, data: state.tree }
+    : state.elsewhere && queryPath(q) === "/api/v1/attendance/people/{employee_id}/month"
+      ? { isPending: false, error: new ApiError(state.elsewhere, "", "", []), data: undefined }
       : { isPending: true, error: null, data: undefined },
-  useInfiniteQuery: () => ({
+  useInfiniteQuery: () => ({ hasNextPage: state.elsewhere > 0,
   isPending: state.load === "loading", isSuccess: state.load === "ready", isError: state.load === "error" || state.load === "refused",
   error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "ref-month") : null,
   data: state.load === "ready" ? { pages: [{ people_total: state.people, rows: state.people ? [
@@ -94,6 +96,7 @@ beforeEach(() => {
   state.treeDates = [];
   state.orgWide = true;
   state.team = false;
+  state.elsewhere = 0;
 });
 const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><MonthTab /></QueryClientProvider>);
 
@@ -281,4 +284,11 @@ test("whoever has only a team reads its month: no typing, no schedule, no closin
   state.people = 0;
   state.cursor = 0;
   expect(render()).not.toContain(t("attendanceRecords.empty.toSchedule"));
+});
+
+test.each([404, 403])("a link to somebody the reader may not see says so, whether they exist or not (%i)", (status) => {
+  expect(render()).not.toContain(t("attendanceRecords.scope.personUnavailable"));
+  state.elsewhere = status;
+  state.cursor = 0;
+  expect(render()).toContain(t("attendanceRecords.scope.personUnavailable"));
 });
