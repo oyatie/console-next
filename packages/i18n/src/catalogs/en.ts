@@ -40,7 +40,6 @@ import { enAccessCodes } from "./en/access-codes";
 import { enDenied } from "./en/denied";
 import { enAccessGrants } from "./en/access-grants";
 import { enAccount } from "./en/account";
-import { enAccountPhone } from "./en/account-phone";
 import { enPeriodLocks } from "./en/period-locks";
 import { enAttendance } from "./en/attendance";
 import { enAttendanceSchedule } from "./en/attendance-schedule";
@@ -184,7 +183,6 @@ export const en = {
   ...enDenied,
   ...enAccessGrants,
   ...enAccount,
-  ...enAccountPhone,
   ...enPeriodLocks,
   ...enAttendance,
   ...enAttendanceSchedule,

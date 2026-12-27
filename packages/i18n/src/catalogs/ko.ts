@@ -46,7 +46,6 @@ import { koAccessCodes } from "./ko/access-codes";
 import { koDenied } from "./ko/denied";
 import { koAccessGrants } from "./ko/access-grants";
 import { koAccount } from "./ko/account";
-import { koAccountPhone } from "./ko/account-phone";
 import { koPeriodLocks } from "./ko/period-locks";
 import { koAttendance } from "./ko/attendance";
 import { koAttendanceSchedule } from "./ko/attendance-schedule";
@@ -187,7 +186,6 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koDenied,
   ...koAccessGrants,
   ...koAccount,
-  ...koAccountPhone,
   ...koPeriodLocks,
   ...koAttendance,
   ...koAttendanceSchedule,

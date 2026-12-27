@@ -1,4 +1,7 @@
+import { enAccountPhone } from "./account-phone";
+
 export const enAccount = {
+  ...enAccountPhone,
   "account.title": "My account",
   "account.profile": "Profile",
   "account.logout.here": "Sign out on this device",

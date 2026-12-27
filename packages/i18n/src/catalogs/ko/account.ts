@@ -1,6 +1,8 @@
 // Korean copy for `account.` ids. Rules: the header of ../ko.ts and packages/i18n/GUIDE.md.
 import type { enAccount } from "../en/account";
+import { koAccountPhone } from "./account-phone";
 export const koAccount: Record<keyof typeof enAccount, string> = {
+  ...koAccountPhone,
   // My account
   "account.title": "내 계정",
   "account.profile": "프로필",
