@@ -7,7 +7,7 @@ import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } fro
 import type { fillSchedule } from "./domain/grid";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
+import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type Entry, type Pattern, type Week52Row } from "./api";
 import { declaredText, markTone, saysTheSame } from "./domain/day";
 import { BUCKETS, EXTRAS, totals, typedHours, type BucketKey } from "./domain/buckets";
 
@@ -131,7 +131,7 @@ export function entryText({ kind, segments, declared, break_minutes, break_added
   return isMessageId(id) ? t(id) : kind;
 }
 
-type Held = { kind?: Entry["kind"]; segments?: Entry["segments"]; declared?: DeclaredHours; break_minutes?: number; break_added?: boolean };
+type Held = { kind?: Entry["kind"]; segments?: Entry["segments"]; declared?: Entry["declared"]; break_minutes?: number; break_added?: boolean };
 /** What a day holds before a paste: its unsaved draft, else its record. `same`: whether a value says just that. */
 export function heldOn(entry: Held | undefined, draft: string | undefined) {
   if (draft !== undefined) return { text: draft, same: (value: string) => value === draft };
