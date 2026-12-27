@@ -72,7 +72,34 @@ async fn a_typed_break_is_paid_shown_and_decided_as_taken(owner: PgPool) {
         read(&w, 0, TUE).await.entry.unwrap().segments,
         [nine_to_six]
     );
-    // The half hour worked in the break is decided like any other overtime.
+    // A gap at another time that stands for the planned break is named with it.
+    let early = w
+        .store
+        .preview_entries(
+            &w.hr(),
+            PreviewInput {
+                cells: vec![cell(&w, 1, TUE, "9-10:30,11:30-18")],
+            },
+        )
+        .await
+        .unwrap();
+    let day = early.cells[0].after.as_ref().unwrap();
+    let named: Vec<_> = day
+        .moved_breaks
+        .iter()
+        .map(|m| (m.planned.start, m.taken.start))
+        .collect();
+    assert_eq!((day.recognition.recognised, named), (480, vec![(720, 630)]));
+    // The half hour worked in the break is decided like any other overtime, by somebody who is an
+    // employee and not the one it is about.
+    // rls-arming: ok owner links the HR account to the second person's employee record.
+    sqlx::query("UPDATE users SET employee_id=$1 WHERE org_id=$2 AND id=$3")
+        .bind(w.people[1])
+        .bind(w.org)
+        .bind(w.admin)
+        .execute(&w.owner)
+        .await
+        .unwrap();
     let half_hour = OvertimeDecisionInput {
         work_date: WED,
         from_minutes: 750,

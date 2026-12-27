@@ -226,6 +226,7 @@ pub(super) fn own_entry(entry: EntryRead) -> OwnEntry {
         segments: entry.segments,
         declared: entry.declared,
         break_minutes: entry.break_minutes,
+        break_added: entry.break_added,
     }
 }
 

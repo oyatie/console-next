@@ -159,6 +159,9 @@ test("what a day holds before a paste is its draft, else its record with the min
   expect(rested.text).toBe(entryText({ ...times, break_minutes: 0 }));
   expect([rested.same("9-18/0"), rested.same("9-18"), rested.same("9-18/60"), heldOn(times, undefined)!.same("9-18/0")]).toEqual([true, false, false, false]);
   // A draft is what the clerk typed, letter for letter.
+  // A break the save added is shown as one, and times without a break say the same day.
+  const added = heldOn({ ...times, break_minutes: 60, break_added: true }, undefined)!;
+  expect([added.text === entryText({ ...times, break_minutes: 60, break_added: true }), added.text === entryText({ ...times, break_minutes: 60 }), added.same("9-18")]).toEqual([true, false, true]);
   expect(heldOn(times, "8-17")).toMatchObject({ text: "8-17" });
   expect(heldOn(times, "8-17")!.same("9-18")).toBe(false);
   // Minutes late were typed beside the hours: the same hours without them are not the same day.

@@ -18,7 +18,7 @@ import { Tabs } from "../../../ui/tabs/tabs";
 import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } from "../api";
 import { duration } from "../domain/minutes";
 import { closed } from "../domain/month-state";
-import { bucketsText, clockedText, clockText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, useDeclaredHours, type DayDockMode } from "../present";
+import { bucketsText, clockedText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, spanText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
@@ -138,6 +138,7 @@ function DayPanel({ day }: { day: Day }) {
         items={[
           { key: "plan", label: t("attendanceRecords.day.plan"), value: day.plan.shift ? shiftText(day.plan.shift) : t(`attendance.dayKind.${day.plan.kind}`) },
           { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry) : t("attendanceRecords.day.none") },
+          ...(day.moved_breaks?.length ? [{ key: "movedBreak", label: t("attendance.hours.movedBreak"), value: day.moved_breaks.map(({ taken, planned }) => t("attendance.hours.movedBreakValue", { taken: spanText(taken), planned: spanText(planned) })).join(", ") }] : []),
           ...(day.clock ? [{ key: "clock", label: t("me.attendance.records.title"), value: `${clockedText(day.clock)} · ${t("me.attendance.desk.state.UNCOUNTED")}` }] : []),
           ...(pva ? [{ key: "pva", label: t("attendance.pva.label"), value: plannedVsActualSummaryText(pva) }] : []),
           ...(pva?.buckets && bucketsText(pva.buckets) ? [{ key: "classified", label: t("attendance.hours.classified"), value: bucketsText(pva.buckets) }] : []),
@@ -147,7 +148,7 @@ function DayPanel({ day }: { day: Day }) {
         ]}
       />
       {day.intervals ? <><h3>{t("attendanceOverview.day.minutes")}</h3><Table label={t("attendanceOverview.day.minutes")} rows={day.intervals} rowId={i => `${i.start}-${i.end}-${i.category}`} columns={[
-        { header: t("attendanceOverview.day.interval"), card: "title", rowHeader: true, cell: i => t("attendancePatterns.shift.span", { start: clockText(i.start), end: clockText(i.end) }) },
+        { header: t("attendanceOverview.day.interval"), card: "title", rowHeader: true, cell: spanText },
         { header: t("attendanceOverview.day.minuteCount"), card: "fact", cell: i => t("attendanceOverview.day.minuteValue", { count: i.minutes }) },
         { header: t("attendance.col.kind"), card: "fact", cell: i => t(`attendanceOverview.interval.${i.category}`) },
         { header: t("attendanceRecords.day.recognised"), card: "status", cell: i => t(i.recognised ? "attendanceOverview.day.counted" : "attendanceOverview.day.excluded") },

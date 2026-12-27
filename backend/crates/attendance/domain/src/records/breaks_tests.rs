@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used)]
 use crate::records::{
-    HalfLeave, IntervalReason, Recognition, compute_planned_vs_actual, recognise_as_taken,
-    resolve_value, with_break, words::words,
+    HalfLeave, IntervalReason, Recognition, compute_planned_vs_actual, moved_breaks,
+    recognise_as_taken, resolve_value, with_break, words::words,
 };
 use crate::schedule::{DayKind, DayPlan, Shift, Window};
 
@@ -38,12 +38,8 @@ fn on(kind: DayKind, shift: Option<&Shift>, value: &str) -> Recognition {
     on_half(kind, shift, value, None)
 }
 
-fn on_half(
-    kind: DayKind,
-    shift: Option<&Shift>,
-    value: &str,
-    half: Option<HalfLeave>,
-) -> Recognition {
+/// The times of a value and the minutes they leave out themselves, on a day of `kind`.
+fn typed_on(kind: DayKind, shift: Option<&Shift>, value: &str) -> (Vec<Window>, Option<u16>) {
     let plan = DayPlan {
         kind,
         shift: shift.cloned(),
@@ -53,6 +49,16 @@ fn on_half(
     let read = resolve_value(value, &plan, false, 960, false, true);
     assert!(read.is_ok(), "{value}: {read:?}");
     let (_, segments, _, gap) = read.unwrap();
+    (segments, gap)
+}
+
+fn on_half(
+    kind: DayKind,
+    shift: Option<&Shift>,
+    value: &str,
+    half: Option<HalfLeave>,
+) -> Recognition {
+    let (segments, gap) = typed_on(kind, shift, value);
     recognise_as_taken((&segments, gap, half), shift, kind, &[], &[], &[])
 }
 
@@ -217,7 +223,10 @@ fn half_a_day_of_leave_takes_the_worked_break_before_overtime() {
         (r.late_in, r.early_out, r.away)
     };
     assert_eq!(ends(Pm, "9-13/0"), (0, 240, 0));
-    assert_eq!(ends(Pm, "9:30-13:30/0"), (0, 240, 0));
+    // Work in the break makes up for the end of the half worked, never for coming late.
+    assert_eq!(ends(Pm, "9:30-13:30/0"), (30, 240, 0));
+    assert_eq!(ends(Pm, "9:30-14/0"), (30, 240, 0));
+    assert_eq!(ends(Pm, "9:30-13/0"), (30, 240, 0));
     assert_eq!(ends(Am, "12-16/0"), (180, 60, 0));
     assert_eq!(ends(Am, "12-18/0"), (180, 0, 0));
     // A whole day worked, and no leave, read as before.
@@ -452,5 +461,45 @@ fn every_way_to_write_several_breaks_counts_the_same() {
                 day.name
             );
         }
+    }
+}
+
+#[test]
+fn a_gap_as_far_from_two_breaks_stands_for_one_of_them() {
+    let coffee = Shift {
+        breaks: vec![w(600, 615), w(720, 780)],
+        ..office()
+    };
+    // 45 minutes are nearer to an hour than to a quarter: the coffee break still comes off.
+    assert_eq!(read(&coffee, "9-10:45,11:30-18"), (480, 15, 0));
+    // A gap as short as the coffee break is that one.
+    let early_lunch = Shift {
+        breaks: vec![w(600, 615), w(690, 750)],
+        ..office()
+    };
+    assert_eq!(read(&early_lunch, "9-10:45,11-18"), (465, 0, 0));
+}
+
+#[test]
+fn a_break_taken_at_another_time_is_named() {
+    let moved = |value: &str| {
+        let (segments, gap) = typed_on(DayKind::Work, Some(&office()), value);
+        moved_breaks(&segments, gap, Some(&office()))
+            .iter()
+            .map(|m| (m.planned, m.taken))
+            .collect::<Vec<_>>()
+    };
+    let lunch = w(720, 780);
+    assert_eq!(moved("9-10:30,11:30-18"), [(lunch, w(630, 690))]);
+    assert_eq!(moved("9-12:20,13:20-18"), [(lunch, w(740, 800))]);
+    // Within the planned break, without one, or too far to be one there is nothing to name.
+    for value in [
+        "9-12,13-18",
+        "9-12:10,12:50-18",
+        "9-18",
+        "9-18/60",
+        "9-15,16-18",
+    ] {
+        assert_eq!(moved(value), [], "{value}");
     }
 }
