@@ -12,6 +12,12 @@ export const EXTRAS = ["break", "late", "early", "away"] as const;
 type Extra = (typeof EXTRAS)[number];
 export type Line = Flags & { id: number; amount: string };
 
+type Counted = { actual_worked_minutes: number; overtime_minutes: number; night_minutes: number; holiday_minutes: number };
+const COUNTED = { worked: "actual_worked_minutes", overtime: "overtime_minutes", night: "night_minutes", holiday: "holiday_minutes" } as const;
+/** The figures the server counts differently for a day after a correction, in reading order. */
+export const countedChanges = (before: Counted, after: Counted) =>
+  (Object.keys(COUNTED) as (keyof typeof COUNTED)[]).map((key) => ({ key, before: before[COUNTED[key]], after: after[COUNTED[key]] })).filter((x) => x.before !== x.after);
+
 /** Minutes in the form the timesheet takes them back: "8h", "8h30m", "30m". */
 export const typedHours = (min: number) => (min < 60 ? `${min}m` : `${Math.floor(min / 60)}h${min % 60 ? `${min % 60}m` : ""}`);
 
