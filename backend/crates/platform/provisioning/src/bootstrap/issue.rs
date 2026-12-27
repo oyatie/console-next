@@ -89,7 +89,7 @@ impl BootstrapCredentialStore {
         crate::require_active_account_tx(tx, org, user_id).await?;
         let plain: Option<bool> = sqlx::query_scalar(
             "SELECT e.birth_date IS NOT NULL FROM users u \
-               JOIN employees e ON e.id = u.employee_id AND e.org_id = u.org_id \
+               JOIN person_employees_current e ON e.id = u.employee_id AND e.org_id = u.org_id \
               WHERE u.id = $1 AND u.org_id = $2 AND cardinality(u.roles) = 0 \
                 AND NOT EXISTS (SELECT 1 FROM access_grants g \
                     WHERE g.org_id = u.org_id AND g.account_id = u.id AND g.status <> 'REVOKED' \

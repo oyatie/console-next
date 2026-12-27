@@ -303,7 +303,7 @@ async fn require_birth_date_tx(
                        AND g.status <> 'REVOKED' AND (g.valid_to IS NULL OR g.valid_to > $3))) \
            FROM auth_bootstrap_credentials c \
            JOIN users u ON u.id = c.user_id AND u.org_id = c.org_id \
-           LEFT JOIN employees e ON e.id = u.employee_id AND e.org_id = u.org_id \
+           LEFT JOIN person_employees_current e ON e.id = u.employee_id AND e.org_id = u.org_id \
           WHERE c.id = $1",
     )
     .bind(credential_id)
