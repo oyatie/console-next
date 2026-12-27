@@ -138,6 +138,7 @@ export const enPayrollRun = {
   "payrollRun.exceptions.awaitedDays": "{span}: waiting for the payroll run of {group}",
   "payrollRun.exceptions.enterDays": "Enter days in {month}",
   "payrollRun.exceptions.anotherGroup": "another pay group",
+  "payrollRun.exceptions.overtimeOpen": "{hours} not approved",
   "payrollRun.exceptions.overtimeSummary": "{summary} ({hours}h)",
   "payrollRun.delivery.title": "Payment and payslip issue status",
   "payrollRun.delivery.issuedCount": "{issued, number} issued · {acknowledged, number} acknowledged",

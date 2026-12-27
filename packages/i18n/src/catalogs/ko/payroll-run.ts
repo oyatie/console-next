@@ -139,6 +139,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.exceptions.awaitedDays": "{span}: {group} 급여 마감 전",
   "payrollRun.exceptions.enterDays": "{month} 근태 입력",
   "payrollRun.exceptions.anotherGroup": "다른 급여 그룹",
+  "payrollRun.exceptions.overtimeOpen": "미승인 {hours}",
   "payrollRun.exceptions.overtimeSummary": "{summary} ({hours}시간)",
   "payrollRun.delivery.title": "지급 · 명세서 교부 현황",
   "payrollRun.delivery.issuedCount": "교부 {issued, number}건 · 열람 확인 {acknowledged, number}건",
