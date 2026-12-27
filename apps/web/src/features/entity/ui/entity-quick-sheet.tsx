@@ -86,7 +86,7 @@ export function EntityQuickSheet({ open, onClose, onSaved }: { open: boolean; on
       {/* The optional names follow the legal name, never the representative's box. */}
       <OtherNames representatives={[rep]} displayName={alias} onDisplayName={setAlias} englishName={english} onEnglishName={setEnglish} />
       {/* The server also requires a named representative (CS-BE). */}
-      <Field label={t(kind === "INDIVIDUAL" ? "entityCreate.field.ownerName" : "entityCreate.field.representative")} required={!setup && createRequirements(draft).entity.includes("representatives")} >
+      <Field label={t(kind === "INDIVIDUAL" ? "entityCreate.field.ownerName" : "entityCreate.field.representative")} required={!setup && createRequirements(draft).includes("representatives")} >
         {(f) => <TextInput {...f} maxLength={100} autoComplete="off" value={rep} onChange={(e) => setRep(e.target.value)} />}
       </Field>
       <div className="form__actions">

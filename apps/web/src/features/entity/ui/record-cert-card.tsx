@@ -55,7 +55,7 @@ export function CertCard({ e, r, act, operating, onOriginal, verbsPending = fals
   const open = verbs && !locked && c && c.status !== "CLOSED";
   const suspended = c?.status === "SUSPENDED";
   const none = t("entityOps.info.none");
-  const fix = <V,>(spec: FieldSpec<V>) => ({ verb: "edit" as const, onPress: () => act.field(spec) });
+  const fix = <V,>(spec: FieldSpec<V>) => ({ verb: spec.empty ? ("enter" as const) : ("edit" as const), onPress: () => act.field(spec) });
   const idAction = (field: "brn" | "crn") => ({ verb: "correct" as const, onPress: () => act.identifier(field, r.id) });
   return (
     <section className={flat ? undefined : "card"} aria-labelledby={`cert-${r.id}`}>
@@ -96,7 +96,7 @@ export function CertCard({ e, r, act, operating, onOriginal, verbsPending = fals
       <div className={s.facts}>
         <FactRow label={t("entityRecord.field.taxType")} action={fix(f.taxType)}>{[e.biz_kind && label(BIZ_KIND, e.biz_kind), c?.tax_type && label(TAX_TYPE, c.tax_type)].filter(Boolean).join(" · ") || none}</FactRow>
         <FactRow label={t("entity.name.classificationReason")} action={fix(f.classificationReason)}>{c?.classification_reason || none}</FactRow>
-        <FactRow label={t("entityRecord.field.brn")} action={idAction("brn")}>
+        <FactRow label={t("entityRecord.field.brn")} action={r.brn ? idAction("brn") : fix(f.brn)}>
           <span className="code">{r.brn?.display ?? none}</span>
         </FactRow>
         <FactRow no={1} label={name.label} wide action={fix(name)}>{name.current}</FactRow>
@@ -118,7 +118,7 @@ export function CertCard({ e, r, act, operating, onOriginal, verbsPending = fals
           {(c?.business_types ?? []).map((b, i) => (
             <span key={i} className={s.typeLine}>
               <Chip tone="neutral">{t(b.is_main ? "entityCreate.business.main" : "entityCreate.business.sub")}</Chip>
-              {t("entityRecord.cert.typeLine", { sector: b.sector_as_printed, item: b.item_as_printed })}
+              {t("entityRecord.cert.typeLine", { sector: b.sector_as_printed || none, item: b.item_as_printed || none })}
               {b.ksic && <span className={s.sub}>{t("entityRecord.cert.ksic", { code: b.ksic.code, label: b.ksic.label })}</span>}
             </span>
           ))}

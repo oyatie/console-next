@@ -6,7 +6,7 @@ import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { entitiesRef } from "../../../reference/entity/api";
 import { addRegistration, createEntity, ENTITY_READS, registrationCheckAvailabilityQuery, stepKey, type CheckPreview } from "../api";
-import { createProblems, crnWarns, entityBody, entityGaps, registrationBody, takenBrn } from "../domain/create";
+import { createProblems, crnWarns, entityBody, entityGaps, registrationBody, registrationGaps, takenBrn } from "../domain/create";
 import type { Draft } from "../domain/draft";
 import { useEntityDraft } from "./use-entity-draft";
 import { entityName, legalNameTaken } from "../../../reference/entity/domain/names";
@@ -74,8 +74,9 @@ export function useCreate(seed?: Partial<Draft>, persist?: { key: string; entry:
     crnWarn: crnWarns(d),
     clash,
     gaps: entityGaps(d),
-    /** The certificate goes with the entity only once every value the server needs is typed. */
+    /** The certificate goes with the entity once anything of it is typed; what it still misses stays a to-do. */
     registers: registrationBody(d) !== null,
+    certGaps: registrationGaps(d),
     save,
   };
 }

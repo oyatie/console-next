@@ -10,7 +10,7 @@ const read = vi.hoisted(() => ({ data: undefined as unknown }));
 vi.mock("@tanstack/react-query", async (original) => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: () => read }));
 beforeAll(() => loadCatalog("en"));
 
-const c = { draft: { ...emptyDraft("entity"), bizKind: "CORPORATION", name: "Second Corp" }, registers: true, doc: null } as unknown as CreateState;
+const c = { draft: { ...emptyDraft("entity"), bizKind: "CORPORATION", name: "Second Corp" }, registers: true, certGaps: [], doc: null } as unknown as CreateState;
 const render = () => renderToStaticMarkup(<ReviewStep c={c} goTo={() => undefined} />);
 
 test("the preview counts nobody and nothing until the company structure is there", () => {

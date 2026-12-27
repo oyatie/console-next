@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { enNts } from "../en/nts";
 export const koNts: Record<keyof typeof enNts, string> = {
-  "nts.preview.missing": "등록증을 함께 기록하려면 입력하십시오 · {fields}",
+  "nts.preview.missing": "나머지 등록증 항목은 할 일로 남습니다 · {fields}",
   "nts.preview.statusSince": "휴업 시작일",
   "nts.preview.clear": "조회 결과 사용 안 함",
   "nts.title": "국세청 진위확인·상태조회",

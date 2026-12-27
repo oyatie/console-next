@@ -101,6 +101,7 @@ export const koEntityRecord: Record<keyof typeof enEntityRecord, string> = {
   "entityRecord.state.depts": "부서",
   "entityRecord.state.todos": "할 일 {count, number} · {first}",
   "entityRecord.todo.noCert": "사업자등록증 입력",
+  "entityRecord.todo.certPart": "등록증 빈 항목 입력",
   "entityRecord.todo.confirm": "입력한 내용 확인",
   "entityRecord.todo.workplace": "첫 사업장 추가",
   "entityRecord.hf.vat_unit_mode": "부가가치세 신고 단위",

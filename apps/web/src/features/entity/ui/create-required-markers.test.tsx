@@ -33,31 +33,27 @@ test.each(["entity", "registration"] as const)("%s pending entry hides the numbe
   expect(html).not.toContain(t("nts.state.unavailable"));
 });
 
-test.each(["CORPORATION", "INDIVIDUAL"] as const)("%s certificate marks exactly the server-required fields", (kind) => {
+test.each(["CORPORATION", "INDIVIDUAL"] as const)("%s certificate marks only what stops the company's save", (kind) => {
   view.loaded = false;
   const fields: Record<string, Parameters<typeof t>[0]> = {
     name: kind === "CORPORATION" ? "entityCreate.field.corpName" : "entityCreate.field.tradeName",
     representatives: kind === "CORPORATION" ? "entityCreate.field.representative" : "entityCreate.field.ownerName",
     crn: "entityCreate.field.crn", head_office_address: "entityCreate.field.headOfficeSame",
-    brn: "entityCreate.field.brn", opened_on: "entityCreate.field.openedOn", business_address: "entityCreate.field.businessAddress",
-    business_types: "entityCreate.field.business", unit_taxation: "entityCreate.field.unitTaxation", tax_office_label: "entityCreate.field.taxOffice", tax_type: "entityCreate.field.taxType",
   };
   const corporation = schema("LegalEntityInput").match(/CORPORATION also requires (\w+) and (\w+)/)!;
   // Kind is chosen before this step; representation mode is supplied or asked on the registry step.
   const entity = required("LegalEntityInput").filter((field) => field !== "biz_kind" && field !== "representation_mode");
-  const server = [...entity, ...required("RegistrationInput"), "brn", ...(kind === "CORPORATION" ? [corporation[1]!, corporation[2]!] : [])];
+  const server = [...entity, ...(kind === "CORPORATION" ? [corporation[1]!, corporation[2]!] : [])];
   const expected = [...new Set(server.map((field) => t(fields[field]!)))].sort();
   expect(markers(render(draft(kind)))).toEqual(expected);
 });
 
-test("the tax-office picker and typed fallback carry the same required marker", () => {
+test("the tax-office picker and typed fallback carry the same marker", () => {
   const d = draft("CORPORATION");
   view.loaded = false;
   const typed = markers(render(d));
   view.loaded = true;
-  const picker = markers(render(d));
-  expect(picker).toEqual(typed);
-  expect(picker).toContain(t("entityCreate.field.taxOffice"));
+  expect(markers(render(d))).toEqual(typed);
 });
 
 test("an additional representative remains optional and an alternate head office stays required", () => {

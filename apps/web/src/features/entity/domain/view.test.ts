@@ -115,9 +115,9 @@ describe("the current state as the input a dated revision sends", () => {
     expect(drafted?.representation_mode).toBeUndefined();
   });
 
-  test("a registration round-trips, and is null for an unknown id or a missing required fact", () => {
+  test("a registration round-trips; one typed in part leaves out what it does not know, and an unknown id is null", () => {
     expect(registrationInput(entity(), "r1")).toEqual({
-      brn: "0000000000", opened_on: "2019-03-04", business_address: hq,
+      brn: "0000000000", brn_pending_reason: null, opened_on: "2019-03-04", business_address: hq,
       business_types: [{ is_main: true, sector: "정보통신업", item: "소프트웨어", nts_code: "722000", ksic: null }],
       production_factor: "X", issue_reason_kind: "NEW", issue_reason_sub: "S", issue_reason_as_printed: "신규", co_owners: ["박공동"],
       liquor_license_no: "L-1", unit_taxation: true, e_invoice_email: "tax@ganada.example", cert_issued_on: "2019-03-05", tax_office_code: "101",
@@ -132,7 +132,9 @@ describe("the current state as the input a dated revision sends", () => {
     expect(registrationInput(entity(), "nope")).toBeNull();
     for (const gap of ["opened_on", "business_address", "unit_taxation", "tax_office_label", "tax_type"]) {
       const regs = [{ id: "r1", current: { ...regState, [gap]: null } }];
-      expect(registrationInput(entity({ registrations: regs }), "r1"), gap).toBeNull();
+      const input = registrationInput(entity({ registrations: regs }), "r1");
+      expect(input, gap).not.toBeNull();
+      expect(JSON.parse(JSON.stringify(input)), gap).not.toHaveProperty(gap);
     }
     expect(registrationInput(entity({ registrations: [{ id: "r1" }] }), "r1")).toBeNull();
   });

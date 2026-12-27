@@ -4,7 +4,7 @@ export const enNts = {
   "nts.original.consequence": "The original is kept as evidence. The issue date and recorded facts stay unchanged.",
   "nts.original.saved": "Registration certificate original attached",
   "nts.inbox.review": "Review NTS check result",
-  "nts.preview.missing": "To record the certificate, enter · {fields}",
+  "nts.preview.missing": "The rest of the certificate stays a to-do · {fields}",
   "nts.preview.statusSince": "Suspension start date",
   "nts.preview.clear": "Save without this check",
   "nts.title": "National Tax Service checks",

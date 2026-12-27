@@ -29,6 +29,8 @@ import { deletes } from "../domain/removal";
 function todos(e: LegalEntity) {
   return [
     e.registrations.length === 0 && t("entityRecord.todo.noCert"),
+    // A unique number certificate has nothing more to fill in: it prints no tax type, sector or tax office.
+    e.biz_kind !== "ID_NUMBER_ORG" && e.registrations.some((r) => r.needs_confirmation && !r.closed_on) && t("entityRecord.todo.certPart"),
     e.needs_confirmation && t("entityRecord.todo.confirm"),
     e.workplaces.length === 0 && t("entityRecord.todo.workplace"),
   ].filter((x): x is string => Boolean(x));

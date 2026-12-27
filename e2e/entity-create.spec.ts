@@ -110,8 +110,8 @@ test("the certificate wizard refuses a taken number and a future date, warns on 
   await admin.getByRole("textbox", { name: /^종목/ }).first().fill("의약품 원료");
   await c.click(option(admin, "과세유형", "일반과세자"));
   await admin.getByLabel("관할 세무서").fill("청주세무서장");
-  // ⑩ left empty: a to-do, never a default; the foot says the certificate waits for it.
-  await expect(admin.getByText(/^등록증을 함께 기록하려면 입력하십시오 ·/)).toBeVisible();
+  // ⑩ left empty: a to-do, never a default; the foot names it.
+  await expect(admin.getByText(/^나머지 등록증 항목은 할 일로 남습니다 · 사업자 단위 과세/)).toBeVisible();
   await expectAccessible(admin, "S4 wizard: certificate");
 
   await c.click(admin.getByRole("button", { name: "다음: 등기·대표자" }));
@@ -119,7 +119,7 @@ test("the certificate wizard refuses a taken number and a future date, warns on 
   await c.click(admin.getByRole("button", { name: "다음", exact: true }));
   await expect(admin.getByRole("heading", { name: "조직도에 생기는 것" })).toBeVisible();
   await expect(admin.getByText(/끝자리 검증 숫자가 맞지 않음 — 등록증과 대조 필요/)).toBeVisible();
-  await expect(admin.getByText(/선택 전에는 등록증이 저장되지 않고/)).toBeVisible();
+  await expect(admin.getByText("선택하지 않음 · 할 일로 남습니다")).toBeVisible();
   await expectAccessible(admin, "S4 wizard: review");
   // 「고치기」 goes back to that step and returns.
   await admin.getByRole("button", { name: "사업자 단위 과세 적용 수정" }).click();
