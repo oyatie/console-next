@@ -6,6 +6,7 @@ import { expect as expectElement } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDateShortWeekday, fmtMinutes, fmtMonth } from "@console/i18n/format";
 import { createServer, type ViteDevServer } from "vite";
+import { commitLabel } from "../../../ui/composer/actions";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
 
 let server: ViteDevServer;
@@ -42,11 +43,11 @@ beforeAll(async () => {
           {employee_id:'odd', name:'Odd', week_start:'2026-09-28', current_minutes:480, projected_minutes:480, recognized_minutes:480, overtime_minutes:0, current_hours:8, projected_hours:8, recognized_hours:8, overtime_hours:0, uncounted:[{date:'2026-09-29',mark:'MISSING_OUT'},{date:'2026-10-01',mark:'NO_RECORD'}], tone:'UNKNOWN', acked:false},
           {employee_id:'clocked', name:'Clocked', week_start:'2026-09-28', current_minutes:0, projected_minutes:0, recognized_minutes:0, overtime_minutes:0, current_hours:0, projected_hours:0, recognized_hours:0, overtime_hours:0, clocked_minutes:3900, uncounted:[28,29,30].map(d=>({date:'2026-09-'+d,mark:'NO_RECORD',in_minutes:480,out_minutes:1260,clocked_minutes:780})).concat([1,2].map(d=>({date:'2026-10-0'+d,mark:'NO_RECORD',in_minutes:480,out_minutes:1260,clocked_minutes:780}))), tone:'WARN', acked:false}
         ]})});
-        await client.fetchQuery({...myAccessQuery,queryFn:async()=>({is_ops:true,entries:[]})});
+        await client.fetchQuery({...myAccessQuery,queryFn:async()=>location.search.endsWith('approver') ? {is_ops:false,entries:[{grant_id:'approve',domain:'attendance',level:'approve',enforcement:'ENFORCED',scope:{kind:'TENANT'}}]} : {is_ops:true,entries:[]}});
         const decisions=() => h(OvertimeDecisions,{employee:'00000000-0000-4000-8000-000000000001',initialDate:'2026-10-06'});
         const root = createRootRoute();
         const app = createRoute({getParentRoute:()=>root,id:'app'});
-        const attendance = createRoute({getParentRoute:()=>app,path:'/attendance',validateSearch:s=>s,component:location.search === "?decisions" ? decisions : OvertimeTab});
+        const attendance = createRoute({getParentRoute:()=>app,path:'/attendance',validateSearch:s=>s,component:location.search.startsWith("?decisions") ? decisions : OvertimeTab});
         const router = createRouter({routeTree:root.addChildren([app.addChildren([attendance])]),history:createMemoryHistory({initialEntries:['/attendance?tab=overtime&date=2026-10-04']})});
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
       ` : undefined,
@@ -169,11 +170,27 @@ test("a decision is held back by the close of its own day's workplace, not by th
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions`);
     await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
-    const closed = page.getByText(t("attendanceRecords.card.closed", { month: fmtMonth("2026-10") }));
-    // On the date itself and under the button it holds back.
-    await expectElement(closed).toHaveCount(2);
+    const closed = page.getByText(t("attendanceRecords.month.closedNoLock", { month: fmtMonth("2026-10") }));
+    await expectElement(closed).toBeVisible();
     await page.getByRole("textbox", { name: new RegExp(t("attendance.overtime.decision.date")) }).fill("2026-10-20");
     await expectElement(page.getByText(t("attendance.overtime.decision.empty"))).toBeVisible();
     await expectElement(closed).toHaveCount(0);
+  } finally { await page.close(); }
+});
+
+test.each([["may manage period locks", ""], ["may not", "&approver"]])("a closed month is named once in the sheet, with the way out for whoever may use it: %s", async (_, reader) => {
+  const page = await browser.newPage();
+  await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => route.fulfill({ json: { decisions: [], sources: [], minutes_approvals: [], month_state: { state: "CLOSED", lock_id: "lock" } } }));
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions${reader}`);
+    await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
+    const month = { month: fmtMonth("2026-10") }, shut = t("attendanceRecords.card.closed", month);
+    const sheet = page.getByRole("dialog"), way = sheet.getByRole("link", { name: t("attendanceRecords.month.requestUnlock") });
+    await expectElement(sheet.getByText(reader ? `${shut} · ${t("attendanceClose.askLocks")}` : t("attendanceRecords.month.closed", month), { exact: true })).toBeVisible();
+    await expectElement(way).toHaveCount(reader ? 0 : 1);
+    if (!reader) await expectElement(way).toHaveAttribute("href", "/people/period-locks?unlock=lock");
+    // The button still says why it takes nothing, to whoever hears the page.
+    await expectElement(sheet.getByRole("button", { name: commitLabel({ kind: "attendanceOvertimeDecision", mode: "record" }) })).toHaveAccessibleDescription(shut);
+    expect(await sheet.getByText(shut, { exact: true }).evaluateAll(all => all.filter(e => e.getBoundingClientRect().width > 1).length)).toBe(0);
   } finally { await page.close(); }
 });
