@@ -178,6 +178,7 @@ export function fieldLabel(field: string) {
   if (isMessageId(history)) return t(history);
   const aliases = {
     priority_support: "entityRecord.vat.priority",
+    brn_pending_reason: "entity.field.brnPending",
     biz_kind: "entity.field.bizKind",
     main_ksic_label: "entityRecord.vat.mainKsic",
     co_owners: "entity.field.coOwners",
