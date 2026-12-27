@@ -5,6 +5,7 @@ import { t } from "@console/i18n";
 import { leaveImeKey } from "../../lib/pure/ime";
 import { homonymOf, suffixMatches, SUFFIX } from "./homonym";
 import { useNonModalSurroundings } from "../use-non-modal-surroundings";
+import { PickerInput } from "./picker-input";
 import css from "./server-picker.module.css";
 
 /** One server result. People carry `code` (employee number) and `status`, so a partial match or a namesake is never a guess. */
@@ -129,7 +130,7 @@ export function ServerPicker(p: {
         <Label className={p.hideLabel ? "field__label sr-only" : "field__label"}>{p.label}</Label>
         <div className={css.input}>
           <Search aria-hidden="true" className={css.icon} />
-          <Input ref={input} className="field__input" placeholder={p.placeholder} onKeyDownCapture={leaveImeKey} />
+          <PickerInput ref={input} className="field__input" placeholder={p.placeholder} textOf={(key) => p.loading || truncated ? "" : p.options.filter((o) => o.id === key).map((o) => `${o.name} ${o.code ?? ""}`).join("")} />
         </div>
         {p.disabledReason && <Text slot="description" className={css.sub}>{p.disabledReason}</Text>}
         {(p.reserveError || problem != null) && <div key={String(alert)} className={css.feedback} data-reserved={p.reserveError || undefined} role={alert ? "alert" : undefined}>
