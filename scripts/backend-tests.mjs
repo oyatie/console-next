@@ -433,25 +433,23 @@ function main() {
   // sqlx keeps the database of a failed test, 54 MB each: end a broken stage before they fill the server's 4 GB of memory.
   const failures = command.database ? ["--max-fail", "30"] : ["--no-fail-fast"];
   const results = [];
+  let roles;
   // A run that was killed may have left the migrated template in use.
   if (runs.some((run) => run.copied)) useEmptyTemplate();
   for (const run of runs) {
     if (run.first && run.name.startsWith("default")) pruneTargetExecutables(metadata.target_directory);
-    let roles, changedRoles = [];
     if (run.copied) {
       const filling = performance.now();
       summary(`Migrated test database: ${fillTemplate()} migrations applied in ${((performance.now() - filling) / 1000).toFixed(1)}s; ${run.tests.length} tests start from a copy.`, env);
-      roles = serverRoles();
+      roles ??= serverRoles();
     }
     rmSync(path.join(report, "junit.xml"), { force: true });
     const runStarted = performance.now();
     const result = spawnSync("cargo", ["nextest", "run", ...run.args, ...failures, "--retries", "0", "--run-ignored", "default", "-E", run.filter ?? exactFilter(run.tests)], { ...options, stdio: "inherit" });
-    if (run.copied) {
-      useEmptyTemplate();
-      // Migrations check the roles, but on a copy they no longer run after every test.
-      changedRoles = roleChanges(roles);
-      if (changedRoles.length) summary(`Tests of ${run.name} left server roles changed:\n${changedRoles.join("\n")}`, env);
-    }
+    if (run.copied) useEmptyTemplate();
+    // Migrations check the roles, but once the template is filled they no longer run after every test.
+    const changedRoles = roles ? roleChanges(roles) : [];
+    if (changedRoles.length) summary(`Server roles differ after ${run.name}:\n${changedRoles.join("\n")}`, env);
     assert.ifError(result.error);
     if (command.binaries) summary(`Shard ${command.shard} ${run.name} extraction and execution: ${((performance.now() - runStarted) / 1000).toFixed(1)}s.`, env);
     // Extracted binaries fill the disk most just after a run; report it before pruning.

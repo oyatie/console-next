@@ -435,7 +435,7 @@ else {
     writeFileSync(path.join(root, "bin/docker"), `#!${process.execPath}
 const fs = require('node:fs'), file = require('node:path').join(process.env.FIXTURE_ROOT, 'stages');
 const sql = fs.readFileSync(0, 'utf8'), stages = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\\n') : [];
-if (sql.includes('pg_auth_members')) process.stdout.write('{"rolname": "app"}\\n' + (process.env.LEFT_ROLE && stages.at(-1) === 'use empty' ? '{"rolname": "left"}\\n' : ''));
+if (sql.includes('pg_auth_members')) process.stdout.write('{"rolname": "app"}\\n' + (process.env.LEFT_ROLE && stages.filter(stage => stage === 'use migrated').length > 1 ? '{"rolname": "left"}\\n' : ''));
 const inUse = stages.filter(stage => stage.startsWith('use ')).at(-1) ?? 'use empty';
 const asked = sql.match(/datname = 'console_template_([a-z]+)'/)?.[1], used = sql.match(/console_template_([a-z]+) RENAME TO template1/)?.[1];
 if (asked ? inUse !== 'use ' + asked : sql.includes('shobj_description') && stages.includes('migrate')) process.stdout.write('1');
@@ -485,9 +485,11 @@ if (used) fs.appendFileSync(file, 'use ' + used + '\\n');
       for (const flag of ["--workspace", "--locked", "--features", "--test"]) assert.ok(!args.includes(flag), flag);
       assert.equal(args.at(-1), `(binary_id(=example::mixed) & (test(=${name})))`);
     }
+    // The role shows only after the first copies were checked: the comparison still starts from the first migration.
+    rmSync(path.join(root, "stages"));
     const roleLeft = runShard({ LEFT_ROLE: "1" });
     assert.equal(roleLeft.status, 1, roleLeft.stdout + roleLeft.stderr);
-    assert.match(roleLeft.stdout, /Tests of featured-migrated left server roles changed:\n\+ \{"rolname": "left"\}\n/);
+    assert.match(roleLeft.stdout, /Server roles differ after default-migrated:\n\+ \{"rolname": "left"\}\n/);
     assert.match(roleLeft.stderr, /database tests left server roles changed/);
     writeFileSync(path.join(root, "extracted.xml"), junit([]));
     const stopped = runShard();
