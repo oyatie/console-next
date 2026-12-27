@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// The days of a pasted sheet. Every column of days gets its real date before a value is read. A bare number is a day of
+// the open month; a month written in the heading, or a run past the end of a month (30, 1, 2), says another one, and
+// weekdays have to fit. A further line of days starts a block of its own. What stays uncertain refuses the sheet.
+import { attendanceSheetWords } from "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json" with { type: "json" };
+import { NAME_TITLES, NUMBER_TITLES } from "../../../ui/sheet-grid/titles";
+import { isTotal, label } from "./paste-titles";
+
+/** A heading and the rows under it: the columns by what they hold (-1 for none) and the date of each column of days. */
+export type PasteBlock = {
+  id: number; name: number; department: number; role: number;
+  days: { col: number; date: string }[];
+  /** Every column of days, those of other months too. */
+  dayCols: number[];
+  /** The other columns with a title, role columns aside. */
+  others: { col: number; title: string }[];
+  rows: (readonly string[])[];
+};
+export type DayRefusal = "employeeNumberHeader" | "dayHeaderRequired" | "wrongMonth" | "dayOutsideMonth" | "duplicateDay" | "uncertainDays";
+
+const { department: DEPARTMENT_TITLES, rowType: ROLE_TITLES, year: YEAR, month: MONTH, day: DAY, weekday: WEEKDAY, weekdays: WEEKDAYS } = attendanceSheetWords;
+const compact = (s: string) => s.normalize("NFKC").replace(/\s/g, "");
+const titled = (row: readonly string[], titles: readonly string[]) => row.findIndex((x) => titles.some((title) => label(x).startsWith(title)));
+
+// Sunday first, as Date counts them.
+const LATIN_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].flatMap((short, i) => [[short, i], [`${short}${["", "", "s", "nes", "rs", "", "ur"][i]}day`, i]] as const);
+const NAMED = new Map<string, number>([...WEEKDAYS.flatMap((day, i) => [[day, i], [`${day}${WEEKDAY}`, i]] as const), ...LATIN_WEEKDAYS]);
+const weekdayOf = (text: string) => NAMED.get(compact(text).toLowerCase()) ?? -1;
+const DAY_LABEL = new RegExp(`^(?:(?:(\\d{4})[-./${YEAR}])?(\\d{1,2})([-./${MONTH}]))?(\\d{1,2})${DAY}?$`);
+const TITLE_MONTH = new RegExp(`((?:19|20)\\d{2})\\s*${YEAR}\\s*(\\d{1,2})\\s*${MONTH}`, "g");
+
+/** `month`: months from the open one, where the heading says it. */
+type Label = { col: number; text: string; day: number; month?: number; weekday: number; /** 1.5 may be hours, 10/1 and 1(Thu) are days. */ sure: boolean };
+
+/** The day a heading's cell names, or null. */
+function labelOf(text: string, col: number, open: string): Label | null {
+  const [, core = "", note = ""] = /^(.*?)(?:\(([^)]*)\))?$/.exec(compact(text)) ?? [];
+  const m = DAY_LABEL.exec(core);
+  // 9-21 without a year may as well be hours.
+  if (!m || Number(m[4]) === 0 || (m[3] === "-" && !m[1])) return null;
+  const [year, month] = open.split("-").map(Number) as [number, number];
+  const apart = m[2] === undefined ? undefined : m[1] ? (Number(m[1]) - year) * 12 + Number(m[2]) - month : ((Number(m[2]) - month + 18) % 12) - 6;
+  const weekday = weekdayOf(note);
+  return { col, text: text.trim(), day: Number(m[4]), month: apart, weekday, sure: weekday >= 0 || m[1] !== undefined || (m[3] !== undefined && m[3] !== ".") };
+}
+
+/** Whether a day follows the end of a month. */
+const past = (l: Label, before: Label | undefined) => before !== undefined && l.day === 1 && before.day >= 28;
+const runsOn = (labels: readonly Label[]) => labels.some((l, i) => l.month !== undefined || past(l, labels[i - 1]));
+
+/** Dates for a line of days, null for an empty column of a day its month does not have. Null when none or several readings fit. */
+function datesOf(labels: readonly Label[], open: string, holds: (col: number) => boolean, titles: ReadonlySet<number>): (string | null)[] | null {
+  const [year, month] = open.split("-").map(Number) as [number, number];
+  const at = (apart: number, day: number) => new Date(Date.UTC(year, month - 1 + apart, day));
+  const read = (first: number) => {
+    let apart = first;
+    const dates: (string | null)[] = [], months: number[] = [];
+    for (const [i, l] of labels.entries()) {
+      const before = labels[i - 1];
+      // Only the end of a month is followed by the next one.
+      const next = past(l, before) && at(apart, before!.day + 1).getUTCMonth() !== at(apart, 1).getUTCMonth() ? apart + 1 : null;
+      if (l.month !== undefined) {
+        if (before && before.month === undefined && l.month !== apart && l.month !== next) return null;
+        apart = l.month;
+      } else if (past(l, before)) {
+        if (next === null) return null;
+        apart = next;
+      }
+      const date = at(apart, l.day), exists = date.getUTCDate() === l.day;
+      if (exists ? l.weekday >= 0 && l.weekday !== date.getUTCDay() : holds(l.col)) return null;
+      dates.push(exists ? date.toISOString().slice(0, 10) : null);
+      months.push(apart);
+    }
+    const bare = labels.some((l) => l.month === undefined);
+    return bare && titles.size && !months.some((m) => titles.has(m)) ? null : dates;
+  };
+  const fits = (labels[0]!.month !== undefined ? [labels[0]!.month] : runsOn(labels) ? [-1, 0] : [0]).map(read).filter((dates) => dates !== null);
+  return fits.length === 1 ? fits[0]! : null;
+}
+
+/** Whether a row without a person or a title counts days on: yes, no, or neither for certain. */
+function dayLine(labels: readonly Label[], held: number, heading: readonly Label[]): "yes" | "no" | "unclear" {
+  if (!labels.length || labels.length < held) return "no";
+  if (labels.some((l) => l.sure)) return "yes";
+  if (labels.some((l, i) => l.month !== undefined || (i > 0 && l.day !== labels[i - 1]!.day + 1 && !(l.day === 1 && labels[i - 1]!.day >= 28)))) return "no";
+  if (labels.length === 1) return labels[0]!.day > 24 ? "unclear" : "no";
+  // Hours can count on as well (8, 9), but not five times in a row or past a day.
+  return labels.length >= 5 || labels.some((l) => l.day > 24) || (labels.length === heading.length && labels.every((l, i) => l.day === heading[i]!.day)) ? "yes" : "unclear";
+}
+
+type Found = Omit<PasteBlock, "days" | "dayCols"> & { labels: Label[]; titles: Set<number> };
+
+/**
+ * The blocks of a sheet with titles, null for one without. `outside`: the days of other months that hold something.
+ * A refusal names the days it is about.
+ */
+export function readBlocks(rows: readonly (readonly string[])[], days: readonly string[]): { blocks: PasteBlock[]; outside: string[] } | { refusal: DayRefusal; days?: string } | null {
+  const open = days[0]!.slice(0, 7), [year, month] = open.split("-").map(Number) as [number, number];
+  const found: Found[] = [], above: (readonly string[])[] = [];
+  const name = (labels: readonly Label[]) => (labels.length > 1 ? `${labels[0]!.text}–${labels.at(-1)!.text}` : labels[0]!.text);
+  // The rows of a block that say nothing of a day, where the title of the next one stands.
+  const quiet = (block: Found) => block.rows.filter((row) => block.labels.every((l) => !row[l.col]?.trim()));
+  const monthsIn = (lines: readonly (readonly string[])[]) => new Set([...lines.map((x) => x.join(" ")).join(" ").matchAll(TITLE_MONTH)].map((m) => (Number(m[1]) - year) * 12 + Number(m[2]) - month));
+  let headed = false;
+  for (const row of rows) {
+    const block = found.at(-1), labels = row.flatMap((text, col) => labelOf(text, col, open) ?? []);
+    const [id, nameCol, department, role] = [NUMBER_TITLES, NAME_TITLES, DEPARTMENT_TITLES, ROLE_TITLES].map((titles) => titled(row, titles)) as [number, number, number, number];
+    if (id >= 0 || (!block && (nameCol >= 0 || department >= 0))) {
+      if (labels.length && id < 0) return { refusal: "employeeNumberHeader" };
+      if (labels.length) {
+        const taken = new Set([id, nameCol, department, role, ...labels.map((l) => l.col)]);
+        const others = row.flatMap((x, col) => (x.trim() && !taken.has(col) ? [{ col, title: x.trim() }] : []));
+        found.push({ id, name: nameCol, department, role, labels, others, rows: [], titles: monthsIn(block ? quiet(block) : above) });
+        continue;
+      }
+      if (block) return { refusal: "dayHeaderRequired" };
+      headed = true;
+    }
+    if (!block) {
+      above.push(row);
+      continue;
+    }
+    const cols = new Set(block.labels.map((l) => l.col)), held = block.labels.filter((l) => row[l.col]?.trim());
+    if (!block.rows.length && held.length && held.every((l) => weekdayOf(row[l.col]!) >= 0)) {
+      block.labels = block.labels.map((l) => ({ ...l, weekday: weekdayOf(row[l.col] ?? "") }));
+      continue;
+    }
+    // A line of days holds nothing beside them but what the heading holds there.
+    const alone = row.every((x, col) => !x.trim() || cols.has(col) || isTotal(x) || block.others.some((o) => o.col === col && o.title === x.trim()));
+    const line = alone ? dayLine(labels, held.length, block.labels) : "no";
+    if (line === "unclear") return { refusal: "uncertainDays", days: name(labels) };
+    if (line === "yes") found.push({ ...block, labels, rows: [], titles: monthsIn(quiet(block)) });
+    else block.rows.push(row);
+  }
+  if (!found.length) return headed ? { refusal: "dayHeaderRequired" } : null;
+  const blocks: PasteBlock[] = [], outside = new Set<string>(), last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  for (const { labels, titles, ...block } of found) {
+    const holds = (col: number) => block.rows.some((row) => row[col]?.trim());
+    const dates = datesOf(labels, open, holds, titles);
+    if (!dates) {
+      const refusal = runsOn(labels) ? "uncertainDays" : labels.some((l) => l.day > last && holds(l.col)) ? "dayOutsideMonth" : "wrongMonth";
+      return { refusal, days: name(labels) };
+    }
+    const dated = labels.flatMap(({ col }, i) => (dates[i] ? [{ col, date: dates[i] }] : []));
+    if (new Set(dated.map((d) => d.date)).size < dated.length) return { refusal: "duplicateDay" };
+    for (const { col, date } of dated) if (!days.includes(date) && holds(col)) outside.add(date);
+    blocks.push({ ...block, days: dated.filter((d) => days.includes(d.date)), dayCols: labels.map((l) => l.col) });
+  }
+  return blocks.some((block) => block.days.length) ? { blocks, outside: [...outside].sort() } : { refusal: "wrongMonth" };
+}

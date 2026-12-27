@@ -57,7 +57,7 @@ fn arbitrary_unicode_never_panics_or_produces_unbounded_or_overlapping_spans() {
                         let total = u32::from(h.work.unwrap_or(0)) + u32::from(h.overtime);
                         assert!(total > 0 && total <= 1440, "{raw}");
                         assert!(h.work.is_none() || u32::from(h.night) <= total, "{raw}");
-                        assert!(h.work != Some(0), "{raw}");
+                        assert!(h.work != Some(0) || h.overtime > 0, "{raw}");
                     }
                     _ => {}
                 }

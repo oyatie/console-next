@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { describe, expect, test } from "vitest";
+import { attendanceRowTitles as titles, attendanceSheetWords as words } from "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json" with { type: "json" };
+import { readPaste } from "./grid";
+
+const daysOf = (month: string, length: number) => Array.from({ length }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+const october = daysOf("2026-10", 31);
+const sheet = (...lines: string[]) => lines.map((l) => l.split("|").join("\t")).join("\n");
+/** Read with the rows of hours released and, where a sheet has clock times only, without. */
+const read = (days: readonly string[], ...lines: string[]) => readPaste(sheet(...lines), ["20007", "20047"], days, { r: 0, c: 0 }, () => "WORK");
+const clocks = (days: readonly string[], ...lines: string[]) => readPaste(sheet(...lines), ["20007", "20047"], days, { r: 0, c: 0 });
+const values = (p: ReturnType<typeof read>) => Object.fromEntries(p.cells.map((x) => [`${x.r}/${x.date.slice(5)}`, x.value]));
+const run = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
+const row = (lead: string, cells: readonly string[]) => [lead, ...cells].join("|");
+const fill = (n: number, value: string) => Array.from({ length: n }, () => value);
+const BASIC = titles.basic[0]!;
+
+describe("the days of a pasted sheet", () => {
+  test("a second line of days starts a block with its own dates", () => {
+    const lines = [row("employeeno|name|rowtype", run(1, 16)), row(`20007|Kim|${BASIC}`, fill(16, "8")), row("||", run(17, 31)), row(`20007|Kim|${BASIC}`, fill(15, "7")), row(`20047|Lee|${BASIC}`, ["", "6"])];
+    const p = read(october, ...lines);
+    expect(p.cells).toHaveLength(32);
+    expect(values(p)).toMatchObject({ "0/10-01": "8h", "0/10-16": "8h", "0/10-17": "7h", "0/10-31": "7h", "1/10-18": "6h" });
+    expect(p).toMatchObject({ refusal: null, left: [], missing: [] });
+    // Someone who stands in the second half only does not land on the first.
+    const times = clocks(october, row("employeeno|name", run(1, 16)), row("20007|Kim", ["9-18"]), row("|", run(17, 31)), row("20047|Lee", ["10-19"]));
+    expect(values(times)).toEqual({ "0/10-01": "9-18", "1/10-17": "10-19" });
+  });
+
+  test("weekly blocks and a heading repeated on the next page keep their own days", () => {
+    const head = (days: readonly string[]) => row("employeeno|name|rowtype", days);
+    const p = read(october, head(run(1, 7)), row(`20007|Kim|${BASIC}`, ["8"]), "October 2|", head(run(8, 14)), row(`20007|Kim|${BASIC}`, ["7"]), head(run(8, 14)), row(`20047|Lee|${BASIC}`, ["6"]));
+    expect(values(p)).toEqual({ "0/10-01": "8h", "0/10-08": "7h", "1/10-08": "6h" });
+    expect(p.missing).toEqual([]);
+    // The last week, without its other titles.
+    expect(values(clocks(october, row("employeeno", ["1", "2"]), "20007|9-18|", "|30|31", "20007|10-19|"))).toEqual({ "0/10-01": "9-18", "0/10-30": "10-19" });
+  });
+
+  test("a row that may be days or hours refuses the sheet instead of moving the rows below it", () => {
+    const p = clocks(october, "employeeno|name|1|2|3", "20007|Kim|9-18||", "||8|9|", "20047|Lee|9-18||");
+    expect(p).toMatchObject({ cells: [], refusal: "uncertainDays", refusedDays: "8–9" });
+    // Decimals and numbers that do not count on are no days.
+    for (const hours of ["||1.5|2.5|", "||8|8|", "||9|8|", "|Lee|4|5|"]) expect(clocks(october, "employeeno|name|1|2|3", "20007|Kim|9-18||", hours).refusal, hours).not.toBe("uncertainDays");
+  });
+
+  test("a pay period from the 21st takes the days of the open month and names the others", () => {
+    const period = [...run(21, 30), ...run(1, 20)];
+    for (const p of [read(october, row("employeeno|name|rowtype", period), row(`20007|Kim|${BASIC}`, fill(30, "8"))), clocks(october, row("employeeno|name", period), row("20007|Kim", fill(30, "9-18")))]) {
+      expect(p.cells.map((x) => x.date)).toEqual(october.slice(0, 20));
+      expect(p.outside).toEqual(run(21, 30).map((d) => `2026-09-${d}`));
+    }
+    // Opened as September it is the other half, and the months may be written in the heading.
+    expect(clocks(daysOf("2026-09", 30), row("employeeno|name", period), row("20007|Kim", fill(30, "9-18"))).cells.map((x) => x.date.slice(5))).toEqual(run(21, 30).map((d) => `09-${d}`));
+    const written = clocks(october, row("employeeno|name", ["9/29", "30", "10/1", "2(Fri)"]), row("20007|Kim", fill(4, "9-18")));
+    expect([values(written), written.outside]).toEqual([{ "0/10-01": "9-18", "0/10-02": "9-18" }, ["2026-09-29", "2026-09-30"]]);
+  });
+
+  test("a run past the end of a month is read only where one month fits", () => {
+    // January: both December and January have 31 days.
+    const january = daysOf("2027-01", 31), period = [...run(21, 31), ...run(1, 20)], line = row("20007|Kim", fill(31, "9-18"));
+    expect(clocks(january, row("employeeno|name", period), line)).toMatchObject({ cells: [], refusal: "uncertainDays", refusedDays: "21–20" });
+    // Weekdays settle it: 21 December 2026 is a Monday.
+    const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const dated = clocks(january, row("employeeno|name", period), row("|", period.map((_, i) => names[i % 7]!)), line);
+    expect([dated.cells.length, dated.outside!.length, dated.cells[0]!.date]).toEqual([20, 11, "2027-01-01"]);
+    // A template that keeps its empty 31st: September or October cannot be told.
+    expect(clocks(october, row("employeeno|name", period), row("20007|Kim", [...fill(10, "9-18"), "", ...fill(20, "9-18")])).refusal).toBe("uncertainDays");
+    // Days out of order in one month are no run.
+    expect(values(clocks(october, "employeeno|15|1|3", "20007|12-20|9-18|10-19"))).toEqual({ "0/10-15": "12-20", "0/10-01": "9-18", "0/10-03": "10-19" });
+  });
+
+  test("weekdays that do not fit the open month say it is another one", () => {
+    for (const lines of [["employeeno|1(Tue)|2(Wed)", "20007|9-18|"], ["employeeno|1|2", "|Tue|Wed", "20007|9-18|"]]) expect(clocks(october, ...lines)).toMatchObject({ cells: [], refusal: "wrongMonth" });
+    expect(clocks(october, "employeeno|10/1(Tue)", "20007|9-18").refusal).toBe("uncertainDays");
+  });
+
+  test("a day the month does not have is passed over while it is empty", () => {
+    const november = daysOf("2026-11", 30), head = row("employeeno", run(1, 31));
+    expect(clocks(november, head, row("20007", ["9-18"])).cells).toHaveLength(1);
+    expect(clocks(november, head, row("20007", fill(31, "9-18"))).refusal).toBe("dayOutsideMonth");
+  });
+
+  test("a second person without a number in a sheet of clock times is not the one above", () => {
+    const head = "employeeno|name|rowtype|1|2", [came, went] = [words.clockIn[0]!, words.clockOut[0]!];
+    const pair = (who: string, from: string, to: string) => [`${who}|${came}|${from}`, `||${went}|${to}`];
+    expect(values(clocks(october, head, ...pair("20007|Kim", "9|", "18|")))).toEqual({ "0/10-01": "9-18" });
+    for (const who of ["|Kim", "|", "|Lee"]) expect(clocks(october, head, ...pair("20007|Kim", "9|", "18|"), ...pair(who, "|10", "|19")).refusal, who).toBe("employeeNumberRequired");
+    expect(clocks(october, "employeeno|name|1|2", "20007|Kim|9-18|", "|Lee||9-18").refusal).toBe("employeeNumberRequired");
+  });
+});

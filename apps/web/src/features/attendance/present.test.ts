@@ -6,7 +6,7 @@ import { koAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/k
 import { enAttendanceRecords } from "../../../../../packages/i18n/src/catalogs/en/attendance-records";
 import type { DraftCode } from "./domain/grammar";
 import { ApiError } from "./api";
-import { adjustedText, boardGroupMeta, closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, entryText, refusalText, subjectsLabel, toneCounts } from "./present";
+import { adjustedText, boardGroupMeta, closeCheckDetail, closeCheckLabel, closeRefusal, dateText, dayPaneHead, entryText, heldOn, refusalText, subjectsLabel, toneCounts } from "./present";
 
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
@@ -145,6 +145,23 @@ test("a day recorded as hours names its hours, words and missing clock times, an
   expect(entryText("SOMETHING_NEW", [])).toBe("SOMETHING_NEW");
   expect(toneCounts(["NO_SCHEDULE", "UNAPPROVED_EXCESS"], true)).toEqual({ blocking: 0, decision: 1, info: 1 });
   expect(toneCounts(["NO_SCHEDULE"])).toEqual({ blocking: 1, decision: 0, info: 0 });
+});
+
+test("what a day holds before a paste is its draft, else its record with the minutes beside its hours", async () => {
+  await loadCatalog("en");
+  expect(heldOn(undefined, undefined)).toBeUndefined();
+  const times = { kind: "TIMES" as const, segments: [{ start: 540, end: 1080 }] };
+  expect(heldOn(times, undefined)!.text).toBe(entryText("TIMES", times.segments));
+  expect(heldOn(times, undefined)!.same("0900-1800")).toBe(true);
+  expect(heldOn(times, undefined)!.same("9-19")).toBe(false);
+  // A draft is what the clerk typed, letter for letter.
+  expect(heldOn(times, "8-17")).toMatchObject({ text: "8-17" });
+  expect(heldOn(times, "8-17")!.same("9-18")).toBe(false);
+  // Minutes late were typed beside the hours: the same hours without them are not the same day.
+  const late = heldOn({ kind: "DECLARED", declared: { plain: 450, late: 30 } }, undefined)!;
+  expect(late.text).toContain(t("attendance.hours.extra.late"));
+  expect(late.same("7.5h")).toBe(false);
+  expect(heldOn({ kind: "DECLARED", declared: { plain: 450 } }, undefined)!.same("7.5h")).toBe(true);
 });
 
 test("a save receipt names the person and day the server split, gave a break or read holiday work on a rest day as work", async () => {

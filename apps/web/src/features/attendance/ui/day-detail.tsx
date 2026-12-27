@@ -10,19 +10,19 @@ import { LongTable, TableControl, type LongColumn } from "../../../ui/long-table
 import { rowIdOf } from "../../../ui/long-table/row-keys";
 import { Table } from "../../../ui/table";
 import { previewEntries, type BoardRow, type DayBoard, type DayWithPlannedVsActual } from "../api";
-import { baseOf, cellKey, draftState, readPaste, splitKey, type PasteResult } from "../domain/grid";
+import { baseOf, cellKey, draftState, readPaste, refusedOn, splitKey, takePaste, type PasteResult } from "../domain/grid";
 import { closed } from "../domain/month-state";
 import { duration } from "../domain/minutes";
-import { boardGroupMeta, entryText, refusalText, shiftText, useDeclaredHours } from "../present";
+import { boardGroupMeta, entryText, heldOn, refusalText, shiftText, useDeclaredHours } from "../present";
 import css from "./records.module.css";
 import { MarkChip } from "./mark-chip";
-import { PastePreviewSheet, type PastePerson } from "./paste-preview";
+import { PasteSheet, type PasteRead } from "./paste-sheet";
 import { PlannedVsActualCell } from "./planned-vs-actual-badge";
 import type { useDrafts } from "./use-drafts";
 import { usePreview } from "./use-preview";
 import { usePlanKinds } from "./use-plan-kinds";
 
-type PendingPaste = { scope: string; date: string; people: PastePerson[]; plan: PasteResult; bases: (string | null)[] };
+type PendingPaste = PasteRead & { scope: string; date: string };
 
 /**
  * Day · detailed (A3-entry): one row per person with the input in place. A paste of several rows matches them by
@@ -85,9 +85,9 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
       },
     },
   ];
-  const acceptPaste = () => {
+  const acceptPaste = (plan: PasteResult) => {
     if (!pasting) return;
-    if (pasting.scope !== store.scope || pasting.date !== date || pasting.plan.cells.some((cell) => {
+    if (pasting.scope !== store.scope || pasting.date !== date || plan.cells.some((cell) => {
       const person = pasting.people[cell.r];
       const row = person && rows.find((candidate) => candidate.employee_id === person.employee_id);
       return cell.date !== date || !row || row.own !== person.own || closed(row.month_state) !== person.closed;
@@ -97,21 +97,13 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
       return;
     }
     const currentRows = new Map(rows.map((row) => [row.employee_id, row] as const));
-    const next = { ...store.drafts };
-    let locked = 0;
-    for (const [i, cell] of pasting.plan.cells.entries()) {
-      const person = pasting.people[cell.r]!;
-      const row = currentRows.get(person.employee_id)!;
-      if (row.own || closed(row.month_state)) {
-        locked += 1;
-        continue;
-      }
-      const key = cellKey(person.employee_id, date);
-      next[key] = { value: cell.value, base: baseOf(store.drafts, key, pasting.bases[i] === undefined ? row.day.entry?.id ?? null : pasting.bases[i]!) };
-    }
+    const { drafts: next, locked } = takePaste(plan, store.drafts, declaredHours, (cell) => {
+      const row = currentRows.get(pasting.people[cell.r]!.employee_id);
+      return { key: cellKey(pasting.people[cell.r]!.employee_id, date), planKind: row?.day.plan.kind, base: pasting.base(cell), open: Boolean(row && !row.own && !closed(row.month_state)) };
+    });
     store.set(next);
     setPasting(null);
-    onNote(t("attendanceRecords.paste.matched", { rows: pasting.plan.matched + pasting.plan.missing.length, matched: pasting.plan.matched, missing: pasting.plan.missing.length, locked }));
+    onNote(t("attendanceRecords.paste.matched", { rows: plan.matched + plan.missing.length, matched: plan.matched, missing: plan.missing.length, locked }));
   };
   return (
     <div
@@ -124,14 +116,10 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         e.preventDefault();
         const rowId = e.target.closest<HTMLElement>("tr[data-id]")?.dataset.id ?? rowIdOf(e.target);
         const anchorRow = rows.findIndex((row) => row.employee_id === rowId);
-        const plan = readPaste(text, rows.map((r) => r.employee_number ?? null), [date], { r: Math.max(0, anchorRow), c: 0 }, declaredHours ? (r) => rows[r]!.day.plan.kind : undefined);
-        const people = rows.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state) }));
-        const bases = plan.cells.map((cell) => {
-          const row = rows[cell.r]!;
-          const key = cellKey(row.employee_id, date);
-          return baseOf(store.drafts, key, row.day.entry?.id ?? null);
-        });
-        setPasting({ scope: store.scope, date, people, plan, bases });
+        const read: PasteRead["read"] = (answers) => readPaste(text, rows.map((r) => r.employee_number ?? null), [date], { r: Math.max(0, anchorRow), c: 0 }, declaredHours ? (r) => rows[r]!.day.plan.kind : undefined, answers);
+        const people = rows.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), held: () => heldOn(row.day.entry, store.drafts[cellKey(row.employee_id, date)]?.value), refused: refusedOn(() => row.day.plan.kind, declaredHours) }));
+        const base: PasteRead["base"] = ({ r }) => baseOf(store.drafts, cellKey(rows[r]!.employee_id, date), rows[r]!.day.entry?.id ?? null);
+        setPasting({ scope: store.scope, date, people, read, base });
       }}
     >
       {printing ? <Table<BoardRow>
@@ -147,7 +135,7 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         {board.groups.map(g => <DetailGroup key={`${board.date}-${g.workplace_id}-${g.unit_id}`} group={g} columns={columns} query={query} meta={boardGroupMeta(g)} />)}
       </>}
 
-      {pasting && <PastePreviewSheet plan={pasting.plan} people={pasting.people} month={pasting.date.slice(0, 7)} onClose={() => setPasting(null)} onAccept={acceptPaste} />}
+      {pasting && <PasteSheet read={pasting.read} people={pasting.people} month={pasting.date.slice(0, 7)} onClose={() => setPasting(null)} onAccept={acceptPaste} />}
     </div>
   );
 }

@@ -8,8 +8,8 @@ import type { fillSchedule } from "./domain/grid";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
 import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
-import { declaredText, markTone } from "./domain/day";
-import { BUCKETS, totals, typedHours, type BucketKey } from "./domain/buckets";
+import { declaredText, markTone, saysTheSame } from "./domain/day";
+import { BUCKETS, EXTRAS, totals, typedHours, type BucketKey } from "./domain/buckets";
 
 type BoardGroup = Pick<DayBoard["groups"][number], "people" | "normal" | "no_schedule" | "marks" | "rest" | "on_leave">;
 /** How many people on a leave of absence were set apart from a head count; nothing when none were. */
@@ -127,6 +127,17 @@ export function entryText(kind: Entry["kind"], segments: readonly { start: numbe
   }
   const id = `attendanceRecords.entry.${kind}`;
   return isMessageId(id) ? t(id) : kind;
+}
+
+type Held = { kind?: Entry["kind"]; segments?: Entry["segments"]; declared?: DeclaredHours; break_minutes?: number };
+/** What a day holds before a paste: its unsaved draft, else its record. `same`: whether a value says just that. */
+export function heldOn(entry: Held | undefined, draft: string | undefined) {
+  if (draft !== undefined) return { text: draft, same: (value: string) => value === draft };
+  if (!entry?.kind) return undefined;
+  const { kind, segments = [], declared } = entry;
+  // Minutes late or away were typed beside the hours, and a value without them drops them.
+  const extras = EXTRAS.flatMap((k) => (declared?.[k] ? [`${t(`attendance.hours.extra.${k}`)} ${typedHours(declared[k])}`] : []));
+  return { text: [entryText(kind, segments, declared, entry.break_minutes), ...extras].join(" · "), same: (value: string) => !extras.length && saysTheSame(entry, value) };
 }
 
 const ADJUSTED = { SPLIT: "attendance.hours.adjusted.split", BREAK_ADDED: "attendance.hours.adjusted.break", REST_DAY_NOT_HOLIDAY: "attendance.hours.adjusted.restDay" } as const;
