@@ -38,10 +38,14 @@ pub struct EntryRead {
     /// Hours recorded without clock times, as typed (`kind` DECLARED only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declared: Option<Declared>,
-    /// The break a save added to clock times on a day with no work schedule. The times stay as
-    /// entered; the break applies only while the day has no schedule.
+    /// The break that comes off the times in place of the planned one: typed after them, or
+    /// added by the save on a day with no work schedule, where it applies only while the day
+    /// has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub break_minutes: Option<u16>,
+    /// The minutes the times leave out themselves; see `attendance_entries.gap_minutes`.
+    #[serde(skip)]
+    pub gap_minutes: Option<u16>,
     pub source: String,
     pub evidence_kind: String,
     pub reason: Option<String>,

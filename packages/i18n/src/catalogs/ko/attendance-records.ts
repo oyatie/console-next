@@ -1,9 +1,11 @@
 // Korean copy for `attendanceRecords.` ids: 월간 근무표 (A3), 일별 (A1, A3-entry), 하루 창, 정정 · 기록 취소 · 일괄 취소,
 // 개인 근태 카드 (A7). Rules: the header of ../ko.ts, packages/i18n/GUIDE.md and docs/design/copy-conventions.md.
+import { koAttendanceGrammar } from "../attendance-grammar/ko";
 import { koAttendancePaste } from "../attendance-paste/ko";
 import type { enAttendanceRecords } from "../en/attendance-records";
 export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, string> = {
   ...koAttendancePaste,
+  ...koAttendanceGrammar,
   "attendanceRecords.drafts.unavailable": "초안을 이 탭에 보관하지 못했습니다 · 새로고침하기 전에 근태를 저장하십시오",
   "attendanceRecords.drafts.unreadable": "보관한 초안을 읽지 못했습니다 · 원본은 그대로 남아 있습니다 · 새 입력은 새로고침 전에 저장하십시오",
   "attendanceRecords.back": "돌아가기",
@@ -54,9 +56,6 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.paste.left.rowsClash": "같은 날의 행이 서로 맞지 않습니다 · 표를 확인하고 그 날을 입력하십시오",
   "attendanceRecords.paste.left.noBasicHours": "표에 이 날의 기본 시간이 없습니다 · 그 날을 입력하십시오",
   "attendanceRecords.paste.preview.stale": "미리보기를 연 뒤 단위나 달력이 바뀌었습니다 · 다시 붙여넣어 확인하십시오",
-  "attendanceRecords.grammar.label": "근태 기록 입력 방법",
-  "attendanceRecords.grammar.hint": "9-18 · 9:30-18:15 · 22-6+ (다음 날 퇴근) · 9-12,13-18 (외출) · 7:52- (출근만) · = (소정대로) · x (결근) · o (외근) · 출장",
-  "attendanceRecords.grammar.hoursHint": "출퇴근 시각 없이 시간으로: 8h · 8시간 30분 · 8+2 (연장 2시간) · +2 (소정에 2시간 더) · 8h 휴일 (휴일근로) · 8h 야간 2h (그중 야간 2시간)",
   "attendanceRecords.grid.label": "월간 근무표",
   "attendanceRecords.grid.number": "사번",
   "attendanceRecords.scope.personUnavailable": "조회할 수 있는 해당 직원의 근태가 없습니다",
@@ -285,7 +284,7 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.refusal.entry_not_found": "이 기록을 찾을 수 없습니다 · 다시 불러오십시오",
   "attendanceRecords.refusal.batch_not_found": "이 저장을 찾을 수 없습니다 · 다시 불러오십시오",
   "attendanceRecords.longSpan.title": "긴 근무 기록 확인",
-  "attendanceRecords.longSpan.confirm": "{cell} · {value} · 확인 기준 {minutes}분을 넘는 기록을 원본과 대조했습니다",
+  "attendanceRecords.longSpan.confirm": "{cell} · {value} · {span} · 확인 기준 {minutes}분을 넘는 기록을 원본과 대조했습니다",
   "attendanceRecords.save.previewFailed": "저장할 내용을 확인하지 못했습니다 · 다시 시도하십시오",
   "attendanceRecords.month.closed": "{month} 근태는 마감되어 읽기만 할 수 있습니다 · 변경하려면 기간 잠금 해제를 요청합니다",
   "attendanceRecords.month.closedNoLock": "{month} 근태는 사업장 마감되어 읽기만 할 수 있습니다 · 이 달을 잠근 기간 잠금이 없어, 기간 잠금 화면에서 이 달을 잠근 뒤 잠금 해제를 요청합니다",

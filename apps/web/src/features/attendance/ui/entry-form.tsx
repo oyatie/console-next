@@ -13,10 +13,13 @@ import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { commitLabel } from "../../../ui/composer/actions";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { approvalChanged, correctEntry, previewEntries, saveEntries, voidEntry, type Day, type Entry } from "../api";
-import { lowersShown, parseDraft } from "../domain/grammar";
+import { valueOf } from "../domain/entry-value";
+import { LONGEST_VALUE, parseDraft } from "../domain/grammar";
+import { duration } from "../domain/minutes";
 import { clockedText, dateText, entryText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
 import { ApprovesLine } from "./approves-line";
+import { CountedChange } from "./counted-change";
 import { usePreview } from "./use-preview";
 import { EvidenceField } from "./evidence-field";
 import s from "./records.module.css";
@@ -24,14 +27,16 @@ import s from "./records.module.css";
 /**
  * record of an empty or voided day, or correction (A3-correct) or void (A3-void) of one saved entry, docked where the day
  * sheet was. A record needs no reason and shows the clock times it is to take in. reason and evidence start
- * empty; a correction that lowers what was recorded needs its evidence (the server says so too). Both keep the old value in
+ * empty; a correction shows what it changes in the hours counted, and one that lowers them needs its evidence (the server says so too). Both keep the old value in
  * the history; a void is undone by recording the day again (record again).
  */
-export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind, variant = "dock", onClose, onDone }: {
+export function EntryForm({ mode, entry, clock, counted, employeeId, name, date, planKind, variant = "dock", onClose, onDone }: {
   mode: "record" | "correct" | "void";
   /** Absent only from a day being recorded for the first time. */
   entry: Entry | null;
   clock?: Day["clock"];
+  /** What the server counts for the day now. */
+  counted?: Day["planned_vs_actual"];
   employeeId: string;
   name: string;
   date: string;
@@ -43,7 +48,10 @@ export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind
   useLiveHold(variant === "pane");
   const [confirmed, setConfirmed] = useState(false);
   const declaredHours = useDeclaredHours();
-  const [value, setValue] = useState("");
+  // A correction starts from the times and the break the day has, so what is not changed stays.
+  const saved = mode === "correct" && entry ? valueOf(entry) : "";
+  const [text, setText] = useState(saved);
+  const value = text.trim() === saved ? "" : text;
   const [reason, setReason] = useState("");
   const [evidence, setEvidence] = useState(EMPTY_EVIDENCE);
   const syntax = value.trim() ? parseDraft(value, undefined, false, { kind: planKind, hours: declaredHours }) : null;
@@ -57,9 +65,8 @@ export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind
   const parsed = value.trim() ? parseDraft(value, cell?.long_span_minutes, confirmed, { kind: planKind, hours: declaredHours }) : null;
   const unconfirmed = cell?.long_span_minutes === undefined ? null : parseDraft(value, cell.long_span_minutes, false, { kind: planKind, hours: declaredHours });
   const needsConfirmation = unconfirmed && !unconfirmed.ok && unconfirmed.code === "span_too_long";
-  const before = entry && entryText(entry.kind, entry.segments, entry.declared, entry.break_minutes);
+  const before = entry && entryText(entry);
   const ev = evidenceOf(evidence);
-  const lowers = !recording && entry && parsed?.ok && lowersShown(entry, parsed.entry, cell?.after?.entry?.break_minutes);
   const run = useCommand({
     run: (_: void, key: string) =>
       recording ? saveEntries({ cells: [{ ...input, approves_minutes: approves || undefined }], source: "MANUAL", evidence: ev! }, key)
@@ -102,13 +109,13 @@ export function EntryForm({ mode, entry, clock, employeeId, name, date, planKind
         : <p>{t("attendanceRecords.correct.before", { value: before! })}</p>}
       {!voiding && (
         <Field label={t(recording ? "attendanceRecords.day.recorded" : "attendanceRecords.correct.after")} required hint={declaredHours ? `${t("attendanceRecords.grammar.hint")} · ${t("attendanceRecords.grammar.hoursHint")}` : t("attendanceRecords.grammar.hint")} error={parsed && !parsed.ok ? refusalText(parsed.code) : undefined}>
-          {(p) => <TextInput {...p} value={value} maxLength={40} onChange={(e) => { setValue(e.target.value); setConfirmed(false); }} />}
+          {(p) => <TextInput {...p} value={text} maxLength={LONGEST_VALUE} onChange={(e) => { setText(e.target.value); setConfirmed(false); }} />}
         </Field>
       )}
       {!voiding && needsConfirmation && <Checks label={t("attendanceRecords.longSpan.title")}
-        items={[{ id: "value", label: t("attendanceRecords.longSpan.confirm", { cell: `${name} · ${dateText(date)}`, value, minutes: cell!.long_span_minutes! }) }]}
+        items={[{ id: "value", label: t("attendanceRecords.longSpan.confirm", { cell: `${name} · ${dateText(date)}`, value, span: duration(unconfirmed.span!), minutes: cell!.long_span_minutes! }) }]}
         value={confirmed ? ["value"] : []} onChange={(v) => setConfirmed(v.includes("value"))} isDisabled={run.isPending} />}
-      {lowers && <p className="muted">{t("attendanceRecords.correct.lowerNeedsEvidence")}</p>}
+      {mode === "correct" && <CountedChange before={counted} after={preview.data?.cells[0]?.after?.planned_vs_actual} />}
       {!recording && <Field label={t("attendanceRecords.correct.reason")} required>
         {(p) => <TextArea {...p} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />}
       </Field>}

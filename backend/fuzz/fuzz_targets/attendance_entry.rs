@@ -12,7 +12,7 @@ fuzz_target!(|data: &[u8]| {
     let limit = u32::from(policy) * 6 + 1;
     let confirmed = parse(raw, limit, true);
     let unconfirmed = parse(raw, limit, false);
-    if let Ok(Entry::Times(spans)) = &confirmed {
+    if let Ok(Entry::Times(spans, _)) = &confirmed {
         assert!(!spans.is_empty());
         assert!(spans[0].start < 1440);
         assert!(spans.iter().all(|w| w.start < w.end && w.end <= 2880));

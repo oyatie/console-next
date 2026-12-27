@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { amountOf, bucketsOf, hoursBody, durationOf, lineRefusal, linesOf, overtimeMinutesOf, totals, type Line } from "./buckets";
+import { amountOf, bucketsOf, countedChanges, durationOf, hoursBody, lineRefusal, linesOf, overtimeMinutesOf, totals, type Line } from "./buckets";
 
 const line = (id: number, amount: string, flags: Partial<Pick<Line, "overtime" | "night" | "holiday">> = {}): Line =>
   ({ id, amount, overtime: false, night: false, holiday: false, ...flags });
@@ -61,4 +61,13 @@ test("approved overtime is whole minutes, typed as hours and minutes or hours th
   expect(["1:20", "1.5", "1h20m", "80m"].map(overtimeMinutesOf)).toEqual([80, 90, 80, 80]);
   // 1.3333 hours is 79.998 minutes: refused rather than rounded to 80.
   expect(["1.3333", "0", "", "abc", "18-19"].map(overtimeMinutesOf)).toEqual([null, null, null, null, null]);
+});
+
+test("a correction names only the figures the day is counted by that change", () => {
+  const day = (worked: number, overtime = 0, night = 0, holiday = 0) => ({ actual_worked_minutes: worked, overtime_minutes: overtime, night_minutes: night, holiday_minutes: holiday });
+  // 18-03 with two hours of break: as many hours as before, thirty minutes fewer of them at night.
+  expect(countedChanges(day(420, 0, 240), day(420, 0, 210))).toEqual([{ key: "night", before: 240, after: 210 }]);
+  expect(countedChanges(day(540, 60), day(480))).toEqual([{ key: "worked", before: 540, after: 480 }, { key: "overtime", before: 60, after: 0 }]);
+  expect(countedChanges(day(480, 0, 0, 480), day(480))).toEqual([{ key: "holiday", before: 480, after: 0 }]);
+  expect(countedChanges(day(480), day(480))).toEqual([]);
 });

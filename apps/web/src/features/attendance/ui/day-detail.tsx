@@ -10,6 +10,7 @@ import { LongTable, TableControl, type LongColumn } from "../../../ui/long-table
 import { rowIdOf } from "../../../ui/long-table/row-keys";
 import { Table } from "../../../ui/table";
 import { previewEntries, type BoardRow, type DayBoard, type DayWithPlannedVsActual } from "../api";
+import { LONGEST_VALUE } from "../domain/grammar";
 import { baseOf, cellKey, draftState, readPaste, refusedOn, splitKey, takePaste, type PasteResult } from "../domain/grid";
 import { closed } from "../domain/month-state";
 import { duration } from "../domain/minutes";
@@ -66,12 +67,12 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
         if (r.own) return t("attendanceRecords.grid.ownRow");
         return (
           <Field label={t("attendanceRecords.detail.inputFor", { name: r.name })} required={null} error={s && !s.ok ? refusalText(s.code) : undefined}>
-            {(p) => <TableControl><TextInput {...p} readOnly={closed(r.month_state)} aria-describedby={[grammarHintId, p["aria-describedby"]].filter(Boolean).join(" ")} value={d?.value ?? ""} placeholder={undefined} maxLength={40} onChange={(e) => store.put(k, e.target.value.trim() ? { value: e.target.value, base: baseOf(store.drafts, k, r.day.entry?.id ?? null) } : null)} /></TableControl>}
+            {(p) => <TableControl><TextInput {...p} readOnly={closed(r.month_state)} aria-describedby={[grammarHintId, p["aria-describedby"]].filter(Boolean).join(" ")} value={d?.value ?? ""} placeholder={undefined} maxLength={LONGEST_VALUE} onChange={(e) => store.put(k, e.target.value.trim() ? { value: e.target.value, base: baseOf(store.drafts, k, r.day.entry?.id ?? null) } : null)} /></TableControl>}
           </Field>
         );
       },
     },
-    { id: "recorded", width: 160, header: t("attendanceRecords.detail.recorded"), cell: (r) => (r.day.entry ? entryText(r.day.entry.kind, r.day.entry.segments, r.day.entry.declared) : "–") },
+    { id: "recorded", width: 160, header: t("attendanceRecords.detail.recorded"), cell: (r) => (r.day.entry ? entryText(r.day.entry) : "–") },
     { id: "recognised", width: 160, header: t("attendanceRecords.detail.recognised"), cell: recognised },
     { id: "result", width: 160, header: t("attendanceRecords.detail.result"), cell: (r) => r.day.marks.filter(m => m !== "NO_SCHEDULE").map((m) => <MarkChip key={m} mark={m} />) },
     { id: "source", width: 160, header: t("attendanceRecords.detail.source"), cell: (r) => (r.day.entry ? <Chip>{t(`attendanceRecords.source.${r.day.entry.source}`)}</Chip> : "–") },

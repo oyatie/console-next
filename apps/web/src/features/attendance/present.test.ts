@@ -11,7 +11,7 @@ import { adjustedText, boardGroupMeta, closeCheckDetail, closeCheckLabel, closeR
 test("every parser and cell refusal has its own copy in both locales", async () => {
   const parseCodes = {
     overtime_typed: true, entry_unreadable: true, overnight_without_marker: true,
-    span_too_long: true, spans_overlap: true, status_is_derived: true,
+    span_too_long: true, spans_overlap: true, break_in_minutes: true, break_outside_times: true, entry_too_long: true, status_is_derived: true,
     hours_without_times: true, excel_fraction: true, code_ambiguous: true,
     activity_not_stored: true,
     schedule_change_needed: true, already_day_off: true, no_shift_to_copy: true,
@@ -138,11 +138,11 @@ test("the day board sets people on a leave of absence apart from its head count 
 test("a day recorded as hours names its hours, words and missing clock times, and a missing schedule only informs", async () => {
   await loadCatalog("ko");
   const declared = (hours: string) => t("attendanceRecords.entry.declared", { hours });
-  expect(entryText("DECLARED", [], { plain: 480, overtime: 60, overtime_night: 60 }))
+  expect(entryText({ kind: "DECLARED", segments: [], declared: { plain: 480, overtime: 60, overtime_night: 60 } }))
     .toBe(declared(`8h+2 ${t("attendanceRecords.entry.declaredNight", { hours: "1h" })}`));
-  expect(entryText("DECLARED", [], { holiday: 300 }))
+  expect(entryText({ kind: "DECLARED", segments: [], declared: { holiday: 300 } }))
     .toBe(declared(`5h ${t("attendanceRecords.entry.declaredHoliday")}`));
-  expect(entryText("SOMETHING_NEW", [])).toBe("SOMETHING_NEW");
+  expect(entryText({ kind: "SOMETHING_NEW", segments: [] })).toBe("SOMETHING_NEW");
   expect(toneCounts(["NO_SCHEDULE", "UNAPPROVED_EXCESS"], true)).toEqual({ blocking: 0, decision: 1, info: 1 });
   expect(toneCounts(["NO_SCHEDULE"])).toEqual({ blocking: 1, decision: 0, info: 0 });
 });
@@ -151,9 +151,13 @@ test("what a day holds before a paste is its draft, else its record with the min
   await loadCatalog("en");
   expect(heldOn(undefined, undefined)).toBeUndefined();
   const times = { kind: "TIMES" as const, segments: [{ start: 540, end: 1080 }] };
-  expect(heldOn(times, undefined)!.text).toBe(entryText("TIMES", times.segments));
+  expect(heldOn(times, undefined)!.text).toBe(entryText(times));
   expect(heldOn(times, undefined)!.same("0900-1800")).toBe(true);
   expect(heldOn(times, undefined)!.same("9-19")).toBe(false);
+  // A break typed with the times is part of what the day says.
+  const rested = heldOn({ ...times, break_minutes: 0 }, undefined)!;
+  expect(rested.text).toBe(entryText({ ...times, break_minutes: 0 }));
+  expect([rested.same("9-18/0"), rested.same("9-18"), rested.same("9-18/60"), heldOn(times, undefined)!.same("9-18/0")]).toEqual([true, false, false, false]);
   // A draft is what the clerk typed, letter for letter.
   expect(heldOn(times, "8-17")).toMatchObject({ text: "8-17" });
   expect(heldOn(times, "8-17")!.same("9-18")).toBe(false);

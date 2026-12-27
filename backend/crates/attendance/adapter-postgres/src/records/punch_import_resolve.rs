@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::people::People;
 use crate::records::cells::{Judged, Judging, Outcome, judge};
+use crate::records::day::typed_break;
 use crate::records::entries;
 use crate::schedule::{ScheduleStoreError, codes};
 
@@ -171,21 +172,28 @@ pub(super) async fn held_errors(
 }
 
 /// Takes out of the import the days that hold typed hours, whatever the punches would have
-/// made of them: a punch never replaces hours someone typed. Runs after `judge`, so a day
-/// outside the caller's scope has already been refused as any other row is and is never
-/// listed here.
-pub(super) fn keep_declared(
+/// made of them: a punch never replaces hours someone typed. A day whose times it repeats
+/// keeps the break typed with them, of which a device file says nothing. Runs after `judge`,
+/// so a day outside the caller's scope has already been refused as any other row is and is
+/// never listed here.
+pub(super) fn keep_typed(
     judged: &mut Vec<Judged>,
     built: &[BuiltCell],
     current: &HashMap<(Uuid, Date), EntryRead>,
 ) -> Vec<PunchImportDeclaredKept> {
     let mut kept = Vec::new();
-    judged.retain(|j| {
+    judged.retain_mut(|j| {
         let key = (j.cell.employee_id, j.cell.work_date);
-        let typed = current
-            .get(&key)
-            .is_some_and(|e| e.kind == EntryKind::Declared);
-        if !typed {
+        let Some(held) = current.get(&key) else {
+            return true;
+        };
+        if held.kind != EntryKind::Declared {
+            let repeats = matches!(&j.outcome, Outcome::Write(w) if w.repeats(held));
+            if repeats && typed_break(held).is_some() {
+                j.outcome = Outcome::Unchanged;
+                j.after = j.before;
+                (j.preview.status, j.preview.after) = ("UNCHANGED", None);
+            }
             return true;
         }
         if let Some(b) = built
@@ -330,7 +338,7 @@ mod tests {
                     outcome: if is_long {
                         Outcome::Refused("span_too_long")
                     } else {
-                        Outcome::Write(crate::records::cells::Write {
+                        Outcome::Write(crate::records::write::Write {
                             kind: EntryKind::Times,
                             segments: vec![Window {
                                 start: 540,
@@ -338,6 +346,7 @@ mod tests {
                             }],
                             declared: None,
                             break_minutes: None,
+                            gap_minutes: None,
                         })
                     },
                     preview: CellPreview {

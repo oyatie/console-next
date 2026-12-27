@@ -49,11 +49,11 @@ export function declaredText(d: Buckets): string {
 }
 
 /** Whether a typed value says what is recorded already. A value that reads the schedule is never known to. */
-export function saysTheSame(held: { kind?: string; segments?: readonly Window[]; declared?: Buckets }, value: string): boolean {
+export function saysTheSame(held: { kind?: string; segments?: readonly Window[]; declared?: Buckets; break_minutes?: number }, value: string): boolean {
   const read = parseDraft(value, undefined, false, { hours: true });
   if (!read.ok || read.entry.kind !== held.kind) return false;
   const { entry } = read;
-  if (entry.kind === "TIMES") return JSON.stringify(entry.spans.map((w) => [w.start, w.end])) === JSON.stringify(held.segments?.map((w) => [w.start, w.end]));
+  if (entry.kind === "TIMES") return entry.rest === held.break_minutes && JSON.stringify(entry.spans.map((w) => [w.start, w.end])) === JSON.stringify(held.segments?.map((w) => [w.start, w.end]));
   if (entry.kind === "CLOCK_IN_ONLY") return entry.start === held.segments?.[0]?.start;
   if (entry.kind !== "DECLARED") return entry.kind === "ABSENT" || entry.kind === "OUTSIDE_WORK" || entry.kind === "BUSINESS_TRIP";
   const sum = totals(held.declared ?? {});
