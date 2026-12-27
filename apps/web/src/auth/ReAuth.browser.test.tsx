@@ -20,6 +20,7 @@ beforeAll(async () => {
         import {createElement as h,useState} from 'react'; import {createRoot} from 'react-dom/client';
         import {configure,session} from '@console/api'; import {loadCatalog} from '@console/i18n';
         import {registerDraft} from '/apps/web/src/lib/react/draft-owner.ts';
+        import {useRoutePresentation} from '/apps/web/src/lib/react/announce.ts';
         import {consentDestination} from '/apps/web/src/lib/react/session.ts';
         import {IdleGuard} from '/apps/web/src/auth/IdleGuard.tsx';
         import '/apps/web/src/app.css';
@@ -53,7 +54,8 @@ beforeAll(async () => {
         }
         // A screen with a sheet over it, as the app draws one beside the router's root.
         if(search.has('screen')) {
-          view=h('div',null,h('main',null,h('h1',null,'Pay register'),h('b',{style:{visibility:'visible'}},'2,857,500'),h('input',{'aria-label':'Note'})),h(Recovery));
+          const Screen=({children})=>{ useRoutePresentation('/screen',true); return children; };
+          view=h('div',null,h(Screen,null,h('main',null,h('h1',null,'Pay register'),h('b',{style:{visibility:'visible'}},'2,857,500'),h('input',{'aria-label':'Note'}))),h(Recovery));
           document.body.insertAdjacentHTML('beforeend','<div class="overlay" id="sheet">Account number</div>');
         }
         // The app's font policy and boot (main.tsx) never swap a face into a drawn screen; this server keeps the upstream swap
@@ -110,12 +112,18 @@ test("an ended session shows nothing of the screen or the sheet over it, and the
     return opacity;
   }));
   expect(await shown()).toEqual([1, 1]);
+  await expect.poll(() => page.title()).toBe("Pay register · Console");
   await page.evaluate(() => (window as unknown as Ended).end("session_idle_expired"));
   await page.getByRole("dialog").waitFor();
   expect(await shown()).toEqual([0, 0]);
+  // Not the name of the record, also when the page behind changes meanwhile.
+  await page.evaluate(() => { document.querySelector("h1")!.textContent = "Another person"; });
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.title()).toBe(t("app.name"));
   expect(await page.getByRole("dialog").evaluate(el => getComputedStyle(el.closest(".overlay")!).opacity)).toBe("1");
   await page.evaluate(() => (window as unknown as Ended).signInAgain());
   await expect.poll(shown).toEqual([1, 1]);
+  await expect.poll(() => page.title()).toBe("Another person · Console");
   expect(await note.inputValue()).toBe("half a note");
   await expect.poll(() => note.evaluate(el => el === document.activeElement)).toBe(true);
 });
