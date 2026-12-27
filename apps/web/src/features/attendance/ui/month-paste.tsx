@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "react";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import type { GridRow } from "../api";
 import { baseOf, cellFacts, cellKey, cellOn, leftOut, readPaste, tally, type PasteResult, type Skipped } from "../domain/grid";
 import { closed } from "../domain/month-state";
 import { withLeft } from "../present";
-import { PastePreviewSheet, type PastePerson } from "./paste-preview";
+import type { PastePerson } from "./paste-preview";
 import type { useDrafts } from "./use-drafts";
 
+const PastePreviewSheet = lazy(() => chunk(import("./paste-preview")).then((m) => ({ default: m.PastePreviewSheet })));
 type PendingPaste = { scope: string; month: string; people: PastePerson[]; plan: PasteResult; bases: (string | null)[] };
 
 /** ⌘V while the month grid has the focus: rows by employee number, one row across from the focused cell, shown first and then taken as drafts. */
@@ -82,5 +84,5 @@ export function MonthPaste({ table, rows, days, focus: f, held, heldNote, store,
     window.addEventListener("paste", paste);
     return () => window.removeEventListener("paste", paste);
   }, [table, days, store]);
-  return pasting && <PastePreviewSheet plan={pasting.plan} people={pasting.people} month={pasting.month} onClose={() => setPasting(null)} onAccept={acceptPaste} />;
+  return pasting && <Suspense fallback={null}><PastePreviewSheet plan={pasting.plan} people={pasting.people} month={pasting.month} onClose={() => setPasting(null)} onAccept={acceptPaste} /></Suspense>;
 }
