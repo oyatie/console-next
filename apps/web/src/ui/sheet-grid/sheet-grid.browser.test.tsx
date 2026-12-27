@@ -22,6 +22,7 @@ beforeAll(async () => {
       await loadCatalog('en');
       const columns = [
         { key: 'unit', header: 'Unit', options: ['DevOps', 'Ops', 'Seoul Head Office'], cell: (row, r) => ({ label: 'Unit ' + (r + 1), value: row.unit }) },
+        { key: 'team', header: 'Team', options: [String.fromCharCode(...Array.from({ length: 28 }, (_, i) => 0xac00 + 588 * (i % 19)))], cell: (row, r) => ({ label: 'Team ' + (r + 1), value: row.team ?? '' }) },
         { key: 'sex', header: 'Sex', options: ['Male', 'Female'], listed: true, cell: (row, r) => ({ label: 'Sex ' + (r + 1), value: row.sex }) },
       ];
       function Harness() {
@@ -215,6 +216,30 @@ test("when the row of a cell only stood on leaves, the next letters go to nobody
   await page.keyboard.type("Cook");
   await page.keyboard.press("Enter");
   expect(await written()).toEqual([[next, "Cook"]]);
+});
+
+test("Korean typed beside a long option of a narrow column is kept as it was typed", async () => {
+  const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
+  const ime = page.context().browser()!.browserType().name() === "chromium" ? await page.context().newCDPSession(page) : null;
+  // Above the phone's width, where a column does not grow with what it shows.
+  await page.setViewportSize({ width: 820, height: 800 });
+  await show("unit", "team", "sex");
+  const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[1]!.id), all))));
+  // The option begins with them, so the list stays open beside the text.
+  const syllables = [0, 1, 2].map((n) => String.fromCharCode(0xac00 + 588 * n));
+  await cell(1, 1).click();
+  for (const text of syllables) {
+    await ime?.send("Input.imeSetComposition", { text, selectionStart: 1, selectionEnd: 1 });
+    await page.keyboard.insertText(text);
+  }
+  await expect(cell(1, 1).locator("input")).toHaveValue(syllables.join(""));
+  const option = cell(1, 1).getByRole("option"), width = (part: typeof option) => part.evaluate((e) => e.getBoundingClientRect().width);
+  await expect(option).toBeInViewport();
+  expect(await width(option)).toBeGreaterThan(await width(cell(1, 1)));
+  await page.keyboard.press("Enter");
+  expect(await written()).toEqual([[id, syllables.join("")]]);
+  await show("unit", "sex");
+  await page.setViewportSize({ width: 1280, height: 800 });
 });
 
 test("Korean text still being composed stays with its row when the list changes", async () => {
