@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use time::Date;
 use uuid::Uuid;
 
+time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CloseChecks {
     pub open_exceptions: i64,
@@ -89,7 +91,9 @@ pub struct CloseCheckRead {
 /// Days before the company started that some people have neither a record nor a schedule for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DaysBeforeStart {
+    #[serde(with = "iso_date")]
     pub from: Date,
+    #[serde(with = "iso_date")]
     pub to: Date,
     /// How many of the days from `from` to `to` each of them is short of.
     pub days: i64,
