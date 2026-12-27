@@ -74,6 +74,17 @@ export function fillTemplate(directory = MIGRATIONS, run = psql) {
   return known ? 0 : count;
 }
 
+// Roles belong to the server, not to a copy: what one test leaves changed, every later test meets.
+export const serverRoles = (run = psql) => run("", `SELECT to_jsonb(r) - 'oid' - 'rolpassword' FROM pg_roles r
+UNION ALL SELECT jsonb_build_object('role', roleid::regrole, 'member', member::regrole, 'grantor', grantor::regrole,
+  'admin', admin_option, 'inherit', inherit_option, 'set', set_option) FROM pg_auth_members ORDER BY 1`).split("\n");
+
+export function roleChanges(before, run = psql) {
+  const after = serverRoles(run);
+  return [...before.filter(role => !after.includes(role)).map(role => `- ${role}`),
+    ...after.filter(role => !before.includes(role)).map(role => `+ ${role}`)];
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, directory] = process.argv.slice(2);
   assert.ok(["migrated", "empty"].includes(mode), "usage: test-database-template.mjs migrated|empty [migrations directory]");

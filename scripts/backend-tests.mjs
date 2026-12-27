@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasItsLimit } from "./backend-measurements.mjs";
 import { stripRustCommentsAndStringLiterals } from "./check-executed-tests-cfg.mjs";
-import { fillTemplate, useEmptyTemplate } from "./test-database-template.mjs";
+import { fillTemplate, roleChanges, serverRoles, useEmptyTemplate } from "./test-database-template.mjs";
 
 const DATABASE_TEST = /#\s*\[\s*sqlx\s*::\s*test\b/;
 // Without a migrator (`migrations = false`, or no argument) the test expects a database with nothing in it.
@@ -430,21 +430,28 @@ function main() {
     label = "non-database";
   }
   writeFileSync(path.join(report, "inventory.json"), JSON.stringify(artifact, null, 2) + "\n");
-  // sqlx keeps the database of a failed test, 54 MB each: end a broken run before they fill the server's 4 GB of memory.
-  const failures = command.database ? ["--max-fail", "40"] : ["--no-fail-fast"];
+  // sqlx keeps the database of a failed test, 54 MB each: end a broken stage before they fill the server's 4 GB of memory.
+  const failures = command.database ? ["--max-fail", "30"] : ["--no-fail-fast"];
   const results = [];
   // A run that was killed may have left the migrated template in use.
   if (runs.some((run) => run.copied)) useEmptyTemplate();
   for (const run of runs) {
     if (run.first && run.name.startsWith("default")) pruneTargetExecutables(metadata.target_directory);
+    let roles, changedRoles = [];
     if (run.copied) {
       const filling = performance.now();
       summary(`Migrated test database: ${fillTemplate()} migrations applied in ${((performance.now() - filling) / 1000).toFixed(1)}s; ${run.tests.length} tests start from a copy.`, env);
+      roles = serverRoles();
     }
     rmSync(path.join(report, "junit.xml"), { force: true });
     const runStarted = performance.now();
     const result = spawnSync("cargo", ["nextest", "run", ...run.args, ...failures, "--retries", "0", "--run-ignored", "default", "-E", run.filter ?? exactFilter(run.tests)], { ...options, stdio: "inherit" });
-    if (run.copied) useEmptyTemplate();
+    if (run.copied) {
+      useEmptyTemplate();
+      // Migrations check the roles, but on a copy they no longer run after every test.
+      changedRoles = roleChanges(roles);
+      if (changedRoles.length) summary(`Tests of ${run.name} left server roles changed:\n${changedRoles.join("\n")}`, env);
+    }
     assert.ifError(result.error);
     if (command.binaries) summary(`Shard ${command.shard} ${run.name} extraction and execution: ${((performance.now() - runStarted) / 1000).toFixed(1)}s.`, env);
     // Extracted binaries fill the disk most just after a run; report it before pruning.
@@ -453,11 +460,16 @@ function main() {
     if (command.database) renameSync(path.join(report, "junit.xml"), path.join(report, `junit-${run.name}.xml`));
     const counts = attributes(xml.match(/<testsuites\s[^>]*>/)?.[0] ?? "");
     summary(`JUnit ${run.name}: ${counts.tests ?? "missing"} executed, ${counts.failures ?? "missing"} failures, ${counts.errors ?? "missing"} errors.`, env);
-    results.push({ result, tests: run.tests, xml });
+    const missing = run.tests.length - Number(counts.tests ?? 0);
+    if (missing > 0) summary(`${missing} of ${run.tests.length} ${run.name} tests were not run.`, env);
+    results.push({ result, changedRoles, tests: run.tests, xml });
   }
   pruneTargetExecutables(metadata.target_directory);
   const executed = results.reduce((count, run) => count + verifyJUnit(run.xml, run.tests), 0);
-  for (const { result } of results) assert.equal(result.status, 0, `cargo nextest failed (${result.status ?? result.signal})`);
+  for (const { result, changedRoles } of results) {
+    assert.equal(result.status, 0, `cargo nextest failed (${result.status ?? result.signal})`);
+    assert.deepEqual(changedRoles, [], "database tests left server roles changed");
+  }
   summary(`JUnit verified: ${executed}/${expected.length} ${label} tests passed in ${((performance.now() - started) / 1000).toFixed(1)}s including discovery and build; no selected tests skipped.`, env);
 }
 

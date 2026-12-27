@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fillTemplate, migrationScript, psqlCommand, useEmptyTemplate } from "./test-database-template.mjs";
+import { fillTemplate, migrationScript, psqlCommand, roleChanges, serverRoles, useEmptyTemplate } from "./test-database-template.mjs";
 
 function withMigrations(files, body) {
   const directory = mkdtempSync(path.join(tmpdir(), "template-"));
@@ -97,6 +97,19 @@ test("the migrating database carries a name that the migrations accept", () => {
   }));
   assert.equal(names.length, 1);
   assert.match(names[0], /^_sqlx_test_[A-Za-z0-9_]{52}$/);
+});
+
+test("roles that are lost, changed or added are named, and passwords are never read", () => {
+  let roles = ['{"rolname": "app", "rolsuper": false}', '{"role": "writer", "member": "app"}'], asked;
+  const run = (database, sql) => { asked = sql; return roles.join("\n"); };
+  const before = serverRoles(run);
+  assert.match(asked, /- 'rolpassword' FROM pg_roles/);
+  assert.deepEqual(roleChanges(before, run), []);
+  roles = ['{"rolname": "app", "rolsuper": true}', '{"rolname": "left"}'];
+  assert.deepEqual(roleChanges(before, run), [
+    '- {"rolname": "app", "rolsuper": false}', '- {"role": "writer", "member": "app"}',
+    '+ {"rolname": "app", "rolsuper": true}', '+ {"rolname": "left"}',
+  ]);
 });
 
 test("psql runs inside the service container, or beside a local server with the same options", () => {
