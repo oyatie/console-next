@@ -21,7 +21,6 @@ export function CloseConsoleActions({
   preflightPending,
   onRunPreflight,
   onOpenConfirm,
-  onOpenAmend,
 }: {
   row: AttendanceMonthCloseItem;
   activePreflight: ClosePreflight | null;
@@ -29,7 +28,6 @@ export function CloseConsoleActions({
   preflightPending: boolean;
   onRunPreflight: () => void;
   onOpenConfirm: () => void;
-  onOpenAmend: () => void;
 }) {
   return (
     <>
@@ -109,18 +107,7 @@ export function CloseConsoleActions({
             )}
           </div>
         </RecordPaneSection>
-      ) : (
-        <div className={s.paneActions}>
-          <Button
-            size="sm"
-            variant="secondary"
-            className={s.nowrap}
-            onClick={onOpenAmend}
-          >
-            {t("attendance.close.amendButton")}
-          </Button>
-        </div>
-      )}
+      ) : null}
     </>
   );
 }

@@ -17,14 +17,13 @@ import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-
 import { closesQuery, preflightClose, type AttendanceMonthCloseItem, type ClosePreflight } from "../api";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
-import { closeCheckLabel } from "../present";
+import { closeCheckLabel, monthText } from "../present";
 import { CloseConsoleActions } from "./close-console-actions";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker } from "./scope-picker";
 import s from "./attendance-console.module.css";
 
 const CloseConfirmSheet = lazy(() => chunk(import("./close-console-sheets")).then((m) => ({ default: m.CloseConfirmSheet })));
-const CloseAmendSheet = lazy(() => chunk(import("./close-console-sheets")).then((m) => ({ default: m.CloseAmendSheet })));
 
 const route = getRouteApi("/app/attendance");
 
@@ -196,6 +195,14 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
                               { key: "closedAt", label: t("attendance.close.closedAt"), value: fmtDateTime(selectedRow.close.closed_at) },
                             ]
                           : []),
+                        // A workplace's own close has no lock to unlock: how the month can be changed all the same.
+                        ...(selectedRow.close && !selectedRow.close.period_lock_id
+                          ? [{
+                              key: "lock",
+                              label: t("attendance.close.periodLock"),
+                              value: <>{t("attendanceRecords.month.closedNoLock", { month: monthText(month) })} <Link to="/people/period-locks">{t("attendanceRecords.month.locks")}</Link></>,
+                            }]
+                          : []),
                       ]}
                     />
                   </RecordPaneSection>
@@ -251,7 +258,7 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
 }
 
 function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; month: string; label: string }) {
-  const [sheet, setSheet] = useState<"confirm" | "amend" | null>(null);
+  const [sheet, setSheet] = useState<"confirm" | null>(null);
   const [preflight, setPreflight] = useState<ClosePreflight | null>(null);
   const check = useCommand({
     run: async (confirm: boolean) => {
@@ -276,14 +283,10 @@ function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; mo
         preflightPending={check.isPending}
         onRunPreflight={() => check.mutate(false)}
         onOpenConfirm={() => check.mutate(true)}
-        onOpenAmend={() => setSheet("amend")}
       />
       <Suspense fallback={null}>
         {sheet === "confirm" && preflight?.can_close && !row.closed && (
           <CloseConfirmSheet month={month} branchScope={row.branch_scope} scopeLabel={label} preflight={preflight} onClose={() => setSheet(null)} />
-        )}
-        {sheet === "amend" && row.close && (
-          <CloseAmendSheet closeId={row.close.id} scopeLabel={label} onClose={() => setSheet(null)} />
         )}
       </Suspense>
     </>

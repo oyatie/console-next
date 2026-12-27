@@ -177,12 +177,6 @@ export const confirmClose = (month: string, branch_scope?: string | null) =>
     body: { month, ...(branch_scope && branch_scope !== "org" ? { branch_scope } : {}), attest: true },
   }));
 
-export const amendClose = (close_id: string, body: S["AttendanceCloseAmendmentRequest"], key: string) =>
-  unwrap(api.POST("/api/v1/attendance/closes/{close_id}/amendments", {
-    params: { path: { close_id }, ...idem(key) },
-    body,
-  }));
-
 export const raiseException = (body: S["RaiseAttendanceExceptionRequest"], key: string) =>
   unwrap(api.POST("/api/v1/attendance/exceptions", { params: idem(key), body }));
 

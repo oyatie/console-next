@@ -11,7 +11,7 @@ export const koAttendanceClose: Record<keyof typeof enAttendanceClose, string> =
   "attendanceClose.detail.open_exceptions": "{count, plural, =0 {이 달 예외를 모두 확인했습니다} other {확인 필요에서 먼저 확인해야 마감할 수 있습니다}}",
   "attendanceClose.detail.pending_leave": "{count, plural, =0 {결정을 기다리는 휴가 신청이 없습니다} other {휴가 결정 대기 중 · 마감을 막지 않음}}",
   "attendanceClose.detail.not_already_closed": "이 달은 아직 마감한 기록이 없습니다",
-  "attendanceClose.detail.already_closed": "마감한 달의 변경은 정정 기록으로 남깁니다",
+  "attendanceClose.detail.already_closed": "마감한 달을 변경하려면 기간 잠금 해제를 요청하십시오",
   "attendanceClose.detail.blocking_marks": "월간 근무표의 모든 근무일에 근무 일정과 기록이 있습니다",
   "attendanceClose.detail.mark.NO_SCHEDULE": "근무 일정이 없는 날입니다 · 근무 일정에서 지정합니다",
   "attendanceClose.detail.mark.NO_RECORD": "기록이 없는 지난 근무일입니다 · 근태 기록에서 입력합니다",

@@ -9,6 +9,7 @@ import type { components } from "@console/api/schema";
 import { queryPath, readIdentity } from "../../../lib/query";
 import { branchesQuery } from "../../../reference/org/api";
 import { closesQuery } from "../api";
+import { monthText } from "../present";
 import { CloseTab } from "./close-tab";
 
 type Row = components["schemas"]["AttendanceMonthCloseItem"];
@@ -100,7 +101,20 @@ test("missing close details or lock ids never invent a timestamp or unlock link"
   expect(render()).not.toContain("/people/period-locks");
   expect(render()).not.toContain("NaN");
   state.items[0]!.close = { id: "close", month: "2026-10", branch_scope: "branch", checks: [], attested_by: "actor", attested_at: "2026-11-02T01:00:00Z", closed_at: "2026-11-02T01:00:00Z", amendments: [] };
-  expect(render()).not.toContain("/people/period-locks");
+  expect(render()).not.toContain("/people/period-locks?unlock");
+});
+
+test("a workplace's own close says that no lock covers it and leads to the period locks", () => {
+  state.items[0] = { ...state.items[0]!, closed: true, close: {
+    id: "close", month: "2026-10-01", branch_scope: "branch", checks: [], attested_by: "actor",
+    attested_at: "2026-11-02T01:00:00Z", closed_at: "2026-11-02T01:00:00Z", amendments: [{ id: "old", reason: "Typed earlier", actor: "actor", created_at: "2026-11-03T01:00:00Z" }],
+  } };
+  const html = render();
+  expect(html).toContain(t("attendanceRecords.month.closedNoLock", { month: monthText("2026-10") }));
+  expect(html).toContain("/people/period-locks");
+  expect(html).not.toContain("unlock=");
+  // What was typed as an amendment before stays readable.
+  expect(html).toContain("Typed earlier");
 });
 
 

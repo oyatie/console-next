@@ -10,7 +10,7 @@ export const enAttendanceClose = {
   "attendanceClose.detail.open_exceptions": "{count, plural, =0 {Every exception this month has been reviewed} other {Review them under Needs review before closing}}",
   "attendanceClose.detail.pending_leave": "{count, plural, =0 {No leave request is waiting for a decision} other {Waiting for a leave decision; does not hold the close}}",
   "attendanceClose.detail.not_already_closed": "No close has been recorded for this month yet",
-  "attendanceClose.detail.already_closed": "A change to a closed month is recorded as an amendment",
+  "attendanceClose.detail.already_closed": "To change a closed month, request a period unlock",
   "attendanceClose.detail.blocking_marks": "Every work day in the month timesheet is scheduled and recorded",
   "attendanceClose.detail.mark.NO_SCHEDULE": "Days with no work schedule; assign one under Work schedules",
   "attendanceClose.detail.mark.NO_RECORD": "Past work days with nothing recorded; enter them under Attendance records",

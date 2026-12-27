@@ -2144,7 +2144,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Append an idempotent post-close amendment */
+        /**
+         * Append an idempotent post-close amendment
+         * @deprecated
+         */
         post: operations["amendAttendanceClose"];
         delete?: never;
         options?: never;
