@@ -74,6 +74,39 @@ async fn previous(h: &Support, request: Uuid, revision: i32, vendor: bool, actio
     tx.commit().await.unwrap();
 }
 
+/// A question from before the worklist existed, in SQL: today's server needs today's schema.
+async fn asked_before(owner: &PgPool) -> (Uuid, Uuid) {
+    let (org, asker, request) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    sqlx::query("INSERT INTO organizations(id,slug,name) VALUES($1,'before-worklist','Before')")
+        .bind(org)
+        .execute(owner)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO users(id,org_id,display_name,roles) VALUES($1,$2,'Asker',ARRAY[]::text[])",
+    )
+    .bind(asker)
+    .bind(org)
+    .execute(owner)
+    .await
+    .unwrap();
+    sqlx::query(PREVIOUS_INSERT)
+        .bind(org)
+        .bind(request)
+        .bind(request)
+        .bind(1)
+        .bind(asker)
+        .bind(asker)
+        .bind(false)
+        .bind("SUPPORT")
+        .bind("OPEN")
+        .bind("A customer question")
+        .execute(owner)
+        .await
+        .unwrap();
+    (org, request)
+}
+
 async fn created(owner: &PgPool, request: Uuid, revision: i32) -> time::OffsetDateTime {
     sqlx::query_scalar(
         "SELECT created_at FROM platform_request_events WHERE request_id=$1 AND revision=$2",
@@ -107,6 +140,8 @@ async fn rebuild(owner: &PgPool) {
 async fn a_previous_writer_keeps_working_and_the_rebuild_matches_the_current_writer(owner: PgPool) {
     let migrator = &console_platform_test_support::MIGRATOR;
     migrator.run_to(EVENTS, &owner).await.unwrap();
+    let (before, asked) = asked_before(&owner).await;
+    migrator.run(&owner).await.unwrap();
     let late = Support::new(owner.clone()).await;
     let early = Support::new(owner.clone()).await;
     // The customer listed later waited longer.
@@ -124,8 +159,6 @@ async fn a_previous_writer_keeps_working_and_the_rebuild_matches_the_current_wri
     previous(&late, resolved, 1, false, "OPEN").await;
     previous(&late, resolved, 2, true, "RESOLVE").await;
     previous(&late, open, 1, false, "OPEN").await;
-
-    migrator.run(&owner).await.unwrap();
     // The previous release on today's schema: its writes and reads are unchanged, and it
     // keeps no worklist row, which is what the pending rebuild is for.
     let during = Uuid::new_v4();
@@ -133,6 +166,7 @@ async fn a_previous_writer_keeps_working_and_the_rebuild_matches_the_current_wri
     assert!(worklist(&owner).await.is_empty());
     rebuild(&owner).await;
     let expected = vec![
+        (before, asked, created(&owner, asked, 1).await),
         (early.org, first, created(&owner, first, 1).await),
         (late.org, answered, created(&owner, answered, 3).await),
         (late.org, open, created(&owner, open, 1).await),
@@ -166,7 +200,7 @@ async fn a_previous_writer_keeps_working_and_the_rebuild_matches_the_current_wri
         StatusCode::OK
     );
     let kept = worklist(&owner).await;
-    assert_eq!(kept.len(), 5, "{kept:?}");
+    assert_eq!(kept.len(), 6, "{kept:?}");
     sqlx::query("DELETE FROM platform_request_waiting")
         .execute(&owner)
         .await
