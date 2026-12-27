@@ -11,7 +11,15 @@ export async function accountSecurityReads(page: Page, screen: AccountSecuritySc
   const shell = await mockScreen(page, screens[0], "populated");
   await accountReads(page, "save-unchanged");
   // Only explicit sign-ins run: conditional WebAuthn availability differs between browsers.
-  await page.addInitScript(() => Object.defineProperty(window, "PublicKeyCredential", { value: undefined }));
+  await page.addInitScript(() => {
+    class Credential {
+      static parseRequestOptionsFromJSON = (options: unknown) => options;
+      static parseCreationOptionsFromJSON = (options: unknown) => options;
+      static isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+      toJSON() { return {}; }
+    }
+    Object.defineProperty(window, "PublicKeyCredential", { value: Credential });
+  });
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", (screen.key === "login" || state === "refused")
     ? { status: 401, json: failure("unauthorized") }
     : { status: 200, json: { ...token(), privacy_consent_accepted: screen.key !== "setup-passkey" } });
@@ -50,6 +58,7 @@ export async function accountSecurityPasskey(page: Page, mode: "login" | "autofi
       static isConditionalMediationAvailable = async () => autofill;
       static parseRequestOptionsFromJSON = (options: unknown) => options;
       static parseCreationOptionsFromJSON = (options: unknown) => options;
+      static isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
       toJSON() { return { id: "credential" }; }
     }
     Object.defineProperty(window, "PublicKeyCredential", { configurable: true, value: Credential });

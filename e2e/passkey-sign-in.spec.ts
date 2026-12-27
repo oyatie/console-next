@@ -24,6 +24,16 @@ test("passkey sign-in reports a missing sign-in screen or session", tags, async 
   await expect(passkeyLogin(page)).rejects.toThrow("Expected the passkey sign-in button or signed-in shell");
 });
 
+test("a link opened while signed out leads to its page after signing in", tags, async ({ browser }) => {
+  const page = await openTenant(browser, "passkeylink", "Kept link");
+  await signOut(page);
+  await page.goto("/account/privacy");
+  await expect(page).toHaveURL(/\/login\?/);
+  await page.getByRole("button", { name: bootKo["auth.login.passkey"], exact: true }).click();
+  await expectSignedIn(page);
+  await expect(page).toHaveURL(/\/account\/privacy$/);
+});
+
 test("an assertion already being verified completes sign-in exactly once", tags, async ({ browser }) => {
   const page = await openTenant(browser, "passkeyverify", "인증 확인");
   await signOut(page);

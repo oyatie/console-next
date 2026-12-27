@@ -7,6 +7,7 @@ import { Login } from "./Login";
 const search = vi.hoisted(() => ({ code: undefined as boolean | undefined }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), getRouteApi: () => ({ useSearch: () => search }) }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(), useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot() }));
+vi.mock("@console/api/web", () => ({ passkeysSupported: () => true }));
 beforeAll(() => loadCatalog("ko"));
 
 test.each([undefined, true])("code recovery opens the existing code form (code=%s)", code => {
