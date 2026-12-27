@@ -206,3 +206,57 @@ async fn a_review_opens_again_when_the_overtime_falls_to_none(pool: PgPool) {
     assert_eq!((raised, status.as_str()), (1, "OPEN"));
     confirm(&pool, &f).await;
 }
+
+/// Minutes closed without an approval, all on the month's first day.
+async fn open_on(pool: &PgPool, snapshot: Uuid, minutes: i32) {
+    sqlx::query(
+        "UPDATE attendance_close_snapshot_days SET excess_open_minutes = $2 WHERE snapshot_id = $1 AND work_date = $3",
+    )
+    .bind(snapshot)
+    .bind(minutes)
+    .bind(JUNE.0)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The review says how much of the time was closed without an approval. More of it asks again,
+/// less does not, and time on a holiday asks where there is no overtime at all.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_review_names_the_time_closed_without_an_approval(pool: PgPool) {
+    let (f, person, mut snapshot) = overtime_run(&pool, 600).await;
+    let open = async || -> i64 {
+        sqlx::query_scalar(
+            "SELECT (detail->>'overtime_open_minutes')::bigint FROM payroll_run_exceptions WHERE run_id = $1",
+        )
+        .bind(f.run)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    open_on(&pool, snapshot, 120).await;
+    assert_eq!(review(&pool, f.run).await.0, 1);
+    assert_eq!(open().await, 120);
+    for (overtime, minutes, expected) in [
+        (600, 60, (0, "CONFIRMED")),
+        (600, 90, (1, "OPEN")),
+        (0, 480, (1, "OPEN")),
+        (0, 0, (0, "CONFIRMED")),
+    ] {
+        confirm(&pool, &f).await;
+        snapshot = overtime_close(&pool, &f, person, snapshot, overtime).await;
+        open_on(&pool, snapshot, minutes).await;
+        let (raised, status, ..) = review(&pool, f.run).await;
+        assert_eq!((raised, status.as_str()), expected, "{minutes}");
+        assert_eq!(open().await, i64::from(minutes));
+    }
+    // Asked for the first time on a line without overtime.
+    sqlx::query("DELETE FROM payroll_run_exceptions WHERE run_id = $1")
+        .bind(f.run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    snapshot = overtime_close(&pool, &f, person, snapshot, 0).await;
+    open_on(&pool, snapshot, 480).await;
+    assert_eq!(review(&pool, f.run).await.0, 1);
+}

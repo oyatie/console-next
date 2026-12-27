@@ -67868,6 +67868,10 @@ components:
           type: object
           additionalProperties: true
           properties:
+            overtime_open_minutes:
+              type: integer
+              minimum: 0
+              description: Overtime and holiday work of an overtime review that attendance was closed with before anybody approved it
             attendance_holds:
               type: array
               items:

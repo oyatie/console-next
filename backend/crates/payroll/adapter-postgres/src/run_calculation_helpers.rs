@@ -16,17 +16,26 @@ pub(super) async fn lock_calculation_lines(
                 nts_tax_row_status, \
                 ROUND(COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60) / 6)::bigint AS overtime_tenths, \
                 COALESCE(l.overtime_minutes, ROUND(l.overtime_hours * 60)::bigint) AS overtime_minutes, \
-                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR l.id IN (SELECT x.line_id FROM payroll_run_exceptions x WHERE x.run_id = $1 AND x.line_id IS NOT NULL AND x.kind = 'OVERTIME_ALLOWANCE' AND (x.detail->>'overtime_hours' IS NOT NULL OR x.detail->'requires_itemization' = 'true'))) AS overtime_review, \
+                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR l.id IN (SELECT x.line_id FROM payroll_run_exceptions x WHERE x.run_id = $1 AND x.line_id IS NOT NULL AND x.kind = 'OVERTIME_ALLOWANCE' AND (x.detail->>'overtime_hours' IS NOT NULL OR x.detail->'requires_itemization' = 'true' OR (x.detail->>'overtime_open_minutes')::bigint > 0)) OR open.minutes > 0) AS overtime_review, \
+                open.minutes AS overtime_open_minutes, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
                   AND l.employer_assessment_month=date_trunc('month',r.period_end)::date,false) AS matches_insurance, \
                 (SELECT w.figures FROM payroll_wage_sources w WHERE w.org_id=l.org_id \
                  AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1) AS wage_source, \
                 dated.* \
-         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id CROSS JOIN LATERAL ",
+         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id \
+         CROSS JOIN LATERAL ( \
+           SELECT COALESCE(sum(excess_open_minutes), 0)::bigint AS minutes FROM ( \
+             SELECT DISTINCT ON (d.work_date) d.excess_open_minutes FROM attendance_close_snapshot_days d \
+             JOIN attendance_close_snapshots s ON s.org_id = d.org_id AND s.id = d.snapshot_id \
+             WHERE d.org_id = l.org_id AND d.employee_id = l.employee_id AND d.snapshot_id = ANY(l.attendance_snapshot_ids) \
+               AND d.work_date BETWEEN COALESCE(r.variable_period_start, r.period_start) AND COALESCE(r.variable_period_end, r.period_end) \
+             ORDER BY d.work_date, s.taken_at DESC, s.id) days) open \
+         CROSS JOIN LATERAL ",
         not_insured::said_by_the_dates!(),
         " dated WHERE l.run_id = $1 AND calculation_status <> 'VOID' \
-         ORDER BY employee_company, employee_display_name, id FOR UPDATE OF l, r",
+         ORDER BY employee_company, employee_display_name, l.id FOR UPDATE OF l, r",
     ))
     .bind(run_id)
     .fetch_all(tx.as_mut())
@@ -56,6 +65,7 @@ pub(super) fn overtime_review(
     display_name: &str,
     overtime_tenths: Option<i64>,
     overtime_minutes: Option<i64>,
+    open_minutes: i64,
     flat_overtime: bool,
 ) -> Value {
     let summary = match overtime_tenths.filter(|&tenths| tenths > 0) {
@@ -73,6 +83,7 @@ pub(super) fn overtime_review(
             "overtime_hours": tenths_json_number(overtime_tenths),
             "overtime_tenths": overtime_tenths,
             "overtime_minutes": overtime_minutes,
+            "overtime_open_minutes": open_minutes,
         },
         "itemize": flat_overtime,
         "refs": [
@@ -83,8 +94,9 @@ pub(super) fn overtime_review(
 }
 
 /// Raises the lines' overtime reviews, or opens again those whose hours they were decided on, or the
-/// need to itemize them, changed. The previous release recorded the line's hours alone: where they
-/// are still the line's, the exact time is filled in first, so that its absence alone opens nothing.
+/// need to itemize them, changed, or of whose time more was closed without an approval than then.
+/// The previous release recorded the line's hours alone: where they are still the line's, the exact
+/// time is filled in first, so that its absence alone opens nothing.
 /// Returns how many it raises or opens again.
 pub(super) async fn record_overtime_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -119,8 +131,21 @@ pub(super) async fn record_overtime_exceptions_in_tx(
            resolved_at = NULL, resolved_by = NULL, resolved_reason = NULL, updated_at = now() \
          WHERE e.detail->'overtime_minutes' IS DISTINCT FROM excluded.detail->'overtime_minutes' \
             OR e.detail->'overtime_tenths' IS DISTINCT FROM excluded.detail->'overtime_tenths' \
+            OR (e.detail->>'overtime_open_minutes')::bigint < (excluded.detail->>'overtime_open_minutes')::bigint \
             OR COALESCE(e.detail->>'requires_itemization', 'false') <> excluded.detail->>'requires_itemization'",
     )
+    .bind(sqlx::types::Json(reviews))
+    .execute(tx.as_mut())
+    .await?;
+    // Fewer without an approval ask nothing anew, but are shown.
+    sqlx::query(
+        "UPDATE payroll_run_exceptions e \
+         SET detail = e.detail || jsonb_build_object('overtime_open_minutes', n.hours->'overtime_open_minutes'), updated_at = now() \
+         FROM jsonb_to_recordset($2) AS n(line_id uuid, hours jsonb) \
+         WHERE e.run_id = $1 AND e.line_id = n.line_id AND e.kind = 'OVERTIME_ALLOWANCE' \
+           AND e.detail->'overtime_open_minutes' IS DISTINCT FROM n.hours->'overtime_open_minutes'",
+    )
+    .bind(run_id)
     .bind(sqlx::types::Json(reviews))
     .execute(tx.as_mut())
     .await?;
