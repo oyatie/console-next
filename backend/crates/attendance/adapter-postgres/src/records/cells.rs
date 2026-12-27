@@ -23,8 +23,9 @@ use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::lead;
+use super::write_reach::WriteReach;
 use crate::schedule::org::load_org;
-use crate::schedule::preview::{branch_of, visible};
+use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes, lock_months};
 
@@ -68,6 +69,7 @@ pub(crate) async fn judge(
     mode: Judging,
     hours: bool,
 ) -> Result<Vec<Judged>, ScheduleStoreError> {
+    let reach = WriteReach::load(tx, caller).await?;
     let void = mode == Judging::Void;
     let today = today_kst();
     let (Some(first), Some(last)) = (
@@ -121,7 +123,7 @@ pub(crate) async fn judge(
         let mut adjusted = Vec::new();
         let (outcome, after) = match &person {
             None => refused(codes::NOT_ON_ROSTER),
-            Some(p) if !visible(caller, &u, p) => return Err(ScheduleStoreError::Forbidden),
+            Some(p) if !reach.covers(&u, p) => return Err(ScheduleStoreError::Forbidden),
             Some(_) if own == Some(id) => refused(codes::OWN_ROW),
             Some(_) if twice.contains(&(id, date)) => refused(codes::DAY_TWICE),
             Some(p) if !closes.open_for(date, branch_of(&u, p)) => {

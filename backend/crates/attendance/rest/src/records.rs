@@ -49,6 +49,11 @@ pub const BATCH_UNDO_PATH: &str = "/api/v1/attendance/batches/{batch_id}/undo";
 pub const ENTRY_CORRECT_PATH: &str = "/api/v1/attendance/entries/{entry_id}/correct";
 pub const ENTRY_VOID_PATH: &str = "/api/v1/attendance/entries/{entry_id}/void";
 
+/// Who writes hours. A holder of departments alone has no branch: the store checks each day.
+fn writer(p: &Principal) -> CallerScope {
+    caller(p, WRITE).unwrap_or_else(|_| read_scope(p))
+}
+
 pub(crate) fn read_scope(p: &Principal) -> CallerScope {
     CallerScope {
         org_id: *p.org_id.as_uuid(),
@@ -228,7 +233,7 @@ async fn preview(
     Body(b): Body<PreviewInput>,
 ) -> Result<Json<SavePreview>, RestError> {
     let p = principal(&s, &h).await?;
-    let c = caller(&p, WRITE)?;
+    let c = writer(&p);
     let preview = s
         .store
         .preview_entries_approving(
@@ -257,7 +262,7 @@ async fn save(
     Body(b): Body<SaveInput>,
 ) -> Written {
     let p = principal(&s, &h).await?;
-    let c = caller(&p, WRITE)?;
+    let c = writer(&p);
     let key = idempotency(&h)?;
     Ok(written(
         s.store
@@ -279,7 +284,7 @@ async fn undo(
     Path(id): Path<Uuid>,
     Body(b): Body<UndoInput>,
 ) -> Result<Json<SaveReceipt>, RestError> {
-    let c = caller(&principal(&s, &h).await?, WRITE)?;
+    let c = writer(&principal(&s, &h).await?);
     Ok(Json(
         s.store
             .undo_batch(&c, id, b)
@@ -295,7 +300,7 @@ async fn correct(
     Body(b): Body<CorrectInput>,
 ) -> Written {
     let p = principal(&s, &h).await?;
-    let c = caller(&p, WRITE)?;
+    let c = writer(&p);
     let key = idempotency(&h)?;
     Ok(written(
         s.store
@@ -311,7 +316,7 @@ async fn void(
     Path(id): Path<Uuid>,
     Body(b): Body<VoidInput>,
 ) -> Written {
-    let c = caller(&principal(&s, &h).await?, WRITE)?;
+    let c = writer(&principal(&s, &h).await?);
     let key = idempotency(&h)?;
     Ok(written(
         s.store.void_entry(&c, &key, id, b).await.map_err(refused)?,

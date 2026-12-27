@@ -5362,6 +5362,7 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/entries:
     post:
+      x-console-authz: {"permission": "AttendanceExceptionManage", "scope": "any", "engine": "cedar"}
       tags: [attendance]
       operationId: saveAttendanceEntries
       summary: Save cells in one transaction (≤ 10,000) with one basis; a refused cell (422 cells_refused, error.details.refused; a person-day sent twice is refused as day_twice), a changed base (409 entry_conflict, error.details.conflicts) or an approval other than the preview showed (409 approval_changed) saves nothing
@@ -5624,7 +5625,7 @@ paths:
   /api/v1/attendance/overtime-decisions:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "any", "engine": "cedar"}
       tags: [attendance]
       security: [{ bearerAuth: [] }]
       operationId: decideAttendanceOvertimeDays
@@ -5681,10 +5682,11 @@ paths:
   /api/v1/attendance/people/{employee_id}/declared-overtime-decisions:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "any", "engine": "cedar"}
       tags: [attendance]
       security: [{ bearerAuth: [] }]
       operationId: decideAttendanceDeclaredOvertime
+      deprecated: true # Kept for pages of the previous release; the press on one or many days decides these too.
       summary: Approve the overtime still open on a day recorded as hours without clock times, or cancel such an approval
       parameters:
         - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
@@ -5717,7 +5719,7 @@ paths:
   /api/v1/attendance/people/{employee_id}/overtime-decisions:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "any", "engine": "cedar"}
       tags: [attendance]
       security: [{ bearerAuth: [] }]
       operationId: listAttendanceOvertimeDecisions
@@ -5733,7 +5735,7 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "any", "engine": "cedar"}
       tags: [attendance]
       security: [{ bearerAuth: [] }]
       operationId: decideAttendanceOvertime

@@ -99,11 +99,12 @@ macro_rules! load {
         $crate::records::access::load!(
             $org,
             $actor,
-            console_platform_authz::Feature::EmployeeDirectoryRead
+            console_platform_authz::Feature::EmployeeDirectoryRead,
+            false
         )
     };
     ($org:expr, $actor:expr, $feature:expr) => {
-        $crate::records::access::load!($org, $actor, $feature, false)
+        $crate::records::access::load!($org, $actor, $feature, true)
     };
     ($org:expr, $actor:expr, $feature:expr, $dated:expr) => {{
         let (org, actor) = ($org, $actor);

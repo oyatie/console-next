@@ -22,7 +22,7 @@ use super::day::{Evaluated, evaluate_day};
 use super::decisions::DayRecords;
 use super::overtime_days_rows::{Decision, InForce, decided_before, newest, write};
 use super::roster::{Member, load_members, own_employee};
-use super::{BoardAccessFuture, BoardReadAccess, BoardReadTarget, once_per_target};
+use super::{BoardAccessFuture, BoardReadAccess, once_per_target};
 use crate::PgAttendanceStore;
 use crate::schedule::org::load_org;
 use crate::schedule::preview::branch_of;
@@ -54,8 +54,7 @@ impl Read {
         let Some(p) = self.members.get(&who).and_then(|m| m.on(date)) else {
             return Ok(Err(DayLeftOut::NotAllowed));
         };
-        let workplace = p.workplace_id;
-        if !(self.access)(BoardReadTarget::Person { workplace })? {
+        if !super::covers(&self.access, &p)? {
             return Ok(Err(DayLeftOut::NotAllowed));
         }
         let branch = branch_of(&self.universe, &p);

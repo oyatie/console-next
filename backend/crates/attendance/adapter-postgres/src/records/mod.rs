@@ -47,12 +47,29 @@ pub use snapshot::{
 };
 pub(crate) mod thresholds;
 pub(crate) mod weekly_limit;
+mod write_reach;
 
 pub(crate) use board::once_per_target;
 pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
 pub use grid::GridQuery;
 
 pub const RECORDS_PAGE_LIMIT: usize = 200;
+
+/// Whether the range covers a person as placed on a day: by their workplace, or by the department
+/// they held there.
+pub(crate) fn covers(
+    access: &BoardReadAccess,
+    p: &crate::schedule::org::Person,
+) -> Result<bool, crate::schedule::ScheduleStoreError> {
+    let workplace = p.workplace_id;
+    if access(BoardReadTarget::Person { workplace })? {
+        return Ok(true);
+    }
+    match (p.unit, workplace) {
+        (Some(unit), Some(workplace)) => access(BoardReadTarget::Department { unit, workplace }),
+        _ => Ok(false),
+    }
+}
 
 /// Explicit filters are resources and resolve to the board's workplace boundary.
 pub(crate) fn authorize_filters(

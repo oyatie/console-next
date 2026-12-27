@@ -132,9 +132,7 @@ where
         let Some(p) = members.get(&employee).and_then(|m| m.on(date)) else {
             continue;
         };
-        if access(BoardReadTarget::Person {
-            workplace: p.workplace_id,
-        })? {
+        if super::covers(&access, &p)? {
             out.push((employee, date, p));
         }
     }

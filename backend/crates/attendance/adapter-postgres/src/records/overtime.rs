@@ -58,9 +58,7 @@ pub(crate) async fn person(
         .pop()
         .and_then(|m| m.on(date))
         .ok_or(Error::NotFound(codes::SCOPE_NOT_FOUND))?;
-    if !access(BoardReadTarget::Person {
-        workplace: p.workplace_id,
-    })? {
+    if !super::covers(access, &p)? {
         return Err(Error::Forbidden);
     }
     Ok(p)
