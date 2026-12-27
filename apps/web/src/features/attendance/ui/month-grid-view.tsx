@@ -198,9 +198,9 @@ export function MonthGridView({ rows, total, days, store, held = false, range, o
     });
     if (e.key === "=" && !mod) return run(() => act({ kind: "fill" }));
     if (e.key === "Delete" || e.key === "Backspace") return run(() => {
-      const cells = selected();
+      const cells = selected(), x = facts(f.r, f.c);
       if (cells.some((c) => drafts[c.key])) store.set(Object.fromEntries(Object.entries(drafts).filter(([k]) => !cells.some((c) => c.key === k))));
-      else if (facts(f.r, f.c).entryId && !facts(f.r, f.c).own && !facts(f.r, f.c).closed) act({ kind: "void", row: rows[f.r]!, day: f.c });
+      else if (x.entryId) act(x.own || x.closed ? { kind: "note", message: x.own ? t("attendanceRecords.grid.ownRow") : closedText(days[f.c]!) } : { kind: "void", row: rows[f.r]!, day: f.c });
     });
     if ((e.key === "p" || e.key === "P") && !mod) return run(() => act({ kind: "day", row: rows[f.r]!, day: f.c }));
     return false;

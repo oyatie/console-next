@@ -39,6 +39,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.paste.preview.status": "Status",
   "attendanceRecords.paste.preview.writable": "Will add",
   "attendanceRecords.paste.preview.locked": "Locked · will skip",
+  "attendanceRecords.paste.preview.partly": "{writable, number} to add · {locked, number} locked",
   "attendanceRecords.paste.preview.missing": "Unmatched employee numbers",
   "attendanceRecords.paste.preview.ignored": "Excluded columns",
   "attendanceRecords.paste.preview.stale": "The unit or month changed after preview · paste again to review",

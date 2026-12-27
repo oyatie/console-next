@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import type { ReactNode } from "react";
 import { t, type MessageId } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -7,7 +8,7 @@ import { Table, type Column } from "../../../ui/table";
 import type { PasteRefusal, PasteResult } from "../domain/grid";
 
 export type PastePerson = { employee_id: string; employee_number: string | null; name: string; own: boolean; closed: (date: string) => boolean; /** Whether the person is on the sheet that day; every day when absent. */ on?: (date: string) => boolean };
-type PreviewRow = { key: string; employeeNumber: string | null; name: string; sourceName: string | null; department: string | null; writable: boolean; values: Record<string, string> };
+type PreviewRow = { key: string; employeeNumber: string | null; name: string; sourceName: string | null; department: string | null; writable: number; locked: number; values: Record<string, ReactNode> };
 
 const refusalKey: Record<PasteRefusal, MessageId> = {
   employeeNumberHeader: "attendanceRecords.paste.refusal.employeeNumberHeader",
@@ -32,9 +33,10 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
     const person = people[cell.r];
     if (!person) continue;
     const identity = identities.get(cell.r);
-    const row = groups.get(person.employee_id) ?? { key: person.employee_id, employeeNumber: person.employee_number, name: person.name, sourceName: identity?.name || null, department: identity?.department || null, writable: false, values: {} };
-    row.writable ||= takes(person, cell.date);
-    row.values[cell.date] = cell.value;
+    const row = groups.get(person.employee_id) ?? { key: person.employee_id, employeeNumber: person.employee_number, name: person.name, sourceName: identity?.name || null, department: identity?.department || null, writable: 0, locked: 0, values: {} };
+    const taken = takes(person, cell.date);
+    row[taken ? "writable" : "locked"] += 1;
+    row.values[cell.date] = taken ? cell.value : <span className="muted">{cell.value} · {t("periodLocks.strip.state.locked")}</span>;
     groups.set(person.employee_id, row);
   }
   const rows = [...groups.values()];
@@ -46,7 +48,7 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
     { header: t("attendanceRecords.grid.number"), cell: (row) => row.employeeNumber ?? "–", fit: true },
     { header: t("attendanceRecords.paste.preview.name"), cell: (row) => row.sourceName && row.sourceName !== row.name ? `${row.sourceName} → ${row.name}` : row.name },
     { header: t("attendanceRecords.paste.preview.department"), cell: (row) => row.department ?? "–" },
-    { header: t("attendanceRecords.paste.preview.status"), cell: (row) => t(row.writable ? "attendanceRecords.paste.preview.writable" : "attendanceRecords.paste.preview.locked"), fit: true },
+    { header: t("attendanceRecords.paste.preview.status"), cell: (row) => t(!row.writable ? "attendanceRecords.paste.preview.locked" : row.locked ? "attendanceRecords.paste.preview.partly" : "attendanceRecords.paste.preview.writable", { writable: row.writable, locked: row.locked }), fit: true },
     ...dates.map((date) => ({ header: date.slice(5), cell: (row: PreviewRow) => row.values[date] ?? "–", fit: true })),
   ];
   return (

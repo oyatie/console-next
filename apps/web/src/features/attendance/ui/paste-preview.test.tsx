@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import type { PasteResult } from "../domain/grid";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 
@@ -45,4 +45,12 @@ test("a closed-month row is shown as locked and cannot be accepted", () => {
   const html = render(preview, [{ ...people[0]!, closed: () => true }]);
   expect(html).toContain("잠김 · 반영 안 함");
   expect(html).not.toContain("초안에 1칸 반영");
+});
+
+test("a row with days on both sides of a close says how many are added, and marks each day that is skipped", () => {
+  const cells = ["14", "15", "16"].map((day, c) => ({ r: 0, c, date: `2026-10-${day}`, value: `9-${day}` }));
+  const html = render({ ...preview, cells }, [{ ...people[0]!, closed: (date) => date < "2026-10-16" }]);
+  expect(html).toContain(t("attendanceRecords.paste.preview.partly", { writable: 1, locked: 2 }));
+  const skipped = ` · ${t("periodLocks.strip.state.locked")}<`;
+  expect(["9-14", "9-15", "9-16"].map((value) => html.includes(value + skipped))).toEqual([true, true, false]);
 });

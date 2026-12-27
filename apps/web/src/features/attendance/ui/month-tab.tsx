@@ -14,7 +14,7 @@ import { Receipt } from "../../../ui/receipt/receipt";
 import { at, rectIn, rectSize, type Range } from "../../../ui/sheet-grid/range";
 import { monthGridPages, personMonthQuery, type GridRow, type SaveReceipt } from "../api";
 import { shiftMonth } from "../domain/month";
-import { cellFacts, cellKey, dayState, draftState, fillSchedule, splitKey } from "../domain/grid";
+import { cellFacts, cellKey, cellOn, dayState, draftState, fillSchedule, splitKey } from "../domain/grid";
 import { suggestFix } from "../domain/grammar";
 import { closed, pageState } from "../domain/month-state";
 import { adjustedText, dayPaneHead, fillText, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
@@ -65,7 +65,7 @@ export function MonthTab() {
   const total = firstPage?.people_total ?? 0;
   const workPatternSummary = firstPage?.work_pattern_summary ?? null;
   const serverSummary = firstPage?.summary;
-  const monthState = useMemo(() => pageState(rows.map((r) => r.month_state)), [rows]);
+  const monthState = useMemo(() => pageState(rows.flatMap((r) => r.cells.map((c) => c.month_state ?? r.month_state))), [rows]);
   const store = useDrafts(`${shown}:${entityId ?? ""}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
   const online = useOnline();
   const declaredHours = useDeclaredHours();
@@ -107,8 +107,8 @@ export function MonthTab() {
   const size = rectSize(rect);
   const picked = rect ? filteredRows.slice(rect.top, rect.bottom + 1) : [];
   const dates = rect ? days.slice(rect.left, rect.right + 1) : [];
-  // The month's state above the grid is the linked person's only while they are the one selected.
-  const them = picked.length === 1 && picked[0] === theirRow ? theirRow : undefined;
+  // Once a link opened somebody's days, the month's state above the grid is that of whoever is selected alone.
+  const them = theirRow && picked.length === 1 ? picked[0] : undefined;
   const asScheduled = () => {
     if (held) return setNote(t("attendanceRecords.grid.held"));
     const done = fillSchedule(picked.flatMap((r) => dates.map((d) => cellFacts(cellKey(r.employee_id, d), r, closed(dayState(r, d))))), store.drafts);
@@ -182,7 +182,7 @@ export function MonthTab() {
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
       {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
-      <MonthStateBanner state={them ? pageState(dates.map((d) => dayState(them, d))) : monthState} month={shown} days={them ? { row: them.employee_id, from: search.from!, to: search.to! } : undefined} />
+      <MonthStateBanner state={them ? pageState(dates.filter((d) => cellOn(them, d)).map((d) => dayState(them, d))) : monthState} month={shown} days={them && them === theirRow ? { row: them.employee_id, from: search.from!, to: search.to! } : undefined} />
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}

@@ -42,6 +42,7 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.paste.preview.status": "상태",
   "attendanceRecords.paste.preview.writable": "반영",
   "attendanceRecords.paste.preview.locked": "잠김 · 반영 안 함",
+  "attendanceRecords.paste.preview.partly": "반영 {writable, number}칸 · 잠김 {locked, number}칸",
   "attendanceRecords.paste.preview.missing": "사번 불일치",
   "attendanceRecords.paste.preview.ignored": "제외 열",
   "attendanceRecords.paste.preview.stale": "미리보기를 연 뒤 단위나 달력이 바뀌었습니다 · 다시 붙여넣어 확인하십시오",
