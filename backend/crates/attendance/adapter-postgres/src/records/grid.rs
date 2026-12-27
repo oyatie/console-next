@@ -139,6 +139,8 @@ impl PgAttendanceStore {
                                 .iter()
                                 .filter_map(|d| m.on(*d).map(|p| branch_of(&u, &p)))
                                 .collect();
+                            let month_state = closes.state(first, &branches);
+                            let moved = branches.windows(2).any(|w| w[0] != w[1]);
                             let cells = person_days(
                                 &u,
                                 &whole[&m.id],
@@ -154,7 +156,9 @@ impl PgAttendanceStore {
                             .filter(|x| x.0 >= first && m.on(x.0).is_some())
                             .map(|(d, _, e, entry)| {
                                 add(&mut totals, &e);
-                                grid_cell(d, &e, entry.as_ref())
+                                let own = m.on(d).filter(|_| moved);
+                                let own = own.map(|p| closes.state(d, &[branch_of(&u, &p)]));
+                                grid_cell(d, &e, entry.as_ref(), own.filter(|s| *s != month_state))
                             })
                             .collect();
                             Ok(GridRow {
@@ -169,7 +173,7 @@ impl PgAttendanceStore {
                                 own: own == Some(m.id),
                                 cells,
                                 totals,
-                                month_state: closes.state(first, &branches),
+                                month_state,
                             })
                         })
                         .collect::<Result<Vec<_>, ScheduleStoreError>>()?;

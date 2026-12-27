@@ -79,6 +79,18 @@ async fn a_move_in_mid_month_follows_the_close_of_each_days_workplace(pool: PgPo
         let day = days.iter().find(|d| d["date"] == date).unwrap();
         assert_eq!(day["month_state"]["state"], state, "{date}: {day}");
 
+        let grid = "/api/v1/attendance/month?month=2099-03&limit=100";
+        let (status, grid) = admin.call("GET", grid, None).await;
+        assert_eq!(status, StatusCode::OK, "{grid}");
+        let rows = grid["rows"].as_array().unwrap();
+        let row = rows.iter().find(|r| r["employee_id"] == **person).unwrap();
+        assert_eq!(row["month_state"]["state"], "CLOSED");
+        let cells = row["cells"].as_array().unwrap();
+        let cell = cells.iter().find(|c| c["date"] == date).unwrap();
+        // A cell names its state only where it is not the row's.
+        let own = (state == "OPEN").then(|| json!({ "state": "OPEN" }));
+        assert_eq!(cell.get("month_state"), own.as_ref(), "{date}: {cell}");
+
         let ask = json!({ "action": "PRIOR_APPROVED", "work_date": date, "from_minutes": 1080, "to_minutes": 1200, "reason": "Stock count" });
         let (status, decided) = admin.call("POST", &decisions, Some(ask)).await;
         if state == "OPEN" {

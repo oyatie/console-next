@@ -244,6 +244,10 @@ pub struct GridCell {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
+    /// Whether the day takes writes, by the workplace of that day: set only where it differs from
+    /// the row's, after a move in mid-month.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub month_state: Option<MonthState>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]

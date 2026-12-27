@@ -6,6 +6,7 @@ use console_attendance_application::records_read::{
     DayRead, EntryRead, GridCell, GridTotals, MarkCounts, PlanRead, PlannedVsActualRead,
     RecognitionRead,
 };
+use console_attendance_domain::close::MonthState;
 use console_attendance_domain::records::{
     BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, OffWork, PlannedVsActual,
     RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual, declared_planned_vs_actual,
@@ -241,7 +242,12 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
     }
 }
 
-pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) -> GridCell {
+pub(crate) fn grid_cell(
+    date: Date,
+    e: &Evaluated,
+    entry: Option<&EntryRead>,
+    month_state: Option<MonthState>,
+) -> GridCell {
     let live = entry.filter(|x| x.kind != EntryKind::Void);
     let r = e.recognition;
     GridCell {
@@ -259,6 +265,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         marks: e.marks.clone(),
         off_work: e.off_work,
         half_leave: e.half_leave.clone(),
+        month_state,
     }
 }
 
