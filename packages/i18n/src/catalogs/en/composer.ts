@@ -45,6 +45,8 @@ export const enComposer = {
   "composer.action.exitHq": "exit HQ confirmation",
   "composer.action.settlement": "exit settlement",
   "composer.action.registration": "employee registration",
+  "composer.action.firstCode": "one-time code",
+  "composer.verb.issueCode": "Issue",
   "composer.verb.apply": "Apply",
   "composer.routing.immediate": "This change takes effect immediately without approval",
   "composer.verb.schedule": "Schedule",

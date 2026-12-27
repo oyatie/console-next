@@ -115,7 +115,7 @@ test("a failed account-facts read uses the page refusal and retry restores the a
   await admin.getByRole("button", { name: "다시 불러오기", exact: true }).click();
   const keys = admin.getByRole("region", { name: "패스키", exact: true });
   await expect(keys.getByRole("table").getByRole("row")).toHaveCount(2);
-  await expect(keys.getByText(/권한 관리 담당자에게 로그인 코드를 다시 받아야/)).toHaveCount(0);
+  await expect(keys.getByText(/권한 관리 담당자에게 일회용 코드를 다시 받아야/)).toHaveCount(0);
   await expect(keys.getByRole("button", { name: "패스키 1 이름 변경", exact: true })).toBeVisible();
   await expect(keys.getByRole("button", { name: / 삭제$/ })).toHaveCount(0);
   await expectAccessible(admin, "my account: account facts restored");

@@ -70,7 +70,7 @@ test("vendor reissues a lost first-admin code; an admin resets a user's passkeys
   await expectAccessible(admin, "credential reset dialog");
   // The reset asks for the admin's own passkey first (step-up), then shows a code named for what happened.
   await c.click(reset.getByRole("button", { name: "패스키로 확인하고 패스키 초기화" }));
-  await expect(admin.getByRole("dialog", { name: "패스키 초기화 로그인 코드" })).toBeVisible();
+  await expect(admin.getByRole("dialog", { name: "패스키 초기화 완료" })).toBeVisible();
   const resetCode = await takeCode(admin, true);
   expect(c.done("admin resets a user's passkeys")).toBeLessThanOrEqual(4);
   await expect(panel).toContainText("패스키 없음");

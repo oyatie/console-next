@@ -212,7 +212,7 @@ test("S23 passkey reset and S25 deactivation deliver their actual server reasons
   await admin.getByRole("row", { name: /이임원/ }).click();
   let panel = admin.getByRole("complementary", { name: "이임원" });
   await panel.getByRole("button", { name: "패스키 초기화" }).click();
-  await stepUp(admin.getByRole("dialog", { name: "패스키 초기화" }), "패스키로 확인하고 패스키 초기화", admin.getByRole("dialog", { name: "패스키 초기화 로그인 코드" }));
+  await stepUp(admin.getByRole("dialog", { name: "패스키 초기화" }), "패스키로 확인하고 패스키 초기화", admin.getByRole("dialog", { name: "패스키 초기화 완료" }));
   const code = await takeCode(admin);
   const refused = exec.waitForResponse((r) => r.url().endsWith("/auth/token/refresh") && r.status() === 401, { timeout: 15_000 });
   await form.getByRole("button", { name: "퇴직 보고 1명 적용", exact: true }).click();
@@ -275,7 +275,7 @@ for (const different of [false, true]) {
     await admin.goto("/people?view=accounts");
     await admin.getByRole("row", { name: /김복구계정/ }).click();
     await admin.getByRole("complementary", { name: "김복구계정" }).getByRole("button", { name: "패스키 초기화" }).click();
-    await stepUp(admin.getByRole("dialog", { name: "패스키 초기화" }), "패스키로 확인하고 패스키 초기화", admin.getByRole("dialog", { name: "패스키 초기화 로그인 코드" }));
+    await stepUp(admin.getByRole("dialog", { name: "패스키 초기화" }), "패스키로 확인하고 패스키 초기화", admin.getByRole("dialog", { name: "패스키 초기화 완료" }));
     const code = await takeCode(admin);
     const keys: string[] = [];
     user.on("request", request => {
