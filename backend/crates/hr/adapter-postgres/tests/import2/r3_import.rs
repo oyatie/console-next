@@ -4,7 +4,6 @@
 //! reaches the event stream, and the unplaced queue reads its own facts.
 
 use console_hr_adapter_postgres::import::apply_drive::Started;
-use console_hr_adapter_postgres::import::company::ENTITY_UNDECIDED;
 use console_hr_adapter_postgres::import::types::EmployeeImportApplyRequest;
 use console_hr_adapter_postgres::import::unplaced::UnplacedQuery;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
@@ -119,14 +118,11 @@ async fn regression_the_entity_comes_from_the_workplace_never_the_sheet_name(poo
     )
     .await;
     i.apply(run, &digest).await.unwrap();
-    assert_eq!(company(&i, "김본사").await, ENTITY_UNDECIDED);
-    assert_eq!(company(&i, "이모름").await, ENTITY_UNDECIDED);
-    assert_eq!(
-        company(&i, "박퇴직").await,
-        ENTITY_UNDECIDED,
-        "a migrated label without an independent certificate is not a legal name"
-    );
-    assert_eq!(company(&i, "최퇴직").await, ENTITY_UNDECIDED);
+    // The only legal entity there is employs them all, its certificate still to come and the
+    // workplace two of them name unknown.
+    for name in ["김본사", "이모름", "박퇴직", "최퇴직"] {
+        assert_eq!(company(&i, name).await, "주식회사 한빛", "{name}");
+    }
     let named_after_sheet = i
         .count("SELECT count(*) FROM employees WHERE org_id = $1 AND company = '퇴직자 명단'")
         .await;

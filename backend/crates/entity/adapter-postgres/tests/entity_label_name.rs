@@ -3,9 +3,7 @@
 mod common;
 use common::*;
 use console_entity_adapter_postgres::employment_moves::entity_label;
-use console_entity_application::{
-    CreateWorkplace, LegalEntityRevision, RegistrationRevision, RegistrationStatusInput, VoidRecord,
-};
+use console_entity_application::{CreateWorkplace, LegalEntityRevision, VoidRecord};
 use console_entity_domain::insurance::InsuranceSetupInput;
 use console_entity_domain::workplace::WorkplaceInput;
 use console_kernel_core::kr::synthetic;
@@ -182,12 +180,12 @@ async fn entity_label_follows_dated_rename_revision_regardless_of_primary_workpl
     );
 }
 
+/// The name shown beside people never waits for the certificate: a company set up by its name
+/// alone, one whose certificate was deleted and a day before its first record all name it.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn entity_label_returns_none_when_registrations_are_unconfirmed_voided_or_closed(
-    owner: PgPool,
-) {
+async fn entity_label_names_a_legal_entity_that_has_no_certificate(owner: PgPool) {
     let org = Uuid::new_v4();
-    let (store, actor) = tenant(&owner, org, "entity-label-neg").await;
+    let (store, actor) = tenant(&owner, org, "entity-label-no-cert").await;
     let mut input = corporation("주식회사 가나", &synthetic::crn(11, 1));
     input.incorporated_on = Some("2020-01-01".into());
     let entity = store
@@ -196,38 +194,28 @@ async fn entity_label_returns_none_when_registrations_are_unconfirmed_voided_or_
         .unwrap()
         .record
         .id;
-    let reg1 = store
+    let mut conn = owner.acquire().await.unwrap();
+    for on in [date!(2026 - 09 - 01), date!(2019 - 12 - 31)] {
+        assert_eq!(
+            entity_label(&mut conn, org, entity, on)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("주식회사 가나"),
+            "{on}"
+        );
+    }
+
+    let registration = store
         .create_registration(&cmd(&actor), entity, certificate("000-81-00009"))
         .await
         .unwrap()
         .record
         .id;
-
-    let mut conn = owner.acquire().await.unwrap();
-
-    // 1. All registrations need confirmation (direct SQL: store create_registration writes confirmed rows).
-    sqlx::query("UPDATE business_registrations SET needs_confirmation = true WHERE id = $1")
-        .bind(reg1)
-        .execute(&mut *conn)
-        .await
-        .unwrap();
-    assert_eq!(
-        entity_label(&mut conn, org, entity, date!(2026 - 09 - 01))
-            .await
-            .unwrap(),
-        None
-    );
-
-    // Restore confirmation, then void the registration via store command.
-    sqlx::query("UPDATE business_registrations SET needs_confirmation = false WHERE id = $1")
-        .bind(reg1)
-        .execute(&mut *conn)
-        .await
-        .unwrap();
     store
         .void_registration(
             &cmd(&actor),
-            reg1,
+            registration,
             VoidRecord {
                 reason_code: Some("MISTAKEN_ENTRY".into()),
             },
@@ -237,52 +225,12 @@ async fn entity_label_returns_none_when_registrations_are_unconfirmed_voided_or_
     assert_eq!(
         entity_label(&mut conn, org, entity, date!(2026 - 09 - 01))
             .await
-            .unwrap(),
-        None
-    );
-
-    // 3. Add a new registration and close it on 2026-09-01 via store command.
-    let reg2 = store
-        .create_registration(&cmd(&actor), entity, certificate("000-81-00014"))
-        .await
-        .unwrap()
-        .record
-        .id;
-    store
-        .revise_registration(
-            &cmd(&actor),
-            reg2,
-            RegistrationRevision {
-                expected_version: Some(1),
-                effective_from: Some("2026-09-01".into()),
-                reason_code: Some("CHANGE".into()),
-                input: certificate("000-81-00014"),
-            },
-            RegistrationStatusInput {
-                status: Some("CLOSED".into()),
-                status_since: Some("2026-09-01".into()),
-                status_until: None,
-            },
-        )
-        .await
-        .unwrap();
-
-    // Before closed_on (2026-08-31) it is still open; on/after closed_on (2026-09-01, 2026-09-02) it is None.
-    assert_eq!(
-        entity_label(&mut conn, org, entity, date!(2026 - 08 - 31))
-            .await
             .unwrap()
             .as_deref(),
         Some("주식회사 가나")
     );
     assert_eq!(
-        entity_label(&mut conn, org, entity, date!(2026 - 09 - 01))
-            .await
-            .unwrap(),
-        None
-    );
-    assert_eq!(
-        entity_label(&mut conn, org, entity, date!(2026 - 09 - 02))
+        entity_label(&mut conn, org, Uuid::new_v4(), date!(2026 - 09 - 01))
             .await
             .unwrap(),
         None
