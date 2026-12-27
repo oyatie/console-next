@@ -3,6 +3,7 @@
 use super::due_erase::run_due;
 use super::every_table_erase::admin_of;
 use super::*;
+use serde_json::json;
 
 const RECORD: &str = "INSERT INTO audit_events (org_id, actor, actor_display, ip, user_agent, action, target_type, target_id,
         after_snap, trace_id, span_id, occurred_at)

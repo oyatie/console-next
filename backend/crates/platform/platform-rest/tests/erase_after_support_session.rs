@@ -149,7 +149,7 @@ async fn tenant_with_support_session_can_be_archived_and_erased(owner: PgPool) {
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-    let kept: Vec<(String, Uuid)> = sqlx::query_as(
+    let kept: Vec<(String, uuid::Uuid)> = sqlx::query_as(
         "SELECT act.after_snap->>'action', act.actor FROM audit_events act
            JOIN audit_events original ON original.id::text = act.after_snap->>'event_id' AND original.org_id IS NULL
           WHERE act.org_id = $1 AND act.action = 'platform.tenant.operator_act' AND act.target_id = $2
