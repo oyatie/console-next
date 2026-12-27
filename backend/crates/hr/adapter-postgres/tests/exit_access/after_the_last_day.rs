@@ -91,22 +91,18 @@ async fn the_owner_login_and_a_person_with_another_job_stay(pool: PgPool) {
     .await
     .unwrap();
     // One person, two records of employment.
-    sqlx::query("DELETE FROM employee_person_bindings WHERE org_id = $1 AND employee_id = $2")
-        .bind(w.org)
-        .bind(first_job)
-        .execute(&w.owner)
-        .await
-        .unwrap();
-    sqlx::query(
+    let bound = sqlx::query(
         "INSERT INTO employee_person_bindings (org_id, employee_id, person_id, payload_digest, origin) \
-         SELECT b.org_id, $2, b.person_id, b.payload_digest, 'binding' FROM employee_person_bindings b \
-           JOIN employees e ON e.id = b.employee_id WHERE b.org_id = $1 AND e.source_key = 'second job'",
+         SELECT b.org_id, e.id, b.person_id, b.payload_digest, 'binding' FROM employee_person_bindings b \
+           JOIN employees e ON e.org_id = b.org_id AND e.source_key = 'second job' \
+          WHERE b.org_id = $1 AND b.employee_id = $2",
     )
     .bind(w.org)
     .bind(first_job)
     .execute(&w.owner)
     .await
     .unwrap();
+    assert_eq!(bound.rows_affected(), 1);
 
     let owner = *w.ops.user_id.as_uuid();
     let (gone, theirs) = w.left_in_january().await;
