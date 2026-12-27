@@ -114,7 +114,7 @@ test("legal rules appear before submit: protected dismissal, notice pay, renewal
   const crossing = periods.getByRole("button").filter({ hasText: "2년" });
   await expect(crossing).toHaveAttribute("aria-disabled", "true");
   await expect(crossing).toContainText("한도");
-  await expect(sheet.getByRole("button", { name: "무기계약 전환", exact: true })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "무기계약 전환", exact: true })).toBeVisible();
   await fillDate(sheet, kstDate(900), "새 계약 종료일");
   await expect(sheet.getByRole("button", { name: "무기계약 전환", exact: true })).toBeVisible();
   await expect(sheet.getByRole("button", { name: "예외", exact: true })).toHaveCount(0);

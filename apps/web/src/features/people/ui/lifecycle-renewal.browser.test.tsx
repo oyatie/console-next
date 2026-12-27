@@ -5,7 +5,7 @@ import { fmtDayShort } from "../present";
 import { mountBrowserModule, type MountedGallery } from "../../../lib/gallery-browser-test";
 
 // A renewal in its sheet, with its styles: a date commits on the press that leaves its field, so nothing a commit brings
-// may move what is below it, and what waits on the limit shows only past it.
+// may move what is below it, and the limit's warning shows only past it.
 type Renewal = { mountRenewal: (contractEnd: string | null) => Promise<void>; setDates: (dates: { start?: string; end?: string }) => void };
 const LIMIT = "2027-12-26";
 let mounted: MountedGallery;
@@ -54,7 +54,7 @@ afterAll(async () => { await mounted?.close(); });
 const top = async (selector: string) => (await mounted.page.locator(selector).boundingBox())!.y;
 const set = (dates: { start?: string; end?: string }) => mounted.page.evaluate((d) => (window as unknown as Renewal).setDates(d), dates);
 
-test.each([1440, 390])("a renewal's dates commit without moving what is below them, and the limit's warning and alternatives show only past it at %s px", async (width) => {
+test.each([1440, 390])("a renewal's dates commit without moving what is below them, the ways out are always there and the limit's warning shows only past it at %s px", async (width) => {
   const { page } = mounted;
   await page.setViewportSize({ width, height: 1000 });
   await page.evaluate(() => (window as unknown as Renewal).mountRenewal("2026-10-28"));
@@ -66,6 +66,7 @@ test.each([1440, 390])("a renewal's dates commit without moving what is below th
   const exception = page.getByRole("button", { name: t("lifecycle.fixedTerm.exception"), exact: true });
   const periods = `[role="group"][aria-label="${t("lifecycle.renewal.periods")}"]`;
   const before = [await top(periods), await top("#below")];
+  expect(await convert.isVisible()).toBe(true);
   expect(await presets.count()).toBe(0);
   await set({ start: "2026-10-29" });
   expect(await presets.count()).toBe(1);
@@ -73,7 +74,7 @@ test.each([1440, 390])("a renewal's dates commit without moving what is below th
   expect([await top(periods), await top("#below")]).toEqual(before);
   expect(await warning.isVisible()).toBe(false);
   expect(await page.getByRole("status").count()).toBe(0);
-  expect(await convert.count()).toBe(0);
+  expect(await exception.count()).toBe(0);
   await warning.evaluate((node) => { (node as HTMLElement).dataset.wasHeld = ""; });
   await set({ end: "2028-10-28" });
   expect([await top(periods), await top("#below")]).toEqual(before);

@@ -68,22 +68,23 @@ test("renewal offers registered exceptions by ground and basis without a raw ide
   expect(html).not.toContain('>recorded-exception<');
 });
 
-test("renewal alternatives and the limit warning hold their place unseen until the chosen end exceeds the registered limit", () => {
+test("converting and not renewing are offered whatever end is chosen, and the limit warning holds its place unseen until the end exceeds it", () => {
   const render = (end: string) => renderToStaticMarkup(<RenewalFields employeeId="person" start="2026-10-29" contractEnd="2026-10-28" today="2026-10-23" bounds={{}} end={end} onEnd={noop} onPeriod={noop} onConvert={noop} onNoRenewal={noop} />);
   const warning = t("lifecycle.fixedTerm.over", { years: 5, date: fmtDate("2027-12-26") });
   const paragraph = (html: string) => html.match(/<p [^>]*>[^<]*<\/p>/g)?.find((p) => p.includes(`>${warning}<`));
-  // Within the limit the warning and the alternatives are laid out but unseen and unread (a date committing past the
-  // limit on the press that left its field then moves nothing under that press), and the exception is not offered.
+  // Within the limit the warning is laid out but unseen and unread (a date committing past the limit on the press that
+  // left its field then moves nothing under that press), and the exception is not offered.
   const within = render("2027-10-28");
   expect(paragraph(within)).toMatch(/data-held/);
   expect(paragraph(within)).not.toMatch(/role="status"/);
-  expect(within.match(/data-held/g)).toHaveLength(2);
+  expect(within.match(/data-held/g)).toHaveLength(1);
   expect(within).not.toContain(t("lifecycle.fixedTerm.exception"));
   // Past it the warning is a status again and nothing is held.
   const over = render("2028-10-28");
   expect(paragraph(over)).toMatch(/role="status"/);
   expect(over).not.toMatch(/data-held/);
-  for (const key of ["convert", "noRenewal"] as const) expect(over).toContain(t(`lifecycle.fixedTerm.${key}`));
+  for (const html of [render(""), within, over])
+    for (const key of ["convert", "noRenewal"] as const) expect(html).toContain(t(`lifecycle.fixedTerm.${key}`));
 });
 
 test("renewal end presets hold their place, worded for the day after the current contract, until the start is a date", () => {
