@@ -9,3 +9,9 @@
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
 }
+
+/* A session that ended shows nothing of its screens, or of the sheets over them, until the sign-in. Opacity, because a
+   child can take back its visibility, and an element without a box loses its scroll position. */
+:global(html[data-locked] body > :not(:has([data-lock]))) {
+  opacity: 0;
+}

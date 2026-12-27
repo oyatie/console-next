@@ -1,8 +1,9 @@
 // The server enforces the idle timeout. This module reports user activity and computes the warning shown by IdleGuard.
 import type { QueryClient } from "@tanstack/react-query";
 import { api, lastReported, lastTouch, session, touch } from "@console/api";
-import { syncDraftPrincipal } from "../lib/react/draft-owner";
+import { recoveryDraftText, syncDraftPrincipal } from "../lib/react/draft-owner";
 import { clearRecentDestinations } from "../shell/recent-destinations";
+import { shutOut } from "./session-recovery";
 
 export const IDLE_KEY = "auth.idle_timeout_minutes";
 /** The server remains authoritative for expiry. */
@@ -37,7 +38,8 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
   const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("console.session") : null;
   channel?.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
     if (!data || typeof data !== "object" || !("previous" in data) || !("principal" in data)) return;
-    if (data.principal === null && data.previous === session.principal) session.expire("session_signed_out_elsewhere");
+    if (data.principal === null && data.previous === session.principal)
+      session.expire("reason" in data && typeof data.reason === "string" ? data.reason : "session_signed_out_elsewhere");
     else if (typeof data.principal === "string" && session.principal !== null && data.principal !== session.principal) session.set(null);
   });
   let shared = 0;
@@ -61,6 +63,8 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
   let principal: string | null = null;
   let wasLost = false;
   session.subscribe(() => {
+    // Shut out for good: nothing of the screen stays, except where typed text can still be copied (auth/ReAuth.tsx).
+    if (session.lost && shutOut(session.ended) && !recoveryDraftText()) return session.leave();
     if (session.lost) return void (wasLost = true);
     const next = session.token ? session.principal : null;
     // A cold refused refresh has not identified anyone; only a known account or its explicit sign-out decides ownership.
@@ -68,7 +72,7 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
     const resumed = wasLost;
     wasLost = false;
     if (next !== principal) {
-      channel?.postMessage({ previous: principal, principal: next });
+      channel?.postMessage({ previous: principal, principal: next, reason: next ? null : session.ended });
       const replaced = principal !== null && next !== null;
       principal = next;
       qc.clear();

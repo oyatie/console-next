@@ -1,8 +1,8 @@
 // The idle warning and re-auth dialog load beside the router after their locale catalog.
 export const bootIdleEn = {
   "idle.reauth.title": "Sign in again",
-  "idle.reauth.idle": "For security, you were signed out after a period of inactivity. Your unsaved work is still on this screen; sign in again with the same account to continue.",
-  "idle.reauth.body": "For security, your session ended: you signed out elsewhere, or the session was ended. Your unsaved work is still on this screen; sign in again with the same account to continue.",
+  "idle.reauth.idle": "For security, you were signed out after a period of inactivity. Your unsaved work is kept; sign in again with the same account to continue.",
+  "idle.reauth.body": "For security, your session ended: you signed out elsewhere, or the session was ended. Your unsaved work is kept; sign in again with the same account to continue.",
   "idle.reauth.other": "If a different account signs in, unsaved work is not kept.",
   "idle.reauth.signIn": "Sign in again with a passkey",
   "idle.reauth.signOut": "Sign out without saving",
@@ -12,6 +12,7 @@ export const bootIdleEn = {
   "idle.reauth.reset.bare": "An administrator reset your passkeys. Sign in with the one-time code issued by your administrator.",
   "idle.reauth.deactivated": "Your account was deactivated. Copy your input and contact your account administrator.",
   "idle.reauth.deactivated.bare": "Your account was deactivated. Contact your account administrator.",
+  "idle.reauth.blocked": "Your customer account’s service is suspended. Copy your input and contact the service operator.",
   "idle.reauth.elsewhere": "You signed out elsewhere. Sign in with the same account to keep your work and resume the interrupted save.",
   "idle.reauth.copy": "Copy input",
   "idle.reauth.copied": "Input copied.",
@@ -26,8 +27,8 @@ export const bootIdleEn = {
 
 export const bootIdleKo: Record<keyof typeof bootIdleEn, string> = {
   "idle.reauth.title": "다시 로그인",
-  "idle.reauth.idle": "일정 시간 사용하지 않아 보안을 위해 로그아웃되었습니다. 작성 중인 내용은 이 화면에 그대로 있으니, 같은 계정으로 다시 로그인하면 이어서 작업할 수 있습니다.",
-  "idle.reauth.body": "보안을 위해 로그인이 끝났습니다. 다른 곳에서 로그아웃했거나 로그인이 종료된 경우입니다. 작성 중인 내용은 이 화면에 그대로 있으니, 같은 계정으로 다시 로그인하면 이어서 작업할 수 있습니다.",
+  "idle.reauth.idle": "일정 시간 사용하지 않아 보안을 위해 로그아웃되었습니다. 작성 중인 내용은 그대로 있으니, 같은 계정으로 다시 로그인하면 이어서 작업할 수 있습니다.",
+  "idle.reauth.body": "보안을 위해 로그인이 끝났습니다. 다른 곳에서 로그아웃했거나 로그인이 종료된 경우입니다. 작성 중인 내용은 그대로 있으니, 같은 계정으로 다시 로그인하면 이어서 작업할 수 있습니다.",
   "idle.reauth.other": "다른 계정으로 로그인하면 작성 중인 내용은 남지 않습니다.",
   "idle.reauth.signIn": "패스키로 다시 로그인",
   "idle.reauth.signOut": "저장하지 않고 로그아웃",
@@ -37,6 +38,7 @@ export const bootIdleKo: Record<keyof typeof bootIdleEn, string> = {
   "idle.reauth.reset.bare": "관리자가 패스키를 초기화했습니다. 관리자가 발급한 일회용 코드로 로그인하십시오.",
   "idle.reauth.deactivated": "계정이 비활성화되었습니다. 입력 내용을 복사한 뒤 계정 관리자에게 문의하십시오.",
   "idle.reauth.deactivated.bare": "계정이 비활성화되었습니다. 계정 관리자에게 문의하십시오.",
+  "idle.reauth.blocked": "소속 고객 계정의 서비스 이용이 정지되었습니다. 입력 내용을 복사한 뒤 서비스 운영사에 문의하십시오.",
   "idle.reauth.elsewhere": "다른 곳에서 로그아웃했습니다. 같은 계정으로 다시 로그인하면 작성 중인 내용을 유지하고 중단된 저장을 이어갑니다.",
   "idle.reauth.copy": "입력 내용 복사",
   "idle.reauth.copied": "입력 내용을 복사했습니다.",
