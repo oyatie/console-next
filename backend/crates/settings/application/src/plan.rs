@@ -87,7 +87,6 @@ pub struct Requirements {
     pub reason: bool,
     pub step_up: bool,
     pub second_person: bool,
-    pub worker_consent: bool,
 }
 
 pub async fn plan_setting<S, A>(
@@ -208,7 +207,6 @@ where
             reason: !facts.setup,
             step_up: needs_step_up,
             second_person: false,
-            worker_consent: impact.disfavored_people_count > 0,
         },
         earliest_effective_from: if delayed {
             facts.now + LOOSENING_DELAY
