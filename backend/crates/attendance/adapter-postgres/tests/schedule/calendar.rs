@@ -136,6 +136,18 @@ async fn crews_and_contractual_holidays_reach_their_people(owner: PgPool) {
         ),
         "employee_not_in_workplace"
     );
+    // Somebody who joins later is on the list with the date, and still on the day's list once there.
+    let later = console_attendance_application::calendar::CrewMembersInput {
+        employee_ids: vec![w.people[0]],
+        valid_from: future(),
+    };
+    w.store
+        .place_crew_members(&w.hr(), crew.id, &key(), later)
+        .await
+        .unwrap();
+    let listed = w.store.list_crews(&w.hr(), None, None).await.unwrap().items;
+    let from: Vec<_> = listed[0].members.iter().map(|m| m.valid_from).collect();
+    assert_eq!(from, [date!(2026 - 01 - 01), future()]);
     let preview = w
         .store
         .preview_schedule(
