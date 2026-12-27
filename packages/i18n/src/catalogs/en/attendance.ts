@@ -249,6 +249,8 @@ export const enAttendance = {
   "attendance.sub.site": "Workplace / area",
   "attendance.sub.role": "Role",
   "attendance.sub.reasonKind": "Reason",
+  "attendance.sub.reasonDetail": "Reason in detail",
+  "attendance.sub.required": "Choose the covered employee, the substitute and the reason, and enter the workplace, role and times.",
   "attendance.sub.fromTime": "Start minute",
   "attendance.sub.toTime": "End minute",
   "attendance.sub.cancelReason": "Cancellation reason",

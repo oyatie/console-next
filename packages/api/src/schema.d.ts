@@ -18914,7 +18914,8 @@ export interface components {
             from_minutes: number;
             to_minutes: number;
             covered_employee_id: components["schemas"]["Uuid"];
-            reason_kind: string;
+            /** @enum {string} */
+            reason_kind: "NO_SHOW" | "APPROVED_LEAVE" | "HALF_DAY" | "LONG_TERM" | "OTHER";
             reason_detail?: string | null;
             worker_employee_id: components["schemas"]["Uuid"];
             exception_id?: components["schemas"]["Uuid"] | null;

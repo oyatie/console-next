@@ -594,7 +594,7 @@ test("AssignSubstitutionComposer works from /attendance?tab=day without ?wp= via
           to_minutes: 1080,
           covered_employee_id: firstEmp.employee_id,
           worker_employee_id: id(102),
-          reason_kind: "LEAVE",
+          reason_kind: String(assignedBody.reason_kind),
           status: "ACTIVE",
         },
       });
@@ -615,7 +615,12 @@ test("AssignSubstitutionComposer works from /attendance?tab=day without ?wp= via
   await page.getByRole("option", { name: new RegExp(saeonUniverse.statusSamples.onLeave.name) }).click();
   await dialog.getByLabel(new RegExp(t("attendance.sub.site"))).fill("HQ");
   await dialog.getByLabel(new RegExp(t("attendance.sub.role"))).fill("Shift");
+  await expect(dialog.getByText(t("attendance.sub.required"))).toBeVisible();
+  await dialog.getByRole("button", { name: new RegExp(t("attendance.sub.reasonKind")) }).click();
+  await page.getByRole("option", { name: t("reason.substitution.OTHER"), exact: true }).click();
+  await dialog.getByLabel(new RegExp(t("attendance.sub.reasonDetail"))).fill("Training");
   await dialog.getByRole("button", { name: t("composer.commit", { action: t("attendance.sub.noun"), verb: t("composer.verb.assign"), count: 0, unit: t("composer.unit.units") }) }).click();
   await expect.poll(() => assignedBody?.branch_id).toBe(hqId);
+  expect(assignedBody).toMatchObject({ reason_kind: "OTHER", reason_detail: "Training" });
   expect(fixture.unexpected).toEqual([]);
 });

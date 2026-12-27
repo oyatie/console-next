@@ -259,6 +259,8 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.sub.site": "근무 사업장",
   "attendance.sub.role": "담당 직무",
   "attendance.sub.reasonKind": "사유",
+  "attendance.sub.reasonDetail": "상세 사유",
+  "attendance.sub.required": "대상 직원, 대체 근무자, 사유를 선택하고 근무 사업장, 담당 직무, 시각을 입력하십시오.",
   "attendance.sub.fromTime": "시작 시각(분)",
   "attendance.sub.toTime": "종료 시각(분)",
   "attendance.sub.cancelReason": "취소 사유",

@@ -14,6 +14,9 @@ import { SelectField, type SelectOption } from "../../../ui/select/select-field"
 import { branchesQuery } from "../../../reference/org/api";
 import { assignSubstitution, cancelSubstitution, peopleQuery, substitutionCandidatesQuery } from "../api";
 
+type Reason = Parameters<typeof assignSubstitution>[0]["reason_kind"];
+const REASONS: readonly Reason[] = ["APPROVED_LEAVE", "HALF_DAY", "LONG_TERM", "NO_SHOW", "OTHER"];
+
 export function AssignSubstitutionComposer({
   date,
   branchId,
@@ -29,7 +32,8 @@ export function AssignSubstitutionComposer({
   const [workerId, setWorkerId] = useState<string | null>(null);
   const [site, setSite] = useState("");
   const [role, setRole] = useState("");
-  const [reasonKind, setReasonKind] = useState("LEAVE");
+  const [reason, setReason] = useState<Reason | null>(null);
+  const [detail, setDetail] = useState("");
   const [fromTime, setFromTime] = useState("09:00");
   const [toTime, setToTime] = useState("18:00");
 
@@ -72,7 +76,8 @@ export function AssignSubstitutionComposer({
           from_minutes: fromNum,
           to_minutes: toNum,
           covered_employee_id: coveredId!,
-          reason_kind: reasonKind.trim() || "LEAVE",
+          reason_kind: reason!,
+          ...(reason === "OTHER" && detail.trim() ? { reason_detail: detail.trim() } : {}),
           worker_employee_id: workerId!,
         },
         key,
@@ -83,7 +88,7 @@ export function AssignSubstitutionComposer({
     onSuccess: () => onClose(),
   });
 
-  const blocked = !effectiveBranchId || !coveredId || !workerId || !site.trim() || !role.trim() || !Number.isFinite(fromNum) || !Number.isFinite(toNum) || toNum <= fromNum;
+  const blocked = !effectiveBranchId || !coveredId || !workerId || !reason || !site.trim() || !role.trim() || !Number.isFinite(fromNum) || !Number.isFinite(toNum) || toNum <= fromNum;
 
   return (
     <Composer
@@ -95,8 +100,8 @@ export function AssignSubstitutionComposer({
       pending={cmd.isPending}
       error={cmd.error}
       notice={<CommandError error={cmd.error} />}
-      dirty={Boolean(selectedBranchId || coveredId || workerId || site || role)}
-      blocked={blocked ? { reason: t("attendance.issues.missingReason") } : undefined}
+      dirty={Boolean(selectedBranchId || coveredId || workerId || site || role || reason)}
+      blocked={blocked ? { reason: t("attendance.sub.required") } : undefined}
       onSubmit={() => {
         cmd.mutate(undefined);
       }}
@@ -139,9 +144,16 @@ export function AssignSubstitutionComposer({
       <Field label={t("attendance.sub.role")} required>
         {(props) => <TextInput {...props} value={role} onChange={(e) => setRole(e.target.value)} />}
       </Field>
-      <Field label={t("attendance.sub.reasonKind")} required>
-        {(props) => <TextInput {...props} value={reasonKind} onChange={(e) => setReasonKind(e.target.value)} />}
-      </Field>
+      <SelectField
+        label={t("attendance.sub.reasonKind")}
+        options={REASONS.map((id) => ({ id, label: t(`reason.substitution.${id}`) }))}
+        value={reason}
+        onChange={(id) => setReason(REASONS.find((r) => r === id) ?? null)}
+        placeholder={t("attendance.sub.reasonKind")}
+      />
+      {reason === "OTHER" && <Field label={t("attendance.sub.reasonDetail")} required={false}>
+        {(props) => <TextInput {...props} value={detail} maxLength={500} onChange={(e) => setDetail(e.target.value)} />}
+      </Field>}
       <Field label={t("attendance.sub.fromTime")} required>
         {(props) => <TimeField {...props} allow24 step={15} value={fromTime} onChange={(next) => setFromTime(next)} />}
       </Field>
