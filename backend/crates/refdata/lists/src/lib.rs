@@ -12,6 +12,7 @@
 use std::sync::LazyLock;
 
 use serde::Serialize;
+pub mod bank;
 pub mod brn;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -49,11 +50,17 @@ pub struct ListInfo {
     pub reason: Option<&'static str>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Code {
     pub code: &'static str,
     pub label: &'static str,
     pub parent_label: Option<&'static str>,
+    /// Other names it is known by, former names included.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aliases: Option<Vec<&'static str>>,
+    /// The code of every institution whose own name ends so, such as each savings bank.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ends_with: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub citation_url: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -65,6 +72,7 @@ pub struct Code {
 }
 
 const ADMIN_REGION_TSV: &str = include_str!("../data/admin_region-2026-10-01.tsv");
+pub const BANK_KEY: &str = "bank";
 pub const WORKPLACE_NOT_REGISTERED_REASON_KEY: &str = "workplace_not_registered_reason";
 const WORKPLACE_NOT_REGISTERED_REASON_TSV: &str =
     include_str!("../data/workplace-not-registered-reason-2026-10-22.tsv");
@@ -142,9 +150,21 @@ pub const LISTS: &[ListInfo] = &[
     // KSIC (Ministry of Data and Statistics public notice 2024-203): licence asked of the
     // Ministry of Data and Statistics (O-5).
     empty("ksic", ListStatus::Hold, "licence_pending"),
-    // Bank codes: licence asked of the Korea Financial Telecommunications & Clearings
-    // Institute (O-5).
-    empty("bank", ListStatus::Hold, "licence_pending"),
+    ListInfo {
+        key: BANK_KEY,
+        title: Some("Bank codes"),
+        version: Some("2026-12-28"),
+        status: ListStatus::Loaded,
+        source: Some(Source {
+            // As published, in Korean: the data file's own `source`.
+            title: "Korea Ocean Business Corporation, bank codes (Korea Open Government License type 1)",
+            url: "https://www.data.go.kr/data/15163980/fileData.do",
+            retrieved_on: "2026-12-28",
+            sha256: "a2f4551f7fba70fe17f5098a10ebc8d545f53ef4b6c300ca1e301d04175a3ecf",
+            derivation: "standard bank codes of the institutions that hold a salary account (banks, cooperatives, post office, securities firms), kept only where a second list gives the same code; everyday and former names added",
+        }),
+        reason: None,
+    },
 ];
 
 static ADMIN_REGION: LazyLock<Vec<Code>> = LazyLock::new(|| parse_tsv(ADMIN_REGION_TSV));
@@ -163,10 +183,7 @@ fn parse_tsv(raw: &'static str) -> Vec<Code> {
                 code,
                 label,
                 parent_label: parent,
-                citation_url: None,
-                abstract_workplace: None,
-                biz_kinds: None,
-                head_office: None,
+                ..Code::default()
             })
         })
         .collect()
@@ -180,11 +197,9 @@ fn parse_workplace_reason_tsv(raw: &'static str) -> Vec<Code> {
             Some(Code {
                 code: columns.next()?,
                 label: columns.next()?,
-                parent_label: None,
                 citation_url: columns.next(),
                 abstract_workplace: columns.next().and_then(|value| value.parse().ok()),
-                biz_kinds: None,
-                head_office: None,
+                ..Code::default()
             })
         })
         .collect()
@@ -226,6 +241,7 @@ fn codes(key: &str) -> &'static [Code] {
     match key {
         "admin_region" => &ADMIN_REGION,
         "brn_classification" => &brn::CODES,
+        BANK_KEY => &bank::CODES,
         WORKPLACE_NOT_REGISTERED_REASON_KEY => &WORKPLACE_NOT_REGISTERED_REASON,
         _ => &[],
     }
@@ -294,7 +310,6 @@ mod tests {
             "nts_industry_code",
             "insurance_branch",
             "ksic",
-            "bank",
         ] {
             let (list, hits) = search(key, "", 50).unwrap();
             assert_ne!(list.status, ListStatus::Loaded, "{key}");

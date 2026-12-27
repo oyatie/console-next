@@ -33608,7 +33608,7 @@ paths:
           format: date
       responses:
         '200':
-          description: At most 50 codes, in list order.
+          description: At most 50 codes, in list order; the bank list is answered whole.
           content:
             application/json:
               schema:
@@ -61904,6 +61904,12 @@ components:
       description: A salary bank account as shown without a reveal. The number itself is never in this object.
       required: [bank_code, bank_name, account_last4, holder_name, source, recorded_at]
       properties:
+        doubt:
+          type: string
+          enum: [NAME_DIFFERS, UNKNOWN_CODE]
+          description: >-
+            The bank's name and code do not fit together, or the code is on no list. Absent when they fit; optional for older
+            servers. Nothing is changed by it.
         bank_code:
           type: string
           pattern: '^[0-9]{3}$'
@@ -68602,7 +68608,7 @@ components:
                     x-extensible-enum: [ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD]
                   field:
                     type: string
-                    description: A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`.
+                    description: A drilldown category, or `employment_type_missing`, `contract_wage_missing`, `bank_account_check` (the account's bank name and code do not fit together) or `contract_ending`.
                   due_on:
                     type: string
                     format: date
@@ -72621,6 +72627,13 @@ components:
           type:
           - string
           - 'null'
+        aliases:
+          type: array
+          description: Other names it is known by, former names included. Sent by the bank list; optional for older servers.
+          items: { type: string }
+        ends_with:
+          type: string
+          description: The code of every institution whose own name ends so, such as each savings bank. Sent by the bank list.
         citation_url:
           type:
           - string
@@ -74450,6 +74463,12 @@ components:
         confirmed:
           type: boolean
           description: The employee confirmed it, or entered it themselves.
+        doubt:
+          type: string
+          enum: [NAME_DIFFERS, UNKNOWN_CODE]
+          description: >-
+            The bank's name and code do not fit together, or the code is on no list. Absent when they fit; optional for older
+            servers.
         recorded_at:
           type: string
           format: date-time

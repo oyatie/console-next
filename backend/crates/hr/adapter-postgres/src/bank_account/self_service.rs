@@ -8,6 +8,7 @@
 use console_kernel_core::{AuditEvent, KernelError};
 use console_platform_auth::{MobilePasskeyStepUpEnvelope, PasskeyService};
 use console_platform_authz::Principal;
+use console_refdata::bank::Doubt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
@@ -34,6 +35,8 @@ pub struct SelfBankAccount {
     pub recorded_at: time::OffsetDateTime,
     /// The employee confirmed it, or entered it themselves.
     pub confirmed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<Doubt>,
 }
 
 /// `{"confirm": true}` keeps the account as it stands, `{"report": true}` reports a change the
@@ -84,6 +87,7 @@ pub(crate) async fn load(
             holder_name: a.holder_name,
             source: a.source,
             confirmed: a.confirmed_at.is_some(),
+            doubt: a.doubt,
             recorded_at: a.recorded_at,
         }))
 }

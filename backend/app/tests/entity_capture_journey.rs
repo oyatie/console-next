@@ -151,6 +151,32 @@ async fn a_certificate_is_typed_kept_and_read_back_with_reference_data(pool: PgP
         (Some("LOADED"), Some("성남시 분당구"))
     );
     assert!(page["list"]["source"]["sha256"].is_string());
+    // Somebody without any right chooses the bank of their own account: that list is whole, and only that one is theirs.
+    let member = UserId::new();
+    sqlx::query("INSERT INTO users (id, display_name, roles, org_id, is_active) VALUES ($1, 'Kim', $2, $3, true)")
+        .bind(*member.as_uuid())
+        .bind(["MEMBER"].as_slice())
+        .bind(org)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let own = Ctx {
+        service: ctx.service.clone(),
+        token: token(&pool, &keys, org, member).await,
+    };
+    let (status, banks) = own.call("GET", "/api/v1/ref/lists/bank/codes", None).await;
+    assert_eq!(status, StatusCode::OK, "{banks}");
+    let items = banks["items"].as_array().unwrap();
+    assert_eq!(
+        (banks["list"]["status"].as_str(), items.len()),
+        (Some("LOADED"), 53)
+    );
+    let ibk = items.iter().find(|bank| bank["code"] == "003").unwrap();
+    assert!(ibk["aliases"].as_array().unwrap().contains(&json!("IBK")));
+    let (status, _) = own
+        .call("GET", "/api/v1/ref/lists/admin_region/codes", None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
     let (_, held) = ctx.call("GET", "/api/v1/ref/lists/ksic/codes", None).await;
     assert_eq!(
         (

@@ -2095,6 +2095,7 @@ dependencies = [
  "console-platform-preconditions",
  "console-platform-request-context",
  "console-platform-test-support",
+ "console-refdata",
  "console-settings-adapter-postgres",
  "console-settings-domain",
  "futures",

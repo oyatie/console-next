@@ -43,4 +43,11 @@ Pretendard (web font), SIL Open Font License 1.1. Copyright (c) 2021,
   embedded in the font files' name table; OFL.txt is to be added by the
   release generator.
 
+Bank code list (backend/crates/refdata/lists/data/bank-2026-12-28.json), made
+  from the bank codes the Korea Ocean Business Corporation published on the
+  Korean open data portal in 2026, under the Korea Open Government License type
+  1 (attribution). Its Korean title is in the file. Read on 2026-12-28, shortened
+  to the institutions that hold a salary account, with everyday and former names
+  added. Source: https://www.data.go.kr/data/15163980/fileData.do
+
 Mozilla CA certificate bundle (webpki-roots), CDLA-Permissive-2.0.

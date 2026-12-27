@@ -8,6 +8,13 @@
       "source": "https://www.code.go.kr/stdcode/regCodeL.do"
     },
     {
+      "name": "official-bank-codes",
+      "path": "backend/crates/refdata/lists/data/bank-2026-12-28.json",
+      "pattern": "\"[^\"\\r\\n]*\"",
+      "reason": "Published Korean names of banks with their everyday and former names, and examples of how people write them; this dated reference list is Korean-language data.",
+      "source": "https://www.data.go.kr/data/15163980/fileData.do"
+    },
+    {
       "name": "official-country-labels",
       "path": "backend/crates/platform/db/migrations/20261112120000000_country_nationality.sql",
       "pattern": "(?<=\\('[A-Z]{2}', )'[^'\\r\\n]*'",
