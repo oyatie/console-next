@@ -271,14 +271,14 @@ test("a refused Console month names the server's refusal inside its disclosure",
 });
 
 test("whoever has only a team reads its month: no typing, no schedule, no closing", () => {
-  state.picked = true;
   state.unscheduled = true;
-  const ways = [t("attendanceRecords.rail.asScheduled"), t("attendance.firstRun.month.title"), t("attendance.tab.close"), t("attendance.tab.schedule")];
-  const whole = render();
+  const ways = [t("attendanceRecords.rail.asScheduled"), t("attendance.firstRun.month.title"), `>${t("attendance.tab.close")}<`, `>${t("attendance.tab.schedule")}<`];
+  // With squares chosen and without.
+  const shown = () => [true, false].map((picked) => (Object.assign(state, { picked, cursor: 0 }), render())).join("");
+  const whole = shown();
   for (const way of ways) expect(whole).toContain(way);
   state.team = true;
-  state.cursor = 0;
-  const html = render();
+  const html = shown();
   expect(html).toContain('data-pattern="month-grid"');
   for (const way of ways) expect(html).not.toContain(way);
   state.people = 0;
