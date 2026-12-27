@@ -54,18 +54,18 @@ describe("a month sheet with rows of hours per person", () => {
     // With basic rows, overtime alone is all there is on a day off, but would make a planned day a day away.
     const alone = read(HEAD, `20007|Kim|${BASIC}|0|8||`, `||${OVER}|4||4|`);
     expect(values(alone)).toEqual({ "0/1": `${OVER}: 4`, "0/2": "8h", "0/3": "0h+4h" });
-    expect(alone.left).toEqual([{ number: "20007", name: "Kim", date: "2026-10-01", words: `${OVER}: 4`, why: "noBasicHours" }]);
+    expect(alone.left).toEqual([{ r: 0, number: "20007", name: "Kim", date: "2026-10-01", words: `${OVER}: 4`, why: "noBasicHours" }]);
     // A row that is not entered may say that the day was not as scheduled.
     const late = told({ late: "none" }, HEAD, `20007|Kim|${OVER}|2|2|`, "||late|1:00||");
     expect(late.left!.map((x) => [x.date.slice(8), x.why])).toEqual([["01", "noBasicHours"]]);
     expect(values(late)["0/2"]).toBe("+2h");
     // A code beside hours is no plain day off: neither is dropped.
-    expect(read(HEAD, `20007|Kim|${BASIC}|${LEAVE}||`, `||${OVER}|2||`).left).toEqual([{ number: "20007", name: "Kim", date: "2026-10-01", words: `${BASIC}: ${LEAVE} · ${OVER}: 2`, why: "entry_unreadable" }]);
+    expect(read(HEAD, `20007|Kim|${BASIC}|${LEAVE}||`, `||${OVER}|2||`).left).toEqual([{ r: 0, number: "20007", name: "Kim", date: "2026-10-01", words: `${BASIC}: ${LEAVE} · ${OVER}: 2`, why: "entry_unreadable" }]);
   });
 
   test("extra hours on a day without a schedule are not guessed", () => {
     const p = readPaste(sheet(HEAD, `20007|Kim|${OVER}|2`), ["20007"], october, { r: 0, c: 0 }, () => "NO_SCHEDULE");
-    expect(p.left).toEqual([{ number: "20007", name: "Kim", date: "2026-10-01", words: `${OVER}: 2`, why: "noBasicHours" }]);
+    expect(p.left).toEqual([{ r: 0, number: "20007", name: "Kim", date: "2026-10-01", words: `${OVER}: 2`, why: "noBasicHours" }]);
   });
 
   test("holiday hours within eight and beyond are the holiday work of the day", () => {
@@ -84,11 +84,11 @@ describe("a month sheet with rows of hours per person", () => {
       `||${OVER}|1|||`,
     );
     expect(p.left).toEqual([
-      { number: "20007", name: "Kim", date: "2026-10-01", words: `${BASIC}: 8 · ${NIGHT}: 9`, why: "night_exceeds_hours" },
-      { number: "20007", name: "Kim", date: "2026-10-02", words: `${BASIC}: 8 · ${OVER}: x`, why: "entry_unreadable" },
-      { number: "20007", name: "Kim", date: "2026-10-04", words: `${BASIC}: 8 · ${HOLIDAY}: 8`, why: "rowsClash" },
-      { number: "20007", name: "Kim", date: "2026-10-03", words: `${NIGHT}: 2`, why: "noBasicHours" },
-      { number: "20047", name: "Lee", date: "2026-10-02", words: `${BASIC}: ${LEAVE}`, why: "leave_not_stored" },
+      { r: 0, number: "20007", name: "Kim", date: "2026-10-01", words: `${BASIC}: 8 · ${NIGHT}: 9`, why: "night_exceeds_hours" },
+      { r: 0, number: "20007", name: "Kim", date: "2026-10-02", words: `${BASIC}: 8 · ${OVER}: x`, why: "entry_unreadable" },
+      { r: 0, number: "20007", name: "Kim", date: "2026-10-04", words: `${BASIC}: 8 · ${HOLIDAY}: 8`, why: "rowsClash" },
+      { r: 0, number: "20007", name: "Kim", date: "2026-10-03", words: `${NIGHT}: 2`, why: "noBasicHours" },
+      { r: 1, number: "20047", name: "Lee", date: "2026-10-02", words: `${BASIC}: ${LEAVE}`, why: "leave_not_stored" },
     ]);
     expect(values(p)["1/1"]).toBe("8h+1h");
     // Each stays in the grid as a refused draft, so nothing of it is saved until someone types the day.
@@ -140,7 +140,7 @@ describe("a month sheet with rows of hours per person", () => {
   test("a row without a title is listed by person while the rows beside it go in", () => {
     const p = read(HEAD, `20007|Kim|${BASIC}|8|8||`, "|||0:30|0||");
     expect(values(p)).toEqual({ "0/1": "8h", "0/2": "8h" });
-    expect(p.left).toEqual([{ number: "20007", name: "Kim", date: "2026-10-01", words: "0:30", why: "rowTitle" }]);
+    expect(p.left).toEqual([{ r: 0, number: "20007", name: "Kim", date: "2026-10-01", words: "0:30", why: "rowTitle" }]);
   });
 
   test("total rows are left out and named, and never land on the last person", () => {
