@@ -29,8 +29,8 @@ const toldText = (undo: boolean, done: OvertimeDaysReceipt) =>
     }),
   ].filter(Boolean).join(" · ");
 
-/** Decides the minutes outside the plan on the chosen days in one press, and takes that press back. */
-export function useOvertimePress() {
+/** Decides the minutes outside the plan on the chosen days in one press, and takes that press back; `onPress` follows either. */
+export function useOvertimePress(onPress?: () => void) {
   const access = useQuery(myAccessQuery);
   const [told, setTold] = useState<{ text: string; action?: { label: string; onPress: () => void } } | null>(null);
   const command = useCommand({
@@ -51,6 +51,7 @@ export function useOvertimePress() {
   const decide = (days: OvertimeDay[], undo = false) => {
     setTold(null);
     command.mutate({ action: "POST_APPROVED", days, ...(undo ? { undo } : {}) });
+    onPress?.();
   };
   return {
     decide,
@@ -74,12 +75,21 @@ export function OvertimePress({ press, days, undo = false, size }: { press: Pres
   );
 }
 
-/** What the last press did or why it did nothing, with its undo unless the reader has one beside it. */
-export function OvertimeTold({ press, undo = true }: { press: Press; undo?: boolean }) {
+/** Why the last press did nothing. */
+export function OvertimeRefused({ press }: { press: Press }) {
   return (
     <>
       <CommandError error={press.error} own={refusalText} />
       {refusalCode(press.error) === "overtime_approver_employee_required" && <Suspense fallback={null}><LinkMyRecord onLinked={press.reset} /></Suspense>}
+    </>
+  );
+}
+
+/** What the last press did or why it did nothing, with its undo unless the reader has one beside it. */
+export function OvertimeTold({ press, undo = true }: { press: Press; undo?: boolean }) {
+  return (
+    <>
+      <OvertimeRefused press={press} />
       {press.told && (
         <div className={s.filterPair}>
           <p role="status" className="muted">{press.told.text}</p>

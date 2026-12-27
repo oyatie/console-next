@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 /* oxlint-disable react/jsx-no-literals -- Browser-only component fixture. */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { loadCatalog, t } from "@console/i18n";
@@ -43,12 +43,13 @@ export function Fixture() {
   const store = useDrafts("2026-10::", ROWS);
   const [range, setRange] = useState<Range | null>(null);
   const [acts, setActs] = useState<string[]>([]);
+  const table = useRef<HTMLElement>(null);
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const look = inConsole ? { consoleOrder: true, tailGroupHeader: t("attendance.monthConsole.grid.tailGroup"), footerRows: FOOTER } : {};
   return (
     <>
       <main>
-        <MonthGridView rows={ROWS} total={ROWS.length} days={DAYS} store={store} range={range} onRange={setRange} act={(a) => setActs((was) => [...was, a.kind])} {...look} />
+        <MonthGridView rows={ROWS} total={ROWS.length} days={DAYS} store={store} range={range} tableRef={table} onRange={setRange} act={(a) => setActs((was) => [...was, a.kind])} {...look} />
       </main>
       <Button>Outside</Button>
       {/* As the save panel's go-to does: a cell selected from outside the grid. */}

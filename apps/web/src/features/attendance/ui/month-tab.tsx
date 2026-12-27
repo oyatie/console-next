@@ -1,16 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
-import { todayKst } from "../../../lib/pure/today";
-import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { useNarrow } from "../../../ui/dock-sheet/use-narrow";
 import { EmptyState } from "../../../ui/empty-state";
-import { Receipt } from "../../../ui/receipt/receipt";
 import { at, rectIn, rectSize, type Range } from "../../../ui/sheet-grid/range";
 import { monthGridPages, personMonthQuery, type GridRow, type SaveReceipt } from "../api";
 import { shiftMonth } from "../domain/month";
@@ -20,19 +17,20 @@ import { closed, pageState } from "../domain/month-state";
 import { adjustedText, dayPaneHead, fillText, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { FirstSchedule } from "./first-schedule";
+import { BarLine, ClosedDaysLine } from "./month-bar";
 import { MonthConsoleView } from "./month-console-view";
 import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
 import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
-import { OvertimePress, OvertimeTold, useOvertimePress } from "./overtime-press";
+import { OvertimePress, OvertimeRefused, useOvertimePress } from "./overtime-press";
 import { SaveDock } from "./save-dock";
+import { useShownMonth } from "./use-shown-period";
 import type { AssignTarget } from "./assign-sheet";
 import { UndoBatchSheet } from "./undo-batch-sheet";
 import { useDrafts } from "./use-drafts";
 import { useOnline } from "../../../lib/react/use-online";
 import { queryView } from "../../../lib/react/query-view";
 import { usePlanKinds } from "./use-plan-kinds";
-import s from "./records.module.css";
 
 const PersonScheduleSheet = lazy(() => chunk(import("./person-schedule-sheet")).then((m) => ({ default: m.PersonScheduleSheet })));
 const route = getRouteApi("/app/attendance");
@@ -42,14 +40,14 @@ const daysOf = (m: string) => Array.from({ length: new Date(Date.UTC(Number(m.sl
 
 /**
  * month timesheet (A3-grid, the default tab): people × days of one scope and month. Drafts stay in this tab until saved in
- * one transaction with one evidence (the save sheet, docked). The status line names a refused draft and offers the one
- * likely fix; the selection bar counts cells against the 10,000-cell save. A saved batch can be undone (batch undo) until
- * its month closes.
+ * one transaction with one evidence (the save sheet, docked). The bar under the table names a refused draft and offers the
+ * one likely fix, counts the cells selected, and undoes a saved batch until its month closes; nothing that comes or goes
+ * while somebody works stands above the table.
  */
 export function MonthTab() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const month = search.month ?? todayKst().slice(0, 7);
+  const month = useShownMonth();
   const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
   const gridRead = monthGridPages(month, search.wp, search.unit, entityId);
   // A month a command changed since it was read (a schedule just assigned) is drawn once re-read, not swapped under
@@ -79,6 +77,7 @@ export function MonthTab() {
   const [note, setNote] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<SaveReceipt | null>(null);
   const [undo, setUndo] = useState(false);
+  const table = useRef<HTMLElement>(null);
   const [assign, setAssign] = useState<AssignTarget | null>(null);
   const [filter, setFilter] = useState<MonthFilter>("all");
   const [dayMode, setDayMode] = useState<DayDockMode>("view");
@@ -98,7 +97,6 @@ export function MonthTab() {
   useEffect(() => {
     if (looking) void fetchNextPage();
   }, [looking, fetchNextPage]);
-  const feedback = [note, absent && t("attendanceRecords.scope.personUnavailable"), store.problem && t(`attendanceRecords.drafts.${store.problem}`)].filter(Boolean).join(" · ");
 
   const drafts = Object.entries(store.drafts);
   const kindOf = usePlanKinds(rows);
@@ -108,13 +106,16 @@ export function MonthTab() {
   const size = rectSize(rect);
   const picked = rect ? filteredRows.slice(rect.top, rect.bottom + 1) : [];
   const dates = rect ? days.slice(rect.left, rect.right + 1) : [];
-  const press = useOvertimePress();
+  const press = useOvertimePress(() => table.current?.focus());
   const open = held ? [] : picked.flatMap((r) => dates.flatMap((d) => {
     const cell = cellOn(r, d);
     return undecided(r.employee_id, d, cell?.entry_id, cell?.unrecognised, r.own || closed(dayState(r, d)));
   }));
-  // Once a link opened somebody's days, the month's state above the grid is that of whoever is selected alone.
-  const them = theirRow && picked.length === 1 ? picked[0] : undefined;
+  const them = picked.length === 1 ? picked[0] : undefined;
+  const theirState = them && pageState(dates.filter((d) => cellOn(them, d)).map((d) => dayState(them, d)));
+  const theirDays = theirRow && { row: theirRow.employee_id, from: search.from!, to: search.to! };
+  // Pressed under the table, a button gives the keys back to it.
+  const takeFix = (key: string, value: string) => (store.put(key, { ...store.drafts[key]!, value }), table.current?.focus());
   const asScheduled = () => {
     if (held) return setNote(t("attendanceRecords.grid.held"));
     const done = fillSchedule(picked.flatMap((r) => dates.map((d) => cellFacts(cellKey(r.employee_id, d), r, closed(dayState(r, d))))), store.drafts);
@@ -137,7 +138,7 @@ export function MonthTab() {
   const act = (a: GridAct) => {
     if (a.kind === "save") openSave();
     else if (a.kind === "fill") asScheduled();
-    else if (a.kind === "month") go({ month: shiftMonth(month, a.step) });
+    else if (a.kind === "month") go({ month: shiftMonth(month, a.step), date: undefined });
     else if (a.kind === "note") setNote(a.message);
     else if (a.kind === "assign") setAssign({ kind: "PERSON", id: a.row.employee_id, name: a.row.name });
     else openDayDock(a.row.employee_id, days[a.day]!, a.row.own);
@@ -147,7 +148,6 @@ export function MonthTab() {
     setRange(at(employee_id, work_date));
   };
   const saving = dock?.kind === "save" && drafts.length > 0 && !held;
-  const saveWhy = !online ? t("attendanceRecords.save.offline") : null;
   const empty = grid.isSuccess && firstPage !== undefined && total === 0;
 
   const summary = useMemo(() => {
@@ -179,41 +179,58 @@ export function MonthTab() {
     };
   }, [rows, total, days, serverSummary]);
   const openIssues = useMemo(() => extractOpenIssues(rows), [rows]);
-  const openIssue = (item: OpenIssueRow) => {
+  // Kept the same from one drawing to the next, so that a key in the table does not draw a long list of exceptions again.
+  const openIssue = useCallback((item: OpenIssueRow) => {
     setRange(at(item.employeeId, item.date));
-    openDayDock(item.employeeId, item.date, item.own);
+    setDayMode("view");
+    setDock({ kind: "day", employeeId: item.employeeId, date: item.date, own: item.own });
+  }, [setRange, setDayMode, setDock]);
+  const select = (r: Range) => {
+    setNote(null);
+    setRange(r);
+    // An open day panel shows the square the person is on, unless they have begun a form in it.
+    const row = dock?.kind === "day" && dayMode === "view" && rows.find((x) => x.employee_id === r.focus.row);
+    if (row) setDock({ kind: "day", employeeId: r.focus.row, date: r.focus.col, own: row.own });
   };
 
   const notes = (
     <>
-      {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
       {rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) && <FirstSchedule month={shown} onDone={setNote} />}
-      <MonthStateBanner state={them ? pageState(dates.filter((d) => cellOn(them, d)).map((d) => dayState(them, d))) : monthState} month={shown} days={them && them === theirRow ? { row: them.employee_id, from: search.from!, to: search.to! } : undefined} />
-      {focusDraft && focusState && !focusState.ok && (
-        <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
-          {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}
-        </Banner>
-      )}
-      {feedback && <p className={`muted ${s.selection}`} role="status">{feedback}</p>}
-      <OvertimeTold press={press} />
-      {(size.cells > 1 || (rect && range === linked) || (press.may && open.length > 0)) && (
-        <div className={`${s.filterPair} ${s.selection}`}>
-          <p role="status">
-            {t(size.cells > CAP ? "attendanceRecords.selection.over" : "attendanceRecords.selection.count", { people: size.people, days: size.days, cells: size.cells })}
-          </p>
-          {picked.some((r) => !r.own && dates.some((d) => !closed(dayState(r, d)))) && <Button size="sm" onClick={asScheduled}>{t("attendanceRecords.rail.asScheduled")}</Button>}
-          <OvertimePress press={press} days={open} size="sm" />
-        </div>
-      )}
-      {receipt && (
-        <Receipt
-          state="recorded"
-          message={[t("attendanceRecords.receipt.saved", { saved: receipt.saved, opens: receipt.opens.blocking + receipt.opens.decision }), ...adjustedText(receipt.adjusted, (id) => rows.find((r) => r.employee_id === id)?.name)].join(" · ")}
-          actions={<Button size="sm" variant="ghost" onClick={() => setUndo(true)}>{t("attendanceRecords.receipt.undo")}</Button>}
-        />
-      )}
+      <MonthStateBanner state={monthState} month={shown} days={theirDays} />
+      <OvertimeRefused press={press} />
     </>
   );
+  const said = [
+    focusDraft && focusState && !focusState.ok && (
+      <BarLine key="refused" tone="danger" action={fix ? <Button size="sm" onClick={() => takeFix(focusKey!, fix)}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
+        {[t("attendanceRecords.status.refused", { value: focusDraft.value }), refusalText(focusState.code)].filter(Boolean).join(" ")}
+      </BarLine>
+    ),
+    press.told && (
+      <BarLine key="press" action={press.told.action && <Button size="sm" onClick={press.told.action.onPress}>{press.told.action.label}</Button>}>{press.told.text}</BarLine>
+    ),
+    note && <BarLine key="note">{note}</BarLine>,
+    absent && <BarLine key="absent">{t("attendanceRecords.scope.personUnavailable")}</BarLine>,
+    theirState?.state === "CLOSED" && monthState.state !== "CLOSED" && <ClosedDaysLine key="closed" state={theirState} month={shown} days={theirDays} />,
+    (size.cells > 1 || (rect && range === linked) || (press.may && open.length > 0)) && (
+      <BarLine
+        key="selection"
+        action={<>
+          {picked.some((r) => !r.own && dates.some((d) => !closed(dayState(r, d)))) && <Button size="sm" onClick={() => (asScheduled(), table.current?.focus())}>{t("attendanceRecords.rail.asScheduled")}</Button>}
+          <OvertimePress press={press} days={open} size="sm" />
+        </>}
+      >
+        {t(size.cells > CAP ? "attendanceRecords.selection.over" : "attendanceRecords.selection.count", { people: size.people, days: size.days, cells: size.cells })}
+      </BarLine>
+    ),
+    receipt && (
+      <BarLine key="receipt" action={<Button size="sm" onClick={() => setUndo(true)}>{t("attendanceRecords.receipt.undo")}</Button>}>
+        {[t("attendanceRecords.receipt.saved", { saved: receipt.saved, opens: receipt.opens.blocking + receipt.opens.decision }), ...adjustedText(receipt.adjusted, (id) => rows.find((r) => r.employee_id === id)?.name)].join(" · ")}
+      </BarLine>
+    ),
+    !online && <BarLine key="offline">{t("attendanceRecords.offline")}</BarLine>,
+    store.problem && <BarLine key="problem">{t(`attendanceRecords.drafts.${store.problem}`)}</BarLine>,
+  ].filter(Boolean);
 
   const emptyBlock = search.wp || search.unit || entityId ? (
     <EmptyState
@@ -280,7 +297,7 @@ export function MonthTab() {
       openIssues={openIssues}
       draftCount={drafts.length}
       refusedDraftCount={bad.length}
-      saveWhy={saveWhy}
+      online={online}
       saveOpen={dock?.kind === "save"}
       onOpenSave={openSave}
       onGo={go}
@@ -288,10 +305,12 @@ export function MonthTab() {
       store={store}
       held={held}
       range={range}
+      tableRef={table}
       onArrived={arriving ? () => setArriving(false) : undefined}
-      onRange={(r) => (setNote(null), setRange(r))}
+      onRange={select}
       act={act}
       notes={notes}
+      said={said}
       emptyBlock={emptyBlock}
       moreButton={moreButton}
       selectedDayKey={dock?.kind === "day" ? `${dock.employeeId}|${dock.date}` : undefined}

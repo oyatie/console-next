@@ -1,4 +1,4 @@
-import { editable } from "../../lib/editable";
+import { editable, holdsLetters } from "../../lib/editable";
 
 /** A row must hold focus or hover this long before it triggers a detail read. */
 export const FOCUS_SETTLE_MS = 150;
@@ -9,7 +9,7 @@ export const FOCUS_SETTLE_MS = 150;
 
 /** The find box's capture handler: an Escape or Tab pressed while a syllable is composing is the input method's. */
 export { leaveImeKey } from "../../lib/pure/ime";
-export { editable };
+export { editable, holdsLetters };
 
 /** Physical J/K positions work with Korean input; composing and modified keys belong to the input source. */
 export const rowStep = (e: Pick<KeyboardEvent, "key" | "code" | "isComposing" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">) =>

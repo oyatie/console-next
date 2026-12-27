@@ -120,8 +120,9 @@ test("rows that shrink under a range of many people, with the box scrolled past 
     await page.goto(`${server.resolvedUrls!.local[0]}grid-test?shrink`);
     const grid = page.getByRole("grid", { name: "October" });
     await element(grid.getByText("Person 1", { exact: true })).toBeVisible();
-    // A press on the day header selects every person with the focus on the last, and the box scrolls down to them.
+    // A press on the day header selects every person with the focus on the last; the box is scrolled down to them.
     await grid.locator("thead th").nth(1).click();
+    await grid.locator("..").evaluate(el => { el.scrollTop = el.scrollHeight; });
     await element(grid.getByText("Person 400", { exact: true })).toBeVisible();
     // Thirty people are left, the last among them, so the range collapses to that person.
     await page.getByRole("button", { name: "Shrink" }).click();

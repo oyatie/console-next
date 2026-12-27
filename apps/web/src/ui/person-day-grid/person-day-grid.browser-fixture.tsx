@@ -38,10 +38,6 @@ export function Fixture() {
         describe={r => `${r.name} day 1`}
         range={range}
         onRange={setRange}
-        editing={null}
-        onEdit={() => undefined}
-        onCommit={() => undefined}
-        onKey={() => false}
       />
     </main>
   );

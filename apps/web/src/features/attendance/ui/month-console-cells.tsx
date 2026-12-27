@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { GridCellBadge } from "../../../ui/person-day-grid/person-day-grid";
+import { GridCellBadge, type DayColumn } from "../../../ui/person-day-grid/person-day-grid";
 import type { GridRow } from "../api";
 import { GLYPH, declaredText, hours } from "../domain/day";
 import { totals } from "../domain/buckets";
+import { cellOn } from "../domain/grid";
+import { weekdayText } from "../present";
+
+const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
+const REST = new Set(["WEEKLY_HOLIDAY", "REST_DAY"]);
+/** Whether the day is a rest day or a holiday of this person's. */
+export const toneOf = ({ plan_kind: kind }: { plan_kind: string }) => HOLIDAY.has(kind) ? "holiday" as const : REST.has(kind) ? "rest" as const : undefined;
 
 /** A day cell drawn from what the grid sends; a work day of approved annual leave shows the leave badge. */
 export function consoleCellContent(cell: GridRow["cells"][number]) {
@@ -77,3 +84,14 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
       return null;
   }
 }
+
+/** A cell whose text has more than four characters ("10:30", "+2:30"), or more than three on a badge ("8h+2"). */
+export const isWideCell = ({ declared, entry_kind, recognised, unrecognised }: GridRow["cells"][number]) =>
+  entry_kind === "DECLARED" && declared ? declaredText(declared).length > 3 : [recognised - 480, unrecognised].some((extra) => extra > 0 && extra % 60 > 0);
+
+/** The day columns. A title speaks for everybody: a holiday of anyone's names itself, a rest day only once it is one for all. */
+export const dayColumns = (days: readonly string[], rows: readonly GridRow[]): DayColumn[] => days.map((d) => {
+  const tones = rows.flatMap((r) => { const cell = cellOn(r, d); return cell ? [toneOf(cell)] : []; });
+  const tone = tones.includes("holiday") ? "holiday" : tones.length > 0 && tones.every(Boolean) ? "rest" : undefined;
+  return { key: d, label: Number(d.slice(8)), sub: tone === "holiday" ? t("attendanceRecords.grid.holidayShort") : weekdayText(d), tone };
+});

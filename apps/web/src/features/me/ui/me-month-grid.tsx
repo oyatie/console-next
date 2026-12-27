@@ -97,10 +97,6 @@ export function MeMonthGrid({ data, today, day: chosen, onDay }: { data: OwnMont
           describe={describe}
           range={{ anchor: at, focus: at }}
           onRange={({ focus }) => { setRow(focus.row); onDay(focus.col); }}
-          editing={null}
-          onEdit={() => undefined}
-          onCommit={() => undefined}
-          onKey={() => false}
         />
       </RecordDays>
     </section>

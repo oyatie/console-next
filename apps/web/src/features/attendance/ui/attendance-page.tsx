@@ -6,13 +6,13 @@ import type { ScopeKind } from "../api";
 import { ScheduleConsoleView } from "./schedule-console-view";
 import { DayTab } from "./day-tab";
 import { MonthTab } from "./month-tab";
-import { PersonCard } from "./person-card";
 import { IssuesTab } from "./issues-tab";
 import { CloseTab } from "./close-tab";
 import { OvertimeTab } from "./overtime-tab";
 import styles from "./records.module.css";
 
 const ImportConsoleView = lazy(() => chunk(import("./import-console-view")).then((m) => ({ default: m.ImportConsoleView })));
+const PersonCard = lazy(() => chunk(import("./person-card")).then((m) => ({ default: m.PersonCard })));
 const LeaveConsoleView = lazy(() => chunk(import("./leave-console-view")).then((m) => ({ default: m.LeaveConsoleView })));
 
 export type View = "calendar" | "types" | "crews" | "holidays" | "public";
@@ -68,7 +68,7 @@ export function LeavePage() {
 
 export function PersonPage() {
   const search = route.useSearch();
-  return <AttendanceLayout>{() => <PersonCard id={search.person!} month={search.month} />}</AttendanceLayout>;
+  return <AttendanceLayout>{() => <Suspense fallback={null}><PersonCard id={search.person!} month={search.month} /></Suspense>}</AttendanceLayout>;
 }
 
 function AttendanceLayout({ children }: { children: () => ReactNode }) {
