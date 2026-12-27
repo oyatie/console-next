@@ -11,6 +11,7 @@ import { Button, Form } from "../ui/button/button";
 import { Field, TextInput } from "../ui/field/field";
 import { SignInPattern } from "../ui/patterns/sign-in";
 import { announce } from "../lib/react/announce";
+import { ownerReplaced } from "../lib/react/draft-owner";
 import { consentDestination, rememberInterrupted } from "../lib/react/session";
 import { IDLE_EXPIRED } from "./idle";
 import { OtherBrowser } from "./other-browser";
@@ -109,7 +110,7 @@ export function Login() {
       if (currentDomain) rememberDomain(currentDomain, submittedDomain);
     }
     resumeAutofill();
-    if (next) rememberInterrupted(next);
+    if (next) rememberInterrupted(ownerReplaced() ? next.replace(/[?#].*/s, "") : next);
     await nav({ href: session.stage === "enroll" ? "/setup-passkey" : consentDestination() });
   };
   const abortAutofill = useAutofill(signedIn, setBusy);

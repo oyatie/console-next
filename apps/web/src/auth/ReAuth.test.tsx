@@ -39,8 +39,8 @@ vi.mock("../ui/button/button", () => ({ Button: ({ children, onClick }: ButtonHT
   return <button>{children}</button>;
 } }));
 
-function Draft({ text }: { text: string }) {
-  useDraft({ route: "/people/$id", record: "person", form: "exit.report", initial: { note: text }, text: (value) => value.note });
+function Draft({ text }: { text?: string }) {
+  useDraft({ route: "/people/$id", record: "person", form: "exit.report", initial: { note: text ?? "" }, text: text === undefined ? undefined : (value) => value.note });
   return null;
 }
 function render() {
@@ -83,13 +83,29 @@ test.each([
   expect(writeText).not.toHaveBeenCalled();
 });
 
+test.each(["session_idle_expired", "session_expired", "session_passkey_reset", null])("whoever can sign in again (%s) finds the typing afterwards; nobody reads it before", (reason) => {
+  view.reason = reason as string;
+  renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
+  expect(render()).not.toContain("작성 중인 퇴직 경위");
+  expect(copyAction()).toBeUndefined();
+});
+
+test("a form about somebody else gives a closed account nothing to take along", () => {
+  view.reason = "session_deactivated";
+  renderToStaticMarkup(<Draft />);
+  expect(render()).toContain(t("idle.reauth.deactivated.bare"));
+  expect(copyAction()).toBeUndefined();
+});
+
 test("a mounted form with empty draft text offers no copy action", () => {
+  view.reason = "session_deactivated";
   renderToStaticMarkup(<Draft text="" />);
   render();
   expect(copyAction()).toBeUndefined();
 });
 
 test("a refused clipboard write offers the draft for manual copying without a success receipt", async () => {
+  view.reason = "session_deactivated";
   renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
   writeText.mockRejectedValueOnce(new Error("denied"));
   render();
@@ -100,7 +116,7 @@ test("a refused clipboard write offers the draft for manual copying without a su
   expect(html).not.toContain(t("idle.reauth.copied"));
 });
 
-test.each(["session_expired", "session_passkey_reset", "session_deactivated"])("%s with a mounted draft copies its text before showing a receipt", async (reason) => {
+test.each(["session_deactivated", "tenant_inactive"])("%s with a mounted draft copies its text before showing a receipt", async (reason) => {
   view.reason = reason;
   renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
   expect(render()).not.toContain(t("idle.reauth.copied"));
@@ -110,6 +126,7 @@ test.each(["session_expired", "session_passkey_reset", "session_deactivated"])("
 });
 
 test("a draft removed after rendering cannot copy an empty string or announce success", async () => {
+  view.reason = "session_deactivated";
   renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
   render();
   const copy = copyAction()!;
@@ -123,13 +140,14 @@ test("a draft removed after rendering cannot copy an empty string or announce su
 
 test("reset opens code sign-in with the interrupted URL and no logout", () => {
   view.reason = "session_passkey_reset";
+  vi.stubGlobal("sessionStorage", { getItem: () => "kept", removeItem: () => undefined });
   renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
   const html = render();
+  expect(html).toContain(t("idle.reauth.reset"));
   const action = [...view.buttons].find(([label]) => label.includes(t("auth.login.submitCode")))?.[1];
   expect(action).toBeDefined();
   expect(html).not.toContain(t("idle.reauth.signIn"));
   const labels = [...view.buttons.keys()].join("|");
-  expect(labels.indexOf(t("idle.reauth.copy"))).toBeLessThan(labels.indexOf(t("auth.login.submitCode")));
   expect(labels.indexOf(t("auth.login.submitCode"))).toBeLessThan(labels.indexOf(t("idle.reauth.signOut")));
   action!();
   expect(view.logout).not.toHaveBeenCalled();

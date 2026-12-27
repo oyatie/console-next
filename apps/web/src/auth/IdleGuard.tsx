@@ -8,7 +8,7 @@ import { streamReady } from "../lib/live/session-stream";
 import { get } from "../lib/query";
 import { Banner } from "../ui/banner/banner";
 import { Button } from "../ui/button/button";
-import { IDLE_KEY, idleCutoff, lastActive, WARN_LEAD_MS } from "./idle";
+import { IDLE_EXPIRED, IDLE_KEY, idleCutoff, lastActive, WARN_LEAD_MS } from "./idle";
 import s from "./idle.module.css";
 
 // The dialog (React Aria's modal) is its own chunk: the initial load carries only the warning.
@@ -31,7 +31,13 @@ export function IdleGuard({ onCodeSignIn, signingIn }: { onCodeSignIn: () => voi
     document.documentElement.dataset.locked = "";
     // The dialog closing changes the page, and the route then names the tab again.
     document.title = t("app.name");
+    // No shortcut of the page behind, whoever listens for it; the browser's own keys and the dialog's still work.
+    const hold = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !["Tab", "Enter", " "].includes(e.key)) e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", hold, true);
     return () => {
+      window.removeEventListener("keydown", hold, true);
       delete document.documentElement.dataset.locked;
       // The dialog gives the focus back only to what still had it when it opened.
       requestAnimationFrame(() => { if (left instanceof HTMLElement && document.activeElement === document.body) left.focus(); });
@@ -57,13 +63,16 @@ function IdleWarning() {
   }, enabled: tenant, staleTime: Infinity, refetchInterval: false, refetchOnWindowFocus: false });
   const minutes = settings.data?.items.find((e) => e.key === IDLE_KEY)?.value;
   const [now, setNow] = useState(Date.now);
-  // When the server last held the session past this tab's own cut-off (another tab's input reached it, or a fault
-  // left it unknown): the next check counts from then. Never input: it reports nothing to the server.
+  // When the server last held the session past this tab's own cut-off (another tab's input reached it): the next check
+  // counts from then. Never input: it reports nothing to the server.
   const [confirmed, setConfirmed] = useState(0);
   // No value (not readable, not loaded): no warning, never a guessed timeout.
   const timeoutMs = tenant && typeof minutes === "number" ? minutes * 60_000 : null;
-  const seen = lastActive();
-  const last = seen === null ? null : Math.max(seen, confirmed);
+  const lastSeen = useCallback(() => {
+    const seen = lastActive();
+    return seen === null ? null : Math.max(seen, confirmed);
+  }, [confirmed]);
+  const last = lastSeen();
   const at = idleCutoff(last, timeoutMs, now);
   // The press is itself input (auth/idle.ts recorded it first); the request carries it to the server at once. Nothing
   // else reports input now that nothing polls (decision #27), and the event stream never does (it is not activity).
@@ -75,16 +84,16 @@ function IdleWarning() {
   }, []);
   // Past the cut-off (a tab woken from sleep, a resumed or reloaded tab) no warning may name a time already gone: the
   // server decides. A refused refresh ends the session here (re-auth, "signed out for inactivity"); one it accepts
-  // counts from now.
+  // counts from now. A server out of reach (a laptop woken offline) decides nothing: the time that has passed does.
   useEffect(() => {
     if (!ended) return;
     let live = true;
-    const later = () => void (live && setConfirmed(Date.now()));
-    refresh().then(later, later);
+    refresh().then(() => void (live && setConfirmed(Date.now())), () => void (live && session.expire(IDLE_EXPIRED)));
     return () => void (live = false);
   }, [ended]);
-  // No clock loop (decision #27): one timer at the moment the warning (or the cut-off) becomes due, re-armed on each
-  // check. Before the first input, input checks again at once. While the warning shows, any real input means "stay
+  // One timer at the moment the warning (or the cut-off) becomes due, re-armed on each check. Timers stand still while
+  // the machine sleeps, so the clock is read again each minute, and the first touch after a sleep is not activity.
+  // Before the first input, input checks again at once. While the warning shows, any real input means "stay
   // signed in", sent in the same event: re-rendering first would remove the button between its pointerdown and its
   // click, and the press would never reach the server. Input in another tab (storage) only checks again: that tab
   // reports its own.
@@ -94,6 +103,13 @@ function IdleWarning() {
     // The warning's own timer is the cut-off itself: past it, the server is asked (above).
     const due = last === null || ended ? null : shown ? last + timeoutMs : last + timeoutMs - WARN_LEAD_MS;
     const timer = due === null ? undefined : setTimeout(check, Math.max(0, due - Date.now()) + 50);
+    const awake = setInterval(check, 60_000);
+    const onWake = (e: Event) => {
+      if (idleCutoff(lastSeen(), timeoutMs, Date.now()) !== "ended") return;
+      e.stopImmediatePropagation();
+      check();
+    };
+    for (const type of INPUT) window.addEventListener(type, onWake, { capture: true, passive: true });
     const listen = last === null || shown;
     const onInput = (e: Event) => {
       if (!shown) check();
@@ -107,12 +123,14 @@ function IdleWarning() {
     }
     return () => {
       clearTimeout(timer);
+      clearInterval(awake);
+      for (const type of INPUT) window.removeEventListener(type, onWake, { capture: true });
       document.removeEventListener("visibilitychange", check);
       if (!listen) return;
       for (const type of INPUT) document.removeEventListener(type, onInput, { capture: true });
       window.removeEventListener("storage", check);
     };
-  }, [timeoutMs, last, shown, ended, stay]);
+  }, [timeoutMs, last, lastSeen, shown, ended, stay]);
   if (!shown) return null;
   return (
     <div className={s.warning}>
