@@ -2,8 +2,8 @@
 //! Erasure requests use the existing operator proof, settings and audit boundaries.
 use super::ops_recovery_store::arm;
 use crate::{
-    OpsRecoveryActor, PlatformProvisioner, ProvisioningError, TenantEraseCommand as Command,
-    TenantEraseRead, TenantEraseRequest,
+    OpsRecoveryActor, OverdueTenantErase, PlatformProvisioner, ProvisioningError,
+    TenantEraseCommand as Command, TenantEraseRead, TenantEraseRequest,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_platform_db::{insert_audit_event, settings_read::resolve_in_tx};
@@ -44,7 +44,7 @@ async fn request(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
 ) -> Result<Option<TenantEraseRequest>, ProvisioningError> {
-    Ok(sqlx::query_as("SELECT id,target_org_id,requested_by,opened_at,approved_by,cooling_until,cancelled_at,erased_at FROM tenant_erase_requests WHERE target_org_id=$1 ORDER BY opened_at DESC,id DESC LIMIT 1")
+    Ok(sqlx::query_as("SELECT id,target_org_id,requested_by,opened_at,approved_by,cooling_until,cancelled_at,erased_at,failed_at,failure FROM tenant_erase_requests WHERE target_org_id=$1 ORDER BY opened_at DESC,id DESC LIMIT 1")
         .bind(org).fetch_optional(tx.as_mut()).await?)
 }
 impl PlatformProvisioner {
@@ -205,7 +205,19 @@ impl PlatformProvisioner {
             .await?
             .ok_or_else(|| ProvisioningError::NotFound("tenant erasure request".into()))
     }
-    /// The command-role worker claims and executes due requests atomically in the database.
+    /// Approved erasures that should have run by now.
+    pub async fn overdue_tenant_erases(
+        pool: &PgPool,
+    ) -> Result<Vec<OverdueTenantErase>, ProvisioningError> {
+        let mut tx = pool.begin().await?;
+        arm(&mut tx, OrgId::platform()).await?;
+        let overdue = sqlx::query_as("SELECT target_org_id,failure,COALESCE(failed_at>statement_timestamp()-interval '1 minute',false) AS fresh FROM tenant_erase_requests WHERE platform_organization_erase_overdue_since(target_org_id) IS NOT NULL AND cancelled_at IS NULL AND erased_at IS NULL")
+            .fetch_all(tx.as_mut())
+            .await?;
+        tx.commit().await?;
+        Ok(overdue)
+    }
+    /// The command-role worker claims and executes one due request atomically in the database.
     pub async fn run_due_tenant_erases(pool: &PgPool) -> Result<i64, ProvisioningError> {
         Ok(
             sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")

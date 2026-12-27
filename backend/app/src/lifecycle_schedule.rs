@@ -275,6 +275,15 @@ async fn run_tenant_erase_tick(pool: &sqlx::PgPool, force_pool: Option<&sqlx::Pg
             Err(error) => tracing::error!(%error, "tenant erasure worker failed"),
         }
     }
+    match PlatformProvisioner::overdue_tenant_erases(pool).await {
+        Ok(overdue) => {
+            metrics::gauge!("console_platform_tenant_erase_overdue").set(overdue.len() as f64);
+            for erase in overdue.iter().filter(|erase| erase.fresh) {
+                tracing::error!(target_org = %erase.target_org_id, failure = erase.failure.as_deref(), "tenant erasure failed");
+            }
+        }
+        Err(error) => tracing::error!(%error, "overdue tenant erasures could not be read"),
+    }
     if let Err(error) = PlatformProvisioner::emit_pending_erase_witnesses(pool).await {
         tracing::warn!(%error, "tenant erasure witness log emission failed");
     }

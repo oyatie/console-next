@@ -140,6 +140,7 @@ async fn erasure_requires_two_bound_operators_and_waits_for_cooling(owner: PgPoo
         .execute(&owner)
         .await
         .unwrap();
+    every_table_erase::an_hour_later(&owner, org).await;
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT platform_run_due_tenant_erases()")
             .fetch_one(&h.force_pool)
@@ -252,3 +253,6 @@ mod sql;
 
 #[path = "tenant_tables_erase.rs"]
 mod tenant_tables_erase;
+
+#[path = "every_table_erase.rs"]
+mod every_table_erase;

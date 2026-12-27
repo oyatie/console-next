@@ -69700,6 +69700,10 @@ components:
         removal_refusal:
           type: [string, 'null']
           enum: [tenant_has_data, blocked_legal_hold, null]
+        erase_overdue_since:
+          type: [string, 'null']
+          format: date-time
+          description: When an approved erasure was due that has not erased the tenant.
         lifecycle:
           type: string
           enum: [OPENED, CODE_ISSUED, ENROLLED, SETUP, OPERATING]
@@ -77486,6 +77490,12 @@ components:
         erased_at:
           type: [string, 'null']
           format: date-time
+        failed_at:
+          type: [string, 'null']
+          format: date-time
+        failure:
+          type: [string, 'null']
+          description: Refusal code, or SQLSTATE with the table and constraint that stopped the last run.
     TenantGroupInvitationListResponse:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

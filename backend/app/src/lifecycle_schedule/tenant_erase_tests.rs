@@ -86,3 +86,20 @@ async fn idle_worker_recovers_distinct_organizations_with_the_same_ledger_sequen
         0
     );
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_erasure_that_does_not_happen_raises_the_overdue_gauge(owner: PgPool) {
+    let approver = seed_org_and_super_admin(&owner, *OrgId::platform().as_uuid(), "overdue").await;
+    let rt = runtime_role_pool(&owner).await;
+    let org: Uuid = sqlx::query_scalar("INSERT INTO organizations (slug, name, status) VALUES ('overdue', 'Overdue', 'ARCHIVED') RETURNING id")
+        .fetch_one(&owner).await.unwrap();
+    let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+    let _local = metrics::set_default_local_recorder(&recorder);
+    let gauge = "console_platform_tenant_erase_overdue";
+    super::run_tenant_erase_tick(&rt, None).await;
+    assert!(recorder.handle().render().contains(&format!("{gauge} 0")));
+    // Due since yesterday, and no worker that could run it.
+    governed_erase::due(&owner, org, *approver.as_uuid()).await;
+    super::run_tenant_erase_tick(&rt, None).await;
+    assert!(recorder.handle().render().contains(&format!("{gauge} 1")));
+}

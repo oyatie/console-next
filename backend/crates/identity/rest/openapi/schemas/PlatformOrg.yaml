@@ -49,6 +49,10 @@ properties:
   removal_refusal:
     type: [string, 'null']
     enum: [tenant_has_data, blocked_legal_hold, null]
+  erase_overdue_since:
+    type: [string, 'null']
+    format: date-time
+    description: When an approved erasure was due that has not erased the tenant.
   lifecycle:
     type: string
     enum: [OPENED, CODE_ISSUED, ENROLLED, SETUP, OPERATING]

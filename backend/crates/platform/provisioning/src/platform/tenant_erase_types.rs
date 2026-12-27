@@ -44,6 +44,17 @@ pub struct TenantEraseRequest {
     pub cancelled_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339::option")]
     pub erased_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub failed_at: Option<OffsetDateTime>,
+    /// Refusal code, or SQLSTATE with the table and constraint that stopped the last run.
+    pub failure: Option<String>,
+}
+#[derive(Debug, sqlx::FromRow)]
+pub struct OverdueTenantErase {
+    pub target_org_id: Uuid,
+    pub failure: Option<String>,
+    /// Failed within the last worker tick, so each attempt is logged once.
+    pub fresh: bool,
 }
 #[derive(Debug, Serialize)]
 pub struct TenantEraseRead {

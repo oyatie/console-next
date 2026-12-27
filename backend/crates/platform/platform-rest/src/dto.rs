@@ -14,6 +14,8 @@ pub(crate) struct OrgResponse {
     pending_domain: Option<String>,
     removable: bool,
     removal_refusal: Option<String>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    erase_overdue_since: Option<OffsetDateTime>,
     lifecycle: String,
     code_issued_count: i64,
     passkey_registered_count: i64,
@@ -40,6 +42,7 @@ impl From<OrganizationSummary> for OrgResponse {
             pending_domain: o.pending_domain,
             removable: o.removable,
             removal_refusal: o.removal_refusal,
+            erase_overdue_since: o.erase_overdue_since,
             lifecycle: o.lifecycle,
             code_issued_count: o.code_issued_count,
             passkey_registered_count: o.passkey_registered_count,

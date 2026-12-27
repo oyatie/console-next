@@ -312,3 +312,37 @@ async fn onboarding_seeds_governed_config_object_types(owner_pool: PgPool) {
         "no seeded object type may be created_by the platform (sentinel-org) admin"
     );
 }
+
+/// The page offers the deletion of a tenant that was only opened, so the command has to do it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_tenant_that_was_only_opened_is_removed_with_its_seeded_catalog(owner_pool: PgPool) {
+    let h = Harness::new(&owner_pool).await;
+    let admin = seed_platform_admin(&owner_pool).await;
+    let token = h.platform_token(admin).await;
+    let service = h.service();
+    let opened = onboard(&service, &token, "opened").await;
+    let other = onboard(&service, &token, "other").await;
+    assert!(!published_object_types(&owner_pool, opened).await.is_empty());
+    let kept = published_object_types(&owner_pool, other).await;
+    let send = |method: &'static str, uri: String| {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        service.clone().oneshot(request)
+    };
+    let listed = send("GET", PLATFORM_ORGS_PATH.to_owned()).await.unwrap();
+    let bytes = to_bytes(listed.into_body(), usize::MAX).await.unwrap();
+    let orgs: Value = serde_json::from_slice(&bytes).unwrap();
+    let mut rows = orgs.as_array().unwrap().iter();
+    let row = rows.find(|org| org["id"] == opened.to_string()).unwrap();
+    assert_eq!(row["removable"], true, "{row}");
+    let removed = send("DELETE", format!("{PLATFORM_ORGS_PATH}/{opened}"))
+        .await
+        .unwrap();
+    assert_eq!(removed.status(), StatusCode::NO_CONTENT);
+    assert!(published_object_types(&owner_pool, opened).await.is_empty());
+    assert_eq!(published_object_types(&owner_pool, other).await, kept);
+}

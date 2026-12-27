@@ -49,6 +49,7 @@ pub struct OrganizationSummary {
     pub pending_domain: Option<String>,
     pub removable: bool,
     pub removal_refusal: Option<String>,
+    pub erase_overdue_since: Option<OffsetDateTime>,
     pub lifecycle: String,
     pub code_issued_count: i64,
     pub passkey_registered_count: i64,
