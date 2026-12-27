@@ -6355,6 +6355,22 @@ paths:
           description: Refresh-token family revoked.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/auth/logout-everywhere:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - auth
+      operationId: logoutEverywhere
+      summary: End every session of the caller
+      description: Ends every session of the caller on every device, this one too, and an open code for a further device.
+        The passkeys stay, so the caller signs in again with one.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Every session has ended.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/auth/otp/redeem:
     post:
       tags:
@@ -6637,7 +6653,8 @@ paths:
         own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This
         route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of
         the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's
-        passkey, the call returns 401 and nothing is deleted. This is the only passkey-removal route.
+        passkey, the call returns 401 and nothing is deleted. Every other session of the caller ends with it, because a lost
+        device stays signed in. This is the only passkey-removal route.
       security:
       - bearerAuth: []
       parameters:
