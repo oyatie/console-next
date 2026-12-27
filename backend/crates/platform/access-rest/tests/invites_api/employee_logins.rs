@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Logins for many employees at once (`POST /api/v1/access/invites/employees`).
 
 use super::*;
@@ -71,7 +72,7 @@ fn hours_left(row: &Value) -> i64 {
     (at - OffsetDateTime::now_utc() + Duration::minutes(1)).whole_hours()
 }
 
-fn of<'a>(list: &'a Value, employee: Uuid) -> &'a Value {
+fn of(list: &Value, employee: Uuid) -> &Value {
     list.as_array()
         .unwrap()
         .iter()

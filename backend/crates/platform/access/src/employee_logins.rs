@@ -213,7 +213,7 @@ async fn people(
                     AND c.redeemed_at IS NULL AND c.consumed_at IS NULL AND c.revoked_at IS NULL \
                     AND c.expires_at > $3) AS had_code \
            FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) id) w \
-           LEFT JOIN employees e ON e.org_id = $1 AND e.id = w.id \
+           LEFT JOIN person_employees_current e ON e.org_id = $1 AND e.id = w.id \
                 AND e.voided_at IS NULL AND e.merged_into_employee_id IS NULL \
            LEFT JOIN users u ON u.org_id = $1 AND u.employee_id = e.id \
           ORDER BY e.org_unit NULLS LAST, e.name, w.id",

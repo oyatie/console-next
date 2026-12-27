@@ -1,10 +1,12 @@
-/* First sign-in codes (logins-issued): the lines of the dialog, and the slips, which exist on paper only. */
-.line { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* The slips of first sign-in codes (logins-issued), which exist on paper only. */
 .slips { display: none; }
 @media print {
-  :global(body):has(> .slips) > :global(*):not(.slips) { display: none; }
+  body:has(> .slips) > :not(.slips) { display: none; }
   .slips { display: grid; grid-template-columns: 1fr 1fr; }
-  .slip { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); break-inside: avoid; font-size: var(--text-xs); color: var(--ink); }
+  /* Slips are cut apart, never across one, and lie edge to edge. */
+  .slips > article { break-inside: avoid; box-shadow: none; }
+  .slip { display: flex; justify-content: space-between; gap: var(--space-3); }
   .slip > div { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
-  .code { font-family: var(--font-mono); font-size: var(--text-lg); }
+  .slip p { margin: 0; }
 }

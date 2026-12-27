@@ -54,9 +54,9 @@ test("one press gives the codes once, says who got none, and prints one slip a p
   await page.locator("#people-logins").click();
   const codes = page.getByRole("dialog", { name: "One-time codes · 3", exact: true });
   await expect(codes).toContainText("The codes are not shown again");
-  await expect(codes).toContainText(/works only until .*: Person 3/);
-  await expect(codes).toContainText("Holds a role, so invite one by one: Person 4");
-  await expect(codes).toContainText("Already signed in: 1");
+  await expect(codes).toContainText(/No date of birth, until .*Person 3/);
+  await expect(codes).toContainText("Holds a role, invite one by onePerson 4");
+  await expect(codes).toContainText("Already signed in1");
   const [request] = await sent();
   expect(request!.body.employees).toHaveLength(5);
   expect(request!.body.step_up).toBeTruthy();
@@ -67,7 +67,7 @@ test("one press gives the codes once, says who got none, and prints one slip a p
   await codes.getByRole("button", { name: "Print" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
   await page.emulateMedia({ media: "print" });
-  const slips = page.locator("[data-print-only] > section");
+  const slips = page.locator("[data-print-only] > article");
   await expect(slips).toHaveCount(3);
   await expect(slips.first()).toBeVisible();
   await expect(codes).toBeHidden();

@@ -108,7 +108,7 @@ pub(crate) async fn code_rule_tx(
 ) -> Result<(Duration, bool), ProvisioningError> {
     let plain: Option<bool> = sqlx::query_scalar(
         "SELECT e.birth_date IS NOT NULL FROM users u \
-           JOIN employees e ON e.id = u.employee_id AND e.org_id = u.org_id \
+           JOIN person_employees_current e ON e.id = u.employee_id AND e.org_id = u.org_id \
           WHERE u.id = $1 AND u.org_id = $2 AND cardinality(u.roles) = 0 AND NOT u.is_tenant_ops \
             AND NOT EXISTS (SELECT 1 FROM access_grants g \
                 WHERE g.org_id = u.org_id AND g.account_id = u.id AND g.status <> 'REVOKED' \
