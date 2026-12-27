@@ -12,6 +12,24 @@ export type OutlineShape = { by: "indent" | "path"; depth: number; kindColumn: b
 /** One name as it is compared everywhere: NFC, outer whitespace dropped. Nothing else is folded (no fuzzy match). */
 export const nameKey = (s: string) => s.normalize("NFC").trim();
 
+/**
+ * Rows named by whole paths, as an outline: each stands below its own parent, siblings as first named. planOutline reads
+ * a row's parent from the rows above it, and a file may name its parents in any order.
+ */
+export function inTree(rows: readonly { path: readonly string[]; row: OutlineRow }[]): OutlineRow[] {
+  const under = new Map<string, (typeof rows)[number][]>();
+  for (const r of rows) {
+    const parent = r.path.slice(0, -1).join("\u0000");
+    (under.get(parent) ?? under.set(parent, []).get(parent)!).push(r);
+  }
+  const below = (key: string): OutlineRow[] => {
+    const kids = under.get(key) ?? [];
+    under.delete(key);
+    return kids.flatMap(({ path, row }) => [row, ...below(path.join("\u0000"))]);
+  };
+  return below("");
+}
+
 /** What joins the levels of a written path ("Sales HQ > Sales 1"); never part of one department's name. */
 export const PATH_SEP = /\s*[>›]\s*/;
 
@@ -29,10 +47,11 @@ export function parseOutline(text: string): { rows: OutlineRow[]; shape: Outline
   const raw = text.replace(/\r\n?/g, "\n").split("\n");
   const kept = raw.map((l, i) => ({ l, line: i + 1 })).filter((x) => x.l.trim() !== "");
   const byPath = kept.some((x) => PATH_SEP.test(x.l.trim().split("\t")[0]!));
-  const rows: OutlineRow[] = [];
+  let rows: OutlineRow[] = [];
   if (byPath) {
-    // Each line is a full path; shared prefixes become one row, in first-seen order.
+    // Each line is a full path; shared prefixes become one row.
     const seen = new Set<string>();
+    const named: { path: string[]; row: OutlineRow }[] = [];
     for (const { l, line } of kept) {
       const [path = "", kind] = l.trim().split("\t");
       const parts = path.split(PATH_SEP).map(nameKey).filter(Boolean);
@@ -40,9 +59,10 @@ export function parseOutline(text: string): { rows: OutlineRow[]; shape: Outline
         const key = parts.slice(0, depth + 1).join("\u0000");
         if (seen.has(key) && !(depth === parts.length - 1 && kind?.trim())) return;
         seen.add(key);
-        rows.push({ line, depth, name, ...(depth === parts.length - 1 && kind?.trim() ? { kind: nameKey(kind) } : {}) });
+        named.push({ path: parts.slice(0, depth + 1), row: { line, depth, name, ...(depth === parts.length - 1 && kind?.trim() ? { kind: nameKey(kind) } : {}) } });
       });
     }
+    rows = inTree(named);
   } else {
     const depths = indents(kept.map((x) => x.l));
     kept.forEach(({ l, line }, i) => {

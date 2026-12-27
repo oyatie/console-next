@@ -3,7 +3,7 @@
 // Departments missing from the file are untouched: an import only links and creates.
 import type { OrgStructureNodeServed as Node } from "@console/api/pending";
 import type { SheetRow } from "./columns";
-import { PATH_SEP, type OutlineRow } from "./outline";
+import { inTree, PATH_SEP, type OutlineRow } from "./outline";
 import { sheetParents, withParents } from "./parents";
 import { planOutline, type PlanRow } from "./plan";
 import { rowEntity, type Pick, type ValueItem } from "./values";
@@ -25,7 +25,7 @@ export type ImportPlan = {
 /** `heads`: each head employee number the sheet names, resolved to its employee (null: no such person; absent: not read yet). */
 export function importPlan(rows: SheetRow[], ents: Node[], items: ValueItem[], picks: Record<string, Pick>, heads: ReadonlyMap<string, string | null> = new Map()): ImportPlan {
   const byId = new Map(ents.flatMap((e) => [[e.id, { entity: e, name: e.name }], ...e.children.map((w) => [w.id, { entity: e, name: w.name }] as const)]));
-  const outlines = new Map<string, { seen: Set<string>; rows: OutlineRow[] }>();
+  const outlines = new Map<string, Map<string, { path: string[]; row: OutlineRow }>>();
   const errors: RowError[] = [];
   const parents = sheetParents(rows);
   const nodeOf = new Map(ents.flatMap((e) => e.children.map((w) => [w.id, w] as const)));
@@ -71,15 +71,16 @@ export function importPlan(rows: SheetRow[], ents: Node[], items: ValueItem[], p
       errors.push({ line: r.line, kind: "headUnknown", name: r.head });
       continue;
     }
-    const o = outlines.get(ent) ?? outlines.set(ent, { seen: new Set(), rows: [] }).get(ent)!;
+    const o = outlines.get(ent) ?? outlines.set(ent, new Map()).get(ent)!;
     [site, ...path].forEach((name, depth, all) => {
       const key = all.slice(0, depth + 1).join("\u0000");
-      if (o.seen.has(key)) return;
-      o.seen.add(key);
-      const own = depth === all.length - 1 && depth > 0;
-      o.rows.push({ line: r.line, depth, name, ...(own && r.code ? { code: r.code } : {}), ...(own && r.head ? { head: r.head } : {}) });
+      const { row } = o.get(key) ?? o.set(key, { path: all.slice(0, depth + 1), row: { line: r.line, depth, name } }).get(key)!;
+      // The unit's own row may come after the rows that name it as their parent.
+      if (depth === 0 || depth < all.length - 1) return;
+      if (r.code) row.code ??= r.code;
+      if (r.head) row.head ??= r.head;
     });
   }
-  const byEntity = ents.filter((e) => outlines.has(e.id)).map((e) => ({ entity: e, rows: planOutline({ kind: "entity", node: e }, outlines.get(e.id)!.rows) }));
+  const byEntity = ents.filter((e) => outlines.has(e.id)).map((e) => ({ entity: e, rows: planOutline({ kind: "entity", node: e }, inTree([...outlines.get(e.id)!.values()])) }));
   return { byEntity, errors, lines: { total: rows.length, apply: rows.length - errors.length - skipped, error: errors.length, skipped } };
 }

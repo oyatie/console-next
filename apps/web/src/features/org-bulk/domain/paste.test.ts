@@ -25,6 +25,10 @@ describe("parseOutline", () => {
     expect(rows.map((r) => `${r.depth}:${r.name}`)).toEqual(["0:오송공장", "1:생산부", "2:원료생산1팀", "2:원료생산2팀", "1:품질팀"]);
     expect(shape.by).toBe("path");
   });
+  it("regression: puts each path below its own parent, whatever order the lines name them in", () => {
+    const { rows } = parseOutline("오송 본사 > 인사팀\n오송공장 > 생산부\n오송 본사 > 재무팀\n오송공장 > 생산부 > 원료생산1팀");
+    expect(rows.map((r) => `${r.line}:${r.depth}:${r.name}`)).toEqual(["1:0:오송 본사", "1:1:인사팀", "3:1:재무팀", "2:0:오송공장", "2:1:생산부", "4:2:원료생산1팀"]);
+  });
   it("compares names in NFC only, never by similarity", () => {
     expect(nameKey(" 서울본사 ".normalize("NFD"))).toBe("서울본사");
     expect(nameKey("서울 본사")).not.toBe(nameKey("서울본사"));
