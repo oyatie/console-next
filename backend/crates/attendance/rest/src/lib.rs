@@ -741,7 +741,7 @@ struct AssignBody {
     from_minutes: i32,
     to_minutes: i32,
     covered_employee_id: Uuid,
-    reason_kind: String,
+    reason_kind: console_attendance_domain::SubstitutionReason,
     reason_detail: Option<String>,
     worker_employee_id: Uuid,
     exception_id: Option<Uuid>,
@@ -770,7 +770,7 @@ async fn assign_substitute(
         site: body.site,
         role: body.role,
         covered_employee_id: body.covered_employee_id,
-        reason_kind: body.reason_kind,
+        reason_kind: body.reason_kind.as_db().to_owned(),
         reason_detail: body.reason_detail,
         worker_employee_id: Some(body.worker_employee_id),
         // The store replaces these implementation-only fields from canonical
@@ -1428,7 +1428,7 @@ mod tests {
             "from_minutes": 480,
             "to_minutes": 960,
             "covered_employee_id": Uuid::new_v4(),
-            "reason_kind": "LEAVE",
+            "reason_kind": "APPROVED_LEAVE",
             "worker_employee_id": Uuid::new_v4(),
             "worker_name": "client cannot choose this"
         });

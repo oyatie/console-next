@@ -12,6 +12,8 @@ mod transport;
 mod org;
 #[path = "attendance_records/punch_identity.rs"]
 mod punch_identity;
+#[path = "attendance_records/substitution_reasons.rs"]
+mod substitution_reasons;
 
 use http::StatusCode;
 use serde_json::{Value, json};

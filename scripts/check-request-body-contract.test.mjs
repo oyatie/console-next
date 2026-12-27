@@ -29,8 +29,8 @@ const LIVE_CENSUS = Object.freeze({
   population: 529,
   resolved: 292,
   skipped: 237,
-  enumCandidates: 134,
-  enumResolved: 119,
+  enumCandidates: 135,
+  enumResolved: 120,
   enumSkipped: 15,
 });
 
