@@ -22,6 +22,7 @@
 .barLine + .barLine { flex-shrink: 9; }
 .barLine[data-tone="danger"] { color: var(--danger-tx); }
 .barLine > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barLine > :not(p) { flex: none; white-space: nowrap; }
 @media (--phone) {
   .barLine + .barLine, .barLines:not(:empty) ~ bdi, .bar kbd { display: none; }
   .barLine > p { max-block-size: 2lh; white-space: normal; }

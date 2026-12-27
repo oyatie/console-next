@@ -99,6 +99,9 @@ test("a saved square opens with what is saved, and Enter without a change writes
   const draft = new RegExp(t("attendanceRecords.grid.draftOf", { value: "" }).trim());
   await day("Kim", "2026-12-01").dblclick();
   await browserExpect(editor()).toHaveValue("09:00-18:00");
+  // As wide as its text, so that the days beyond it can be pressed.
+  const { width } = (await editor().boundingBox())!;
+  expect([width > 60, width < 120]).toEqual([true, true]);
   await page.keyboard.press("Enter");
   await browserExpect(day("Lee 1", "2026-12-01")).toHaveAttribute("data-focus", "true");
   await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(draft);
@@ -203,7 +206,7 @@ test.each([1440, 390])("at %i px wide the titles stay over a scrolled table, and
   const covered = await grid().locator("thead th").evaluateAll((cells) => cells.filter((c) => {
     const b = c.getBoundingClientRect(), box = c.closest("table")!.parentElement!.getBoundingClientRect();
     const x = b.left + b.width / 2, on = b.width > 0 && x > box.left && x < box.right && document.elementFromPoint(x, b.top + b.height / 2);
-    return on && !on.closest("thead");
+    return on && on.closest("tbody, tfoot");
   }).length);
   expect(covered).toBe(0);
 });

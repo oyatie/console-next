@@ -70,7 +70,6 @@
 .cell[data-editing] { overflow: visible; z-index: 1; }
 .cell .editor { position: absolute; top: 0; left: 0; height: 100%; box-sizing: border-box; min-width: 100%; padding: 0 var(--space-1); field-sizing: content; border: 0; outline: 2px solid var(--primary); outline-offset: -2px; background: var(--surface); color: var(--ink); font: inherit; text-align: center; }
 .cell[data-look="refused"] .editor { outline-color: var(--danger-solid); }
-@supports not (field-sizing: content) { .cell .editor { width: 88px; } }
 .cellDot { display: inline-flex; align-items: center; justify-content: center; color: var(--faint); font-weight: var(--fw-strong); line-height: 1; }
 .cellBadge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 var(--space-half); border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: var(--fw-semibold); line-height: 1; font-variant-numeric: tabular-nums; }
 .cellBadge[data-badge="annual"] { background: var(--primary-soft); color: var(--primary); }
