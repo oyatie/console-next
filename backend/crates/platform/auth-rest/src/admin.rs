@@ -23,7 +23,6 @@ use console_kernel_core::BranchId;
 use console_platform_authz::Action;
 use console_platform_authz::Feature;
 use console_platform_authz::Role;
-use console_platform_authz::account_scope;
 use console_platform_authz::authorize;
 use console_platform_authz::authorize_account_management;
 use console_platform_authz::resolve_branch_scope_in_org;
@@ -149,10 +148,9 @@ pub(crate) async fn issue_admin_otp(
     let actor = principal.user_id;
     let target = body.user_id;
     let bootstrap_credentials = services.bootstrap_credentials.clone();
-    let scope = account_scope(&principal);
     let issue = console_platform_db::with_audits::<_, _, RestError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            let now = require_credential_authority_tx(tx, org, actor, &scope, target).await?;
+            let now = require_credential_authority_tx(tx, &principal, target).await?;
             bootstrap_credentials
                 .issue_for_zero_credential_user_tx(tx, Some(actor), target, org, now, ttl)
                 .await
@@ -306,10 +304,9 @@ pub(crate) async fn admin_credential_reset(
     let actor = principal.user_id;
     let target = body.user_id;
     let bootstrap_credentials = services.bootstrap_credentials.clone();
-    let scope = account_scope(&principal);
     let issue = console_platform_db::with_audits::<_, _, RestError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            let now = require_credential_authority_tx(tx, org, actor, &scope, target).await?;
+            let now = require_credential_authority_tx(tx, &principal, target).await?;
             bootstrap_credentials
                 .reset_credentials_for_user_tx(tx, actor, target, org, now, DEFAULT_OTP_TTL)
                 .await

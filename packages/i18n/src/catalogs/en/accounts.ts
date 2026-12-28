@@ -89,6 +89,7 @@ export const enAccounts = {
   "accounts.issued.grant": "Handed over — grant access",
   "accounts.deactivate.ops": "The ops account cannot be deactivated · it is the customer account’s only ops account",
   "accounts.deactivate.own": "You cannot deactivate your own account · another access administrator can",
+  "accounts.code.credential_reset_authority_required": "Has rights you do not have · an ops account holder does this",
   "accounts.code.older_role_kind": "Holds a role of the older kind · whoever manages every account does this",
   "accounts.code.works_elsewhere_too": "Also works at another company or workplace · their account is managed company-wide",
   "accounts.code.preset_role_refused": "There are no preset roles · grant a role added in this account under Grant access",
