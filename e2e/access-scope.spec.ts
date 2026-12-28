@@ -148,9 +148,9 @@ for (const { key, scope } of [
       ["day", `/attendance/days?date=${todayKst()}`],
       ["schedule", "/attendance/schedule/tree"],
     ]) {
-      // A department's holder reads the monthly register on every tab: the day board and the schedule are planned for a
-      // whole workplace.
-      const drawn = key === "department" ? "/attendance/month" : read!.split("?")[0];
+      // A department's holder reads that department's month and its days. The schedule is planned for a whole workplace, so
+      // its tab shows them the month.
+      const drawn = key === "department" && tab === "schedule" ? "/attendance/month" : read!.split("?")[0];
       const response = hr.waitForResponse(r => r.request().method() === "GET" && new URL(r.url()).pathname === `/api/v1${drawn}`);
       await hr.goto(`/attendance?tab=${tab}`);
       await routeReady(hr);
