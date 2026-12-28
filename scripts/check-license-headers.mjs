@@ -32,7 +32,9 @@ export function headerProblems(file, src) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const base = process.argv[2] ?? qualityRef(process.cwd());
-  const added = execFileSync("git", ["diff", "--merge-base", base, "--name-only", "--diff-filter=A"], { encoding: "utf8" })
+  const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
+  // `git diff --merge-base` refuses two common ancestors; `git merge-base` names one of them.
+  const added = git("diff", git("merge-base", "HEAD", base).trim(), "--name-only", "--diff-filter=A")
     .split("\n")
     .filter(checked);
   const problems = added.flatMap((f) => headerProblems(f, readFileSync(f, "utf8")));
