@@ -86,10 +86,12 @@ test("regression: after a change the chart keeps its boxes and draws the result 
   await fin.getByRole("button", { name: "부서 추가" }).click();
   await fin.getByRole("textbox", { name: /^재무팀 아래 새 부서 이름/ }).fill("결산파트");
   await expect(fin.getByRole("button", { name: "부서 추가", exact: true })).toBeEnabled();
-  // Adding drafts, checks and submits one after the other: the message is due once the submit is answered.
+  // Adding drafts, checks, submits and reads the change, one after the other; only then the chart is due with its message.
   const submitted = answer(admin, "POST", /\/org-changes\/[^/]+\/submit$/);
+  const read = answer(admin, "GET", /\/org-changes\/[^/]+$/);
   await fin.getByRole("button", { name: "부서 추가", exact: true }).click();
   await expectSuccess(submitted, "add department");
+  await expectSuccess(read, "read the change");
   await expect(admin.getByRole("status").filter({ hasText: "결산파트 신설을 반영했습니다" })).toBeVisible();
   await expect(box(admin, "결산파트")).toBeVisible();
   await shot(admin, "after-org-22-chart-shows-result");
