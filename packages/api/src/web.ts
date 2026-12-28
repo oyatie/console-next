@@ -7,16 +7,18 @@ const cancelled = (e: unknown) => {
 };
 
 /**
- * Passkeys need the WebAuthn JSON helpers (desktop Chrome 129+, Firefox 119+). Checked before any ceremony, so
+ * Passkeys need the WebAuthn JSON helpers (Chrome 129+, Firefox 119+, Safari 18.4+). Checked before any ceremony, so
  * an older or stripped-down browser gets "passkey_unavailable" (an update message) instead of a TypeError that
  * reads as a network fault. Capability check, never UA sniffing.
  * refuses where DSK-W1's JSON shim would run instead; restore the shim here when Safari / iOS
  * below 18.4 is supported again (OD-BR-1).
  */
-const requirePasskeys = () => {
+export const passkeysSupported = () => {
   const pkc = globalThis.PublicKeyCredential;
-  if (!pkc || !navigator.credentials || typeof pkc.parseRequestOptionsFromJSON !== "function" || typeof pkc.parseCreationOptionsFromJSON !== "function" || typeof pkc.prototype.toJSON !== "function")
-    throw new Error("passkey_unavailable");
+  return Boolean(pkc && navigator.credentials) && typeof pkc.parseRequestOptionsFromJSON === "function" && typeof pkc.parseCreationOptionsFromJSON === "function" && typeof pkc.prototype.toJSON === "function";
+};
+const requirePasskeys = () => {
+  if (!passkeysSupported()) throw new Error("passkey_unavailable");
 };
 
 /** How long a tab waits for another tab's refresh (OD-BR-2: one same-origin request; the value is an estimate). */

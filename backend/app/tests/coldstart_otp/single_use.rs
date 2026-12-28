@@ -128,6 +128,31 @@ async fn coldstart_redeems_once_across_router_instances(pool: PgPool) {
     assert_eq!(families, 1, "a replay must not mint another family");
 }
 
+/// Only the right code learns that it came too late; the same guess tells nobody whose code it was.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn an_expired_code_says_so_and_a_guess_does_not(pool: PgPool) {
+    let runtime = runtime_role_pool(&pool).await;
+    let otp = Uuid::new_v4().to_string();
+    assert!(seed(&runtime, &otp).await);
+    let expire = "UPDATE auth_bootstrap_credentials SET issued_at=issued_at-interval '2 days', \
+                  expires_at=clock_timestamp()-interval '1 second'";
+    sqlx::query(expire).execute(&pool).await.unwrap();
+    let (status, late) = redeem(router(runtime.clone()), &otp).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{late}");
+    assert_eq!(late["error"]["code"], "code_expired");
+    let (_, guess) = redeem(router(runtime.clone()), &Uuid::new_v4().to_string()).await;
+    assert_eq!(guess["error"]["code"], "unauthorized");
+    // Nor does the code of an account that is closed.
+    sqlx::query("UPDATE users SET is_active=false")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, closed) = redeem(router(runtime), &otp).await;
+    for said in ["code", "message"] {
+        assert_eq!(closed["error"][said], guess["error"][said]);
+    }
+}
+
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn coldstart_concurrent_redeems_have_exactly_one_winner(pool: PgPool) {
     let runtime = runtime_role_pool(&pool).await;

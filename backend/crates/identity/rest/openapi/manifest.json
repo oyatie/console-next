@@ -149,6 +149,9 @@
     "/api/v1/access/invites": [
       "post"
     ],
+    "/api/v1/access/invites/employees": [
+      "post"
+    ],
     "/api/v1/access/invites/preview": [
       "post"
     ],
@@ -232,6 +235,9 @@
       "post"
     ],
     "/api/v1/auth/logout-everywhere": [
+      "post"
+    ],
+    "/api/v1/auth/lost-phone": [
       "post"
     ],
     "/api/v1/auth/otp/redeem": [
@@ -536,6 +542,12 @@
     "/api/v1/users/me/own-record/prepare": [
       "post"
     ],
+    "/api/v1/users/account-link-requests": [
+      "get"
+    ],
+    "/api/v1/users/account-link-requests/{id}/cancel": [
+      "post"
+    ],
     "/api/v1/users/{id}": [
       "get",
       "patch"
@@ -629,6 +641,8 @@
     "CreateAccessInviteResponse",
     "CreateAccessRequest",
     "CreateAccessRoleRequest",
+    "CreateEmployeeLoginsRequest",
+    "CreateEmployeeLoginsResponse",
     "CreateActionInboxCommentRequest",
     "CreateBranchRequest",
     "CreatePlatformGroupAccountRequest",
@@ -658,6 +672,7 @@
     "GenerateRecoveryCodesResponse",
     "InvitePlatformOperatorRequest",
     "LogoutRequest",
+    "LostPhoneRequest",
     "MeAuthzCapability",
     "MeAuthzResponse",
     "MeProfileResponse",
@@ -802,6 +817,7 @@
     "UserPage",
     "UserSummary",
     "UserTenant",
+    "WaitingAccountLink",
     "WorkbenchActionInboxItem",
     "WorkbenchActionSourceEnvelope",
     "WorkbenchActionSourceOk",

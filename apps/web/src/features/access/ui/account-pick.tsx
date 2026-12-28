@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { failureText } from "../../../lib/refusal";
 import { ServerPicker } from "../../../ui/server-picker/server-picker";
@@ -58,7 +59,7 @@ export function AccountPick({
       loading={loading || settling || search.isFetching}
       total={total}
       readError={!settling && search.error ? failureText(search.error) : undefined}
-      empty={t("access.grants.pick.none")}
+      empty={<>{t("access.grants.pick.none")} <Link to="/people" search={{ view: "accounts", act: "invite" }}>{t("accounts.invite")}</Link></>}
     />
   );
 }

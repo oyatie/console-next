@@ -27,11 +27,18 @@ test("a second person who manages access clears the note; only ops gives the no-
   expect(blocking(readiness([ops], [], "o"))).toBe(0);
 });
 
+test("an employee without a role is not stuck: their own pages are what the account is for", () => {
+  const cook = { ...acct("cook", "Cook", { has_passkey: false }), employee_id: "person-3" };
+  expect(blocking(readiness([ops, cook], [], "o"))).toBe(0);
+  expect(blocking(readiness([ops, cook], [g("cook", "REVOKED")], "o"))).toBe(0);
+  expect(blocking(readiness([ops, cook], [g("cook", "PREPARED")], "o"))).toBe(1);
+});
+
 test("readiness checks one signing-in account per person, retaining distinct namesakes", () => {
   const old = { ...acct("old", "Namesake", { has_passkey: false }), employee_id: "person-1" };
   const current = { ...acct("current", "Namesake"), employee_id: "person-1" };
   const other = { ...acct("other", "Namesake"), employee_id: "person-2" };
-  const checks = readiness([ops, old, current, other, other], [], ops.id);
+  const checks = readiness([ops, old, current, other, other], [g("current", "ROLE_INACTIVE"), g("other", "ROLE_INACTIVE")], ops.id);
   expect(checks.filter((c) => "account" in c).map((c) => "account" in c && c.account.id)).toEqual(["current", "other"]);
   expect(blocking(checks)).toBe(2);
   expect(blocking(readiness([ops, old, current], [g("current", "PREPARED")], ops.id))).toBe(0);

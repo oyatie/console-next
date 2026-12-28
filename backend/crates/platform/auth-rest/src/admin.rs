@@ -173,7 +173,7 @@ pub(crate) async fn issue_admin_otp(
         }
     }
 
-    let ttl = resolve_otp_ttl(body.ttl_seconds)?;
+    let ttl = body.ttl_seconds.map(resolve_otp_ttl).transpose()?;
     // Step-up: the caller proves possession of one of THEIR passkeys now, so a
     // stolen bearer token alone cannot mint a code (e.g. after a deactivation
     // swept the target's passkeys).
@@ -199,10 +199,19 @@ pub(crate) async fn issue_admin_otp(
     let issue = console_platform_db::with_audits::<_, _, RestError>(&state.pool, org, move |tx| {
         Box::pin(async move {
             let now = require_credential_authority_tx(tx, org, actor, target).await?;
-            bootstrap_credentials
-                .issue_for_zero_credential_user_tx(tx, Some(actor), target, org, now, ttl)
-                .await
-                .map_err(RestError::from_provisioning)
+            match ttl {
+                Some(ttl) => {
+                    bootstrap_credentials
+                        .issue_for_zero_credential_user_tx(tx, Some(actor), target, org, now, ttl)
+                        .await
+                }
+                None => {
+                    bootstrap_credentials
+                        .issue_first_sign_in_tx(tx, Some(actor), target, org, now, DEFAULT_OTP_TTL)
+                        .await
+                }
+            }
+            .map_err(RestError::from_provisioning)
         })
     })
     .await?;
@@ -211,6 +220,7 @@ pub(crate) async fn issue_admin_otp(
         user_id: issue.user_id,
         otp: issue.token.as_str().to_owned(),
         expires_at: issue.expires_at,
+        asks_birth_date: issue.asks_birth_date,
     }))
 }
 
@@ -358,6 +368,7 @@ pub(crate) async fn admin_credential_reset(
         user_id: issue.user_id,
         otp: issue.token.as_str().to_owned(),
         expires_at: issue.expires_at,
+        asks_birth_date: issue.asks_birth_date,
         delivered_to_recovery_contact: false,
         masked_contact: None,
     }))

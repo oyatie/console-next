@@ -40,11 +40,11 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
   const saveContact = useCommand({
     run: () => saveMyRecoveryContact(contactVal.trim()),
     invalidates: ["/api/v1/auth/recovery/status", "/api/v1/access/ops"],
-    onSuccess: () => {
+    onSuccess: ({ masked_value: masked }) => {
       setModal(null);
       setContactVal("");
       setConsent([]);
-      announce(t("account.opsSecurity.contactSaved"));
+      announce(t("auth.setup.recovery.contactTested", { masked }));
     },
   });
 
@@ -80,6 +80,7 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
         <div className="row">
           <span>{contact ? contact.masked_value : t("account.opsSecurity.contactUnset")}</span>
           {contact?.channel === "PHONE" && <span>{t("auth.setup.recovery.replacePhone")}</span>}
+          {saveContact.data && <Chip>{t("account.opsSecurity.contactTested")}</Chip>}
           {contact?.review_pending && <Chip>{t("auth.setup.recovery.reviewPending")}</Chip>}
           <Button size="sm" variant="ghost" onClick={() => setModal("contact")}>
             {t(contact ? "account.opsSecurity.contactEdit" : "account.opsSecurity.contactSet")}

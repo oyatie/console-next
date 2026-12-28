@@ -548,6 +548,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/access/invites/employees",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__access__invites__employees.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/access/invites/preview",
         operations: &[Operation {
             method: "post",
@@ -770,6 +777,13 @@ const PATHS: &[PathItem] = &[
         operations: &[Operation {
             method: "post",
             body: include_str!("../openapi/paths/api__v1__auth__logout-everywhere.post.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/auth/lost-phone",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__auth__lost-phone.post.yaml"),
         }],
     },
     PathItem {
@@ -1612,6 +1626,22 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/users/account-link-requests",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__users__account-link-requests.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/users/account-link-requests/{id}/cancel",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__users__account-link-requests__id__cancel.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/users/{id}",
         operations: &[
             Operation {
@@ -2034,6 +2064,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/LogoutRequest.yaml"),
     },
     NamedYaml {
+        name: "LostPhoneRequest",
+        body: include_str!("../openapi/schemas/LostPhoneRequest.yaml"),
+    },
+    NamedYaml {
         name: "MeAuthzCapability",
         body: include_str!("../openapi/schemas/MeAuthzCapability.yaml"),
     },
@@ -2104,6 +2138,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "CreateAccessInviteResponse",
         body: include_str!("../openapi/schemas/CreateAccessInviteResponse.yaml"),
+    },
+    NamedYaml {
+        name: "CreateEmployeeLoginsRequest",
+        body: include_str!("../openapi/schemas/CreateEmployeeLoginsRequest.yaml"),
+    },
+    NamedYaml {
+        name: "CreateEmployeeLoginsResponse",
+        body: include_str!("../openapi/schemas/CreateEmployeeLoginsResponse.yaml"),
     },
     NamedYaml {
         name: "RecoveryChannel",
@@ -2644,6 +2686,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "UserTenant",
         body: include_str!("../openapi/schemas/UserTenant.yaml"),
+    },
+    NamedYaml {
+        name: "WaitingAccountLink",
+        body: include_str!("../openapi/schemas/WaitingAccountLink.yaml"),
     },
     NamedYaml {
         name: "WorkbenchActionInboxItem",

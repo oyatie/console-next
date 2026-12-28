@@ -128,7 +128,8 @@ impl PgOrgStore {
                         ORDER BY r.version DESC
                         LIMIT 1
                     ) unit ON e.org_unit_id IS NOT NULL
-                    WHERE a.after_snap ? 'self_read'
+                    WHERE (a.after_snap ? 'self_read'
+                           OR a.action IN ('auth.otp.issue', 'auth.lost_phone.report'))
                       AND CASE
                           WHEN jsonb_typeof(a.after_snap->'self_read') = 'boolean'
                           THEN (a.after_snap->>'self_read')::boolean

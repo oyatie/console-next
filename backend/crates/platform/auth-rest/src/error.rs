@@ -192,11 +192,21 @@ impl RestError {
 
     pub(crate) fn from_provisioning(error: ProvisioningError) -> Self {
         match error {
-            // Generic, non-revealing message for any OTP-redeem rejection so the
-            // client cannot distinguish unknown vs expired vs already-used.
-            ProvisioningError::InvalidBootstrapCredential => {
+            // Generic, non-revealing message for an OTP-redeem rejection so the
+            // client cannot distinguish unknown vs revoked vs already-used.
+            // A wrong birth date beside a good code reads the same.
+            ProvisioningError::InvalidBootstrapCredential | ProvisioningError::WrongBirthDate => {
                 Self::unauthorized("invalid or expired one-time code")
             }
+            ProvisioningError::ExpiredBootstrapCredential => Self {
+                code: "code_expired",
+                ..Self::unauthorized("invalid or expired one-time code")
+            },
+            ProvisioningError::BirthDateRequired => Self {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "birth_date_required",
+                message: "this one-time code also needs the birth date (YYMMDD)".to_owned(),
+            },
             ProvisioningError::UserAlreadyHasPasskey
             | ProvisioningError::ActiveBootstrapCredentialExists => {
                 Self::conflict(error.to_string())

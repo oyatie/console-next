@@ -43,7 +43,7 @@ test("vendor reissues a lost first-admin code; an admin resets a user's passkeys
   // The replaced code no longer signs in.
   const stale = await (await newContext(browser)).newPage();
   await stale.goto("/login");
-  await stale.locator("summary").filter({ hasText: "처음이면 일회용 코드" }).click();
+  await stale.locator("summary").filter({ hasText: "일회용 코드로 로그인" }).click();
   await stale.getByLabel("일회용 코드").fill(lost);
   await stale.getByRole("button", { name: "코드로 로그인" }).click();
   await expect(stale.getByRole("alert")).toBeVisible();
@@ -69,8 +69,8 @@ test("vendor reissues a lost first-admin code; an admin resets a user's passkeys
   await expect(reset).toContainText("되돌릴 수 없습니다");
   await expectAccessible(admin, "credential reset dialog");
   // The reset asks for the admin's own passkey first (step-up), then shows a code named for what happened.
-  await c.click(reset.getByRole("button", { name: "패스키로 확인하고 로그인 코드 발급" }));
-  await expect(admin.getByRole("dialog", { name: "새 로그인 코드" })).toBeVisible();
+  await c.click(reset.getByRole("button", { name: "패스키로 확인하고 일회용 코드 발급" }));
+  await expect(admin.getByRole("dialog", { name: "새 일회용 코드" })).toBeVisible();
   const resetCode = await takeCode(admin, true);
   expect(c.done("admin resets a user's passkeys")).toBeLessThanOrEqual(4);
   await expect(panel).toContainText("패스키 없음");

@@ -119,8 +119,8 @@ pub async fn delete_self_passkey_tx(
     ))
 }
 
-/// Ends the sessions of an account but the one named in `keep`, and the open code for a further phone; the passkeys
-/// stay. The caller holds the Account lock and commits the audit. Its action differs from an administrator's reset,
+/// Ends the sessions of an account but the one named in `keep`, the open code for a further phone and the computer
+/// sign-ins it approved but which have not collected their session; the passkeys stay. The caller holds the Account lock and commits the audit. Its action differs from an administrator's reset,
 /// which answers a reported phone: whoever holds that phone must not close the report.
 pub async fn end_own_sessions_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -160,6 +160,15 @@ pub async fn end_own_sessions_tx(
     .bind(now)
     .execute(tx.as_mut())
     .await?;
+    sqlx::query(
+        "UPDATE auth_device_login_handoffs SET consumed_at = $3 \
+          WHERE approved_user_id = $1 AND approved_org_id = $2 AND consumed_at IS NULL",
+    )
+    .bind(user)
+    .bind(*org.as_uuid())
+    .bind(now)
+    .execute(tx.as_mut())
+    .await?;
     Ok(AuditEvent::new(
         Some(UserId::from_uuid(user)),
         AuditAction::new("auth.logout.everywhere")?,
@@ -173,4 +182,37 @@ pub async fn end_own_sessions_tx(
         None,
         Some(serde_json::json!({ "revoked_family_count": ended, "kept_this_session": keep.is_some() })),
     ))
+}
+
+/// What happened to how a login opens. The person is told, because it may not have been them.
+#[derive(Clone, Copy)]
+pub enum SignInChange {
+    Reset,
+    PhoneAdded,
+}
+
+/// Leaves the person a notice about their login; the words are the client's, by this key.
+pub async fn tell_sign_in_change_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+    change: SignInChange,
+) -> Result<(), sqlx::Error> {
+    // Operators of the service have no notices.
+    if org == OrgId::platform() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO notifications (org_id, recipient_user_id, category, body, link) \
+         VALUES ($1, $2, 'sign_in', $3, '{\"type\":\"screen\",\"screen\":\"account\"}')",
+    )
+    .bind(*org.as_uuid())
+    .bind(user)
+    .bind(match change {
+        SignInChange::Reset => "sign_in.reset.v1",
+        SignInChange::PhoneAdded => "sign_in.passkey_added.v1",
+    })
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
 }

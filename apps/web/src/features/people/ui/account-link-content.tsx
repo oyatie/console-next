@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { personName } from "../../../reference/person/present";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { linkAccount, mySub } from "../api";
+import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { QueryState } from "../../../lib/react/query-state";
 import { ROLE, label } from "../../../lib/labels";
+import { closedLogin, personName } from "../../../reference/person/present";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
+import { Chip } from "../../../ui/chip";
 import { directorySearch, useLinkedAccount } from "./use-linked-account";
 import { AccountLinkEditor } from "./account-link-editor";
+import { UnlinkAccount } from "./account-link-unlink";
+import { LINK_READS, useWaitingLink } from "./use-waiting-link";
+import { LoginActs } from "./account-login";
 import { SelfAccountLink } from "./self-account-link";
 import { selfBindingOffer } from "../api/self-binding";
-import { focusSoon } from "../../../lib/react/announce";
-import { Chip } from "../../../ui/chip";
-import { LoginActs } from "./account-login";
 
 type Employee = components["schemas"]["Employee"];
 
@@ -35,13 +37,19 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
   const [account, setAccount] = useState<string | null>(null);
   const navigate = useNavigate();
   const link = useCommand({
-    run: ({ id, requestId }: { id: string | null; requestId?: string }) => linkAccount(id ?? linked!.id, id ? employee.id : null, requestId),
-    invalidates: ["/api/v1/directory", "/api/v1/employees"],
+    run: ({ id, employeeId, requestId }: { id: string; employeeId: string | null; requestId?: string }) => linkAccount(id, employeeId, requestId),
+    invalidates: LINK_READS,
     onSuccess: (result) => { if (!("account_link" in result)) setAccount(null); },
-    announce: (result, { id }) => ("account_link" in result ? t("people.account.waiting") : id ? t("people.account.linked", { name: personName(candidates.find((p) => p.id === id)?.display_name) }) : t("people.account.unlinked")),
+    announce: (result, { employeeId }) => ("account_link" in result ? t("people.account.waiting") : employeeId ? t("people.account.linked", { name: personName(result.display_name) }) : t("people.account.unlinked")),
   });
-  const pending = link.data && "account_link" in link.data && link.data.account_link?.status === "PENDING" ? link.data.account_link : undefined;
+  // What was pressed is gone afterwards: reading goes on at the account itself.
+  const land = () => focusSoon("person-account");
   const canChange = manage && linked?.id !== mySub();
+  const { read: waiting, pending, cancel } = useWaitingLink({
+    userId: linked?.id, employeeId: employee.id, enabled: canChange && mine.isSuccess,
+    onRecorded: land,
+    onApprove: (r) => link.mutate({ id: r.user_id, employeeId: r.employee_id, requestId: r.request_id }),
+  });
   const shown = linked && t("person.account.linked", { name: personName(linked.display_name), roles: linked.roles.map((r) => label(ROLE, r)).join(", ") });
   return (
     <>
@@ -51,25 +59,17 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
       ) : !canChange || linked ? (
         <div className="row" id="person-account" tabIndex={-1}>
           <span className="grow">{shown || t("accounts.unlinked")}</span>
-          {linked && !linked.is_active && <Chip>{t("accounts.inactive")}</Chip>}
+          {linked && !linked.is_active && <Chip>{closedLogin(linked)}</Chip>}
           {/* Roles and scopes live with the account (E11-access): the person view says what this account can do and why. */}
           {canChange && linked && <>
             <Link className={buttonClass("ghost")} to="/access/people/$accountId" params={{ accountId: linked.id }}>{t("access.person.title")}</Link>
-            {!pending && <Button variant="ghost" disabled={link.isPending} onClick={() => link.mutate({ id: null })}>{t("uiOverrideSheet.stepUp", { action: t("people.account.unlink") })}</Button>}
+            {!pending && <UnlinkAccount u={linked} onRecorded={land} />}
           </>}
         </div>
       ) : null}
-      {canChange && linked && <LoginActs u={linked} left={employee.status === "EXITED"} onRecorded={() => focusSoon("person-account")} />}
+      {canChange && linked && <LoginActs u={linked} left={employee.status === "EXITED"} onRecorded={land} />}
       {mine.isSuccess && <SelfAccountLink key={employee.id} employeeId={employee.id} employeeName={employee.name} offered={!linked && !!offer.data} />}
-      <AccountLinkEditor busy={link.isPending} error={link.error}
-        pending={pending ? {
-          title: t("people.account.pending", {
-            account: personName(link.data?.display_name),
-            employee: pending.employee_id ? employee.name : t("accounts.unlinked"), requester: pending.requester_name,
-          }),
-          approve: pending.requested_by !== mySub()
-            ? () => link.mutate({ id: pending.employee_id ? pending.user_id : null, requestId: pending.request_id }) : undefined,
-        } : undefined}
+      <AccountLinkEditor busy={link.isPending || cancel.isPending} error={link.error ?? cancel.error} pending={pending}
         picker={mine.isSuccess && canChange && !linked && !offer.data ? {
           label: t("person.account.picker"), group: t("person.account.group"), query, onQueryChange: setQuery,
           options: candidates.map((p) => ({ id: p.id, name: personName(p.display_name), status: p.roles.map((r) => label(ROLE, r)).join(", ") })),
@@ -78,9 +78,10 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
         } : undefined}
       >
         {account && <div className="row">
-          <Button variant="primary" disabled={link.isPending} onClick={() => link.mutate({ id: account })}>{t("uiOverrideSheet.stepUp", { action: t("people.account.link") })}</Button>
+          <Button variant="primary" disabled={link.isPending} onClick={() => link.mutate({ id: account, employeeId: employee.id })}>{t("uiOverrideSheet.stepUp", { action: t("people.account.link") })}</Button>
         </div>}
       </AccountLinkEditor>
+      {waiting.error != null && <QueryState q={waiting}>{() => null}</QueryState>}
       {found.error != null && <QueryState q={found}>{() => null}</QueryState>}
     </>
   );

@@ -114,6 +114,10 @@ pub const ME_EMPLOYEE_VIEWS_PATH: &str = "/api/v1/me/employee-views";
 /// (same shape, `source` flips from `legacy_matrix` to `cedar`).
 pub const ME_AUTHZ_PATH: &str = "/api/v1/me/authz";
 pub const USER_PATH_TEMPLATE: &str = "/api/v1/users/{id}";
+/// Employee-link requests that wait for a second person, and taking one back.
+pub const ACCOUNT_LINK_REQUESTS_PATH: &str = "/api/v1/users/account-link-requests";
+pub const ACCOUNT_LINK_REQUEST_CANCEL_PATH_TEMPLATE: &str =
+    "/api/v1/users/account-link-requests/{id}/cancel";
 pub const USER_DEACTIVATE_PATH_TEMPLATE: &str = "/api/v1/users/{id}/deactivate";
 pub const USER_ACTIVATE_PATH_TEMPLATE: &str = "/api/v1/users/{id}/activate";
 /// Sign-in ID change (decisions #33) and the account's sign-in ID history.
@@ -154,6 +158,8 @@ pub const IDENTITY_ROUTE_PATHS: &[&str] = &[
     ME_EMPLOYEE_VIEWS_PATH,
     ME_AUTHZ_PATH,
     USER_PATH_TEMPLATE,
+    ACCOUNT_LINK_REQUESTS_PATH,
+    ACCOUNT_LINK_REQUEST_CANCEL_PATH_TEMPLATE,
     USER_DEACTIVATE_PATH_TEMPLATE,
     USER_ACTIVATE_PATH_TEMPLATE,
     USER_SIGN_IN_ID_PATH_TEMPLATE,
@@ -225,6 +231,14 @@ pub fn router(state: IdentityRestState) -> Router {
             get(users::access::get_access_person),
         )
         .route(USER_PATH_TEMPLATE, get(get_user).patch(update_user))
+        .route(
+            ACCOUNT_LINK_REQUESTS_PATH,
+            get(users::account_link_waiting::list),
+        )
+        .route(
+            ACCOUNT_LINK_REQUEST_CANCEL_PATH_TEMPLATE,
+            post(users::account_link_waiting::cancel),
+        )
         .route(USER_DEACTIVATE_PATH_TEMPLATE, post(deactivate_user))
         .route(USER_ACTIVATE_PATH_TEMPLATE, post(activate_user))
         .route(USER_SIGN_IN_ID_PATH_TEMPLATE, post(change_sign_in_id))

@@ -74,6 +74,10 @@ const list = async () => ({ data: await passkeysQuery.queryFn() });
 export const addPasskey = (before: number, label?: string) =>
   landed(() => registerPasskey({ stepUp: true, label }), list, (d) => d.length > before);
 
+/** A five-minute code that lets one further phone register; it costs an assertion here, which stands for the one that phone cannot give. */
+export const startFurtherPhone = async () =>
+  unwrap(api.POST("/api/v1/auth/passkey/enroll-handoff", { body: { step_up: await assertPasskey() } }));
+
 /** Display metadata only; credential changes still require the existing step-up flow. */
 export const renamePasskey = (id: string, label: string) =>
   unwrap(api.PATCH("/api/v1/auth/passkeys/{id}", { params: { path: { id } }, body: { label } }));

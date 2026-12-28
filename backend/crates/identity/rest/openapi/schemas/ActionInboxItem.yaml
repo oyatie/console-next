@@ -65,6 +65,7 @@ properties:
     - account_security
     - ops_handover
     - account_binding_review
+    - lost_phone
     - payroll_sole_holder_review
     - bank_account_sole_holder_review
     - setup_entity

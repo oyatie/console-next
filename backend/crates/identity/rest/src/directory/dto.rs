@@ -131,6 +131,11 @@ pub(crate) struct DirectoryPerson {
     pub(crate) is_tenant_ops: bool,
     pub(crate) has_passkey: bool,
     pub(crate) account_status: AccountStatus,
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) login_closed_at: Option<Timestamp>,
     #[serde(with = "time::serde::rfc3339")]
     pub(crate) created_at: Timestamp,
 }
@@ -168,6 +173,7 @@ impl TryFrom<UserSummary> for VisibleDirectoryPerson {
             is_tenant_ops: _,
             has_passkey,
             account_status,
+            login_closed_at: _,
             created_at,
         } = user;
         Ok(Self {
@@ -241,6 +247,7 @@ impl From<UserSummary> for DirectoryPerson {
             is_tenant_ops,
             has_passkey,
             account_status,
+            login_closed_at,
             created_at,
         } = user;
         Self {
@@ -266,6 +273,7 @@ impl From<UserSummary> for DirectoryPerson {
             is_tenant_ops,
             has_passkey,
             account_status,
+            login_closed_at,
             created_at,
         }
     }
@@ -475,6 +483,7 @@ mod directory_query_tests {
             is_tenant_ops: false,
             has_passkey: true,
             account_status: AccountStatus::Active,
+            login_closed_at: None,
             created_at: OffsetDateTime::now_utc(),
         };
         let mut invalid = user.clone();

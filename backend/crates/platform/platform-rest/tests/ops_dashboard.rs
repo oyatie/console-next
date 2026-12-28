@@ -295,6 +295,8 @@ async fn tenant_list_reports_credential_facts_instead_of_active_flags(pool: PgPo
         )
         .await
         .unwrap();
+    // A day, whatever the cold-start setting says: the code travels to a company by mail.
+    assert!(tenant.admin_otp_expires_at > OffsetDateTime::now_utc() + Duration::hours(23));
     assert!(
         tenant
             .admin_sign_in_id
@@ -314,6 +316,20 @@ async fn tenant_list_reports_credential_facts_instead_of_active_flags(pool: PgPo
     assert_eq!(row["code_issued_count"], 1);
     assert_eq!(row["passkey_registered_count"], 0);
     assert_eq!(row["removable"], true);
+    // No code opens any more and nobody signed in: the list calls this state an expired code.
+    sqlx::query("UPDATE auth_bootstrap_credentials SET issued_at=now()-interval '2 days', expires_at=now()-interval '1 day' WHERE org_id=$1")
+        .bind(tenant.organization.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, body) = get(&h.service(), "/api/platform/orgs", &token).await;
+    let row = body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == tenant.organization.id.to_string())
+        .unwrap();
+    assert_eq!(row["lifecycle"], "OPENED");
     sqlx::query("INSERT INTO legal_entities(org_id,needs_confirmation,created_change_mode) VALUES($1,true,'MIGRATION')")
         .bind(tenant.organization.id)
         .execute(&pool)

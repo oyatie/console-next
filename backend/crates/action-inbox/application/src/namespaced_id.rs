@@ -38,6 +38,7 @@ pub(super) fn source_of(value: &str) -> Option<S> {
         "account_binding_review" => S::AccountBindingReview,
         "sole_holder_review" => S::SoleHolderReview,
         "access_move" => S::AccessMoves,
+        "lost_phone" => S::LostPhone,
         "work" => S::WorkOrder,
         "payroll" => S::Payroll,
         "governance" => S::Governance,

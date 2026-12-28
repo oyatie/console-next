@@ -174,6 +174,7 @@ pub(crate) async fn issue_bootstrap_if_needed_tx(
         user_id,
         token,
         expires_at,
+        asks_birth_date: false,
     }))
 }
 

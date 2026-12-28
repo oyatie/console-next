@@ -100,5 +100,9 @@ properties:
       then the account is pending setup.
   account_status:
     $ref: '#/components/schemas/AccountStatus'
+  login_closed_at:
+    type: string
+    format: date-time
+    description: When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
   created_at:
     $ref: '#/components/schemas/Timestamp'

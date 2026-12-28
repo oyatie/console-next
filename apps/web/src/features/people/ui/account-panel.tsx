@@ -15,16 +15,14 @@ import { get } from "../../../lib/query";
 import { ACCOUNT_STATUS, EMPLOYEE_STATUS, label, labeled } from "../../../lib/labels";
 import { PasskeyError } from "../../../lib/react/passkey-error";
 import { checkedOnAccount, linkAccount, mySub } from "../api";
-import { holdsLink } from "../domain/accounts";
 import { accountRefusal } from "../present";
-import { BlockLogin } from "./account-block";
-import { IssueCode, ResetSignIn } from "./account-reset";
+import { holdsLink } from "../domain/accounts";
 import type { Issued } from "./use-issue-code";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { Sheet } from "../../../ui/sheet/sheet";
 import { BindingEvidence, BindingReviewChip } from "./binding-evidence";
 import { SignInId } from "./account-sign-in-id";
-import { personLabel, personName } from "../../../reference/person/present";
+import { closedLogin, personLabel, personName } from "../../../reference/person/present";
 import { personOption } from "../../../reference/person/ui/person-option";
 import { PersonLabel, PersonRef } from "../../../reference/person/ui/person-label";
 import { Muted } from "../../../ui/muted/muted";
@@ -33,11 +31,13 @@ import { readFailureText } from "../../../lib/refusal";
 import { focusSoon } from "../../../lib/react/announce";
 import { queryView } from "../../../lib/react/query-view";
 import { AccountLinkEditor } from "./account-link-editor";
+import { UnlinkAccount } from "./account-link-unlink";
+import { LINK_READS, useWaitingLink } from "./use-waiting-link";
+import { BlockLogin } from "./account-block";
+import { IssueCode, ResetSignIn } from "./account-reset";
 
 /** The facts the panel shows: a directory row or the account read on its own (which adds only `phone`). */
 type User = components["schemas"]["DirectoryPerson"];
-const INVALIDATES = ["/api/v1/directory", "/api/v1/users"] as const;
-
 /**
  * One account, least destructive first (access, employee link, sign-in), account actions last. Read-only without
  * `user_manage`. `receipt` is the last recorded change to this account, shown at the head (role="status"). There are
@@ -100,7 +100,7 @@ function Sections({ u, admin, onIssued, onRecorded }: { u: User; admin: boolean;
     <>
       <dl className="kv">
         <dt>{t("accounts.field.status")}</dt>
-        <dd><Chip tone={st.tone}>{st.label}</Chip> {!u.is_active && <Chip>{t("accounts.inactive")}</Chip>}</dd>
+        <dd><Chip tone={st.tone}>{st.label}</Chip> {!u.is_active && <Chip>{closedLogin(u)}</Chip>}</dd>
         <dt>{t("accounts.field.created")}</dt>
         <dd className="num">{fmtDateTime(u.created_at)}</dd>
       </dl>
@@ -138,7 +138,6 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 function EmployeeLink({ u, admin, onRecorded }: { u: User; admin: boolean; onRecorded: (m: string, focusId?: string) => void }) {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
-  const [pickedName, setPickedName] = useState("");
   const [changing, setChanging] = useState(false);
   const [tried, setTried] = useState(false);
   const changeId = useId();
@@ -146,37 +145,31 @@ function EmployeeLink({ u, admin, onRecorded }: { u: User; admin: boolean; onRec
   const options = found.isError ? [] : found.data?.items.filter((e) => e.id !== u.employee_id) ?? [];
   const link = useCommand({
     run: ({ employeeId, requestId }: { employeeId: string | null; requestId?: string }) => checkedOnAccount(u.id, () => linkAccount(u.id, employeeId, requestId), holdsLink(employeeId)),
-    invalidates: [...INVALIDATES, "/api/v1/employees", "/api/v1/person-binding-reviews"],
+    invalidates: LINK_READS,
     onSuccess: (r) => {
+      setChanging(false);
       if ("account_link" in r) onRecorded(t("people.account.waiting"));
       else {
-        setChanging(false);
-        onRecorded(r.employee_name ? t("accounts.employee.linked", { name: personName(u.display_name), employee: r.employee_name }) : t("accounts.employee.unlinked", { name: personName(u.display_name) }), changing ? changeId : undefined);
+        onRecorded(r.employee_name ? t("accounts.employee.linked", { name: personName(u.display_name), employee: r.employee_name }) : t("accounts.employee.unlinked", { name: personName(u.display_name) }), r.employee_name && (changing || pending) ? changeId : undefined);
       }
     },
   });
-  const pending = link.data && "account_link" in link.data ? link.data.account_link : undefined;
   const canChange = admin && u.id !== mySub();
+  const { read: waiting, pending, cancel } = useWaitingLink({
+    userId: u.id, enabled: canChange, onRecorded, onApprove: (r) => link.mutate({ employeeId: r.employee_id, requestId: r.request_id }),
+  });
   const error = <PasskeyError error={link.error} own={accountRefusal} />;
   if (pending) return <>
     {u.employee_id && <PersonRef account={u} wrap />}
-    <AccountLinkEditor busy={link.isPending} error={link.error} own={accountRefusal} pending={{
-      title: t("people.account.pending", {
-        account: u.display_name,
-        employee: pending.employee_id ? pickedName : t("accounts.unlinked"),
-        requester: pending.requester_name,
-      }),
-      approve: canChange && pending.requested_by !== mySub()
-        ? () => link.mutate({ employeeId: pending.employee_id, requestId: pending.request_id }) : undefined,
-    }}
-    />
+    <AccountLinkEditor busy={link.isPending || cancel.isPending} error={link.error ?? cancel.error} own={accountRefusal} pending={pending} />
   </>;
   if (u.employee_id && !changing)
     return (
       <div className="row">
         <PersonRef account={u} wrap />
         {canChange && <Button id={changeId} variant="ghost" disabled={link.isPending} onClick={() => setChanging(true)}>{t("accounts.employee.change")}</Button>}
-        {canChange && <Button variant="ghost" disabled={link.isPending} onClick={() => link.mutate({ employeeId: null })}>{t("uiOverrideSheet.stepUp", { action: t("accounts.employee.unlink") })}</Button>}
+        {canChange && <UnlinkAccount u={u} onRecorded={onRecorded} />}
+        {waiting.error != null && <QueryState q={waiting}>{() => null}</QueryState>}
         {error}
       </div>
     );
@@ -186,10 +179,10 @@ function EmployeeLink({ u, admin, onRecorded }: { u: User; admin: boolean; onRec
       {u.employee_id && <PersonRef account={u} wrap />}
       <AccountLinkEditor busy={link.isPending} error={link.error} own={accountRefusal} focusPicker={changing} picker={{
         label: t("accounts.employee.pick"), query,
-        onQueryChange: (value) => { setQuery(value); setPicked(null); setPickedName(""); setTried(false); },
+        onQueryChange: (value) => { setQuery(value); setPicked(null); setTried(false); },
         options: options.map((e) => ({ ...personOption(e, options), status: e.status ? label(EMPLOYEE_STATUS, e.status) : undefined })),
         value: picked,
-        onChange: (id) => { setPicked(id); setPickedName(options.find((e) => e.id === id)?.name ?? ""); },
+        onChange: setPicked,
         group: t("accounts.employee.group"), loading: found.isFetching,
         readError: found.isError ? readFailureText(found.error) : undefined,
         empty: t("accounts.employee.none"),
@@ -199,7 +192,7 @@ function EmployeeLink({ u, admin, onRecorded }: { u: User; admin: boolean; onRec
         <div className="row">
           {found.isError && <Button onClick={() => void found.refetch()}>{t("common.retry")}</Button>}
           <Button disabled={link.isPending} onClick={() => (setTried(true), picked && link.mutate({ employeeId: picked }))}>{t("uiOverrideSheet.stepUp", { action: t(changing ? "accounts.employee.requestChange" : "accounts.employee.link") })}</Button>
-          {changing && <Button disabled={link.isPending} onClick={() => { setChanging(false); setQuery(""); setPicked(null); setPickedName(""); setTried(false); focusSoon(changeId); }}>{t("common.cancel")}</Button>}
+          {changing && <Button disabled={link.isPending} onClick={() => { setChanging(false); setQuery(""); setPicked(null); setTried(false); focusSoon(changeId); }}>{t("common.cancel")}</Button>}
         </div>
       </AccountLinkEditor>
     </>

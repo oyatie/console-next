@@ -3,14 +3,15 @@
 #[path = "fixtures/ops_recovery.rs"]
 mod fixture;
 use console_platform_provisioning::{
-    BootstrapCredentialStore, OpsRecoveryCommand as C, OpsRecoveryState,
+    BootstrapCredentialStore, OpsRecoveryCommand as C, OpsRecoveryState, ProvisioningError,
 };
+use console_platform_test_support::soft_passkey::SoftKey;
 use fixture::Harness;
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// Losing the once-shown code must require the full governed flow again, never reopen admin-otp.
+/// A new request is still possible after an issued one, with both people and the hold again.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn ops_recovery_lost_or_expired_issue_restarts_the_same_two_person_hold(pool: PgPool) {
     let h = Harness::new(pool, true, true).await;
@@ -78,4 +79,51 @@ async fn ops_recovery_lost_or_expired_issue_restarts_the_same_two_person_hold(po
     assert_eq!(notices, 4);
     assert_ne!(first, second);
     assert_ne!(second, Uuid::nil());
+}
+
+/// Ten minutes are short on a telephone: the approved request serves until somebody has a passkey again.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn ops_recovery_gives_fresh_codes_until_one_is_used(pool: PgPool) {
+    let h = Harness::new(pool, true, true).await;
+    let id = h.approved().await;
+    h.force_hold_elapse(id).await;
+    let redeem = async |code: &str| {
+        BootstrapCredentialStore::default()
+            .redeem_otp(&h.runtime, code, OffsetDateTime::now_utc())
+            .await
+    };
+    let first = h.vendor(h.a, id, C::Issue).await.unwrap().otp.unwrap();
+    let second = h.vendor(h.b, id, C::Issue).await.unwrap().otp.unwrap();
+    assert!(redeem(&first).await.is_err(), "each new code ends the last");
+    assert!(redeem(&second).await.is_ok());
+    // Opened, but the passkey never came: the person is still locked out.
+    let third = h.vendor(h.a, id, C::Issue).await.unwrap().otp.unwrap();
+    assert!(redeem(&third).await.is_ok());
+    let issued: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM audit_events WHERE org_id=$1 AND action='platform.tenant.ops_recovery.issue'), \
+         (SELECT count(*) FROM notifications WHERE org_id=$1 AND category='tenant.ops_recovery')",
+    )
+    .bind(h.org.as_uuid())
+    .fetch_one(&h.owner)
+    .await
+    .unwrap();
+    assert_eq!(issued, (3, 4), "every code is written down and announced");
+    SoftKey::enroll(&h.owner, h.org, h.ops).await;
+    assert!(matches!(
+        h.vendor(h.a, id, C::Issue).await,
+        Err(ProvisioningError::Conflict(_))
+    ));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_newer_recovery_request_ends_the_older_one(pool: PgPool) {
+    let h = Harness::new(pool, true, true).await;
+    let id = h.approved().await;
+    h.force_hold_elapse(id).await;
+    h.vendor(h.a, id, C::Issue).await.unwrap();
+    h.open().await;
+    assert!(matches!(
+        h.vendor(h.a, id, C::Issue).await,
+        Err(ProvisioningError::Conflict(_))
+    ));
 }

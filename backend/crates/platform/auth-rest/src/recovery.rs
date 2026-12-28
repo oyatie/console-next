@@ -10,7 +10,7 @@ use console_platform_db::{DbError, insert_audit_event, with_org_conn};
 use console_platform_provisioning::ops_self_recovery::{
     RECOVERY_CODE_COUNT, RecoveryCodesSummary, generate_recovery_codes, issue_recovery_challenge,
     load_recovery_codes_summary_tx, load_recovery_contact_status_tx, redeem_recovery_code_in_tx,
-    upsert_recovery_contact,
+    send_recovery_contact_check, upsert_recovery_contact,
 };
 use console_platform_request_context::TrustedClientIp;
 use sqlx::Row;
@@ -28,7 +28,8 @@ use crate::dto::recovery::{
     RecoveryStatusResponse, UpsertRecoveryContactRequest,
 };
 use crate::error::RestError;
-use crate::rate_limit::{RateLimitEndpoint, rate_limit, step_up_error};
+use crate::limits::RATE_LIMIT_RECOVERY_CONTACT;
+use crate::rate_limit::{RateLimitEndpoint, rate_limit, rate_limit_key, step_up_error};
 use crate::state::AuthRestState;
 use crate::token::issue::issue_token_pair_in_tx;
 
@@ -134,23 +135,38 @@ pub(crate) async fn upsert_contact(
     }
     let services = state.services()?;
     let (uid, org_id, _) = enrollment_user_context(&state.pool, services, &headers).await?;
+    let now = OffsetDateTime::now_utc();
+    // Every save sends a mail, and the address is whatever the caller types.
+    rate_limit_key(
+        &state.pool,
+        &format!("user:{uid}"),
+        RateLimitEndpoint::RecoveryContact,
+        RATE_LIMIT_RECOVERY_CONTACT,
+        now,
+    )
+    .await?;
     verify_step_up_if_enrolled(&state, uid, org_id, body.step_up).await?;
     if !services.email_sender.can_send() {
         return Err(RestError::unavailable(
             "recovery email delivery is unavailable",
         ));
     }
+    let channel = body.channel.into();
     let status = upsert_recovery_contact(
         &state.pool,
         &services.recovery_cipher,
         org_id,
         uid,
-        body.channel.into(),
+        channel,
         &body.value,
-        OffsetDateTime::now_utc(),
+        now,
     )
     .await
     .map_err(RestError::from_provisioning)?;
+    // Only after the save, which refuses anybody but the holder. Kept when the mail fails: saving again sends it again.
+    send_recovery_contact_check(services.email_sender.as_ref(), channel, &body.value)
+        .await
+        .map_err(|_| RestError::unavailable("recovery email delivery is unavailable"))?;
     Ok(Json(status))
 }
 

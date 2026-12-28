@@ -17,8 +17,8 @@ mod webauthn;
 mod well_known;
 
 pub use account::{
-    Login, authentication_time_tx, delete_self_passkey_tx, end_own_sessions_tx, lock_account_tx,
-    lock_login_tx,
+    Login, SignInChange, authentication_time_tx, delete_self_passkey_tx, end_own_sessions_tx,
+    lock_account_tx, lock_login_tx, tell_sign_in_change_tx,
 };
 pub use error::AuthError;
 pub use jwt::{

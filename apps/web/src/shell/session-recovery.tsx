@@ -16,7 +16,11 @@ export function SessionRecovery({ children }: { children: ReactNode }) {
   const ready = active && (stream || session.lost);
   const restore = useQuery({
     ...read("/api/v1/auth/token/refresh", async () => {
-      if (!(await refresh())) { await router.navigate({ to: "/login" }); return false; }
+      if (!(await refresh())) {
+        const { href } = router.state.location;
+        await router.navigate({ to: "/login", search: href === "/" ? {} : { next: href } });
+        return false;
+      }
       await streamReady();
       await router.invalidate();
       return true;

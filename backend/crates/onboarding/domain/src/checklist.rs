@@ -29,6 +29,7 @@ pub const SETUP_STEP_KEYS: &[&str] = &[
     "people",
     "passkey",
     "employees",
+    "logins",
     "roles",
     "overtime",
     "golive",
@@ -113,7 +114,7 @@ fn step(key: &'static str, group: &'static str, state: StepState, action: &'stat
         needs: match key {
             "entity" | "workplace" | "org" => "org::edit",
             "employees" => "hr_basic::edit",
-            "roles" => "access::edit",
+            "roles" | "logins" => "access::edit",
             "approval" => "settings::edit",
             "overtime" => "attendance::approve",
             "passkey" => "own_account",
@@ -241,6 +242,17 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
         }
     }
     steps.push(employees);
+
+    // An offer, never a condition: go-live does not wait for anybody's first sign-in.
+    if let Some(waiting) = f.people_not_signed_in.filter(|_| f.employees > 0) {
+        let mut logins = step("logins", "people", Done, "hand_out_logins");
+        if waiting > 0 {
+            logins.state = Attention;
+            logins.remedy = Some("hand_out_logins");
+            logins.count = Some(waiting);
+        }
+        steps.push(logins);
+    }
 
     // Optional steps read as attention until done or skipped, never as required.
     let mut roles = step("roles", "operations", Attention, "add_role");

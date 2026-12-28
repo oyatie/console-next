@@ -124,7 +124,7 @@ export function installDirtyTracker(doc: Document | undefined = typeof document 
   }, true);
 }
 
-function hasPersistedSessionDraft(): boolean {
+export function hasPersistedSessionDraft(): boolean {
   const principal = session.principal;
   if (!principal) return false;
   // Storage is reached only inside the try: a browser that blocks it throws on the lookup itself.

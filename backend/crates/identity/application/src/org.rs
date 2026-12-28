@@ -654,6 +654,7 @@ mod tests {
             is_tenant_ops: false,
             has_passkey: true,
             account_status: AccountStatus::Active,
+            login_closed_at: None,
             created_at: Timestamp::now_utc(),
         };
         let user_json = serde_json::to_value(&user).unwrap();

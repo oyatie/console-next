@@ -1397,6 +1397,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/invites/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make first sign-in codes for many employees at once
+         * @description Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
+         */
+        post: operations["createEmployeeLogins"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/invites/preview": {
         parameters: {
             query?: never;
@@ -3019,7 +3039,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/logout-everywhere": {
+    "/api/v1/auth/lost-phone": {
         parameters: {
             query?: never;
             header?: never;
@@ -3029,10 +3049,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * End every session of the caller
-         * @description Ends every session of the caller on every device, this one too, and an open code for a further device. The passkeys stay, so the caller signs in again with one.
+         * Say that the phone of a login is gone
+         * @description Pre-authentication. Every well-formed sign-in ID gets the same empty answer after the same time, so it never tells whether the login exists. A report on a login with a passkey reaches the action inbox of whoever hands out logins and is written down; it changes nothing about the login. While one report is open, further ones add nothing.
          */
-        post: operations["logoutEverywhere"];
+        post: operations["reportLostPhone"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3050,7 +3070,7 @@ export interface paths {
         put?: never;
         /**
          * First sign-in by redeeming a one-time code
-         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong or expired code returns a single generic 401. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
+         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong or used code returns a single generic 401, the right code that came too late 401 `code_expired`. A code made for a week also takes the person's birth date; a wrong one reads like a wrong code, and the fifth uses the code up. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
          */
         post: {
             parameters: {
@@ -3077,6 +3097,15 @@ export interface paths {
                 401: components["responses"]["Unauthorized"];
                 /** @description tenant_inactive — the account's tenant is SUSPENDED or ARCHIVED (the platform tier excepted); no session is issued. Checked after the credential is proven, so sign-in start never tells the states apart. */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description birth_date_required — the code is good but opens only together with the birth date. */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3424,7 +3453,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke one of the authenticated user's own passkey credentials
-         * @description Deletes a credential owned by the caller through the auth namespace. A credential that is not the caller's own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's passkey, the call returns 401 and nothing is deleted. Every other session of the caller ends with it, because a lost device stays signed in. This is the only passkey-removal route.
+         * @description Deletes a credential owned by the caller through the auth namespace. A credential that is not the caller's own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's passkey, the call returns 401 and nothing is deleted. This is the only passkey-removal route.
          */
         delete: operations["deleteAuthPasskey"];
         options?: never;
@@ -18353,6 +18382,8 @@ export interface components {
             user_id: components["schemas"]["Uuid"];
             otp: string;
             expires_at: components["schemas"]["Timestamp"];
+            /** @description The person types their birth date (`YYMMDD`) beside this code. */
+            asks_birth_date?: boolean;
             delivered_to_recovery_contact?: boolean;
             masked_contact?: string | null;
         };
@@ -18362,7 +18393,7 @@ export interface components {
             branch_id?: components["schemas"]["Uuid"];
             /**
              * Format: int64
-             * @description Optional code lifetime in seconds; defaults to 86400 (24 hours).
+             * @description Optional code lifetime in seconds, at most a day. Without it a plain employee login with a birth date on file gets seven days (and asks the birth date), one without a birth date gets a day, any other account four hours.
              */
             ttl_seconds?: number;
             /** @description The caller's fresh assertion of one of their own passkeys; without it, or when it fails, 401 and no code is minted. */
@@ -18372,6 +18403,8 @@ export interface components {
             user_id: components["schemas"]["Uuid"];
             otp: string;
             expires_at: components["schemas"]["Timestamp"];
+            /** @description The person types their birth date (YYMMDD) beside this code. */
+            asks_birth_date?: boolean;
         };
         AdminWorkflowRunListResponse: {
             items: components["schemas"]["WorkflowRunListItem"][];
@@ -22157,6 +22190,36 @@ export interface components {
             comment: string;
             /** @description Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as given. */
             signoffs?: components["schemas"]["EmployeeLifecycleSignoffs"];
+        };
+        CreateEmployeeLoginsRequest: {
+            employees: {
+                employee_id: components["schemas"]["Uuid"];
+                /** @description Suggestion for a new account; a taken one gets a number behind it. Without one the employee number is taken. */
+                sign_in_id?: string | null;
+            }[];
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+        };
+        CreateEmployeeLoginsResponse: {
+            issued: {
+                employee_id: components["schemas"]["Uuid"];
+                account_id: components["schemas"]["Uuid"];
+                name: string;
+                employee_number?: string | null;
+                org_unit?: string | null;
+                sign_in_id: string | null;
+                otp: string;
+                expires_at: components["schemas"]["Timestamp"];
+                /** @description The person types their birth date (YYMMDD) beside this code. */
+                asks_birth_date: boolean;
+                /** @description An earlier code nobody used has ended with this one. */
+                replaced: boolean;
+            }[];
+            left_out: {
+                employee_id: components["schemas"]["Uuid"];
+                name?: string | null;
+                /** @description HAS_ACCESS means the account holds a role; its code is made one person at a time. */
+                reason: string;
+            }[];
         };
         CreateEmployeeRequest: {
             /** @description Optional. Omitted or blank, the server assigns the tenant's next number, E- and a zero-padded sequence (E-000001, E-000002, …), continuing past any manual number of that shape. A manual number already in use is 409 conflict. */
@@ -28599,6 +28662,10 @@ export interface components {
         /** @description Wire form of the logistics pilot datetime fields (dueAt, confirmedAt, settledAt): the time-crate default serde tuple [year, ordinal-day, hour, minute, second, nanosecond, offsetHours, offsetMinutes, offsetSeconds]. The deployed rest crate deserializes these as plain OffsetDateTime without rfc3339 serde, so an RFC3339 string is rejected with 422. Encode in UTC (offsets 0). Divergence recorded in docs/evidence/console/CAP-LOGISTICS-PILOT/manifests/openapi-applied-notes.md. */
         LogisticsTimeTuple: number[];
         LogoutRequest: components["schemas"]["RefreshTokenRequest"];
+        LostPhoneRequest: {
+            /** @description The sign-in ID `<login>@<company domain>`. */
+            identifier: string;
+        };
         /** @description The write-only view of a configured mailbox. It NEVER contains a password; has_smtp_password / has_imap_password signal whether a credential is on file. */
         MailAccountView: {
             id: components["schemas"]["Uuid"];
@@ -30369,6 +30436,8 @@ export interface components {
         OtpRedeemRequest: {
             /** @description Canonical newly issued code (case insensitive). Legacy codes are also accepted by exact stored hash until expiry. */
             otp: string;
+            /** @description Birth date (YYMMDD), for a code that also asks it. */
+            birth_date?: string | null;
         };
         OtpRedeemResponse: {
             /** @description Current required document acceptance for this session, checked on issuance and refresh. Absent means consent is required. */
@@ -30378,6 +30447,8 @@ export interface components {
             refresh_token?: string | null;
             token_type: string;
             refresh_expires_at: components["schemas"]["Timestamp"];
+            /** @description The company the code belongs to, for the page that follows; only a good code answers it. */
+            company_name?: string;
             /** @description True when the signed-in user has no passkey yet and should enroll one in initial settings. */
             requires_passkey_setup: boolean;
             otp_expires_at?: components["schemas"]["Timestamp"];
@@ -41152,6 +41223,37 @@ export interface operations {
             428: components["responses"]["PreconditionRequired"];
         };
     };
+    createEmployeeLogins: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEmployeeLoginsRequest"];
+            };
+        };
+        responses: {
+            /** @description The codes, in the order they are handed out (by team, then name), and who was left out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateEmployeeLoginsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
     previewAccessInvite: {
         parameters: {
             query?: never;
@@ -44161,23 +44263,36 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
-    logoutEverywhere: {
+    reportLostPhone: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LostPhoneRequest"];
+            };
+        };
         responses: {
-            /** @description Every session has ended. */
+            /** @description Received; says nothing about the login. */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            401: components["responses"]["Unauthorized"];
+            /** @description sign_in_id_invalid — the identifier is not `<login>@<company domain>` (syntax only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     startMobilePasskeyStepUp: {
@@ -63142,7 +63257,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                key: "entity" | "workplace" | "org" | "approval" | "people" | "passkey" | "employees" | "roles" | "overtime" | "golive";
+                key: "entity" | "workplace" | "org" | "approval" | "people" | "passkey" | "employees" | "logins" | "roles" | "overtime" | "golive";
             };
             cookie?: never;
         };

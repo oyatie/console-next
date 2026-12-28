@@ -289,6 +289,12 @@ export const session = {
     scheduleRenewal();
     emit();
   },
+  /** Nobody signs in here again (the account or its company is shut): the screens go, and `ended` says why on the sign-in page. */
+  leave() {
+    lost = false;
+    claims = null;
+    emit();
+  },
   subscribe(l: () => void) {
     listeners.add(l);
     return () => listeners.delete(l);
@@ -358,12 +364,12 @@ export async function authPost<T>(path: string, body?: unknown, bearer = false):
 let inflight: Promise<boolean> | null = null;
 /**
  * Single-flight refresh: concurrent 401s share one rotation, and the platform lock serializes it
- * across tabs. Resolves false when the session is gone (the server refused it with 401). A network
- * error, 429 or 5xx rejects instead and never ends the session (decisions #8c). While the session is
+ * across tabs. Resolves false when the session is gone (the server refused it with 401, or its company is shut). A
+ * network error, 429 or 5xx rejects instead and never ends the session (decisions #8c). While the session is
  * lost, nothing is sent: only a sign-in restores it.
  */
-export function refresh(): Promise<boolean> {
-  if (lost) return Promise.resolve(false);
+export function refresh({ resumed = false } = {}): Promise<boolean> {
+  if (lost && !resumed) return Promise.resolve(false);
   inflight ??= (async () => {
     const p = platform();
     const rotate = async () => {
@@ -376,7 +382,7 @@ export function refresh(): Promise<boolean> {
     return p.withRefreshLock ? p.withRefreshLock(rotate) : rotate();
   })()
     .catch((e: unknown) => {
-      if (!(e instanceof ApiError && e.status === 401)) throw e;
+      if (!(e instanceof ApiError && (e.status === 401 || e.code === "tenant_inactive"))) throw e;
       session.expire(e.code);
       return false;
     })

@@ -177,7 +177,7 @@ test("sign-in ID: a security key without a resident credential enrols, signs in 
   const page = await (await newContext(browser)).newPage();
   await securityKey(page);
   await page.goto("/login");
-  await page.getByText("처음이면 일회용 코드", { exact: true }).click();
+  await page.getByText("일회용 코드로 로그인", { exact: true }).click();
   await page.getByLabel("일회용 코드").fill(code);
   await page.getByRole("button", { name: "코드로 로그인" }).click();
   await acceptConsent(page);
@@ -218,7 +218,7 @@ test("sign-in ID leads, first-time codes open on demand, and cancelled enrollmen
   await page.goto("/login");
   const continuation = page.getByRole("button", { name: "아이디로 계속", exact: true });
   const passkey = page.getByRole("button", { name: "패스키로 로그인", exact: true });
-  const disclosure = page.getByText("처음이면 일회용 코드", { exact: true });
+  const disclosure = page.getByText("일회용 코드로 로그인", { exact: true });
   await expect(idField(page)).toHaveAttribute("autocomplete", "username webauthn");
   await expect(page.getByLabel("일회용 코드")).toBeHidden();
   expect((await idField(page).boundingBox())!.y).toBeLessThan((await continuation.boundingBox())!.y);

@@ -16,6 +16,7 @@ import { routeReady } from "../flows";
 test.beforeAll(() => loadCatalog("ko"));
 
 type User = components["schemas"]["UserSummary"];
+type WaitingAccountLink = components["schemas"]["WaitingAccountLink"];
 const employee = { ...employees(1)[0]!, name: "김직원", employee_number: "EMP-12", company: "연결회사", org_unit: "인사팀" };
 const linked: User = { ...user, id: id(500), display_name: "김계정", employee_id: employee.id,
   employee_name: employee.name, employee_number: employee.employee_number, employee_company: employee.company,
@@ -28,7 +29,9 @@ async function fixture(page: Page, initial: User = linked) {
   const shell = await mockScreen(page, screens[1], "populated");
   let account = initial;
   let searchFailed = false;
+  let waiting: WaitingAccountLink[] = [];
   const writes: unknown[] = [];
+  await mockRoute(page, "get", "/api/v1/users/account-link-requests", () => ({ status: 200, json: { items: waiting } }));
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: { ...authz,
     capabilities: [...authz.capabilities, { feature: "user_manage", permission: "allow", branch_scope: { kind: "all" }, org_wide: true, scoped: false }],
   } });
@@ -52,7 +55,10 @@ async function fixture(page: Page, initial: User = linked) {
     account = body.employee_id === null ? unlinked : linked;
     return { status: 200, json: account };
   });
-  return { ...shell, writes, setAccount: (next: User) => { account = next; }, failSearch: () => { searchFailed = true; }, recoverSearch: () => { searchFailed = false; } };
+  return { ...shell, writes, setAccount: (next: User) => { account = next; waiting = []; },
+    /** A relink of the account to `replacement` that waits for a second person. */
+    wait: (requested_by: string, requester_name: string) => { waiting = [{ request_id: id(700), user_id: linked.id, user_name: linked.display_name, previous_employee_id: employee.id,
+      employee_id: replacement.id, employee_name: replacement.name, requested_by, requester_name, requested_at: "2026-12-28T00:00:00Z" }]; }, failSearch: () => { searchFailed = true; }, recoverSearch: () => { searchFailed = false; } };
 }
 
 for (const intent of ["hover", "focus"] as const) test(`a person link ${intent} preloads code without reading the record @ui-state`, async ({ page }) => {
@@ -85,6 +91,7 @@ for (const width of [1440, 390]) {
     const writes: Record<string, unknown>[] = [];
     await mockRoute(page, "patch", "/api/v1/users/{id}", request => {
       writes.push(request.postDataJSON());
+      f.wait(user.id, user.display_name);
       return { status: 202, json: { ...linked, account_link: {
         status: "PENDING" as const, request_id: id(700), requested_by: user.id, requester_name: user.display_name,
         user_id: linked.id, employee_id: replacement.id,
@@ -149,10 +156,14 @@ for (const width of [1440, 390]) {
     await mockRoute(page, "patch", "/api/v1/users/{id}", request => {
       const body = request.postDataJSON();
       writes.push(body);
-      if (!body.account_link_request_id) return { status: 202, json: { ...linked, account_link: {
-        status: "PENDING" as const, request_id: id(700), requested_by: id(701), requester_name: "김요청",
-        user_id: linked.id, employee_id: replacement.id,
-      } } };
+      if (!body.account_link_request_id) {
+        const requester_name = "김요청";
+        f.wait(id(701), requester_name);
+        return { status: 202, json: { ...linked, account_link: {
+          status: "PENDING" as const, request_id: id(700), requested_by: id(701), requester_name,
+          user_id: linked.id, employee_id: replacement.id,
+        } } };
+      }
       const confirmed = { ...linked, employee_id: replacement.id, employee_name: replacement.name, employee_number: replacement.employee_number };
       f.setAccount(confirmed);
       return { status: 200, json: confirmed };

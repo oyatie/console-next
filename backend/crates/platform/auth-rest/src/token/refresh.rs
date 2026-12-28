@@ -22,6 +22,7 @@ use axum::response::Response;
 use console_platform_auth::AuthError;
 use console_platform_auth::RefreshRotation;
 use console_platform_db::DbError;
+use console_platform_provisioning::adds_further_phone_tx;
 use time::OffsetDateTime;
 
 /// Rate limited per refresh FAMILY (one session), not per IP: every browser in
@@ -115,6 +116,11 @@ pub(crate) async fn refresh_token(
     .fetch_one(tx.as_mut())
     .await
     .map_err(DbError::Sqlx)?;
+    let requires_passkey_setup = requires_passkey_setup
+        || (enrollment
+            && adds_further_phone_tx(&mut tx, issue.org_id, issue.family_id)
+                .await
+                .map_err(DbError::Sqlx)?);
     let privacy_consent_accepted =
         crate::consent::session_consent_accepted(&mut tx, issue.family_id).await?;
     let access_token = issue_access_token(services, &user, &issue, enrollment)?;

@@ -1,4 +1,5 @@
 mod account_link;
+pub mod account_link_waiting;
 mod activate;
 pub mod create;
 mod deactivate;
