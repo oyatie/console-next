@@ -9,7 +9,7 @@ use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use console_identity_adapter_postgres::account_link_waiting::WaitingAccountLink;
-use console_kernel_core::{ErrorKind, UserId};
+use console_kernel_core::{ErrorKind, KernelError, UserId};
 use console_platform_authz::{Feature, Principal, account_scope};
 
 /// The requests about logins inside the caller's own scope.
@@ -64,7 +64,9 @@ pub(crate) async fn cancel(
     let waiting = visible(&state, &principal, Some(id))
         .await?
         .pop()
-        .ok_or_else(|| RestError::not_found("no such request is waiting"))?;
+        .ok_or_else(|| {
+            RestError::from_kernel(KernelError::not_found("no such request is waiting"))
+        })?;
     state
         .store
         .cancel_account_link(principal.user_id, waiting)

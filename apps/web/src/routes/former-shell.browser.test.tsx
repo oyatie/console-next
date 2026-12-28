@@ -48,7 +48,7 @@ async function mount(href: string, viewport = { width: 1440, height: 900 }) {
 test.each([["a colleague's page", "/people"], ["home", "/"], ["the own account", "/account"]])("%s leads to the own pay slips, and only listed calls are made", async (_, href) => {
   const page = await mount(href);
   await expect(page.getByRole("main")).toContainText("2,900,000");
-  await expect(page.locator("header").first()).toContainText("until 2027-03-31");
+  await expect(page.locator("header").first()).toContainText("until 2027. 03. 31.");
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await expect(page.getByRole("link")).toHaveCount(0);
 
