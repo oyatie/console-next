@@ -86,6 +86,7 @@ async fn workplace_loader_and_plan_inherit_parent_and_entity_callers_are_unchang
     assert_eq!(plan.in_force.scope_entity_id, Some(entity));
     hire_someone(&pool, actor.org).await;
     go_live(&pool, actor).await;
+    cmd.effective_from = Some(OffsetDateTime::now_utc() + time::Duration::hours(1));
     assert_eq!(
         code(store.plan_setting(actor, cmd.clone(), |_| Ok(())).await),
         "setting_loosening_too_soon"
