@@ -4,7 +4,7 @@ import { entityNames } from "../../../reference/entity/domain/names";
 // Only what the server serves is carried (CS-BE: a department's dated head and code, the server's sibling order, a
 // workplace's kind, a legal entity's unplaced count); a workplace's manager is not served (spec §3 C), so nothing here invents it.
 import type { LegalEntity, OrgStructure, OrgStructureNode } from "@console/api/pending";
-import { byProposal, changeable } from "../../../reference/org/domain/structure";
+import { byProposal, changeable } from "../../../reference/org/domain/reader-rights";
 import { todayKst } from "../../../lib/pure/today";
 
 export type Kind = "tenant" | "entity" | "site" | "dept";
