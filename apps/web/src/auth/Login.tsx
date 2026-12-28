@@ -14,7 +14,6 @@ import { ownerReplaced } from "../lib/react/draft-owner";
 import { consentDestination, rememberInterrupted } from "../lib/react/session";
 import { IDLE_EXPIRED } from "./idle";
 import { OtherBrowser } from "./other-browser";
-import { OwedSignOut } from "./owed-sign-out";
 import { usePasskeyObstacle } from "./passkey-obstacle";
 import { PublicLinks } from "./public-links";
 import { readHashOtp } from "./sign-in-code";
@@ -22,6 +21,7 @@ import { SignInHelp } from "./sign-in-help";
 import { rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
 import { useAutofill } from "./use-autofill";
+import { useOwedSignOut } from "./use-owed-sign-out";
 import { chunk, localChunk } from "../lib/chunk-guard";
 import { codeRecovery, datedCode, normalizeOtp, passkeyRecovery, type Recovery } from "./otp";
 import { shutOut } from "./session-recovery";
@@ -46,6 +46,7 @@ export function Login() {
   const nav = useNavigate();
   const { enrolled, cancelled, code, next } = loginRoute.useSearch();
   const obstacle = usePasskeyObstacle();
+  const signOut = useOwedSignOut();
   // Before the code of an invite link leaves the address bar.
   const [address, setAddress] = useState(() => (typeof window === "undefined" ? "" : window.location.href));
   const codeInput = useRef<HTMLInputElement>(null);
@@ -152,7 +153,8 @@ export function Login() {
 
   const isOperatorInvite = otp.startsWith("cop_");
   const registered = bootstrapCodeExpiresAt();
-  const notice = obstacle ? t(obstacle === "browser" ? "auth.passkey.unavailable" : `auth.login.obstacle.${obstacle}`)
+  const notice = signOut.owed ? t("auth.login.signOut.failed")
+    : obstacle ? t(obstacle === "browser" ? "auth.passkey.unavailable" : `auth.login.obstacle.${obstacle}`)
     : error ? null
     // No usable passkey here: one message for every account state (no enumeration), naming every way on.
     : recovery === "passkey" ? t("auth.login.noPasskey")
@@ -169,9 +171,9 @@ export function Login() {
   );
   const notices = (
     <>
-      <OwedSignOut />
       {down ? <Suspense fallback={failed}><UnansweredSignIn>{failed}</UnansweredSignIn></Suspense> : failed}
-      {notice && <Banner live="polite" tone={obstacle ? "warn" : "info"} actions={obstacle && obstacle !== "lock" && <OtherBrowser address={address} />}>{notice}</Banner>}
+      {notice && <Banner live="polite" tone={signOut.owed || obstacle ? "warn" : "info"} actions={signOut.owed ? <Button size="sm" disabled={signOut.busy} onClick={() => void signOut.again()}>{t("auth.login.signOut.retry")}</Button>
+        : obstacle && obstacle !== "lock" && <OtherBrowser address={address} />}>{notice}</Banner>}
     </>
   );
   const body = (
