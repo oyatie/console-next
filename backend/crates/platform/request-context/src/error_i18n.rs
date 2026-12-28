@@ -33,6 +33,10 @@ const MESSAGES: &[&[(&str, &str)]] = &[
 /// Per-code fallback when the exact message is not in [`MESSAGES`].
 const CODES: &[(&str, &str)] = &[
     (
+        "works_elsewhere_too",
+        "다른 법인이나 사업장에서도 근무 중인 직원입니다. 전체 사업장의 계정을 관리하는 담당자에게 요청하십시오.",
+    ),
+    (
         "approval_step_undecidable",
         "기안자 말고는 결정할 사람이 없는 결재 단계가 있습니다. 결재 권한을 다른 사람에게 주거나 결재 규칙을 수정한 뒤 상신하십시오.",
     ),

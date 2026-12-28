@@ -12,8 +12,8 @@ use crate::rate_limit::RateLimitEndpoint;
 use crate::rate_limit::rate_limit_caller;
 use crate::rate_limit::step_up_error;
 use crate::state::AuthRestState;
+use crate::util::ensure_managed;
 use crate::util::forbidden_if_unauthorized;
-use crate::util::not_eligible;
 use crate::util::parse_roles;
 use axum::Json;
 use axum::extract::State;
@@ -29,8 +29,8 @@ use console_platform_authz::account_scope;
 use console_platform_authz::authorize;
 use console_platform_authz::authorize_capability;
 use console_platform_authz::resolve_branch_scope_in_org;
-use console_platform_authz::{hold_person_tx, manages_account_tx};
-use console_platform_request_context::manages_login;
+use console_platform_authz::{account_reach_tx, hold_person_tx};
+use console_platform_request_context::reach_login;
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -56,12 +56,11 @@ async fn require_credential_authority_tx(
             return Err(RestError::credential_reset_authority_required());
         }
     }
-    if !manages_account_tx(tx, org, scope, target)
-        .await
-        .map_err(RestError::from_kernel)?
-    {
-        return Err(not_eligible());
-    }
+    ensure_managed(
+        account_reach_tx(tx, org, scope, target)
+            .await
+            .map_err(RestError::from_kernel)?,
+    )?;
     for account in accounts {
         if !lock_access_subject(tx, org, account)
             .await
@@ -127,9 +126,7 @@ pub(crate) async fn issue_admin_otp(
     )
     .await?;
 
-    if !manages_login(&state.pool, &principal, body.user_id, "auth.otp.issue").await? {
-        return Err(not_eligible());
-    }
+    ensure_managed(reach_login(&state.pool, &principal, body.user_id, "auth.otp.issue").await?)?;
     // Resolve the TARGET's real roles. A missing or inactive target is a 403 here
     // (the caller is authenticated; it is the requested target that is invalid),
     // not the 401 the sign-in paths use. The target lives in the caller's tenant
@@ -293,16 +290,15 @@ pub(crate) async fn admin_credential_reset(
         return crate::admin_ops_reset::reset_other_ops_holder(&state, &principal, body).await;
     }
 
-    if !manages_login(
-        &state.pool,
-        &principal,
-        body.user_id,
-        "auth.credential_reset",
-    )
-    .await?
-    {
-        return Err(not_eligible());
-    }
+    ensure_managed(
+        reach_login(
+            &state.pool,
+            &principal,
+            body.user_id,
+            "auth.credential_reset",
+        )
+        .await?,
+    )?;
     // Resolve the TARGET's real roles inside the CALLER's tenant (IDOR / cross-org
     // guard): a user in another org is not visible under the caller's org GUC and
     // surfaces as the same generic 403 as a missing/inactive target.
