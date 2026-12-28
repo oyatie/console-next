@@ -15302,6 +15302,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description One workplace's worker register on a date, by employee number; after is the last row's employee_id. */
         get: operations["readWorkerRegister"];
         put?: never;
         post?: never;
@@ -37088,6 +37089,8 @@ export interface components {
             /** Format: uuid */
             workplace_id: string;
             workplace_name: string;
+            /** @description The departments the caller's range ends at within this workplace; absent when it covers the whole workplace */
+            departments?: string[];
             headers: string[];
             /** Format: int64 */
             total: number;
@@ -47481,7 +47484,7 @@ export interface operations {
                 after?: components["schemas"]["Uuid"];
                 limit?: number;
                 /** @description The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required. */
-                export_purpose?: "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
+                export_purpose?: "AUTHORITY_SUBMISSION" | "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
             };
             header?: never;
             path: {
@@ -47985,8 +47988,8 @@ export interface operations {
                 /** @description true lists only employees with a failed_event (a scheduled action that could not apply on its date and was not redone); false only those without. `total` counts the filtered set. */
                 lifecycle_apply_failed?: boolean;
                 /** @description The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required. */
-                export_purpose: "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
-                /** @description register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일 (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일 (last working day + 1), 퇴직(해고) 사유, 이력, 그 밖에 필요한 사항. Items not held yet (sex, address, history, other, exit reason) are empty cells. Labels only: no codes or internal ids. The workplace column is the assigned workplace's current name (else the imported worksite text); pass workplace_id for one workplace's register (§41①, for each workplace). register needs employee_directory_manage (it carries the date of birth and the personal phone); a reader gets 403. */
+                export_purpose: "AUTHORITY_SUBMISSION" | "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
+                /** @description register is kept for clients released before GET /api/v1/statutory/worker-register/export, which writes the same register for one workplace on any date; the web client no longer asks for it. register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일 (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일 (last working day + 1), 퇴직(해고) 사유, 이력, 그 밖에 필요한 사항. Items not held yet (sex, address, history, other, exit reason) are empty cells. Labels only: no codes or internal ids. The workplace column is the assigned workplace's current name (else the imported worksite text); pass workplace_id for one workplace's register (§41①, for each workplace). register needs employee_directory_manage (it carries the date of birth and the personal phone); a reader gets 403. */
                 layout?: "standard" | "register";
             };
             header?: never;

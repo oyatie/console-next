@@ -118,8 +118,10 @@ pub(crate) async fn check_in_tx(
     // A live case owns the reason only when its report gave one; a case
     // reported without one leaves the register item to record it.
     let live_case: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM employee_exit_cases WHERE org_id = $1 AND employee_id = $2 \
-         AND status NOT IN ('REJECTED', 'CANCELLED') AND exit_reason_code IS NOT NULL)",
+        "SELECT EXISTS (SELECT 1 FROM employee_exit_cases c JOIN employees e ON e.org_id = c.org_id \
+           AND e.id = c.employee_id AND e.exit_on = c.effective_exit_date \
+         WHERE c.org_id = $1 AND c.employee_id = $2 \
+           AND c.status NOT IN ('REJECTED', 'CANCELLED') AND c.exit_reason_code IS NOT NULL)",
     )
     .bind(org)
     .bind(employee_id)

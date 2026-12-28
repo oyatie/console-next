@@ -137,8 +137,6 @@ const people = createRoute({
     addressMissing: flag(s.addressMissing),
     // `bulk=paste` opens the bulk appointment sheet from a paste (pushed: Back closes it).
     bulk: s.bulk === "paste" ? "paste" : undefined,
-    // Keep the existing export options; the dated register is also available in /statutory.
-    export: s.export === "register" ? "register" : undefined,
   }),
   component: lazyRouteComponent(screen(() => import("../features/people/ui/people-route")), "PeopleRoute"),
   // Its own, so a cold load of the sheet's address waits in the roster's shape, not in the sheet's empty one.
