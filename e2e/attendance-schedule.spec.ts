@@ -46,7 +46,7 @@ test("근무 일정: first run → pattern → assign with preview → cancel be
   await expect(s.getByRole("radio", { name: /탄력적/ })).toHaveCount(0);
   await expect(s.getByRole("option", { name: /탄력적/ })).toHaveCount(0);
   for (const day of ["월", "화", "수", "목", "금"]) await s.getByRole("group", { name: day, exact: true }).getByRole("textbox", { name: /^휴게 끝/ }).fill("13:00");
-  await expect(s.getByText(/주 평균 40:00/)).toBeVisible();
+  await expect(s.getByText(/주 평균 40시간 \(7일 주기\)/)).toBeVisible();
   await expectAccessible(admin, "pattern sheet filled");
   await s.getByRole("button", { name: "공장 주간 08–17 추가" }).click();
   await expect(admin.getByRole("status").filter({ hasText: "근무 유형을 추가했습니다 · 「공장 주간 08–17」 · 달력에서 범위에 지정하십시오" })).toBeVisible();
