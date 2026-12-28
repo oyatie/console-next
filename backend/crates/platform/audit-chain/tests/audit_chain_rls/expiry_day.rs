@@ -73,16 +73,13 @@ async fn an_emptied_row_writes_neither_indexes_nor_its_large_values(owner: PgPoo
     copies(&c, first, 600).await;
     let toast = "SELECT pg_relation_size((SELECT reltoastrelid FROM pg_class WHERE oid = 'audit_events'::regclass))";
     let before: i64 = sqlx::query_scalar(toast).fetch_one(&c.owner).await.unwrap();
-    let mut rows = 0;
     for _ in 0..3 {
         let (counted, all, stayed) = batch(&c).await;
+        assert!(all > 0);
         assert_eq!((counted, stayed), (all, all), "a row left its page");
-        rows += all;
     }
-    assert!(rows > 100, "too few rows to tell: {rows}");
     let after: i64 = sqlx::query_scalar(toast).fetch_one(&c.owner).await.unwrap();
-    // The versions one row holds are larger than a page alone.
-    assert!(after - before < 100 * 8192, "{before} {after}");
+    assert_eq!(after, before);
 }
 
 /// Indexes name `after_snap`, so such a row cannot stay on its page: the day's limit has to know.
