@@ -20,7 +20,7 @@ fn operations(run: Uuid) -> Vec<(&'static str, String, Option<Value>)> {
         (
             "POST",
             format!("{root}/pension-wish"),
-            Some(json!({"employee_id": Uuid::new_v4(), "wished": true})),
+            Some(json!({"employee_ids": [Uuid::new_v4()], "wished": true})),
         ),
         (
             "POST",
