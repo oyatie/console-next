@@ -19,6 +19,7 @@ register, and the renewal horizon uses `hr.contract_soon_days`.
 | Own change awaiting someone else | OrgChange / org_change_waiting | Organization change, current step |
 | Future approved change | OrgChange / org_change_scheduled | Organization change, effective date |
 | Access on a department that closes, or closed | AccessMoves / access_move | Inline choice per person: move or end |
+| Loosening of a setting that somebody else planned, until it starts | PlannedSettings / setting_planned | The setting at its scope, where it can be taken back |
 | HR/HQ exit confirmation and settlement | HrExit / hr_exit_confirm, hr_exit_confirm_hq, hr_exit_settle | Exit case at its next action (`j5-exit.spec.ts`, HQ confirmation / settlement / rejection) |
 | Failed scheduled action | HrLifecycle / lifecycle_apply_failed | Personnel card, failure reason |
 | Open correction request | HrRequests / hr_request | Change request selected by id |

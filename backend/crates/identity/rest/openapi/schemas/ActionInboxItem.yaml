@@ -47,6 +47,7 @@ properties:
     - org_change_rejected
     - org_change_settle
     - access_move
+    - setting_planned
     - hr_exit
     - hr_exit_confirm
     - hr_exit_confirm_hq

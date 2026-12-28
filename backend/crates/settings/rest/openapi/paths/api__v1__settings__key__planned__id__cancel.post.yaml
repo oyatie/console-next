@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 operationId: cancelPlannedSettingChange
 summary: Take back a planned setting change
 description: Removes a stored change that has not started yet. Whoever may change the setting at its scope may do so

@@ -199,6 +199,7 @@ where
 {
     let (plan, row) = plan_setting(store, authorize, actor, cmd, false).await?;
     let step_up_assertion_id = row.step_up_assertion_id;
+    let worker_consent = plan.requires.worker_consent;
     let reason_code = row.reason_code.clone();
     let now = row.now;
     let audit = planned::Audit {
@@ -230,6 +231,9 @@ where
         serde_json::to_value(&view).map_err(|e| KernelError::internal(e.to_string()))?;
     after["reason_code"] = reason_code.into();
     after["step_up_assertion_id"] = serde_json::json!(step_up_assertion_id);
+    if worker_consent {
+        after["worker_consent"] = true.into();
+    }
     let before = serde_json::json!({ "value": plan.in_force.value });
     events.push(audit.event(
         SETTING_CHANGE_AUDIT_ACTION,

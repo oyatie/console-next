@@ -67,9 +67,10 @@ async fn a_change_is_resolved_listed_audited_and_kept_in_history(pool: PgPool) {
     assert_eq!(untouched.version, Some(SettingVersionId::CodeDefault));
 
     let key: SettingKey = KEY.parse().unwrap();
-    let history = store.history(actor.org, key).await.unwrap();
+    let history = store.history(actor.org, key, None).await.unwrap().items;
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].set_by, *actor.user.as_uuid());
+    assert!(history[0].set_by_name.is_some());
     assert_eq!(history[0].reason_note.as_deref(), Some("quarterly review"));
 
     let audits: i64 = sqlx::query_scalar(
@@ -91,7 +92,15 @@ async fn a_change_is_resolved_listed_audited_and_kept_in_history(pool: PgPool) {
     assert!(
         matches!(denied, Err(PgSettingsError::Domain(e)) if e == KernelError::forbidden("denied"))
     );
-    assert_eq!(store.history(actor.org, key).await.unwrap().len(), 1);
+    assert_eq!(
+        store
+            .history(actor.org, key, None)
+            .await
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

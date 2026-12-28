@@ -21,4 +21,9 @@ $$;
 
 GRANT DELETE ON TABLE tenant_setting_overrides TO console_rt;
 
+-- Open pages re-read the settings when a planned change is taken back, as they do when one is made.
+INSERT INTO realtime_topic_map (target_type, action, resource_type, carries_id)
+VALUES ('tenant_setting_override', 'settings.override_cancel', 'tenant_settings', false)
+ON CONFLICT DO NOTHING;
+
 COMMENT ON TABLE tenant_setting_overrides IS 'Effective-dated tenant overrides of code-defined settings; append-only once a row has started';

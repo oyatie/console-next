@@ -15,7 +15,8 @@ use console_settings_application::Actor;
 use serde::Deserialize;
 use uuid::Uuid;
 
-/// History names who changed what and why: only those who may change settings there read it.
+/// History names who changed what and why: only those who may change settings there read it. It holds
+/// rules and who set them, nothing from a personal record, so reading it is not a look at a person.
 ///
 /// # Errors
 /// Forbidden for everybody else.

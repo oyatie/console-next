@@ -23,6 +23,7 @@ pub fn change(value: Value, effective_from: Option<OffsetDateTime>) -> ChangeSet
         reason_code: "POLICY_REVIEW".to_owned(),
         reason_note: Some("quarterly review".to_owned()),
         expected_version: None,
+        worker_consent: false,
     }
 }
 

@@ -214,7 +214,7 @@ pub(crate) async fn history_in_tx(
 ) -> Result<Vec<OverrideRecord>, KernelError> {
     let rows = sqlx::query(
         "SELECT id, scope_entity_id, value, effective_from, direction, onboarding_exempt,
-                set_by, (SELECT u.display_name FROM users u WHERE u.org_id=o.org_id AND u.id=o.set_by) AS set_by_name,
+                set_by, (SELECT u.display_name FROM person_accounts_current u WHERE u.org_id=o.org_id AND u.id=o.set_by) AS set_by_name,
                 reason_code, reason_note, step_up_assertion_id, created_at,
                 (SELECT e.actor_kind FROM ordinary_audit_events e WHERE e.org_id=o.org_id AND e.actor=o.set_by AND e.created_at=o.created_at AND e.outcome='ALLOWED' ORDER BY e.id DESC LIMIT 1) AS actor_kind,
                 (SELECT e.command_id FROM ordinary_audit_events e WHERE e.org_id=o.org_id AND e.actor=o.set_by AND e.created_at=o.created_at AND e.outcome='ALLOWED' ORDER BY e.id DESC LIMIT 1) AS command_id

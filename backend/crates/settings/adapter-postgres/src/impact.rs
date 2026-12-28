@@ -9,7 +9,9 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 /// Everybody employed today, once: whether the change's scope is above them, whether a more specific
-/// value in force at `as_of` keeps the change away, and the value in force for them then.
+/// value in force at `as_of` keeps the change away, and the values in force for them now and then.
+/// A change is to somebody's disadvantage when it is worse than either: a value planned in between
+/// may still be taken back.
 pub(crate) async fn compute_scope_impact(
     conn: &mut PgConnection,
     org: OrgId,
@@ -18,21 +20,23 @@ pub(crate) async fn compute_scope_impact(
     proposed: SettingValue,
     as_of: Timestamp,
 ) -> Result<ScopeImpact, KernelError> {
-    let groups: Vec<(bool, Option<serde_json::Value>, i64)> = sqlx::query_as(
+    let groups: Vec<(bool, Vec<Option<serde_json::Value>>, i64)> = sqlx::query_as(
         "WITH overrides AS MATERIALIZED (
-            SELECT DISTINCT ON (scope_entity_id) scope_entity_id, value
-              FROM tenant_setting_overrides
-             WHERE org_id = $1 AND key = $2 AND effective_from <= $4
-             ORDER BY scope_entity_id, effective_from DESC
+            SELECT DISTINCT ON (t.at_start, o.scope_entity_id) t.at_start, o.scope_entity_id, o.value
+              FROM (VALUES (false, clock_timestamp()), (true, $4)) t(at_start, at)
+              JOIN tenant_setting_overrides o ON o.org_id = $1 AND o.key = $2 AND o.effective_from <= t.at
+             ORDER BY t.at_start, o.scope_entity_id, o.effective_from DESC
          ), people AS (
             SELECT ($3::uuid IS NULL OR changed.seq IS NOT NULL)
                    AND NOT EXISTS (
                        SELECT 1 FROM unnest(chain.ids) WITH ORDINALITY c(id, seq)
-                         JOIN overrides o ON o.scope_entity_id = c.id
+                         JOIN overrides o ON o.at_start AND o.scope_entity_id = c.id
                         WHERE changed.seq IS NULL OR c.seq < changed.seq) AS reached,
-                   COALESCE((SELECT o.value FROM unnest(chain.ids) WITH ORDINALITY c(id, seq)
-                               JOIN overrides o ON o.scope_entity_id = c.id ORDER BY c.seq LIMIT 1),
-                            (SELECT o.value FROM overrides o WHERE o.scope_entity_id IS NULL)) AS value
+                   ARRAY(SELECT (SELECT o.value FROM overrides o
+                                  WHERE o.at_start = t.at_start
+                                    AND (o.scope_entity_id IS NULL OR o.scope_entity_id = ANY(chain.ids))
+                                  ORDER BY array_position(chain.ids, o.scope_entity_id) NULLS LAST LIMIT 1)
+                           FROM (VALUES (false), (true)) t(at_start)) AS in_force
               FROM employees e
              CROSS JOIN LATERAL (
                    SELECT COALESCE(array_agg(s.scope_id ORDER BY s.seq), '{}') AS ids
@@ -41,7 +45,7 @@ pub(crate) async fn compute_scope_impact(
              WHERE e.org_id = $1 AND e.merged_into_employee_id IS NULL
                AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status)
          )
-         SELECT reached, value, count(*) FROM people GROUP BY reached, value",
+         SELECT reached, in_force, count(*) FROM people GROUP BY reached, in_force",
     )
     .bind(org.as_uuid())
     .bind(key.as_str())
@@ -53,25 +57,27 @@ pub(crate) async fn compute_scope_impact(
 
     let def = key.def();
     let mut impact = ScopeImpact::default();
-    for (reached, value, people) in groups {
+    let worse_than = |raw: Option<serde_json::Value>| {
+        let in_force = raw.and_then(|raw| def.parse(&raw)).or(def.default);
+        let (Some(from), Some(to)) = (
+            in_force.and_then(|value| def.ordinal(value)),
+            def.ordinal(proposed),
+        ) else {
+            return false;
+        };
+        match def.worker_favorable {
+            WorkerFavorable::Higher => to < from,
+            WorkerFavorable::Lower => to > from,
+            WorkerFavorable::Neutral => false,
+        }
+    };
+    for (reached, in_force, people) in groups {
         if !reached {
             impact.out_of_scope_people_count += people;
             continue;
         }
         impact.affected_people_count += people;
-        let in_force = value.and_then(|raw| def.parse(&raw)).or(def.default);
-        let (Some(from), Some(to)) = (
-            in_force.and_then(|value| def.ordinal(value)),
-            def.ordinal(proposed),
-        ) else {
-            continue;
-        };
-        let worse = match def.worker_favorable {
-            WorkerFavorable::Higher => to < from,
-            WorkerFavorable::Lower => to > from,
-            WorkerFavorable::Neutral => false,
-        };
-        if worse {
+        if in_force.into_iter().any(worse_than) {
             impact.disfavored_people_count += people;
         }
     }
