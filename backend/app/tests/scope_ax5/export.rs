@@ -2,7 +2,7 @@
 //! The employee CSV export keeps to the reader's grants: its rows are the
 //! export reach, and the register layout also the edit reach.
 use console_hr_adapter_postgres::file_passkey::file_binding;
-use console_kernel_core::{OrgId, UserId};
+use console_kernel_core::OrgId;
 use console_platform_test_support::soft_passkey::SoftKey;
 use http::StatusCode;
 use serde_json::{Value, json};

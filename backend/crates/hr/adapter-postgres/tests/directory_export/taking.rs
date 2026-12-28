@@ -20,7 +20,7 @@ async fn three_downloads_run_at_once_and_the_next_one_is_told_to_wait(pool: PgPo
     let (a, b, c) = tokio::join!(download(), download(), download());
     let mut open = vec![a.unwrap().1, b.unwrap().1, c.unwrap().1];
 
-    let busy = download().await.err().expect("a fourth download ran");
+    let busy = download().await.expect_err("a fourth download ran");
     assert_eq!((busy.status.as_u16(), busy.code), (429, "export_busy"));
     let sheet = |section| {
         let (hr, given) = (principal(t.org, hr_user), Some("INTERNAL_REVIEW"));

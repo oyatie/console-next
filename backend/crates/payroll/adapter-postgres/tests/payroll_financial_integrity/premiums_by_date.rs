@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What the dates on file take from the month's premiums, without a question.
 use super::overtime_question_open::{Desk, pay};
-use super::pension_not_insured::{calculate, dates, pension, question};
+use super::pension_not_insured::{calculate, dates, question};
 use console_payroll_adapter_postgres::exports::LedgerDeductions;
 use console_payroll_adapter_postgres::lifecycle::wage_sources::ExpectedRegister;
 use sqlx::PgPool;

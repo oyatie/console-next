@@ -78,7 +78,7 @@ async fn a_hold_or_a_kept_record_makes_an_approved_erasure_wait_and_is_named(own
     );
 
     // The date is under test, not the support request it belongs to.
-    let support_record = async |sql: &'static str, until: Date| {
+    let support_record = async |sql: &'static str, until: time::Date| {
         let mut tx = owner.begin().await.unwrap();
         sqlx::query("SET LOCAL session_replication_role = replica")
             .execute(&mut *tx)

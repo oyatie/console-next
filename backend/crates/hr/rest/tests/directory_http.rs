@@ -7,12 +7,14 @@
 use std::net::SocketAddr;
 
 use axum::body::{Body, to_bytes};
-use axum::extract::ConnectInfo;
+use axum::extract::{ConnectInfo, FromRef};
 use axum::http::{Request, StatusCode, header};
 use axum::routing::get;
 use console_hr_adapter_postgres::HrService;
 use console_kernel_core::{OrgId, UserId};
-use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings, JwtVerifier};
+use console_platform_auth::{
+    AccessTokenInput, JwtIssuer, JwtSettings, JwtVerifier, PasskeyService,
+};
 use console_platform_request_context::{TrustedClientIp, with_request_context};
 use console_platform_test_support::runtime_role_pool;
 use p256::ecdsa::SigningKey;
@@ -22,6 +24,22 @@ use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 use uuid::Uuid;
+
+/// The routes' state with no passkeys set up.
+#[derive(Clone)]
+struct Served(HrService);
+
+impl FromRef<Served> for HrService {
+    fn from_ref(served: &Served) -> Self {
+        served.0.clone()
+    }
+}
+
+impl FromRef<Served> for Option<PasskeyService> {
+    fn from_ref(_: &Served) -> Self {
+        None
+    }
+}
 
 fn settings() -> JwtSettings {
     JwtSettings {
@@ -128,7 +146,7 @@ async fn export_and_facets_over_http_log_the_client_ip_and_never_cache(pool: PgP
     let router = axum::Router::new()
         .route("/export.csv", get(console_hr_rest::export_employees_csv))
         .route("/facets", get(console_hr_rest::employee_facets))
-        .with_state(HrService::new(runtime.clone()));
+        .with_state(Served(HrService::new(runtime.clone())));
     let service = with_request_context(router, Some(verifier), runtime);
 
     let (status, _, body) = send(service.clone(), "/export.csv", &token, None).await;
