@@ -167,10 +167,12 @@ pub struct OvertimeDecision {
 pub enum OvertimeEvidenceKind {
     Decision,
     ExceptionResolution,
+    /// The schedule that planned the shift, made by somebody else before it began.
+    Schedule,
 }
 
 /// A claimed portion of the current attendance entry, with the immutable
-/// decision that authorizes it. Minutes are relative to the local work date.
+/// decision or schedule that authorizes it. Minutes are relative to the local work date.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OvertimeWorkSource {
     pub employee_id: Uuid,
