@@ -12,6 +12,7 @@ use console_attendance_adapter_postgres::schedule::import_crews::{
     ImportCrewPlan, join_import_crews,
 };
 use console_attendance_application::CallerScope;
+use console_hr_domain::import::plan_own::{MAKERS_RECORD, OWN_RECORD};
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
 use console_platform_authz::{Feature, Principal, feature_branches};
 use console_platform_db::idempotency::{
@@ -23,6 +24,8 @@ use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
 
+use super::apply_drive_helpers::flag_own_lines;
+use super::own_lines::{makers, own_lines};
 use super::reconcile::{applied_run, plan_cte};
 use crate::authz::authorize_hr_org_wide;
 use crate::{HrError, HrService};
@@ -36,7 +39,9 @@ pub struct ImportCrewPerson {
     pub name: String,
     /// `crew_membership_overlap`: in another crew today or later;
     /// `crew_name_invalid`: the name is over 40 characters;
-    /// `crew_unplaced`: not placed at a workplace today.
+    /// `crew_unplaced`: not placed at a workplace today;
+    /// `own_record`: the caller, `makers_record`: another person who made this import; somebody else
+    /// puts them in a crew.
     pub reason: String,
 }
 
@@ -137,8 +142,19 @@ impl HrService {
                 .into_iter()
                 .map(|row| Ok((row.try_get::<Uuid, _>(0)?, row.try_get::<String, _>(1)?, row.try_get::<String, _>(2)?)))
                 .collect::<Result<Vec<_>, sqlx::Error>>()?;
-                let members: Vec<(Uuid, String)> = named.iter().map(|(id, _, crew)| (*id, crew.clone())).collect();
+                let people: Vec<Uuid> = named.iter().map(|(id, ..)| *id).collect();
+                let who = makers(tx, principal_org, run_id, actor).await?;
+                let mut own = own_lines(tx, principal_org, who, &people).await?;
+                let mut members: Vec<(Uuid, String)> = named.iter().map(|(id, _, crew)| (*id, crew.clone())).collect();
                 let seed = format!("{run_id}:{}", key.as_deref().unwrap_or_default());
+                if !own.left.is_empty() {
+                    // Somebody already in their crew asks for no change.
+                    let (plan, _) = join_import_crews(tx, &crew_scope(&caller)?, &seed, &members, false)
+                        .await
+                        .map_err(crew_error)?;
+                    own.left.retain(|id| plan.crews.iter().any(|crew| crew.joined.contains(id)));
+                    members.retain(|(id, _)| !own.left.contains(id));
+                }
                 let (plan, mut events) = if members.is_empty() {
                     (ImportCrewPlan::default(), Vec::new())
                 } else {
@@ -146,7 +162,15 @@ impl HrService {
                         .await
                         .map_err(crew_error)?
                 };
-                let done = answer(run_id, write, &plan, &named);
+                if write {
+                    let joins = |id: &Uuid| plan.crews.iter().any(|crew| crew.joined.contains(id));
+                    let flagged = own.passed.into_iter().filter(|(_, id)| joins(id)).collect();
+                    flag_own_lines(tx, principal_org, run_id, flagged).await?;
+                }
+                let left: Vec<Uuid> = own.left.into_iter().collect();
+                let mine = own_lines(tx, principal_org, [actor].into(), &left).await?.left;
+                let own = left.into_iter().map(|id| (id, if mine.contains(&id) { OWN_RECORD } else { MAKERS_RECORD }));
+                let done = answer(run_id, write, &plan, &named, own.collect());
                 if let Some(key) = &key {
                     let joined: usize = done.crews.iter().map(|c| c.joined).sum();
                     let held = done.held.len() + done.crews.iter().map(|c| c.held.len()).sum::<usize>();
@@ -177,6 +201,7 @@ fn answer(
     applied: bool,
     plan: &ImportCrewPlan,
     named: &[(Uuid, String, String)],
+    own: Vec<(Uuid, &str)>,
 ) -> ImportCrews {
     let person = |id: Uuid, reason: &str| ImportCrewPerson {
         employee_id: id,
@@ -212,6 +237,7 @@ fn answer(
             .unplaced
             .iter()
             .map(|id| person(*id, "crew_unplaced"))
+            .chain(own.iter().map(|(id, whose)| person(*id, whose)))
             .collect(),
     }
 }

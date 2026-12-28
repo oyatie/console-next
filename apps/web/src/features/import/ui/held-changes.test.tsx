@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
 import { routeLabel } from "../present";
 import { heldChanges } from "../domain/changes";
@@ -27,4 +28,13 @@ test("the done step names every held change of an applied row and the flow that 
   expect(out).toContain(routeLabel("lifecycle_transfer"));
   expect(out).toContain("Sales → Finance");
   expect(renderToStaticMarkup(<HeldChanges rows={[row("d", "insert", [])]} />)).toBe("");
+});
+
+test("a value the server does not send back is no blank one", () => {
+  const out = renderToStaticMarkup(<HeldChanges rows={[row("a", "unchanged", [
+    { field: "rrn", from: null, to: null, route: "own_record" },
+    { field: "leave_base_date", from: null, to: "2024-03-04", route: "own_record" },
+  ])]} />);
+  expect(out).toContain(">—</td>");
+  expect(out).toContain(`${t("import.rows.blank")} → ${fmtDate("2024-03-04")}`);
 });

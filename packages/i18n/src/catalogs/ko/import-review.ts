@@ -185,6 +185,8 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.hint.identity_mismatch.employee_number": "사번으로 찾은 직원과 {field} 값이 다릅니다. 같은 사람이면 인사카드에서 정정하고, 아니면 사번을 확인하거나 이 행을 제외하십시오.",
   "importReview.hint.identity_mismatch.rrn": "등록번호로 찾은 직원과 {field} 값이 다릅니다. 같은 사람이면 인사카드에서 정정하고, 아니면 번호를 확인하거나 이 행을 제외하십시오.",
   "importReview.hint.identity_mismatch.pick": "선택한 직원과 {field} 값이 다릅니다. 같은 사람이면 인사카드에서 정정하고, 아니면 이 행을 제외하십시오.",
+  "importReview.refusal.same_person_on_file": "같은 이름·생년월일의 구성원이 있습니다",
+  "importReview.hint.same_person_on_file": "가져오는 사람 본인의 기록입니다. 행을 제외하십시오. 다른 담당자가 처리합니다.",
   "importReview.hint.identity_conflict": "사번과 주민등록번호가 가리키는 직원이 서로 다릅니다. 인사카드에서 확인하십시오.",
   "importReview.hint.employee_number_taken": "이미 사용 중이거나 과거에 쓴 사번입니다. 파일의 사번을 변경하십시오.",
   "importReview.hint.duplicate_in_file": "같은 파일의 다른 행에 같은 사번이나 등록번호가 있습니다. 둘 중 하나를 제외하십시오.",

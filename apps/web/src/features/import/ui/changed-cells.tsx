@@ -4,7 +4,7 @@ import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import type { ImportDryRun } from "../domain/contract";
 import { changedCells, type ChangedCell } from "../domain/changes";
-import { employmentTypeLabel, fieldLabel, routeLabel, shown } from "../present";
+import { changeLine, changeText, fieldLabel, routeLabel } from "../present";
 import s from "./import.module.css";
 
 /**
@@ -17,7 +17,6 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
   const cells = changedCells(dry.rows);
   if (cells.length === 0) return null;
   const people = new Set(cells.map((c) => c.key)).size;
-  const value = (c: ChangedCell, v?: string | null) => (c.field === "employment_type" && v ? employmentTypeLabel(v) : shown(v));
   const title = t("importChanges.title", { cells: cells.length, people });
   return (
     <Card
@@ -62,15 +61,15 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
               consoleMode ? (
                 <>
                   <b className={s.desktopOnly}>{fieldLabel(c.field)}</b>
-                  <bdi className={s.phoneOnly}>{t("import.rows.change", { field: fieldLabel(c.field), before: value(c, c.from), after: value(c, c.to) })}</bdi>
+                  <bdi className={s.phoneOnly}>{changeLine(c)}</bdi>
                 </>
               ) : (
                 <b>{fieldLabel(c.field)}</b>
               ),
             fit: true,
           },
-          { header: t("importChanges.col.now"), card: consoleMode ? "omit" : undefined, cell: (c) => value(c, c.from) },
-          { header: t("importChanges.col.file"), card: consoleMode ? "omit" : undefined, cell: (c) => <b>{value(c, c.to)}</b> },
+          { header: t("importChanges.col.now"), card: consoleMode ? "omit" : undefined, cell: (c) => changeText(c, "from") },
+          { header: t("importChanges.col.file"), card: consoleMode ? "omit" : undefined, cell: (c) => <b>{changeText(c, "to")}</b> },
           {
             header: t("importChanges.col.record"),
             card: consoleMode ? "status" : undefined,

@@ -1907,6 +1907,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/EmployeeImportRollbackRequest.yaml"),
     },
     NamedYaml {
+        name: "EmployeeImportRollbackRow",
+        body: include_str!("../openapi/schemas/EmployeeImportRollbackRow.yaml"),
+    },
+    NamedYaml {
         name: "EmployeeImportRun",
         body: include_str!("../openapi/schemas/EmployeeImportRun.yaml"),
     },

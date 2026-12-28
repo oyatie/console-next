@@ -24373,7 +24373,7 @@ export interface components {
         EmployeeImportCrewPerson: {
             employee_id: components["schemas"]["Uuid"];
             name: string;
-            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters) or crew_unplaced (not placed at a workplace today). */
+            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters), crew_unplaced (not placed at a workplace today), own_record (the caller) or makers_record (another person who uploaded, planned or applied the file); somebody else puts these two in a crew. */
             reason: string;
         };
         EmployeeImportCrews: {
@@ -24572,15 +24572,15 @@ export interface components {
             staged_facts?: string[];
             /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). */
             staged_kept?: string[];
-            /** @description Roster fact targets whose cell could not be read, that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's own record; nothing is recorded for them and the row still imports. */
+            /** @description Roster fact targets whose cell could not be read or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
-            /** @description Differences import never writes for an existing person, with the flow that does them. */
+            /** @description Differences this import does not write for an existing person, with the flow that does them. On the own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record or makers_record. */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
+                /** @description own_record: nobody changes their own record, so somebody else does it; makers_record: the same on the record of another person who uploaded, planned or applies the file. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
                 route: string;
             }[];
             new_person?: {
@@ -24650,6 +24650,7 @@ export interface components {
                 /** @description Non-blocking gaps the person comes in with, to fill in later. */
                 data_health_flags?: string[];
             };
+            /** @description same_person_on_file: the line would register whoever uploaded, planned or applies the file a second time. */
             refusal_code?: string;
             refusal_field?: string;
             /** @enum {string} */
@@ -24780,6 +24781,23 @@ export interface components {
                 outcome: string;
                 reason_code?: string | null;
             }[];
+            /** @description Differences of applied rows that the import did not write, with the flow that does them; read with the report, so they stay readable later. */
+            held_rows?: {
+                sheet: string;
+                row: number;
+                source_key: string;
+                name: string;
+                employee_number?: string;
+                /** @enum {string} */
+                outcome: "insert" | "update" | "unchanged";
+                deferred: {
+                    field: string;
+                    from?: string | null;
+                    to?: string | null;
+                    /** @description As a planned row's; makers_record for the own line of anybody who made this import. */
+                    route: string;
+                }[];
+            }[];
         };
         EmployeeImportReviewItem: {
             /** @description Original header of the imported company cell. */
@@ -24859,17 +24877,9 @@ export interface components {
             window_days: number;
             preview_digest: string;
             allowed: string[];
-            rows: {
-                employee_id: components["schemas"]["Uuid"];
-                employee_number: string | null;
-                inserted: boolean;
-                fields: {
-                    field: string;
-                    current: string | null;
-                    before: string | null;
-                }[];
-                effects: string[];
-            }[];
+            rows: components["schemas"]["EmployeeImportRollbackRow"][];
+            /** @description The own line of whoever asks for the rollback. It stays as it is and somebody else changes it; absent where there is none. With no other row the caller cannot roll the run back. */
+            own_rows?: components["schemas"]["EmployeeImportRollbackRow"][];
             blockers: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number: string | null;
@@ -24879,7 +24889,7 @@ export interface components {
                 record: string;
                 since: string;
             }[];
-            /** @description During setup, the legal entities, workplaces and departments the run created that still stand. The rollback removes them with its people; one someone else is placed in stays. */
+            /** @description During setup, the legal entities, workplaces and departments the run created that the rollback removes with its people. One somebody who stays is placed in stays and is not named. */
             removes?: {
                 legal_entities: components["schemas"]["EmployeeImportRollbackRemoval"][];
                 workplaces: components["schemas"]["EmployeeImportRollbackRemoval"][];
@@ -24896,6 +24906,17 @@ export interface components {
             reason_code?: string | null;
             note?: string | null;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+        };
+        EmployeeImportRollbackRow: {
+            employee_id: components["schemas"]["Uuid"];
+            employee_number: string | null;
+            inserted: boolean;
+            fields: {
+                field: string;
+                current: string | null;
+                before: string | null;
+            }[];
+            effects: string[];
         };
         EmployeeImportRun: {
             /** @description A restricted receipt counts only confirmed new registrations authorized at import and today. File name is blank, actors and notes are withheld, and no rollback actions are offered. */
@@ -24946,6 +24967,11 @@ export interface components {
                         message: string;
                     } | null;
                 } | null;
+                /** @description The people whose own line stayed when the run was rolled back, because they asked for it or decided it. Somebody else changes these; absent where there are none. */
+                left?: {
+                    id: components["schemas"]["Uuid"];
+                    name: string | null;
+                }[];
                 refusal_code: string | null;
                 /** @enum {string} */
                 mode: "SETUP" | "GOVERNED";

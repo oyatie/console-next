@@ -131,9 +131,12 @@ pub async fn record_setup_facts(
         else {
             continue;
         };
+        // A number left to somebody else (the only deferred one) is dropped with the stage.
+        let left = |d: &Value| d["field"] == "rrn";
         if let Some(id) = row["employee_id"]
             .as_str()
             .and_then(|id| Uuid::parse_str(id).ok())
+            .filter(|_| !(row["deferred"].as_array().into_iter().flatten()).any(left))
         {
             people.insert(key.to_owned(), id);
         }
