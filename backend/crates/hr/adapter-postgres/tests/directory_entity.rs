@@ -190,9 +190,16 @@ async fn directory_reads_filter_count_and_group_by_entity_and_workplace_id(pool:
     expected.sort();
     assert_eq!(by_entity, expected);
     assert_eq!(facets.total, 2);
+    // A place's count is the list that place gives, whichever place is chosen now.
     let mut by_workplace = counts(&facets.workplace);
     by_workplace.sort();
-    assert_eq!(by_workplace, vec![(Some(seoul.to_string()), 2)]);
+    let mut expected = vec![
+        (Some(seoul.to_string()), 2),
+        (Some(busan.to_string()), 1),
+        (None, 2),
+    ];
+    expected.sort();
+    assert_eq!(by_workplace, expected);
 
     let chart = t.hr.org_chart(hr()).await.unwrap();
     let group = |id: Option<Uuid>| {

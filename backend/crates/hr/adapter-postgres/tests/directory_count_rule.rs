@@ -8,6 +8,7 @@ use console_entity_adapter_postgres::PgEntityStore;
 use console_entity_application::{Actor, EntityScope};
 use console_hr_adapter_postgres::clock::today_kst;
 use console_hr_adapter_postgres::directory::read_export::ExportPurposeQuery;
+use console_hr_domain::import::normalize::status_code;
 use console_kernel_core::{OrgId, TraceContext};
 use futures::StreamExt;
 use serde_json::json;
@@ -93,8 +94,14 @@ async fn directory_statuses_filters_and_facets_follow_the_same_count_rule_as_the
             .await
             .concat();
         assert_eq!(
-            csv.lines().nth(1).unwrap().split(',').nth(9),
-            Some(expected)
+            csv.lines()
+                .nth(1)
+                .unwrap()
+                .split(',')
+                .nth(9)
+                .and_then(status_code),
+            Some(expected),
+            "the file says the status in a word the import reads back"
         );
         let active =
             t.hr.list_employees(reader(), query(json!({ "status": "ACTIVE" })))
