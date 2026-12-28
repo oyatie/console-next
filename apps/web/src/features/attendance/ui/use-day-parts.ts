@@ -36,7 +36,8 @@ export function useDayParts(board: DayBoard | undefined, date: string, entityId:
   return { parts, rows, toggle: (key: string) => setOpen(o => ({ ...o, [key]: !o[key] })) };
 }
 
-/** The rows on the page and, when a typed day belongs to nobody there, everybody of the day: a save names each person. */
+/** The rows on the page and, when a typed day belongs to nobody there, everybody of the day: a save names each person.
+ * shortcut: one such day reads the whole day's board, ask for that person alone once a company has more than about a thousand people. */
 export function useDraftPeople(rows: readonly BoardRow[], drafts: Drafts, everybody: ReturnType<typeof dayBoardQuery>, ready: boolean) {
   const shown = useMemo(() => new Set(rows.map(row => row.employee_id)), [rows]);
   const all = useQuery({ ...everybody, enabled: ready && Object.keys(drafts).some(key => !shown.has(splitKey(key).employee_id)) });

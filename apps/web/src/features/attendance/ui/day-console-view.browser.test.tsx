@@ -213,7 +213,8 @@ test("the people at work open in their group, are typed there, and keep their na
   await element(line("waiting", 1)).toHaveAttribute("aria-expanded", "false");
   await line("clocked_in", 2).focus();
   await page.keyboard.press("Enter");
-  await out("Han").fill("18:00");
+  // Out before in, which the save names as left behind.
+  await out("Han").fill("8");
   await element(out("Seo")).toHaveCount(0);
   await line("clocked_in", 1).click();
   await element(out("Seo")).toBeVisible();
@@ -224,8 +225,8 @@ test("the people at work open in their group, are typed there, and keep their na
   await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toContainText("Han");
 }, 60_000);
 
-// A day typed for somebody whose line is folded after a reload: the page asks who that is.
-test("a typed day whose person is not on the page still names the person when it is saved", async () => {
+// A day typed for somebody whose line is folded after a reload, and not a time: the page asks who that is.
+test("a typed day that can't be saved names its person, although they are not on the page", async () => {
   const [group] = board.groups, kim = group!.rows[0]!;
   await page.route("**/api/v1/attendance/days?*", route => {
     const all = new URL(route.request().url()).searchParams.get("rows") === "all";
