@@ -36,10 +36,13 @@ export function classifyWrite(result: WriteResult, control: WriteResult, selfSer
   return { status, controlValid, fault };
 }
 
+/** Ends every session of its caller: a write sent after it would be measured without a sign-in. */
+const ENDS_SESSIONS = "POST /api/v1/auth/logout-everywhere";
+
 export async function* probeWrites(operations: string[], ids: Record<string, string>, noGrant: Send, ops: Send) {
   const measured = [];
   // Finish the no-grant sweep before an ops DELETE can remove another probe's fixture.
-  for (const operation of operations) {
+  for (const operation of [...operations].sort((a, b) => Number(a === ENDS_SESSIONS) - Number(b === ENDS_SESSIONS))) {
     const method = operation.split(" ")[0]!, path = probePath(operation, ids);
     measured.push({ operation, path, method, result: await attemptWrite(noGrant, path, method) });
   }
