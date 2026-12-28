@@ -9,7 +9,7 @@
 //!   (c) a non-platform (tenant) principal is rejected with 403;
 //!   (d) cross-tenant: removing org A does not touch org B's rows;
 //!   (e) audit-immutability is intact — a direct `console_rt` UPDATE on audit_events
-//!       still raises (the removal's re-home is the ONLY sanctioned path).
+//!       still raises (only the daily job may change a row, once its retention has passed).
 //!
 //! The app router runs against a pool whose connections `SET ROLE console_rt`, so the
 //! removal exercises the production runtime role under FORCE RLS — a superuser
@@ -564,8 +564,8 @@ async fn seed_force_data(owner_pool: &PgPool, org_id: Uuid) -> Uuid {
     .execute(&mut *tx)
     .await
     .unwrap();
-    // An audit_events row carrying actor + branch_id, so the force-removal's
-    // re-home must release those tenant FKs before the user/branch deletes.
+    // An audit_events row that names an account and a branch, which the
+    // force-removal deletes while the row stays.
     sqlx::query(
         r#"
         INSERT INTO audit_events
@@ -794,8 +794,7 @@ async fn removing_one_tenant_does_not_touch_another(owner_pool: PgPool) {
 }
 
 // ---------------------------------------------------------------------------
-// (e) Audit-immutability is intact: a direct console_rt UPDATE still raises (the
-// removal re-home is the ONLY path that may release audit references).
+// (e) Audit-immutability is intact: a direct console_rt UPDATE still raises.
 // ---------------------------------------------------------------------------
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn direct_runtime_update_on_audit_events_is_still_rejected(owner_pool: PgPool) {

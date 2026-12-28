@@ -75,7 +75,7 @@ use uuid::Uuid;
 
 mod expiry;
 mod external;
-pub use expiry::{empty_expired_rows, empty_next, everyone};
+pub use expiry::{ROWS_A_DAY, empty_expired_rows, empty_next, everyone};
 pub use external::{ExternalSealSigner, SealSignTransport};
 
 // ===========================================================================
@@ -736,11 +736,8 @@ const SELECT_SEALS: &str = "SELECT seq, from_event_id, from_created_at, to_event
 /// unparseable stored `key_ref` → `BadSignature`. `Err` is reserved strictly for
 /// GENUINE DB/infra failures (the `sqlx` queries, `fetch_range`, `rows_in_gap`).
 ///
-/// Re-homed / deleted-tenant note (charter §1): a re-homed row (owner-only,
-/// separately audited PIPA reference release) drops out of its tenant chain
-/// under RLS and would surface as `BatchHashMismatch`. That is expected for a
-/// *deleted* tenant and out of the threat model; verify is meant for LIVE
-/// tenants.
+/// Only a company that exists can be verified: a removal deletes its seals and
+/// leaves the rows, which no session reads any more.
 pub async fn verify_org_chain(
     pool: &PgPool,
     org: OrgId,

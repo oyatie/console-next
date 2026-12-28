@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod audit_rows_expire;
 mod consent;
 mod credential_issue_access;
 mod credential_reset_access;

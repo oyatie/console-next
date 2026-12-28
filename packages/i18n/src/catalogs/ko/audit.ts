@@ -221,6 +221,7 @@ export const koAudit: Record<keyof typeof enAudit, string> = {
   "audit.attestation.tampered": "감사 체인 무결성 불일치 ({kind})",
   "audit.attestation.seq": "최초 불일치 봉인 #{seq}",
   "audit.actorErased": "삭제된 고객의 계정",
+  "audit.actorEmptied": "보존 기간 경과 · 삭제됨",
   "audit.detail.title": "감사 기록 상세",
   "audit.detail.id": "기록 식별자",
   "audit.detail.trace": "추적 / 스팬",

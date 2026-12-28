@@ -85,22 +85,11 @@ Run 40331122022 failed before database reconciliation: its `platform` condition 
 
 ### Old audit rows and the log they write
 
-Once a day the worker empties the personal fields of audit rows whose retention has passed: 500 rows of each company every 30 seconds. A company with one million such rows takes about 17 hours.
+Once a day the worker empties the personal fields of audit rows whose retention has passed: at most 500 rows of each company every 30 seconds, and at most 100,000 rows a day for all companies and removed companies together (`ROWS_A_DAY`). What is over waits for the next day; `console_platform_audit_rows_overdue_days` says for how many days the oldest row has been waiting. One million rows take ten days.
 
-Emptying a row writes it anew into every index of the table, so the log grows far more than the rows. Measured on a table of 1.5 million rows with full page images:
+The limit is there for the backups: what the worker empties goes through the write-ahead log into every repository. Measured with realistic rows, full page images and a checkpoint every ten batches, one row comes to 3.9 KB in the log and 1.4 KB compressed (zstd level 1), so a full day stays below 200 MB.
 
-| Rows between two checkpoints | Log written | Compressed (zstd level 1) | One million rows, compressed |
-| --- | --- | --- | --- |
-| 5,000 (the worker's pace, a checkpoint every 5 minutes) | 155 MB | 102 MB | about 20 GB |
-| 50,000 (ten times that pace) | 604 MB | 290 MB | about 6 GB |
-
-Every backup repository holds that log for as long as it keeps WAL. A slower pace costs more, because each checkpoint starts the full page images again. The rows are already emptied in the order they lie on disk; the pages written again belong to the indexes.
-
-A company with more than 200,000 due rows, about 4 GB compressed, is started by a person who has seen this figure. The worker does not hold such a company back yet, so count its rows before its retention is shortened. With `app.current_org` set to the company, once for `audit.access_log.retention` and once for `audit.permission_change.retention`:
-
-```sql
-SELECT count(*) FROM audit_rows_due('audit.access_log.retention', 200001);
-```
+A row costs this little only while it stays on its own page. Before adding an index to `audit_events`, check that it names neither `emptied_at` nor a column that emptying clears; with such an index a row cost 20 KB compressed.
 
 ## Local and verifier checks
 

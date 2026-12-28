@@ -242,6 +242,16 @@ paths:
                         actor_erased:
                           type: boolean
                           description: The account that acted belonged to a company that has been erased.
+                        emptied_at:
+                          type: string
+                          format: date-time
+                          nullable: true
+                          description: When the names, address and device were removed because the retention of the act had passed.
+                        emptied_at:
+                          type: string
+                          format: date-time
+                          nullable: true
+                          description: When the names, address and device were removed because the retention of the act had passed.
                         actor_employer:
                           type: string
                           nullable: true
@@ -1544,7 +1554,7 @@ paths:
         is ARCHIVED, so an active tenant can never be force-wiped by a single call; archive it (reversible) first.
 
 
-        Both paths delete in one transaction and preserve the tenant''s immutable audit trail (re-homed to the platform sentinel).
+        Both paths delete in one transaction and preserve the tenant''s immutable audit trail (kept under the id of the removed tenant).
         The force path also requires an enrolled passkey (403 passkey_required) and a fresh `step_up` assertion of it in
         the body (401 without one or when it fails).'
       security:
@@ -41919,6 +41929,10 @@ components:
         actor_erased:
           type: boolean
           description: The account that acted belonged to a company that has been erased.
+        emptied_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the names, address and device were removed because the retention of the act had passed.
         principal_type:
           type: string
         action:
@@ -62906,6 +62920,10 @@ components:
         actor_erased:
           type: boolean
           description: The account that acted belonged to a company that has been erased.
+        emptied_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the names, address and device were removed because the retention of the act had passed.
         actor_team:
           type: [string, 'null']
         action:

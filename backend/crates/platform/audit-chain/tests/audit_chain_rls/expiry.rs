@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Rows past their retention are emptied by the daily job, and by nobody else unnoticed.
 use super::*;
-use console_platform_audit_chain::{empty_expired_rows, empty_next, everyone};
+use console_kernel_core::{AuditClassification, AuditRequestContext};
+use console_platform_audit_chain::{ROWS_A_DAY, empty_expired_rows, empty_next, everyone};
 use serde_json::{Value, json};
 
 const TWO_YEARS: i32 = 365 * 2 + 10;
@@ -19,6 +20,11 @@ impl Company {
     async fn new(owner: PgPool) -> Self {
         let id = *OrgId::one().as_uuid();
         let (_, user) = seed_tenant(&owner, id, "A").await;
+        sqlx::query("UPDATE users SET display_name = 'Morgan Lee' WHERE id = $1")
+            .bind(user)
+            .execute(&owner)
+            .await
+            .unwrap();
         Self {
             rt: runtime_role_pool(&owner).await,
             signer: external_signer_from(Arc::new(CustodyStub::generate()), "external:active"),
@@ -32,23 +38,46 @@ impl Company {
         OrgId::from_uuid(self.id)
     }
 
-    /// A row as it was written so many days ago, with a name in every place that can hold one.
+    /// A row of the program's own writer, made so many days old, with a name in every place that can hold one.
     async fn row(&self, action: &str, after: Value, days: i32) -> Uuid {
-        sqlx::query_scalar(
-            "INSERT INTO audit_events (org_id, actor, actor_display, action, target_type, target_id, before_snap,
-                 after_snap, trace_id, span_id, occurred_at, created_at, ip, user_agent, device, reason, row_hash_version)
-             VALUES ($1, $2, 'Morgan Lee', $3, 'employee', 'employee-1', '{\"name\": \"Morgan Lee\"}', $4, repeat('a', 32),
-                 repeat('b', 16), now() - make_interval(days => $5), now() - make_interval(days => $5), '203.0.113.7',
-                 'Browser', 'Laptop', 'Asked by Morgan Lee', 2) RETURNING id",
+        let event = AuditEvent::new(
+            Some(UserId::from_uuid(self.user)),
+            AuditAction::new(action).unwrap(),
+            "employee",
+            "employee-1",
+            TraceContext::generate(),
+            OffsetDateTime::now_utc(),
         )
-        .bind(self.id)
-        .bind(self.user)
-        .bind(action)
-        .bind(after)
-        .bind(days)
-        .fetch_one(&self.owner)
+        .with_org(self.org())
+        .with_snapshots(Some(json!({"name": "Morgan Lee"})), Some(after))
+        .with_request_context(AuditRequestContext {
+            ip: Some("203.0.113.7".to_owned()),
+            user_agent: Some("Browser".to_owned()),
+            auth_method: None,
+            device: Some("Laptop".to_owned()),
+        })
+        .with_classification(AuditClassification {
+            reason: Some("Asked by Morgan Lee".to_owned()),
+            ..AuditClassification::default()
+        });
+        let id = *event.id.as_uuid();
+        with_audit(&self.rt, event, |_tx| {
+            Box::pin(async { Ok::<_, DbError>(()) })
+        })
         .await
-        .unwrap()
+        .unwrap();
+        let mut tx = self.owner.begin().await.unwrap();
+        tamper_prelude(&mut tx).await;
+        sqlx::query(
+            "UPDATE audit_events SET occurred_at = now() - make_interval(days => $2), created_at = now() - make_interval(days => $2) WHERE id = $1",
+        )
+        .bind(id)
+        .bind(days)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        id
     }
 
     async fn looked(&self, days: i32) -> Uuid {
@@ -69,7 +98,14 @@ impl Company {
         empty_expired_rows(&self.rt, self.org(), Some(&self.signer))
             .await
             .unwrap()
-            .0
+    }
+
+    /// The whole day of the job: every company, batch after batch.
+    async fn day(&self) {
+        let (mut waiting, mut left) = (everyone(&self.rt).await.unwrap(), ROWS_A_DAY);
+        while !waiting.is_empty() {
+            empty_next(&self.rt, Some(&self.signer), &mut waiting, &mut left).await;
+        }
     }
 
     async fn verdict(&self) -> ChainReportKind {
@@ -92,6 +128,11 @@ impl Company {
         for column in ["ip", "user_agent", "device", "actor_display", "reason"] {
             assert_eq!(row[column].is_null(), !named, "{column} of {row}");
         }
+        assert_ne!(
+            row["decision_snapshot"],
+            json!({}),
+            "the versions in force stay"
+        );
         named
     }
 }
@@ -115,17 +156,22 @@ async fn rows_past_their_retention_lose_their_names_and_the_chain_still_verifies
             THREE_YEARS,
         )
         .await;
+    let signed_in = c
+        .row("auth.login", json!({"passkey_id": subject}), TWO_YEARS)
+        .await;
     let kept = [
         c.looked(700).await,
+        c.row("auth.login", json!({}), 700).await,
+        c.row("auth.passkey.register", json!({}), THREE_YEARS).await,
         c.row("access.grants.apply", json!({}), TWO_YEARS).await,
         c.row("employee.update", json!({}), THREE_YEARS).await,
     ];
     c.seal().await;
     assert_eq!(c.verdict().await, ChainReportKind::Ok);
 
-    assert_eq!(c.empty().await, 2);
+    assert_eq!(c.empty().await, 3);
 
-    for id in [looked, granted] {
+    for id in [looked, signed_in, granted] {
         assert!(!c.whole(id).await);
     }
     for id in kept {
@@ -159,7 +205,7 @@ async fn rows_past_their_retention_lose_their_names_and_the_chain_still_verifies
     assert_eq!(
         told,
         [
-            json!({"rule": "audit.access_log.retention", "years": 2, "rows": 1}),
+            json!({"rule": "audit.access_log.retention", "years": 2, "rows": 2}),
             json!({"rule": "audit.permission_change.retention", "years": 3, "rows": 1}),
         ]
     );
@@ -175,7 +221,7 @@ async fn a_row_that_somebody_else_emptied_is_found(owner: PgPool) {
     // Whoever writes to the database can run the same steps, but signs with a key of their own.
     let stranger = external_signer_from(Arc::new(CustodyStub::generate()), "external:active");
     let emptied = empty_expired_rows(&c.rt, c.org(), Some(&stranger)).await;
-    assert_eq!(emptied.unwrap(), (1, false));
+    assert_eq!(emptied.unwrap(), 1);
     assert_eq!(c.verdict().await, ChainReportKind::BatchHashMismatch);
 }
 
@@ -213,5 +259,7 @@ async fn an_emptied_row_that_was_changed_since_is_found(owner: PgPool) {
     assert_eq!(c.verdict().await, ChainReportKind::BatchHashMismatch);
 }
 
+#[path = "expiry_day.rs"]
+mod day;
 #[path = "expiry_left.rs"]
 mod left;

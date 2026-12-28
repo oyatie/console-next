@@ -220,6 +220,7 @@ export const enAudit = {
   "audit.attestation.tampered": "Audit chain integrity mismatch ({kind})",
   "audit.attestation.seq": "First mismatch seal #{seq}",
   "audit.actorErased": "Account of an erased customer",
+  "audit.actorEmptied": "Retention ended · deleted",
   "audit.detail.title": "Audit record detail",
   "audit.detail.id": "Record ID",
   "audit.detail.trace": "Trace / Span",

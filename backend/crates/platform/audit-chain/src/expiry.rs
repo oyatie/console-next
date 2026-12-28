@@ -5,7 +5,7 @@
 //! that empties rows therefore signs an entry with the hash of each row before and after. Only the
 //! key custody can sign it: a row that anybody else emptied or changed has no such entry, keeps its
 //! own hash, and breaks its batch like any other edit.
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 mod daily;
 pub(super) use daily::Daily;
-pub use daily::{empty_next, everyone};
+pub use daily::{ROWS_A_DAY, empty_next, everyone};
 
 use super::row::{AuditRow, format_ts, lp, row_hash};
 use super::{AuditChainError, SELECT_BATCH_COLUMNS, SealSignError, SealSigner, hash32, sha256};
@@ -66,10 +66,11 @@ pub(super) async fn sealed_hashes(
     rows: &[AuditRow],
 ) -> Result<Vec<Hash>, AuditChainError> {
     let mut hashes = rows.iter().map(row_hash).collect::<Result<Vec<_>, _>>()?;
-    let emptied: Vec<Uuid> = rows
+    let emptied: Vec<OffsetDateTime> = rows
         .iter()
-        .filter(|row| row.emptied_at.is_some())
-        .map(|row| row.id)
+        .filter_map(|row| row.emptied_at)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .collect();
     if emptied.is_empty() {
         return Ok(hashes);
@@ -87,7 +88,7 @@ async fn signed_entries(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
     signer: &dyn SealSigner,
-    ids: &[Uuid],
+    emptied: &[OffsetDateTime],
 ) -> Result<HashMap<(Uuid, Hash), Hash>, AuditChainError> {
     #[derive(sqlx::FromRow)]
     struct Stored {
@@ -103,10 +104,10 @@ async fn signed_entries(
     }
     let stored: Vec<Stored> = sqlx::query_as(
         "SELECT id, rule, years, emptied_at, event_ids, sealed_hashes, emptied_hashes, signature, key_ref \
-         FROM audit_expiries WHERE org_id = $1 AND event_ids && $2",
+         FROM audit_expiries WHERE org_id = $1 AND emptied_at = ANY($2)",
     )
     .bind(org_id)
-    .bind(ids)
+    .bind(emptied)
     .fetch_all(tx.as_mut())
     .await?;
     let mut known = HashMap::new();
@@ -158,7 +159,7 @@ async fn read(
 }
 
 /// Empty the next rows of one company whose retention has passed and that no open review, finding,
-/// evidence or legal hold still needs. Returns how many, and whether more are waiting.
+/// evidence or legal hold still needs. Returns how many; nothing is left once it is none.
 ///
 /// # Errors
 /// Database failure, or a sealed chain without a signer: a row is never emptied unproven.
@@ -166,14 +167,12 @@ pub async fn empty_expired_rows(
     pool: &PgPool,
     org: OrgId,
     signer: Option<&Arc<dyn SealSigner>>,
-) -> Result<(usize, bool), AuditChainError> {
-    let (mut total, mut more) = (0, false);
+) -> Result<usize, AuditChainError> {
+    let mut total = 0;
     for rule in RULES {
-        let emptied = empty_batch(pool, org, rule, signer.cloned()).await?;
-        total += emptied;
-        more |= emptied == BATCH as usize;
+        total += empty_batch(pool, org, rule, signer.cloned()).await?;
     }
-    Ok((total, more))
+    Ok(total)
 }
 
 async fn empty_batch(
@@ -186,6 +185,10 @@ async fn empty_batch(
     with_audits(pool, org, move |tx| {
         Box::pin(async move {
             lock_chain(tx, org_id).await?;
+            sqlx::query("SELECT audit_pass_emptied($1)")
+                .bind(rule)
+                .execute(tx.as_mut())
+                .await?;
             let due: Vec<(Uuid, i32)> =
                 sqlx::query_as("SELECT id, years FROM audit_rows_due($1, $2)")
                     .bind(rule)

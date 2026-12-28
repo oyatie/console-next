@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
+import { auditActor } from "../../../lib/audit-actor";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
@@ -50,7 +51,7 @@ export function AccessLogInspector({
     },
   });
 
-  const actor = event.actor_erased ? t("audit.actorErased") : event.actor_name;
+  const actor = auditActor(event, event.actor_name);
   const actionLabel = codeText(`accessLog.action.${event.action}`, event.action);
   const targetLabel = event.target_type
     ? codeText(`accessLog.target.${event.target_type}`, event.target_type)
