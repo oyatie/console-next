@@ -8,7 +8,7 @@ use console_kernel_core::{BranchScope, KernelError, UserId};
 use console_platform_authz::access::{
     AccessSlice, Domain, Level, NodePath, action_group, load_access_subject,
 };
-use console_platform_authz::{manages_employee_tx, push_account_in_scope};
+use console_platform_authz::{AccountReach, employee_reach_tx, push_account_in_scope};
 use console_platform_db::with_org_conn;
 use console_platform_request_context::current_org;
 use sqlx::{Postgres, QueryBuilder, Row, Transaction};
@@ -86,15 +86,15 @@ impl PgOrgStore {
         .await
     }
 
-    /// Whether the person behind `employee` works only inside `scope` ([`manages_employee_tx`]).
-    pub async fn manages_employee(
+    /// How far `scope` reaches to a login of the person behind `employee` ([`employee_reach_tx`]).
+    pub async fn employee_reach(
         &self,
         scope: BranchScope,
         employee: uuid::Uuid,
-    ) -> Result<bool, PgOrgError> {
+    ) -> Result<AccountReach, PgOrgError> {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn::<_, _, PgOrgError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(manages_employee_tx(tx, org, &scope, employee).await?) })
+            Box::pin(async move { Ok(employee_reach_tx(tx, org, &scope, employee).await?) })
         })
         .await
     }

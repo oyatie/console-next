@@ -277,3 +277,70 @@ async fn a_manager_of_two_companies_by_two_grants_invites_in_both(pool: PgPool) 
     let (status, body) = invite(&h, &token, "Invited", employee).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
+
+/// One login opens everything of its person: a manager of one of their companies sees it and hears why it is not theirs
+/// to give or to change, never where else the person works.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn somebody_who_also_works_elsewhere_is_seen_and_left_to_the_whole_company(pool: PgPool) {
+    let h = Harness::new(pool.clone()).await;
+    let founder = seed_user(&pool, "Founder", &["SUPER_ADMIN"], None).await;
+    let (here, here_branch) = workplace(&pool, founder).await;
+    let (_, there_branch) = workplace(&pool, founder).await;
+    let founder_token = h.token(founder, &["SUPER_ADMIN"], vec![]).await;
+    let only_here = employee_homed_in(&pool, Some(here_branch), "ONE-JOB").await;
+    let both = employee_homed_in(&pool, Some(here_branch), "TWO-JOBS").await;
+    let second_job = employee_homed_in(&pool, Some(there_branch), "TWO-JOBS-B").await;
+    let person: uuid::Uuid =
+        sqlx::query_scalar("INSERT INTO persons (org_id) VALUES ($1) RETURNING id")
+            .bind(OrgId::one().as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    sqlx::query("DELETE FROM employee_person_bindings WHERE employee_id = ANY($1)")
+        .bind(vec![both, second_job])
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO employee_person_bindings (org_id,employee_id,person_id,actor_id,payload_digest) SELECT $1,employee,$2,$3,$4 FROM unnest($5::uuid[]) employee")
+        .bind(OrgId::one().as_uuid()).bind(person).bind(founder.as_uuid()).bind(vec![0_u8; 32]).bind(vec![both, second_job]).execute(&pool).await.unwrap();
+
+    let manager = seed_user(&pool, "Manager of one company", &[], None).await;
+    let lines = [("access", "edit"), ("hr_basic", "edit")];
+    grant_at(&pool, manager, here, &lines, founder).await;
+    let token = h.token(manager, &[], vec![]).await;
+    let of = |employee: uuid::Uuid| format!("/api/v1/directory/people?employee_id={employee}");
+    for (reader, employee, elsewhere) in [
+        (&token, both, true),
+        (&token, only_here, false),
+        (&founder_token, both, false),
+    ] {
+        let (status, page) = send(&h, "GET", &of(employee), reader, None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["works_elsewhere"], elsewhere, "{page}");
+    }
+    let (_, page) = send(&h, "GET", "/api/v1/directory/people", &token, None).await;
+    assert!(page.get("works_elsewhere").is_none(), "{page}");
+
+    let (status, refused) = invite(&h, &token, "Invited", both).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"]["code"], "works_elsewhere_too");
+    let (status, invited) = invite(&h, &founder_token, "Invited", both).await;
+    assert_eq!(status, StatusCode::CREATED, "{invited}");
+    let one = format!("/api/v1/users/{}", invited["id"].as_str().unwrap());
+    let (status, body) = send(&h, "GET", &one, &token, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rename = json!({ "login": "other", "effective_date": "2026-01-02", "reason_code": "TYPO" });
+    for (method, path, body) in [
+        ("PATCH", one.clone(), json!({ "employee_id": null })),
+        ("PATCH", one.clone(), json!({ "display_name": "Other" })),
+        ("POST", format!("{one}/sign-in-id"), rename),
+        ("POST", format!("{one}/deactivate"), json!({})),
+    ] {
+        let (status, refused) = send(&h, method, &path, &token, Some(body)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}: {refused}");
+        assert_eq!(
+            refused["error"]["code"], "works_elsewhere_too",
+            "{method} {path}"
+        );
+    }
+}

@@ -23124,6 +23124,8 @@ export interface components {
         };
         DirectoryPage: {
             items: components["schemas"]["DirectoryPerson"][];
+            /** @description Only with `employee_id`. The person works where the caller manages accounts and also where they do not, so whoever manages accounts in the whole company invites them. */
+            works_elsewhere?: boolean;
             /** Format: int64 */
             limit: number;
             /** Format: int64 */
