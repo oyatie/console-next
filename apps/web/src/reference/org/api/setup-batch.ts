@@ -2,6 +2,7 @@
 import { api, unwrap } from "@console/api";
 import type { EntitySetupBatchRequest, OrgSetupOp } from "@console/api/pending";
 import { get, type PathPrefix } from "../../../lib/query";
+import { outcomeUnknown } from "../../../lib/react/command";
 import { setWorkplaceCode, setWorkplaceHead, stepKey } from "../../entity/api";
 
 /** Every read a setup batch can change (the tree, the entity records, the setup rail and the history). */
@@ -23,7 +24,7 @@ export type SiteWrite = { id: string; name: string; field: "head" | "code"; from
 const writeSite = (key: string, w: SiteWrite, value: string | null) => (w.field === "head" ? setWorkplaceHead : setWorkplaceCode)(key, w.id, value);
 /** The batches take the steps before it. */
 const SITE_STEP = 3;
-/** Writes each in turn. One the server refuses holds nothing else back: the receipt names it with its reason. */
+/** Writes each in turn. One the server refuses holds nothing else back: the receipt names it with its reason. One without an answer is not refused: the command stays open and sends them again under the same keys. */
 export async function writeSites(key: string, writes: SiteWrite[]) {
   const sites: SiteWrite[] = [];
   const unwritten: (SiteWrite & { error: unknown })[] = [];
@@ -32,6 +33,7 @@ export async function writeSites(key: string, writes: SiteWrite[]) {
       await writeSite(stepKey(key, SITE_STEP + i), w, w.to);
       sites.push(w);
     } catch (error) {
+      if (outcomeUnknown(error)) throw error;
       unwritten.push({ ...w, error });
     }
   return { sites, unwritten };
@@ -40,10 +42,17 @@ export async function writeSites(key: string, writes: SiteWrite[]) {
 /** What a commit recorded: the receipts to undo, newest first, and the workplaces' heads and codes with those refused. */
 export type Committed = { orgBatchId: string | null; entityBatchId: string | null; workplaceIds: Record<string, string> } & Partial<Awaited<ReturnType<typeof writeSites>>>;
 
-/** Undoes a commit, last written first: the workplaces' heads and codes, its departments (they sit in the new workplaces), its workplaces. */
+/**
+ * Undoes a commit: its departments first, whose undo can be refused, then the workplaces' heads and codes, and last its new
+ * workplaces. A head or code somebody has set since is theirs and stays.
+ */
 export async function undoCommitted(key: string, c: Committed) {
-  for (const [i, w] of (c.sites ?? []).toReversed().entries()) await writeSite(stepKey(key, SITE_STEP + i), w, w.from);
   if (c.orgBatchId) await undoOrgBatch(stepKey(key, 1), c.orgBatchId);
+  if (c.sites?.length) {
+    const { entities } = await unwrap(api.GET("/api/v1/org-structure"));
+    const now = new Map(entities.flatMap((e) => e.children.map((site) => [site.id, { head: site.head?.employee_id, code: site.code }] as const)));
+    for (const [i, w] of c.sites.toReversed().entries()) if (now.get(w.id)?.[w.field] === w.to) await writeSite(stepKey(key, SITE_STEP + i), w, w.from);
+  }
   if (c.entityBatchId) await undoEntityBatch(stepKey(key, 2), c.entityBatchId);
 }
 

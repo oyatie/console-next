@@ -11,14 +11,13 @@ import { entitiesRef as entitiesQuery } from "../../../reference/entity/api";
 import { Button } from "../../../ui/button/button";
 import { FileDrop } from "../../../ui/file-drop/file-drop";
 import { Receipt } from "../../../ui/receipt/receipt";
-import { Banner } from "../../../ui/banner/banner";
 import { BATCH_READS, commitBatches, headQueries, type Committed } from "../api";
 import { columnsReady, guessColumns, headerRow, readRows, type ColumnMap } from "../domain/columns";
-import { entityPrefix, importPlan, type Heads } from "../domain/import-plan";
+import { entityPrefix, importPlan, type Heads, type ImportPlan } from "../domain/import-plan";
 import { deptWrites, emptyAnswers, entityOps, openQuestions, orgOps, ready, siteWrites, wpRef, type SiteAnswers } from "../domain/ops";
 import { planCounts } from "../domain/plan";
 import { entityValues, matchable, openPicks, rowEntity, withDefaults, workplaceValues, type Pick } from "../domain/values";
-import { CommitError, whyRefused } from "./commit-error";
+import { CommitError, Unwritten } from "./commit-error";
 import { CommittedReceipt } from "./committed";
 import { ImportColumns } from "./import-columns";
 import { ImportPreview } from "./import-preview";
@@ -46,6 +45,16 @@ const allHeads = (reads: UseQueryResult<{ items: components["schemas"]["Employee
   failed: reads.filter((q) => q.isError),
   people: reads.every((q) => q.isSuccess) ? reads.flatMap((q) => q.data!.items) : undefined,
 });
+
+const totals = (plan: ImportPlan) =>
+  plan.byEntity.map((b) => planCounts(b.rows)).reduce((a, c) => ({ sites: a.sites + c.workplaces, depts: a.depts + c.depts, links: a.links + c.links, changes: a.changes + c.changes }), { sites: 0, depts: 0, links: 0, changes: 0 });
+/** What a commit recorded, by the plan that was sent. */
+const doneText = (c: Committed, sent: ImportPlan) => {
+  const { sites, depts, changes } = totals(sent);
+  // A standing workplace none of whose values the server took was not changed.
+  const missed = new Set(c.unwritten?.filter((w) => !c.sites?.some((x) => x.id === w.id) && !Object.values(c.workplaceIds).includes(w.id)).map((w) => w.id)).size;
+  return sites + depts ? t("orgBulk.import.done", { sites, depts, changes: changes - missed }) : t("orgBulk.import.doneChanges", { count: changes - missed });
+};
 
 export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]; operating: boolean }) {
   const [file, setFile] = useState<{ name: string; sheets: Sheet[] } | null>(null);
@@ -83,21 +92,25 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
     const given = headless ? rows.map((r) => (heads.get(r.head) === null ? { ...r, head: "" } : r)) : rows;
     return importPlan(given, ents, items, answered, heads, kept);
   }, [rows, ents, items, answered, heads, headless, kept]);
-  const sum = plan.byEntity.map((b) => planCounts(b.rows)).reduce((a, c) => ({ sites: a.sites + c.workplaces, depts: a.depts + c.depts, links: a.links + c.links, changes: a.changes + c.changes }), { sites: 0, depts: 0, links: 0, changes: 0 });
+  const sum = totals(plan);
   const added = sum.sites + sum.depts;
   // The import applies during setup, where a new workplace's answers are optional: it goes with what was answered.
   const setup = !operating;
   const questions = plan.byEntity.reduce((n, b, i) => n + b.rows.filter((r) => r.level === "workplace" && r.status === "create").reduce((m, r) => m + openQuestions(answers[wpRef(r.at, entityPrefix(i))] ?? emptyAnswers(), setup), 0), 0);
 
+  /** Which rows name a head nobody is depends on the columns: another choice of them asks again. */
+  const mapColumns = (c: ColumnMap[]) => {
+    setCols(c);
+    setHeadless(false);
+  };
   const pickSheet = (sheets: Sheet[], i: number) => {
     const g = sheets[i]!.rows;
     const h = headerRow(g);
     setSheet(i);
     setHeader(h);
-    setCols(guessColumns(g[h] ?? []));
+    mapColumns(guessColumns(g[h] ?? []));
     setPicks({});
     setKept(new Set());
-    setHeadless(false);
   };
   const load = async (f: File) => {
     try {
@@ -111,24 +124,19 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
       setUnreadable(true);
     }
   };
-  const doneText = (c: Committed) => {
-    // A standing workplace none of whose values the server took was not changed.
-    const missed = new Set(c.unwritten?.filter((w) => !c.sites?.some((x) => x.id === w.id) && !Object.values(c.workplaceIds).includes(w.id)).map((w) => w.id)).size;
-    return added ? t("orgBulk.import.done", { sites: sum.sites, depts: sum.depts, changes: sum.changes - missed }) : t("orgBulk.import.doneChanges", { count: sum.changes - missed });
-  };
   const commit = useCommand({
-    run: (_: undefined, key: string) =>
+    run: (sent: ImportPlan, key: string) =>
       commitBatches(
         key,
-        plan.byEntity.flatMap((b, i) => entityOps({ kind: "entity", node: b.entity }, b.rows, answers, corp(b.entity.id), entityPrefix(i), setup)),
-        (ids) => plan.byEntity.flatMap((b, i) => orgOps({ kind: "entity", node: b.entity }, b.rows, ids, entityPrefix(i))),
+        sent.byEntity.flatMap((b, i) => entityOps({ kind: "entity", node: b.entity }, b.rows, answers, corp(b.entity.id), entityPrefix(i), setup)),
+        (ids) => sent.byEntity.flatMap((b, i) => orgOps({ kind: "entity", node: b.entity }, b.rows, ids, entityPrefix(i))),
         memo.current,
-        (ids) => plan.byEntity.flatMap((b, i) => siteWrites(b.rows, ids, entityPrefix(i))),
+        (ids) => sent.byEntity.flatMap((b, i) => siteWrites(b.rows, ids, entityPrefix(i))),
       ),
     invalidates: BATCH_READS,
     announce: doneText,
-    onSuccess: (c) => {
-      setDone({ c, message: doneText(c) });
+    onSuccess: (c, sent) => {
+      setDone({ c, message: doneText(c, sent) });
       setStep("apply");
     },
   });
@@ -166,17 +174,15 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
       {step === "columns" && file && (
         <ImportColumns sheets={file.sheets} sheet={sheet} onSheet={(i) => pickSheet(file.sheets, i)} header={header} onHeader={(h) => {
           setHeader(h);
-          setCols(guessColumns(grid[h] ?? []));
-        }} cols={cols} onCols={setCols} />
+          mapColumns(guessColumns(grid[h] ?? []));
+        }} cols={cols} onCols={mapColumns} />
       )}
       {step === "values" && <ImportValues items={items} picks={answered} onPick={(k, p) => setPicks((x) => ({ ...x, [k]: p }))} ents={ents} rowCount={rows.length} />}
       {step === "preview" && <ImportPreview plan={plan} setup={setup} answers={answers} onAnswer={(ref, a) => setAnswers((x) => ({ ...x, [ref]: a }))} onKeep={(key, keep) => setKept((x) => (keep ? new Set([...x, key]) : new Set([...x].filter((k) => k !== key))))} onHeadless={() => setHeadless(true)} />}
       {step === "apply" && done && (
         <div className={s.body}>
           <CommittedReceipt committed={done.c} message={done.message} again={restart} againLabel={t("orgBulk.import.again")} />
-          {done.c.unwritten?.map((w) => (
-            <Banner key={`${w.id}:${w.field}`} tone="warn" title={t("orgBulk.import.unwritten", { name: w.name, field: w.field })}>{whyRefused(w.error)}</Banner>
-          ))}
+          <Unwritten writes={done.c.unwritten ?? []} />
         </div>
       )}
     </>
@@ -187,8 +193,8 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
       {commit.isPending && <Receipt state="sending" message={t("orgBulk.sending")} />}
       <CommitError
         error={commit.error}
-        site={(ref) => plan.byEntity.flatMap((b, i) => b.rows.filter((r) => wpRef(r.at, entityPrefix(i)) === ref))[0]?.name}
-        depts={plan.byEntity.flatMap((b) => deptWrites(b.rows).map((r) => r.name))}
+        site={(ref) => commit.variables?.byEntity.flatMap((b, i) => b.rows.filter((r) => wpRef(r.at, entityPrefix(i)) === ref))[0]?.name}
+        depts={(commit.variables?.byEntity ?? []).flatMap((b) => deptWrites(b.rows).map((r) => r.name))}
       />
       {step === "preview" && lookup.failed.length > 0 && (
         <CommandError read error={lookup.failed[0]!.error}>
@@ -204,10 +210,10 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
       {step === "columns" && <Button variant="primary" aria-disabled={blocked || undefined} aria-describedby="import-foot" onClick={next("values")}>{t("orgBulk.import.next.values")}</Button>}
       {step === "values" && <Button variant="primary" aria-disabled={blocked || undefined} aria-describedby="import-foot" onClick={next("preview")}>{t("orgBulk.import.next.preview")}</Button>}
       {step === "preview" && plan.errors.length > 0 && (
-        <Button aria-disabled={blocked || undefined} aria-describedby="import-foot" onClick={() => !blocked && commit.mutate(undefined)}>{t("orgBulk.import.applyExcluding", { count: plan.lines.apply })}</Button>
+        <Button aria-disabled={blocked || undefined} aria-describedby="import-foot" onClick={() => !blocked && commit.mutate(plan)}>{t("orgBulk.import.applyExcluding", { count: plan.lines.apply })}</Button>
       )}
       {step === "preview" && (
-        <Button variant="primary" aria-disabled={blocked || plan.errors.length > 0 || undefined} aria-describedby="import-foot" onClick={() => !blocked && !plan.errors.length && commit.mutate(undefined)}>
+        <Button variant="primary" aria-disabled={blocked || plan.errors.length > 0 || undefined} aria-describedby="import-foot" onClick={() => !blocked && !plan.errors.length && commit.mutate(plan)}>
           {t("orgBulk.import.apply", { count: added + sum.changes })}
         </Button>
       )}

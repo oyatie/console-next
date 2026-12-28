@@ -26,6 +26,13 @@ export class RowsRefused extends Error {
   }
 }
 
+/** A commit of nothing but workplaces' heads and codes, none of which the server took. */
+export class SitesRefused extends Error {
+  constructor(readonly writes: NonNullable<Committed["unwritten"]>) {
+    super("sites_refused");
+  }
+}
+
 /**
  * Writes the workplace (dry run, then the digest-bound apply), then the department the second batch places by the new ids,
  * and last the heads and codes of the workplaces themselves.
@@ -49,7 +56,7 @@ export async function commitBatches(key: string, entityOps: EntitySetupOp[], org
   const ops = orgOps(done.workplaceIds);
   const org = ops.length ? await applyOrgBatch(stepKey(key, 2), ops) : null;
   const written = await writeSites(key, siteWrites(done.workplaceIds));
-  if (!done.entityBatchId && !org && !written.sites.length && written.unwritten.length) throw written.unwritten[0]!.error;
+  if (!done.entityBatchId && !org && !written.sites.length && written.unwritten.length) throw new SitesRefused(written.unwritten);
   return { ...done, orgBatchId: org?.batch_id ?? null, ...written };
 }
 

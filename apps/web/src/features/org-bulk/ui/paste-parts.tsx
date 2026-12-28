@@ -13,7 +13,7 @@ import { Receipt } from "../../../ui/receipt/receipt";
 import { BATCH_READS, commitBatches, type Committed } from "../api";
 import { deptWrites, emptyAnswers, entityOps, openQuestions, orgOps, ready, wpRef, type SiteAnswers } from "../domain/ops";
 import { parseOutline } from "../domain/outline";
-import { planCounts, planOutline, type PlanRoot } from "../domain/plan";
+import { planCounts, planOutline, type PlanRoot, type PlanRow } from "../domain/plan";
 import { CommitError } from "./commit-error";
 import { CommittedReceipt } from "./committed";
 import { PlanList } from "./plan-list";
@@ -29,11 +29,17 @@ export function findRoot(ents: Node[], entity?: string, workplace?: string): { r
   return undefined;
 }
 
+/** What a commit recorded, by the plan that was sent. */
+const doneText = (sent: PlanRow[]) => {
+  const { workplaces, depts } = planCounts(sent);
+  return t("orgBulk.done", { workplaces, depts });
+};
+
 export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node }) {
   const [text, setText] = useState("");
   const [names, setNames] = useState<Record<number, string>>({});
   const [answers, setAnswers] = useState<Record<string, SiteAnswers>>({});
-  const [done, setDone] = useState<{ c: Committed; w: number; d: number } | null>(null);
+  const [done, setDone] = useState<{ c: Committed; message: string } | null>(null);
   const memo = useRef<{ entity?: Committed }>({});
   const entities = useQuery(entitiesQuery);
   const corp = entities.data?.items.find((e) => e.id === entity.id)?.biz_kind === "CORPORATION";
@@ -46,10 +52,10 @@ export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node 
   const open = newSites.reduce((n, r) => n + openQuestions(answers[wpRef(r.at)] ?? emptyAnswers(), setup), 0);
   const mains = entity.children.filter((w) => w.kind === "WORKPLACE").map((w) => ({ id: w.id, name: w.name }));
   const commit = useCommand({
-    run: (_: undefined, key: string) => commitBatches(key, entityOps(root, plan, answers, corp, "", setup), (ids) => orgOps(root, plan, ids), memo.current),
+    run: (sent: PlanRow[], key: string) => commitBatches(key, entityOps(root, sent, answers, corp, "", setup), (ids) => orgOps(root, sent, ids), memo.current),
     invalidates: BATCH_READS,
-    announce: () => t("orgBulk.done", { workplaces: counts.workplaces, depts: counts.depts }),
-    onSuccess: (c) => setDone({ c, w: counts.workplaces, d: counts.depts }),
+    announce: (_, sent) => doneText(sent),
+    onSuccess: (c, sent) => setDone({ c, message: doneText(sent) }),
   });
   const restart = () => {
     setText(""); setNames({}); setAnswers({}); setDone(null); memo.current = {};
@@ -62,7 +68,7 @@ export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node 
     : t("orgBulk.foot.ready", { workplaces: counts.workplaces, depts: counts.depts });
 
   const receiptView = done ? (
-    <CommittedReceipt committed={done.c} message={t("orgBulk.done", { workplaces: done.w, depts: done.d })} again={restart} />
+    <CommittedReceipt committed={done.c} message={done.message} again={restart} />
   ) : null;
 
   const inputSection = (
@@ -110,14 +116,14 @@ export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node 
   const noticeView = (
     <>
       {commit.isPending && <Receipt state="sending" message={t("orgBulk.sending")} />}
-      <CommitError error={commit.error} site={(ref) => plan.find((r) => wpRef(r.at) === ref)?.name} depts={deptWrites(plan).map((r) => r.name)} />
+      <CommitError error={commit.error} site={(ref) => commit.variables?.find((r) => wpRef(r.at) === ref)?.name} depts={deptWrites(commit.variables ?? []).map((r) => r.name)} />
     </>
   );
 
   const submitActions = (cancelClass = buttonClass()) => (
     <>
       <Link to="/org" search={{}} className={cancelClass}>{t("orgBulk.cancel")}</Link>
-      <Button variant="primary" aria-disabled={!can || undefined} aria-describedby="paste-foot" onClick={() => can && commit.mutate(undefined)}>
+      <Button variant="primary" aria-disabled={!can || undefined} aria-describedby="paste-foot" onClick={() => can && commit.mutate(plan)}>
         {t("orgBulk.submit", { workplaces: counts.workplaces, depts: counts.depts })}
       </Button>
     </>

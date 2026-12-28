@@ -37,12 +37,13 @@ let site: object;
 /** What each look-up asked for, how it is answered, and what was written. */
 let asked: string[][];
 let lookUp: (route: Route, numbers: string[]) => unknown;
-let written: { path: string; body: Record<string, unknown> }[];
-/** The refusals of a write, by the end of its path. */
+let written: { path: string; body: Record<string, unknown>; key?: string }[];
+/** The refusals of a write, by the end of its path, and the write whose first answer is lost. */
 let refused: Record<string, { field: string; code: string }>;
+let lost: string | undefined;
 const found = (route: Route, numbers: string[]) => route.fulfill({ json: { items: numbers.map((n) => ({ id: `P${n}`, name: `Person ${n}`, employee_number: n })) } });
 beforeEach(async () => {
-  [asked, written, refused, lookUp] = [[], [], {}, found];
+  [asked, written, refused, lost, lookUp] = [[], [], {}, undefined, found];
   await dropRoutes(h.page);
   await h.page.route("**/api/v1/**", (route) => route.fulfill({ json: { items: [] } }));
   await h.page.route("**/api/v1/org-structure", (route) => route.fulfill({ json: { phase: "SETUP", unplaced: [], entities: [node("LEGAL_ENTITY", "E1", "Demo Co.", { children: [site] })] } }));
@@ -55,14 +56,24 @@ beforeEach(async () => {
   await h.page.route(/\/api\/v1\/(org-structure\/batches|workplaces)/, (route) => {
     const [path, body] = [new URL(route.request().url()).pathname.replace("/api/v1/", ""), route.request().postDataJSON() as Record<string, unknown>];
     if (route.request().method() === "GET") return route.fulfill({ json: { items: [] } });
-    written.push({ path, body });
-    const why = refused[path.split("/").at(-1)!];
+    written.push({ path, body, key: route.request().headers()["idempotency-key"] });
+    const last = path.split("/").at(-1)!;
+    if (lost === last) {
+      lost = undefined;
+      return route.fulfill({ status: 502, body: "" });
+    }
+    const why = refused[last];
     if (why) return route.fulfill({ status: 422, json: { error: { code: "validation", message: "validation", errors: [why] } } });
     return route.fulfill({ json: path.startsWith("workplaces") ? { record: {}, change_mode: "SETUP" } : { batch_id: "B1", units: [] } });
   });
 });
 
 const button = (name: string) => h.page.getByRole("button", { name, exact: true });
+const sent = () => written.map(({ path, body }) => ({ path, body }));
+async function undo() {
+  await button(t("orgBulk.undo")).click();
+  await expect(h.page.getByRole("status").filter({ hasText: t("orgBulk.undone") })).toBeVisible();
+}
 const foot = () => h.page.locator("#import-foot");
 async function preview(rows: string[][]) {
   await h.page.goto("about:blank");
@@ -113,7 +124,7 @@ test("another head is shown beside the present one and can be left, and one undo
   await expect(receipt).toBeVisible();
   await expect(h.page.getByText(t("orgBulk.import.unwritten", { name: "Main", field: "code" }))).toBeVisible();
   await expect(h.page.getByText(t("orgBulk.refusal.code_taken"))).toBeVisible();
-  expect(written).toEqual([
+  expect(sent()).toEqual([
     { path: "org-structure/batches", body: { ops: [
       { op: "SET_DETAILS", org_unit_id: "D1", expected_version: 3, code: "S-1", head_employee_id: "P1" },
       { op: "SET_DETAILS", org_unit_id: "D2", expected_version: 3, code: null, head_employee_id: "P2" },
@@ -122,9 +133,42 @@ test("another head is shown beside the present one and can be left, and one undo
     { path: "workplaces/W1/code", body: { code: "M" } },
   ]);
   written.length = 0;
-  await receipt.getByRole("button", { name: t("orgBulk.undo"), exact: true }).click();
-  await expect(h.page.getByRole("status").filter({ hasText: t("orgBulk.undone") })).toBeVisible();
-  expect(written.map((w) => [w.path, w.body])).toEqual([["workplaces/W1/head", { head_employee_id: "P1" }], ["org-structure/batches/B1/undo", null]]);
+  site = node("WORKPLACE", "W1", "Main", { head: { ...KIM, employee_id: "P2" } });
+  await undo();
+  expect(sent()).toEqual([{ path: "org-structure/batches/B1/undo", body: null }, { path: "workplaces/W1/head", body: { head_employee_id: "P1" } }]);
+}, 60_000);
+
+test("undoing leaves a workplace's code somebody has set since", async () => {
+  site = node("WORKPLACE", "W1", "Main", { head: KIM, code: "A" });
+  await preview([["Main", "", "M", "2"]]);
+  await button(t("orgBulk.import.apply", { count: 1 })).click();
+  await expect(h.page.getByRole("status").filter({ hasText: t("orgBulk.import.doneChanges", { count: 1 }) })).toBeVisible();
+  written.length = 0;
+  site = node("WORKPLACE", "W1", "Main", { head: { ...KIM, employee_id: "P2" }, code: "THEIRS" });
+  await undo();
+  expect(sent()).toEqual([{ path: "workplaces/W1/head", body: { head_employee_id: "P1" } }]);
+}, 60_000);
+
+test("a lost answer about a workplace is no refusal: the same writes are sent again under their keys", async () => {
+  lost = "code";
+  await h.page.route("**/api/v1/requests/*", (route) => route.fulfill({ status: 404, json: { error: { code: "request_not_found", message: "request_not_found" } } }));
+  site = node("WORKPLACE", "W1", "Main");
+  await preview([["Main", "", "M", "2"]]);
+  await button(t("orgBulk.import.apply", { count: 1 })).click();
+  await button(t("requestOutcome.check")).click();
+  await expect(h.page.getByRole("status").filter({ hasText: t("orgBulk.import.doneChanges", { count: 1 }) })).toBeVisible();
+  await expect(h.page.getByText(t("orgBulk.import.unwritten", { name: "Main", field: "code" }))).toHaveCount(0);
+  expect(written).toHaveLength(4);
+  expect(written.slice(2)).toEqual(written.slice(0, 2));
+}, 60_000);
+
+test("a workplace's head and code that are both refused are named, and nothing is reported as applied", async () => {
+  refused = { head: { field: "head_employee_id", code: "head_unavailable" }, code: { field: "code", code: "code_taken" } };
+  site = node("WORKPLACE", "W1", "Main");
+  await preview([["Main", "", "M", "2"]]);
+  await button(t("orgBulk.import.apply", { count: 1 })).click();
+  for (const field of ["head", "code"]) await expect(h.page.getByText(t("orgBulk.import.unwritten", { name: "Main", field }))).toBeVisible();
+  await expect(button(t("orgBulk.import.apply", { count: 1 }))).toBeVisible();
 }, 60_000);
 
 test("a department whose head is not registered yet can be added without one", async () => {
@@ -138,10 +182,28 @@ test("a department whose head is not registered yet can be added without one", a
   expect(written[0]!.body.ops).toEqual([{ op: "CREATE", ref: "e0:u1", name: "Sales", workplace_id: "W1" }]);
 }, 60_000);
 
+test("another choice of columns asks again about the heads nobody is", async () => {
+  site = node("WORKPLACE", "W1", "Main");
+  lookUp = (route) => route.fulfill({ json: { items: [] } });
+  await preview([["Main", "Sales", "", "7"]]);
+  await button(t("orgBulk.import.headless", { count: 1 })).click();
+  for (let i = 0; i < 2; i++) await button(t("orgBulk.import.prev")).click();
+  await h.page.getByRole("combobox", { name: t("orgBulk.import.roleFor", { header: "department code" }) }).selectOption("skip");
+  await button(t("orgBulk.import.next.values")).click();
+  await button(t("orgBulk.import.next.preview")).click();
+  await expect(h.page.getByText(t("orgBulk.import.error.headUnknown", { line: 2, name: "7" }))).toBeVisible();
+}, 60_000);
+
 test("a code another department has is refused by the name of the department", async () => {
   refused = { batches: { field: "ops[1].code", code: "code_taken" } };
-  site = node("WORKPLACE", "W1", "Main", { children: [node("DEPARTMENT", "D1", "Sales"), node("DEPARTMENT", "D2", "Finance")] });
-  await preview([["Main", "Sales", "S", ""], ["Main", "Finance", "S-0", ""]]);
-  await button(t("orgBulk.import.apply", { count: 2 })).click();
-  await expect(h.page.getByText(`Finance: ${t("orgBulk.refusal.code_taken")}`)).toBeVisible();
+  site = node("WORKPLACE", "W1", "Main", { children: ["Sales", "Finance", "HR"].map((name, i) => node("DEPARTMENT", `D${i}`, name, { code: `C${i}` })) });
+  await preview([["Main", "Sales", "S", ""], ["Main", "Finance", "F", ""], ["Main", "HR", "H", ""]]);
+  await button(t("orgBulk.import.apply", { count: 3 })).click();
+  const message = (name: string) => h.page.getByText(`${name}: ${t("orgBulk.refusal.code_taken")}`);
+  await expect(message("Finance")).toBeVisible();
+  // Leaving that code takes the unit off the list, and the message still names it.
+  await h.page.getByRole("checkbox", { name: t("orgBulk.plan.change", { field: "code", had: "yes", from: "C1", to: "F" }) }).uncheck();
+  await expect(button(t("orgBulk.import.apply", { count: 2 }))).toBeVisible();
+  await expect(message("Finance")).toBeVisible();
+  await expect(message("HR")).toHaveCount(0);
 }, 60_000);
