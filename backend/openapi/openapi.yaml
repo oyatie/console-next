@@ -34932,9 +34932,10 @@ paths:
       operationId: changeSetting
       summary: Change one setting
       description: Appends an effective-dated override row. The value must be of the key's kind and inside its range; it is
-        never back-dated; a loosening takes effect no earlier than 24 hours later unless the tenant is onboarding, and is
-        scheduled for then when no date is given. Cedar
-        decides who may change what (a loosening needs a fresh step-up).
+        never back-dated; a loosening takes effect no earlier than 24 hours later unless the tenant is onboarding. No date, or
+        midnight in Korea of the day on which the change may start first, means as early as the rules allow. A loosening is
+        looser than the value in force now or than the one that will be in force when it starts; any other change takes back the
+        looser values planned for the same scope (ends). Cedar decides who may change what (a loosening needs a fresh step-up).
       tags:
       - Settings
       security:
@@ -34997,14 +34998,42 @@ paths:
                         allOf: [{$ref: '#/components/schemas/SettingVersionId'}]
                         nullable: true
         '422':
-          $ref: '#/components/responses/ValidationError'
+          description: Validation failed. setting_backdated names error.earliest_effective_from; setting_worker_consent_required
+            when the change is to the workers' disadvantage and worker_consent is not sent (write only).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      earliest_effective_from:
+                        $ref: '#/components/schemas/Timestamp'
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          required: [field, code]
+                          properties:
+                            field:
+                              type: string
+                            code:
+                              type: string
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/settings/{key}/history:
     get:
       operationId: listSettingHistory
       summary: List one setting's stored overrides
-      description: Every stored override row of the key, all scopes, newest first.
+      description: The stored override rows of the key at the requested scope, the scopes above it and the tenant, newest
+        first, with who set them. For those who may change settings at that scope.
       tags:
       - Settings
       security:
@@ -35015,6 +35044,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: entity
+        in: query
+        required: false
+        description: Legal entity, workplace, department or person; omitted = tenant-wide.
+        schema:
+          $ref: '#/components/schemas/Uuid'
       responses:
         '200':
           description: Stored rows, newest first.
@@ -35035,6 +35070,47 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/settings/{key}/planned/{id}/cancel:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      operationId: cancelPlannedSettingChange
+      summary: Take back a planned setting change
+      description: Removes a stored change that has not started yet. Whoever may change the setting at its scope may do so
+        without a step-up, since what is in force stays in force.
+      tags:
+      - Settings
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: The change is taken back.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: setting_planned_gone. The change has started or was taken back already.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/settlements/{settlementId}/review:
@@ -42711,6 +42787,7 @@ components:
           - org_change_rejected
           - org_change_settle
           - access_move
+          - setting_planned
           - hr_exit
           - hr_exit_confirm
           - hr_exit_confirm_hq
@@ -42973,7 +43050,8 @@ components:
       description: >-
         One server-ordered canonical source-object reference for an action-inbox
         item. Clients resolve only explicitly registered kind/id pairs; current
-        registered kinds include approval_run, work_order, support_ticket, dispatch_offer, and
+        registered kinds include approval_run, work_order, support_ticket, dispatch_offer,
+        setting (id: its key, followed by a slash and the scope where it does not hold for the whole tenant), and
         people_review (id: unplaced or register, the people a counted row stands for).
         Unknown kinds remain valid for forward compatibility and MUST stay inert
         until a client registry adds support. Clients MUST NOT accept a server URL
@@ -42987,7 +43065,7 @@ components:
           type: string
           description: >-
             Canonical source-object kind. Registered values include
-            approval_run, work_order, support_ticket, dispatch_offer, and people_review; other strings are
+            approval_run, work_order, support_ticket, dispatch_offer, setting, and people_review; other strings are
             forward-compatible but inert.
         id:
           type: string
@@ -75472,7 +75550,7 @@ components:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
-      required: [key, scope_entity_id, value, effective_from, direction, path, requires, earliest_effective_from, in_force, reaches]
+      required: [key, scope_entity_id, value, effective_from, direction, path, requires, earliest_effective_from, in_force, reaches, ends]
       properties:
         key:
           type: string
@@ -75501,6 +75579,8 @@ components:
             second_person:
               type: boolean
               enum: [false]
+            worker_consent:
+              type: boolean
         earliest_effective_from:
           $ref: '#/components/schemas/Timestamp'
         in_force:
@@ -75540,6 +75620,20 @@ components:
             disfavored_people_count:
               type: integer
               format: int64
+        ends:
+          type: array
+          description: Looser values planned for the same scope that this change takes back.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, value, effective_from]
+            properties:
+              id:
+                $ref: '#/components/schemas/Uuid'
+              value:
+                $ref: '#/components/schemas/SettingValue'
+              effective_from:
+                $ref: '#/components/schemas/Timestamp'
     SettingChangeRequest:
       type: object
       additionalProperties: false
@@ -75548,7 +75642,7 @@ components:
         value:
           $ref: '#/components/schemas/SettingValue'
         effective_from:
-          description: Left out, the change takes effect as early as the rules allow. That is now, or 24 hours later for a loosening after go-live.
+          description: Left out, the change takes effect as early as the rules allow. That is now, or 24 hours later for a loosening after go-live. Midnight in Korea of that day means the same.
           allOf: [{$ref: '#/components/schemas/Timestamp'}]
         scope_entity_id:
           $ref: '#/components/schemas/Uuid'
@@ -75564,6 +75658,10 @@ components:
         expected_version:
           description: Version read at the request scope now; a mismatch returns 409 setting_version_stale. Omit to retain unconditional writes.
           allOf: [{$ref: '#/components/schemas/SettingVersionId'}]
+        worker_consent:
+          description: Confirms the workers' consent. Required on a write when the plan's requires.worker_consent is true.
+          type: boolean
+          default: false
     SettingDirection:
       type: string
       enum: [tighten, loosen, neutral]
@@ -75638,7 +75736,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, scope_entity_id, value, effective_from]
+            required: [id, scope_entity_id, value, effective_from, set_by_name]
             properties:
               id:
                 $ref: '#/components/schemas/Uuid'
@@ -75650,6 +75748,10 @@ components:
                 $ref: '#/components/schemas/SettingValue'
               effective_from:
                 $ref: '#/components/schemas/Timestamp'
+              set_by_name:
+                type: string
+                nullable: true
+                description: Who planned it; null for a reader who may not change settings at the requested scope.
         source:
           type: object
           additionalProperties: false
@@ -75686,7 +75788,7 @@ components:
     SettingOverrideRecord:
       type: object
       additionalProperties: false
-      required: [id, scope_entity_id, value, effective_from, direction, onboarding_exempt, set_by, reason_code, reason_note,
+      required: [id, scope_entity_id, value, effective_from, direction, onboarding_exempt, set_by, set_by_name, reason_code, reason_note,
         step_up_assertion_id, created_at]
       properties:
         actor_kind: {oneOf: [{$ref: '#/components/schemas/ActorKind'}, {type: 'null'}]}
@@ -75707,6 +75809,9 @@ components:
           type: boolean
         set_by:
           $ref: '#/components/schemas/Uuid'
+        set_by_name:
+          type: string
+          nullable: true
         reason_code:
           type: string
         reason_note:
