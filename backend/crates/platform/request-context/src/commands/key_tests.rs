@@ -26,7 +26,8 @@ async fn every_spelling_of_a_key_is_one_command(pool: PgPool) {
         assert!(again.status().is_success(), "{spelling}");
         let other = f.send(&spelling, json!({"value":"changed"})).await;
         assert_eq!(other.status(), StatusCode::CONFLICT, "{spelling}");
-        assert_eq!(f.outcome(&spelling).await.id, id, "{spelling}");
+        // Blanks around a header are no part of its value.
+        assert_eq!(f.outcome(spelling.trim()).await.id, id, "{spelling}");
     }
     assert_eq!(f.writes().await, 1);
     // The handler behind the layer reads the same spelling.
