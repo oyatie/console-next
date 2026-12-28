@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
+import { OutcomeLink } from "../../../lib/react/outcome-link";
 import { readGroup } from "../../../lib/react/query-view";
 import { orgStructureRef } from "../../../reference/entity/api";
 import { personLabel, personName } from "../../../reference/person/present";
