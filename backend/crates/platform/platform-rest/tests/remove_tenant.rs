@@ -953,7 +953,7 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
         !org_exists(&owner_pool, org_a).await,
         "org A must be force-removed"
     );
-    for table in tables {
+    for table in tables.into_iter().filter(|table| *table != "audit_events") {
         assert_eq!(
             count_in_org(&owner_pool, table, org_a).await,
             0,

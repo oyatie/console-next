@@ -7,7 +7,7 @@ async fn a_row_that_someone_still_needs_stays_whole(owner: PgPool) {
     let c = Company::new(owner).await;
     let id = c.looked(TWO_YEARS).await;
     let finding = "INSERT INTO governance_findings (org_id, detector_id, entity_type, entity_id, source_audit_event_id,
-        score, severity, evidence) VALUES ($1, 'test.finding', 'audit_event', 'x', $2, 1, 'HIGH', '{}')";
+        score, severity, evidence, detected_at) VALUES ($1, 'test.finding', 'audit_event', 'x', $2, 1, 'HIGH', '{}', now())";
     let review = "INSERT INTO audit_events (org_id, action, target_type, target_id, after_snap, trace_id, span_id, occurred_at)
         SELECT $1, 'access_log_review.start', 'access_log_review', 'tenant:month', jsonb_build_object('period',
             jsonb_build_object('from', created_at - interval '1 day', 'to', created_at + interval '1 day')),
