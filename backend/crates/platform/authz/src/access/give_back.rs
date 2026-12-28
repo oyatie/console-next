@@ -6,7 +6,7 @@ use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::exit::{sweep_credentials_tx, user_event};
+use super::exit::{bump_session_generation, sweep_credentials_tx, user_event};
 
 fn db(err: sqlx::Error) -> KernelError {
     KernelError::internal(format!("access could not be given back: {err}"))
@@ -35,13 +35,28 @@ const GIVE_BACK: &str = "WITH ended AS (
            AND tstzrange(anew.valid_from, anew.valid_to) && tstzrange(g.valid_from, ended.before))
   RETURNING g.id";
 
-/// A login this exit closed. One blocked before the exit, or again after it, was closed by somebody.
-const OPEN_AGAIN: &str = "UPDATE users u SET is_active = true
-  WHERE u.org_id = $1 AND u.id = $2 AND NOT u.is_active AND EXISTS (
+/// A login an exit closed since $3. One blocked before the exit, or again after it, was closed by somebody.
+macro_rules! closed_by_exit {
+    () => {
+        "NOT u.is_active AND EXISTS (
     SELECT 1 FROM audit_events a WHERE a.org_id = u.org_id AND a.target_type = 'user' AND a.target_id = u.id::text
        AND a.action = 'user.access.end_on_exit' AND a.occurred_at >= $3 AND (a.after_snap ->> 'suspended')::boolean
        AND NOT EXISTS (SELECT 1 FROM audit_events later WHERE later.org_id = a.org_id AND later.target_type = 'user'
-             AND later.target_id = a.target_id AND later.action = 'user.deactivate' AND later.occurred_at > a.occurred_at))";
+             AND later.target_id = a.target_id AND later.action = 'user.deactivate' AND later.occurred_at > a.occurred_at))"
+    };
+}
+
+const OPEN_AGAIN: &str = concat!(
+    "UPDATE users u SET is_active = true WHERE u.org_id = $1 AND u.id = $2 AND ",
+    closed_by_exit!()
+);
+/// An exit still to come has a last day too: its login stays closed.
+const HIRED_AGAIN: &str = concat!(
+    "SELECT EXISTS (SELECT 1 FROM users u WHERE u.org_id = $1 AND u.id = $2
+        AND person_last_day(u.org_id, u.employee_id) IS NULL AND ",
+    closed_by_exit!(),
+    ")"
+);
 
 /// The case is stamped by the database's clock and a receipt by this server's.
 fn receipts_since(confirmed_at: Timestamp) -> Timestamp {
@@ -107,7 +122,26 @@ pub async fn give_back_access(
     Ok(events)
 }
 
-/// Opens the login of somebody hired again, if an exit closed it and nobody has blocked it. Nothing else of the time
+/// Whether the closed `account` belongs to somebody hired again: an exit closed it, nobody has blocked it, and no end
+/// lies ahead.
+///
+/// # Errors
+/// A query failure.
+pub async fn hired_again_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    account: Uuid,
+) -> Result<bool, KernelError> {
+    sqlx::query_scalar(HIRED_AGAIN)
+        .bind(org.as_uuid())
+        .bind(account)
+        .bind(Timestamp::UNIX_EPOCH)
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(db)
+}
+
+/// Opens the login of somebody [`hired_again_tx`]. Nothing else of the time
 /// before comes back: no role, and its passkeys and sessions end. Without an event the login stays closed.
 ///
 /// # Errors
@@ -119,9 +153,11 @@ pub async fn reopen_for_rehire_tx(
     actor: Option<UserId>,
     now: Timestamp,
 ) -> Result<Vec<AuditEvent>, KernelError> {
-    if !open_again(tx, org, account, Timestamp::UNIX_EPOCH).await? {
+    if !hired_again_tx(tx, org, account).await? {
         return Ok(Vec::new());
     }
+    open_again(tx, org, account, Timestamp::UNIX_EPOCH).await?;
+    bump_session_generation(tx, org, account, now).await?;
     let (user, trace) = (UserId::from_uuid(account), TraceContext::generate());
     let sweep = sweep_credentials_tx(tx, org, actor, user, &trace, now, "hired_again").await?;
     let opened = user_event("user.activate", actor, user, &trace, now, org)?.with_snapshots(

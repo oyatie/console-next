@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The people a sheet names, and why one of them gets no code.
 use console_kernel_core::OrgId;
+use console_platform_authz::access::hired_again_tx;
 use console_platform_authz::custom_role_features_tx;
 use sqlx::{Postgres, Transaction};
 use time::{Duration, OffsetDateTime};
@@ -27,6 +28,9 @@ pub(super) struct Person {
     pub(super) account: Option<Uuid>,
     active: bool,
     has_access: bool,
+    /// An exit closed the login, and the person works here again.
+    #[sqlx(default)]
+    hired_again: bool,
     pub(super) signed_in_at: Option<OffsetDateTime>,
     pub(super) code_issued_at: Option<OffsetDateTime>,
 }
@@ -49,7 +53,8 @@ impl Person {
             Some("PRE_HIRE") if self.starts_at.is_none() => Some("NOT_STARTED"),
             // A closed login keeps its passkeys while it opens the leaver's own papers. Without a role it gets a code,
             // which opens it again unless somebody has blocked it.
-            _ if !self.active => self.has_access.then_some("STOPPED"),
+            _ if !self.active && self.has_access && !self.hired_again => Some("STOPPED"),
+            _ if !self.active => self.has_access.then_some("HAS_ACCESS"),
             _ if self.signed_in_at.is_some() => Some("SIGNED_IN"),
             _ if self.has_access => Some("HAS_ACCESS"),
             _ if self.code_issued_at.is_some_and(kept) => Some("HAS_CODE"),
@@ -104,6 +109,9 @@ pub(super) async fn people(
             person.has_access = !custom_role_features_tx(tx, OrgId::from_uuid(org), account)
                 .await?
                 .is_empty();
+        }
+        if let (Some(account), false) = (person.account, person.active) {
+            person.hired_again = hired_again_tx(tx, OrgId::from_uuid(org), account).await?;
         }
     }
     Ok(people)

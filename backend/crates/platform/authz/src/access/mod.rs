@@ -33,7 +33,7 @@ pub use cedar::{AccessEngineError, AccessSlice};
 pub use enforced::{enforced, enforced_at};
 pub use exit::{CredentialSweep, ExitRevocation, revoke_privileged_access, sweep_credentials_tx};
 pub use former::end_former_login;
-pub use give_back::{give_back_access, ops_holding_ended_tx, reopen_for_rehire_tx};
+pub use give_back::{give_back_access, hired_again_tx, ops_holding_ended_tx, reopen_for_rehire_tx};
 pub use leaver::{
     LeavingHolder, end_holding_tx, has_left_tx, last_shift_open_tx, leaving_last_holder_tx,
     only_hands_over_tx, other_holder_stays_tx, work_day,

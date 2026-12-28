@@ -132,7 +132,7 @@ async fn end_sessions_tx(
 }
 
 /// Any access token minted before now is stale to the next authorization.
-async fn bump_session_generation(
+pub(super) async fn bump_session_generation(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     user: Uuid,
