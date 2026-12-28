@@ -1,27 +1,48 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! An exit taken back gives the access back that it ended.
 use super::after_the_last_day::{ACTIVE, SESSIONS};
+use super::jobs_and_owners::HOLDS;
 use super::*;
+use console_hr_adapter_postgres::exits::queries::load_exit_case_by_id;
 use console_hr_adapter_postgres::exits::types::CloseEmployeeExitCaseRequest;
+use console_platform_authz::access::only_hands_over_tx;
 
 pub(crate) const ENDS: &str = "SELECT array_agg(COALESCE(valid_to, 'infinity')::text ORDER BY id) FROM access_grants WHERE account_id = $1";
 const GIVEN_BACK: &str = "SELECT count(*) FROM audit_events WHERE target_id = $1::text AND \
      action IN ('user.access.give_back', 'user.activate') AND after_snap ->> 'reason' = 'exit_taken_back'";
 
 impl World {
+    async fn exit_case(&self, employee: Uuid) -> Uuid {
+        self.scalar(
+            "SELECT id FROM employee_exit_cases WHERE employee_id = $1 ORDER BY created_at DESC LIMIT 1",
+            employee,
+        )
+        .await
+    }
+
+    /// What the case tells whoever is about to take it back.
+    async fn says_ownership_ended(&self, employee: Uuid) -> bool {
+        let case = self.exit_case(employee).await;
+        let mut tx = self.owner.begin().await.unwrap();
+        let read = load_exit_case_by_id(&mut tx, self.org, case).await.unwrap();
+        read.ops_holding_ended
+    }
+
     pub(crate) async fn take_back(&self, employee: Uuid) {
-        let case: Uuid = self
-            .scalar(
-                "SELECT id FROM employee_exit_cases WHERE employee_id = $1 ORDER BY created_at DESC LIMIT 1",
-                employee,
-            )
-            .await;
+        let case = self.exit_case(employee).await;
         let body: CloseEmployeeExitCaseRequest =
             serde_json::from_value(json!({ "reason": "stays after all" })).unwrap();
         self.hr
             .close_exit_case(self.ops.clone(), case, body, "REJECTED")
             .await
             .unwrap();
+    }
+
+    async fn hands_over_only(&self, account: Uuid, day: Date) -> bool {
+        let mut tx = self.owner.begin().await.unwrap();
+        only_hands_over_tx(&mut tx, self.org, account, day)
+            .await
+            .unwrap()
     }
 
     async fn run(&self, sql: &'static str, account: Uuid) {
@@ -139,4 +160,55 @@ async fn what_somebody_else_decided_since_stays(pool: PgPool) {
         "blocked by somebody"
     );
     assert_eq!(w.scalar::<i64>(GIVEN_BACK, account).await, 0);
+}
+
+const OWNS: &str =
+    "UPDATE users SET is_tenant_ops = true, roles = ARRAY['SUPER_ADMIN'] WHERE id = $1";
+
+/// regression: an owner who came back beside a second owner had lost the ops account, and nobody was told.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_owner_comes_back_without_the_ownership_and_the_case_says_so(pool: PgPool) {
+    let w = world(pool).await;
+    let yesterday = kst_today().previous_day().unwrap();
+    let (employee, account) = w.hr_worker().await;
+    let (colleague, _) = w.hr_worker().await;
+    w.run(OWNS, account).await;
+    let before: Vec<String> = w.scalar(ENDS, account).await;
+    for leaver in [employee, colleague] {
+        w.exit(leaver, yesterday).await.unwrap();
+    }
+    assert!(w.says_ownership_ended(employee).await);
+    assert!(!w.says_ownership_ended(colleague).await, "held nothing");
+
+    w.take_back(employee).await;
+    assert!(w.scalar::<bool>(ACTIVE, account).await);
+    assert_eq!(w.scalar::<Vec<String>>(ENDS, account).await, before);
+    assert!(
+        !w.scalar::<bool>(HOLDS, account).await,
+        "another holder names them"
+    );
+    assert!(w.says_ownership_ended(employee).await);
+    w.run(OWNS, account).await;
+    assert!(!w.says_ownership_ended(employee).await, "named again");
+}
+
+/// The only owner kept the ops account to hand it over; taken back, it opens everything again.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_only_owner_has_everything_again(pool: PgPool) {
+    let w = world(pool).await;
+    let (employee, account) = w.hr_worker().await;
+    let before: Vec<String> = w.scalar(ENDS, account).await;
+    let last_day = kst_today().next_day().unwrap();
+    let after = last_day.next_day().unwrap();
+    w.exit(employee, last_day).await.unwrap();
+    w.run(OWNS, account).await;
+    w.ops_holds(false).await;
+    w.hr.apply_due(after).await.unwrap();
+    assert!(w.hands_over_only(account, after).await);
+    assert!(!w.says_ownership_ended(employee).await, "still theirs");
+
+    w.take_back(employee).await;
+    assert!(!w.hands_over_only(account, after).await);
+    assert!(w.scalar::<bool>(ACTIVE, account).await && w.scalar::<bool>(HOLDS, account).await);
+    assert_eq!(w.scalar::<Vec<String>>(ENDS, account).await, before);
 }

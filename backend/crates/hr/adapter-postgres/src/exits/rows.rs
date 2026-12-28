@@ -185,6 +185,7 @@ pub fn exit_case_from_row(row: sqlx::postgres::PgRow) -> Result<EmployeeExitCase
         settlement_package,
         exit_lifecycle_event_id: row.try_get("exit_lifecycle_event_id")?,
         exit_event_state,
+        ops_holding_ended: false,
         next_actions: exit_case_next_actions(&status, follows_group_transfer),
         settlement_deadlines: None,
     })

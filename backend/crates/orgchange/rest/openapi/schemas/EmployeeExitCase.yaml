@@ -159,6 +159,10 @@ properties:
     description: That event's state. SCHEDULED while an exit confirmed ahead of its effective_exit_date waits for the
       date (exit scheduled); APPLIED once the employee is EXITED; APPLY_FAILED when it could not apply on the date (see the
       lifecycle event's failure_code); CANCELLED when the case was rejected or cancelled before the date.
+  ops_holding_ended:
+    type: boolean
+    description: Present and true when this exit took the ops account from the person and nobody has named them its
+      holder again. Rejecting the case gives back the login and the roles, not this. Absent in the list.
   next_actions:
     type: array
     items:

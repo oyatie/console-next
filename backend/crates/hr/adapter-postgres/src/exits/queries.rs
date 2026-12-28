@@ -1,6 +1,7 @@
 //! Exit-case list and lookup SQL (moved from `app/src/hr.rs`, R2-exits).
 
 use console_kernel_core::{BranchScope, KernelError};
+use console_platform_authz::access::ops_holding_ended_tx;
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
@@ -101,6 +102,11 @@ pub async fn load_exit_case_by_id(
         .ok_or_else(|| HrError::from_kernel(KernelError::not_found("exit case not found")))?;
     let mut case = exit_case_from_row(row)?;
     super::notice_pay::case_notice_pay(tx.as_mut(), org_uuid, &mut case).await?;
+    if let Some(confirmed) = case.hr_confirmed_at {
+        case.ops_holding_ended = ops_holding_ended_tx(tx, org_uuid, case.employee_id, confirmed)
+            .await
+            .map_err(HrError::from_kernel)?;
+    }
     Ok(case)
 }
 
