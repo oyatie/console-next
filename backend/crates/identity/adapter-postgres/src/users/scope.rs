@@ -1,7 +1,6 @@
 use crate::PgOrgError;
 use crate::users::rows::fetch_user_branch_uuid_ids_tx;
 use console_kernel_core::{BranchId, BranchScope, KernelError, UserId};
-use console_platform_authz::manages_account_tx;
 use console_platform_db::with_org_conn;
 use console_platform_request_context::current_org;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -123,24 +122,21 @@ pub(crate) async fn user_in_scope(
         BranchScope::Branches(branches) if branches.is_empty() => Ok(false),
         BranchScope::Branches(branches) => {
             let branch_ids: Vec<uuid::Uuid> = branches.iter().map(|b| *b.as_uuid()).collect();
-            let scope = scope.clone();
             let found: Option<uuid::Uuid> =
                 with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
                     Box::pin(async move {
-                        let member: Option<uuid::Uuid> = sqlx::query_scalar(
-                            "SELECT user_id FROM user_branches WHERE user_id = $1 AND branch_id = ANY($2) LIMIT 1",
+                        Ok(sqlx::query_scalar(
+                            // An employee's account belongs where its person is at home; old memberships decide only without such a place.
+                            "SELECT u.id FROM users u WHERE u.id = $1 AND COALESCE(
+                               (SELECT b.id = ANY($2) FROM employees e JOIN branches b
+                                    ON b.org_id = e.org_id AND b.id = e.home_branch_id AND b.deactivated_at IS NULL
+                                 WHERE e.org_id = u.org_id AND e.id = u.employee_id),
+                               EXISTS (SELECT 1 FROM user_branches m WHERE m.user_id = u.id AND m.branch_id = ANY($2)))",
                         )
                         .bind(*user_id.as_uuid())
                         .bind(&branch_ids)
                         .fetch_optional(tx.as_mut())
-                        .await?;
-                        if member.is_some() {
-                            return Ok(member);
-                        }
-                        // Accounts without memberships belong to the place where their person works.
-                        let works_here =
-                            manages_account_tx(tx, org, &scope, *user_id.as_uuid()).await?;
-                        Ok(works_here.then_some(*user_id.as_uuid()))
+                        .await?)
                     })
                 })
                 .await?;

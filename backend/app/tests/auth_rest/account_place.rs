@@ -170,6 +170,14 @@ async fn a_login_is_managed_only_where_its_person_works(pool: PgPool) {
     let both = f.login(Some(first)).await;
     f.second_job(first, &there).await;
     let own = of(Some(&here)).await;
+    // Old memberships say the opposite; the place of work decides.
+    for (login, place) in [(elsewhere, &here), (own, &there)] {
+        f.run(
+            "INSERT INTO user_branches (org_id, user_id, branch_id) VALUES ($1, $2, $3)",
+            &[login, *place.branch.as_uuid()],
+        )
+        .await;
+    }
     // The login hangs on a job that ended elsewhere; the person works here now.
     let ended = f.employee(Some(&there)).await;
     let moved = f.login(Some(ended)).await;
