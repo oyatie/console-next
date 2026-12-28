@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
-use crate::contract::in_force;
+use crate::contract::{in_force, validate_terms};
 use crate::profile::enums::PayUnit;
 use time::macros::date;
 use uuid::Uuid;
