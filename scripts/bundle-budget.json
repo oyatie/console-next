@@ -8,6 +8,7 @@
       "src/features/notifications/ui/bell-drawer.tsx",
       "src/lib/react/crash-console-extras.tsx",
       "src/lib/react/crash-details.tsx",
+      "src/routes/attendance-tabs.ts",
       "src/routes/not-found.tsx",
       "src/shell/console/operator-guide.tsx"
     ],
@@ -149,7 +150,6 @@
       "src/features/support-access/ui/support-access.tsx",
       "src/features/team/ui/team-page.tsx",
       "src/routes/attendance-screen.ts",
-      "src/routes/attendance-tabs.ts",
       "src/routes/home-screen.tsx",
       "src/routes/inbox-screen.tsx",
       "src/routes/org-screen.tsx",
