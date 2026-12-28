@@ -76,7 +76,7 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   await expect(dialog.getByRole("radio", { name: ko["roster.export.directory"], exact: true })).toBeChecked();
   await expect(dialog).toContainText("접속기록에 남습니다");
   await dialog.getByRole("button", { name: "2명 내려받기" }).click();
-  await expect(dialog).toContainText("용도를 선택하십시오");
+  await expect(dialog.getByRole("link", { name: `${ko["roster.export.purpose"]}: ${ko["uiField.valueMissing"]}`, exact: true })).toBeVisible();
   const purpose = dialog.getByRole("combobox", { name: ko["roster.export.purpose"] });
   await purpose.selectOption("INTERNAL_REVIEW");
   await expectAccessible(admin, "roster download dialog");
