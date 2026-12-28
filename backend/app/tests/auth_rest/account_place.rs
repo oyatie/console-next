@@ -82,8 +82,8 @@ impl Fixture {
         let id = self.login(None).await;
         let role = Uuid::new_v4();
         let founder = *self.founder.as_uuid();
-        self.run("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,'logins','ACTIVE',1,$3)", &[role, founder]).await;
-        self.run("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,'logins','ACTIVE','SETUP',$3)", &[role, founder]).await;
+        self.run("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,$2::text,'ACTIVE',1,$3)", &[role, founder]).await;
+        self.run("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,$2::text,'ACTIVE','SETUP',$3)", &[role, founder]).await;
         self.run("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) VALUES ($1,$2,1,'access',ARRAY['view','edit'])", &[role]).await;
         sqlx::query("INSERT INTO access_grants (org_id,account_id,role_id,scope_kind,legal_entity_id,valid_from,effective_in_setup,change_mode,reason_code,granted_by) VALUES ($1,$2,$3,$4,$5,now() - interval '1 hour',true,'SETUP','INITIAL',$6)")
             .bind(OrgId::one().as_uuid()).bind(id).bind(role)
@@ -200,13 +200,13 @@ async fn a_login_is_managed_only_where_its_person_works(pool: PgPool) {
     let ended = f.employee(Some(&there)).await;
     let moved = f.login(Some(ended)).await;
     f.second_job(ended, &here).await;
-    f.run("UPDATE employees SET employment_status = 'EXITED', exit_on = '2026-01-31' WHERE org_id = $1 AND id = $2", &[ended]).await;
+    f.run("UPDATE employees SET employment_status = 'EXITED', exit_date = '2026-01-31' WHERE org_id = $1 AND id = $2", &[ended]).await;
 
-    for login in [elsewhere, unplaced, nobody, both] {
+    for login in [elsewhere, unplaced, nobody] {
         assert_eq!(f.open(&local, login).await, StatusCode::NOT_FOUND);
         assert_eq!(f.open(&company_wide, login).await, StatusCode::OK);
     }
-    for login in [own, moved] {
+    for login in [own, moved, both] {
         assert_eq!(f.open(&local, login).await, StatusCode::OK);
     }
 
@@ -216,9 +216,15 @@ async fn a_login_is_managed_only_where_its_person_works(pool: PgPool) {
         for login in [elsewhere, unplaced, nobody, both] {
             let before = f.held(login).await;
             let answer = f.call(&mut local, route, login).await;
-            assert_eq!(answer.0, unknown.0, "{route} {answer:?}");
-            assert_eq!(answer.1["error"]["code"], unknown.1["error"]["code"]);
-            assert_eq!(answer.1["error"]["message"], unknown.1["error"]["message"]);
+            if login == both {
+                // The manager sees this person, so the answer says why.
+                assert_eq!(answer.0, StatusCode::FORBIDDEN, "{route} {answer:?}");
+                assert_eq!(answer.1["error"]["code"], "works_elsewhere_too");
+            } else {
+                assert_eq!(answer.0, unknown.0, "{route} {answer:?}");
+                assert_eq!(answer.1["error"]["code"], unknown.1["error"]["code"]);
+                assert_eq!(answer.1["error"]["message"], unknown.1["error"]["message"]);
+            }
             assert_eq!(f.held(login).await, before, "{route}: untouched");
             let written: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM audit_events WHERE action = 'user.login.refused' AND actor = $1 \

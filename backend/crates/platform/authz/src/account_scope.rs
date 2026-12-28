@@ -78,20 +78,25 @@ macro_rules! account_places {
     };
 }
 
-/// Only logins `u` (rows of `users u`) the holder of `scope` manages: one rule for a list and for a single login.
+/// Only logins `u` (rows of `users u`) the holder of `scope` sees and opens: at least one of the places is theirs.
 pub fn push_account_in_scope(builder: &mut QueryBuilder<Postgres>, scope: &BranchScope) {
     let BranchScope::Branches(branches) = scope else {
         builder.push("TRUE");
         return;
     };
     builder
-        .push("(SELECT cardinality(places) > 0 AND places <@ ")
-        .push_bind(ids(branches))
-        .push(concat!(
-            " FROM (SELECT ",
-            account_places!(),
-            " AS places) account)"
-        ));
+        .push(concat!(account_places!(), " && "))
+        .push_bind(ids(branches));
+}
+
+/// How far the caller's management of logins reaches to one login.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountReach {
+    /// Unknown, or everything it opens lies elsewhere: the answer must not say which.
+    Outside,
+    /// It also opens a place the caller does not manage: to be seen, not to be acted on.
+    Shared,
+    Managed,
 }
 
 /// Whether the person behind `employee` works only where the caller manages logins. Without a place the person belongs
@@ -121,8 +126,43 @@ pub async fn manages_employee_tx(
     .map_err(db)
 }
 
-/// Whether the caller manages the login `account`: where its person works decides, the old memberships only without
-/// such a place. A login without either, or an unknown one, needs the whole company.
+/// How far the caller reaches to the login `account`. Where its person works decides, the old memberships only without
+/// such a place. The whole company reaches every login; a login without a place is reached by nobody else.
+///
+/// # Errors
+/// A query failure.
+pub async fn account_reach_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    scope: &BranchScope,
+    account: Uuid,
+) -> Result<AccountReach, KernelError> {
+    let BranchScope::Branches(branches) = scope else {
+        return Ok(AccountReach::Managed);
+    };
+    let places: Option<Vec<Option<Uuid>>> = sqlx::query_scalar(concat!(
+        "SELECT ",
+        account_places!(),
+        " FROM users u WHERE u.org_id = $1 AND u.id = $2"
+    ))
+    .bind(org.as_uuid())
+    .bind(account)
+    .fetch_optional(tx.as_mut())
+    .await
+    .map_err(db)?;
+    let places = places.unwrap_or_default();
+    let inside = places
+        .iter()
+        .filter(|place| place.is_some_and(|id| branches.contains(&BranchId::from_uuid(id))))
+        .count();
+    Ok(match inside {
+        0 => AccountReach::Outside,
+        all if all == places.len() => AccountReach::Managed,
+        _ => AccountReach::Shared,
+    })
+}
+
+/// Whether the caller may end or replace the login: all of its places are theirs.
 ///
 /// # Errors
 /// A query failure.
@@ -132,22 +172,7 @@ pub async fn manages_account_tx(
     scope: &BranchScope,
     account: Uuid,
 ) -> Result<bool, KernelError> {
-    if scope.is_all() {
-        return Ok(true);
-    }
-    let mut query =
-        QueryBuilder::<Postgres>::new("SELECT count(*) = 1 FROM users u WHERE u.org_id = ");
-    query
-        .push_bind(*org.as_uuid())
-        .push(" AND u.id = ")
-        .push_bind(account)
-        .push(" AND ");
-    push_account_in_scope(&mut query, scope);
-    query
-        .build_query_scalar()
-        .fetch_one(tx.as_mut())
-        .await
-        .map_err(db)
+    Ok(account_reach_tx(tx, org, scope, account).await? == AccountReach::Managed)
 }
 
 /// Holds the records of the person behind `account` until the transaction ends, so that a transfer waits. Call it

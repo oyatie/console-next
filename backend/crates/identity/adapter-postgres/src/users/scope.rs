@@ -1,7 +1,7 @@
 use crate::PgOrgError;
 use crate::users::rows::fetch_user_branch_uuid_ids_tx;
 use console_kernel_core::{BranchId, BranchScope, KernelError, UserId};
-use console_platform_authz::manages_account_tx;
+use console_platform_authz::{AccountReach, account_reach_tx};
 use console_platform_db::with_org_conn;
 use console_platform_request_context::current_org;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -125,7 +125,8 @@ pub(crate) async fn user_in_scope(
             let scope = scope.clone();
             with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
                 Box::pin(async move {
-                    Ok(manages_account_tx(tx, org, &scope, *user_id.as_uuid()).await?)
+                    Ok(account_reach_tx(tx, org, &scope, *user_id.as_uuid()).await?
+                        != AccountReach::Outside)
                 })
             })
             .await
