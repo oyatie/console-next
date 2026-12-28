@@ -1,7 +1,8 @@
 //! HR receipt reads mirror the domain's current read gates and pay masking.
 use console_kernel_core::{BranchId, BranchScope};
 use console_platform_authz::{
-    Action, Feature, Principal, authorize, authorize_capability, authorize_org_wide,
+    Action, Feature, Principal, access::exit::REASON_READERS, authorize, authorize_capability,
+    authorize_org_wide,
 };
 use console_platform_db::{DbError, with_org_conn};
 use serde_json::{Map, Value, json};
@@ -84,6 +85,13 @@ pub(super) async fn may_read(pool: &PgPool, p: &Principal, kind: &str, id: &str)
     .unwrap_or(false)
 }
 
+/// What of an exit case the reader may have: by default neither.
+#[derive(Clone, Copy, Default)]
+struct Seen {
+    figures: bool,
+    reason: bool,
+}
+
 fn case_id(fields: &Map<String, Value>) -> Option<Uuid> {
     fields.get("employee_id")?;
     fields.get("effective_exit_date")?;
@@ -97,12 +105,12 @@ fn case_id(fields: &Map<String, Value>) -> Option<Uuid> {
     )
 }
 
-fn cases(value: &Value, ids: &mut BTreeMap<Uuid, bool>) {
+fn cases(value: &Value, ids: &mut BTreeMap<Uuid, Seen>) {
     match value {
         Value::Array(items) => items.iter().for_each(|item| cases(item, ids)),
         Value::Object(fields) => {
             if let Some(id) = case_id(fields) {
-                ids.insert(id, false);
+                ids.insert(id, Seen::default());
             }
             fields.values().for_each(|value| cases(value, ids));
         }
@@ -128,12 +136,19 @@ pub(super) async fn mask_exit_results(pool: &PgPool, p: &Principal, result: &mut
             .await?;
             let mut allowed = keys;
             for (id, branch) in rows {
-                let action = Action::new(Feature::ExitSettlementManage);
-                let decision = match branch {
-                    Some(branch) => authorize(&p, action, BranchId::from_uuid(branch)),
-                    None => authorize_org_wide(&p, action),
+                let may = |feature: Feature| {
+                    let action = Action::new(feature);
+                    match branch {
+                        Some(branch) => authorize(&p, action, BranchId::from_uuid(branch)),
+                        None => authorize_org_wide(&p, action),
+                    }
+                    .is_ok()
                 };
-                allowed.insert(id, decision.is_ok());
+                let seen = Seen {
+                    figures: may(Feature::ExitSettlementManage),
+                    reason: REASON_READERS.into_iter().any(may),
+                };
+                allowed.insert(id, seen);
             }
             Ok(allowed)
         })
@@ -143,11 +158,23 @@ pub(super) async fn mask_exit_results(pool: &PgPool, p: &Principal, result: &mut
     mask(result, &allowed);
 }
 
-fn mask(value: &mut Value, allowed: &BTreeMap<Uuid, bool>) {
+fn mask(value: &mut Value, allowed: &BTreeMap<Uuid, Seen>) {
     match value {
         Value::Array(items) => items.iter_mut().for_each(|item| mask(item, allowed)),
         Value::Object(fields) => {
-            if case_id(fields).is_some_and(|id| !allowed.get(&id).copied().unwrap_or(false))
+            let seen = case_id(fields).map(|id| allowed.get(&id).copied().unwrap_or_default());
+            if seen.is_some_and(|seen| !seen.reason) {
+                for key in ["exit_reason_code", "closed_reason"] {
+                    fields.remove(key);
+                }
+                fields.insert("site_manager_note".into(), json!(""));
+                fields.insert("dismissal_notice".into(), Value::Null);
+                for derived in ["involuntary", "notice_required"] {
+                    fields.insert(derived.into(), Value::Bool(false));
+                }
+                fields.insert("reason_withheld".into(), Value::Bool(true));
+            }
+            if seen.is_some_and(|seen| !seen.figures)
                 && let Some(Value::Object(package)) = fields.get_mut("settlement_package")
             {
                 for key in [
@@ -229,12 +256,31 @@ mod tests {
         let wide = granted(&f, Feature::EmployeeDirectoryRead, BranchScope::All);
         assert!(reads(&f, &wide, kind, &branchless.to_string()).await);
         let package = json!({"service_days":10,"average_wage_total_won":1,"average_daily_wage_milliwon":2,"severance_pay_won":3,"monthly_ordinary_wage_won":4,"ordinary_daily_wage_won":5,"statutory_daily_wage_milliwon":6,"statutory_basis":{"private":true},"insurance_loss_payload":{"private":true},"approval_payload":{"private":true},"certification_status":"CERTIFIED"});
-        let original = json!({"id":id,"employee_id":Uuid::new_v4(),"effective_exit_date":"2026-10-09","site_manager_note":"Public","branch_id":f.branches[1],"settlement_package":package});
+        let original = json!({"id":id,"employee_id":Uuid::new_v4(),"effective_exit_date":"2026-10-09","site_manager_note":"Quarrel","exit_reason_code":"PERSONAL","closed_reason":"Stays","involuntary":true,"notice_required":true,"dismissal_notice":{"reason_text":"Quarrel"},"branch_id":f.branches[1],"settlement_package":package});
         let mut result = original.clone();
         let manager = granted(&f, Feature::ExitSettlementManage, scope);
         mask_saved_result(&f.rt, &manager, &mut result).await;
         assert_eq!(result, original);
         mask_saved_result(&f.rt, &p, &mut result).await;
+        for key in ["exit_reason_code", "closed_reason"] {
+            assert_eq!(result.get(key), None);
+        }
+        assert_eq!(
+            [
+                &result["site_manager_note"],
+                &result["involuntary"],
+                &result["notice_required"],
+                &result["dismissal_notice"],
+                &result["reason_withheld"]
+            ],
+            [
+                &json!(""),
+                &json!(false),
+                &json!(false),
+                &Value::Null,
+                &json!(true)
+            ]
+        );
         let pay = &result["settlement_package"];
         assert_eq!(
             pay,

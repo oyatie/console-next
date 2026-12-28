@@ -5,7 +5,7 @@ use crate::{
     authz::{Tier, hr_reach_in, out_of_scope},
 };
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
-use console_platform_authz::{Feature, Principal};
+use console_platform_authz::{Feature, Principal, access::exit::REASON_READERS};
 use console_platform_db::with_audits;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
@@ -59,7 +59,7 @@ async fn read(
     if !super::access::may(tx, p, Feature::EmployeeDirectoryRead, id).await? {
         return Err(out_of_scope(p, Feature::EmployeeDirectoryRead));
     }
-    Ok(LifecycleCase {
+    let mut case = LifecycleCase {
         id,
         employee_id: employee,
         kind: row.try_get("kind")?,
@@ -71,7 +71,34 @@ async fn read(
         cancellation_reason: row.try_get("cancellation_reason")?,
         version: row.try_get("version")?,
         items: items(tx, p, id).await?,
-    })
+    };
+    if case.kind == "EXIT" && !reads_reason(tx, p, id).await? {
+        case.cancellation_reason = None;
+        let mut kept = Vec::with_capacity(case.items.len());
+        for item in case.items {
+            if !item.tells_reason
+                || super::write::holds_owner(tx, p, id, item.owner_line.as_deref()).await?
+            {
+                kept.push(item);
+            }
+        }
+        case.items = kept;
+    }
+    Ok(case)
+}
+
+/// Whether `p` reads why the person of an exit left.
+async fn reads_reason(
+    tx: &mut Transaction<'_, Postgres>,
+    p: &Principal,
+    id: Uuid,
+) -> Result<bool, HrError> {
+    for feature in REASON_READERS {
+        if super::access::may(tx, p, feature, id).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 async fn items(
@@ -86,7 +113,7 @@ async fn items(
       CASE WHEN i.due_disposition<>'UNKNOWN' THEN (i.due_date-local.today)::bigint END AS due_in_days,\
       i.due_disposition,i.due_rule_ref,i.opens_rule_ref,\
       i.due_basis||jsonb_build_object('instrument',t.instrument_ko,'article',t.article_ko,'legal_review_required',i.legal AND COALESCE(s.recording_held,ct.release_disposition='HOLD')) AS basis,\
-      i.blocks_close,i.observed_ref,i.exception_id,CASE WHEN filing.listed THEN i.filing_obligation_id END AS filing_obligation_id,i.version \
+      i.blocks_close,i.observed_ref,i.exception_id,CASE WHEN filing.listed THEN i.filing_obligation_id END AS filing_obligation_id,i.version,t.variants IS NOT NULL AS tells_reason \
       FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id \
       JOIN case_templates ct ON ct.template_key=c.template_key AND ct.version=c.template_version \
       LEFT JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND t.item_key=i.item_key \

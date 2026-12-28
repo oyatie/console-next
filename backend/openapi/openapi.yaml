@@ -52258,6 +52258,11 @@ components:
         closed_reason:
           type: string
           description: Present on REJECTED/CANCELLED cases.
+        reason_withheld:
+          type: boolean
+          description: Present and true when the reader has no part in the exit (keeps neither the person's HR record nor
+            reports, confirms or settles exits). site_manager_note is then empty, exit_reason_code and closed_reason are omitted,
+            dismissal_notice is null, and involuntary and notice_required read false whatever the reason is.
         settlement_package:
           $ref: '#/components/schemas/EmployeeExitSettlementPackage'
         exit_lifecycle_event_id:
@@ -54498,6 +54503,10 @@ components:
           description: System-authored comment catalog code; absent on legacy or user-written notes.
         comment:
           type: string
+        reason_withheld:
+          type: boolean
+          description: Present and true on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody with no part in it.
+            comment is then empty, and reason_code, comment_code, failure_code and failure_reason are omitted.
         signoffs:
           $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
         created_by:
@@ -61075,6 +61084,7 @@ components:
           format: "int64"
         items:
           type: "array"
+          description: "The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and cancellation_reason is null."
           items:
             "$ref": "#/components/schemas/LifecycleCaseItem"
     LifecycleCaseItem:

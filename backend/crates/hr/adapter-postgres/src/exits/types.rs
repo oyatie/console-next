@@ -158,6 +158,10 @@ pub struct EmployeeExitCaseResponse {
     pub closed_at: Option<OffsetDateTime>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_reason: Option<String>,
+    /// The reader has no part in the exit: the note is empty, both reasons are omitted and the two
+    /// flags derived from the reason read false. Omitted when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reason_withheld: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settlement_package: Option<EmployeeExitSettlementPackageResponse>,
     /// The TERMINATE lifecycle event HR confirmation recorded, and its state:
@@ -304,6 +308,7 @@ impl EmployeeExitCaseResponse {
     #[must_use]
     pub fn for_reader(mut self, principal: &Principal) -> Self {
         super::notice::mask_for_reader(&mut self, principal);
+        super::reason_reader::mask_for_reader(&mut self, principal);
         let pay_reader =
             authorize_hr_scoped_write(principal, Feature::ExitSettlementManage, self.branch_id)
                 .is_ok();

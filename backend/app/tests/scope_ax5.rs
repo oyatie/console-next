@@ -30,6 +30,8 @@ mod data_health;
 mod entity_reads;
 #[path = "scope_ax5/entity_writes.rs"]
 mod entity_writes;
+#[path = "scope_ax5/exit_reason.rs"]
+mod exit_reason;
 #[path = "scope_ax5/exits.rs"]
 mod exits;
 #[path = "scope_ax5/export.rs"]

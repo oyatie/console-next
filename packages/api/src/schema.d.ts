@@ -23760,6 +23760,8 @@ export interface components {
             closed_at?: components["schemas"]["Timestamp"];
             /** @description Present on REJECTED/CANCELLED cases. */
             closed_reason?: string;
+            /** @description Present and true when the reader has no part in the exit (keeps neither the person's HR record nor reports, confirms or settles exits). site_manager_note is then empty, exit_reason_code and closed_reason are omitted, dismissal_notice is null, and involuntary and notice_required read false whatever the reason is. */
+            reason_withheld?: boolean;
             settlement_package?: components["schemas"]["EmployeeExitSettlementPackage"];
             /** @description The TERMINATE lifecycle event the HR confirmation recorded; null before HR confirmation (or when the employee was already EXITED by import). For a case a group transfer opened (exit_reason_code GROUP_TRANSFER), the GROUP_TRANSFER event; such a case starts HR_CONFIRMED, offers no cancel_exit or reject_exit (409 exit_case_follows_group_transfer), and is cancelled with the group transfer when it is withdrawn, replaced or rescinded. */
             exit_lifecycle_event_id: components["schemas"]["Uuid"] | null;
@@ -24794,6 +24796,8 @@ export interface components {
             /** @description System-authored comment catalog code; absent on legacy or user-written notes. */
             comment_code?: string | null;
             comment: string;
+            /** @description Present and true on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody with no part in it. comment is then empty, and reason_code, comment_code, failure_code and failure_reason are omitted. */
+            reason_withheld?: boolean;
             signoffs: components["schemas"]["EmployeeLifecycleSignoffs"];
             created_by: components["schemas"]["Uuid"];
             /** @description The recorder's display name, resolved server-side within the tenant; null when unknown. */
@@ -28323,6 +28327,7 @@ export interface components {
             cancellation_reason: string | null;
             /** Format: int64 */
             version: number;
+            /** @description The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and cancellation_reason is null. */
             items: components["schemas"]["LifecycleCaseItem"][];
         };
         LifecycleCaseItem: {
