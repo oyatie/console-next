@@ -38,6 +38,13 @@ the journey specs, a pull request runs one (`e2e/performance/home-inbox.spec.ts`
 (`e2e/first-run-solo.spec.ts`, `e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in
 the nightly production run (`.github/workflows/e2e-live.yml`).
 
+Most database tests start from a copy of a migrated database: `scripts/backend-tests.mjs --db` applies the branch's
+migrations once to `template1`, and sqlx then only compares checksums. Tests with `migrations = false` or a bare
+`#[sqlx::test]` run first, on an empty one. A test that creates its own database names `TEMPLATE template0`, and a
+query on `pg_locks` filters by database, because a table has the same id in every copy. A run fails when its copies
+leave a server role changed. After a killed run, `node scripts/test-database-template.mjs empty` makes new databases
+start empty again.
+
 The nightly production run tests the `dev` tip at the moment it starts. A green `dev` push platform run wakes it as
 soon as that run ends, so the tip is proven once its images exist; the wake plans only while that run's commit is
 still the tip, and a wake from any other platform run plans nothing and queues alone. It is also scheduled at 10:07

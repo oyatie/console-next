@@ -132,7 +132,7 @@ export const koEmpRec: Record<keyof typeof enEmpRec, string> = {
   "empRec.import.step.preview": "사전 검증",
   "empRec.import.step.done": "반영 완료",
   "empRec.import.sectionLabel": "인사기록 항목",
-  "empRec.import.fileLabel": "CSV · TSV 파일",
+  "empRec.import.fileLabel": "CSV · TSV 파일 (1,000행까지)",
   "empRec.import.pasteLabel": "시트 붙여넣기 (CSV · TSV)",
   "empRec.import.exportTitle": "서식 · 현재 기록 내려받기",
   "empRec.import.purposeLabel": "내려받기 목적",

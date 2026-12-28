@@ -3,6 +3,7 @@ import { t } from "@console/i18n";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { RecordRows } from "../../../ui/record/rows";
 import { errorCode } from "../api/record";
+import { conflictHead } from "../present";
 import { Banner } from "../../../ui/banner/banner";
 import s from "./card.module.css";
 
@@ -11,7 +12,7 @@ import s from "./card.module.css";
  * the typed value is kept; the three values sit side by side (as opened · now · mine) and the way on is chosen, with
  * no default: send mine against the new state, or drop it. The code and the person's request id stay in the details line.
  */
-export function SheetConflict({ field, opened, now, mine, error, onChoose }: { field: string; opened: string; now: string; mine: string; error: unknown; onChoose: (keep: boolean | null) => void }) {
+export function SheetConflict({ field, opened, now, mine, error, onChoose }: { field: string; opened: string; now: string; mine: string; error: unknown; onChoose: (keep: boolean) => void }) {
   const [pick, setPick] = useState<string | null>(null);
   const rows = [
     { id: "opened", label: t("empFix.conflict.opened"), value: opened },
@@ -20,7 +21,7 @@ export function SheetConflict({ field, opened, now, mine, error, onChoose }: { f
   ];
   return (
     <div className={s.scrollBox} role="alert">
-      <Banner tone="danger" title={t("empFix.conflict.title", { field })}>
+      <Banner tone="danger" title={conflictHead(error, field)}>
       <p className={s.note}>{t("empFix.conflict.kept")}</p>
       <RecordRows label={t("empFix.conflict.table")} rows={rows} rowId={(r) => r.id} columns={[{ header: "", cell: (r) => r.label }, { header: t("empFix.conflict.value"), cell: (r) => (r.id === "opened" ? r.value : <b>{r.value}</b>) }]} />
       <ChoiceField

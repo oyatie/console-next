@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/db-tests.yml
       - scripts/backend-tests.mjs
+      - scripts/test-database-template.mjs
       - scripts/check-payroll-release-gate.mjs
       - scripts/with-test-seaweedfs.sh
       - deploy/dev/postgres-init.sh
@@ -287,6 +288,8 @@ jobs:
           }
           JS
       - name: Run duration shard
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: bash scripts/with-test-seaweedfs.sh node scripts/backend-tests.mjs --db --shard "${{ matrix.shard }}/4" --timings .cache/db-test-timings/timings.json --binaries "$RUNNER_TEMP/db-test-binaries"
       - name: Verify SeaweedFS compliance retention
         if: ${{ !cancelled() && matrix.shard == 1 }}

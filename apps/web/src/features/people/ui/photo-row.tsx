@@ -42,7 +42,7 @@ export function PhotoRow({ c, quick }: { c: Card; quick: Quick }) {
             field={label}
             edit={photo ? "edit" : "add"}
             onEdit={() => setOpen(true)}
-            end={photo ? { verb: c.setup ? "delete" : "void", onPress: () => quick.save(label, { photo: null }, { photo: photo.upload_id }) } : undefined}
+            end={photo ? { verb: c.setup ? "delete" : "void", onPress: () => quick.remove(label, { photo: null }, { photo: photo.upload_id }, c.at) } : undefined}
           />
         )
       }
@@ -54,10 +54,11 @@ export function PhotoRow({ c, quick }: { c: Card; quick: Quick }) {
 }
 
 function PhotoSheet({ c, replace, onClose }: { c: Card; replace: boolean; onClose: () => void }) {
+  const [at] = useState(c.at);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const run = useCommand({
-    run: () => uploadPhoto(c.e.id, c.e.updated_at, file!, (status) => t("empPhoto.putFailed", { status })),
+    run: () => uploadPhoto(c.e.id, at, file!, (status) => t("empPhoto.putFailed", { status })),
     invalidates: ["/api/v1/employees"],
     settle: true,
     onSuccess: onClose,

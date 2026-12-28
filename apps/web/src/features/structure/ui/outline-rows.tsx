@@ -2,6 +2,7 @@ import { useInlineUnitValues } from "../../../reference/org/ui/use-inline-unit-v
 import type { InlineUnitValues } from "../../../reference/org/api";
 import { EntityName } from "../../../reference/entity/ui/entity-name";
 import { useEffect, useState, type KeyboardEvent } from "react";
+import { useOpenedAt } from "../../../lib/react/use-opened";
 import { ChevronDown, ChevronRight, GripVertical } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
@@ -109,9 +110,9 @@ export function OutlineRows(p: {
       asOf={s.asOf}
       pending={p.cmd.pending}
       renaming={renaming}
-      onSave={(name, date, done) => {
+      onSave={(name, date, done, at) => {
         if (!renaming) return g.create(parent, name, date, done);
-        g.rename(renaming, name, date, () => { done(); p.setEdit(null); });
+        g.rename(renaming, name, date, at, () => { done(); p.setEdit(null); });
       }}
       onIndent={(dir) => {
         if (renaming || edit?.kind !== "new") return;
@@ -191,17 +192,18 @@ const pathHas = (s: Structure, n: ChartNode, id: string): boolean => {
   return false;
 };
 
-export function InlineUnitInput({ parent, renaming, setup = true, asOf, pending, onSave, onIndent, onDone }: { parent: ChartNode; renaming?: ChartNode; setup?: boolean; asOf?: string; pending: boolean; onSave: (name: string, values: InlineUnitValues, done: () => void) => void; onIndent?: (dir: 1 | -1) => void; onDone: () => void }) {
+export function InlineUnitInput({ parent, renaming, setup = true, asOf, pending, onSave, onIndent, onDone }: { parent: ChartNode; renaming?: ChartNode; setup?: boolean; asOf?: string; pending: boolean; onSave: (name: string, values: InlineUnitValues, done: () => void, at: number) => void; onIndent?: (dir: 1 | -1) => void; onDone: () => void }) {
   const state = useInlineUnitValues(setup, asOf, renaming ? "rename" : "create");
   const [baseParent, setBaseParent] = useState(parent);
   const [baseRenaming] = useState(renaming);
+  const opened = useOpenedAt(renaming?.name, renaming?.version ?? 1);
   if (!pending && baseParent !== parent) setBaseParent(parent);
   const [name, setName] = useState(baseRenaming?.name ?? "");
   const trimmed = name.trim();
   const clash = trimmed && nameClash(baseParent, trimmed, baseRenaming?.id);
   const save = (send = true) => {
     if (baseRenaming && trimmed === baseRenaming.name) return onDone();
-    if (trimmed && !clash && !pending && state.attempt()) onSave(trimmed, { ...state.values, submit: send }, () => setName(""));
+    if (trimmed && !clash && !pending && state.attempt()) onSave(trimmed, { ...state.values, submit: send }, () => setName(""), opened.at);
   };
   return (
     <span className={css.edit}>

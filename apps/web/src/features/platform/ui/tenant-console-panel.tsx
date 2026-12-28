@@ -257,22 +257,20 @@ function RemoveAndEraseRow({
     </>
   );
 
+  const request = eraseData?.request;
+  const erasing = Boolean(request && !request.cancelled_at && !request.erased_at);
   const renderWithRemove = (eraseSlots: EraseRenderSlots) =>
-    org.removable === true ? (
+    erasing ? (
+      renderRow(null, null, eraseSlots)
+    ) : org.removable === true ? (
       renderRow(
-        <Button size="sm" onClick={onRemove}>
-          {t("tenants.remove", { org: org.name })}
-        </Button>,
+        <Button size="sm" onClick={onRemove}>{t("tenants.remove", { org: org.name })}</Button>,
         null,
         eraseSlots,
       )
     ) : (
       <DisabledReason
-        control={(p) => (
-          <Button size="sm" {...p}>
-            {t("tenants.remove", { org: org.name })}
-          </Button>
-        )}
+        control={(p) => <Button size="sm" {...p}>{t("tenants.remove", { org: org.name })}</Button>}
         reason={t(
           org.removal_refusal === "blocked_legal_hold"
             ? "tenants.remove.legalHold"

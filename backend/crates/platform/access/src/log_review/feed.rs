@@ -133,6 +133,7 @@ pub async fn get(s: &AccessService, p: Principal, q: Query) -> AccessResult<Valu
         let ids: Vec<_> = keys.iter().map(|r| r.event_id).collect();
         let mut sql = sqlx::QueryBuilder::new(format!(
             "SELECT a.id,a.actor,a.created_at,a.occurred_at,COALESCE(a.actor_display,u.display_name,'') AS actor_name,\
+             a.actor_display IS NULL AND audit_actor_erased(a.actor) AS actor_erased,\
              COALESCE(a.principal_type,a.after_snap->>'principal_type','') AS principal_type,a.action,a.target_type,COALESCE((a.after_snap->>'subject_count')::bigint,0) AS subject_count,\
              a.ip,{outcome} AS outcome,a.after_snap->>'export_purpose' AS export_purpose,(a.after_snap->>'row_count')::bigint AS row_count \
              FROM ordinary_audit_events a LEFT JOIN person_accounts_current u ON u.org_id=a.org_id AND u.id=a.actor \
@@ -154,7 +155,7 @@ pub async fn get(s: &AccessService, p: Principal, q: Query) -> AccessResult<Valu
             items.push(json!({
                 "event_id":id,"created_at":row.try_get::<OffsetDateTime,_>("created_at")?.format(&Rfc3339).map_err(AccessError::internal)?,
                 "occurred_at":row.try_get::<OffsetDateTime,_>("occurred_at")?.format(&Rfc3339).map_err(AccessError::internal)?,
-                "actor_id":actor,"actor_name":row.try_get::<String,_>("actor_name")?,
+                "actor_id":actor,"actor_name":row.try_get::<String,_>("actor_name")?,"actor_erased":row.try_get::<bool,_>("actor_erased")?,
                 "principal_type":row.try_get::<String,_>("principal_type")?,"action":row.try_get::<String,_>("action")?,
                 "target_type":row.try_get::<String,_>("target_type")?,"subject_count":row.try_get::<i64,_>("subject_count")?,
                 "ip":row.try_get::<Option<String>,_>("ip")?,"outcome":row.try_get::<String,_>("outcome")?,

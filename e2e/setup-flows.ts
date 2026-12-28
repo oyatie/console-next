@@ -342,6 +342,9 @@ export async function tenantWithExecutive(browser: Browser, slug: string, name: 
   return t;
 }
 
+/** The staffed tenant's department and the team under it. */
+export const STAFFED = { division: "인사부", team: "채용팀" };
+
 /**
  * A tenant ready for staffing, built in its setup phase on the chart: workplace 본사 › 부서 인사부 › 채용팀 (each
  * applies at once, no approval); every employee's home branch is the workplace's own. Then it operates.
@@ -350,8 +353,8 @@ export async function staffedTenant(browser: Browser, slug: string, name: string
   const t = await tenantInSetup(browser, slug, name, false, "본사");
   const { admin } = t;
   await go(admin, "/org");
-  await addDepartments(admin, "본사", ["인사부"]);
-  await addDepartments(admin, "인사부", ["채용팀"]);
+  await addDepartments(admin, "본사", [STAFFED.division]);
+  await addDepartments(admin, STAFFED.division, [STAFFED.team]);
   await startOperations(admin);
   return t;
 }

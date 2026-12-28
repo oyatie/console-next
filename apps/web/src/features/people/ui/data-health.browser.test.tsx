@@ -144,3 +144,47 @@ test.each([
   }));
   expect(overlaps).toEqual([]);
 }, 60_000);
+
+test("a detail a colleague recorded first is left as it is, and the screen says who and what was typed once the pane has gone on", async () => {
+  await dh.open();
+  await dh.act(visaName(), listed(2)).click();
+  await dh.pane().getByRole("combobox", { name: visaName() }).selectOption("E-9");
+  // The colleague's save lands between the opening and the press: the server judges by the record's version.
+  await dh.page.route("**/api/v1/employees/*", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    dh.now.sent.push({ person: 0, changes: {} });
+    dh.now.gaps = dh.now.gaps.map((gap) => ({ ...gap, who: gap.who.filter((n) => n !== 1) }));
+    return route.fulfill({ status: 409, json: { error: { code: "conflict", message: "" } } });
+  });
+  await dh.page.route("**/api/v1/employees/*/corrections*", (route) =>
+    route.fulfill({ json: { items: [{ field: "residence_status", actor_name: NAMES[3], recorded_at: "2026-11-10T00:00:01Z" }], next_cursor: null } }));
+  await dh.save().click();
+  await element(dh.person(2)).toBeVisible();
+  const said = dh.page.getByRole("alert").filter({ hasText: t("empCard.quick.left", { field: visaName() }) });
+  await element(said).toContainText(NAMES[3]!);
+  await element(said).toContainText("E-9");
+}, 60_000);
+
+test("a change nobody can tell is said first, and the next press goes over it", async () => {
+  await dh.open();
+  await dh.act(visaName(), listed(2)).click();
+  await dh.pane().getByRole("combobox", { name: visaName() }).selectOption("E-9");
+  const versions: string[] = [];
+  await dh.page.route("**/api/v1/employees/*", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    versions.push((route.request().postDataJSON() as { expected_updated_at: string }).expected_updated_at);
+    if (versions.length > 1) return route.fallback();
+    dh.now.sent.push({ person: 0, changes: {} });
+    return route.fulfill({ status: 409, json: { error: { code: "conflict", message: "" } } });
+  });
+  await dh.page.route("**/api/v1/employees/*/corrections*", (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
+  const reads = () => dh.now.asked.filter((url) => url.pathname === `/api/v1/employees/${id(1)}`).length;
+  const before = reads();
+  await dh.save().click();
+  await element(dh.page.getByRole("alert").filter({ hasText: t("empCard.quick.left", { field: visaName() }) })).toBeVisible();
+  // Read once to judge the refusal and once more for the pane, which then holds the version the next press goes over.
+  await expect.poll(reads).toBeGreaterThanOrEqual(before + 2);
+  await dh.save().click();
+  await element(dh.person(2)).toBeVisible();
+  expect(versions).toEqual(["2026-11-10T00:00:00Z", "2026-11-10T00:00:01Z"]);
+}, 60_000);

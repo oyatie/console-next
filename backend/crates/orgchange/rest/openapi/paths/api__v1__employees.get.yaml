@@ -79,7 +79,27 @@ parameters:
   required: false
   schema:
     $ref: '#/components/schemas/Uuid'
-  description: Only employees bound to this OrgUnit (direct members; child units are not included).
+  description: Only employees bound to this OrgUnit (direct members, unless include_sub_units is true).
+- name: include_sub_units
+  in: query
+  required: false
+  schema:
+    type: boolean
+  description: true also takes the people of every unit under org_unit_id.
+- name: hired_from
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+  description: Only employees hired on this day or later.
+- name: hired_to
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+  description: Only employees hired on this day or earlier.
 - name: legal_entity_id
   in: query
   required: false

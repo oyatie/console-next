@@ -7,5 +7,5 @@ import { RosterSavedViews } from "./roster-saved-views";
 
 export default function RosterSavedViewsGallery() {
   const [filters, setFilters] = useState<EmployeeViewFilters>({ status: "ON_LEAVE", sort: "-hire_date" });
-  return <Section title={t("directoryViews.open")}><RosterSavedViews filters={filters} onApply={setFilters} /></Section>;
+  return <Section title={t("directoryViews.open")}><RosterSavedViews filters={filters} hired onApply={setFilters} /></Section>;
 }

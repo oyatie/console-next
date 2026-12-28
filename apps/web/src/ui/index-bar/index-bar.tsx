@@ -30,7 +30,9 @@ export function IndexBar({
 }) {
   return (
     <div className={s.bar} role="region" aria-label={label}>
+      {/* With no letters the row stays, so the list under it does not move. */}
       <div className={s.start}>
+        {items.length > 0 ? <>
         <bdi className={s.label}>{label}</bdi>
         <div className={s.letters} role="group" aria-label={label}>
           {items.map(item => {
@@ -49,6 +51,7 @@ export function IndexBar({
             );
           })}
         </div>
+        </> : null}
       </div>
       {range != null || prev || next ? (
         <div className={s.end}>

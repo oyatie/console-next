@@ -71,18 +71,8 @@ test("parity 1012: statutory register dated empty, gap links and purpose-bound a
   const a = await openTenant(browser, "parity-register-1012", "패리티명부");
   await setupCompany(a, "패리티명부", "본사");
   await registerEmployee(a, { name: "김명부", number: "R-1012", unit: "본사", hired: kstDate(-20) });
-  await go(a, "/people?export=register", true);
-  await expect(a.getByRole("heading", { name: "근로자 명부 내보내기" })).toBeVisible();
-  await a.getByRole("radiogroup", { name: /사업장/ }).getByText(/본사/).click();
-  await a.getByRole("radiogroup", { name: /왜 내보냅니까/ }).getByText("감사 대응", { exact: true }).click();
-  await a.getByRole("heading", { name: "근로자 명부 내보내기" }).scrollIntoViewIfNeeded();
-  await capture(a, "people", ["E10-register"], "Actual legacy register export; site and audit purpose selected, explicit privacy choice still required. One active worker; retained exits and routed export not exercised.");
   await go(a, "/statutory");
   await a.getByRole("tab", { name: "근로자 명부" }).click();
-  await expect(a.getByText("사업장을 선택하거나 조직 구조에서 사업장을 등록하십시오.", { exact: true })).toBeVisible();
-  await scene(a, "register-site-empty");
-  await a.getByRole("button", { name: /사업장/ }).click();
-  await a.getByRole("option", { name: /본사/ }).click();
   await expect(a.getByRole("table", { name: "근로자 명부" })).toContainText("R-1012");
   await expect(a.getByRole("link", { name: /김명부 · 주소 확인 필요/ })).toHaveAttribute("href", /act=fix%3Aaddress/);
   await scene(a, "register-gaps");

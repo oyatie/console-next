@@ -91,6 +91,7 @@ export const enPayrollEnterprise = {
   "payroll.exports.bank.transferCount": "Eligible transfers",
   "payroll.exports.bank.totalTransfer": "Total transfer",
   "payroll.exports.bank.excludedCount": "Excluded",
+  "payroll.exports.bank.doubtCount": "Bank to check",
   "payroll.exports.bank.exclusionsTitle": "Excluded lines",
   "payroll.exports.bank.exclusionReason": "Exclusion reason",
   "payroll.exports.bank.reason.OPEN_EXCEPTION": "An exception is still open",

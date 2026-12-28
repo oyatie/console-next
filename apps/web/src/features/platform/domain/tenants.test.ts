@@ -32,6 +32,8 @@ test("needsAttention, tenantKpiCounts, filterTenants, and sortTenants handle Con
   expect(needsAttention(orgs[0]!)).toBe(false);
   expect(needsAttention(orgs[1]!)).toBe(true);
   expect(needsAttention(orgs[2]!)).toBe(true);
+  expect(needsAttention({ ...orgs[0]!, status: "ARCHIVED" })).toBe(false);
+  expect(needsAttention({ ...orgs[0]!, status: "ARCHIVED", erase_notice: "OVERDUE" })).toBe(true);
   expect(tenantKpiCounts(orgs)).toEqual({ all: 3, active: 2, suspended: 1, archived: 0, attention: 2 });
   expect(filterTenants(orgs, { q: "", statuses: new Set(), lifecycles: new Set(), groupFilter: "__none__", attentionOnly: true }).map((o) => o.id)).toEqual(["2"]);
   expect(sortTenants(orgs, "name", "asc").map((o) => o.id)).toEqual(["2", "1", "3"]);

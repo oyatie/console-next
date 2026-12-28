@@ -270,6 +270,7 @@ test.each([
   ["org_change_waiting", "org_change", "/org/changes/record"],
   ["org_change_scheduled", "org_change", "/org/changes/record"],
   ["contract_renewal", "employee", "/people/record?act=CONTRACT_RENEWAL"],
+  ["residence_ending", "employee", "/people/record#s1"],
   ["hr_request", "change_request", "/people/requests?sel=record"],
   ["hr_exit_confirm", "exit_case", "/people/exits/record?act=confirm_exit"],
   ["hr_exit_confirm_hq", "exit_case", "/people/exits/record?act=confirm_exit_hq"],

@@ -44,7 +44,10 @@ beforeAll(async () => {
           // window.rerender: the page renders again (a read landing, a live change) with nothing new for the bar.
           const [, setTick] = useState(0);
           window.rerender = () => setTick(n => n + 1);
-          return h('main',null,h(RosterBulk,{ key:mount, sel:everyone, rows:[], total:${TOTAL}, query:{}, onClear:()=>{} }));
+          // window.pick: these people are ticked, and the list shows those.
+          const [view, setView] = useState({ sel:everyone, rows:[] });
+          window.pick = (ids, rows) => { setView({ sel:{ kind:'ids', ids:new Set(ids) }, rows }); setMount(n => n + 1); };
+          return h('main',null,h(RosterBulk,{ key:mount, ...view, total:${TOTAL}, query:{}, onClear:()=>{} }));
         }
         const people = createRoute({ getParentRoute:()=>root, path:'people', component:Bar });
         // The grid's route takes a moment to load, as a served route does, so the page renders while the move is pending.
@@ -165,4 +168,24 @@ test("a select-all opens the bulk grid with one navigation", async () => {
   await dom(page.getByText("bulk grid workspace", { exact: true })).toBeVisible();
   await page.waitForTimeout(300);
   expect(await navigations() - before).toBe(1);
+}, 60_000);
+
+// The list opens anew after a record was looked at: it still knows whom it showed when they were ticked.
+test("an act on people out of sight says who they are, and how many it has no name for", async () => {
+  answer = async () => everyone(TOTAL);
+  await open();
+  const [first, second, third, never] = [1, 2, 3, 4].map(personAt);
+  const pick = (ids: string[], rows: object[]) => page.evaluate(([ids, rows]) => (window as unknown as { pick: (ids: unknown, rows: unknown) => void }).pick(ids, rows), [ids, rows] as const);
+  const said = async (count: number, text: string) => {
+    await page.getByRole("button", { name: t("crud.bulkCancel.open", { count }), exact: true }).click();
+    await dom(page.getByRole("dialog")).toContainText(text);
+    await page.keyboard.press("Escape");
+    await dom(page.getByRole("dialog")).toHaveCount(0);
+  };
+  await dom(page.getByRole("button", { name: t("crud.bulkCancel.open", { count: TOTAL }), exact: true })).toBeVisible();
+  await pick([never!.id], [third!]);
+  await said(1, t("roster.selection.unseen", { names: "", named: 0, more: 1 }));
+  await pick([first!.id], [first!, second!]);
+  await pick([first!.id, second!.id, never!.id], [third!]);
+  await said(3, t("roster.selection.unseen", { names: "Person 1, Person 2", named: 2, more: 1 }));
 }, 60_000);

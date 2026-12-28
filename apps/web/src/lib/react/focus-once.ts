@@ -5,3 +5,8 @@ export const focusOnce = (el: HTMLElement | null) => {
     el.focus();
   }
 };
+
+/** A ref that puts the focus in the first field of a form just opened, or its first input, unless something in the form has it by then. */
+export const focusOnOpen = (el: HTMLElement | null) => {
+  if (el && !el.closest('[role="dialog"]')?.contains(document.activeElement)) (el.matches("input") ? el : el.querySelector("input"))?.focus();
+};

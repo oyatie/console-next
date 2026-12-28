@@ -11,12 +11,12 @@ use console_ontology_canonical_adapter_postgres::employee_correction::{
 };
 use console_ontology_canonical_adapter_postgres::employee_void::include_voided;
 use http::StatusCode;
-use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::head::LockedEmployee;
+use super::ledger::{ledger_old, ledger_other_records, ledger_value};
 use super::profile::{self, PROFILE_FIELDS};
 use super::refusal;
 use crate::HrError;
@@ -185,24 +185,6 @@ async fn check_record(
     Ok(())
 }
 
-/// The ledger's old value: NULL for a first recording; a register item's
-/// address or career list as JSON.
-fn ledger_old(head: &LockedEmployee, field: &str) -> Option<serde_json::Value> {
-    head.current(field)
-        .map(|old| ledger_value(field, Some(old)))
-}
-
-/// A stored value as the ledger (and a bulk plan's comparison) sees it.
-pub(crate) fn ledger_value(field: &str, value: Option<&str>) -> serde_json::Value {
-    if register_facts::is_register_field(field) {
-        register_facts::ledger_value(field, value)
-    } else if personal_facts::is_personal_field(field) {
-        personal_facts::ledger_value(field, value)
-    } else {
-        json!(value)
-    }
-}
-
 /// Applies normalized `(field, value)` pairs to the locked record and writes
 /// one ledger row per field. Returns the new `updated_at`.
 pub(crate) async fn apply_fields_in_tx(
@@ -328,5 +310,6 @@ pub(crate) async fn apply_fields_in_tx(
         .execute(tx.as_mut())
         .await?;
     }
+    ledger_other_records(tx, org, &[employee_id]).await?;
     Ok(updated_at)
 }

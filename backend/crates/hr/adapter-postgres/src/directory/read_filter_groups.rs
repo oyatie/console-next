@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::read_as_of;
 use super::read_filters::{EmployeeListFilters, FacetGroup};
+use crate::authz::push_subtree;
 use sqlx::{Postgres, QueryBuilder};
+use time::Date;
 
 /// Employee is currently within an active, unconfirmed probation window.
 pub(crate) const IN_PROBATION: &str = "(p.probation_end_date IS NOT NULL AND p.probation_confirmed_at IS NULL AND p.probation_end_date >= entity_today())";
 
 /// Employee has no recorded statutory register address.
 pub(crate) const ADDRESS_MISSING: &str = "(NOT EXISTS (SELECT 1 FROM employee_register_facts rf WHERE rf.org_id = e.org_id AND rf.employee_id = e.id AND rf.address_id IS NOT NULL))";
+
+/// The person's org unit id as text; an older placement holds it where the name belongs.
+pub(crate) fn unit_of(as_of: Option<Date>) -> &'static str {
+    match as_of {
+        Some(_) => "COALESCE(ao.org_unit_id::text, ao.org_unit)",
+        None => "COALESCE(e.org_unit_id::text, e.org_unit)",
+    }
+}
 
 impl EmployeeListFilters {
     /// One facet group's filters as a boolean expression (`TRUE` when none
@@ -40,6 +50,19 @@ impl EmployeeListFilters {
                 if let Some(workplace_id) = self.workplace_id {
                     and(builder, "ea.workplace_id = ");
                     builder.push_bind(workplace_id);
+                }
+            }
+            FacetGroup::OrgUnit => {
+                if let Some(org_unit_id) = self.org_unit_id {
+                    and(builder, unit_of(self.as_of));
+                    if self.include_sub_units {
+                        builder.push(" IN (SELECT unit::text FROM ");
+                        push_subtree(builder, &[org_unit_id]);
+                        builder.push(" AS subtree(unit))");
+                    } else {
+                        builder.push(" = ").push_bind(org_unit_id);
+                        builder.push("::text");
+                    }
                 }
             }
             FacetGroup::Review => {
