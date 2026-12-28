@@ -3,6 +3,12 @@ type: object
 description: A salary bank account as shown without a reveal. The number itself is never in this object.
 required: [bank_code, bank_name, account_last4, holder_name, source, recorded_at]
 properties:
+  doubt:
+    type: string
+    enum: [NAME_DIFFERS, UNKNOWN_CODE]
+    description: >-
+      The bank's name and code do not fit together, or the code is on no list. Absent when they fit; optional for older
+      servers. Nothing is changed by it.
   bank_code:
     type: string
     pattern: '^[0-9]{3}$'

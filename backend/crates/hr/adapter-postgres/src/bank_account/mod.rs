@@ -5,6 +5,7 @@
 //! place, and leaves an access record that never holds the number.
 
 mod access;
+mod doubt;
 mod guard;
 mod payroll_notice;
 mod record;
@@ -18,6 +19,7 @@ pub mod transfer;
 use console_hr_domain::personal::bank_account::{AccountNumber, bank_code, bank_name, holder_name};
 use console_platform_authz::{Principal, access::Level};
 use console_platform_db::with_audits;
+use console_refdata::bank::Doubt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::OffsetDateTime;
@@ -25,6 +27,7 @@ use uuid::Uuid;
 
 pub use access::{bank_edited_in_tx, bank_editor_in_tx};
 pub(crate) use access::{bank_level_at, out_of_scope};
+pub(crate) use doubt::doubtful_pairs_in_tx;
 pub(crate) use guard::precheck_seal;
 pub use guard::write_binding;
 pub use second::SecondConfirm;
@@ -50,6 +53,9 @@ pub struct MaskedAccount {
     pub recorded_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     pub confirmed_at: Option<OffsetDateTime>,
+    /// The bank's name and code do not fit together, or the code is on no list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<Doubt>,
 }
 
 #[derive(Debug, Serialize)]

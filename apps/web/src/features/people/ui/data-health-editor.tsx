@@ -47,7 +47,7 @@ export function HealthEditor({ c, field, name, focus, onLost }: { c: Card; field
     : value ? <ValueForm c={c} field={value} name={name} onLost={onLost} />
     : field === "career" ? <CareerForm c={c} name={name} onLost={onLost} />
     : field === "rrn_missing" ? <RrnEntry employeeId={c.e.id} who={who} />
-    : field === "bank_account_missing" ? <BankAccountField employeeId={c.e.id} who={who} />
+    : field === "bank_account_missing" || field === "bank_account_check" ? <BankAccountField employeeId={c.e.id} who={who} />
     : field === "contract_wage_missing" ? <WageForm c={c} />
     : field === "unplaced" || field === "department_missing" ? <PlaceForm c={c} department={field === "department_missing"} />
     : renewed(field) ? <Link to="/people/$id" params={{ id: c.e.id }} search={{ act: "CONTRACT_RENEWAL" }} className={buttonClass("secondary", { size: "sm" })}>{t("dataHealth.pane.renew")}</Link>

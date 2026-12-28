@@ -7,6 +7,7 @@
 //! already leaves that amount out, so the rest of the line is paid. Holds no
 //! account number: the transfer file opens the sealed accounts at generation.
 
+use console_refdata::bank::{Doubt, check};
 use serde::Serialize;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
@@ -27,6 +28,12 @@ pub struct BankTransferItem {
     pub bank_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account_last4: Option<String>,
+    /// The account's bank code and what is doubtful about it beside the bank's name: the file
+    /// carries the code alone, so whoever sends it is told here. The person is paid all the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bank_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<Doubt>,
     pub net_pay_won: i64,
     pub payment_memo: String,
     /// The version of the account the file pays (its `recorded_at`), kept in the file's record.
@@ -57,6 +64,16 @@ pub struct BankTransferBatch {
     pub excluded_count: usize,
     pub items: Vec<BankTransferItem>,
     pub excluded: Vec<BankTransferExclusion>,
+}
+
+impl BankTransferBatch {
+    /// Leaves out the accounts, for a reader who may not see them.
+    pub fn hide_accounts(&mut self) {
+        for item in &mut self.items {
+            (item.bank_name, item.account_last4) = (None, None);
+            (item.bank_code, item.doubt) = (None, None);
+        }
+    }
 }
 
 /// What the run's bank transfer file pays and what it leaves unpaid, for the run detail.
@@ -162,7 +179,7 @@ pub async fn load_bank_transfer_batch_in_tx(
                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS department,
                -- The sealed store decides, as it stands now: an account entered after the roster
                -- was taken counts, and the roster's boolean does not.
-               b.bank_name, b.account_last4,
+               b.bank_name, b.account_last4, b.bank_code,
                to_char(b.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS account_version,
                -- A change the employee reported is paid by no file until it is entered again or
                -- the employee confirms it, whatever the tenant's setting and the exit settlement.
@@ -207,6 +224,7 @@ pub async fn load_bank_transfer_batch_in_tx(
         let employee_name: String = row.try_get("employee_name")?;
         let calc_status: String = row.try_get("calculation_status")?;
         let bank_name: Option<String> = row.try_get("bank_name")?;
+        let bank_code: Option<String> = row.try_get("bank_code")?;
         let account_confirmed: bool = row.try_get("account_confirmed")?;
         let account_reported: bool = row.try_get("account_reported")?;
         let has_open_exception: bool = row.try_get("has_open_exception")?;
@@ -253,6 +271,9 @@ pub async fn load_bank_transfer_batch_in_tx(
             employee_name,
             department: row.try_get("department")?,
             bank_account_registered: true,
+            doubt: (bank_code.as_deref().zip(bank_name.as_deref()))
+                .and_then(|(code, name)| check(code, name)),
+            bank_code,
             bank_name,
             account_last4: row.try_get("account_last4")?,
             net_pay_won,
@@ -305,6 +326,8 @@ mod tests {
                     bank_account_registered: true,
                     bank_name: None,
                     account_last4: None,
+                    bank_code: None,
+                    doubt: None,
                     net_pay_won,
                     payment_memo: "PAYROLL".into(),
                     account_version: None,

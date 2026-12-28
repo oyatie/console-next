@@ -14,6 +14,7 @@ console-attendance-application = { workspace = true }
 console-identity-adapter-postgres.workspace = true
 console-hr-application = { workspace = true }
 console-entity-domain = { workspace = true }
+console-refdata = { path = "../../refdata/lists" }
 console-hr-domain = { workspace = true }
 console-identity-application = { workspace = true }
 console-entity-adapter-postgres = { workspace = true }

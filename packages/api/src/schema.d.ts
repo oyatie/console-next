@@ -28745,6 +28745,11 @@ export interface components {
         };
         /** @description A salary bank account as shown without a reveal. The number itself is never in this object. */
         MaskedBankAccount: {
+            /**
+             * @description The bank's name and code do not fit together, or the code is on no list. Absent when they fit; optional for older servers. Nothing is changed by it.
+             * @enum {string}
+             */
+            doubt?: "NAME_DIFFERS" | "UNKNOWN_CODE";
             bank_code: string;
             bank_name: string;
             account_last4: string;
@@ -30820,6 +30825,12 @@ export interface components {
             bank_name?: string;
             /** @description The receiving account's last four digits; the number itself is only in the CSV file. */
             account_last4?: string;
+            bank_code?: string;
+            /**
+             * @description The bank's name and code do not fit together, or the code is on no list; the file pays the code. Absent when they fit; optional for older servers.
+             * @enum {string}
+             */
+            doubt?: "NAME_DIFFERS" | "UNKNOWN_CODE";
             /** Format: int64 */
             net_pay_won: number;
             payment_memo: string;
@@ -32136,7 +32147,7 @@ export interface components {
                 /** @description Dated rows, soonest first and at most 100 of each window, then the undated ones. */
                 rows: {
                     step: string;
-                    /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`. */
+                    /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing`, `bank_account_check` (the account's bank name and code do not fit together) or `contract_ending`. */
                     field: string;
                     /**
                      * Format: date
@@ -33968,6 +33979,14 @@ export interface components {
             code: string;
             label: string;
             parent_label?: string | null;
+            /** @description Other names it is known by, those it was renamed from included. Sent by the bank list; optional for older servers. */
+            aliases?: string[];
+            /** @description Names of the institutions merged into it; offered, never taken for it. Sent by the bank list. */
+            former?: string[];
+            /** @description Codes given to it or to those merged into it that are no bank of the list; offered, never taken for it. Sent by the bank list. */
+            other_codes?: string[];
+            /** @description The code of every institution whose own name ends so, such as each savings bank. Sent by the bank list. */
+            ends_with?: string[];
             /** Format: uri */
             citation_url?: string | null;
             abstract_workplace?: boolean | null;
@@ -34758,6 +34777,11 @@ export interface components {
             source: string;
             /** @description The employee confirmed it, or entered it themselves. */
             confirmed: boolean;
+            /**
+             * @description The bank's name and code do not fit together, or the code is on no list. Absent when they fit; optional for older servers.
+             * @enum {string}
+             */
+            doubt?: "NAME_DIFFERS" | "UNKNOWN_CODE";
             /**
              * Format: date-time
              * @description The account's version; a confirmation, report or replacement names it as expected_recorded_at.
@@ -69732,7 +69756,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description At most 50 codes, in list order. */
+            /** @description At most 50 codes, in list order; the bank list is answered whole. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -71,7 +71,7 @@ function Person({ d, row, person, focus, leave, onPick, onLost, bulk }: Props & 
     useQuery({ ...checklistRef, retry: false }),
     useQuery(byIdsQuery(row.employee_ids)),
     useQuery({ ...orgStructureRef, retry: false, enabled: placing }),
-    useQuery({ ...bankAccountQuery(person), retry: false, enabled: may(at) && at.field === "bank_account_missing" }),
+    useQuery({ ...bankAccountQuery(person), retry: false, enabled: may(at) && (at.field === "bank_account_missing" || at.field === "bank_account_check") }),
   ];
   // Every control below the facts is drawn in one go: one landing late would push the ones already under the pointer.
   const ready = reads.every((q) => !q.isLoading);
