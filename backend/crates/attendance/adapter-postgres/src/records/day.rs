@@ -15,12 +15,9 @@ use console_attendance_domain::records::{
     with_break,
 };
 use console_attendance_domain::schedule::{DayKind, DayPlan, Window};
-use sqlx::{Postgres, Transaction};
-use std::collections::HashSet;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::Person;
 use crate::schedule::read::shift_read;
 use crate::schedule::universe::Universe;
@@ -67,25 +64,6 @@ pub(super) fn stands(
     let approved = decisions.into_iter().flat_map(|d| &d.prior).map(|w| w.end);
     let end = planned.into_iter().chain(approved).max();
     open_clock_in(clock_in, end, thresholds.long_span_minutes, now)
-}
-
-/// The people of `people` who owe no schedule on `date`, by [`owes_schedule`].
-pub(crate) async fn owing_no_schedule(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    date: Date,
-    people: &[Uuid],
-) -> Result<HashSet<Uuid>, ScheduleStoreError> {
-    let away = super::off_work::off_work(tx, org, date, date, people).await?;
-    if away.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let entries = super::entries::current(tx, date, date, Some(people)).await?;
-    Ok(away
-        .into_iter()
-        .filter(|(day, why)| !owes_schedule(Some(*why), entries.get(day)))
-        .map(|((person, _), _)| person)
-        .collect())
 }
 
 pub(crate) fn evaluate_day(

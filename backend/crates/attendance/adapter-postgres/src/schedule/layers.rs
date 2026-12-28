@@ -19,7 +19,7 @@ use super::{
     ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_closed_months,
 };
 use crate::PgAttendanceStore;
-use crate::records::day::owing_no_schedule;
+use crate::records::off_work::owing_no_schedule;
 
 #[path = "layers_read.rs"]
 mod projection;

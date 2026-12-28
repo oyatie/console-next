@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Attendance read set, filter and count decisions use one Cedar snapshot.
 use console_attendance_adapter_postgres::{BoardReadAccess, BoardReadTarget, ScheduleStoreError};
+use console_attendance_application::CallerScope;
 use console_attendance_domain::schedule::Level;
 use console_kernel_core::OrgId;
-use console_platform_authz::Feature;
 use console_platform_authz::access::{NodeKind, NodeRef};
 use console_platform_authz::cedar_pbac::visible::DecisionFacts;
+use console_platform_authz::{Feature, Principal};
+
+use crate::schedule::{WRITE, caller};
+
+/// Who writes hours. A holder of departments alone has no branch: the store checks each day.
+pub(super) fn writer(p: &Principal) -> CallerScope {
+    caller(p, WRITE).unwrap_or_else(|_| super::read_scope(p))
+}
 
 pub(crate) fn unavailable(_: impl std::fmt::Display) -> ScheduleStoreError {
     ScheduleStoreError::Corrupt("attendance read access")

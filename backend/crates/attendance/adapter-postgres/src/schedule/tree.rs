@@ -19,7 +19,7 @@ use super::org::{Person, load_org, load_roster};
 use super::preview::visible;
 use super::universe::{Universe, today_kst};
 use crate::PgAttendanceStore;
-use crate::records::day::owing_no_schedule;
+use crate::records::off_work::owing_no_schedule;
 
 use super::read::{own_layer, summary};
 
