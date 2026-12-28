@@ -2,7 +2,8 @@
 import { expect, test } from "vitest";
 import type { AccessEffective } from "../api";
 import { accessRefusal } from "./access";
-import { namesBeyondDirectory, peopleAccess } from "./people-names";
+import { peopleReadAccess } from "../../../routes/route-reads";
+import { namesBeyondDirectory } from "./people-names";
 
 type Row = AccessEffective["entries"][number];
 const row = (domain: Row["domain"], level: Row["level"], kind: Row["scope"]["kind"], node_id: string | null = null) =>
@@ -11,8 +12,8 @@ const access = (...entries: Row[]) => ({ is_ops: false, entries }) as unknown as
 
 test("the people page opens for the directory and for each line that names the people it is about", () => {
   for (const held of [row("hr_basic", "view", "DEPARTMENT", "d"), row("exit", "view", "WORKPLACE", "w"), row("bank", "view", "TENANT"), row("appointment", "edit", "DEPARTMENT", "d")])
-    expect(accessRefusal(access(held), peopleAccess), held.domain).toBeNull();
-  expect(accessRefusal(access(row("appointment", "view", "TENANT"), row("pay", "view", "TENANT")), peopleAccess)).toBe("access_denied");
+    expect(accessRefusal(access(held), peopleReadAccess), held.domain).toBeNull();
+  expect(accessRefusal(access(row("appointment", "view", "TENANT"), row("pay", "view", "TENANT")), peopleReadAccess)).toBe("access_denied");
 });
 
 test("the way to the people of those lines is shown only where the directory does not cover them", () => {

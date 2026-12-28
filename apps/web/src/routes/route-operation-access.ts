@@ -25,6 +25,7 @@ const r19 = {"domain":"pay","level":"view","scopes":["TENANT","LEGAL_ENTITY","WO
 const r20 = {"domain":"pay","level":"edit","scopes":["TENANT","LEGAL_ENTITY","WORKPLACE"]} as const satisfies AccessRequirement;
 
 export const overtimeReadAccess = {"destinations":[{"domain":"settings","level":"view"},{"domain":"attendance","level":"view"}]} as const satisfies AccessRequirement;
+export const peopleReadAccess = {"destinations":[{"domain":"hr_basic","level":"view"},{"domain":"exit","level":"view"},{"domain":"bank","level":"view"},{"domain":"appointment","level":"edit"}]} as const satisfies AccessRequirement;
 
 export const routeAccess = {
   "/access": r0,

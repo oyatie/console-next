@@ -129,6 +129,7 @@
       "src/features/people/ui/grid-page.tsx",
       "src/features/people/ui/job-titles-page.tsx",
       "src/features/people/ui/notice-list-page.tsx",
+      "src/features/people/ui/people-names.tsx",
       "src/features/people/ui/people-route.tsx",
       "src/features/people/ui/requests-page.tsx",
       "src/features/people/ui/roster-fields-page.tsx",

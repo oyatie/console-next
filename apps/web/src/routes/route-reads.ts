@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { Requirement } from "../reference/authz/domain/access";
 import { routeAccess } from "./route-operation-access";
-export { overtimeReadAccess } from "./route-operation-access";
+export { overtimeReadAccess, peopleReadAccess } from "./route-operation-access";
 export { alternativeRouteReads, routeReads } from "./route-read-data";
 
 /** Served routes require their own server permission decision before the register reads. */
