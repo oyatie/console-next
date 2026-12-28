@@ -192,6 +192,54 @@ async fn typed_hours_are_approved_by_the_leader_of_that_day(owner: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_week_split_by_a_move_shows_the_hours_of_the_other_department_as_one_sum(owner: PgPool) {
+    let w = world(owner).await;
+    let back = date!(2026 - 12 - 01);
+    // Back in the department on a Tuesday, so the last week of November ends there.
+    seed(&w.owner, format!(
+        "UPDATE employees SET org_unit_id='{dept}' WHERE id='{mover}';
+         INSERT INTO employee_lifecycle_events
+           (org_id, employee_id, event_type, to_status, from_org_unit_id, to_org_unit_id,
+            effective_date, comment, created_by, state, created_at)
+         VALUES ('{org}', '{mover}', 'TRANSFER', 'ACTIVE', '{team}', '{dept}', '{back}', 'move', '{admin}', 'APPLIED', now() + interval '1 second')",
+        org = w.org, admin = w.admin, mover = w.people[0], team = w.team, dept = w.dept,
+    )).await;
+    let monday = TUE - time::Duration::days(1);
+    let cells = [monday, TUE, WED, back].map(|d| cell(&w, 0, d, "9-20"));
+    w.store
+        .save_entries(&w.hr(), &key(), save(cells.to_vec()))
+        .await
+        .unwrap();
+    let months = async |units: Vec<Uuid>, month: &str| {
+        let access = department(w.workplaces[0], units);
+        let read = w
+            .store
+            .person_month_with_access(&w.hr(), w.people[0], month.into(), access)
+            .await
+            .unwrap();
+        let named = read.days.iter().filter_map(|d| {
+            let minutes = d.week_elsewhere_minutes?;
+            Some((d.date, minutes))
+        });
+        named.collect::<Vec<_>>()
+    };
+    // Two days of ten hours before the move; the week the move is in, and no other.
+    let since: Vec<_> = (0..5)
+        .map(|n| (WED + time::Duration::days(n), 1200))
+        .collect();
+    assert_eq!(months(vec![w.team], "2026-10").await, since);
+    assert_eq!(
+        months(vec![w.dept], "2026-10").await,
+        [(monday, 600), (TUE, 600)]
+    );
+    assert_eq!(
+        months(vec![w.team], "2026-11").await,
+        [(date!(2026 - 11 - 30), 600)]
+    );
+    assert_eq!(months(vec![w.dept, w.team], "2026-10").await, []);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn who_recorded_a_decision_is_named_to_the_company_alone(owner: PgPool) {
     let w = world(owner).await;
     w.store

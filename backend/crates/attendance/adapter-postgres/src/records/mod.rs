@@ -55,17 +55,25 @@ pub use grid::GridQuery;
 
 pub const RECORDS_PAGE_LIMIT: usize = 200;
 
-/// Whether the range covers a person as placed on a day: by their workplace, or by the department
-/// they held there.
+/// Whether the range covers a person as placed on a day.
 pub(crate) fn covers(
     access: &BoardReadAccess,
     p: &crate::schedule::org::Person,
 ) -> Result<bool, crate::schedule::ScheduleStoreError> {
-    let workplace = p.workplace_id;
+    reaches(access, p.unit, p.workplace_id)
+}
+
+/// Whether the range holds a day spent in `unit` at `workplace`: by the workplace, or by the
+/// department there.
+fn reaches(
+    access: &BoardReadAccess,
+    unit: Option<uuid::Uuid>,
+    workplace: Option<uuid::Uuid>,
+) -> Result<bool, crate::schedule::ScheduleStoreError> {
     if access(BoardReadTarget::Person { workplace })? {
         return Ok(true);
     }
-    match (p.unit, workplace) {
+    match (unit, workplace) {
         (Some(unit), Some(workplace)) => access(BoardReadTarget::Department { unit, workplace }),
         _ => Ok(false),
     }

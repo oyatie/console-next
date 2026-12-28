@@ -70,19 +70,21 @@ async fn a_scoped_reader_decides_each_workplace_once_however_many_people_the_ten
          ('{org}', '{mover}', '{entity}', '{seoul}', '2026-11-16', NULL, 'TRANSFER', '{actor}', gen_random_uuid());",
         org = w.org, entity = w.entity, actor = w.admin,
     )).await;
-    // Even when every historical day was in reach, the old workplace alone
-    // cannot read the employee after a transfer.
-    let old_reader = w
-        .store
-        .person_month_with_access(
-            &w.hr(),
+    let caller = w.seoul_hr();
+    // The old workplace keeps the days spent there, and has none of a month after the transfer.
+    let old_reader = |month: &str| {
+        w.store.person_month_with_access(
+            &caller,
             mover,
-            "2026-10".to_owned(),
+            month.to_owned(),
             seoul_only(pyeongtaek, Arc::new(AtomicUsize::new(0))),
         )
-        .await;
-    assert!(matches!(old_reader, Err(ScheduleStoreError::Forbidden)));
-    let caller = w.seoul_hr();
+    };
+    assert_eq!(old_reader("2026-10").await.unwrap().days.len(), 31);
+    let november = old_reader("2026-11").await.unwrap();
+    assert_eq!(november.days.last().unwrap().date, date!(2026 - 11 - 15));
+    let december = old_reader("2026-12").await;
+    assert!(matches!(december, Err(ScheduleStoreError::Forbidden)));
     let bound = w.workplaces.len();
 
     let asked = Arc::new(AtomicUsize::new(0));

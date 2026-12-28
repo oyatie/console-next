@@ -261,11 +261,16 @@ async fn day_board_rest_filters_a_mixed_group_only_when_requested(pool: PgPool) 
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{own}");
-    // Refused: a month they spent partly elsewhere, the sibling department and another workplace.
+    // A month they spent partly elsewhere has the days since they came.
+    let path = format!("/api/v1/attendance{}", person(&people[1], "2026-10"));
+    let (status, partly) = scoped.call("GET", &path, None).await;
+    assert_eq!(status, StatusCode::OK, "{partly}");
+    let days = partly["days"].as_array().unwrap();
+    assert_eq!((days.len(), &days[0]["date"]), (26, &json!("2026-10-06")));
+    // Refused: the sibling department and another workplace.
     // Another tenant's person and unit answer as ones that do not exist.
     let this_month = &support::today_kst()[..7];
     for (path, expected) in [
-        (person(&people[1], "2026-10"), StatusCode::FORBIDDEN),
         (person(&people[0], "2026-11"), StatusCode::FORBIDDEN),
         (person(&planted, this_month), StatusCode::FORBIDDEN),
         (person(&foreigner, this_month), StatusCode::NOT_FOUND),

@@ -172,6 +172,7 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.day.outside": "소정 밖 근로",
   "attendanceRecords.day.outsideValue": "{outside} · 미승인 초과 {open}",
   "attendanceRecords.day.notWorked": "미근로",
+  "attendanceRecords.day.weekElsewhere": "같은 주 다른 부서 근무",
   "attendanceRecords.day.notWorkedValue": "지각 {late, number}분 · 조퇴 {early, number}분 · 이탈 {away, number}분",
   "attendanceRecords.day.correct": "정정",
   "attendanceRecords.day.void": "기록 취소",

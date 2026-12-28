@@ -99,6 +99,7 @@ mod tests {
             half_leave: Vec::new(),
             clock: None,
             month_state: None,
+            week_elsewhere_minutes: None,
         }
     }
 

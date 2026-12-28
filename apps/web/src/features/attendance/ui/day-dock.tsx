@@ -151,6 +151,7 @@ function DayPanel({ day }: { day: Day }) {
           { key: "recognised", label: t("attendanceRecords.day.recognised"), value: day.entry ? t("attendanceOverview.day.sourceBasis", { source: t(`attendanceRecords.source.${day.entry.source}`), recognised: duration(r.recognised), regular: duration(r.regular) }) : t("attendanceRecords.day.recognisedValue", { recognised: duration(r.recognised), regular: duration(r.regular) }) },
           { key: "outside", label: t("attendanceRecords.day.outside"), value: t("attendanceRecords.day.outsideValue", { outside: duration(r.outside_scheduled ?? r.approved + r.early_unrecognised + r.late_unrecognised), open: duration(r.excess_open ?? r.early_unrecognised + r.late_unrecognised) }) },
           { key: "notWorked", label: t("attendanceRecords.day.notWorked"), value: t("attendanceRecords.day.notWorkedValue", { late: r.late_in, early: r.early_out, away: r.away }) },
+          ...(day.week_elsewhere_minutes ? [{ key: "weekElsewhere", label: t("attendanceRecords.day.weekElsewhere"), value: duration(day.week_elsewhere_minutes) }] : []),
         ]}
       />
       {day.intervals ? <><h3>{t("attendanceOverview.day.minutes")}</h3><Table label={t("attendanceOverview.day.minutes")} rows={day.intervals} rowId={i => `${i.start}-${i.end}-${i.category}`} columns={[

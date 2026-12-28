@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Someone who left stays readable to whoever could read them in the place they left from, for
-//! the days they worked under that reader's grant and none after. Moving first and leaving
-//! later opens nobody's days to a reader who had lost them with the move.
+//! Someone who left stays readable to the readers of each place they worked in, for the days they
+//! worked there and none after: their last one until the exit, an earlier one until the move.
 use std::collections::{BTreeMap, BTreeSet};
 
 use console_attendance_adapter_postgres::{
@@ -162,10 +161,8 @@ async fn a_leaver_stays_readable_in_the_place_they_left_from_until_their_last_da
     let w = left(owner).await;
     let [first, second, stayed] = w.people;
     let [site, seoul] = w.workplaces;
-    let since_move: Vec<Date> = october(LAST_DAY)
-        .into_iter()
-        .filter(|d| *d >= MOVED_ON)
-        .collect();
+    let (before_move, since_move): (Vec<Date>, Vec<Date>) =
+        october(LAST_DAY).into_iter().partition(|d| *d < MOVED_ON);
     let departments = |units: &[Uuid]| Grant::Departments(site, units.to_vec());
 
     // The department they left from, from the move on.
@@ -179,11 +176,11 @@ async fn a_leaver_stays_readable_in_the_place_they_left_from_until_their_last_da
     for grant in [&both, &Grant::Workplace(site)] {
         assert_eq!(
             read(&w, grant).await,
-            BTreeMap::from([(first, october(LAST_DAY))])
+            BTreeMap::from([(first, october(LAST_DAY)), (second, before_move.clone())])
         );
         assert_eq!(month(&w, first, grant).await, Some(october(LAST_DAY)));
-        // Moved away before leaving: lost with the move, and not back with the exit.
-        assert_eq!(month(&w, second, grant).await, None);
+        // Moved away before leaving: the days until the move, and none back with the exit.
+        assert_eq!(month(&w, second, grant).await, Some(before_move.clone()));
     }
     let theirs = read(&w, &Grant::Workplace(seoul)).await;
     assert_eq!(
@@ -197,9 +194,18 @@ async fn a_leaver_stays_readable_in_the_place_they_left_from_until_their_last_da
     assert_eq!(month(&w, second, &seoul_only).await, Some(since_move));
     assert_eq!(month(&w, first, &seoul_only).await, None);
 
-    // The old department, a sibling and the same department at another site read nobody.
+    // The department both came from keeps the days until the move.
+    let old = departments(&[w.dept]);
+    assert_eq!(
+        read(&w, &old).await,
+        BTreeMap::from([(first, before_move.clone()), (second, before_move.clone())])
+    );
+    for who in [first, second] {
+        assert_eq!(month(&w, who, &old).await, Some(before_move.clone()));
+    }
+
+    // A sibling and the same department at another site read nobody.
     for refused in [
-        departments(&[w.dept]),
         departments(&[Uuid::new_v4()]),
         Grant::Departments(seoul, vec![w.team]),
     ] {
@@ -227,11 +233,14 @@ async fn a_leavers_totals_hold_only_the_days_under_the_grant_and_stop_at_the_exi
         }
     };
     let site = w.workplaces[0];
-    for (units, recognised, overtime) in
-        [(vec![w.team], 600, 120), (vec![w.dept, w.team], 1200, 240)]
-    {
+    for (units, recognised, overtime) in [
+        (vec![w.team], 600, 120),
+        (vec![w.dept], 600, 120),
+        (vec![w.dept, w.team], 1200, 240),
+    ] {
         let grid = grid("2026-10", Grant::Departments(site, units)).await;
-        let totals = grid.rows[0].totals;
+        let row = grid.rows.iter().find(|r| r.employee_id == w.people[0]);
+        let totals = row.unwrap().totals;
         assert_eq!(
             (totals.recognised, totals.overtime_minutes),
             (recognised, overtime)

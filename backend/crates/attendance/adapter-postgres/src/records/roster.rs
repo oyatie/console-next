@@ -6,7 +6,7 @@ use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::{BoardReadAccess, BoardReadTarget};
+use super::BoardReadAccess;
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::moves::{Move, left_after, load_moves};
 use crate::schedule::org::Person;
@@ -62,63 +62,51 @@ impl Member {
         self.places.iter().map(|span| span.value.0)
     }
 
-    /// Intersect each assignment with the department intervals the reader may
-    /// see. Never substitute today's department for an unknown historical owner.
+    /// Keeps the days of `first..=last` whose workplace or department the reader may see, and says
+    /// whether any is left. Who may read a day is asked as who may write or decide it is: by
+    /// where the person was on it, never by where they are now.
     pub(super) fn restrict_to_grants(
         &mut self,
         access: &BoardReadAccess,
         first: Date,
         last: Date,
     ) -> Result<bool, ScheduleStoreError> {
-        let department = |unit: Option<Uuid>, workplace: Option<Uuid>| match (unit, workplace) {
-            (Some(unit), Some(workplace)) => {
-                access(BoardReadTarget::Department { unit, workplace })
-            }
-            _ => Ok(false),
-        };
-        if !access(BoardReadTarget::Person {
-            workplace: self.current_workplace,
-        })? && !department(self.unit, self.current_workplace)?
-        {
-            return Ok(false);
-        }
-        let mut allowed = Vec::with_capacity(self.places.len());
-        for span in self.places.drain(..) {
-            let workplace = span.value.1;
-            if access(BoardReadTarget::Person { workplace })? {
-                allowed.push(span);
-                continue;
-            }
-            let start = first.max(span.from).max(self.hire_on.unwrap_or(first));
-            let end = last
-                .min(self.exit_on.unwrap_or(last))
+        let mut allowed: Vec<Span<_>> = Vec::new();
+        let mut day = first;
+        while day <= last {
+            let next = day
                 .next_day()
                 .ok_or(ScheduleStoreError::Corrupt("roster date"))?;
-            let end = end.min(span.to.unwrap_or(end));
-            for owner in &self.departments {
-                let from = start.max(owner.from);
-                let until = end.min(owner.to.unwrap_or(end));
-                if from >= until || !department(owner.value, workplace)? {
-                    continue;
+            if let Some(at) = self.placed_on(day)
+                && super::reaches(access, self.unit_on(day), at.1)?
+            {
+                match allowed.last_mut() {
+                    Some(run) if run.to == Some(day) && run.value == at => run.to = Some(next),
+                    _ => allowed.push(Span {
+                        from: day,
+                        to: Some(next),
+                        value: at,
+                    }),
                 }
-                allowed.push(Span {
-                    from,
-                    to: Some(until),
-                    value: span.value,
-                });
             }
+            day = next;
         }
         self.places = allowed;
         Ok(!self.places.is_empty())
     }
 
-    /// The person as placed on `date`, or nobody when not employed there. Every reader and
-    /// the month close judge a day by the department, workplace and crew held on it.
-    pub fn on(&self, date: Date) -> Option<Person> {
+    /// The legal entity and workplace of `date`, or none when not employed there.
+    fn placed_on(&self, date: Date) -> Option<(Option<Uuid>, Option<Uuid>)> {
         if self.hire_on.is_some_and(|h| date < h) || self.exit_on.is_some_and(|x| date > x) {
             return None;
         }
-        let (legal_entity_id, workplace_id) = covering(&self.places, date)?;
+        covering(&self.places, date)
+    }
+
+    /// The person as placed on `date`, or nobody when not employed there. Every reader and
+    /// the month close judge a day by the department, workplace and crew held on it.
+    pub fn on(&self, date: Date) -> Option<Person> {
+        let (legal_entity_id, workplace_id) = self.placed_on(date)?;
         Some(Person {
             id: self.id,
             number: self.number.clone(),

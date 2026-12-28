@@ -19190,6 +19190,8 @@ export interface components {
             half_leave?: string[];
             /** @description On a person's month: whether the day takes writes, by the workplace the person has on it. Absent otherwise. */
             month_state?: components["schemas"]["AttendanceMonthState"];
+            /** @description On a person's month: the minutes worked in the week of the day on days this reader may not see, as one sum. Absent when there are none. */
+            week_elsewhere_minutes?: number;
             /** @description On a person's month: clock events no record of the day has taken in. Absent otherwise. */
             clock?: {
                 /** @description The first clock-in, in minutes of the date. */

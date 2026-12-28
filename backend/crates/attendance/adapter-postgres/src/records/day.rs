@@ -239,6 +239,7 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         half_leave: e.half_leave,
         clock: None,
         month_state: None,
+        week_elsewhere_minutes: None,
     }
 }
 

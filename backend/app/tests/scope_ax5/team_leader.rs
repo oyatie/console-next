@@ -269,7 +269,7 @@ async fn reading_attendance_opens_the_hours_of_the_range_and_no_other_record(poo
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         let text = body.to_string();
         assert!(text.contains(&t.member), "{path}");
-        for hidden in [&t.mover, &t.other, &t.w.b1, &t.w.a2] {
+        for hidden in [&t.other, &t.w.b1, &t.w.a2] {
             assert!(!text.contains(hidden), "{path}: {body}");
         }
         // The phone number, the pay every fixture person has, and a position.
@@ -283,8 +283,12 @@ async fn reading_attendance_opens_the_hours_of_the_range_and_no_other_record(poo
     let (status, body) = t.w.ops.call("GET", &path, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.to_string().contains("Shift lead"), "{body}");
-    // The month lists the department's people of today: somebody who moved out left with the move.
-    assert_eq!(seen[0]["people_total"], 2, "{}", seen[0]);
+    // Somebody who moved out is there for the days they spent in the department, and none after.
+    assert_eq!(seen[0]["people_total"], 3, "{}", seen[0]);
+    let rows = seen[0]["rows"].as_array().unwrap();
+    let mover = rows.iter().find(|r| r["employee_id"] == t.mover).unwrap();
+    let last = mover["cells"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["date"], t.before, "{mover}");
     let path = format!("/api/v1/attendance/people/{}/month?month={month}", t.other);
     let (status, body) = leader.call("GET", &path, None).await;
     assert_eq!(status, FORBIDDEN, "{body}");

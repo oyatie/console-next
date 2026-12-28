@@ -162,12 +162,16 @@ impl PgAttendanceStore {
                                 grid_cell(d, &e, entry.as_ref(), own.filter(|s| *s != month_state))
                             })
                             .collect();
+                            // The department they had on the row's days, which another may have since.
+                            let shown = m.on(today.clamp(first, last));
+                            let shown =
+                                shown.or_else(|| days.iter().rev().find_map(|day| m.on(*day)));
                             Ok(GridRow {
                                 employee_id: m.id,
                                 employee_number: m.number.clone(),
                                 name: m.name.clone(),
-                                unit_name: m
-                                    .unit
+                                unit_name: shown
+                                    .and_then(|p| p.unit)
                                     .and_then(|x| u.org.units.get(&x))
                                     .map(|x| x.name.clone()),
                                 position: positions.get(&m.id).cloned(),
@@ -212,9 +216,11 @@ impl PgAttendanceStore {
             move |tx| {
                 Box::pin(async move {
                     let (first, last) = month_range(&month)?;
+                    // The last week of the month may end in the next one.
+                    let until = last + Duration::days(6);
                     let today = today_kst();
                     let org = load_org(tx).await?;
-                    let u = Universe::load(tx, org, (first.year() - 1, first.year())).await?;
+                    let u = Universe::load(tx, org, (first.year() - 1, until.year())).await?;
                     let access = once_per_target(load_access(tx).await?);
                     let mut m = load_members(tx, first, last, Some(&[employee]))
                         .await?
@@ -232,30 +238,40 @@ impl PgAttendanceStore {
                     let mut branches = Vec::new();
                     let lead = lead(first);
                     let mut records =
-                        DayRecords::load(tx, caller.org_id, lead, last, &[employee]).await?;
+                        DayRecords::load(tx, caller.org_id, lead, until, &[employee]).await?;
                     // The week counts every day the person worked, whatever the reader may see.
-                    let whole = load_members(tx, lead, last, Some(&[employee]))
+                    let whole = load_members(tx, lead, until, Some(&[employee]))
                         .await?
                         .pop()
                         .unwrap_or_else(|| m.clone());
                     let settings =
                         RecordSettings::load(tx, caller.org_id, whole.setting_entities()).await?;
                     let rules = FirstRuleMonths::load(tx).await?;
-                    let part_time = PartTime::load(tx, &[employee], lead, last).await?;
+                    let part_time = PartTime::load(tx, &[employee], lead, until).await?;
+                    let mut within = whole.clone();
+                    within.restrict_to_grants(&access, lead, until)?;
+                    let mut weeks = Vec::new();
+                    let mut elsewhere: HashMap<Date, u32> = HashMap::new();
                     for (d, p, e, mut entry) in person_days(
                         &u,
                         &whole,
                         lead,
-                        last,
+                        until,
                         &mut records,
                         &settings,
                         today,
                         &part_time,
                         |d| rules.weekly(d),
                     )? {
+                        let week = u.week_start(&p, d);
+                        if within.on(d).is_none() {
+                            *elsewhere.entry(week).or_default() +=
+                                e.planned_vs_actual.actual_worked_minutes;
+                        }
                         if d < first || m.on(d).is_none() {
                             continue;
                         }
+                        weeks.push(week);
                         branches.push(branch_of(&u, &p));
                         if !show_operators && let Some(entry) = &mut entry {
                             entry.created_by_name.clear();
@@ -268,6 +284,10 @@ impl PgAttendanceStore {
                     let may_lock = access(BoardReadTarget::PeriodLocks)?;
                     let closes = Closes::shown(tx, first, may_lock).await?;
                     let month_state = closes.state(first, &branches);
+                    for (day, week) in days.iter_mut().zip(weeks) {
+                        day.week_elsewhere_minutes =
+                            elsewhere.get(&week).copied().filter(|minutes| *minutes > 0);
+                    }
                     for (day, branch) in days.iter_mut().zip(branches) {
                         day.month_state = Some(closes.state(day.date, &[branch]));
                         let clock = clocks.remove(&day.date);

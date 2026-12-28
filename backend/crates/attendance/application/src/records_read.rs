@@ -135,6 +135,9 @@ pub struct DayRead {
     /// On the person's month: whether the day takes writes, by the workplace they have on it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub month_state: Option<MonthState>,
+    /// On the person's month: the time worked in the day's week on days this reader may not see.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub week_elsewhere_minutes: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]

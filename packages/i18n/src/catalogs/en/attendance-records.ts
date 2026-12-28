@@ -169,6 +169,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.day.outside": "Work outside schedule",
   "attendanceRecords.day.outsideValue": "{outside} · unapproved excess {open}",
   "attendanceRecords.day.notWorked": "Not worked",
+  "attendanceRecords.day.weekElsewhere": "Other departments, same week",
   "attendanceRecords.day.notWorkedValue": "late {late, number} min · left early {early, number} min · away {away, number} min",
   "attendanceRecords.day.correct": "Correct",
   "attendanceRecords.day.void": "Void the record",

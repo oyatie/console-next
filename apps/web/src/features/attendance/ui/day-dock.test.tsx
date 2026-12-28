@@ -92,6 +92,14 @@ test("the person-day dock offers exactly the three served tabs", () => {
   expect(html).toContain(t("attendanceRecords.day.rewrite"));
 });
 
+test("the hours other departments have of the week stand as one figure, only where there are any", () => {
+  const label = t("attendanceRecords.day.weekElsewhere");
+  expect(render()).not.toContain(label);
+  day.week_elsewhere_minutes = 840;
+  expect(render()).toMatch(new RegExp(`${label}(<[^>]+>)+14:00<`));
+  delete day.week_elsewhere_minutes;
+});
+
 test("a missing day never falls back to future-screen copy", () => {
   state.missingDay = true;
   expect(render()).not.toContain("주 52시간 판정 · 승인 내역: 연동 예정");
