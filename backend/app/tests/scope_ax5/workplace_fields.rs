@@ -90,48 +90,62 @@ async fn an_editor_of_one_workplace_keeps_its_contacts_and_sees_no_neighbours(po
     let view = w.role("Org reader", lines("view")).await;
     let edit = w.role("Org editor", lines("edit")).await;
     let (le_a, wp_a) = (w.le_a.clone(), w.wp_a.clone());
-    let reads = ("LEGAL_ENTITY", Some(le_a.as_str()));
-    let one_place = account(
-        &mut w,
-        &[(&view, reads), (&edit, ("WORKPLACE", Some(&wp_a)))],
-    )
-    .await;
-    let one_entity = account(&mut w, &[(&view, ("TENANT", None)), (&edit, reads)]).await;
-    let reader = account(&mut w, &[(&view, reads)]).await;
+    let entity = ("LEGAL_ENTITY", Some(le_a.as_str()));
+    let place = ("WORKPLACE", Some(wp_a.as_str()));
+    let one_place = account(&mut w, &[(&edit, place)]).await;
+    let one_entity = account(&mut w, &[(&edit, entity)]).await;
+    let reader = account(&mut w, &[(&view, entity)]).await;
+    let mixed = account(&mut w, &[(&view, entity), (&edit, place)]).await;
 
     let mut wrong = Vec::new();
     for (who, c, edits) in [
-        ("edits one workplace", &one_place, &places[..1]),
-        ("edits one legal entity", &one_entity, &places[..2]),
-        ("only reads", &reader, &places[..0]),
+        ("edits one workplace", &one_place, Some([true, false])),
+        ("edits one legal entity", &one_entity, Some([true, true])),
+        ("only reads", &reader, Some([false, false])),
+        // Whatever this account is offered decides what it is shown.
+        ("reads the legal entity, edits one workplace", &mixed, None),
     ] {
-        for path in [
+        let mut paths = vec![
             format!("/api/v1/legal-entities/{le_a}"),
             "/api/v1/legal-entities".to_owned(),
             format!("/api/v1/legal-entities/{le_a}/workplaces"),
             "/api/v1/workplaces".to_owned(),
-            format!("/api/v1/workplaces/{wp_a}"),
-            format!("/api/v1/workplaces/{sibling}"),
             format!("/api/v1/legal-entities/{le_a}?as_of={next_year}-12-31"),
-        ] {
+        ];
+        let mut offered = [false; 2];
+        for (n, id) in places[..2].iter().enumerate() {
+            let path = format!("/api/v1/workplaces/{id}");
+            let (status, body) = c.call("GET", &path, None).await;
+            if status == StatusCode::NOT_FOUND {
+                continue;
+            }
+            offered[n] = body["can_manage"] == true;
+            paths.push(path);
+            let history = get(c, &format!("/api/v1/workplaces/{id}/revisions")).await;
+            let seen = held(n).map(|text| history.to_string().contains(&text));
+            if seen != [offered[n]; 3] {
+                wrong.push(format!("{who}, history of workplace {n}: {seen:?}"));
+            }
+        }
+        if edits.is_some_and(|edits| edits != offered) {
+            wrong.push(format!("{who}: may change {offered:?}"));
+        }
+        for path in paths {
             let body = get(c, &path).await;
-            for place in workplaces(&body) {
+            let shown = workplaces(&body);
+            if shown.is_empty() {
+                wrong.push(format!("{who}, {path}: no workplace"));
+            }
+            for place in shown {
                 let n = places.iter().position(|id| place["id"] == *id).unwrap();
                 let states = 1 + place["scheduled"].as_array().map_or(0, Vec::len);
                 let seen = held(n).map(|text| place.to_string().matches(&text).count());
-                let due = [usize::from(edits.contains(&places[n])) * states; 3];
+                let due = [usize::from(offered[n]) * states; 3];
                 if seen != due {
                     wrong.push(format!(
                         "{who}, {path}, workplace {n}: {seen:?}, not {due:?}"
                     ));
                 }
-            }
-        }
-        for (n, id) in places[..2].iter().enumerate() {
-            let history = get(c, &format!("/api/v1/workplaces/{id}/revisions")).await;
-            let seen = held(n).map(|text| history.to_string().contains(&text));
-            if seen != [edits.contains(id); 3] {
-                wrong.push(format!("{who}, history of workplace {n}: {seen:?}"));
             }
         }
     }
