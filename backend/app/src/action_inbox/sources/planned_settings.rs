@@ -25,7 +25,7 @@ pub(crate) async fn page(
             })
         })
         .await
-        .map_err(|error| super::super::source_failure("setting_planned", error))?;
+        .map_err(|error| super::super::source_failure("setting_planned", format!("{error:?}")))?;
     let items: Vec<_> = planned
         .into_iter()
         .filter(|change| can_change(principal, &change.resource_entities))
