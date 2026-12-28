@@ -6,6 +6,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
 
 let server: ViteDevServer, browser: Browser, page: Page;
 const address = () => `${server.resolvedUrls!.local[0]}roster-receipt-test`;
@@ -128,25 +129,26 @@ async function watch() {
 }
 
 const PEOPLE = Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE" }));
-/** Twelve people at work in Seoul, in one team where `placed`, nobody on leave; the counts take a moment. */
+/** Twelve people at work in each of the `workplaces`, in one team of the first where `placed`, nobody on leave; the counts take a moment. */
 let placed = true;
-async function openRoster() {
+async function openRoster(...workplaces: string[]) {
+  if (!workplaces.length) workplaces = ["Seoul"];
   await page.route("**/api/v1/**", async route => {
     const url = new URL(route.request().url()), nobody = url.searchParams.get("status") === "ON_LEAVE", total = nobody ? 0 : 12;
     const at = (value: string) => nobody ? [] : [{ value, count: total }];
     const answers: Record<string, unknown> = {
       "/api/v1/me/authz": { capabilities: [{ feature: "excel_download", permission: "allow", branch_scope: { kind: "all" }, org_wide: true, scoped: false }] },
-      "/api/v1/legal-entities": { items: [{ id: "alpha", current: { name: "Alpha" }, workplaces: [{ id: "seoul", current: { name: "Seoul" } }] }] },
+      "/api/v1/legal-entities": { items: [{ id: "alpha", current: { name: "Alpha" }, workplaces: workplaces.map((name, i) => ({ id: `place-${i}`, current: { name } })) }] },
       "/api/v1/employees": { total, next_cursor: null, items: PEOPLE.slice(0, total) },
-      "/api/v1/employees/facets": { total, status: [{ value: "ACTIVE", count: 12 }], employment_type: at("REGULAR"), legal_entity: at("alpha"), workplace: at("seoul"), review: {},
-        departments: nobody || !placed ? [] : [{ id: "sales", name: "Sales", parent_id: null, legal_entity_id: "alpha", workplace_id: "seoul", count: total }] },
+      "/api/v1/employees/facets": { total, status: [{ value: "ACTIVE", count: 12 }], employment_type: [...at("REGULAR"), ...at("CONTRACT"), ...at("PART_TIME")], legal_entity: at("alpha"), workplace: workplaces.flatMap((_, i) => at(`place-${i}`)), review: {},
+        departments: nobody || !placed ? [] : [{ id: "sales", name: "Sales", parent_id: null, legal_entity_id: "alpha", workplace_id: "place-0", count: total }] },
     };
     if (nobody || url.pathname.endsWith("/facets")) await new Promise(done => setTimeout(done, 200));
     return url.pathname in answers ? route.fulfill({ json: answers[url.pathname] }) : route.fallback();
   });
   await page.goto(`${address()}?plain`);
   await dom(page.getByRole("button", { name: t("roster.export"), exact: true })).toBeEnabled();
-  await dom(page.getByRole("checkbox", { name: placed ? "Sales" : "Seoul" })).toBeVisible();
+  await dom(page.getByRole("checkbox", { name: placed && workplaces.length === 1 ? "Sales" : workplaces[0] })).toBeVisible();
 }
 
 test("nothing outside the list and its bar moves while people are ticked, and the bar downloads the ticked ones", async () => {
@@ -180,6 +182,66 @@ test("a filter that finds nobody leaves every place where it was, at 0, and the 
   await dom(page.getByText(t("people.noMatch.title"))).toBeVisible();
   expect(await found()).toEqual([]);
   for (const place of ["Alpha", "Seoul", "Sales"]) await dom(page.locator("main label", { has: page.getByRole("checkbox", { name: place }) })).toHaveText(`${place}0`);
+}, 45_000);
+
+// The place's name stands beside the search. At 1280 px it used to push the register button onto a line of its own, and
+// the filters down from under the pointer that had just ticked one.
+test("filters ticked and taken off leave the head and every other filter where they are, however long the place's name", async () => {
+  const workplace = "Gyeonggi South Integrated Logistics Center Site Two";
+  await openRoster(workplace);
+  const chip = (name: string) => page.getByRole("button", { name: t("people.narrowed.remove", { name }), exact: true });
+  await chip(t("people.rail.org")).click();
+  const box = (name: string) => page.locator("main label", { has: page.getByRole("checkbox", { name }) });
+  await dom(page.locator("main li:has(> button[aria-label])")).toHaveCount(0);
+  const found = await watch(), regular = label(EMPLOYMENT_TYPE, "REGULAR");
+  await box(workplace).click();
+  await dom(chip(workplace)).toBeVisible();
+  await box(regular).click();
+  await dom(chip(regular)).toBeVisible();
+  await chip(workplace).click();
+  await dom(chip(workplace)).toHaveCount(0);
+  await chip(regular).click();
+  await dom(chip(regular)).toHaveCount(0);
+  expect(await found()).toEqual([]);
+}, 45_000);
+
+test("every filter's name and every place offered beside it can be pressed at each width, and the head's own buttons keep their end", async () => {
+  const workplace = "Gyeonggi South Integrated Logistics Center Site Two";
+  await openRoster(workplace, "Gyeonggi North Logistics Center", "Gyeonggi East Logistics Center");
+  const chip = (name: string) => page.getByRole("button", { name: t("people.narrowed.remove", { name }), exact: true });
+  const box = (name: string) => page.locator("main label", { has: page.getByRole("checkbox", { name }) });
+  /** What of the names and offers lies outside the window or under something else, and how far the head's last button is from the window's end. */
+  const look = async () => {
+    const found: string[] = [];
+    for (const width of [1440, 1280, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      found.push(`${width} ${await page.evaluate(() => {
+        const at = (el: Element) => el.getBoundingClientRect(), buttons = [...document.querySelectorAll("[data-narrowed] button")];
+        const lost = buttons.filter(el => { const { x, y, width: w, height: h } = at(el); return x < 0 || x + w > innerWidth || !el.contains(document.elementFromPoint(x + w / 2, y + h / 2)); });
+        const last = Math.max(...[...document.querySelectorAll("header:has(#people-title) button")].filter(el => !el.closest("[data-narrowed]") && el.checkVisibility()).map(el => at(el).right));
+        return `${innerWidth - last} ${lost.map(el => el.getAttribute("aria-label") ?? el.textContent)}`;
+      })}`);
+    }
+    return found;
+  };
+  try {
+    await chip(t("people.rail.org")).click();
+    await dom(page.locator("main li:has(> button[aria-label])")).toHaveCount(0);
+    const was = await look();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await box(workplace).click();
+    await dom(chip(workplace)).toBeVisible();
+    expect(await look(), "one place").toEqual(was);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const kind of ["REGULAR", "CONTRACT", "PART_TIME"]) await box(label(EMPLOYMENT_TYPE, kind)).click();
+    await dom(chip(label(EMPLOYMENT_TYPE, "PART_TIME"))).toBeVisible();
+    expect(await look(), "four names").toEqual(was);
+    await page.getByRole("searchbox", { name: t("roster.find") }).fill("Logistics");
+    await dom(page.locator("[data-narrowed] > button")).toHaveCount(3);
+    expect(await look(), "three offers beside them").toEqual(was);
+  } finally {
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
 }, 45_000);
 
 test("coming back to the list after a change elsewhere, the sections below the tree and the chosen place's chip are drawn once, in their place", async () => {
