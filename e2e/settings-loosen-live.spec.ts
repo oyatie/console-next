@@ -4,9 +4,9 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { expectAccessible } from "./a11y";
 import { soloTenant } from "./chaos";
-import { go } from "./flows";
+import { go, registerEmployee } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
-import { setupCompany, startOperations } from "./setup-flows";
+import { SETUP_DEPARTMENT, setupCompany, startOperations } from "./setup-flows";
 test.beforeAll(() => loadCatalog("ko"));
 
 const KEY = "approval.delegation.max_days";
@@ -18,6 +18,8 @@ test("after go-live an administrator loosens a setting with the passkey and gets
   const admin = await soloTenant(browser, "loosen", "Loosen Works");
   const api = apiOf(admin, bearerOf(admin));
   await setupCompany(admin, "Loosen Works", "Head office");
+  // Without employees nothing is decided for anybody yet, and a loosening would start at once.
+  await registerEmployee(admin, { name: "Jamie Sample", number: "LS-0001", unit: SETUP_DEPARTMENT, hired: "2024-03-04" });
   await startOperations(admin);
 
   await go(admin, "/settings?section=approvals");
