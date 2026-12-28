@@ -4,14 +4,14 @@ import { clearRecentDestinations, readRecentDestinations, recordRecentDestinatio
 
 afterEach(() => clearRecentDestinations());
 
-test("records up to 5 deduplicated internal routes with query/hash stripped and skips auth/platform routes", () => {
+test("records up to 5 deduplicated internal routes without filters or hash and skips auth/platform routes", () => {
   recordRecentDestination("/login", "Sign in");
   recordRecentDestination("/platform", "Platform");
   recordRecentDestination("https://evil.example/x", "External");
   expect(readRecentDestinations()).toEqual([]);
 
   for (const [path, label] of [
-    ["/org?tab=entities#top", "Organization"],
+    ["/org?sel=unit-1#top", "Organization"],
     ["/people/emp-1?tab=events", "Employee card"],
     ["/attendance/", "Attendance"],
     ["/payroll", "Payroll"],
@@ -29,7 +29,15 @@ test("records up to 5 deduplicated internal routes with query/hash stripped and 
     { path: "/payroll", label: "Payroll" },
     { path: "/attendance", label: "Attendance" },
   ]);
-  expect(readRecentDestinations().some(entry => entry.path.includes("tab=entities"))).toBe(false);
+});
+
+test("a view of a page is a place of its own, and leads back to that view", () => {
+  recordRecentDestination("/people?view=accounts&sel=account-1", "Accounts");
+  recordRecentDestination("/people?status=EXITED", "Employees");
+  expect(readRecentDestinations()).toEqual([
+    { path: "/people", label: "Employees" },
+    { path: "/people?view=accounts", label: "Accounts" },
+  ]);
 });
 
 test("clears recorded destinations cleanly without touching browser storage", () => {
