@@ -132,16 +132,18 @@ fn opened(case: &Value) -> (bool, bool, bool) {
 
 /// `result` kept as the answer to an earlier request of `ctx`, read again.
 async fn kept(l: &Leaving, ctx: &Ctx, result: &Value) -> Value {
+    let touched = json!([{ "type": "employee_exit_case", "id": &l.case }]);
     // rls-arming: ok owner stages an answer kept before the rights changed.
     let key: String = sqlx::query_scalar(
         "INSERT INTO command_outcomes (org_id, actor_id, idempotency_key, command, \
              request_fingerprint, state, result, touched, settled_at) \
          VALUES ($1, $2, gen_random_uuid()::text, 'POST /api/v1/hr/exit-cases/{id}/confirm', \
-             repeat('a', 64), 'APPLIED', $3, '[]', now()) RETURNING idempotency_key",
+             repeat('a', 64), 'APPLIED', $3, $4, now()) RETURNING idempotency_key",
     )
     .bind(l.w.org)
     .bind(ctx.user.as_uuid())
     .bind(result)
+    .bind(touched)
     .fetch_one(&l.w.pool)
     .await
     .unwrap();

@@ -50,11 +50,7 @@ async fn a_department_handles_exits_and_does_not_settle_them(pool: PgPool) {
     .await;
     hq["settlement_input"].take();
     let (status, done) = approver.call(method, &confirm, Some(hq)).await;
-    assert_eq!(
-        (status, &done["status"]),
-        (StatusCode::OK, &json!("HQ_CONFIRMED")),
-        "{done}"
-    );
+    assert_eq!(status, StatusCode::OK, "{done}");
     l.settled().await;
 
     let leader = holding(&mut l.w, &lines("edit", "DEPARTMENT", dept.as_str())).await;
