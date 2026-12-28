@@ -7,17 +7,22 @@ type RecordSegment = components["schemas"]["PersonRecordSectionSegment"];
 type RecordImportRequest = components["schemas"]["PersonRecordImportRequest"];
 export type RecordImportReport = components["schemas"]["PersonRecordImportReport"];
 
-/** Export live entries of one personnel card section (`GET /api/v1/employee-records/{section}`). */
-export const exportRecordSheet = async (section: RecordSegment, exportPurpose: ExportPurpose) =>
-  unwrap(
-    api.GET("/api/v1/employee-records/{section}", {
+/** Every live entry of one personnel card section (`GET /api/v1/employee-records/{section}`), page after page; one page holds them all but in a very large company. */
+export async function exportRecordSheet(section: RecordSegment, exportPurpose: ExportPurpose) {
+  const items: components["schemas"]["PersonRecordSheet"]["items"] = [];
+  for (let after: string | undefined; ;) {
+    const page = await unwrap(api.GET("/api/v1/employee-records/{section}", {
       params: {
         path: { section },
-        query: { export_purpose: exportPurpose, limit: 1000 },
+        query: { export_purpose: exportPurpose, limit: 50_000, after },
         header: section === "family" ? await filePasskey("employee-records", section, exportPurpose) : {},
       },
-    }),
-  );
+    }));
+    items.push(...page.items);
+    if (!page.next_after) return items;
+    after = page.next_after;
+  }
+}
 
 /** Preview a parsed personnel card section sheet (`POST /api/v1/employee-records/{section}/import/preview`). */
 export const previewRecordImport = (section: RecordSegment, body: RecordImportRequest) =>

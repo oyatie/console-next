@@ -6,12 +6,14 @@ use console_platform_auth::{
     MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope, MobileStepUpActionKind, PasskeyService,
 };
 use console_platform_authz::Principal;
-use http::HeaderMap;
-use sqlx::{Postgres, Transaction};
+use http::{HeaderMap, StatusCode};
+use serde_json::{Value, json};
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::HrError;
 use crate::digest::sha256_hex;
+use crate::directory::read_export::log_refusal;
 use crate::rrn::govern::{required, verify_binding};
 
 /// Holds the assertion as JSON: a file is read with a GET, which has no body.
@@ -47,6 +49,22 @@ impl FilePasskey {
         };
         verify_binding(tx, principal, file_binding(file), proof, &passkeys).await
     }
+}
+
+/// `done`, with a download refused for its passkey put in the access log as `view` describes it.
+pub(crate) async fn or_logged<T>(
+    done: Result<T, HrError>,
+    pool: &PgPool,
+    principal: &Principal,
+    mut view: Value,
+) -> Result<T, HrError> {
+    if let Err(error) = &done
+        && error.status == StatusCode::UNAUTHORIZED
+    {
+        view["code"] = json!(error.code);
+        log_refusal(pool, principal, view).await?;
+    }
+    done
 }
 
 /// `file`: where it is taken out, then what makes it this file and no other.
