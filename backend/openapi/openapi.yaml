@@ -49044,6 +49044,12 @@ components:
                 - string
                 - 'null'
                 description: Suggestion for a new account; a taken one gets a number behind it. Without one the employee number is taken.
+        renew:
+          type: string
+          enum:
+          - ALL
+          - UNANSWERED
+          description: Which codes nobody used yet end with a new one; none when left out. UNANSWERED means those of the last minutes, whose answer never came.
         step_up:
           $ref: '#/components/schemas/PasskeyStepUpAssertion'
     CreateEmployeeLoginsResponse:
@@ -49055,6 +49061,7 @@ components:
       properties:
         issued:
           type: array
+          description: In the order the slips are handed out, by workplace, team and name.
           items:
             type: object
             required:
@@ -49074,6 +49081,10 @@ components:
               name:
                 type: string
               employee_number:
+                type:
+                - string
+                - 'null'
+              workplace:
                 type:
                 - string
                 - 'null'
@@ -49109,6 +49120,20 @@ components:
                 type:
                 - string
                 - 'null'
+              employee_number:
+                type:
+                - string
+                - 'null'
+              account_id:
+                oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+              signed_in_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: When the account's first passkey was registered; asked of the person when they say they never signed in.
               reason:
                 type: string
                 x-extensible-enum:
@@ -49117,8 +49142,9 @@ components:
                 - NOT_STARTED
                 - STOPPED
                 - HAS_ACCESS
+                - HAS_CODE
                 - NOT_FOUND
-                description: HAS_ACCESS means the account holds a role; its code is made one person at a time.
+                description: HAS_ACCESS means the account holds a role; its code is made one person at a time. HAS_CODE means a code nobody used yet is still valid.
     CreateEmployeeRequest:
       type: object
       additionalProperties: false

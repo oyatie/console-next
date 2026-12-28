@@ -22175,14 +22175,21 @@ export interface components {
                 /** @description Suggestion for a new account; a taken one gets a number behind it. Without one the employee number is taken. */
                 sign_in_id?: string | null;
             }[];
+            /**
+             * @description Which codes nobody used yet end with a new one; none when left out. UNANSWERED means those of the last minutes, whose answer never came.
+             * @enum {string}
+             */
+            renew?: "ALL" | "UNANSWERED";
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         CreateEmployeeLoginsResponse: {
+            /** @description In the order the slips are handed out, by workplace, team and name. */
             issued: {
                 employee_id: components["schemas"]["Uuid"];
                 account_id: components["schemas"]["Uuid"];
                 name: string;
                 employee_number?: string | null;
+                workplace?: string | null;
                 org_unit?: string | null;
                 sign_in_id: string | null;
                 otp: string;
@@ -22195,7 +22202,14 @@ export interface components {
             left_out: {
                 employee_id: components["schemas"]["Uuid"];
                 name?: string | null;
-                /** @description HAS_ACCESS means the account holds a role; its code is made one person at a time. */
+                employee_number?: string | null;
+                account_id?: components["schemas"]["Uuid"] | null;
+                /**
+                 * Format: date-time
+                 * @description When the account's first passkey was registered; asked of the person when they say they never signed in.
+                 */
+                signed_in_at?: string | null;
+                /** @description HAS_ACCESS means the account holds a role; its code is made one person at a time. HAS_CODE means a code nobody used yet is still valid. */
                 reason: string;
             }[];
         };

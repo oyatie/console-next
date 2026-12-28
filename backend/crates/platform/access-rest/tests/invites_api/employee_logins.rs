@@ -38,8 +38,20 @@ async fn account(w: &World, employee: Uuid, active: bool) -> UserId {
 }
 
 async fn send(w: &mut World, employees: Value, idem: &str) -> (StatusCode, Value) {
+    send_renewing(w, employees, idem, None).await
+}
+
+async fn send_renewing(
+    w: &mut World,
+    employees: Value,
+    idem: &str,
+    renew: Option<&str>,
+) -> (StatusCode, Value) {
     let step_up = w.ops_key.step_up(&w.owner).await;
-    let body = json!({ "employees": employees, "step_up": step_up });
+    let mut body = json!({ "employees": employees, "step_up": step_up });
+    if let Some(renew) = renew {
+        body["renew"] = json!(renew);
+    }
     call_idem(w, Method::POST, PATH, w.ops, Some(idem), Some(body)).await
 }
 
@@ -153,6 +165,10 @@ async fn everybody_without_a_login_gets_one_and_the_others_come_back_with_why_no
     ] {
         assert_eq!(of(&out["left_out"], id)["reason"], why, "{out}");
     }
+    let row = of(&out["left_out"], signed_in);
+    assert_eq!(row["account_id"], json!(signed_in_account), "{row}");
+    assert!(row["signed_in_at"].is_string(), "{row}");
+    assert_eq!(of(&out["left_out"], left)["signed_in_at"], Value::Null);
 
     // Every account and every code names who made the sheet.
     let (accounts, codes): (i64, i64) = sqlx::query_as(
@@ -167,14 +183,13 @@ async fn everybody_without_a_login_gets_one_and_the_others_come_back_with_why_no
     .unwrap();
     assert_eq!((accounts, codes), (3, 3));
 
-    // The next sheet ends the codes of the first.
+    // The slip may be in somebody's hand already: the next sheet ends it only when asked to.
     let old = of(issued, born)["otp"].as_str().unwrap().to_owned();
-    let (st, again) = send(
-        &mut w,
-        json!([{ "employee_id": born, "sign_in_id": "other" }]),
-        "employee-logins-0002",
-    )
-    .await;
+    let list = json!([{ "employee_id": born, "sign_in_id": "other" }]);
+    let (_, kept) = send(&mut w, list.clone(), "employee-logins-0002").await;
+    assert_eq!(kept["issued"], json!([]), "{kept}");
+    assert_eq!(of(&kept["left_out"], born)["reason"], "HAS_CODE", "{kept}");
+    let (st, again) = send_renewing(&mut w, list, "employee-logins-0003", Some("ALL")).await;
     assert_eq!(st, StatusCode::OK, "{again}");
     let row = of(&again["issued"], born);
     assert_eq!(row["replaced"], json!(true));
@@ -215,7 +230,7 @@ async fn a_code_for_a_week_opens_only_with_the_birth_date(pool: PgPool) {
         redeem(&w, &code, None).await,
         Err(ProvisioningError::BirthDateRequired)
     ));
-    for _ in 0..4 {
+    for _ in 0..2 {
         assert!(matches!(
             redeem(&w, &code, Some("900308")).await,
             Err(ProvisioningError::WrongBirthDate)
@@ -236,7 +251,7 @@ async fn a_code_for_a_week_opens_only_with_the_birth_date(pool: PgPool) {
             redeem(&w, &code, Some("900308")).await,
             Err(ProvisioningError::InvalidBootstrapCredential)
         ),
-        "the fifth wrong date used the code up"
+        "the third wrong date used the code up"
     );
 
     let (_, out) = send(&mut w, list.clone(), "logins-week-code-0002-key").await;
@@ -268,6 +283,29 @@ async fn a_code_for_a_week_opens_only_with_the_birth_date(pool: PgPool) {
             .await
             .is_ok()
     );
+}
+
+/// Nobody saw the codes of a press without an answer: the next one ends those, not the slips handed out before.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn after_no_answer_only_the_codes_of_that_press_are_replaced(pool: PgPool) {
+    let mut w = world(pool).await;
+    let handed = employee(&w, "Handed Out", Some("1990-03-07")).await;
+    let unseen = employee(&w, "Unseen", Some("1990-03-07")).await;
+    let list = json!([{ "employee_id": handed }, { "employee_id": unseen }]);
+    send(&mut w, list.clone(), "logins-unseen-0001-key").await;
+    sqlx::query(
+        "UPDATE auth_bootstrap_credentials SET issued_at = issued_at - interval '1 hour' \
+          WHERE user_id = (SELECT id FROM users WHERE employee_id = $1)",
+    )
+    .bind(handed)
+    .execute(&w.owner)
+    .await
+    .unwrap();
+    let (st, out) = send_renewing(&mut w, list, "logins-unseen-0002-key", Some("UNANSWERED")).await;
+    assert_eq!(st, StatusCode::OK, "{out}");
+    assert_eq!(out["issued"].as_array().unwrap().len(), 1, "{out}");
+    assert_eq!(of(&out["issued"], unseen)["replaced"], json!(true));
+    assert_eq!(of(&out["left_out"], handed)["reason"], "HAS_CODE");
 }
 
 /// Stopping an account and an exit share one sweep; opening the account again revives nothing.
@@ -383,9 +421,9 @@ async fn two_sheets_at_the_same_time_leave_one_account_and_one_code(pool: PgPool
         a.1,
         b.1
     );
-    let mut replaced = [&a.1, &b.1].map(|out| out["issued"][0]["replaced"].as_bool().unwrap());
-    replaced.sort_unstable();
-    assert_eq!(replaced, [false, true], "the later sheet says so");
+    let mut codes = [&a.1, &b.1].map(|out| out["issued"].as_array().unwrap().len());
+    codes.sort_unstable();
+    assert_eq!(codes, [0, 1], "the later sheet leaves the new code alone");
     let (accounts, open): (i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM users WHERE employee_id = $1), \
                 (SELECT count(*) FROM auth_bootstrap_credentials c JOIN users u ON u.id = c.user_id \

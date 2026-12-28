@@ -6,6 +6,7 @@ required:
 properties:
   issued:
     type: array
+    description: In the order the slips are handed out, by workplace, team and name.
     items:
       type: object
       required:
@@ -25,6 +26,10 @@ properties:
         name:
           type: string
         employee_number:
+          type:
+          - string
+          - 'null'
+        workplace:
           type:
           - string
           - 'null'
@@ -60,6 +65,20 @@ properties:
           type:
           - string
           - 'null'
+        employee_number:
+          type:
+          - string
+          - 'null'
+        account_id:
+          oneOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        signed_in_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the account's first passkey was registered; asked of the person when they say they never signed in.
         reason:
           type: string
           x-extensible-enum:
@@ -68,5 +87,6 @@ properties:
           - NOT_STARTED
           - STOPPED
           - HAS_ACCESS
+          - HAS_CODE
           - NOT_FOUND
-          description: HAS_ACCESS means the account holds a role; its code is made one person at a time.
+          description: HAS_ACCESS means the account holds a role; its code is made one person at a time. HAS_CODE means a code nobody used yet is still valid.
