@@ -22,10 +22,13 @@ use crate::directory::access_log::{
     DirectoryAccess, access_event, actor_employee_id, lookup_event,
 };
 use crate::directory::read_export::{admitted_purpose, log_export};
-use crate::file_passkey::FilePasskey;
+use crate::file_passkey::{FilePasskey, or_logged};
 use crate::metrics::record_hr_read;
 use crate::paging::MAX_LIMIT;
 use crate::{HrError, HrService};
+
+/// A sheet is one file with one passkey, so a page holds the largest section of a large company.
+const SHEET_LIMIT: i64 = 50_000;
 
 /// One row of `GET /employee-records/{section}`.
 #[derive(Debug, Clone, Serialize)]
@@ -144,9 +147,11 @@ impl HrService {
         let asked = json!({ "view": "employee_records", "section": section.as_str() });
         let purpose = admitted_purpose(&self.pool, &principal, export_purpose, asked).await?;
         record_hr_read("employee_record_sheet");
-        let limit = limit.unwrap_or(MAX_LIMIT).clamp(1, MAX_LIMIT);
+        let limit = limit.unwrap_or(MAX_LIMIT).clamp(1, SHEET_LIMIT);
         let org = principal.org_id;
-        with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
+        let by = principal.clone();
+        let refused = json!({ "view": "employee_records", "section": section.as_str(), "export_purpose": purpose });
+        let sheet = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let org_uuid = *org.as_uuid();
                 let personal = section == Section::Family;
@@ -217,7 +222,8 @@ impl HrService {
                 Ok((SectionSheet { items, next_after }, vec![event]))
             })
         })
-        .await
+        .await;
+        or_logged(sheet, &self.pool, &by, refused).await
     }
 }
 

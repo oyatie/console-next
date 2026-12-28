@@ -41,8 +41,8 @@ export const columnHeading = (key: FileColumn | "name" | "employee_number") =>
         : key === "keep_until" ? t("roster.col.keepUntil")
           : t(`import.target.${key}`);
 
-/** As many people as one download names. */
-export const MOST_NAMED = 500;
+/** As many people as one download names: their ids travel in the address, and the proxy takes 15 KB of address and headers together. */
+export const MOST_NAMED = 200;
 /** Whose rows the file holds: the ticked people wherever the list stands now, or everybody it matches but those ticked off. */
 export const takenQuery = (query: { sort?: string; as_of?: string }, sel: Selection) =>
   sel.kind === "ids" ? { sort: query.sort, as_of: query.as_of, ids: [...sel.ids].join(",") } : { ...query, exclude_ids: [...sel.excluded].join(",") || undefined };

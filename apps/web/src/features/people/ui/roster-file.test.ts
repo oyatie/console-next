@@ -6,7 +6,7 @@ import { i18n, loadCatalog, t } from "@console/i18n";
 import { xlsxBlob } from "../../../lib/sheet-write";
 import { ALL_MATCHING } from "../../../ui/long-table/selection";
 import { OPTIONAL_COLUMNS } from "../domain/columns";
-import { columnHeading, FILE_COLUMNS, offeredColumns, rosterFile, screenColumns, takenQuery } from "./roster-file";
+import { columnHeading, FILE_COLUMNS, MOST_NAMED, offeredColumns, rosterFile, screenColumns, takenQuery } from "./roster-file";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(`../../../../../../${path}`, import.meta.url), "utf8"));
 const answer = (asked: string, ...rows: string[]) => [asked, ...rows].join("\r\n") + "\r\n";
@@ -53,6 +53,10 @@ test("the ticked people are taken by themselves, everybody else by what the list
   expect(takenQuery(query, { kind: "ids", ids: new Set(["a", "b"]) })).toEqual({ ids: "a,b", sort: "-name", as_of: "2026-12-01" });
   expect(takenQuery(query, { kind: "all", excluded: new Set(["a"]) })).toEqual({ ...query, exclude_ids: "a" });
   expect(takenQuery(query, ALL_MATCHING)).toEqual(query);
+});
+test("the most people one download names leave room in the address for the headers", () => {
+  const ids = new Set(Array.from({ length: MOST_NAMED }, () => crypto.randomUUID()));
+  expect(encodeURIComponent(takenQuery({}, { kind: "ids", ids }).ids!).length).toBeLessThan(8_000);
 });
 
 test("who left is listed with the last day and how long the record is kept", () => {

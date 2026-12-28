@@ -30,7 +30,7 @@ use crate::directory::read_filters::{
     EmployeeListFilters, EmployeeListQuery, counted_employees, push_filtered_from,
 };
 use crate::directory::read_sort::RosterPaging;
-use crate::file_passkey::FilePasskey;
+use crate::file_passkey::{FilePasskey, or_logged};
 use crate::{HrError, HrService};
 
 pub const EMPLOYEE_EXPORT_FILE_NAME: &str = "employees-standard.csv";
@@ -165,12 +165,21 @@ pub(crate) async fn admitted_purpose(
     }
     view["code"] = json!("export_purpose_required");
     view["export_purpose_given"] = json!(given.is_some());
+    log_refusal(pool, principal, view).await?;
+    Err(export_purpose_required())
+}
+
+/// The access log event of a download that was not given, in a transaction of its own.
+pub(crate) async fn log_refusal(
+    pool: &PgPool,
+    principal: &Principal,
+    view: Value,
+) -> Result<(), HrError> {
     let refused = access_event(principal, DirectoryAccess::DownloadRefused, &[], None, view)?;
     with_audits::<_, _, HrError>(pool, principal.org_id, move |_tx| {
         Box::pin(async move { Ok(((), vec![refused])) })
     })
-    .await?;
-    Err(export_purpose_required())
+    .await
 }
 
 /// The `excel_export_logs` row of one download of `rows` rows; its id.
@@ -320,7 +329,15 @@ impl HrService {
                     .unwrap_or_else(|| HrError::internal("export preparation failed")));
             }
         };
-        with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
+        let by = principal.clone();
+        let asked = chosen
+            .as_deref()
+            .unwrap_or("register")
+            .split(',')
+            .collect::<Vec<_>>();
+        let view =
+            json!({ "view": "employee_directory", "export_purpose": purpose, "columns": asked });
+        let recorded = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let file = chosen.as_deref().unwrap_or("register");
                 if personal {
@@ -347,7 +364,8 @@ impl HrService {
                 let event = access_event(&principal, DirectoryAccess::Download, &subjects, me, details)?;
                 Ok(((), vec![event]))
             })
-        }).await?;
+        }).await;
+        or_logged(recorded, &self.pool, &by, view).await?;
         // Commit the request-context audit before releasing this snapshot's bytes.
         let _ = ready.send(());
         Ok((layout.file_name(), receiver))

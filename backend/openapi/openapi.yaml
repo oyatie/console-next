@@ -9791,7 +9791,7 @@ paths:
           type: integer
           format: int64
           minimum: 1
-          maximum: 1000
+          maximum: 50000
       - name: export_purpose
         in: query
         required: false

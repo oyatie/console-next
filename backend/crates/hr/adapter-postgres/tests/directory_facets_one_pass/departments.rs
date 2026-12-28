@@ -60,8 +60,8 @@ pub(crate) async fn tree(pool: &PgPool, w: &World) -> Tree {
         .enumerate()
     {
         sql.push_str(&format!(
-            "UPDATE employees SET org_unit_id = '{unit}', org_unit = 'x', hire_date = '2024-01-0{}' \
-               WHERE id = '{}';",
+            "UPDATE employees SET org_unit_id = '{unit}', org_unit = 'x', hire_on = '2024-01-0{0}', \
+               hire_date = '2024-01-0{0}' WHERE id = '{1}';",
             n + 1,
             w.people[n]
         ));
@@ -143,10 +143,11 @@ async fn a_place_counts_what_choosing_it_lists(pool: PgPool) {
                 .extend(other.as_object().unwrap().clone());
             let counts = facets(&t, &me, &now).await;
             assert_eq!(counts.total, listed(&t, &me, &now).await, "{now}");
+            let departments = counts.departments.unwrap();
             let places = (counts.legal_entity.iter().map(|c| ("legal_entity_id", c)))
                 .chain(counts.workplace.iter().map(|c| ("workplace_id", c)))
                 .filter_map(|(key, c)| Some((json!({ key: c.value.as_ref()? }), c.count)))
-                .chain(counts.departments.unwrap().iter().map(|d| {
+                .chain(departments.iter().map(|d| {
                     let place = json!({ "org_unit_id": d.id, "include_sub_units": true });
                     (place, d.count)
                 }));
@@ -234,7 +235,12 @@ async fn tree_within_the_api_budget(pool: PgPool, people: usize) {
             ));
         }
     }
-    sql.push_str("ANALYZE;");
+    sql.push_str(&format!(
+        "UPDATE employees SET hire_on = DATE '2023-07-01' + substr(employee_number, 3)::int % 700 \
+           WHERE org_id = '{0}'; \
+         UPDATE employees SET hire_date = hire_on::text WHERE org_id = '{0}'; ANALYZE;",
+        w.org
+    ));
     seed(&pool, sql).await;
     let me = reader(&w);
     let seconds: f64 = include_str!("../../../../../app/slos/api-latency.openslo.yaml")

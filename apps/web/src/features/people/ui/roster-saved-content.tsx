@@ -32,7 +32,7 @@ export function SavedViews({ list, filters, hired, onApply, onClose }: { list: U
     }}>
     <QueryState q={list} inline>{data => data && <>
       {data.items.length ? <div className="form">{data.items.map(view => <Button key={view.id} onClick={() => onApply(view.filters)}>{view.name}</Button>)}</div> : <EmptyState title={t("directoryViews.empty")} reason={t("directoryViews.hint")} />}
-      <Field label={t("directoryViews.name")} required hint={hired ? t("directoryViews.noHired") : undefined} error={missing ? t("directoryViews.required") : undefined}>
+      <Field label={t(hired ? "directoryViews.nameNoHired" : "directoryViews.name")} required error={missing ? t("directoryViews.required") : undefined}>
         {control => <TextInput {...control} value={name} onChange={event => { setName(event.target.value); setMissing(false); }} />}
       </Field>
     </>}</QueryState>
