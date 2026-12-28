@@ -107,11 +107,11 @@ impl OrgModel {
         out
     }
 
-    /// The workplace a department sits under (through its site unit).
+    /// The workplace a department sits, or sat, under (through its site unit).
     pub fn workplace_of_unit(&self, unit: Uuid) -> Option<Uuid> {
         let mut at = Some(unit);
         for _ in 0..64 {
-            let u = self.units.get(&at?)?;
+            let u = self.held_unit(at?)?;
             if u.is_site {
                 return u.workplace;
             }

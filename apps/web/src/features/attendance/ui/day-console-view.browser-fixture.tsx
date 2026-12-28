@@ -19,7 +19,7 @@ const asked = new URLSearchParams(location.search);
 const typed = asked.get("typed");
 if (typed) {
   session.set({ access_token: `local.${btoa(JSON.stringify({ sub: "reader", org: "tenant", roles: [] }))}.test`, privacy_consent_accepted: true });
-  saveDrafts("day:2026-11-16:", { now: { [cellKey(typed, "2026-11-16")]: { value: "9-18", base: null } }, readProblem: null });
+  saveDrafts("day:2026-11-16:", { now: { [cellKey(typed, "2026-11-16")]: { value: "25", base: null } }, readProblem: null });
 }
 // `slow`: how long the page takes to follow its address.
 const follow = () => new Promise<void>(done => setTimeout(done, Number(asked.get("slow") ?? 0)));

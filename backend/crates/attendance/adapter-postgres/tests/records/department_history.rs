@@ -204,6 +204,16 @@ async fn days_before_a_move_keep_the_department_it_left(owner: PgPool) {
          FROM org_unit_revisions WHERE org_unit_id = '{}' ORDER BY version DESC LIMIT 1", w.dept,
     )).await;
     assert_eq!(board_group(&w, TUESDAYS[0]).await, named);
+    // Its line on that day still opens.
+    let line = BoardQuery {
+        date: Some(TUESDAYS[0]),
+        unit_id: Some(w.dept),
+        all_rows: true,
+        ..Default::default()
+    };
+    let opened = w.store.day_board(&w.hr(), line).await.unwrap();
+    let mut rows = opened.groups.iter().flat_map(|g| &g.rows);
+    assert!(rows.any(|r| r.employee_id == w.people[0]));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
