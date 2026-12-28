@@ -16,7 +16,7 @@
 
 use console_identity_adapter_postgres::PgOrgStore;
 use console_identity_application::{ActivateUserCommand, DeactivateUserCommand};
-use console_kernel_core::{ErrorKind, OrgId, TraceContext, UserId};
+use console_kernel_core::{BranchScope, ErrorKind, OrgId, TraceContext, UserId};
 use console_platform_request_context::CURRENT_ORG;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -256,7 +256,10 @@ async fn replaying_deactivate_writes_no_second_transition_audit_row(owner_pool: 
         .await
         .unwrap();
     let shown = CURRENT_ORG
-        .scope(sae, store.get_user(UserId::from_uuid(user_id)))
+        .scope(
+            sae,
+            store.get_user(UserId::from_uuid(user_id), &BranchScope::All),
+        )
         .await
         .unwrap();
     assert!(shown.former_until.is_some(), "the card says until when");
