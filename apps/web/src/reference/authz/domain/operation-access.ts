@@ -98,6 +98,7 @@ export const operationAccess = {
   "POST /api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve": {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},
   "POST /api/v1/payroll/runs/{id}/issue-payslips": {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},
   "GET /api/v1/payroll/runs/{id}/payslip-delivery": {"domain":"pay","level":"view","tenant":true,"scopes":["TENANT"]},
+  "POST /api/v1/payroll/runs/{id}/pension-wish": {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},
   "GET /api/v1/payroll/runs/{id}/professional-validation": {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},
   "POST /api/v1/payroll/runs/{id}/professional-validation": {"domain":"pay","level":"edit","tenant":true,"scopes":["TENANT"]},
   "GET /api/v1/payroll/runs/{id}/provisional-settlement": {"domain":"pay","level":"view","tenant":true,"scopes":["TENANT"]},

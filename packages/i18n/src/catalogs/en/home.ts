@@ -72,6 +72,7 @@ export const enHome = {
   "home.attention.overdue": "Overdue",
   "home.inbox.aging": "Waiting {days, plural, one {# day} other {# days}}",
   "home.inbox.action.contract": "Review contract terms",
+  "home.inbox.action.residence": "Record extension",
   "home.inbox.action.register": "Enter missing details",
   "home.inbox.reason.identifier_correction_waiting": "The correction request is under review",
   "home.inbox.reason.identifier_correction_decide": "A correction request needs review",
@@ -104,6 +105,7 @@ export const enHome = {
 
   "home.review.register": "Missing details",
 
+  "home.part.residence": "Visa ending",
   "home.part.insurance": "Insurance filings",
   "home.title": "To-dos",
   "home.review.identity": "Identity check needed",
@@ -202,6 +204,7 @@ export const enHome = {
   "home.worklist.strip.unlock": "Unlock",
   "home.worklist.strip.payroll": "Payroll",
   "home.worklist.strip.contract": "Renew",
+  "home.worklist.strip.residence": "Visa",
   "home.worklist.strip.register": "Missing",
   "home.worklist.strip.identity": "ID",
   "home.worklist.strip.unplaced": "Unpl.",

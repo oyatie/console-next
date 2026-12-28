@@ -5,9 +5,10 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes, fmtMonth } from "@console/i18n/format";
 import { commitLabel } from "../apps/web/src/ui/composer/actions";
 import { bootKo } from "../packages/i18n/src/catalogs/boot";
-import { firstSignIn, go, kstDate, reloadAndWait, stepUp, takeCode } from "./flows";
+import { firstSignIn, go, kstDate, reloadAndWait, stepUp, takeCode, unique } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
 import { cellOf, officeSchedule, openMonth, pasteText } from "./helpers/attendance-records";
+import { eraseCustomer } from "./helpers/erase";
 import { ARA, BORA, CHAN, clock, lastMonth, PAY, PEOPLE, refusedPage, saveDrafts, won, words } from "./helpers/first-month";
 import { chooseWorkbook, confirmImportColumns } from "./helpers/import";
 import { titled, workbook } from "./helpers/import-layouts";
@@ -17,6 +18,8 @@ import { startOperations, tenantInSetup } from "./setup-flows";
 // One small company from its own staff list to the first payslip, through the screens: each job starts from what the one before
 // it left. Every figure is worked out here by hand, and in every job somebody without the right is refused.
 test.describe.configure({ mode: "serial" });
+
+const slug = "firstmonth";
 
 type Api = ReturnType<typeof apiOf>;
 // The administrator, an account with no right at all, and Ara, an employee with nothing but the own pages.
@@ -33,7 +36,7 @@ test.afterAll(async () => { await Promise.all([admin, outsider, ara].map((page) 
 
 test("the customer's own staff list becomes departments and people, everybody gets the working week, and the company starts", { tag: ["@hr", "@first-run"] }, async ({ browser }) => {
   test.setTimeout(600_000);
-  ({ admin, exec: outsider } = await tenantInSetup(browser, "firstmonth", "First Month Co", false, "Main Site", "none"));
+  ({ admin, exec: outsider } = await tenantInSetup(browser, slug, "First Month Co", false, "Main Site", "none"));
   const stranger = bearerOf(outsider);
   [api, outsiderApi] = [apiOf(admin, bearerOf(admin)), apiOf(outsider, stranger)];
   const list = await workbook([titled("Staff", "Staff list", PEOPLE)]);
@@ -203,7 +206,9 @@ test("the closed month becomes pay: every deduction and the payslip agree with t
   await go(admin, `/people/${ids[ARA.name]}`);
   await admin.getByRole("button", { name: t("identifiers.bank.record"), exact: true }).click();
   const account = admin.getByRole("dialog", { name: t("identifiers.bank.title") });
-  for (const [label, value] of [["bankName", "Synthetic Bank"], ["bankCode", "004"], ["number", "12345678901234"], ["holder", ARA.name]] as const)
+  await account.getByRole("combobox", { name: t("identifiers.bank.bankName"), exact: true }).fill("국민");
+  await admin.getByRole("option", { name: "국민은행", exact: true }).click();
+  for (const [label, value] of [["number", "12345678901234"], ["holder", ARA.name]] as const)
     await account.getByRole("textbox", { name: new RegExp(`^${t(`identifiers.bank.${label}`)}\\s`) }).fill(value);
   await account.getByRole("button", { name: commitLabel({ kind: "profile", mode: "save", count: 1 }), exact: true }).click();
   await expect(admin.getByText(t("identifiers.bank.unconfirmed"), { exact: true })).toBeVisible();
@@ -288,4 +293,20 @@ test("an employee asks for Friday to Monday off: two days, waiting for an answer
   expect(waiting.items).toEqual([expect.objectContaining({ id, start_date: friday, end_date: monday, status: "pending" })]);
   expect((await outsiderApi("/api/v2/leave/requests")).status()).toBe(403);
   expect((await araApi(`/api/v2/leave/requests/${id}/decide`, "POST", { decision: "approve", expected_version: request_version })).status()).toBe(403);
+});
+
+// After everything else: a customer whose people, month, pay, leave and papers have all been used.
+test("the customer leaves and everything it used is erased", { tag: "@org" }, async ({ browser, request }) => {
+  test.setTimeout(300_000);
+  const bearer = bearerOf(admin);
+  await go(admin, "/people");
+  await expect.poll(bearer).toBeTruthy();
+  const document = await admin.request.post("/api/v1/entity-documents", {
+    headers: { authorization: bearer() },
+    multipart: { kind: "BIZ_REG_CERT", file: { name: "certificate.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") } },
+  });
+  expect(document.status(), await document.text()).toBe(201);
+  await eraseCustomer(browser, request, "First Month Co", unique(slug));
+  // The operators' windows closed the customer's own, so the session it had is tried without one.
+  expect((await request.get("/api/v1/employees?limit=1", { headers: { authorization: bearer() } })).status()).toBe(401);
 });

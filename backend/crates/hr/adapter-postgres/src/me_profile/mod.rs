@@ -3,6 +3,7 @@
 //! passkey-step-up reveal, and approval-gated change-request filing (`address`,
 //! boolean `bank_account_registered`) gated by Cedar `employee_self_read`.
 
+mod change_request;
 mod reveal;
 mod write;
 pub use reveal::{SelfFieldRevealed, SelfRevealField, SelfRevealRequest};

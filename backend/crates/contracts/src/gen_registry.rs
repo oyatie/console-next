@@ -14107,6 +14107,15 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/pension-wish",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__pension-wish.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/professional-validation",
         operations: &[
             Operation {

@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useRef, useState } from "react";
+import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { Ahead } from "../../../lib/react/part";
+import { useOpenedAt } from "../../../lib/react/use-opened";
+import { isBank, type Bank } from "../../../reference/bank/domain/find";
+import { BankField, bankSearch } from "../../../reference/bank/ui/bank-field";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { confirmMyBankAccount, reportMyBankAccount, selfEditError, updateMyBankAccount } from "../api";
@@ -39,39 +44,44 @@ export function BankAccountReportButton({ employeeId, seen }: { employeeId: stri
   </>;
 }
 
-const blank = { bank_name: "", bank_code: "", account_number: "", holder_name: "" };
-
 /**
- * Enters or corrects the employee's own salary account: applied at once and confirmed by its holder. The number lives
- * in a ref until sent, never in the command's variables.
+ * Enters the employee's own salary account, or corrects the one seen, whose bank and holder stand until changed: applied at
+ * once and confirmed by its holder. The number lives in a ref until sent, never in the command's variables.
  */
-export function BankAccountChangeButton({ employeeId, seen }: { employeeId: string; seen: string | null }) {
+export function BankAccountChangeButton({ employeeId, account }: { employeeId: string; account: components["schemas"]["SelfBankAccount"] | null }) {
+  const seen = account?.recorded_at ?? null;
+  const opened = useOpenedAt(seen, seen);
   const [open, setOpen] = useState(false);
   const number = useRef("");
-  const [form, setForm] = useState(blank);
+  const [typed, setTyped] = useState("");
+  const [bank, setBank] = useState<Bank | null>(null);
+  const [holder, setHolder] = useState("");
+  const start = () => {
+    opened.reopen();
+    number.current = "";
+    setTyped("");
+    setBank(account && !account.doubt ? account : null);
+    setHolder(account?.holder_name ?? "");
+    save.reset();
+  };
   const save = useCommand({
     // The number stays until the write settles: a refusal leaves it to correct, and a replay of a
     // lost answer sends the same number.
-    run: () => updateMyBankAccount(employeeId, { ...form, account_number: number.current }, seen),
+    run: () => updateMyBankAccount(employeeId, { bank_code: bank!.bank_code, bank_name: bank!.bank_name, holder_name: holder, account_number: number.current }, opened.at),
     forget: true,
     invalidates: ["/api/v1/me/profile"],
-    onSuccess: () => { number.current = ""; setForm(blank); setOpen(false); },
+    onSuccess: () => { number.current = ""; setOpen(false); },
     announce: () => t("account.selfEdit.bankSaved"),
   });
-  const set = (key: keyof typeof blank) => (e: { target: { value: string } }) => {
-    if (key === "account_number") number.current = e.target.value;
-    setForm((f) => ({ ...f, [key]: e.target.value }));
-    save.reset();
-  };
   const close = () => {
     if (save.isSending) return;
     number.current = "";
-    setForm(blank);
     setOpen(false);
     save.reset();
   };
-  const ready = form.bank_name.trim() && /^\d{3}$/.test(form.bank_code.trim()) && form.account_number.trim() && form.holder_name.trim();
-  return (
+  const ready = isBank(bank) && typed.trim() && holder.trim();
+  return <>
+    <Ahead of={bankSearch} />
     <SelfChangeRequestSheet
       open={open}
       title={t("account.selfEdit.bankEditTitle")}
@@ -80,14 +90,13 @@ export function BankAccountChangeButton({ employeeId, seen }: { employeeId: stri
       isPending={save.isPending}
       error={save.error}
       submitDisabled={!ready}
-      onOpen={() => { save.reset(); setOpen(true); }}
+      onOpen={() => { start(); setOpen(true); }}
       onClose={close}
-      onSubmit={() => { if (!save.isPending) save.mutate(undefined); }}
+      onSubmit={() => { if (!save.isPending) save.mutate(undefined, { onError: opened.refused }); }}
     >
-      <Field label={t("account.selfEdit.bankName")} required>{(p) => <TextInput {...p} maxLength={40} value={form.bank_name} onChange={set("bank_name")} />}</Field>
-      <Field label={t("account.selfEdit.bankCode")} required>{(p) => <TextInput {...p} inputMode="numeric" maxLength={3} value={form.bank_code} onChange={set("bank_code")} />}</Field>
-      <Field label={t("account.selfEdit.bankNumber")} required>{(p) => <TextInput {...p} inputMode="numeric" autoComplete="off" maxLength={24} value={form.account_number} onChange={set("account_number")} />}</Field>
-      <Field label={t("account.selfEdit.bankHolder")} required>{(p) => <TextInput {...p} maxLength={100} value={form.holder_name} onChange={set("holder_name")} />}</Field>
+      <BankField label={t("account.selfEdit.bankName")} required value={bank} stored={account?.bank_code} onChange={(next) => { setBank(next); save.reset(); }} />
+      <Field label={t("account.selfEdit.bankNumber")} required>{(p) => <TextInput {...p} inputMode="numeric" autoComplete="off" maxLength={24} value={typed} onChange={(e) => { number.current = e.target.value; setTyped(e.target.value); save.reset(); }} />}</Field>
+      <Field label={t("account.selfEdit.bankHolder")} required>{(p) => <TextInput {...p} maxLength={100} value={holder} onChange={(e) => { setHolder(e.target.value); save.reset(); }} />}</Field>
     </SelfChangeRequestSheet>
-  );
+  </>;
 }

@@ -7,7 +7,7 @@ import { Button } from "../../../ui/button/button";
 import { NO_SELECTION, selectionCount, type Selection } from "../../../ui/long-table/selection";
 import { CommandError } from "../../../lib/react/command-error";
 import { LocalRefusal } from "../../../lib/refusal";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { bulkSelection } from "./use-bulk-selection";
 import { chunk } from "../../../lib/chunk-guard";
 import { selectionQuery } from "../api/bulk-cancel";
@@ -27,6 +27,12 @@ type Workspace = Exclude<Act, "exit" | "cancel">;
 /** The people a job takes: the picked ids, or the roster's filter itself, bound to the count shown. */
 type Picked = { employee_ids: string[] } | { selection: components["schemas"]["BulkJobSelection"] };
 
+const UNSEEN_NAMES = 10;
+
+/** The names of the people the list has shown, over every visit: a filter or a way through a record may have taken a picked one off it. */
+const seen = new Map<string, string>();
+const nameOf = (id: string) => seen.get(id) || bulkSelection.people().get(id) || "";
+
 /** Every select-all open in this page, so a remounted selection bar never reuses an earlier open's read. */
 let opens = 0;
 
@@ -45,16 +51,14 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   /** In setup there is no exit or renewal to offer (domain/bulk selectionActs). */
   setup?: boolean;
 }) {
-  // Names of everyone picked, from every page seen: a picked row may leave the list when the filter changes.
-  const names = useRef(new Map<string, string>());
-  useEffect(() => rows.forEach((e) => names.current.set(e.id, e.name)), [rows]);
+  useEffect(() => rows.forEach((e) => seen.set(e.id, e.name)), [rows]);
   const [resolving, setResolving] = useState(false);
   // A resolved select-all opens a workspace once per open: navigating again on every render restarts the move to another
   // route, which then never lands.
   const went = useRef(false);
   const [mode, setMode] = useState<Workspace>("/people/bulk");
   // An exit or a registration cancel goes to the server as one job.
-  const [job, setJob] = useState<{ act: "exit" | "cancel"; count: number; people: Picked } | null>(null);
+  const [job, setJob] = useState<{ act: "exit" | "cancel"; count: number; people: Picked; unseen?: string } | null>(null);
   const [opened, setOpened] = useState(0);
   const cancel = useSetupCancel();
   const preview = useQuery({
@@ -75,17 +79,24 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   const resolved = resolving && excluded && fresh ? new Map(fresh.items.filter((e) => !excluded.has(e.id)).map((e) => [e.id, e.name])) : null;
   // The resolved set counts too: people may have joined the filter since its total was read.
   const count = Math.max(selectionCount(sel, total ?? 0), resolved?.size ?? 0);
-  const navigate = useNavigate();
+  const navigate = useNavigate(), router = useRouter();
   // The picked people go to the bulk workspace (spec E6-move); a select-all is resolved to ids first.
   const toWorkspace = (m: ReadonlyMap<string, string>, where: Workspace) => {
-    bulkSelection.hand(m);
+    bulkSelection.hand(m, sel, router);
     void navigate(where === "/people/bulk" ? { to: "/people", search: previous => ({ ...previous, tab: "appointments" }) } : { to: where });
   };
+  const shown = sel.kind === "ids" ? rows.filter((e) => sel.ids.has(e.id)).map((e) => e.id) : [];
+  const hidden = sel.kind === "ids" ? sel.ids.size - shown.length : 0;
   const openDialog = async (act: Act = "/people/bulk") => {
     if (act === "cancel" || act === "exit") {
       if (preview.isFetching) return;
       setChanged(null);
-      if (sel.kind === "ids") return setJob({ act, count, people: { employee_ids: [...sel.ids] } });
+      if (sel.kind === "ids") {
+        // Who would be acted on without being on the screen: by name, the first ten.
+        const named = [...sel.ids].filter((id) => !shown.includes(id)).flatMap((id) => nameOf(id) || []).slice(0, UNSEEN_NAMES);
+        const unseen = hidden ? t("roster.selection.unseen", { names: named.join(", "), named: named.length, more: hidden - named.length }) : undefined;
+        return setJob({ act, count, people: { employee_ids: [...sel.ids] }, unseen });
+      }
       // Freeze the stamp with the dialog. A later live refresh must never change the pending command.
       const pending = ++intent.current;
       const result = await preview.refetch();
@@ -103,7 +114,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
       setOpened(++opens);
       return setResolving(true);
     }
-    toWorkspace(new Map([...sel.ids].map((id) => [id, names.current.get(id) ?? ""])), act);
+    toWorkspace(new Map([...sel.ids].map((id) => [id, nameOf(id)])), act);
   };
   useEffect(() => {
     if (!resolved || went.current) return;
@@ -111,8 +122,6 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
     toWorkspace(resolved, mode);
   });
   const started = () => (setJob(null), onClear(NO_SELECTION));
-  const shown = sel.kind === "ids" ? rows.filter((e) => sel.ids.has(e.id)).map((e) => e.id) : [];
-  const hidden = sel.kind === "ids" ? sel.ids.size - shown.length : 0;
   return (
     <>
       {hidden > 0 && (
@@ -133,8 +142,8 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
       {preview.isError && <CommandError error={preview.error} />}
       <CommandError error={changed} />
       {resolving && matching.isError && <CommandError error={matching.error} />}
-      {job?.act === "exit" && <Suspense fallback={null}><BulkExitSheet count={job.count} people={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}
-      {job?.act === "cancel" && <Suspense fallback={null}><BulkCancelSheet count={job.count} body={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}
+      {job?.act === "exit" && <Suspense fallback={null}><BulkExitSheet count={job.count} unseen={job.unseen} people={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}
+      {job?.act === "cancel" && <Suspense fallback={null}><BulkCancelSheet count={job.count} unseen={job.unseen} body={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}
     </>
   );
 }

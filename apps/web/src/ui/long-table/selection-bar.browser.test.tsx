@@ -12,7 +12,8 @@ beforeAll(async () => {
     slug: "long-table-selection-bar",
     readySelector: '[data-row-id="P3"]',
     viewport: { width: 1440, height: 700 },
-    // Sixty people: in a pane that gives the list its height and scrolls it, as the employee list does, and on a page of its own.
+    // Sixty people: in a pane that gives the list its height and scrolls it, on its own and with a line of totals under it as
+    // the employee list has, and on a page that scrolls.
     moduleCode: `
       import { createElement as h, useState } from 'react';
       import { createRoot } from 'react-dom/client';
@@ -20,6 +21,7 @@ beforeAll(async () => {
       import { Button } from '/apps/web/src/ui/button/button.tsx';
       import { LongTable } from '/apps/web/src/ui/long-table/long-table.tsx';
       import roster from '/apps/web/src/features/people/ui/roster.module.css';
+      import { ListSummaryFooter } from '/apps/web/src/ui/patterns/list-record-parts.tsx';
       import '/apps/web/src/app.css';
       await loadCatalog('ko');
       document.documentElement.dataset.experience = 'console';
@@ -31,7 +33,9 @@ beforeAll(async () => {
         window.release = () => setSelection({ kind: 'ids', ids: new Set() });
         const table = h(LongTable, { label: 'Rows', rows, columns, rowId: r => r.id, hasMore: false, onLoadMore: () => {}, empty: 'None', density: 'compact', mobileLayout: 'compact',
           selection, onSelectionChange: setSelection, countUnit: 'person', selectionActions: h(Button, null, 'Appoint') });
-        return location.hash === '#page' ? h('main', null, h('p', { style: { height: 400 } }, 'Above'), table) : h('main', { className: roster.tableWrap, style: { height: 500 } }, table);
+        const pane = height => h('main', { className: roster.tableWrap, style: { height } }, table);
+        if (location.hash === '#foot') return h('div', { 'data-pattern': 'list-record', style: { height: 500, display: 'flex', flexDirection: 'column' } }, pane('auto'), h(ListSummaryFooter, { start: 'Regular 60' }));
+        return location.hash === '#page' ? h('main', null, h('p', { style: { height: 400 } }, 'Above'), table) : pane(500);
       }
       createRoot(document.getElementById('root')).render(h(Harness));
     `,
@@ -94,4 +98,20 @@ test.each([1440, 390])("on a page that ends below the screen the bar is in view 
   await open(width, 600, "page");
   await box("P3").click();
   await dom(said(1)).toBeInViewport({ ratio: 1 });
+});
+
+test.each([["foot", 1440], ["", 1440], ["page", 1440], ["page", 390]] as const)("the lowest row in view keeps its tick and its focus in view as it is ticked (%s, %i px)", async (hash, width) => {
+  await open(width, 700, hash);
+  const edge = "Math.min(innerHeight, document.querySelector('[role=grid]').getBoundingClientRect().bottom)";
+  const lowest = await mounted.page.evaluate<string>(`[...document.querySelectorAll('[data-row-id]')].filter(r => r.getBoundingClientRect().bottom <= ${edge}).at(-1).dataset.rowId`);
+  const before = await places();
+  await box(lowest).click();
+  await dom(said(1)).toBeInViewport({ ratio: 1 });
+  const row = await mounted.page.locator(`[data-row-id="${lowest}"]`).evaluate((r) => {
+    const { bottom } = r.getBoundingClientRect(), bar = document.querySelector("[data-selection-bar]")!.getBoundingClientRect();
+    return { covered: Math.max(0, Math.round(bottom - bar.top)), focused: r.contains(document.activeElement) };
+  });
+  expect(row).toEqual({ covered: 0, focused: true });
+  // Over a line of totals the bar needs no room of the rows.
+  if (hash === "foot") await still(before);
 });

@@ -2,7 +2,7 @@
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { expect as element } from "@playwright/test";
+import { expect as element, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
@@ -236,6 +236,18 @@ test("a typed day that can't be saved names its person, although they are not on
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&typed=${kim.employee_id}`, page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true }));
   await page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true }).click();
   await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toContainText("Kim");
+}, 60_000);
+
+// On a phone the field's name is hidden, and it holds the person's: a long one took the whole page sideways with it.
+test("a long name leaves the day board at the width of a phone", async () => {
+  const name = "Maximiliana Konstantinopoulou Montgomery", [group] = board.groups;
+  const long = (route: Route) => route.fulfill({ json: { ...board, groups: [{ ...group, rows: group!.rows.map(r => ({ ...r, name })) }] } });
+  await page.route("**/api/v1/attendance/days?*", long);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name }), exact: true }));
+  element(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBe(390);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.unroute("**/api/v1/attendance/days?*", long);
 }, 60_000);
 
 // Last in the file: its board stays on the page. Half of Choi's day is approved leave, and Han's hours are typed already.

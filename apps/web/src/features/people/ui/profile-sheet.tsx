@@ -18,6 +18,8 @@ import { changes, EMPTY, secondPersonFields, type Current, type Draft, type Fiel
 import { Composer } from "../../../ui/composer/composer";
 import { wholeProblem } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
+import { ClashChoice } from "./clash-choice";
+import { useClash } from "./use-clash";
 import s from "./lifecycle.module.css";
 
 type Detail = components["schemas"]["EmployeeDetail"];
@@ -54,11 +56,12 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
   const phone = Boolean(kind === "PROFILE_CORRECTION" && diff.phone && !phoneE164(diff.phone));
   const missing = { kind: !kind, pay: pay !== undefined, phone, fields: kind === "PROFILE_CORRECTION" && Object.keys(diff).length === 0 && !pay, reason: !reason.trim(), note: other && !note.trim() };
   const count = Object.values(missing).filter(Boolean).length;
+  const [opened, setOpened] = useState(e.updated_at);
   const run = useCommand({
-    run: async (): Promise<ProfileDone> =>
+    run: async (x: { changes: CorrectionChanges; at: string }): Promise<ProfileDone> =>
       mode === "correct"
-        ? { kind: "corrected", out: await correctEmployee(e.id, e.updated_at, diff as CorrectionChanges, reason.trim(), note.trim()) }
-        : { kind: "requested", out: await fileRequest({ kind: kind!, employeeId: e.id, changes: other ? undefined : (diff as CorrectionChanges), reason: reason.trim(), note: note.trim() }) },
+        ? { kind: "corrected", out: await correctEmployee(e.id, x.at, x.changes, reason.trim(), note.trim()) }
+        : { kind: "requested", out: await fileRequest({ kind: kind!, employeeId: e.id, changes: other ? undefined : x.changes, reason: reason.trim(), note: note.trim() }) },
     invalidates: ["/api/v1/employees", "/api/v1/change-requests"],
     onSuccess: onDone,
   });
@@ -66,13 +69,15 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
     run.reset();
     setV((x) => ({ ...x, ...patch }));
   };
+  // The phone arrives as the server's mask, shown as is.
+  const said = (k: Key, c: string) => k === "hire_date" ? fmtDate(c) : k === "employment_type" ? label(EMPLOYMENT_TYPE, c) : k === "base_pay" ? fmtKrw(c) : c;
   const was = (k: Key) => {
     const c = current[k];
     if (hidden(k)) return t("people.field.restricted");
-    if (!c) return t("person.field.notSet");
-    // The phone arrives as the server's mask, shown as is.
-    return k === "hire_date" ? fmtDate(c) : k === "employment_type" ? label(EMPLOYMENT_TYPE, c) : k === "base_pay" ? fmtKrw(c) : c;
+    return c ? said(k, c) : t("person.field.notSet");
   };
+  const typed = Object.entries(diff) as [Key, string][];
+  const clash = useClash(run, typed.map(([k, x]) => ({ key: k, label: t(`profile.field.${k}`), mine: k === "phone" ? shown.phone : said(k, x), now: was(k) })));
   const hint = (k: Key) => t("profile.current", { value: was(k) });
   const consequence =
     mode === "request" ? t("profile.request.consequence", { name: e.name })
@@ -84,7 +89,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
       subtitle={[e.employee_number, e.org_unit, e.position].filter(Boolean).join(" · ")}
       onClose={onClose}
       pending={run.isPending}
-      notice={run.isError && <CommandError error={run.error} />}
+      notice={clash.rows.length ? <ClashChoice id="pf-clash" error={run.error} clash={clash} /> : run.isError && <CommandError error={run.error} />}
       consequence={<span>{consequence}</span>}
       action={{ kind: "profile", mode: mode === "correct" ? "correct" : "request", count: 1 }}
       tone={"primary"}
@@ -92,7 +97,14 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
       onSubmit={() => {
         setTried(true);
         if (count > 0) return false;
-        run.mutate(undefined);
+        if (clash.open) return void document.getElementById("pf-clash")?.querySelector<HTMLElement>("input")?.focus();
+        const mine = typed.filter(([k]) => !clash.dropped.includes(k));
+        if (kind === "PROFILE_CORRECTION" && !mine.length) return onClose();
+        // The choice was made between the values on screen, so it goes over those.
+        const at = clash.rows.length ? e.updated_at : opened;
+        setOpened(at);
+        setV({ ...v, ...Object.fromEntries(clash.dropped.map((k) => [k, ""])) });
+        run.mutate({ at, changes: Object.fromEntries(mine) as CorrectionChanges });
       }}
     >
       {mode === "request" && (

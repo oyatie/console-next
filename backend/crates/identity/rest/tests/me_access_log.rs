@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "me_access_log/erased_reader.rs"]
+mod erased_reader;
 #[path = "me_access_log/helpers.rs"]
 mod helpers;
 

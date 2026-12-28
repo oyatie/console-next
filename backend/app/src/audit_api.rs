@@ -322,6 +322,7 @@ async fn fetch_audit_records(
             source, change_mode, reason_code, decision_snapshot, command_id,
             scope_ids, actor_kind, principal_type, session_id,
             outcome, actor_display, actor_employer, row_hash_version,
+            actor_display IS NULL AND audit_actor_erased(actor) AS actor_erased,
             trace_id::text AS trace_id,
             span_id::text AS span_id, occurred_at
         FROM ordinary_audit_register

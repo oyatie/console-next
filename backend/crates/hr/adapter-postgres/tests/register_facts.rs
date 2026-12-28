@@ -9,6 +9,7 @@ use console_hr_adapter_postgres::corrections::{CorrectEmployeeRequest, Correctio
 use console_hr_adapter_postgres::directory::read_export::ExportPurposeQuery;
 use console_hr_adapter_postgres::directory::read_list::EmployeeListQuery;
 use console_hr_adapter_postgres::register_facts::bulk::BulkRegisterFactsRequest;
+use console_kernel_core::UserId;
 use console_platform_test_support::soft_passkey::passkey_service;
 use futures::StreamExt;
 use http::StatusCode;
@@ -18,6 +19,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
+use support::passkey::file_passkey;
 use support::{SECOND, World, decide, world};
 
 async fn version(pool: &PgPool, employee: Uuid) -> String {
@@ -271,6 +273,7 @@ async fn the_register_export_prints_the_items_as_labels(pool: PgPool) {
     )
     .await
     .unwrap();
+    let file = ["employees/export", "register", "AUDIT_RESPONSE"];
     let export = || async {
         let query: EmployeeListQuery =
             serde_json::from_value(json!({ "employee_number": "E-1" })).unwrap();
@@ -281,6 +284,8 @@ async fn the_register_export_prints_the_items_as_labels(pool: PgPool) {
                 ExportPurposeQuery {
                     export_purpose: Some("AUDIT_RESPONSE".to_owned()),
                     layout: Some("register".to_owned()),
+                    passkey: file_passkey(&pool, w.org, UserId::from_uuid(w.hr_one), &file).await,
+                    ..Default::default()
                 },
             )
             .await

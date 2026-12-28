@@ -50,6 +50,7 @@ async function quickEdit(w: World, label: string, editor: RosterEditor, value: s
 
 const rosterEdits: Record<string, [RosterEditor, string, string]> = {
   "employee.residence_status": ["pick", "E-7", "E-9"],
+  "employee.residence_end_date": ["date", "2028-02-05", "2029-03-04"],
   "employee.first_hire_date": ["date", "2018-02-05", "2019-03-04"],
   "employee.leave_base_date": ["date", "2020-04-10", "2021-05-12"],
   "employee.leave_settlement_basis": ["pick", "입사일 기준", "회계연도 기준"],

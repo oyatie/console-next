@@ -49,6 +49,8 @@ export type PeopleSearch = {
   review?: string;
   inProbation?: boolean;
   addressMissing?: boolean;
+  hiredFrom?: string;
+  hiredTo?: string;
   bulk?: "paste";
 };
 

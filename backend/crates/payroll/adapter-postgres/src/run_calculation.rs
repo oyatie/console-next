@@ -175,10 +175,17 @@ pub async fn calculate_run_with_options_in_tx(
                 .and_then(|a| a.overtime_pay_won)
                 .is_some_and(|won| won > 0);
         if let Some(amounts) = amounts {
-            let adjustments = employee_id
+            let mut adjustments = employee_id
                 .and_then(|emp_id| retro_by_employee.get(&emp_id))
                 .copied()
                 .unwrap_or_default();
+            // A reviewed register that deducts a pension nobody owes states the wish to pay it.
+            let unowed = not_insured::unowed(
+                row,
+                amounts.pension_standard_monthly_income_won,
+                wage_sources::ExpectedRegister::deducts_pension(register.as_ref()),
+            )?;
+            adjustments.unowed = unowed;
             let meal_allowance_won = amounts.meal_allowance_won;
             let pay_date = run.pay_date.unwrap_or(run.period_end);
             match compute_line_with_retro(
@@ -195,7 +202,7 @@ pub async fn calculate_run_with_options_in_tx(
                         .lines
                         .iter()
                         .map(|line| {
-                            json!({
+                            let mut deduction = json!({
                                 "code": line.code.as_str(),
                                 "label_ko": line.label_ko,
                                 "amount_won": line.amount_won,
@@ -204,7 +211,19 @@ pub async fn calculate_run_with_options_in_tx(
                                     (DeductionCode::LocalIncomeTax, Some(_)) => console_payroll_domain::local_income_tax_instrument().url,
                                     _ => line.source_url,
                                 },
-                            })
+                            });
+                            if let Some(because) = unowed.because(line.code) {
+                                deduction["none_because"] = json!(because);
+                            }
+                            if line.code == DeductionCode::NationalPension {
+                                if let Some(wish) = unowed.by_wish {
+                                    deduction["by_wish"] = json!(wish);
+                                }
+                                if let Some(won) = computed.continues_won {
+                                    deduction["continues_won"] = json!(won);
+                                }
+                            }
+                            deduction
                         })
                         .collect();
                     let provisional_rate_codes = computed
@@ -280,7 +299,7 @@ pub async fn calculate_run_with_options_in_tx(
     insert_calculations_in_tx(tx, version, &calculations).await?;
     helpers::write_line_results_in_tx(tx, &calculations, &held_back).await?;
     let mut exceptions_created = record_overtime_exceptions_in_tx(tx, run_id, &reviews).await?;
-    exceptions_created += raise_run_exceptions_in_tx(tx, run_id).await?;
+    exceptions_created += raise_run_exceptions_in_tx(tx, run_id, run.period_end).await?;
 
     sqlx::query(
         "UPDATE payroll_draft_runs SET status = 'CALCULATED', updated_at = now() WHERE id = $1",

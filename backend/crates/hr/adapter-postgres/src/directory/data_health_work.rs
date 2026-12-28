@@ -179,7 +179,9 @@ impl Steps {
                     None => Need::pay(payday, payday.pay_on, Step::Payday, field),
                 }
             }
-            "bank_account_missing" if let Some(payday) = paydays.and_then(|all| all.first()) => {
+            "bank_account_missing" | "bank_account_check"
+                if let Some(payday) = paydays.and_then(|all| all.first()) =>
+            {
                 Need::pay(payday, payday.pay_on, Step::Payday, field)
             }
             _ if ENROLMENT.contains(&field)

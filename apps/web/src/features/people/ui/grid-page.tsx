@@ -322,7 +322,7 @@ function GridWorkspace() {
         onCheck={() => check.mutate()}
         onBack={() => (preview && setMarks(refusedCells(preview)), setStep("edit"))}
         onCommit={() => (setTried(true), (reason || setup) && commit.mutate())}
-        onClose={() => void nav({ to: "/people", search: {} })}
+        onClose={() => void nav({ to: "/people", search: bulkSelection.back() })}
       />
     </Suspense>
   );

@@ -65,8 +65,10 @@ impl PlatformProvisioner {
             r#"
             SELECT
                 id, slug, name, status, created_at, updated_at,
-                group_id, group_slug, group_name, platform_organization_domain_aliases(id) AS domain_aliases, platform_organization_pending_domain(id) AS pending_domain, facts.*
+                group_id, group_slug, group_name, platform_organization_domain_aliases(id) AS domain_aliases, platform_organization_pending_domain(id) AS pending_domain,
+                notice.*, facts.*
             FROM platform_list_organizations() CROSS JOIN LATERAL platform_tenant_facts(id) facts
+                LEFT JOIN LATERAL platform_organization_erase_notice(id) notice ON TRUE
             ORDER BY created_at ASC, id ASC
             "#,
         )
@@ -83,6 +85,8 @@ impl PlatformProvisioner {
                     pending_domain: row.try_get("pending_domain")?,
                     removable: row.try_get("removable")?,
                     removal_refusal: row.try_get("removal_refusal")?,
+                    erase_notice: row.try_get("erase_notice")?,
+                    erase_notice_since: row.try_get("erase_notice_since")?,
                     lifecycle: row.try_get("lifecycle")?,
                     code_issued_count: row.try_get("code_issued_count")?,
                     passkey_registered_count: row.try_get("passkey_registered_count")?,
