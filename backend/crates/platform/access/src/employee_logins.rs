@@ -9,7 +9,7 @@ use console_identity_adapter_postgres::sign_in_id::parse_login;
 use console_identity_adapter_postgres::users::create::create_user_in_tx;
 use console_identity_application::CreateUserCommand;
 use console_kernel_core::{OrgId, TraceContext};
-use console_platform_authz::{Principal, holds_custom_role_tx};
+use console_platform_authz::{Principal, custom_role_features_tx};
 use console_platform_db::with_audits;
 use console_platform_provisioning::{FirstCodeLife, ProvisioningError};
 use serde::Deserialize;
@@ -278,7 +278,9 @@ async fn people(
         if let (Some(account), None, false) =
             (person.account, person.signed_in_at, person.has_access)
         {
-            person.has_access = holds_custom_role_tx(tx, OrgId::from_uuid(org), account).await?;
+            person.has_access = !custom_role_features_tx(tx, OrgId::from_uuid(org), account)
+                .await?
+                .is_empty();
         }
     }
     Ok(people)

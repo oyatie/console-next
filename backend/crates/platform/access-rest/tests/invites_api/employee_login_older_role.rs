@@ -13,19 +13,14 @@ async fn a_login_with_a_role_of_the_older_kind_is_no_plain_login(pool: PgPool) {
     let code = issued["otp"].as_str().unwrap().to_owned();
     let account: Uuid = issued["account_id"].as_str().unwrap().parse().unwrap();
     let role = Uuid::new_v4();
-    for (sql, second) in [
-        (
-            "INSERT INTO policy_roles (org_id, id, role_key, display_name, status) SELECT org_id, $1, 'older', 'Older role', 'ACTIVE' FROM users WHERE id = $2",
-            account,
-        ),
-        (
-            "INSERT INTO user_role_assignments (org_id, user_id, role_id) SELECT org_id, id, $1 FROM users WHERE id = $2",
-            account,
-        ),
+    for sql in [
+        "INSERT INTO policy_roles (org_id, id, role_key, display_name, status) SELECT org_id, $1, 'older', 'Older role', 'ACTIVE' FROM users WHERE id = $2",
+        "INSERT INTO policy_role_permissions (org_id, role_id, feature_key, permission_level) SELECT org_id, $1, 'payroll_run_read', 'allow' FROM users WHERE id = $2",
+        "INSERT INTO user_role_assignments (org_id, user_id, role_id) SELECT org_id, id, $1 FROM users WHERE id = $2",
     ] {
         sqlx::query(sql)
             .bind(role)
-            .bind(second)
+            .bind(account)
             .execute(&w.owner)
             .await
             .unwrap();

@@ -3,7 +3,7 @@ use crate::{
     hash_conditional_otp, issue_bootstrap_if_needed_tx,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
-use console_platform_authz::holds_custom_role_tx;
+use console_platform_authz::custom_role_features_tx;
 use console_platform_db::with_audits;
 use sqlx::{PgPool, Postgres, Transaction};
 use time::{Duration, OffsetDateTime};
@@ -156,7 +156,9 @@ pub(crate) async fn code_rule_tx(
     .fetch_optional(tx.as_mut())
     .await?;
     let (ttl, asks_birth_date) = match plain {
-        Some(_) if holds_custom_role_tx(tx, org, user_id).await? => (otherwise, false),
+        Some(_) if !custom_role_features_tx(tx, org, user_id).await?.is_empty() => {
+            (otherwise, false)
+        }
         Some(true) => (PLAIN_LOGIN_TTL, true),
         Some(false) => (ONE_DAY, false),
         None => (otherwise, false),

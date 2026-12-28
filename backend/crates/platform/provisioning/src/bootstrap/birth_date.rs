@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::{ONE_DAY, ProvisioningError};
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
-use console_platform_authz::holds_custom_role_tx;
+use console_platform_authz::custom_role_features_tx;
 use console_platform_db::insert_audit_event;
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
@@ -35,8 +35,11 @@ pub(super) async fn require_birth_date_tx(
     .bind(ONE_DAY)
     .fetch_one(tx.as_mut())
     .await?;
-    let ended =
-        day_over && (access || holds_custom_role_tx(tx, OrgId::from_uuid(org), user).await?);
+    let ended = day_over
+        && (access
+            || !custom_role_features_tx(tx, OrgId::from_uuid(org), user)
+                .await?
+                .is_empty());
     match (right, ended) {
         (_, true) | (None, _) => Err(ProvisioningError::InvalidBootstrapCredential),
         _ if given.is_none() => Err(ProvisioningError::BirthDateRequired),
