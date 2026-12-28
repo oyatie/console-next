@@ -113,6 +113,7 @@ export const enTenants = {
   "tenants.erase.reconfirm": "Confirm erasure again",
   "tenants.erase.overdue": "Erasure overdue · {days, plural, =0 {today} one {# day} other {# days}}",
   "tenants.erase.consequence": "Request erasure of {org} and all its data. After another operator approves, erasure runs following a {hours, number} hour cooling period. You can cancel until execution. The audit trail is preserved.",
+  "tenants.erase.tenant_erased": "This customer's data has already been erased.",
   "tenants.erase.tenant_active": "Archive the tenant before requesting data erasure.",
   "tenants.erase.blocked_legal_hold": "An active legal hold prevents erasure.",
   "tenants.erase.erase_requires_second_operator": "Another operator with a registered passkey is required.",

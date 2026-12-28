@@ -7,14 +7,23 @@ import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { EmptyState } from "../../../ui/empty-state";
 import { eraseQuery, type Org } from "../api";
 
-/** The open customer, when its data was erased meanwhile; its name is only known to a window that still showed it. */
-export function useErasedTenant(id: string | undefined, listed: Org | undefined, enabled: boolean) {
-  const erase = useQuery({ ...eraseQuery(id ?? ""), enabled: enabled && id !== undefined });
+/**
+ * The open customer and, when its data was erased meanwhile, what is said of it; its name is only known to a window
+ * that still showed it. `chosen` is the person's own choice, `first` the row that opens without one.
+ */
+export function useOpenTenant(chosen: string | undefined, first: string | undefined, all: readonly Org[] | undefined) {
   const [seen, setSeen] = useState<Org>();
-  if (listed && seen?.id !== listed.id) setSeen(listed);
-  if (id === undefined || !(erase.error instanceof ApiError) || erase.error.code !== "tenant_erased") return null;
-  return { id, name: seen?.id === id ? seen.name : t("tenants.erased.title"), at: String(erase.error.details.erased_at),
-    auditRowsUntil: erase.error.details.audit_rows_until as string | undefined };
+  // An open customer that left the list keeps its place until somebody chooses or closes: the next row is not what was open.
+  const left = seen && all && !all.some((o) => o.id === seen.id) ? seen.id : undefined;
+  const id = chosen ?? left ?? first;
+  const selected = all?.find((o) => o.id === id);
+  if (selected && seen?.id !== selected.id) setSeen(selected);
+  const { error } = useQuery({ ...eraseQuery(id ?? ""), enabled: all !== undefined && id !== undefined });
+  const erased = id !== undefined && error instanceof ApiError && error.code === "tenant_erased" ? {
+    id, name: seen?.id === id ? seen.name : t("tenants.erased.title"), at: String(error.details.erased_at),
+    auditRowsUntil: error.details.audit_rows_until as string | undefined,
+  } : null;
+  return { selected, erased, forget: () => setSeen(undefined) };
 }
 
 export function ErasedTenant({ at, auditRowsUntil }: { at: string; auditRowsUntil?: string | undefined }) {
