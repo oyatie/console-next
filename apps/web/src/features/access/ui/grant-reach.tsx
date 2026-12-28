@@ -12,6 +12,7 @@ export function GrantReach({ lines, roles, cat }: { lines: readonly DraftLine[];
     const rest = role ? idleAt(role.lines, cat.domains, l.scope.kind) : [];
     return [
       ...(role && namesPeople(role.lines) ? [t("accessGrants.names", { role: role.name_ko })] : []),
+      ...(role?.lines.some((x) => x.domain === "exit") ? [t("accessGrants.settlement", { role: role.name_ko })] : []),
       ...(rest.length ? [t("accessGrants.reach.idle", { role: role!.name_ko, lines: linesText(rest as AccessRole["lines"]) })] : []),
     ];
   });

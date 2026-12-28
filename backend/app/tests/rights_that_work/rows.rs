@@ -10,7 +10,6 @@ pub struct Rows {
     pub group: Uuid,
     pub marked: Uuid,
     pub run: Uuid,
-    pub marked_run: Uuid,
     pub change: Uuid,
     pub step: Uuid,
     pub finding: Uuid,
@@ -42,21 +41,17 @@ pub async fn rows(w: &World) -> Rows {
             .unwrap();
         groups.push(id);
     }
-    let mut runs = Vec::new();
-    for group in &groups {
-        let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,\
+    let run: Uuid = sqlx::query_scalar(
+        "INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,\
          period_start,period_end,variable_period_start,variable_period_end,source_label,status) \
-         VALUES ($1,$2::uuid,'REGULAR','2026-10-01','2026-10-30','2026-10-01','2026-10-31','2026-10-01',\
-         '2026-10-31','October ' || $2::uuid,'ATTENDANCE_CLOSED') RETURNING id",
-        )
-        .bind(w.org)
-        .bind(group)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-        runs.push(id);
-    }
+         VALUES ($1,$2,'REGULAR','2026-10-01','2026-10-30','2026-10-01','2026-10-31','2026-10-01',\
+         '2026-10-31','October','ATTENDANCE_CLOSED') RETURNING id",
+    )
+    .bind(w.org)
+    .bind(groups[0])
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
     let leave = sqlx::query_scalar(
         "INSERT INTO leave_requests(org_id,branch_id,requester_user_id,subject_employee_id,leave_type,\
          days,start_date,end_date,status) VALUES($1,$2::uuid,$3,$4::uuid,'annual',1,'2026-10-01',\
@@ -80,8 +75,7 @@ pub async fn rows(w: &World) -> Rows {
     Rows {
         group: groups[0],
         marked: groups[1],
-        run: runs[0],
-        marked_run: runs[1],
+        run,
         change: Uuid::new_v4(),
         step: Uuid::new_v4(),
         finding: Uuid::new_v4(),

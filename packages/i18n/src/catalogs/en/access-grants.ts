@@ -29,6 +29,7 @@ export const enAccessGrants = {
   "accessGrants.start.date.missing": "Choose a start date (today or later).",
   "accessGrants.consequence.from": "{name} gets {grants} from {date}.",
   "accessGrants.names": "{role} · with names, employee numbers and placement",
+  "accessGrants.settlement": "{role} · with exit settlement amounts",
   "accessGrants.reach.idle": "{role}: no effect at this scope · {lines}",
   "accessGrants.scoped.note": "An HR grant narrower than the whole tenant sees and works the people inside its scope only · roster import, number rules and appointing many at once need a whole-tenant grant.",
   "accessGrants.ready.now": "In effect {count, number} (from setup)",

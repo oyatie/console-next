@@ -31,6 +31,7 @@ export const koAccessGrants: Record<keyof typeof enAccessGrants, string> = {
   "accessGrants.start.date.missing": "적용 시작일을 선택하십시오 (오늘 이후).",
   "accessGrants.consequence.from": "{name}님이 {date}부터 {grants} 권한을 갖습니다.",
   "accessGrants.names": "{role} · 이름·사번·소속 포함",
+  "accessGrants.settlement": "{role} · 퇴직 정산 금액 포함",
   "accessGrants.reach.idle": "{role}: 이 범위에서는 효력 없음 · {lines}",
   "accessGrants.scoped.note": "범위가 「전체」가 아닌 인사 권한은 그 범위 안 사람만 보고 일합니다 · 명부 가져오기, 사번 규칙, 여러 명 한꺼번에 발령은 「전체」 범위 권한만 할 수 있습니다.",
   "accessGrants.ready.now": "적용 중 {count, number}건 (설정 단계부터)",

@@ -9,7 +9,7 @@ export const koAccessCodes: Record<keyof typeof enAccessCodes, string> = {
   "accessCodes.domain.appointment": "발령",
   "accessCodes.domain.appointment.help": "입사·전보·전근·승진·휴직 등 발령 · 이름·사번·소속 포함",
   "accessCodes.domain.exit": "퇴직",
-  "accessCodes.domain.exit.help": "퇴직 처리와 정산 · 이름·사번·소속 포함",
+  "accessCodes.domain.exit.help": "퇴직 처리 · 퇴직 정산 금액 포함 · 이름·사번·소속 포함",
   "accessCodes.domain.attendance": "근태·휴가",
   "accessCodes.domain.attendance.help": "근태 기록과 휴가",
   "accessCodes.domain.leave": "휴가 승인",

@@ -6,7 +6,7 @@ export const enAccessCodes = {
   "accessCodes.domain.appointment": "Appointments",
   "accessCodes.domain.appointment.help": "Hires, transfers, promotions, leave · with names, employee numbers and placement",
   "accessCodes.domain.exit": "Exits",
-  "accessCodes.domain.exit.help": "Exit processing and settlement · with names, employee numbers and placement",
+  "accessCodes.domain.exit.help": "Exit processing · with exit settlement amounts · with names, employee numbers and placement",
   "accessCodes.domain.attendance": "Attendance & leave",
   "accessCodes.domain.attendance.help": "Attendance records and leave",
   "accessCodes.domain.leave": "Leave approval",

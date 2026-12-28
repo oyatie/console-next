@@ -183,7 +183,7 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
             ..door(
                 "sensitive:view",
                 "GET",
-                format!("/api/v1/payroll/runs/{}", r.marked_run),
+                "/api/v1/payroll/pay-groups",
                 json!(null),
             )
         },

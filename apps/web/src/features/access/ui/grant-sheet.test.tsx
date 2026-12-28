@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadCatalog, t } from "@console/i18n";
-import type { AccessGrant, Account } from "../api";
+import type { AccessGrant, AccessRole, Account } from "../api";
 import { GrantSheet } from "./grant-sheet";
 
 const state = vi.hoisted(() => ({ saved: undefined as ((out: { items: AccessGrant[]; operation_id: string }) => void) | undefined }));
@@ -31,4 +31,11 @@ test.each(["", "   "])("a grant for blank name %j uses the shared fallback in it
     expect(message).toBe(t("access.grant.done", { name: t("people.label.unnamed"), count: 1 }));
     expect(message).not.toMatch(/^\s*님/);
   }
+});
+
+test.each([["exit", true], ["pay", false]])("a role with the %s line says before it is given whether exit settlement amounts come with it", (domain, said) => {
+  const account = { id: "a", display_name: "A", has_passkey: true } as Account;
+  const role = { id: "r", name_ko: "R", lines: [{ domain, levels: ["view"] }] } as AccessRole;
+  const html = renderToStaticMarkup(<GrantSheet account={account} me="actor" ops="ops" cat={{ domains: [], levels: [], scope_kinds: [], reason_domain: "role_change" }} roles={[role]} setup={false} onClose={() => {}} onGranted={() => {}} />);
+  expect(html.includes(t("accessGrants.settlement", { role: "R" }))).toBe(said);
 });
