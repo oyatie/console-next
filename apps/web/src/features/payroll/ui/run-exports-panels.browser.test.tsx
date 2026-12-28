@@ -13,7 +13,8 @@ let browser: Browser;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({ configFile: false, cacheDir: ".cache/run-exports-panels-test", logLevel: "error",
-    optimizeDeps: browserTestOptimizeDeps,
+    // React Aria's collections read this flag; without it the table throws on render.
+    define: { "process.env.VIRT_ON": "true" }, optimizeDeps: browserTestOptimizeDeps, resolve: { dedupe: ["react", "react-dom"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
   });
   await server.listen();
