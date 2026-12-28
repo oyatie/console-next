@@ -276,10 +276,11 @@ test.each([1024, 1280, 1440])("beside an open record the customers' rows are of 
   const list = await platform(() => ({ json: names.map(([name, group], n) => ({ ...org("ACTIVE"), id: id(5000 + n), name, slug: group.toLowerCase().replaceAll(" ", ""), group_id: id(5100 + n), group_slug: null, group_name: group, lifecycle: "INVITED", passkey_registered_count: 0, code_issued_count: 1 })) }), `/platform?sel=${id(5000)}`);
   list.hold.resolve();
   const rows = page.getByRole("grid", { name: t("tenants.table") }).getByRole("row").filter({ has: page.getByRole("gridcell") });
-  const drawn = () => rows.evaluateAll(all => ({ heights: all.map(row => row.clientHeight), aside: all[0]!.closest("table")!.getBoundingClientRect().right - all[0]!.closest("[id]")!.getBoundingClientRect().right }));
+  const drawn = () => rows.evaluateAll(all => ({ heights: all.map(row => row.clientHeight), aside: all[0]!.closest("table")!.getBoundingClientRect().right - all[0]!.closest("[id]")!.getBoundingClientRect().right, name: all[0]!.querySelector("strong")!.closest("td")!.clientWidth }));
   const panel = page.getByRole("complementary", { name: "Held customer", exact: true });
   await element(panel).toBeVisible();
-  const opened = await drawn();
+  const { name, ...opened } = await drawn();
+  expect(name, "room for the customer's name").toBeGreaterThan(120);
   await panel.getByRole("button", { name: t("common.closePanel"), exact: true }).click();
   await element(panel).toHaveCount(0);
   const height = opened.heights[0];

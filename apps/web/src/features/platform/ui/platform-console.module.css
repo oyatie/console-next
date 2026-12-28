@@ -72,6 +72,13 @@
   }
 }
 
+/* Beside an open record, which shows both dates itself, the dates make room for the customers' names. */
+@container list-table (480px < width < 720px) {
+  .tableWrap :global(.wide-only) {
+    display: none;
+  }
+}
+
 .actionRow {
   display: flex;
   flex-wrap: wrap;
