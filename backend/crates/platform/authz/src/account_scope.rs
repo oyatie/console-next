@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use console_kernel_core::{BranchId, BranchScope, KernelError, OrgId};
-use sqlx::{Postgres, Transaction};
+use sqlx::{Postgres, QueryBuilder, Transaction};
 use uuid::Uuid;
 
 use crate::access::model::union_branches;
@@ -78,8 +78,21 @@ macro_rules! account_places {
     };
 }
 
-/// [`manages_account_tx`] for a list: `u` is managed when this array is not empty and lies within the caller's branches.
-pub const ACCOUNT_PLACES: &str = account_places!();
+/// Only logins `u` (rows of `users u`) the holder of `scope` manages: one rule for a list and for a single login.
+pub fn push_account_in_scope(builder: &mut QueryBuilder<Postgres>, scope: &BranchScope) {
+    let BranchScope::Branches(branches) = scope else {
+        builder.push("TRUE");
+        return;
+    };
+    builder
+        .push("(SELECT cardinality(places) > 0 AND places <@ ")
+        .push_bind(ids(branches))
+        .push(concat!(
+            " FROM (SELECT ",
+            account_places!(),
+            " AS places) account)"
+        ));
+}
 
 /// Whether the person behind `employee` works only where the caller manages logins. Without a place the person belongs
 /// to those who manage the whole company.
@@ -119,21 +132,22 @@ pub async fn manages_account_tx(
     scope: &BranchScope,
     account: Uuid,
 ) -> Result<bool, KernelError> {
-    let BranchScope::Branches(branches) = scope else {
+    if scope.is_all() {
         return Ok(true);
-    };
-    let managed: Option<bool> = sqlx::query_scalar(concat!(
-        "SELECT cardinality(places) > 0 AND places <@ $3 FROM (SELECT ",
-        account_places!(),
-        " AS places FROM users u WHERE u.org_id = $1 AND u.id = $2) account"
-    ))
-    .bind(org.as_uuid())
-    .bind(account)
-    .bind(ids(branches))
-    .fetch_optional(tx.as_mut())
-    .await
-    .map_err(db)?;
-    Ok(managed == Some(true))
+    }
+    let mut query =
+        QueryBuilder::<Postgres>::new("SELECT count(*) = 1 FROM users u WHERE u.org_id = ");
+    query
+        .push_bind(*org.as_uuid())
+        .push(" AND u.id = ")
+        .push_bind(account)
+        .push(" AND ");
+    push_account_in_scope(&mut query, scope);
+    query
+        .build_query_scalar()
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(db)
 }
 
 /// Holds the records of the person behind `account` until the transaction ends, so that a transfer waits. Call it
