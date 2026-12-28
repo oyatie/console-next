@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { beforeAll, expect, test, vi } from "vitest";
-import { ApiError } from "../reference/authz/api";
+import { ApiError, myAccessQuery } from "../reference/authz/api";
 import { loadCatalog, t } from "@console/i18n";
 import { EntityList } from "../features/entity/ui/entity-list";
 import { JobTitlesPage } from "../features/people/ui/job-titles-page";
@@ -74,6 +74,8 @@ for (const screen of screens) test.each([403, 503])(`${screen.name}: %i owns the
 for (const tab of ["day", "month"]) test.each([403, 404])(`Console ${tab}: a %s workplace refusal keeps only the recovery picker`, async status => {
   search = { wp: "unavailable" };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+  // Whoever may not read the workplaces is offered none.
+  client.setQueryData(myAccessQuery.queryKey, { account_id: "ops", is_ops: true, phase: "OPERATING", as_of: "2026-12-28T00:00:00Z", entries: [] });
   const query = tab === "day" ? dayBoardQuery(addDays(todayKst(), -1), search.wp) : monthGridPages(todayKst().slice(0, 7), search.wp);
   await client.fetchQuery<never>({ ...query, initialPageParam: undefined, queryFn: async () => { throw new ApiError(status, "out_of_scope", ""); } }).catch(() => undefined);
   const router = createRouter({ routeTree: createRootRoute({ component: tab === "day" ? DayTab : MonthTab }), history: createMemoryHistory() });
