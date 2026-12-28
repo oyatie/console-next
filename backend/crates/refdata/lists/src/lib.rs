@@ -55,12 +55,15 @@ pub struct Code {
     pub code: &'static str,
     pub label: &'static str,
     pub parent_label: Option<&'static str>,
-    /// Other names it is known by, former names included.
+    /// Other names it is known by, those it was renamed from included.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aliases: Option<Vec<&'static str>>,
+    /// Names of the institutions merged into it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub former: Option<Vec<&'static str>>,
     /// The code of every institution whose own name ends so, such as each savings bank.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ends_with: Option<&'static str>,
+    pub ends_with: Option<Vec<&'static str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub citation_url: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -161,7 +164,7 @@ pub const LISTS: &[ListInfo] = &[
             url: "https://www.data.go.kr/data/15163980/fileData.do",
             retrieved_on: "2026-12-28",
             sha256: "a2f4551f7fba70fe17f5098a10ebc8d545f53ef4b6c300ca1e301d04175a3ecf",
-            derivation: "standard bank codes of the institutions that hold a salary account (banks, cooperatives, post office, securities firms), kept only where a second list gives the same code; everyday and former names added",
+            derivation: "the standard codes of every bank, cooperative, post office and securities firm marked in use; everyday names and those of merged institutions added",
         }),
         reason: None,
     },

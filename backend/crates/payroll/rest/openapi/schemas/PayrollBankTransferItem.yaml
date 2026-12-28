@@ -26,6 +26,15 @@ properties:
   account_last4:
     type: string
     description: The receiving account's last four digits; the number itself is only in the CSV file.
+  bank_code:
+    type: string
+    pattern: '^[0-9]{3}$'
+  doubt:
+    type: string
+    enum: [NAME_DIFFERS, UNKNOWN_CODE]
+    description: >-
+      The bank's name and code do not fit together, or the code is on no list; the file pays the code. Absent when they
+      fit; optional for older servers.
   net_pay_won:
     type: integer
     format: int64

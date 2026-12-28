@@ -222,6 +222,7 @@ pub(crate) async fn bank_transfer_export(
             if !file && !bank_level_in_tx(tx, org, actor, Level::View).await? {
                 for item in &mut batch.items {
                     (item.bank_name, item.account_last4) = (None, None);
+                    (item.bank_code, item.doubt) = (None, None);
                 }
             }
             let layout = transfer_layout(tx, org).await?;

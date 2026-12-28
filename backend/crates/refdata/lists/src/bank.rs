@@ -19,7 +19,10 @@ struct Entry<'a> {
     label: &'a str,
     #[serde(borrow, default)]
     aliases: Vec<&'a str>,
-    ends_with: Option<&'a str>,
+    #[serde(borrow, default)]
+    former: Vec<&'a str>,
+    #[serde(borrow, default)]
+    ends_with: Vec<&'a str>,
 }
 
 /// The web's `findBanks` runs the file's examples too, so both answer alike.
@@ -35,7 +38,8 @@ pub(crate) static CODES: LazyLock<Vec<Code>> = LazyLock::new(|| {
             code: entry.code,
             label: entry.label,
             aliases: Some(entry.aliases),
-            ends_with: entry.ends_with,
+            former: Some(entry.former),
+            ends_with: Some(entry.ends_with),
             ..Code::default()
         })
         .collect()
@@ -49,50 +53,63 @@ fn key(text: &str) -> String {
         .collect()
 }
 
-/// Every institution `text` may mean: none when it is not known, more than one when the person has
-/// to choose.
-#[must_use]
-pub fn find(text: &str) -> Vec<&'static Code> {
+/// The institutions that carry the name, else those whose members' names end like it: many legal
+/// entities share one code, each under its own name.
+fn meant(text: &str, named: impl Fn(&Code, &str) -> bool) -> Vec<&'static Code> {
     let wanted = key(text);
     if wanted.is_empty() {
         return Vec::new();
     }
-    let named: Vec<_> = CODES
-        .iter()
-        .filter(|c| {
-            std::iter::once(&c.label)
-                .chain(c.aliases.iter().flatten())
-                .any(|name| key(name) == wanted)
-        })
-        .collect();
-    if !named.is_empty() {
-        return named;
+    let by_name: Vec<_> = CODES.iter().filter(|c| named(c, &wanted)).collect();
+    if !by_name.is_empty() {
+        return by_name;
     }
-    // Many legal entities share one code, each under its own name.
     CODES
         .iter()
-        .filter(|c| c.ends_with.is_some_and(|end| wanted.ends_with(end)))
+        .filter(|c| {
+            c.ends_with
+                .iter()
+                .flatten()
+                .any(|end| wanted.ends_with(end))
+        })
         .collect()
+}
+
+/// Whether the institution goes by the name today.
+fn is_called(bank: &Code, wanted: &str) -> bool {
+    std::iter::once(&bank.label)
+        .chain(bank.aliases.iter().flatten())
+        .any(|name| key(name) == wanted)
+}
+
+/// Every institution `text` may mean: none when it is not known, more than one when the person has
+/// to choose. The name of a bank that was merged away finds none, as its accounts may have moved.
+#[must_use]
+pub fn find(text: &str) -> Vec<&'static Code> {
+    meant(text, is_called)
 }
 
 /// Why a stored account needs a look before money is sent to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Doubt {
-    /// The code is on the list, under another name.
+    /// The name is another bank's than the code.
     NameDiffers,
     /// The code is not on the list.
     UnknownCode,
 }
 
-/// What is doubtful about a stored bank `code` and `name`; `None` when they fit together.
+/// What is doubtful about a stored bank `code` and `name`; `None` when they fit together, and for a
+/// name the list does not know, which says nothing against the code.
 #[must_use]
 pub fn check(code: &str, name: &str) -> Option<Doubt> {
     if !CODES.iter().any(|c| c.code == code) {
         return Some(Doubt::UnknownCode);
     }
-    let fits = find(name).iter().any(|c| c.code == code);
-    (!fits).then_some(Doubt::NameDiffers)
+    let banks = meant(name, |bank, wanted| {
+        is_called(bank, wanted) || bank.former.iter().flatten().any(|n| key(n) == wanted)
+    });
+    (!banks.is_empty() && banks.iter().all(|c| c.code != code)).then_some(Doubt::NameDiffers)
 }
 
 #[cfg(test)]
@@ -142,7 +159,7 @@ mod tests {
                 names.entry(key(name)).or_default().insert(bank.code);
             }
         }
-        assert_eq!(codes.len(), 53);
+        assert_eq!(codes.len(), 81);
         let shared: BTreeSet<Vec<&str>> = names
             .into_values()
             .filter(|codes| codes.len() > 1)
@@ -155,6 +172,9 @@ mod tests {
                 vec!["011", "012"],
                 vec!["090", "288"],
                 vec!["092", "271"],
+                vec!["230", "238"],
+                vec!["247", "289"],
+                vec!["247", "294"],
             ])
         );
     }

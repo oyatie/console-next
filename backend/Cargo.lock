@@ -3125,6 +3125,7 @@ dependencies = [
  "console-platform-db",
  "console-platform-request-context",
  "console-platform-test-support",
+ "console-refdata",
  "console-settings-domain",
  "console-workflow-domain",
  "serde",

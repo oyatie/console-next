@@ -169,7 +169,7 @@ async fn a_certificate_is_typed_kept_and_read_back_with_reference_data(pool: PgP
     let items = banks["items"].as_array().unwrap();
     assert_eq!(
         (banks["list"]["status"].as_str(), items.len()),
-        (Some("LOADED"), 53)
+        (Some("LOADED"), 81)
     );
     let ibk = items.iter().find(|bank| bank["code"] == "003").unwrap();
     assert!(ibk["aliases"].as_array().unwrap().contains(&json!("IBK")));

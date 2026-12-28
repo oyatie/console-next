@@ -77,10 +77,9 @@ async fn the_employee_is_told_reports_a_change_corrects_it_and_opens_their_own_n
         .unwrap();
     let account = profile.bank_account.unwrap();
     assert!(account.confirmed);
-    assert_eq!(
-        json!(account.doubt),
-        json!("NAME_DIFFERS"),
-        "the fixture's bank is no name of 088"
+    assert!(
+        account.doubt.is_none(),
+        "a name on no list says nothing against 088"
     );
     let proof = keys.write(&h.pool, h.org, me, employee, "REPORT").await;
     let profile = hr

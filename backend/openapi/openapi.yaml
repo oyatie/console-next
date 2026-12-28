@@ -66346,6 +66346,15 @@ components:
         account_last4:
           type: string
           description: The receiving account's last four digits; the number itself is only in the CSV file.
+        bank_code:
+          type: string
+          pattern: '^[0-9]{3}$'
+        doubt:
+          type: string
+          enum: [NAME_DIFFERS, UNKNOWN_CODE]
+          description: >-
+            The bank's name and code do not fit together, or the code is on no list; the file pays the code. Absent when they
+            fit; optional for older servers.
         net_pay_won:
           type: integer
           format: int64
@@ -72629,11 +72638,16 @@ components:
           - 'null'
         aliases:
           type: array
-          description: Other names it is known by, former names included. Sent by the bank list; optional for older servers.
+          description: Other names it is known by, those it was renamed from included. Sent by the bank list; optional for older servers.
+          items: { type: string }
+        former:
+          type: array
+          description: Names of the institutions merged into it; offered, never taken for it. Sent by the bank list.
           items: { type: string }
         ends_with:
-          type: string
+          type: array
           description: The code of every institution whose own name ends so, such as each savings bank. Sent by the bank list.
+          items: { type: string }
         citation_url:
           type:
           - string

@@ -19,11 +19,16 @@ properties:
     - 'null'
   aliases:
     type: array
-    description: Other names it is known by, former names included. Sent by the bank list; optional for older servers.
+    description: Other names it is known by, those it was renamed from included. Sent by the bank list; optional for older servers.
+    items: { type: string }
+  former:
+    type: array
+    description: Names of the institutions merged into it; offered, never taken for it. Sent by the bank list.
     items: { type: string }
   ends_with:
-    type: string
+    type: array
     description: The code of every institution whose own name ends so, such as each savings bank. Sent by the bank list.
+    items: { type: string }
   citation_url:
     type:
     - string
