@@ -214,6 +214,13 @@ export function checkSignInBudget(dist, budgetsPathOrObj, sources = Object.fromE
     error: maxKb > budgetKb ? `check-bundle: sign-in critical path is ${maxKb.toFixed(1)} KB gz, over the ${budgetKb} KB shell budget` : undefined };
 }
 
+/** A build drops a style module nobody takes a class from; the guard's own holds the rule that hides a locked page. */
+export function checkLockedPageHidden(dist) {
+  const guard = JSON.parse(readFileSync(path.join(dist, ".vite/manifest.json"), "utf8"))["src/auth/IdleGuard.tsx"];
+  const hides = (guard?.css ?? []).some(file => readFileSync(path.join(dist, file), "utf8").includes("[data-asking]"));
+  if (!hides) throw new Error("check-bundle: the styles of src/auth/IdleGuard.tsx don't hide the page behind its lock");
+}
+
 export function checkGalleryCopy(dist) {
   const strings = (file) => [...readFileSync(file, "utf8").matchAll(/^\s+"[^"]+": "(.+)",$/gm)].map((m) => m[1]);
   const catalogs = "packages/i18n/src/catalogs";
@@ -265,6 +272,8 @@ export function checkBundle(dist = "apps/web/dist", budgetFile = DEFAULT_BUDGET_
   const signIn = checkSignInBudget(dist, budgetFile);
   console.log(`sign-in critical path ${signIn.sizeKb.toFixed(1)} KB gz beyond entry / shell budget ${signIn.budgetKb} KB`);
   if (!signIn.ok) { console.error(signIn.error); process.exit(1); }
+
+  checkLockedPageHidden(dist);
 
   // 3. Dev-only gallery copy check
   const gallery = checkGalleryCopy(dist);

@@ -62,6 +62,13 @@ test.each(["missing", "scoped", "allowed"])("all required reads decide before th
   } finally { client.clear(); }
 });
 
+test("a page one of several rights opens says so when a right is held for another place", () => {
+  const need = { destinations: [{ domain: "org", level: "view", scopes: ["TENANT"] }, { domain: "exit", level: "view" }] } as const satisfies AccessRequirement;
+  expect(accessRefusal(access("ENFORCED", "WORKPLACE"), need)).toBe("out_of_scope");
+  expect(accessRefusal({ is_ops: false, entries: [] } as unknown as AccessEffective, need)).toBe("access_denied");
+  expect(accessRefusal(access("ENFORCED"), need)).toBeNull();
+});
+
 test("an empty all-of contract fails closed", () => {
   expect(accessRefusal(access("ENFORCED"), { allOf: [] })).toBe("access_denied");
 });

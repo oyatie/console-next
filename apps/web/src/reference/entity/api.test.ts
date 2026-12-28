@@ -5,9 +5,10 @@ import { get, readIdentity } from "../../lib/query";
 describe("stepKey", () => {
   const key = "3f1c2b7e-9a4d-4c1e-8b2a-5d6e7f8091ab";
   it("derives a distinct UUID per step, the same on every retry", () => {
-    const steps = [0, 1, 2].map((n) => stepKey(key, n));
-    expect(new Set(steps).size).toBe(3);
-    expect(steps.map((n, i) => stepKey(key, i) === n)).toEqual([true, true, true]);
+    // One intent can hold more writes than two hexadecimal digits count: an org sheet sets each workplace's head and code.
+    const steps = Array.from({ length: 300 }, (_, n) => stepKey(key, n));
+    expect(new Set(steps).size).toBe(300);
+    expect(steps.every((n, i) => stepKey(key, i) === n)).toBe(true);
     for (const s of steps) expect(s).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   });
 });

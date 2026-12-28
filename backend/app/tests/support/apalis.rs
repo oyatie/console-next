@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Provision the real job queue in a disposable SQLx test database.
-use sqlx::{Connection, PgConnection, PgPool, postgres::PgConnectOptions};
+use sqlx::PgPool;
 
 pub async fn provision(owner: &PgPool) {
     // Use the adapter's real queue setup so the production worker stays running.
@@ -10,17 +10,13 @@ pub async fn provision(owner: &PgPool) {
     .execute(owner)
     .await
     .unwrap();
-    let options: PgConnectOptions = std::env::var("CONSOLE_APALIS_OWNER_DATABASE_URL")
-        .expect("disposable migration-owner URL is required")
-        .parse()
+    // Never by console_app's password: it belongs to the whole server, and other suites change it.
+    let mut migration = owner.acquire().await.unwrap().detach();
+    sqlx::query("SET SESSION AUTHORIZATION console_app")
+        .execute(&mut migration)
+        .await
         .unwrap();
-    let mut migration = PgConnection::connect_with(
-        &options.database(owner.connect_options().get_database().unwrap()),
-    )
-    .await
-    .unwrap();
     console_platform_jobs::migrate_and_reconcile_apalis_postgres(&mut migration)
         .await
         .unwrap();
-    migration.close().await.unwrap();
 }

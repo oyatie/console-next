@@ -6,6 +6,7 @@ description: Issues a single-use, high-entropy 8-character one-time code for a p
   once; only its hash is stored. `ttl_seconds` is optional and defaults to 24 hours. Requires an enrolled passkey; an OTP-only session (`requires_passkey_setup` true) is refused with 403 and error code
   `passkey_required`. Each caller may issue 10 codes per minute (429 too_many_requests). The caller also sends a fresh
   `step_up` assertion of one of their own passkeys; without one, or when it fails, it returns 401 and no code is minted.
+  A code never outlives the person's last working day; after that day it is refused with 409 `employment_ended`.
 security:
 - bearerAuth: []
 requestBody:

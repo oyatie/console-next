@@ -362,36 +362,7 @@ fn es256_scoped_token_rejects_unknown_group_role_on_issue() {
 fn es256_scoped_token_rejects_unknown_group_role_on_verify() {
     let (issuer, private_pem, _) = es256_material();
     let now = OffsetDateTime::now_utc();
-    let claims = AccessClaims {
-        iss: "console-platform-auth".to_owned(),
-        aud: "console-api".to_owned(),
-        sub: UserId::new().to_string(),
-        iat: now.unix_timestamp(),
-        nbf: now.unix_timestamp(),
-        exp: (now + Duration::minutes(15)).unix_timestamp(),
-        jti: uuid::Uuid::new_v4().to_string(),
-        org: OrgId::one().to_string(),
-        roles: vec!["ADMIN".to_owned()],
-        branches: Vec::new(),
-        platform: false,
-        support: None,
-        read_only: false,
-        name: None,
-        scope_level: Some(AccessScopeLevel::Group),
-        scope_node: Some(ScopeNodeId::from_uuid(uuid::Uuid::new_v4())),
-        group_roles: vec!["GROUP_OWNER".to_owned()],
-        tenant_context: None,
-        group_context_id: None,
-        actor_home_org: None,
-        actor_session: None,
-        session_family_id: None,
-        feature_grants: Vec::new(),
-        authz_subject_version: 0,
-        authz_policy_version: 0,
-        session_generation: 0,
-        enrollment: false,
-        alg: "ES256".to_owned(),
-    };
+    let claims = group_scoped_claims(now);
     let token = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::ES256),
         &claims,
@@ -438,34 +409,8 @@ fn es256_support_token_refuses_group_roles() {
 #[test]
 fn access_scope_claims_must_be_a_complete_pair() {
     let claims = AccessClaims {
-        iss: "console-platform-auth".to_owned(),
-        aud: "console-api".to_owned(),
-        sub: UserId::new().to_string(),
-        iat: 1,
-        nbf: 1,
-        exp: 2,
-        jti: uuid::Uuid::new_v4().to_string(),
-        org: OrgId::one().to_string(),
-        roles: Vec::new(),
-        branches: Vec::new(),
-        platform: false,
-        support: None,
-        read_only: false,
-        name: None,
-        scope_level: Some(AccessScopeLevel::Org),
         scope_node: None,
-        group_roles: Vec::new(),
-        tenant_context: None,
-        group_context_id: None,
-        actor_home_org: None,
-        actor_session: None,
-        session_family_id: None,
-        feature_grants: Vec::new(),
-        authz_subject_version: 0,
-        authz_policy_version: 0,
-        session_generation: 0,
-        enrollment: false,
-        alg: "ES256".to_owned(),
+        ..group_scoped_claims(OffsetDateTime::UNIX_EPOCH)
     };
 
     let err = claims.access_scope().unwrap_err();
@@ -539,4 +484,38 @@ fn legacy_access_token_without_freshness_claims_defaults_to_zero() {
     assert_eq!(claims.authz_subject_version, 0);
     assert_eq!(claims.authz_policy_version, 0);
     assert_eq!(claims.session_generation, 0);
+}
+
+fn group_scoped_claims(now: OffsetDateTime) -> AccessClaims {
+    AccessClaims {
+        iss: "console-platform-auth".to_owned(),
+        aud: "console-api".to_owned(),
+        sub: UserId::new().to_string(),
+        iat: now.unix_timestamp(),
+        nbf: now.unix_timestamp(),
+        exp: (now + Duration::minutes(15)).unix_timestamp(),
+        jti: uuid::Uuid::new_v4().to_string(),
+        org: OrgId::one().to_string(),
+        roles: vec!["ADMIN".to_owned()],
+        branches: Vec::new(),
+        platform: false,
+        support: None,
+        read_only: false,
+        name: None,
+        scope_level: Some(AccessScopeLevel::Group),
+        scope_node: Some(ScopeNodeId::from_uuid(uuid::Uuid::new_v4())),
+        group_roles: vec!["GROUP_OWNER".to_owned()],
+        tenant_context: None,
+        group_context_id: None,
+        actor_home_org: None,
+        actor_session: None,
+        session_family_id: None,
+        feature_grants: Vec::new(),
+        authz_subject_version: 0,
+        authz_policy_version: 0,
+        session_generation: 0,
+        enrollment: false,
+        former_until: None,
+        alg: "ES256".to_owned(),
+    }
 }

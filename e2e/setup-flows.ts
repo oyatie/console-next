@@ -50,7 +50,7 @@ export const answer = (page: Page, method: string, path: RegExp) =>
 
 /**
  * Presses `target` until `done` is on the page. In Firefox under load a press that lands right after typing is now
- * and then dropped (the 과세 radio stayed unchecked, the typed address unsaved, then 법인 등록 refused); a person's
+ * and then dropped (the 과세 radio stayed unchecked, then 법인 등록 refused); a person's
  * press never comes that fast. A press that did land is not repeated.
  */
 async function pressUntil(c: C, target: Locator, done: Locator) {
@@ -63,10 +63,13 @@ async function pressUntil(c: C, target: Locator, done: Locator) {
 /** A manually typed address (road-name search is a server proxy that may be unavailable). */
 export async function typeAddress(page: Page, group: string, road: string, zip: string, c: C = plain) {
   const g = page.getByRole("group", { name: group, exact: true });
-  await c.click(page.getByRole("button", { name: "주소를 직접 입력" }).first());
-  await g.getByLabel("도로명주소").fill(road);
+  // An address typed by hand before stands in its boxes already.
+  const box = g.getByLabel("도로명주소");
+  const byHand = page.getByRole("button", { name: "주소를 직접 입력" }).first();
+  await expect(box.or(byHand).first()).toBeVisible();
+  if ((await box.count()) === 0) await c.click(byHand);
+  await box.fill(road);
   await g.getByLabel("우편번호 (5자리)").fill(zip);
-  await pressUntil(c, g.getByRole("button", { name: "이 주소로 저장" }), g.getByRole("button", { name: "주소 다시 찾기" }));
 }
 
 /** A workplace's own registration facts typed by hand in the add-workplace sheet (the certificate's sections). */
@@ -339,6 +342,9 @@ export async function tenantWithExecutive(browser: Browser, slug: string, name: 
   return t;
 }
 
+/** The staffed tenant's department and the team under it. */
+export const STAFFED = { division: "인사부", team: "채용팀" };
+
 /**
  * A tenant ready for staffing, built in its setup phase on the chart: workplace 본사 › 부서 인사부 › 채용팀 (each
  * applies at once, no approval); every employee's home branch is the workplace's own. Then it operates.
@@ -347,8 +353,8 @@ export async function staffedTenant(browser: Browser, slug: string, name: string
   const t = await tenantInSetup(browser, slug, name, false, "본사");
   const { admin } = t;
   await go(admin, "/org");
-  await addDepartments(admin, "본사", ["인사부"]);
-  await addDepartments(admin, "인사부", ["채용팀"]);
+  await addDepartments(admin, "본사", [STAFFED.division]);
+  await addDepartments(admin, STAFFED.division, [STAFFED.team]);
   await startOperations(admin);
   return t;
 }

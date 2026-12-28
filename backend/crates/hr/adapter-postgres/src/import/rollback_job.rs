@@ -138,7 +138,7 @@ impl HrService {
                     tx,
                     &command.principal,
                     run,
-                    Some((run, command.filed_at)),
+                    (Some((run, command.filed_at)), command.requested_by),
                     true,
                 )
                 .await?;
@@ -222,7 +222,7 @@ pub(crate) async fn setup_rollback_in_tx(
     run: Uuid,
     org_units: Option<&dyn console_entity_adapter_postgres::OrgUnitSetupWritePort>,
 ) -> Result<Vec<console_kernel_core::AuditEvent>, HrError> {
-    let loaded = plan::load(tx, principal, run, None, true).await?;
+    let loaded = plan::load(tx, principal, run, (None, None), true).await?;
     if loaded.preview.mode != "SETUP" {
         return Err(super::coded("phase_not_setup"));
     }

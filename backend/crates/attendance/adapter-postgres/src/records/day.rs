@@ -1,23 +1,22 @@
 //! One person-day evaluated: plan from the work schedule, the current entry, the
 //! recognition and the marks. Every read and the save preview share it.
 
-use super::decisions::DayRecords;
+use super::clocks::kst;
+use super::decisions::{DayDecisions, DayRecords};
 use console_attendance_application::records_read::{
     DayRead, EntryRead, GridCell, GridTotals, MarkCounts, PlanRead, PlannedVsActualRead,
     RecognitionRead,
 };
+use console_attendance_domain::close::MonthState;
 use console_attendance_domain::records::{
-    BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, OffWork, PlannedVsActual,
-    RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual, declared_planned_vs_actual,
-    evaluate_declared, evaluate_with_decisions, marks, with_break,
+    BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, OffWork, OpenClockIn,
+    PlannedVsActual, RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual,
+    declared_planned_vs_actual, evaluate_declared, evaluate_with_decisions, marks, open_clock_in,
+    with_break,
 };
 use console_attendance_domain::schedule::{DayKind, DayPlan, Window};
-use sqlx::{Postgres, Transaction};
-use std::collections::HashSet;
-use time::Date;
-use uuid::Uuid;
+use time::{Date, OffsetDateTime};
 
-use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::Person;
 use crate::schedule::read::shift_read;
 use crate::schedule::universe::Universe;
@@ -35,6 +34,8 @@ pub(crate) struct Evaluated {
     pub missing: [u32; 3],
     /// Recorded as hours without clock times.
     pub declared: bool,
+    /// Nothing is recorded, and no mark says what the day is without: the company had not begun.
+    pub not_yet: bool,
 }
 
 /// Whether a day owes a schedule: a person on a leave of absence with nothing recorded owes none. Time recorded then
@@ -49,23 +50,19 @@ pub(crate) fn counted(day: &Evaluated, entry: &EntryRead) -> bool {
     (day.plan.kind != DayKind::NoSchedule || day.declared) && entry.kind != EntryKind::ClockInOnly
 }
 
-/// The people of `people` who owe no schedule on `date`, by [`owes_schedule`].
-pub(crate) async fn owing_no_schedule(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    date: Date,
-    people: &[Uuid],
-) -> Result<HashSet<Uuid>, ScheduleStoreError> {
-    let away = super::off_work::off_work(tx, org, date, date, people).await?;
-    if away.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let entries = super::entries::current(tx, date, date, Some(people)).await?;
-    Ok(away
-        .into_iter()
-        .filter(|(day, why)| !owes_schedule(Some(*why), entries.get(day)))
-        .map(|((person, _), _)| person)
-        .collect())
+/// Where a clock-in with no clock-out stands at the minute `now` of its date: judged by the plan of
+/// the day and the overtime approved after it. The person, the week and the boards all ask here.
+pub(super) fn stands(
+    plan: Option<&DayPlan>,
+    decisions: Option<&DayDecisions>,
+    clock_in: u16,
+    thresholds: Thresholds,
+    now: i64,
+) -> OpenClockIn {
+    let planned = plan.and_then(|p| p.shift.as_ref()).map(|s| s.end);
+    let approved = decisions.into_iter().flat_map(|d| &d.prior).map(|w| w.end);
+    let end = planned.into_iter().chain(approved).max();
+    open_clock_in(clock_in, end, thresholds.long_span_minutes, now)
 }
 
 pub(crate) fn evaluate_day(
@@ -145,17 +142,32 @@ pub(crate) fn evaluate_day(
     }
     // A record is owed for a day that has ended, unless leave or a leave of absence took the person off work.
     let off_work = records.off_work.get(&(p.id, date)).copied();
-    let owed = date < today && off_work.is_none();
+    let over = match (kind, segments.first()) {
+        (Some(EntryKind::ClockInOnly), Some(at)) => {
+            let (day, minute) = kst(OffsetDateTime::now_utc());
+            let now = (day - date).whole_minutes() + minute;
+            stands(Some(&plan), Some(decisions), at.start, thresholds, now) != OpenClockIn::AtWork
+        }
+        _ => date < today && off_work.is_none(),
+    };
     let mut marks = marks(
         plan.kind,
         plan.holiday_work,
         recorded,
         &rec,
-        owed,
+        over,
         thresholds,
     );
     if !owes_schedule(off_work, entry) {
         marks.retain(|m| *m != Mark::NoSchedule);
+    }
+    // What was recorded is judged on any day, and a day the person pressed their clock on is owed on any.
+    let not_yet = kind.is_none()
+        && !marks.is_empty()
+        && !records.pressed.contains(&(p.id, date))
+        && u.beginnings.not_yet(date, plan.kind);
+    if not_yet {
+        marks.clear();
     }
     let intervals = std::mem::take(&mut rec.intervals);
     let planned_vs_actual = match declared {
@@ -172,6 +184,7 @@ pub(crate) fn evaluate_day(
         half_leave,
         missing,
         declared: declared.is_some(),
+        not_yet,
     }
 }
 
@@ -237,15 +250,28 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         off_work: e.off_work,
         half_leave: e.half_leave,
         clock: None,
+        month_state: None,
+        week_elsewhere_minutes: None,
     }
 }
 
-pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) -> GridCell {
+pub(crate) fn grid_cell(
+    date: Date,
+    e: &Evaluated,
+    entry: Option<&EntryRead>,
+    month_state: Option<MonthState>,
+) -> GridCell {
     let live = entry.filter(|x| x.kind != EntryKind::Void);
     let r = e.recognition;
+    let shift = e.plan.shift.as_ref();
     GridCell {
         date,
         plan_kind: e.plan.kind,
+        shift: shift.map(|s| Window {
+            start: s.start,
+            end: s.end,
+        }),
+        slot_code: shift.and(e.plan.slot_code.clone()),
         entry_id: entry.map(|x| x.id),
         entry_kind: live.map(|x| x.kind),
         segments: live.map(|x| x.segments.clone()).unwrap_or_default(),
@@ -258,6 +284,7 @@ pub(crate) fn grid_cell(date: Date, e: &Evaluated, entry: Option<&EntryRead>) ->
         marks: e.marks.clone(),
         off_work: e.off_work,
         half_leave: e.half_leave.clone(),
+        month_state,
     }
 }
 

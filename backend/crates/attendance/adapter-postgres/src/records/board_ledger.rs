@@ -2,7 +2,7 @@
 //! Where the day board puts a person-day: its part of the partition ledger, and whether its group counts it.
 
 use console_attendance_application::records_read::{DayRead, Ledger};
-use console_attendance_domain::records::EntryKind;
+use console_attendance_domain::records::{EntryKind, at_work};
 use console_attendance_domain::schedule::DayKind;
 
 use super::day::owes_schedule;
@@ -14,12 +14,17 @@ pub(super) enum Counted {
     OnLeave,
     /// A day off, counted in `rest`.
     DayOff,
+    /// No schedule and nothing recorded, counted in `no_schedule`.
+    Unscheduled,
+    /// Not over yet for this person, both counted in `pending`: neither normal nor missing.
+    ClockedIn,
+    Waiting,
     /// In any other part.
     Subject,
 }
 
 /// Puts the person-day in its part of the ledger.
-pub(super) fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
+pub(super) fn classify(l: &mut Ledger, d: &DayRead) -> Counted {
     let work = d.plan.kind == DayKind::Work || d.plan.holiday_work;
     let kind = d
         .entry
@@ -33,6 +38,11 @@ pub(super) fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
             l.on_leave += 1;
             return Counted::OnLeave;
         }
+        (DayKind::NoSchedule, None) => {
+            l.no_schedule += 1;
+            l.people += 1;
+            return Counted::Unscheduled;
+        }
         (DayKind::NoSchedule, _) => &mut l.no_schedule,
         // A day of annual leave owes nothing, so it is counted with the days off.
         (_, None) if !work || d.off_work.is_some() => {
@@ -40,8 +50,20 @@ pub(super) fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
             l.people += 1;
             return Counted::DayOff;
         }
-        (_, None) if !judged => &mut l.pending,
+        // The mark says whether a record is owed: not before the day has ended, nor before the company started.
+        (_, None) if d.marks.is_empty() => {
+            l.pending += 1;
+            l.people += 1;
+            return Counted::Waiting;
+        }
         (_, None) => &mut l.no_record,
+        // On any date: a night shift is under way after its day has ended.
+        _ if at_work(kind, &d.marks) => {
+            l.pending += 1;
+            l.clocked_in += 1;
+            l.people += 1;
+            return Counted::ClockedIn;
+        }
         (_, Some(EntryKind::ClockInOnly)) => &mut l.missing_out,
         (_, Some(EntryKind::Absent)) => &mut l.absent,
         (_, Some(EntryKind::OutsideWork)) => &mut l.outside,
@@ -59,7 +81,7 @@ pub(super) fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
 #[cfg(test)]
 mod tests {
     use console_attendance_application::records_read::{EntryRead, PlanRead, RecognitionRead};
-    use console_attendance_domain::records::OffWork;
+    use console_attendance_domain::records::{Mark, OffWork};
     use time::OffsetDateTime;
     use time::macros::date;
 
@@ -98,12 +120,23 @@ mod tests {
             off_work,
             half_leave: Vec::new(),
             clock: None,
+            month_state: None,
+            week_elsewhere_minutes: None,
         }
     }
 
+    /// The day as the board has it: `judged` marks the record or the clock-out it owes.
     fn ledger(judged: bool, d: &DayRead) -> (Ledger, Counted) {
         let mut l = Ledger::default();
-        let counted = classify(&mut l, judged, d);
+        let mut d = d.clone();
+        let kind = d.entry.as_ref().map(|e| e.kind);
+        d.marks = match kind {
+            None if d.off_work.is_none() => vec![Mark::NoRecord],
+            Some(EntryKind::ClockInOnly) => vec![Mark::MissingOut],
+            _ => Vec::new(),
+        };
+        d.marks.retain(|_| judged);
+        let counted = classify(&mut l, &d);
         (l, counted)
     }
 
@@ -125,6 +158,44 @@ mod tests {
             (0, 1, Counted::Subject),
             "an unrecorded work day stays a gap"
         );
+    }
+
+    #[test]
+    fn a_day_that_owes_nothing_yet_is_neither_a_gap_nor_normal() {
+        for (entry, gap, part) in [
+            (None, (1, 0), Counted::Waiting),
+            (Some(EntryKind::ClockInOnly), (0, 1), Counted::ClockedIn),
+        ] {
+            let counts = |judged| {
+                let (l, counted) = ledger(judged, &day(entry, None));
+                let gaps = (l.no_record, l.missing_out);
+                let open = (l.pending, l.clocked_in);
+                (open, gaps, l.normal, l.people, counted)
+            };
+            let clocked_in = i64::from(entry.is_some());
+            assert_eq!(counts(false), ((1, clocked_in), (0, 0), 0, 1, part));
+            assert_eq!(counts(true), ((0, 0), gap, 0, 1, Counted::Subject));
+        }
+    }
+
+    #[test]
+    fn a_day_that_is_not_over_counts_who_is_at_work_and_who_has_nothing_recorded_yet() {
+        let (l, counted) = ledger(false, &day(None, None));
+        assert_eq!((l.people, l.pending, l.clocked_in), (1, 1, 0));
+        assert_eq!(counted, Counted::Waiting);
+        // Also on a day off, and until the clock-out is missed.
+        for kind in [DayKind::Work, DayKind::RestDay] {
+            let mut d = day(Some(EntryKind::ClockInOnly), None);
+            d.plan.kind = kind;
+            let (l, counted) = ledger(false, &d);
+            assert_eq!((l.people, l.pending, l.clocked_in), (1, 1, 1), "{kind:?}");
+            assert_eq!(counted, Counted::ClockedIn);
+            let (l, counted) = ledger(true, &d);
+            assert_eq!(
+                (l.pending, l.missing_out, counted),
+                (0, 1, Counted::Subject)
+            );
+        }
     }
 
     #[test]

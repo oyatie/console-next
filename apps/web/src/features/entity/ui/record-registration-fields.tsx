@@ -2,12 +2,15 @@ import type { BusinessRegistration, NtsTaxType } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { label, TAX_TYPE } from "../../../lib/labels";
+import { FORMATS } from "../../../lib/pure/formats";
 import { todayKst } from "../../../lib/pure/today";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
+import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { validEmail } from "../domain/draft";
 import type { BusinessTypeDraft } from "../domain/draft";
+import { addressChange } from "../domain/capture";
 import { addressLine } from "../domain/view";
 import { BusinessRows } from "./create-business-rows";
 import { AddressEdit } from "./record-address-edit";
@@ -24,7 +27,7 @@ const yn = (b: boolean | null | undefined) => (b == null ? empty() : t(b ? "enti
 /** An issue date before the opening date (the server refuses it: issued_before_opened). */
 const issuedBefore = (v: { opened: string; issued: string }) => Boolean(v.issued && v.opened && v.issued < v.opened);
 const names = (v: string) => v.split(/[,·]/).map((n) => n.trim()).filter(Boolean);
-export const typesText = (rows: readonly { sector: string; item: string }[]) => rows.map((b) => `${b.sector} · ${b.item}`).join(", ") || empty();
+export const typesText = (rows: readonly { sector: string; item: string }[]) => rows.map((b) => [b.sector, b.item].filter(Boolean).join(" · ")).join(", ") || empty();
 
 /** One certificate's own facts the record page edits (spec S3 items 3, 5, 7, 9, 10, 11, taxpayer type, issue date and tax office). */
 export function registrationFields(r: BusinessRegistration) {
@@ -38,6 +41,12 @@ export function registrationFields(r: BusinessRegistration) {
     show: (v) => dash(v.trim()), patch: (v) => ({ [key]: v.trim() || null }), ready: (v) => v.trim() !== initial && (!v.trim() || ok(v.trim())),
   });
   return {
+    // The number of a certificate recorded without one: entered as any other empty fact. A recorded one is only ever corrected.
+    brn: {
+      label: t("entityRecord.field.brn"), group, owner, empty: true, current: empty(), initial: "",
+      edit: (v, set) => <MaskedField label={t("entityRecord.field.brn")} required format={FORMATS.bizRegNo} value={v} onChange={set} />,
+      show: (v) => (v ? FORMATS.bizRegNo.display(v) : empty()), patch: (v) => ({ brn: v, brn_pending_reason: null }), ready: (v) => v.length === FORMATS.bizRegNo.max,
+    } satisfies FieldSpec<string>,
     tradeName: {
       label: t("entityRecord.field.tradeName"), group, owner, current: dash(c?.trade_name), initial: c?.trade_name ?? "",
       edit: (v, set) => <Field label={t("entityRecord.field.tradeName")} required>{(f) => <TextInput {...f} maxLength={200} value={v} onChange={(x) => set(x.target.value)} />}</Field>,
@@ -46,7 +55,7 @@ export function registrationFields(r: BusinessRegistration) {
     } satisfies FieldSpec<string>,
     classificationReason: text(t("entity.name.classificationReason"), "classification_reason", c?.classification_reason ?? ""),
     taxType: {
-      label: t("entityRecord.field.taxType"), group, owner, current: c?.tax_type ? label(TAX_TYPE, c.tax_type) : empty(), initial: c?.tax_type ?? null,
+      label: t("entityRecord.field.taxType"), group, owner, empty: !c?.tax_type, current: c?.tax_type ? label(TAX_TYPE, c.tax_type) : empty(), initial: c?.tax_type ?? null,
       edit: (v, set) => <ChoiceField label={t("entityRecord.field.taxType")} required options={TAXES.map((x) => ({ value: x, label: label(TAX_TYPE, x) }))} value={v} onChange={(x) => set(x as NtsTaxType)} />,
       show: (v) => (v ? label(TAX_TYPE, v) : empty()), patch: (v) => ({ tax_type: v! }), ready: (v) => v !== null && v !== c?.tax_type,
     } satisfies FieldSpec<NtsTaxType | null>,
@@ -68,13 +77,13 @@ export function registrationFields(r: BusinessRegistration) {
       ready: (v) => v.opened !== "" && v.opened <= todayKst() && (v.opened !== c?.opened_on || v.issued !== (c?.cert_issued_on ?? "")) && !issuedBefore(v),
     } satisfies FieldSpec<{ opened: string; issued: string }>,
     businessAddress: {
-      label: t("entityRecord.field.businessAddress"), group, owner, current: dash(addressLine(c?.business_address)), initial: toAddr(c?.business_address),
+      label: t("entityRecord.field.businessAddress"), group, owner, empty: !c?.business_address, current: dash(addressLine(c?.business_address)), initial: toAddr(c?.business_address),
       edit: (v, set) => <AddressEdit label={t("entityRecord.field.businessAddress")} v={v} set={set} />,
       show: (v) => dash(v?.road), patch: (v) => ({ business_address: toKr(v, c?.business_address)! }),
-      ready: (v) => v !== null && !lacksDistrict(v) && (v.road !== (c?.business_address?.road_addr_part1 ?? "") || v.detail !== (c?.business_address?.detail ?? "")),
+      ready: (v) => v !== null && !lacksDistrict(v) && addressChange(c?.business_address, v) !== undefined,
     } satisfies FieldSpec<Addr | null>,
     businessTypes: {
-      label: t("entityRecord.field.businessTypes"), group, owner, current: typesText(types), initial: types,
+      label: t("entityRecord.field.businessTypes"), group, owner, empty: types.length === 0, current: typesText(types), initial: types,
       edit: (v, set) => <BusinessRows rows={v} onChange={set} />,
       show: typesText,
       patch: (v) => ({ business_types: v.map((b, i) => ({ is_main: i === 0, sector: b.sector.trim(), item: b.item.trim(), nts_code: b.ntsCode, ksic: b.ksic })) }),
@@ -88,13 +97,13 @@ export function registrationFields(r: BusinessRegistration) {
     } satisfies FieldSpec<string>,
     liquor: text(t("entityRecord.field.liquor"), "liquor_license_no", c?.liquor_license_no ?? ""),
     unitTaxation: {
-      label: t("entityRecord.field.unitTaxation"), group, owner, current: yn(c?.unit_taxation), initial: c?.unit_taxation == null ? null : c.unit_taxation ? "Y" : "N",
+      label: t("entityRecord.field.unitTaxation"), group, owner, empty: c?.unit_taxation == null, current: yn(c?.unit_taxation), initial: c?.unit_taxation == null ? null : c.unit_taxation ? "Y" : "N",
       edit: (v, set) => <ChoiceField label={t("entityRecord.field.unitTaxation")} required options={[{ value: "Y", label: t("entityRecord.unitTaxation.yes") }, { value: "N", label: t("entityRecord.unitTaxation.no") }]} value={v} onChange={set} />,
       show: (v) => yn(v === null ? null : v === "Y"), patch: (v) => ({ unit_taxation: v === "Y" }), ready: (v) => v !== null && (v === "Y") !== c?.unit_taxation,
     } satisfies FieldSpec<string | null>,
     email: text(t("entityRecord.field.email"), "e_invoice_email", c?.e_invoice_email ?? "", validEmail),
     issued: {
-      label: t("entityRecord.field.issued"), group, owner, current: issuedText(c?.cert_issued_on, c?.tax_office_label),
+      label: t("entityRecord.field.issued"), group, owner, empty: !c?.tax_office_label && !c?.cert_issued_on, current: issuedText(c?.cert_issued_on, c?.tax_office_label),
       initial: { on: c?.cert_issued_on ?? "", office: c?.tax_office_label ?? "" },
       edit: (v, set) => (
         <>

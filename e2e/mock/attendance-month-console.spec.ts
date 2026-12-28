@@ -64,6 +64,33 @@ async function setupConsoleSaeonAttendance(page: Page, theme: "light" | "dark" =
   return { fixture, monthGrid };
 }
 
+// A page keeps the system's font when its own comes late, and on some computers that one is wider.
+for (const width of [1440, 1280, 1024]) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`Console /attendance Month in the system's font cuts a long position short and names it whole at ${width}px ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.route("**/*.woff2", route => route.abort());
+      const { fixture, monthGrid } = await setupConsoleSaeonAttendance(page, theme);
+      const position = `${saeonUniverse.hero.gradeLabel} · ${saeonUniverse.hero.roleLabel} `.repeat(3).trim();
+      monthGrid.rows[0]!.position = position;
+      try {
+        await page.goto("/attendance?month=2026-10");
+        const grid = page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
+        await expect(grid).toBeVisible();
+        await expect(page.locator("html")).toHaveAttribute("data-font-fallback", "");
+        const cell = await grid.locator("tbody th", { hasText: position }).evaluate(el => ({ title: (el as HTMLElement).title, width: el.getBoundingClientRect().width, cut: el.scrollWidth > el.clientWidth }));
+        expect(cell).toEqual({ title: position, width: 80, cut: true });
+        // Below a laptop's width the month scrolls inside its own box.
+        if (width === 1440) expect(await grid.locator("..").evaluate(box => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(1);
+        await fits(page, `Console Attendance in the system's font ${width}`);
+        expect(fixture.unexpected).toEqual([]);
+      } finally {
+        fixture.release();
+      }
+    });
+  }
+}
+
 for (const width of [1440, 390]) {
   for (const theme of ["light", "dark"] as const) {
     test(`Console /attendance Month (P5) renders Saeon team 1 with corrected calendar, stats, grid, and lower split at ${width}px ${theme}`, async ({

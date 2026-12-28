@@ -19,9 +19,13 @@ properties:
     type: string
   refresh_expires_at:
     $ref: '#/components/schemas/Timestamp'
+  company_name:
+    type: string
+    description: The company the code belongs to, for the page that follows; only a good code answers it.
   requires_passkey_setup:
     type: boolean
-    description: True when the signed-in user has no passkey yet and should enroll one in initial settings.
+    description: True when the caller should enroll a passkey in initial settings, because there is none yet or because
+      the code came from the caller's own signed-in device for a further one.
   otp_expires_at:
     $ref: '#/components/schemas/Timestamp'
   otp_reusable:

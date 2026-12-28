@@ -57,7 +57,7 @@ export function StructurePage({ proposal, panel, sheets }: {
   // URL catching up with the click before it.
   const [sel, setSel] = useState<ReadonlySet<string>>(() => new Set(picked ? [picked] : []));
   const cmd = useStructureCommands(!s || s.readOnly, drawsReceipt(view, find, sel.size));
-  const canEdit = useStructureEdit(s?.phase === "SETUP", cmd.readOnly);
+  const canEdit = useStructureEdit(s?.phase === "SETUP", cmd.readOnly, s?.root.locked);
   // A pick from outside (⌘K, a link, a sheet that lands on a unit) is brought into view on the chart in place.
   const [jump, setJump] = useState<{ id: string; n: number }>();
   // `arrived`: the URL value last seen; `own`: values written here and not yet seen; `last`: the latest one written or seen.

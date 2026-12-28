@@ -107,6 +107,10 @@ properties:
       $ref: '#/components/schemas/Uuid'
   is_active:
     type: boolean
+  former_until:
+    $ref: '#/components/schemas/Timestamp'
+    description: On a login that is off, until when it still opens the leaver's own pay slips and certificates.
+      Absent when it opens nothing.
   is_tenant_ops:
     type: boolean
     description: The tenant's one ops account (break-glass, logged; never a role). It cannot be deactivated or
@@ -117,5 +121,9 @@ properties:
       then the account is pending setup.
   account_status:
     $ref: '#/components/schemas/AccountStatus'
+  login_closed_at:
+    type: string
+    format: date-time
+    description: When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
   created_at:
     $ref: '#/components/schemas/Timestamp'

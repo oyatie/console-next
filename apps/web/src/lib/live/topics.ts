@@ -25,7 +25,8 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   support_session: { paths: ["/api/v1/support-sessions", "/api/v1/me/action-inbox"] },
   tenant_erase: { paths: ["/api/platform/orgs"] },
   ops_recovery: { paths: ["/api/platform/orgs", "/api/v1/tenant/ops-recovery"] },
-  inbox: { paths: ["/api/v1/me/action-inbox"] },
+  // A registered or removed passkey comes under this name too.
+  inbox: { paths: ["/api/v1/me/action-inbox", "/api/v1/auth/passkeys"] },
   command_outcome: { paths: ["/api/v1/requests"] },
   tenant: { paths: ["/api/v1"] },
   identifier_correction: { detail: "/api/v1/entity-identifier-corrections", paths: ["/api/v1/entity-identifier-corrections", "/api/v1/me/action-inbox"] },
@@ -36,9 +37,11 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   org_change: { detail: "/api/v1/org-changes", paths: ["/api/v1/org-changes", "/api/v1/legal-entities", "/api/v1/me/action-inbox", ...STRUCTURE_READS] },
   entity_setup_batch: { paths: [...ENTITY_READS, ...STRUCTURE_READS] },
   employee: { detail: "/api/v1/employees", paths: ["/api/v1/org-structure", "/api/v1/legal-entities", ...EMPLOYEE_READS, "/api/v1/org-units", "/api/v1/onboarding", "/api/v1/workplaces", "/api/v1/employee-import-runs"] },
-  exit_case: { detail: "/api/v1/hr/exit-cases", paths: [...EMPLOYEE_READS, "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/employee-import-runs"] },
+  // An exit ends the login and its roles, and one taken back returns them.
+  exit_case: { detail: "/api/v1/hr/exit-cases", paths: [...EMPLOYEE_READS, "/api/v1/users", "/api/v1/access", "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/employee-import-runs"] },
   change_request: { paths: ["/api/v1/change-requests", ...EMPLOYEE_READS, "/api/v1/employee-import-runs"] },
-  import_run: { paths: [...EMPLOYEE_READS, "/api/v1/employee-import-runs", "/api/v1/org-units", "/api/v1/onboarding"] },
+  // In setup the file also makes legal entities, workplaces and departments.
+  import_run: { paths: [...EMPLOYEE_READS, "/api/v1/employee-import-runs", "/api/v1/legal-entities", ...STRUCTURE_READS] },
   // A bulk job's batch: its progress, the caller's list of jobs the roster follows it by, and the people it changed (their
   // own employee events land inside the submitting tab's echo window while the job's do not).
   bulk_job: { detail: "/api/v1/employees/bulk-jobs", paths: [...EMPLOYEE_READS, "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces"] },

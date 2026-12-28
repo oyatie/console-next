@@ -128,7 +128,9 @@ async fn boards(w: &World, who: Uuid, units: Option<Vec<Uuid>>) -> BTreeMap<Date
         }
         .unwrap();
         let rows = board.groups.into_iter().flat_map(|g| g.rows);
-        for row in rows.filter(|r| r.employee_id == who) {
+        for mut row in rows.filter(|r| r.employee_id == who) {
+            // The board says on the row what a person's month says on the day.
+            row.day.month_state = Some(row.month_state);
             assert!(days.insert(date, row.day).is_none(), "one row a day");
         }
     }

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { edit, isConflict, load, type Fields } from "../../../lib/pure/three-way";
-import { contractIssues, draftOf, factValues, factsPatch, rebaseFacts, weeklyMinutes, type FactKey, type FactValues, type Facts } from "./facts";
+import { contractIssues, draftOf, factValues, factsPatch, rebaseFacts, weeklyMinutes, type FactKey, type FactValues, type Facts, type Contract } from "./facts";
 
 const base: FactValues = { birth_date: null, work_email: "a@x.kr", id_type: null, base_pay_won: null, pay_unit: null, probation_end_date: "2026-12-31" };
 
@@ -92,4 +92,12 @@ test("a birth date recorded meanwhile is taken as recorded, and the one entered 
   const other = rebaseFacts(email, { ...read, work_email: "b@x.kr", updated_at: "2026-10-02T00:00:00Z" });
   expect(other.typed).toBeNull();
   expect(isConflict(other.fields.work_email)).toBe(true);
+});
+
+test("a contract whose wage the reader may not see asks for no wage and still checks the rest", () => {
+  const seen = { id: "c", kind: "FIXED_TERM", start_date: "2026-10-01", end_date: "2027-09-30", pay_withheld: true, weekly_minutes: 2400, in_force: true, created_at: "2026-10-01T00:00:00Z" } as Contract;
+  const draft = draftOf(seen);
+  expect(draft).toMatchObject({ wage: "", unit: null });
+  expect(contractIssues(draft, false, true)).toEqual({});
+  expect(contractIssues({ ...draft, end: "" }, false, true)).toEqual({ end: "required" });
 });

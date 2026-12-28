@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: A requested change of the employee record a login belongs to, waiting for a second person.
+required: [request_id, user_id, user_name, previous_employee_id, employee_id, employee_name, requested_by, requester_name, requested_at]
+properties:
+  request_id:
+    $ref: '#/components/schemas/Uuid'
+  user_id:
+    $ref: '#/components/schemas/Uuid'
+  user_name:
+    type: string
+  previous_employee_id:
+    type: [string, "null"]
+    format: uuid
+  employee_id:
+    type: [string, "null"]
+    format: uuid
+    description: The record to link; null takes the link away.
+  employee_name:
+    type: [string, "null"]
+  requested_by:
+    $ref: '#/components/schemas/Uuid'
+  requester_name:
+    type: string
+  requested_at:
+    type: string
+    format: date-time

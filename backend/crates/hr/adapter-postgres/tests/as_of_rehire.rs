@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use console_hr_adapter_postgres::HrService;
 use console_hr_adapter_postgres::directory::read_export::ExportPurposeQuery;
 use console_hr_adapter_postgres::directory::read_filters::EmployeeListQuery;
+use console_hr_domain::import::normalize::status_code;
 use console_kernel_core::{BranchScope, OrgId};
 use console_platform_authz::{Principal, Role};
 use console_platform_test_support::{runtime_role_pool, seed_org_and_super_admin};
@@ -221,7 +222,7 @@ async fn as_of_directory_and_export_reflect_rehire_periods_gap_and_transfer(owne
             },
             ExportPurposeQuery {
                 export_purpose: Some("AUDIT_RESPONSE".to_owned()),
-                layout: None,
+                ..Default::default()
             },
         )
         .await
@@ -232,5 +233,10 @@ async fn as_of_directory_and_export_reflect_rehire_periods_gap_and_transfer(owne
     }
     assert!(csv_text.contains("2019-01-01"), "{csv_text}");
     assert!(csv_text.contains("2021-06-30"), "{csv_text}");
-    assert!(csv_text.contains("EXITED"), "{csv_text}");
+    // The file says the status in the words the import reads back.
+    let mut words = csv_text.lines().nth(1).unwrap().split(',');
+    assert!(
+        words.any(|word| status_code(word) == Some("EXITED")),
+        "{csv_text}"
+    );
 }

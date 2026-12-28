@@ -3,6 +3,8 @@
 body { font: 10pt sans-serif; }
 table { border-collapse: collapse; width: 100%; }
 th, td { border: 1px solid; padding: var(--register-cell-padding); overflow-wrap: anywhere; }
+.register { word-break: keep-all; }
+.whole { display: inline-block; white-space: nowrap; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
 .print-title { margin: 0 0 var(--register-title-gap); font-size: var(--register-title); font-weight: var(--register-title-weight); }

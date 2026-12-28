@@ -30,6 +30,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
 url = "2.5.8"
 uuid = { workspace = true }
@@ -39,7 +40,6 @@ zeroize = { workspace = true }
 webauthn-authenticator-rs = { workspace = true }
 console-platform-test-support = { path = "../test-support" }
 p256 = { workspace = true, features = ["ecdsa", "pkcs8", "pem"] }
-tokio = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 
 [lints]

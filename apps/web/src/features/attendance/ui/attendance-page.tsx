@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, type ReactNode } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { chunk } from "../../../lib/chunk-guard";
 import type { ScopeKind } from "../api";
-import { ScheduleConsoleView } from "./schedule-console-view";
-import { DayTab } from "./day-tab";
-import { MonthTab } from "./month-tab";
-import { PersonCard } from "./person-card";
-import { IssuesTab } from "./issues-tab";
-import { CloseTab } from "./close-tab";
-import { OvertimeTab } from "./overtime-tab";
+import { useShownMonth } from "./use-shown-period";
 import styles from "./records.module.css";
 
+// A tab is a script of its own: the route asks for the one in the address while this page is still on its way.
+const ScheduleConsoleView = lazy(() => chunk(import("./schedule-console-view")).then((m) => ({ default: m.ScheduleConsoleView })));
+const DayTab = lazy(() => chunk(import("./day-tab")).then((m) => ({ default: m.DayTab })));
+const MonthTab = lazy(() => chunk(import("./month-tab")).then((m) => ({ default: m.MonthTab })));
+const PersonCard = lazy(() => chunk(import("./person-card")).then((m) => ({ default: m.PersonCard })));
+const IssuesTab = lazy(() => chunk(import("./issues-tab")).then((m) => ({ default: m.IssuesTab })));
+const CloseTab = lazy(() => chunk(import("./close-tab")).then((m) => ({ default: m.CloseTab })));
+const OvertimeTab = lazy(() => chunk(import("./overtime-tab")).then((m) => ({ default: m.OvertimeTab })));
 const ImportConsoleView = lazy(() => chunk(import("./import-console-view")).then((m) => ({ default: m.ImportConsoleView })));
 const LeaveConsoleView = lazy(() => chunk(import("./leave-console-view")).then((m) => ({ default: m.LeaveConsoleView })));
 
 export type View = "calendar" | "types" | "crews" | "holidays" | "public";
 export type Tab = "month" | "day" | "week" | "schedule" | "overtime" | "issues" | "close" | "import" | "leave";
-export type AttendanceSearch = { view?: View; kind?: ScopeKind; id?: string; month?: string; tab?: Tab; date?: string; wp?: string; unit?: string; person?: string; detail?: boolean; issues?: boolean; mark?: string; unscheduled?: boolean; row?: string; from?: string; to?: string };
+export type AttendanceSearch = { view?: View; kind?: ScopeKind; id?: string; month?: string; tab?: Tab; date?: string; at?: string; wp?: string; unit?: string; person?: string; detail?: boolean; issues?: boolean; mark?: string; unscheduled?: boolean; row?: string; from?: string; to?: string };
 
 const route = getRouteApi("/app/attendance");
 
@@ -51,24 +53,17 @@ export function OvertimePage() {
 }
 
 export function ImportPage() {
-  return (
-    <Suspense fallback={null}>
-      <ImportConsoleView />
-    </Suspense>
-  );
+  return <ImportConsoleView />;
 }
 
 export function LeavePage() {
-  return (
-    <Suspense fallback={null}>
-      <LeaveConsoleView />
-    </Suspense>
-  );
+  return <LeaveConsoleView />;
 }
 
 export function PersonPage() {
-  const search = route.useSearch();
-  return <AttendanceLayout>{() => <PersonCard id={search.person!} month={search.month} />}</AttendanceLayout>;
+  const { person } = route.useSearch();
+  const month = useShownMonth();
+  return <AttendanceLayout>{() => <PersonCard id={person!} month={month} />}</AttendanceLayout>;
 }
 
 function AttendanceLayout({ children }: { children: () => ReactNode }) {

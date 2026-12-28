@@ -3,7 +3,7 @@ export const enStatutory = {
   "statutory.latest": "Review current list",
   "statutory.title": "Filings", "statutory.insurance": "Insurance filings", "statutory.register": "Employee register",
   "statutory.workplace": "Workplace", "statutory.all": "All", "statutory.pickWorkplace": "Select workplace", "statutory.asOf": "As of", "statutory.today": "Today",
-  "statutory.search": "Search name or employee number", "statutory.pending": "To do", "statutory.done": "Resolution history", "statutory.count": "{count, number} filings", "statutory.people": "{count, number} people", "statutory.more": "Load more",
+  "statutory.search": "Search name or employee number", "statutory.pending": "To do", "statutory.done": "Resolution history", "statutory.count": "{count, number} filings", "statutory.people": "{count, number} people", "statutory.only": "{names} only", "statutory.more": "Load more",
   "statutory.empty": "No filings to record", "statutory.emptyReason": "Check hiring, exit, leave and return records in People.", "statutory.openPeople": "Open People",
   "statutory.noWorkers": "No employee register for this date", "statutory.noWorkersReason": "Check the workplace and date or register an employee.", "statutory.noSite": "Select a workplace", "statutory.noSiteReason": "Select a workplace or register one in Organization structure.", "statutory.openStructure": "Open organization structure",
   "statutory.employee": "Employee", "statutory.employeeNumber": "Employee number", "statutory.event": "Filing", "statutory.date": "Effective date", "statutory.deadline": "Filing deadline", "statutory.evidence": "Completion evidence", "statutory.action": "Action",

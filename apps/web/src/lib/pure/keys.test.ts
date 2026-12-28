@@ -99,6 +99,9 @@ test("no two keys of one screen share a chord", () => {
 // Screens bind keys through the keymap. Listed here are the files that still listen on the document or window
 // themselves; a new one fails, and a file that moves to the keymap leaves the list, so it only shrinks.
 const OWN_LISTENERS = [
+  // Not a shortcut: no key reaches a page that is locked, or hidden until the server says whose it is.
+  "auth/IdleGuard.tsx",
+  "auth/idle.ts",
   // Not a shortcut: Escape re-masks revealed PII (paired with features/people/ui/masked-value.tsx).
   "features/account/ui/use-self-reveal.ts",
   "features/people/ui/grid-columns.tsx",

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useState } from "react";
 import { t, type MessageId } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
+import { BankDoubt } from "../../../reference/bank/ui/bank-doubt";
 import { maskedAccount } from "../../../reference/person/present";
 import { Chip } from "../../../ui/chip";
 import { StatRow } from "../../../ui/key-value/key-value";
@@ -138,7 +140,11 @@ export function WageLedgerPreview({ report, itemized = false }: { report: Payrol
   );
 }
 
+/** Whose bank needs a look stands first, or alone: the file goes to the bank with the code only, and nobody reads to line 600. */
 export function BankTransferPreview({ batch }: { batch: PayrollBankTransferBatch }) {
+  const [asked, setAsked] = useState(false);
+  const doubtful = batch.items.filter((row) => row.doubt);
+  const only = asked && doubtful.length > 0;
   return (
     <>
       <StatRow
@@ -147,18 +153,22 @@ export function BankTransferPreview({ batch }: { batch: PayrollBankTransferBatch
           { key: "count", label: t("payroll.exports.bank.transferCount"), value: fmtNumber(batch.transfer_count), tone: "ok" },
           { key: "total", label: t("payroll.exports.bank.totalTransfer"), value: fmtWon(batch.total_transfer_won) },
           { key: "excluded", label: t("payroll.exports.bank.excludedCount"), value: fmtNumber(batch.excluded_count), tone: batch.excluded_count > 0 ? "warn" : undefined },
+          ...(doubtful.length > 0 ? [{ key: "doubt", label: t("payroll.exports.bank.doubtCount"), value: fmtNumber(doubtful.length), tone: "danger" as const, active: only, onPress: () => setAsked(!only) }] : []),
         ]}
       />
       {batch.items.length > 0 && (
         <Table<PayrollBankTransferItem>
           label={t("payroll.exports.tab.bankTransfer")}
-          rows={batch.items}
+          rows={only ? doubtful : [...doubtful, ...batch.items.filter((row) => !row.doubt)]}
           rowId={(row) => row.line_id}
           columns={[
             { header: t("payroll.exports.ledger.employee"), card: "title", rowHeader: true, cell: (row) => formatEmployeeLabel(row.employee_name, row.employee_number) },
             { header: t("payroll.exports.bank.department"), card: "fact", cell: (row) => row.department ?? "—" },
             { header: t("payroll.exports.ledger.net"), card: "status", cell: (row) => <bdi className="num">{fmtWon(row.net_pay_won)}</bdi> },
-            { header: t("payroll.exports.bank.account"), card: "fact", cell: (row) => row.bank_name && row.account_last4 ? <bdi className="num">{maskedAccount(row.bank_name, row.account_last4)}</bdi> : "—" },
+            { header: t("payroll.exports.bank.account"), card: "fact", cell: (row) => row.bank_name && row.account_last4 ? <>
+              <bdi className="num">{maskedAccount(row.bank_name, row.account_last4)}</bdi>
+              {row.doubt && <> <BankDoubt doubt={row.doubt} code={row.bank_code ?? ""} /></>}
+            </> : "—" },
           ]}
         />
       )}

@@ -18,7 +18,7 @@ vi.mock("@tanstack/react-router", async original => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 // Every optional tab and the record's end actions are granted; only whether a read has answered varies.
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (permission: string) => permission === "user_manage" || permission === "employee_directory_manage" }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useMayInvite: () => true, useCan: () => (permission: string) => permission === "user_manage" || permission === "employee_directory_manage" }));
 vi.mock("../../../reference/authz/domain/access", async original => ({ ...await original<object>(), accessRefusal: () => null }));
 vi.mock("../../../reference/onboarding/domain/modules", async original => ({ ...await original<object>(), moduleReady: () => true }));
 

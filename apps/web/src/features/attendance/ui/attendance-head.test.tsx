@@ -5,9 +5,12 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { AttendanceHead, AttendanceTabNav } from "./attendance-head";
 
+const rights = vi.hoisted(() => ({ schedules: true, writes: true }));
+vi.mock("./use-attendance-rights", () => ({ useAttendanceRights: () => rights }));
+const opened = vi.hoisted(() => Object.assign([] as object[], { from: {} }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, search, ...props }: { children: ReactNode; search: { tab: string } | ((previous: object) => { tab: string }) }) => <span {...props} data-href={`?tab=${(typeof search === "function" ? search({}) : search).tab}`}>{children}</span>,
+  Link: ({ children, search, ...props }: { children: ReactNode; search: (previous: object) => { tab: string } }) => { opened.push(search(opened.from)); return <span {...props} data-href={`?tab=${search({}).tab}`}>{children}</span>; },
 }));
 beforeAll(() => loadCatalog("ko"));
 
@@ -39,4 +42,28 @@ test("AttendanceTabNav renders standalone route tabs without a page heading", ()
   expect(html).toContain("<nav");
   expect(html).not.toContain("<h1");
   expect(html).toContain(`aria-current="page" data-href="?tab=month">${t("attendance.tab.month")}<`);
+});
+
+test("whoever has only a team is offered its days and its month", () => {
+  rights.schedules = false;
+  const html = renderToStaticMarkup(<AttendanceTabNav tab="month" />);
+  rights.schedules = true;
+  expect([...html.matchAll(/data-href="([^"]+)"/g)].map(link => link[1])).toEqual(["?tab=day", "?tab=month"]);
+});
+
+test.each([
+  [{ month: "2027-01", wp: "shop", view: "crews", kind: "PERSON", id: "gone", person: "gone" }, { month: "2027-01", wp: "shop" }],
+  [{ kind: "LEGAL_ENTITY", id: "company" }, { kind: "LEGAL_ENTITY", id: "company" }],
+])("a tab opens fresh from %o: the page's month and scope stay, the person and the view do not", (from, kept) => {
+  opened.length = 0;
+  opened.from = from;
+  renderToStaticMarkup(<AttendanceTabNav tab="schedule" />);
+  expect([...opened]).toEqual(tabs.map(tab => ({ ...kept, tab })));
+});
+
+test("the tab named today opens today, whatever day the address holds", () => {
+  opened.length = 0;
+  opened.from = { date: "2026-10-05" };
+  renderToStaticMarkup(<AttendanceTabNav tab="month" />);
+  expect([...opened]).toEqual(tabs.map(tab => tab === "day" ? { tab } : { date: "2026-10-05", tab }));
 });

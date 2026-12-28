@@ -1,4 +1,7 @@
-use crate::{Action, Feature, PermissionLevel, Principal, ResourceBranch, Role, ServicePrincipal};
+use crate::{
+    Action, Feature, PermissionLevel, Principal, ResourceBranch, Role, ServicePrincipal,
+    account_scope,
+};
 use console_kernel_core::{BranchAudience, BranchId, KernelError, Timestamp};
 
 impl Principal {
@@ -134,6 +137,21 @@ pub fn authorize_org_wide(principal: &Principal, action: Action) -> Result<(), K
 /// recorded in `docs/decisions/notes/DN-0004-adr-0028-branchless-capability-authorization.md`.
 pub fn authorize_capability(principal: &Principal, action: Action) -> Result<(), KernelError> {
     authorize_inner(principal, action, None, None)
+}
+
+/// The first question at a door to accounts: does the caller manage logins anywhere? Which ones, [`account_scope`]
+/// decides behind it, so grants for several companies add up and a wider reading right closes nothing.
+///
+/// # Errors
+/// [`console_kernel_core::ErrorKind::Forbidden`] when the caller manages no logins.
+pub fn authorize_account_management(principal: &Principal) -> Result<(), KernelError> {
+    if principal.support.is_none()
+        && has_branch_scope(principal)
+        && !account_scope(principal).is_empty()
+    {
+        return Ok(());
+    }
+    authorize_capability(principal, Action::new(Feature::UserManage))
 }
 
 /// [`authorize_capability`] at a decision instant — the branch-LESS half of the

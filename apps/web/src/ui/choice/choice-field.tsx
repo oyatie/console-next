@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { FieldError, Label, Radio, RadioGroup, Text } from "react-aria-components";
+import { FieldError, Label, Radio, Text } from "react-aria-components";
 import { Check, Plus } from "lucide-react";
 import { t } from "@console/i18n";
 import { Field, Marker } from "../field/field";
 import { MAX_CHIPS } from "./limits";
+import { RadioGroup } from "./radio-group";
 import { shouldServerSearch } from "../server-picker/size";
 import s from "./choice.module.css";
 

@@ -15,6 +15,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum RateLimitEndpoint {
     OtpRedeem,
+    OtpRedeemFailure,
     LoginStart,
     LoginStartIdentifier,
     DeviceLoginStart,
@@ -27,12 +28,15 @@ pub(crate) enum RateLimitEndpoint {
     AdminCredentialReset,
     RecoveryChallenge,
     RecoveryRedeem,
+    RecoveryContact,
+    LostPhone,
 }
 
 impl RateLimitEndpoint {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::OtpRedeem => "otp_redeem",
+            Self::OtpRedeemFailure => "otp_redeem_failure",
             Self::LoginStart => "login_start",
             Self::LoginStartIdentifier => "login_start_identifier",
             Self::DeviceLoginStart => "device_login_start",
@@ -45,6 +49,8 @@ impl RateLimitEndpoint {
             Self::AdminCredentialReset => "admin_credential_reset",
             Self::RecoveryChallenge => "recovery_challenge",
             Self::RecoveryRedeem => "recovery_redeem",
+            Self::RecoveryContact => "recovery_contact",
+            Self::LostPhone => "lost_phone",
         }
     }
 
@@ -59,7 +65,10 @@ impl RateLimitEndpoint {
             // Approving a QR sign-in and finishing a passkey sign-in present an
             // unguessable token or a signature, so they get the same NAT sizing:
             // an office approving desktop sign-ins at 9am shares one address.
-            Self::LoginStart
+            // So does a hall of new people typing their first codes: the tight
+            // caps count only the wrong ones.
+            Self::OtpRedeem
+            | Self::LoginStart
             | Self::DeviceLoginStart
             | Self::DeviceLoginApprove
             | Self::LoginFinish
@@ -72,7 +81,7 @@ impl RateLimitEndpoint {
         // A guessable secret (OTP): key IPv6 per /56, so
         // one /48 holder gets 256 buckets instead of 65 536.
         let ipv6_prefix = match self {
-            Self::OtpRedeem | Self::RecoveryRedeem => 56,
+            Self::OtpRedeem | Self::OtpRedeemFailure | Self::RecoveryRedeem => 56,
             _ => 64,
         };
         Caps {
@@ -110,6 +119,33 @@ pub(crate) async fn rate_limit(
         trusted_client_ip,
         now,
         |key, window| async move { increment_rate_bucket(pool, &key, endpoint_str, window).await },
+    )
+    .await?;
+    if admitted {
+        Ok(())
+    } else {
+        Err(RestError::too_many_requests())
+    }
+}
+
+/// `429` once the wrong first sign-in codes of this window reached a cap, without
+/// counting this request.
+pub(crate) async fn refuse_after_failures(
+    pool: &PgPool,
+    headers: &HeaderMap,
+    client_ip: Option<TrustedClientIp>,
+    now: OffsetDateTime,
+) -> Result<(), RestError> {
+    let endpoint = RateLimitEndpoint::OtpRedeemFailure;
+    let admitted = shared::admit(
+        endpoint.as_str(),
+        endpoint.caps(),
+        headers,
+        client_ip,
+        now,
+        |key, _| async move {
+            Ok::<_, RestError>(rate_bucket_attempts(pool, &key, endpoint, now).await? + 1)
+        },
     )
     .await?;
     if admitted {
@@ -281,7 +317,9 @@ pub(crate) fn hash_rate_limit_key(namespace: &str, value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{RateLimitEndpoint, rate_limit, rate_limit_ip_key, rate_limit_key};
+    use super::{
+        RateLimitEndpoint, rate_limit, rate_limit_ip_key, rate_limit_key, refuse_after_failures,
+    };
 
     use axum::http::HeaderMap;
     use axum::http::StatusCode;
@@ -329,7 +367,12 @@ mod tests {
         ] {
             assert_eq!(endpoint.caps(), RateLimitEndpoint::LoginStart.caps());
         }
-        let otp = RateLimitEndpoint::OtpRedeem.caps();
+        // A hall of new people types its first codes from one address; wrong codes stay tight.
+        assert_eq!(
+            RateLimitEndpoint::OtpRedeem.caps().per_ip,
+            RATE_LIMIT_LOGIN_START_PER_IP
+        );
+        let otp = RateLimitEndpoint::OtpRedeemFailure.caps();
         assert_eq!(
             (otp.per_ip, otp.per_device, otp.global),
             (RATE_LIMIT_PER_IP, 10, 100)
@@ -349,7 +392,7 @@ mod tests {
                 &pool,
                 &headers,
                 client_ip,
-                RateLimitEndpoint::OtpRedeem,
+                RateLimitEndpoint::OtpRedeemFailure,
                 window1,
             )
             .await
@@ -360,12 +403,22 @@ mod tests {
             &pool,
             &headers,
             client_ip,
-            RateLimitEndpoint::OtpRedeem,
+            RateLimitEndpoint::OtpRedeemFailure,
             window1,
         )
         .await
         .expect_err("the request past the cap in the same window must trip 429");
         assert_eq!(tripped.status, StatusCode::TOO_MANY_REQUESTS);
+        let next = refuse_after_failures(&pool, &headers, client_ip, window1).await;
+        assert_eq!(next.unwrap_err().status, StatusCode::TOO_MANY_REQUESTS);
+
+        // Looking counts nothing: another address is free however often it asks.
+        let other = Some(TrustedClientIp::new("203.0.113.51".parse().unwrap()));
+        for _ in 0..2 * RATE_LIMIT_PER_IP {
+            refuse_after_failures(&pool, &headers, other, window1)
+                .await
+                .expect("no wrong code yet");
+        }
 
         // Advancing past the fixed window resets the bucket.
         let window2 = window1 + RATE_LIMIT_WINDOW;
@@ -373,7 +426,7 @@ mod tests {
             &pool,
             &headers,
             client_ip,
-            RateLimitEndpoint::OtpRedeem,
+            RateLimitEndpoint::OtpRedeemFailure,
             window2,
         )
         .await

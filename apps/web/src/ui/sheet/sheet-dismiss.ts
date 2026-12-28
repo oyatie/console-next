@@ -112,9 +112,18 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     observer.observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-form-value"] });
     return () => observer.disconnect();
   }, [controlled, refresh]);
-  const onInput = (_event: FormEvent) => {
+  const note = () => {
     refresh();
     disarm();
+  };
+  // Both run together with the field's own handler. Never `onInputCapture`, which runs before it: the sheet would draw in
+  // between and put a field held in state back to its old value, and what was typed is gone. For the same reason a
+  // select's `input`, sent ahead of the `change` its field hears, is left to that one.
+  const edits = {
+    onChangeCapture: note,
+    onInput: (event: FormEvent) => {
+      if (!(event.target instanceof HTMLSelectElement)) note();
+    },
   };
   const onBackdrop = () => {
     if (pending || !isTop()) return;
@@ -154,6 +163,15 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     if (pending) armedRef.current = false;
   }, [pending]);
 
+  // Nothing in the form takes the focus while it is sent, so the browser drops it, and the next Escape would reach no sheet.
+  // One that stays open takes it back; a page that moves the focus itself still does.
+  const sending = useRef(false);
+  useLayoutEffect(() => {
+    if (sending.current && !pending && !page && isTop() && document.activeElement === document.body)
+      ref.current?.querySelector<HTMLElement>('[role="dialog"], h2')?.focus({ preventScroll: true });
+    sending.current = Boolean(pending);
+  }, [pending, page, isTop]);
+
   // The press that raised the warning lasts while its key is held, wherever the focus went, and a double click is one
   // press too: neither is the second one.
   useEffect(() => {
@@ -190,6 +208,19 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     }
     return false;
   }, [isTop, pending, dirty, arm]);
+  // A link in the form leaves it as Back does. A new tab, a download and another view of the same page keep it, and what
+  // became of a request (`data-never-held`) is the way to finish it.
+  useEffect(() => {
+    const layer = ref.current;
+    if (!layer) return;
+    const onLink = (event: MouseEvent) => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]:not([target=_blank], [download], [data-never-held])");
+      const leaves = link && link.origin === location.origin && link.pathname !== location.pathname && !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey);
+      if (leaves && blockBack()) swallow(event);
+    };
+    layer.addEventListener("click", onLink, true);
+    return () => layer.removeEventListener("click", onLink, true);
+  }, [blockBack]);
   const shouldCloseOnPop = useCallback(() => !pending && isTop(), [pending, isTop]);
   const closeAfterPop = useCallback(() => {
     if (!ref.current?.isConnected) return;
@@ -198,5 +229,5 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
   }, [disarm, onClose]);
   useBackBlock(guarded, dirty, blockBack, shouldCloseOnPop, closeAfterPop, page);
 
-  return { ref, dirty, armed, held, requestClose, onInput, onBackdrop };
+  return { ref, dirty, armed, held, requestClose, edits, onBackdrop };
 }

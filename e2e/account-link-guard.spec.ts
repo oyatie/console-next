@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
+import { ko } from "../packages/i18n/src/catalogs/ko";
 import { confirmGrantNotice, inviteAccount } from "./access-flows";
 import { apiAs } from "./chaos";
 import { go, reloadAndWait, unique } from "./flows";
@@ -50,12 +51,11 @@ test("employee account binding requires passkey and waits for a second person, i
 
   await reloadAndWait(admin);
   await admin.getByRole("navigation", { name: "인사카드 탭" }).getByRole("link", { name: "권한", exact: true }).click();
-  await card.getByRole("combobox").fill("연결대상");
-  await admin.getByRole("option", { name: /연결대상/ }).click();
-  const repeated = admin.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith(`/api/v1/users/${target}`));
-  await card.getByRole("button", { name: /패스키.*계정 연결/ }).click();
-  expect((await (await repeated).json()).account_link.request_id).toBe(pending.request_id);
+  // The waiting request stands in place of the picker, so nobody asks twice; whoever asked may only take it back.
   await expect(card).toContainText("확인 대기");
+  await expect(card.getByRole("combobox")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: /승인/ })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: ko["people.account.cancelRequest"], exact: true })).toBeVisible();
   await expect(card).toContainText(pending.requester_name);
   await expect(card).not.toContainText(pending.requested_by);
   expect((await read<{ employee_id: string | null }>(`/api/v1/users/${target}`)).employee_id).toBeNull();

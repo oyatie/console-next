@@ -46,7 +46,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
         &w,
         w.in_a,
         json!({
-            "nationality": "VN", "residence_status": "E-7-1", "first_hire_date": "2001-03-02",
+            "nationality": "VN", "residence_status": "E-7-1", "residence_end_date": "2027-02-20", "first_hire_date": "2001-03-02",
             "leave_base_date": "2024-01-01", "leave_settlement_basis": "fiscal_year",
             "work_arrangement": "ROTATION", "qualifications": ["Electrician", " Electrician", "Welder"],
             "severance_interim_date": "2023-12-31", "personal_email": "Avery@Example.com",
@@ -60,6 +60,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
     let facts = w.hr.personal_facts(w.hr(w.hr_one), w.in_a).await.unwrap();
     assert_eq!(facts.residence_status.as_deref(), Some("E-7"));
     assert!(facts.residence_statuses.iter().any(|s| s.code == "E-9"));
+    assert_eq!(facts.residence_end_date.as_deref(), Some("2027-02-20"));
     assert_eq!(facts.first_hire_date.as_deref(), Some("2001-03-02"));
     assert_eq!(facts.leave_settlement_basis.as_deref(), Some("FISCAL_YEAR"));
     assert_eq!(facts.work_arrangement.as_deref(), Some("ROTATION"));
@@ -68,7 +69,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
         Some(vec!["Electrician".to_owned(), "Welder".to_owned()])
     );
     let rows = ledger(&pool, w.in_a).await;
-    assert_eq!(rows.len(), 11);
+    assert_eq!(rows.len(), 12);
     let listed = rows
         .iter()
         .find(|(field, _, _)| field == "qualifications")
@@ -97,6 +98,7 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
         (&json!("VN"), &json!("E-7"), &json!("ROTATION"))
     );
     assert_eq!(item["qualifications"], json!(["Electrician", "Welder"]));
+    assert_eq!(item["residence_end_date"], "2027-02-20");
     assert_eq!(item["severance_interim_date"], "2023-12-31");
 
     // A nationality that would leave the recorded status without a foreign one is refused.
@@ -165,4 +167,28 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
     .await
     .unwrap();
     assert_eq!(contacts, 0, "a third person's contact goes with the record");
+}
+
+/// The running program may write the end of a stay, and only its own company's.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_end_of_a_stay_is_out_of_reach_for_another_company(pool: PgPool) {
+    let w = world(&pool).await;
+    let stay =
+        json!({"nationality": "VN", "residence_status": "E-9", "residence_end_date": "2027-02-20"});
+    correct_on(&pool, &w, w.in_a, stay).await.unwrap();
+    let runtime = console_platform_test_support::runtime_role_pool(&pool).await;
+    for (company, reached) in [(Uuid::new_v4(), 0), (w.org, 1)] {
+        let mut tx = runtime.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.current_org', $1::text, true)")
+            .bind(company.to_string())
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        let written =
+            sqlx::query("UPDATE employee_personal_facts SET residence_end_date = '2030-01-01'")
+                .execute(tx.as_mut())
+                .await
+                .unwrap();
+        assert_eq!(written.rows_affected(), reached, "{company}");
+    }
 }

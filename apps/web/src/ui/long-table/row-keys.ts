@@ -1,4 +1,4 @@
-import { editable } from "../../lib/editable";
+import { editable, holdsLetters } from "../../lib/editable";
 
 /** A row must hold focus or hover this long before it triggers a detail read. */
 export const FOCUS_SETTLE_MS = 150;
@@ -9,7 +9,7 @@ export const FOCUS_SETTLE_MS = 150;
 
 /** The find box's capture handler: an Escape or Tab pressed while a syllable is composing is the input method's. */
 export { leaveImeKey } from "../../lib/pure/ime";
-export { editable };
+export { editable, holdsLetters };
 
 /** Physical J/K positions work with Korean input; composing and modified keys belong to the input source. */
 export const rowStep = (e: Pick<KeyboardEvent, "key" | "code" | "isComposing" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">) =>
@@ -17,8 +17,6 @@ export const rowStep = (e: Pick<KeyboardEvent, "key" | "code" | "isComposing" | 
     e.code === "KeyJ" || e.key === "ArrowDown" ? 1 : e.code === "KeyK" || e.key === "ArrowUp" ? -1 : 0;
 
 export type RowKeyHandlers = {
-  /** `/`: focus the in-app search. */
-  find?: () => void;
   /** J/K move between rows like ↓/↑; O opens the focused row. Keys by position (`code`), so a Korean layout works too. */
   rows?: { grid: () => HTMLElement | null; onOpen?: (id: string) => void };
 };
@@ -34,7 +32,6 @@ export function listenRowKeys(region: HTMLElement, h: RowKeyHandlers) {
   const key = (e: KeyboardEvent) => {
     if (!region.contains(e.target as Node) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || editable(e.target)) return;
     const stop = () => (e.preventDefault(), e.stopPropagation());
-    if (e.key === "/" && h.find) return void (stop(), h.find());
     const grid = h.rows?.grid();
     if (!h.rows || e.shiftKey || !grid?.contains(e.target as Node)) return;
     const arrow = e.code === "KeyJ" ? "ArrowDown" : e.code === "KeyK" ? "ArrowUp" : null;

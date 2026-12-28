@@ -20,6 +20,9 @@ properties:
     type: [string, 'null']
   exit_reason_label:
     type: [string, 'null']
+  exit_reason_withheld:
+    type: boolean
+    description: A reason is on record and withheld, because the reader is the person it is about.
   register_note:
     type: [string, 'null']
   birth_date:
@@ -28,6 +31,9 @@ properties:
     type: [string, 'null']
   residence_status:
     type: [string, 'null']
+  residence_end_date:
+    type: [string, 'null']
+    format: date
   first_hire_date:
     type: [string, 'null']
     format: date

@@ -15,7 +15,11 @@ use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use console_platform_auth::AuthError;
 use console_platform_auth::PasskeyRegistrationStart;
+use console_platform_auth::SignInChange;
+use console_platform_auth::tell_sign_in_change_tx;
 use console_platform_db::DbError;
+use console_platform_db::with_org_conn;
+use console_platform_provisioning::adds_further_phone_tx;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -31,7 +35,8 @@ use uuid::Uuid;
 /// passkey with user verification, so a stolen bearer token alone cannot enroll a
 /// new credential. Initial enrollment (zero existing passkeys) needs no step-up —
 /// there is no credential to assert, and the open bootstrap code still gates the
-/// finish.
+/// finish. Nor does the session of a code its owner made on a signed-in phone: that
+/// code already cost an assertion.
 pub(crate) async fn start_registration(
     State(state): State<AuthRestState>,
     headers: HeaderMap,
@@ -45,6 +50,16 @@ pub(crate) async fn start_registration(
     }
     super::self_service::normalize_label(body.label)?;
     let user = load_user_auth_context_in_org(&state.pool, org_id, user_id).await?;
+    let family_id = session_family_from_headers(services, &headers)?;
+    let further_phone = is_enrollment
+        && with_org_conn::<_, bool, RestError>(&state.pool, org_id, move |tx| {
+            Box::pin(async move {
+                Ok(adds_further_phone_tx(tx, org_id, family_id)
+                    .await
+                    .map_err(DbError::Sqlx)?)
+            })
+        })
+        .await?;
 
     // Step-up gate: an already-enrolled user MUST assert an existing passkey (UV)
     // before a new credential challenge is issued. A user with zero passkeys is
@@ -54,7 +69,7 @@ pub(crate) async fn start_registration(
         .count_user_passkeys(&state.pool, org_id, user_id)
         .await
         .map_err(|err| RestError::internal(err.to_string()))?;
-    if existing_passkeys > 0 {
+    if existing_passkeys > 0 && !further_phone {
         let step_up = body.step_up.ok_or_else(|| {
             RestError::unauthorized(
                 "adding a passkey requires a step-up assertion of an existing passkey",
@@ -100,7 +115,6 @@ pub(crate) async fn start_registration(
         .await
         .map_err(|err| RestError::internal(err.to_string()))?;
 
-    let family_id = session_family_from_headers(services, &headers)?;
     let mut tx = state.pool.begin().await.map_err(DbError::Sqlx)?;
     sqlx::query("SELECT set_config('app.current_org',$1,true)")
         .bind(org_id.as_uuid().to_string())
@@ -140,7 +154,7 @@ pub(crate) async fn start_registration(
     if live_family != Some(family_id) {
         return Err(RestError::unauthorized("registration session was revoked"));
     }
-    let source_id: Option<Uuid> = if current_keys == 0 {
+    let source_id: Option<Uuid> = if current_keys == 0 || further_phone {
         let source: Option<Uuid> = sqlx::query_scalar(
             "SELECT b.id FROM auth_legacy_otp_family_sources s \
              JOIN auth_bootstrap_credentials b ON b.id=s.source_id \
@@ -230,21 +244,8 @@ pub(crate) async fn finish_registration(
             other => RestError::internal(other.to_string()),
         })?;
     if let Some(label) = label {
-        sqlx::query("UPDATE auth_webauthn_credentials SET label = $1 WHERE id = $2 AND user_id = $3 AND org_id = $4")
-            .bind(&label).bind(passkey.id).bind(user_id).bind(*org_id.as_uuid())
-            .execute(tx.as_mut()).await.map_err(DbError::Sqlx)?;
-        let audit = console_kernel_core::AuditEvent::new(
-            Some(console_kernel_core::UserId::from_uuid(user_id)),
-            console_kernel_core::AuditAction::new("auth.passkey.rename")
-                .map_err(RestError::from_kernel)?,
-            "auth_webauthn_credential",
-            passkey.id.to_string(),
-            console_kernel_core::TraceContext::generate(),
-            now,
-        )
-        .with_org(org_id)
-        .with_snapshots(None, Some(serde_json::json!({"label": label})));
-        console_platform_db::insert_audit_event(&mut tx, &audit).await?;
+        super::self_service::name_new_passkey_tx(&mut tx, org_id, user_id, passkey.id, label, now)
+            .await?;
     }
     let binding: Option<(Uuid, Option<Uuid>, String)> = sqlx::query_as(
         "SELECT family_id,source_id,purpose FROM auth_legacy_registration_bindings \
@@ -285,14 +286,24 @@ pub(crate) async fn finish_registration(
     .fetch_one(tx.as_mut())
     .await
     .map_err(DbError::Sqlx)?;
+    let further_phone = purpose == "legacy_otp"
+        && key_count > 1
+        && adds_further_phone_tx(&mut tx, org_id, family_id)
+            .await
+            .map_err(DbError::Sqlx)?;
     match (purpose.as_str(), source_id) {
-        ("legacy_otp", Some(source)) if key_count == 1 => services
+        ("legacy_otp", Some(source)) if key_count == 1 || further_phone => services
             .bootstrap_credentials
             .consume_bound_credential_tx(&mut tx, org_id, user_id, source, now)
             .await
             .map_err(RestError::from_provisioning)?,
         ("add_device", None) if key_count > 1 => {}
         _ => return Err(RestError::unauthorized("registration authority changed")),
+    }
+    if key_count > 1 {
+        tell_sign_in_change_tx(&mut tx, org_id, user_id, SignInChange::PhoneAdded)
+            .await
+            .map_err(DbError::Sqlx)?;
     }
     // Verification may have waited for the Account or spent time checking the
     // signed WebAuthn response; an expired bearer cannot commit a new key.

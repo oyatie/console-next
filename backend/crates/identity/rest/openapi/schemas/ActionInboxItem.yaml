@@ -60,10 +60,16 @@ properties:
     - home_branch_review
     - unplaced
     - contract_renewal
+    - contract_pay
+    - residence_ending
     - period_unlock
     - grant_notice
     - account_security
+    - ops_handover
+    - former_job_roles
     - account_binding_review
+    - lost_phone
+    - login_code_failed
     - payroll_sole_holder_review
     - bank_account_sole_holder_review
     - setup_entity
@@ -73,6 +79,7 @@ properties:
     - setup_people
     - setup_passkey
     - setup_employees
+    - setup_logins
     - setup_roles
     - setup_overtime
     - setup_golive

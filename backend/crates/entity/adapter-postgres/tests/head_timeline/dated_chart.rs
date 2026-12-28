@@ -101,8 +101,9 @@ async fn a_head_whose_appointment_a_rename_dated_still_heads_the_chart_before_it
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_workplace_shows_no_head_before_its_first_appointment(owner: PgPool) {
     let u = unit(&owner, "heads-workplace-before-first").await;
-    let b = u.person("b").await;
-    // A workplace with no head gets B through the old head screen today.
+    let joined = d(2025, 7, 1);
+    let b = u.hired("b", joined).await;
+    // A workplace with no head gets B through the old head screen: in setup, from the day B joined.
     let head = SetWorkplaceHead {
         head_employee_id: Some(b),
     };
@@ -111,7 +112,7 @@ async fn a_workplace_shows_no_head_before_its_first_appointment(owner: PgPool) {
         .await
         .unwrap();
     assert_eq!(u.workplace_head_on(u.today).await, Some(b));
+    assert_eq!(u.workplace_head_on(joined).await, Some(b));
     // A workplace keeps no dated head of its own, so earlier dates show none, not today's head.
-    let earlier = Date::from_calendar_date(2025, time::Month::June, 1).unwrap();
-    assert_eq!(u.workplace_head_on(earlier).await, None);
+    assert_eq!(u.workplace_head_on(d(2025, 6, 1)).await, None);
 }

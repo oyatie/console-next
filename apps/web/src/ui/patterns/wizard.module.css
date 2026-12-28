@@ -67,7 +67,6 @@
   top: 0;
   max-height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
   overflow-y: auto;
-  overscroll-behavior: contain;
   min-width: 0;
   border-inline-start: 1px solid var(--border-strong);
   background: var(--surface);

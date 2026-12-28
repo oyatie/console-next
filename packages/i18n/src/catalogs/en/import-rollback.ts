@@ -40,6 +40,8 @@ export const enImportRollback = {
   "importRollback.execute": "Roll back",
   "importRollback.completedAt": "Rolled back by {name} at {at}",
   "importRollback.requestedAt": "Rollback requested at {at}",
+  "importRollback.stays": "{field}: {value}",
+  "importRollback.left": "Not reversed because the row is their own · someone else handles it",
   "importRollback.effect.profile_created": "employment profile",
   "importRollback.effect.rrn_recorded": "resident registration number",
   "importRollback.effect.placed": "workplace placement",
@@ -52,5 +54,5 @@ export const enImportRollback = {
   "importRollback.blocker.later_run": "Later import",
   "importRollback.blocker.account_linked": "Linked account",
   "importRollback.reviewRun": "Open the import record to review",
-  "importRollback.applyConsequence": "Reverse the full import as acknowledged by its requester. Later dependent records refuse the entire operation.",
+  "importRollback.applyConsequence": "Reverse the import as acknowledged by its requester. The requester’s own row and yours, if there are any, stay and someone else handles them. Later dependent records refuse the entire operation.",
 } as const;

@@ -737,6 +737,16 @@ test("cluster-wide role mutators and console_app migrations share exclusive exec
   assert.match(config, /\[test-groups\.cluster-global\]\s+max-threads = 1/);
 });
 
+test("no test outside the exclusive group signs in with the password of console_app", () => {
+  // The suites in the group change that password for the whole server; whoever signs in with it beside them is refused by chance.
+  const found = spawnSync("git", ["grep", "-l", "CONSOLE_APALIS_OWNER_DATABASE_URL", "--", "backend/*.rs"], { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf8" });
+  const config = readFileSync(new URL("../.config/nextest.toml", import.meta.url), "utf8");
+  const group = config.split("[[profile.default.overrides]]")[1].split("[profile.ci]")[0];
+  const files = found.stdout.split("\n").filter(Boolean);
+  assert.ok(files.length, "the search no longer finds the suites it is for");
+  assert.deepEqual(files.filter(file => !group.includes(`binary(${file.match(/\/tests\/([^/.]+)\.rs$/)?.[1]})`)), []);
+});
+
 test("PostgreSQL provisioning exports matching random fixture credentials and refuses initialization failures", () => {
   const job = yaml.load(readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8")).jobs["db-tests"];
   const init = job.steps.find(step => step.name === "Provision PostgreSQL test roles");
@@ -931,7 +941,7 @@ test("backend tests inherit hardening, pinned tooling, JUnit artifacts and block
   const run = job.steps.find((s) => s.run === "node scripts/backend-tests.mjs");
   assert.ok(run && !run.if);
   assert.equal(run["working-directory"], ".");
-  const check = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts.check;
+  const check = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts["check:static"];
   assert.match(check, /node --test[^&]*scripts\/backend-tests\.test\.mjs/);
   const install = job.steps.find((s) => s.name === "Install pinned Rust test runner");
   assert.ok(install.run.includes("releases/download/cargo-nextest-${CARGO_NEXTEST_VERSION}/"));

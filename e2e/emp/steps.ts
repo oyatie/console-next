@@ -24,6 +24,14 @@ export const sheet = (page: Page) => page.getByRole("dialog");
 export const pick = (scope: Page | ReturnType<Page["getByRole"]>, group: RegExp | string, name: string) =>
   scope.getByRole("radiogroup", { name: group }).getByText(name, { exact: true });
 
+/** Fills the 성명 correction sheet of the open card; its commit is returned, not yet pressed. */
+export async function correctName(page: Page, name: string) {
+  await page.getByRole("button", { name: "성명 수정", exact: true }).click();
+  await sheet(page).getByRole("textbox", { name: "성명", exact: true }).fill(name);
+  await pick(sheet(page), /왜 정정합니까/, "입력 실수").click();
+  return sheet(page).getByRole("button", { name: "인사 정보 1명 정정", exact: true });
+}
+
 /** Waits for a 바로 수정 receipt (saved, with its undo). */
 export const savedToast = (page: Page) => expect(page.getByRole("status").filter({ hasText: "저장했습니다" })).toBeVisible();
 

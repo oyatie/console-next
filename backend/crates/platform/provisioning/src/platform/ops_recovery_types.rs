@@ -118,6 +118,8 @@ pub struct OpsRecoveryRead {
     pub ops_enrolled: bool,
     pub ops_has_passkey: bool,
     pub recovery_available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holder_name: Option<String>,
     pub second_operator_available: bool,
     pub active_accounts: i64,
     pub hold_hours: i64,

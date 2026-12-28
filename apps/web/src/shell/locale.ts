@@ -7,7 +7,7 @@ import { chunk } from "../lib/chunk-guard";
 const KEY = "console.locale";
 function apply(l: Locale) {
   // Fetch the screen catalog now, in parallel with the first screen's chunk (the router awaits it).
-  void chunk(loadCatalog(l)).catch(() => undefined);
+  void chunk(() => loadCatalog(l)).catch(() => undefined);
   i18n.set(l);
   document.documentElement.lang = l;
   if (!document.querySelector("h1")) document.title = t("app.name");

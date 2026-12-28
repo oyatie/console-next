@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
 import { OTP_PATTERN } from "@console/api";
+import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { atPhoneWidth, expectAccessible } from "./a11y";
-import { tenantOnboardSubmit, firstSignIn, go, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp } from "./flows";
+import { tenantOnboardSubmit, firstSignIn, go, reloadAndWait, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp } from "./flows";
 import { forgetResize } from "./stability";
-import { PORTS } from "./slot";
+import { approveErase, archive, requestErase, secondOperator } from "./helpers/erase";
+
+test.beforeAll(() => loadCatalog("ko"));
 
 type Opened = components["schemas"]["PlatformOrgOnboardingResponse"];
 
@@ -31,12 +34,12 @@ test("tenant facts drive lifecycle, account counts and disabled deletion; first-
   await vendor.setViewportSize({ width: 1440, height: 1000 });
   await forgetResize(vendor);
   const issued = await openTenant(vendor, name, slug);
-  const dialog = vendor.getByRole("dialog", { name: "첫 관리자 로그인 코드" });
+  const dialog = vendor.getByRole("dialog", { name: "첫 관리자 코드 전달" });
   await expect(dialog).toBeVisible();
   expect(issued.admin_sign_in_id).toBeTruthy();
   await expect(dialog.getByRole("group", { name: "아이디", exact: true })).toContainText(issued.admin_sign_in_id!);
   await expect(dialog.getByRole("button", { name: "아이디 복사" })).toBeVisible();
-  const code = dialog.getByRole("group", { name: "일회용 코드", exact: true });
+  const code = dialog.getByRole("group", { name: "로그인 코드", exact: true });
   await expect(code).toHaveText(new RegExp(OTP_PATTERN));
   await expect(dialog).toContainText(/코드는 한 번만 쓸 수 있으며 .+에 만료됩니다\./);
   await expectAccessible(vendor, "platform code handover at 1440px");
@@ -100,6 +103,16 @@ test("tenant facts drive lifecycle, account counts and disabled deletion; first-
   await expect(admin.getByRole("heading", { name: "페이지를 찾을 수 없습니다" })).toBeVisible();
   await expect(admin.getByRole("heading", { name: "고객 계정", exact: true })).toHaveCount(0);
   await admin.context().close();
+
+  // The page still holds the planted answer, and an address inside the app reads no list again.
+  await reloadAndWait(vendor);
+  // Offered on the page, so it works: this customer recorded nothing yet.
+  await go(vendor, `/platform?view=all&sel=${issued.org.id}`);
+  const remove = t("tenants.remove", { org: name });
+  await vendor.getByRole("complementary", { name }).getByRole("button", { name: remove, exact: true }).click();
+  await vendor.getByRole("dialog").getByRole("button", { name: remove, exact: true }).click();
+  await expect(vendor.getByRole("row").filter({ hasText: slug })).toHaveCount(0);
+  await expect(vendor.getByRole("dialog")).toHaveCount(0);
 });
 
 test("tenant erasure needs a second operator, waits through cooling and remains cancellable", async ({ browser, request }) => {
@@ -116,8 +129,8 @@ test("tenant erasure needs a second operator, waits through cooling and remains 
   });
   await takeCode(vendor);
   let panel = vendor.getByRole("complementary", { name });
-  await panel.getByRole("button", { name: `${name} 보관`, exact: true }).click();
-  await vendor.getByRole("dialog").getByRole("button", { name: `${name} 보관`, exact: true }).click();
+  const org = { id: issued.org.id, name, slug };
+  await archive(vendor, org);
   const erase = panel.getByRole("button", { name: /모든 데이터 삭제$/, exact: false });
   await expect(erase).toHaveAttribute("aria-disabled", "true");
   await expect(erase).toHaveAccessibleDescription("패스키를 등록한 다른 운영자가 필요합니다.");
@@ -126,36 +139,17 @@ test("tenant erasure needs a second operator, waits through cooling and remains 
   await expect(vendor.getByRole("dialog")).toHaveCount(0);
   await vendor.unroute(servedFact);
 
-  const fixture = await request.post(`http://127.0.0.1:${PORTS.backend}/__e2e/ops-recovery/operator`, { data: { name: unique("삭제 승인 운영자") } });
-  expect(fixture.ok()).toBe(true);
-  const second = await firstSignIn(browser, (await fixture.json()).otp);
+  const second = await secondOperator(browser, request);
   await vendor.reload();
   panel = vendor.getByRole("complementary", { name });
-  await panel.getByRole("button", { name: /모든 데이터 삭제$/ }).click();
-  const form = vendor.getByRole("dialog", { name: "삭제 요청", exact: true });
-  await expect(form).toContainText("다른 운영자가 승인한 뒤");
-  await expect(form).toContainText("실행 전까지 취소할 수 있으며");
-  await form.getByRole("textbox").fill(slug);
-  const openedResponse = vendor.waitForResponse(r => new URL(r.url()).pathname === erasePath && r.request().method() === "POST");
-  await vendorStepUp(async () => {
-    await form.getByRole("button", { name: "삭제 요청", exact: true }).click();
-    await expect(form).toBeHidden();
-  });
-  const opened = await openedResponse;
-  expect(opened.ok()).toBe(true);
-  const pending = await opened.json() as { id: string; cooling_until: string | null };
+  const pending = await requestErase(vendor, org);
   expect(pending.cooling_until).toBeNull();
   const ownApproval = panel.getByRole("button", { name: "삭제 승인", exact: true });
   await expect(ownApproval).toHaveAttribute("aria-disabled", "true");
   await expect(ownApproval).toHaveAccessibleDescription("요청한 운영자는 승인할 수 없습니다. 다른 운영자에게 요청하십시오.");
 
-  await go(second, `/platform?view=all&sel=${issued.org.id}`);
+  const cooling = await approveErase(second, org, pending.id);
   const approval = second.getByRole("complementary", { name });
-  const approvedResponse = second.waitForResponse(r => new URL(r.url()).pathname === `${erasePath}/${pending.id}/approve`);
-  await approval.getByRole("button", { name: "삭제 승인", exact: true }).click();
-  const approved = await approvedResponse;
-  expect(approved.ok()).toBe(true);
-  const cooling = await approved.json() as { cooling_until: string };
   expect(Date.parse(cooling.cooling_until)).toBeGreaterThan(Date.now());
   await expect(approval.getByRole("button", { name: "삭제 예약", exact: true })).toBeVisible();
   // The requester's already-open screen follows the stream; no reload or polling.

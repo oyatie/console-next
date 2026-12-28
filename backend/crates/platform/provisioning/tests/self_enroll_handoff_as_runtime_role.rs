@@ -272,7 +272,7 @@ async fn handoff_redeems_then_enroll_consumes_it_single_use(owner_pool: PgPool) 
         .redeem_otp(&rt_pool, &otp, OffsetDateTime::now_utc())
         .await;
     assert!(
-        matches!(replay, Err(ProvisioningError::InvalidBootstrapCredential)),
+        matches!(replay, Err(ProvisioningError::UsedBootstrapCredential(_))),
         "a consumed handoff must be rejected on replay, got {replay:?}"
     );
 }
@@ -353,7 +353,7 @@ async fn expired_handoff_does_not_redeem(owner_pool: PgPool) {
         )
         .await;
     assert!(
-        matches!(result, Err(ProvisioningError::InvalidBootstrapCredential)),
+        matches!(result, Err(ProvisioningError::ExpiredBootstrapCredential)),
         "an expired handoff must not redeem, got {result:?}"
     );
 }

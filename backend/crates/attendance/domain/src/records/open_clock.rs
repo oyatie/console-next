@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Where a clock-in with no clock-out stands. Every minute counts from midnight of its work date.
 
+use super::{EntryKind, Mark};
+
 /// How long past the planned end a person may still be at work, however long the shift.
 const LATE_OUT_MINUTES: u32 = 240;
 
@@ -33,6 +35,13 @@ pub fn open_clock_in(
     } else {
         OpenClockIn::Over
     }
+}
+
+/// Whether the day's record says the person is at work: clocked in, and no clock-out missed so far.
+/// The day board, its groups and the month close all count them by this.
+#[must_use]
+pub fn at_work(kind: Option<EntryKind>, marks: &[Mark]) -> bool {
+    kind == Some(EntryKind::ClockInOnly) && !marks.contains(&Mark::MissingOut)
 }
 
 #[cfg(test)]

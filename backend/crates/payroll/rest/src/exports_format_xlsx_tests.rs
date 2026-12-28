@@ -34,6 +34,8 @@ fn the_workbook_keeps_bank_codes_and_long_numbers_as_text() {
             bank_account_registered: true,
             bank_name: Some("Synthetic Bank".into()),
             account_last4: Some("3456".into()),
+            bank_code: None,
+            doubt: None,
             net_pay_won: 2_345_678,
             payment_memo: "PAYROLL-2026-11".into(),
             account_version: None,

@@ -11,6 +11,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::harness::importer;
+use crate::own_row_makers::sign_in;
 use crate::phone_untyped::{applied, phone};
 use crate::rrn_governed::{key, proof};
 
@@ -80,7 +81,7 @@ async fn the_governed_reveal_returns_a_phone_kept_without_a_profile(pool: PgPool
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_later_self_service_phone_change_blocks_the_rollback_typed_or_not(pool: PgPool) {
     for (kind, name) in [("", "Untyped Person"), ("REGULAR", "Untyped Person")] {
-        let i = importer(pool.clone()).await;
+        let mut i = importer(pool.clone()).await;
         let run = applied(&i, kind).await;
         let (id, _, _) = i.person(name).await;
         sqlx::query("UPDATE users SET employee_id = $1 WHERE id = $2")
@@ -104,6 +105,7 @@ async fn a_later_self_service_phone_change_blocks_the_rollback_typed_or_not(pool
         assert_eq!(phone(&i, id).await.as_deref(), Some("+821012340002"));
         // After go-live the person's own edit holds the run's rollback (in setup it goes back with it).
         i.operating().await;
+        sign_in(&mut i, "Undoing Clerk").await;
         let preview =
             i.f.hr
                 .preview_import_rollback(i.f.principal.clone(), run)

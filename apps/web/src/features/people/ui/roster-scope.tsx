@@ -41,7 +41,7 @@ function ScopePicker({ value, onChange }: { value?: string; onChange: (v: string
   const entities = (treeQ.data?.entities ?? []).map((e) => ({ id: e.id, name: entityName(records.find((r) => r.id === e.id)) || (recordsQ.isLoading ? "" : e.name), workplaces: e.children.filter((w) => w.kind === "WORKPLACE").map((w) => ({ id: w.id, name: w.name, orgUnitId: w.org_unit_id })) }));
   const units = unitsQ.data?.items ?? [];
   // Headcount = active + on leave (G2): the counts leave out the exited and those starting later, as the status chips do.
-  const facets = useQuery({ ...workplaceCountsQuery(undefined, ["ACTIVE", "ON_LEAVE"]), enabled: open }).data;
+  const facets = useQuery({ ...workplaceCountsQuery(["ACTIVE", "ON_LEAVE"]), enabled: open }).data;
   const all = scopeRows(entities, units, facets?.legal_entity ?? [], facets?.workplace ?? []);
   const current = all.find((r) => r.value === value);
   const name = current?.name ?? t("roster.scope.all");

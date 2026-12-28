@@ -1,8 +1,10 @@
+use super::issue::{code_rule_tx, condition_code_tx};
 use crate::{
     BootstrapCredentialIssue, BootstrapCredentialStore, IssueMode, ProvisioningError,
     issue_bootstrap_if_needed_tx, require_active_account_tx,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
+use console_platform_auth::{SignInChange, tell_sign_in_change_tx};
 use console_platform_db::with_audits;
 use sqlx::{PgPool, Row};
 use time::{Duration, OffsetDateTime};
@@ -59,6 +61,7 @@ impl BootstrapCredentialStore {
     }
 
     /// The same reset on the caller's transaction; the caller persists returned audits before commit.
+    /// The code follows the rule of a first code; `otherwise` is its life for anything but a plain employee login.
     pub async fn reset_credentials_for_user_tx(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -66,7 +69,7 @@ impl BootstrapCredentialStore {
         user_id: Uuid,
         org: OrgId,
         now: OffsetDateTime,
-        ttl: Duration,
+        otherwise: Duration,
     ) -> Result<(BootstrapCredentialIssue, Vec<AuditEvent>), ProvisioningError> {
         let hmac_key = self.resolve_hmac_key()?;
         require_active_account_tx(tx, org, user_id).await?;
@@ -114,7 +117,8 @@ impl BootstrapCredentialStore {
         // passkey-existence rejection (the rows were just deleted in this same
         // transaction) and revokes any stale open code so the new OTP is the
         // user's sole valid recovery credential.
-        let issue = issue_bootstrap_if_needed_tx(
+        let (ttl, asks_birth_date) = code_rule_tx(tx, user_id, org, now, otherwise).await?;
+        let mut issue = issue_bootstrap_if_needed_tx(
             tx,
             &hmac_key,
             user_id,
@@ -125,6 +129,9 @@ impl BootstrapCredentialStore {
         )
         .await?
         .ok_or(ProvisioningError::ActiveBootstrapCredentialExists)?;
+        if asks_birth_date {
+            condition_code_tx(tx, &hmac_key, &mut issue, true, None).await?;
+        }
 
         events.push(
             AuditEvent::new(
@@ -142,6 +149,8 @@ impl BootstrapCredentialStore {
                     "user_id": user_id,
                     "expires_at": issue.expires_at,
                     "reason": "admin_reset",
+                    // The person reads who did this, and when, in their own access history.
+                    "user_subject_ids": [user_id],
                 })),
             ),
         );
@@ -200,6 +209,7 @@ impl BootstrapCredentialStore {
                 })),
             ),
         );
+        tell_sign_in_change_tx(tx, org, user_id, SignInChange::Reset).await?;
 
         Ok((issue, events))
     }
@@ -261,6 +271,18 @@ impl BootstrapCredentialStore {
                 )
                 .await?
                 .ok_or(ProvisioningError::ActiveBootstrapCredentialExists)?;
+                // Beside an existing passkey the code redeems only with the first mark and registers only with the second.
+                sqlx::query(
+                    "UPDATE auth_bootstrap_credentials b SET single_use = k.held, adds_passkey = k.held \
+                       FROM (SELECT EXISTS (SELECT 1 FROM auth_webauthn_credentials \
+                                             WHERE user_id = $2 AND org_id = $3) AS held) k \
+                      WHERE b.id = $1",
+                )
+                .bind(issue.credential_id)
+                .bind(user_id)
+                .bind(*org.as_uuid())
+                .execute(tx.as_mut())
+                .await?;
 
                 let event = AuditEvent::new(
                     Some(UserId::from_uuid(user_id)),

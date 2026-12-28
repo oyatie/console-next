@@ -30,10 +30,13 @@ pub struct LockWindow {
 #[serde(tag = "state", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum MonthState {
     Open,
-    /// `lock_id` is the lock to request an unlock of; `None` when no payroll
-    /// lock covers the month (a branch close alone).
+    /// `lock_id` is the lock to request an unlock of; `None` for a branch close alone.
+    /// `no_period_lock` is for the reader who may lock the month, never decided here: no lock at
+    /// all, a pay group's either, is in force over it.
     Closed {
         lock_id: Option<Uuid>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        no_period_lock: bool,
     },
     /// `relock_at` is `None` only for an unlock that predates time boxes.
     Reopened {
@@ -65,7 +68,9 @@ pub fn month_of(date: Date) -> Date {
     date.replace_day(1).unwrap_or(date)
 }
 
-fn last_day(month: Date) -> Date {
+/// The last day of the month that starts on `month`.
+#[must_use]
+pub fn last_day(month: Date) -> Date {
     let next = (month + Duration::days(31)).replace_day(1).unwrap_or(month);
     next - Duration::days(1)
 }
@@ -89,16 +94,19 @@ pub fn month_state(
     if let Some(w) = overlapping().find(|w| w.in_force) {
         return MonthState::Closed {
             lock_id: Some(w.lock_id),
+            no_period_lock: false,
         };
     }
+    let alone = MonthState::Closed {
+        lock_id: None,
+        no_period_lock: false,
+    };
     overlapping()
         .filter(|w| w.start <= first && w.end >= last)
         .min_by_key(|w| w.relock_at.map_or((1, None), |at| (0, Some(at))))
-        .map_or(MonthState::Closed { lock_id: None }, |w| {
-            MonthState::Reopened {
-                lock_id: w.lock_id,
-                relock_at: w.relock_at,
-            }
+        .map_or(alone, |w| MonthState::Reopened {
+            lock_id: w.lock_id,
+            relock_at: w.relock_at,
         })
 }
 

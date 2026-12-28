@@ -1,3 +1,5 @@
+import type { components } from "../schema";
+
 export type FilingReason = "AGE_LIMIT" | "MINOR_OPT_OUT" | "SHORT_HOURS" | "DAILY_UNDER_MONTH" | "DAILY_WORK_CONFIRMATION" | "TREATY_EXCLUDED" | "VISA_EXCLUDED" | "EXECUTIVE_NOT_WORKER" | "OTHER_LEGAL_GROUND";
 export type FilingFacts = {
  birth_date?: string | null; monthly_hours?: number | null; weekly_hours?: number | null; continuous_months?: number | null;
@@ -28,10 +30,7 @@ export type FilingTask = {
   loss_options: { code: string; label: string; requires_detail: boolean; held: boolean }[];
 };
 export type FilingPage = { items: FilingTask[]; total: number; pending: number; next: string | null };
-export type RegisterPage = {
-  as_of: string; workplace_id: string; workplace_name: string; headers: string[];
-  items: { employee_id: string; cells: string[]; missing: string[] }[]; total: number; next: string | null;
-};
+export type RegisterPage = components["schemas"]["WorkerRegisterPage"];
 export type RecordFiling = { expected_version: number; action: "COMPLETE" | "UNDO" | "NOT_APPLICABLE" | "ASSESS"; completed_on?: string; receipt_number?: string; loss_code?: string; detail?: string; not_applicable_reason?: FilingReason; applicability_facts?: FilingFacts; total_remuneration_won?: number };
 type Read<T, Q> = { parameters: { query?: Q }; responses: { 200: { content: { "application/json": T } } } };
 type RegisterQuery = { workplace_id: string; as_of: string; after?: string; limit?: number };
@@ -39,7 +38,7 @@ export type StatutoryPaths = {
   "/api/v1/statutory/workplaces": { get: Read<{id: string; name: string; entity_name: string | null}[], {as_of?: string}> };
   "/api/v1/statutory/insurance-filings": { get: Read<FilingPage, {workplace_id?: string; legal_entity_id?: string; search?: string; state?: string; after?: string; limit?: number; event_id?: string; filing_id?: string; kind?: string; insurer?: string}>; post: {parameters: {header: {"Idempotency-Key": string}}; requestBody: {content: {"application/json": {source_event_id: string; filing_kind: string; anchor_on: string}}}; responses: {200: {content: {"application/json": FilingPage}}}} };
   "/api/v1/statutory/worker-register": { get: Read<RegisterPage, RegisterQuery> };
-  "/api/v1/statutory/worker-register/export": { get: { parameters: {query: RegisterQuery & {format: "xlsx" | "pdf"; export_purpose: string} }; responses: {200: {content: {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string; "application/json": RegisterPage}}} } };
+  "/api/v1/statutory/worker-register/export": { get: { parameters: {query: RegisterQuery & {format: "xlsx" | "pdf"; export_purpose: string}; header?: {"X-Passkey-Assertion"?: string} }; responses: {200: {content: {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string; "application/json": RegisterPage}}} } };
   "/api/v1/statutory/insurance-filings/{event_id}/{kind}/{insurer}": {
     post: { parameters: {path: {event_id: string; kind: string; insurer: string}; header: {"Idempotency-Key": string} }; requestBody: { content: {"application/json": RecordFiling} }; responses: {200: {content: {"application/json": FilingTask}}} };
   };

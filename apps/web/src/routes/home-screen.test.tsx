@@ -100,13 +100,14 @@ test("a go-live receipt still arriving holds Home: its counts and actions land a
   expect(render()).toContain('data-pending="false"');
 });
 
-test("a receipt record the phase calls for once the band decides is still waited on: Home's arrival latches after the hold", () => {
+test("Home is drawn once: an inbox that answers before the phase waits for it and for the receipt record it calls for", () => {
   landed();
   const view = (settled: boolean) => renderToStaticMarkup(<PagePhase value={{ slot: null, settled }}><HomeScreen /></PagePhase>);
   state.receiptArriving = true;
-  expect(view(false)).toContain('data-pending="false"');
-  expect(state.settled).toBe(false);
+  // Drawn under the band's hold, Home would go again for the receipt and ask for its lists a second time.
+  expect(view(false)).toContain('data-pending="true"');
   expect(view(true)).toContain('data-pending="true"');
+  expect(state.settled).toBe(false);
   state.receiptArriving = false;
   expect(view(true)).toContain('data-pending="false"');
   expect(state.settled).toBe(true);

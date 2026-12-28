@@ -6,6 +6,7 @@ use console_kernel_core::UserId;
 use console_platform_db::with_org_conn;
 use sqlx::PgPool;
 use sqlx::Row;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -35,6 +36,8 @@ pub(crate) struct UserAuthContext {
     pub(crate) authz_subject_version: u64,
     pub(crate) authz_policy_version: u64,
     pub(crate) session_generation: u64,
+    /// Set for somebody who has left: until when the login opens their own papers.
+    pub(crate) former_until: Option<OffsetDateTime>,
 }
 
 /// Load a user's auth context when the caller already holds the request's tenant
@@ -63,9 +66,24 @@ pub(crate) async fn load_user_auth_context_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user_id: Uuid,
 ) -> Result<UserAuthContext, RestError> {
+    let user = load_sign_in_context_tx(tx, user_id).await?;
+    if user.former_until.is_some() {
+        return Err(RestError::unauthorized("user is inactive"));
+    }
+    Ok(user)
+}
+
+/// [`load_user_auth_context_tx`] for signing in with a passkey and renewing that session, which also admit somebody
+/// who has left. Their token carries no role, branch or grant.
+pub(crate) async fn load_sign_in_context_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+) -> Result<UserAuthContext, RestError> {
     let row = sqlx::query(
         r#"
-        SELECT u.display_name, account.phone, u.roles, u.is_active, u.org_id
+        SELECT u.display_name, account.phone, u.roles, u.is_active, u.org_id,
+               CASE WHEN NOT u.is_active AND account.former_until > clock_timestamp()
+                    THEN account.former_until END AS former_until
         FROM person_accounts_current u
         JOIN users account ON account.org_id=u.org_id AND account.id=u.id
         WHERE u.id = $1
@@ -96,7 +114,10 @@ pub(crate) async fn load_user_auth_context_tx(
     let is_active: bool = row
         .try_get("is_active")
         .map_err(|err| RestError::internal(err.to_string()))?;
-    if !is_active {
+    let former_until: Option<OffsetDateTime> = row
+        .try_get("former_until")
+        .map_err(|err| RestError::internal(err.to_string()))?;
+    if !is_active && former_until.is_none() {
         return Err(RestError::unauthorized("user is inactive"));
     }
     // Every session mint (passkey finish, one-time code, device login, refresh)
@@ -213,5 +234,6 @@ pub(crate) async fn load_user_auth_context_tx(
         authz_subject_version,
         authz_policy_version,
         session_generation,
+        former_until,
     })
 }

@@ -136,7 +136,7 @@ function Editor({
         aside={
           <Card title={t("access.preview.title")}>
             <div className={s.previewBody}>
-              <RolePreview domains={cat.domains} grid={d.grid} routed={routed} />
+              <RolePreview cat={cat} grid={d.grid} routed={routed} />
             </div>
           </Card>
         }
@@ -184,7 +184,7 @@ function Editor({
             tab === "permissions" ? (
               <aside className={s.preview} aria-labelledby="ac-preview">
                 <h2 id="ac-preview">{t("access.preview.title")}</h2>
-                <RolePreview domains={cat.domains} grid={d.grid} routed={routed} />
+                <RolePreview cat={cat} grid={d.grid} routed={routed} />
                 {held && <RoleDiff before={start.grid} after={d.grid} order={order} />}
                 {askWhy && <ReasonField label={t("access.role.reason")} codes={reasons.codes} other={OTHER} value={reason} onChange={setReason} memoMax={200} showErrors={tried} />}
                 <ActionBar

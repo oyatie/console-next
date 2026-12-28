@@ -1,5 +1,6 @@
 operationId: readWorkerRegister
 tags: [HR]
+description: One workplace's worker register on a date, by employee number; after is the last row's employee_id.
 parameters:
 - in: query
   name: workplace_id

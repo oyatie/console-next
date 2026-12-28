@@ -39,6 +39,7 @@ export async function mockShellReads(target: Page | BrowserContext) {
   await mockRoute(target, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: [] } });
   await target.route("**/api/v1/users/me/employee-link", route => route.request().method() === "GET"
     ? route.fulfill({ json: { attestation: null } }) : route.fallback());
+  await mockRoute(target, "get", "/api/v1/users/account-link-requests", { status: 200, json: { items: [] } });
   await mockRoute(target, "get", "/api/v1/access/granters", { status: 200, json: { count: 1, names: ["김권한담당"] } });
   await mockRoute(target, "get", "/api/v1/access/me", request => ({ status: 200,
     json: screenAccess(new URL(request.headers().referer ?? request.url()).pathname),

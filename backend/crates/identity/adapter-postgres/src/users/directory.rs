@@ -7,7 +7,7 @@ use console_identity_application::{
 use console_kernel_core::{BranchScope, KernelError, UserId};
 use console_platform_authz::access::NodeKind;
 use console_platform_authz::cedar_pbac::visible::load_facts;
-use console_platform_authz::{Feature, Principal};
+use console_platform_authz::{Feature, Principal, push_account_in_scope};
 use console_platform_db::with_org_snapshot;
 use console_platform_request_context::current_org;
 use sqlx::{Postgres, QueryBuilder};
@@ -92,6 +92,8 @@ impl PgOrgStore {
             .search
             .map(|s| s.trim().to_ascii_lowercase())
             .filter(|s| !s.is_empty());
+        let employee = query.employee_id;
+        let without_role = query.without_role;
         let team = query.team;
         let roles = query.roles;
         let include_inactive = query.include_inactive;
@@ -99,21 +101,7 @@ impl PgOrgStore {
         let push_filter = move |builder: &mut QueryBuilder<Postgres>,
                                 placements: &[(Uuid, Uuid)]| {
             builder.push("(");
-            if let BranchScope::Branches(branches) = &scope
-                && !branches.is_empty()
-            {
-                let branch_ids: Vec<uuid::Uuid> =
-                    branches.iter().map(|branch| *branch.as_uuid()).collect();
-                builder
-                    .push(
-                        "EXISTS (SELECT 1 FROM user_branches ub \
-                         WHERE ub.user_id = u.id AND ub.branch_id = ANY(",
-                    )
-                    .push_bind(branch_ids)
-                    .push("))");
-            } else {
-                builder.push(if scope.is_all() { "TRUE" } else { "FALSE" });
-            }
+            push_account_in_scope(builder, &scope);
             push_departments(builder, placements);
             builder.push(")");
             if let Some(search) = &search {
@@ -144,6 +132,15 @@ impl PgOrgStore {
                         .push(" || '%' ESCAPE '\\')");
                 }
                 builder.push(")");
+            }
+            if let Some(employee) = employee {
+                builder.push(" AND u.employee_id = ").push_bind(employee);
+            }
+            if without_role {
+                builder.push(
+                    " AND u.employee_id IS NOT NULL AND NOT u.is_tenant_ops AND NOT EXISTS (\
+                     SELECT 1 FROM access_grants g WHERE g.org_id = u.org_id AND g.account_id = u.id)",
+                );
             }
             if let Some(team) = team {
                 builder.push(" AND u.team = ").push_bind(team.as_db_str());

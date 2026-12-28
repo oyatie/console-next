@@ -8,7 +8,6 @@ use crate::state::IdentityRestState;
 use crate::users::account_link::account_link_refusal;
 use crate::users::account_link::change_account_link;
 use crate::users::account_link::ensure_employee_in_account_scope;
-use crate::users::authz::account_scope;
 use crate::users::authz::authorize_user_write;
 use crate::users::authz::elevated_role_membership_changes;
 use crate::users::authz::elevated_roles_in;
@@ -20,6 +19,7 @@ use crate::users::authz::system_roles_changed;
 use crate::users::dto::CreateUserRequest;
 use crate::users::dto::ListUsersRequest;
 use crate::users::dto::UpdateUserRequest;
+use crate::users::lifecycle::ensure_manages_login;
 use axum::Json;
 use axum::extract::Extension;
 use axum::extract::Path;
@@ -37,6 +37,7 @@ use console_kernel_core::BranchId;
 use console_kernel_core::KernelError;
 use console_kernel_core::TraceContext;
 use console_kernel_core::UserId;
+use console_platform_authz::account_scope;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::idempotency;
 use time::OffsetDateTime;
@@ -163,6 +164,7 @@ pub(crate) async fn update_user(
     // Baseline: caller may manage users in their scope, and may only see/touch a
     // target within that scope (prevents cross-branch enumeration / IDOR).
     authorize_org_manage(&principal, Feature::UserManage)?;
+    ensure_manages_login(&state, &principal, id, "user.update").await?;
     let target = state
         .store
         .get_user(target_id, &account_scope(&principal))

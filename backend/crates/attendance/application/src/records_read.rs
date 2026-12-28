@@ -132,6 +132,12 @@ pub struct DayRead {
     /// On the person's own month: clock events no record of the day has taken in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<OwnClock>,
+    /// On the person's month: whether the day takes writes, by the workplace they have on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub month_state: Option<MonthState>,
+    /// On the person's month: the time worked in the day's week on days this reader may not see.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub week_elsewhere_minutes: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -168,6 +174,9 @@ pub struct BoardGroup {
     /// Issue rows first; clean rows only when the group is opened.
     pub rows: Vec<BoardRow>,
     pub hidden: i64,
+    /// Of the hidden: at work, and with nothing recorded on a day that is not over.
+    pub clocked_in: i64,
+    pub waiting: i64,
     /// People on a leave of absence with nothing recorded: left out of the head count and of every part.
     pub on_leave: i64,
 }
@@ -186,7 +195,10 @@ pub struct Ledger {
     pub trip: i64,
     pub late_or_early: i64,
     pub normal: i64,
+    /// Not over yet for the person: at work, or nothing recorded on a day that is not over.
     pub pending: i64,
+    /// Those of `pending` who have clocked in.
+    pub clocked_in: i64,
     pub on_leave: i64,
 }
 
@@ -218,6 +230,12 @@ pub struct GridCell {
     #[serde(with = "iso_date")]
     pub date: Date,
     pub plan_kind: DayKind,
+    /// The hours the day is scheduled for, breaks included.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shift: Option<Window>,
+    /// The name its rotation gives those hours.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slot_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entry_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -241,6 +259,10 @@ pub struct GridCell {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
+    /// Whether the day takes writes, by the workplace of that day: set only where it differs from
+    /// the row's, after a move in mid-month.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub month_state: Option<MonthState>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]

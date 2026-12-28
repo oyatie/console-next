@@ -12,7 +12,7 @@ mod plan;
 
 use console_hr_domain::import::rollback::{Basis, Blocker, InverseRow};
 use console_hr_domain::requests::ChangeRequestKind;
-use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
+use console_kernel_core::{AuditAction, AuditEvent, TraceContext, UserId};
 use console_platform_auth::{
     MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope, MobileStepUpActionKind, PasskeyService,
 };
@@ -39,6 +39,8 @@ struct Loaded {
     heads: std::collections::BTreeMap<Uuid, crate::corrections::LockedEmployee>,
     preview: RollbackPreview,
     routed: bool,
+    /// Own lines of a sole-holder operations account, for the apply to flag.
+    flagged: Vec<(UserId, Uuid)>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,6 +68,9 @@ pub struct RollbackPreview {
     pub window_until: Option<OffsetDateTime>,
     pub window_days: i64,
     pub rows: Vec<InverseRow>,
+    /// The own line of whoever asks for the undo or applies it: it stays, and somebody else changes it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub own_rows: Vec<InverseRow>,
     pub blockers: Vec<Blocker>,
     pub preview_digest: String,
     pub allowed: Vec<&'static str>,
@@ -174,10 +179,14 @@ impl HrService {
         let start = std::time::Instant::now();
         let result = with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
-                let mut preview = plan::load(tx, &principal, run, None, false).await?.preview;
+                let mut preview = plan::load(tx, &principal, run, (None, None), false)
+                    .await?
+                    .preview;
                 if preview.mode == "SETUP" {
                     let org = *principal.org_id.as_uuid();
-                    preview.removes = super::setup_removals::setup_removals(tx, org, run).await?;
+                    let going: Vec<Uuid> = preview.rows.iter().map(|r| r.employee_id).collect();
+                    preview.removes =
+                        super::setup_removals::setup_removals(tx, org, run, &going).await?;
                 }
                 Ok(preview)
             })
@@ -238,7 +247,7 @@ impl HrService {
             }
             // The tenant's recording lock before the run and its people, as a setup removal takes it.
             crate::import::identities::lock_recording(tx,org).await?;
-            let loaded = plan::load(tx,&principal,run,None,true).await?;
+            let loaded = plan::load(tx,&principal,run,(None,None),true).await?;
             let p = &loaded.preview;
             check_digest(p,&body.preview_digest)?;
             if p.mode == "SETUP" && !body.acknowledged { return Err(coded("import_rollback_ack_required")); }
@@ -298,6 +307,8 @@ pub(super) fn check_digest(preview: &RollbackPreview, digest: &str) -> Result<()
         let mut err = coded("rows_changed_since_preview");
         err.refusals = Some(Box::new(serde_json::json!([{"preview":preview}])));
         Err(err)
+    } else if preview.rows.is_empty() && !preview.own_rows.is_empty() {
+        Err(crate::own_record::own_record_forbidden())
     } else {
         Ok(())
     }

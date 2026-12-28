@@ -6,10 +6,11 @@ import { Button } from "../../../ui/button/button";
 
 const ExportDialog = lazy(() => chunk(import("./roster-export-dialog")).then(module => ({ default: module.RosterExportDialog })));
 
-export function RosterExport(props: { query: object; total: number | undefined }) {
+/** Until the list is counted its filter is not known either: the file would hold everybody. */
+export function RosterExport({ total, ...props }: Omit<Parameters<typeof ExportDialog>[0], "close" | "total"> & { total: number | undefined }) {
   const [open, setOpen] = useState(false);
   return <>
-    <Button aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{t("roster.export")}</Button>
-    {open && <Suspense fallback={null}><ExportDialog {...props} close={() => setOpen(false)} /></Suspense>}
+    <Button aria-haspopup="dialog" aria-expanded={open} disabled={total === undefined} onClick={() => setOpen(true)}>{t("roster.export")}</Button>
+    {open && total !== undefined && <Suspense fallback={null}><ExportDialog {...props} total={total} close={() => setOpen(false)} /></Suspense>}
   </>;
 }

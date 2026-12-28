@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { openTenant } from "./helpers/tenant";
-import { koDate, kstDate, shownDate } from "./flows";
+import { koDate, kstDate, shownDate, gotoAndWait } from "./flows";
 import { setupCompany } from "./setup-flows";
 import { openAsOf } from "./dates";
 
@@ -24,7 +24,7 @@ for (const empty of [false, true]) test(`failed chart reads recover to ${empty ?
     await route.fulfill({ status: 503, headers: { "operation-id": reference, "retry-after": "60" }, json: { error: { code: "service_unavailable", message: "조직 읽기에 실패했습니다." } } });
   });
   try {
-    await page.goto("/org");
+    await gotoAndWait(page, "/org");
     const main = page.getByRole("main");
     await expect(main.getByRole("alert")).toHaveCount(1);
     await expect(main.getByText(reference, { exact: true })).toBeVisible();
@@ -82,7 +82,7 @@ test("a change-dates outage leaves a loaded chart fresh with one inline retry", 
       status: 503, headers: { "operation-id": "dates-read-reference", "retry-after": "60" },
       json: { error: { code: "service_unavailable", message: "변경일 읽기에 실패했습니다." } },
     }));
-    await page.goto("/org");
+    await gotoAndWait(page, "/org");
     const main = page.getByRole("main");
     await expect(main.getByRole("tree", { name: /조직도$/ })).toBeVisible();
     await expect(main.locator('[data-dimmed="true"]')).toHaveCount(0);
@@ -127,7 +127,7 @@ test("an invalid as-of date can be corrected or returned to today", { tag: ["@or
     }
     await page.route(url => url.pathname === "/api/v1/org-structure" && url.searchParams.has("as_of"), route =>
       route.fulfill({ status: 503, headers: { "retry-after": "60" }, json: { error: { code: "service_unavailable", message: "조직 읽기에 실패했습니다." } } }));
-    await page.goto(`/org?as_of=${kstDate(-1)}`);
+    await gotoAndWait(page, `/org?as_of=${kstDate(-1)}`);
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(1);
     await page.getByRole("button", { name: "오늘로", exact: true }).click();
     await expect(page).not.toHaveURL(/as_of=/);

@@ -7,7 +7,7 @@ import { expectAccessible } from "./a11y";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { apiAs, soloTenant } from "./chaos";
 import { inviteAccount } from "./access-flows";
-import { chooseRadio, go, kstDate, routeReady } from "./flows";
+import { chooseRadio, go, kstDate, routeReady, gotoAndWait, reloadAndWait } from "./flows";
 import { openStep, setupCompany, setupRail } from "./setup-flows";
 import { addDepartments } from "./structure-flows";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
@@ -18,7 +18,7 @@ import { rowsGrid } from "./helpers/import-queue";
 test("setup actions fit inside the inbox rail at 390px", { tag: ["@first-run", "@regression"] }, async ({ browser }) => {
   const admin = await soloTenant(browser, "inbox-rail-narrow", "설정화면그룹");
   await admin.setViewportSize({ width: 390, height: 844 });
-  await admin.goto("/");
+  await gotoAndWait(admin, "/");
   const rail = setupRail(admin);
   // A phone card keeps the step's one action inside it; the step's other ways open with the step, in reach.
   const step = rail.locator("[data-step]").first();
@@ -47,7 +47,7 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   test.setTimeout(300_000);
   const admin = await soloTenant(browser, "ideal-rail", "첫운영그룹");
   const read = apiAs(admin);
-  await admin.reload();
+  await reloadAndWait(admin);
   const rail = setupRail(admin);
   const steps = rail.locator("[data-step]");
   await expect(steps).toHaveCount(8);

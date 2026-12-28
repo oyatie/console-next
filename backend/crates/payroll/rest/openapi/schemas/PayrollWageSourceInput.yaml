@@ -23,7 +23,12 @@ properties:
       overtime_pay_won: { type: [integer, 'null'], format: int64, minimum: 0 }
       meal_allowance_won: { type: [integer, 'null'], format: int64, minimum: 0 }
       taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
-      pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+      pension_standard_monthly_income_won:
+        type: [integer, 'null']
+        format: int64
+        minimum: 0
+        description: The base the national pension is taken on, raised or lowered to the legal limits. 0 says that the
+          person is not insured, so nothing is taken. Left out, it is the pay.
       expected_register:
         description: Optional final register controls including retroactive adjustments. An upload whose employee differs is refused, naming the employee. A later calculation that differs blocks that employee's line only. Supply integer won only.
         type: object
@@ -132,5 +137,5 @@ properties:
                 from_minutes: { type: integer, minimum: 0, maximum: 2879 }
                 to_minutes: { type: integer, minimum: 1, maximum: 2880 }
                 entry_id: { type: string, format: uuid }
-                evidence_kind: { type: string, enum: [DECISION, EXCEPTION_RESOLUTION] }
+                evidence_kind: { type: string, enum: [DECISION, EXCEPTION_RESOLUTION, SCHEDULE] }
                 evidence_id: { type: string, format: uuid }

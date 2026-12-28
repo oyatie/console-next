@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Planned work days that a closed month holds without a record, at zero minutes. A first close
-//! refuses one that has passed, so either the month was closed before the day came or it was
-//! reopened and locked again without one: nobody has said yet whether the person worked.
+//! Days that a closed month holds without a record, at zero minutes: work days planned, and days without a
+//! schedule. Once the company has started, a first close refuses one that has passed. So the day was still to come at
+//! the close, the month was reopened and locked again without it, or it was before the company started: nobody has
+//! said yet whether the person worked.
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
@@ -17,8 +18,9 @@ macro_rules! planned_minutes {
 macro_rules! unrecorded {
     () => {
         concat!(
+            "(",
             planned_minutes!(),
-            " > 0 AND d.entry_kind IS NULL AND d.off_work IS NULL"
+            " > 0 OR d.day_kind = 'NO_SCHEDULE') AND d.entry_kind IS NULL AND d.off_work IS NULL"
         )
     };
 }
@@ -99,14 +101,14 @@ macro_rules! uncounted_days {
             FROM latest r
             JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID'
             CROSS JOIN LATERAL (
-                SELECT e.exit_on FROM employees e
+                SELECT e.hire_on, e.exit_on FROM employees e
                 WHERE e.org_id = r.org_id AND e.id = l.employee_id AND e.merged_into_employee_id IS NULL OFFSET 0) e
             CROSS JOIN LATERAL (
                 SELECT d.*, ",
     planned_minutes!(),
     " AS minutes FROM attendance_close_snapshot_days d
                 WHERE d.org_id = l.org_id AND d.snapshot_id = ANY(l.attendance_snapshot_ids) AND d.employee_id = l.employee_id
-                  AND d.work_date BETWEEN r.first AND LEAST(r.last, e.exit_on, r.calculated_on - 1) AND ",
+                  AND d.work_date BETWEEN GREATEST(r.first, e.hire_on) AND LEAST(r.last, e.exit_on, r.calculated_on - 1) AND ",
     unrecorded!(),
     // Without the fences the planner may start from everybody's days, or go over them again for each employee.
     r#" OFFSET 0) d

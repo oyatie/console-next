@@ -1,6 +1,25 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
+/// The sign-in rows as 0231 knew them. Columns added later are taken out by name, so that
+/// whoever adds one looks at what an old row gets in it.
+async fn live_state(pool: &PgPool, account: Uuid, otp: Uuid, family: Uuid) -> serde_json::Value {
+    sqlx::query_scalar(
+        "SELECT jsonb_build_object( \
+         'account',(SELECT to_jsonb(a) FROM auth_security.account_state a WHERE account_id=$1), \
+         'otp',(SELECT to_jsonb(b) - 'single_use' - 'redeemed_at' - 'birth_date_tries' - 'starts_at' - 'adds_passkey' \
+            FROM auth_bootstrap_credentials b WHERE id=$2), \
+         'family',(SELECT to_jsonb(f) - 'last_activity_at' - 'idle_timeout_minutes' - 'privacy_acceptance' \
+            FROM auth_refresh_token_families f WHERE id=$3))",
+    )
+    .bind(account)
+    .bind(otp)
+    .bind(family)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
 #[sqlx::test(migrations = false)]
 async fn auth_command_expand_preserves_populated_0231_database(pool: PgPool) {
     let through_0231 = Migrator {
@@ -48,52 +67,17 @@ async fn auth_command_expand_preserves_populated_0231_database(pool: PgPool) {
         .await
         .unwrap();
 
-    // Later activity, ops-recovery OTP (single_use, redeemed_at) and consent-cache columns
-    // postdate 0231; compare the original live state.
-    let before: serde_json::Value = sqlx::query_scalar(
-        "SELECT jsonb_build_object( \
-         'account',(SELECT to_jsonb(a) FROM auth_security.account_state a WHERE account_id=$1), \
-         'otp',(SELECT to_jsonb(b) - 'single_use' - 'redeemed_at' FROM auth_bootstrap_credentials b WHERE id=$2), \
-         'family',(SELECT to_jsonb(f) - 'last_activity_at' - 'idle_timeout_minutes' - 'privacy_acceptance' FROM auth_refresh_token_families f WHERE id=$3))",
-    )
-    .bind(account)
-    .bind(otp)
-    .bind(family)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let before = live_state(&pool, account, otp, family).await;
 
     MIGRATOR.run(&pool).await.unwrap();
 
-    let after: serde_json::Value = sqlx::query_scalar(
-        "SELECT jsonb_build_object( \
-         'account',(SELECT to_jsonb(a) FROM auth_security.account_state a WHERE account_id=$1), \
-         'otp',(SELECT to_jsonb(b) - 'single_use' - 'redeemed_at' FROM auth_bootstrap_credentials b WHERE id=$2), \
-         'family',(SELECT to_jsonb(f) - 'last_activity_at' - 'idle_timeout_minutes' - 'privacy_acceptance' FROM auth_refresh_token_families f WHERE id=$3))",
-    )
-    .bind(account)
-    .bind(otp)
-    .bind(family)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let after = live_state(&pool, account, otp, family).await;
     assert_eq!(
         after, before,
         "role expansion must not rewrite live auth state"
     );
     MIGRATOR.run(&pool).await.unwrap();
-    let after_retry: serde_json::Value = sqlx::query_scalar(
-        "SELECT jsonb_build_object( \
-         'account',(SELECT to_jsonb(a) FROM auth_security.account_state a WHERE account_id=$1), \
-         'otp',(SELECT to_jsonb(b) - 'single_use' - 'redeemed_at' FROM auth_bootstrap_credentials b WHERE id=$2), \
-         'family',(SELECT to_jsonb(f) - 'last_activity_at' - 'idle_timeout_minutes' - 'privacy_acceptance' FROM auth_refresh_token_families f WHERE id=$3))",
-    )
-    .bind(account)
-    .bind(otp)
-    .bind(family)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let after_retry = live_state(&pool, account, otp, family).await;
     assert_eq!(after_retry, after, "migration retry must not rewrite state");
     let consent: Option<serde_json::Value> = sqlx::query_scalar(
         "SELECT privacy_acceptance FROM auth_refresh_token_families WHERE id=$1",

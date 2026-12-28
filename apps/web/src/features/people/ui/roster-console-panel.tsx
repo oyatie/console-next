@@ -93,7 +93,7 @@ function ConsolePeek({
   );
   const attMonth = useQuery({ ...personMonthPeekQuery(e.id, month), enabled: canAttendance && tab === "attendance", retry: false });
   const payDraft = useQuery({ ...payslipDraftPeekQuery(e.id, month, payDate), enabled: canPayroll && tab === "payroll", retry: false });
-  const { linked } = useLinkedAccount(e, c.users);
+  const { mine, linked } = useLinkedAccount(e, c.users);
 
   const placeParts = [c.place.entity, ...(e.workplace_id ? [c.place.workplace, ...c.place.path] : [t("empCard.unplaced")])].filter(Boolean);
   const place = placeParts.join(" › ");
@@ -222,7 +222,7 @@ function ConsolePeek({
               certsItems={certs.data?.items ?? []}
               attMonthData={attMonth.data}
               next={next}
-              linked={linked}
+              account={mine.isSuccess ? { linked } : undefined}
               openCard={openCard}
             />
           )}

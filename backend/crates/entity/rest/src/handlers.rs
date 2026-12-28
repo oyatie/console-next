@@ -42,7 +42,7 @@ pub(crate) async fn list_entities(
         .store
         .list_entities_at(
             &a,
-            personal,
+            gate.personal(personal),
             crate::asof::validated(&s, &a, q.parse()).await?,
         )
         .await?;
@@ -72,7 +72,7 @@ pub(crate) async fn get_entity(
         .get_entity_at(
             &a,
             id,
-            personal,
+            gate.personal(personal),
             crate::asof::validated(&s, &a, q.parse()).await?,
         )
         .await?;

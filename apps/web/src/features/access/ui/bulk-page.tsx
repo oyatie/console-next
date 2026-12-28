@@ -28,11 +28,13 @@ import { StepLine } from "../../../ui/step-line/step-line";
 import { ACCESS_READS, accountPagesQuery, applyGrants, previewGrants, type AccessGrantPreview, type Account, type Batch } from "../api";
 import { pickable } from "../domain/accounts";
 import { blankLine, bulkBlock, grantOp, missing, ready, type DraftLine } from "../domain/grants";
+import { rulesFor } from "../domain/grid";
 import { flatten, type OrgNode } from "../domain/scope";
 import { scopeLabel } from "../present";
 import { AccessNavTabs } from "./access-head";
 import { BulkForm, type BulkDraft } from "./bulk-form";
 import { BulkPreview, BulkPreviewActions, BulkPreviewConsequence } from "./bulk-preview";
+import { GrantReach } from "./grant-reach";
 import { ScopeSheet } from "./scope-picker";
 import { useAccessContext } from "./use-access-context";
 import s from "./access.module.css";
@@ -172,12 +174,12 @@ export function BulkPage() {
       }
       aside={
         !preview && ctx.cat.data ? (
-          <BulkForm roles={ctx.roles} setup={ctx.setup} today={today} value={d} onChange={setD} tried={tried} gaps={gaps} picked={ids.length} onPickScope={() => setPicking(true)} />
+          <BulkForm roles={ctx.roles} cat={ctx.cat.data} setup={ctx.setup} today={today} value={d} onChange={setD} tried={tried} gaps={gaps} picked={ids.length} onPickScope={() => setPicking(true)} />
         ) : undefined
       }
       asideLabel={!preview ? t("access.bulk.what") : undefined}
       notice={<PasskeyError error={preview ? (apply.error ?? check.error) : check.error} />}
-      consequence={preview ? <BulkPreviewConsequence preview={preview.p} accounts={sourceAccounts} role={role?.name_ko ?? ""} scope={scopeDisplay} /> : undefined}
+      consequence={preview ? <BulkPreviewConsequence preview={preview.p} accounts={sourceAccounts} role={role?.name_ko ?? ""} scope={scopeDisplay} reach={ctx.cat.data && <GrantReach lines={[d.line]} roles={ctx.roles} cat={ctx.cat.data} />} /> : undefined}
       actions={
         preview ? (
           <BulkPreviewActions preview={preview.p} pending={apply.isPending || check.isPending} onBack={() => setPreview(null)} onDropRefused={dropRefused} onApply={() => apply.mutate(undefined)} />
@@ -198,7 +200,7 @@ export function BulkPage() {
       overlays={
         picking && ctx.cat.data ? (
           <ScopeSheet
-            rules={ctx.cat.data.scope_kinds}
+            rules={rulesFor(ctx.cat.data.scope_kinds, role?.lines, ctx.cat.data.domains)}
             value={d.line.scope}
             subtitle={t("access.bulk.scopeFor", { count: ids.length })}
             onDone={(scope) => (setD({ ...d, line: { ...d.line, scope } }), setPicking(false))}

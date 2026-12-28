@@ -79,8 +79,16 @@ export type RosterFilter = {
   sort?: RosterSort;
   employmentTypes?: readonly string[];
   chosung?: string;
+  /** Hired on or after, and on or before, these days (`YYYY-MM-DD`). */
+  hiredFrom?: string;
+  hiredTo?: string;
   asOf?: string;
 };
+
+const hiredQuery = (f: Pick<RosterFilter, "hiredFrom" | "hiredTo">) => ({
+  ...(f.hiredFrom ? { hired_from: f.hiredFrom } : {}),
+  ...(f.hiredTo ? { hired_to: f.hiredTo } : {}),
+});
 
 /** What the review chips ask the server; `soonDays` is the renewal window Home's queue uses. */
 const reviewQuery = (on: readonly Review[], today: string, soonDays?: number) => ({
@@ -105,6 +113,7 @@ export const listQuery = (f: RosterFilter, today: string, soonDays?: number) => 
     status: statusesOf(f.status),
     ...(f.employmentTypes?.length ? { employment_type: [...f.employmentTypes] } : {}),
     ...(f.chosung ? { chosung: f.chosung } : {}),
+    ...hiredQuery(f),
     ...(f.inProbation ? { in_probation: true } : {}),
     ...(f.addressMissing ? { address_missing: true } : {}),
     ...(asOf ? { as_of: asOf } : {}),
@@ -117,7 +126,7 @@ type ExtendedReviewFacets = Facets["review"] & { in_probation?: number; address_
 
 /**
  * The chips' two facet reads. `list` is the list's own filter: its status counts ignore the status filter and carry
- * the rest (unit, search, review chips), and its total is the list's. `review` is the status filter with the renewal
+ * the rest (unit, search, review chips), its place counts ignore the unit, and its total is the list's. `review` is the status filter with the renewal
  * window: review counts ignore the review and contract filters, so one read counts every review chip.
  */
 export function facetQueries(f: RosterFilter, today: string, soonDays?: number) {
@@ -129,11 +138,13 @@ export function facetQueries(f: RosterFilter, today: string, soonDays?: number) 
     status: statusesOf(f.status),
     ...(f.employmentTypes?.length ? { employment_type: [...f.employmentTypes] } : {}),
     ...(f.chosung ? { chosung: f.chosung } : {}),
+    ...hiredQuery(f),
     ...(asOf ? { as_of: asOf } : {}),
   };
   return {
     list: {
       ...base,
+      with_departments: true,
       ...(f.inProbation ? { in_probation: true } : {}),
       ...(f.addressMissing ? { address_missing: true } : {}),
       ...reviewQuery(f.review, refDay, soonDays),

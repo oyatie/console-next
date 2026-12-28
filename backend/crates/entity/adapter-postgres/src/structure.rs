@@ -90,7 +90,7 @@ async fn build(
     let workplaces = departments
         .map(|pairs| departments::restrict(&mut tree, &mut members, &represented, pairs));
     let granted = workplaces.as_deref().or(granted);
-    let entities = crate::read::entity_records_at(tx, None, granted, false, point).await?;
+    let entities = crate::read::entity_records_at(tx, None, granted, &false.into(), point).await?;
     let counts = crate::asof::membership::count(
         &mut tree,
         &mut members,
@@ -106,7 +106,12 @@ async fn build(
         for w in e
             .workplaces
             .iter()
-            .filter(|w| !w.current.as_ref().is_some_and(|c| c.before_first_record))
+            // Its opening may lie before the day it was first saved.
+            .filter(|w| {
+                !w.current.as_ref().is_some_and(|c| c.before_first_record)
+                    || w.placement_opens_on
+                        .is_some_and(|opened| opened <= point.as_of)
+            })
         {
             let site = represented
                 .get(&w.id)
@@ -124,6 +129,8 @@ async fn build(
             wp_nodes.push(OrgStructureNode {
                 scheduled_by: None,
                 changed_after: false,
+                can_manage: false,
+                can_propose: false,
                 kind: "WORKPLACE",
                 id: w.id,
                 name: w
@@ -166,6 +173,8 @@ async fn build(
         nodes.push(OrgStructureNode {
             scheduled_by: None,
             changed_after: false,
+            can_manage: false,
+            can_propose: false,
             kind: "LEGAL_ENTITY",
             id: e.id,
             name,
@@ -211,6 +220,7 @@ async fn build(
         }
     }
     Ok(OrgStructure {
+        can_manage: false,
         read: point.stamp(),
         tenant_name,
         phase: phase.as_str().into(),

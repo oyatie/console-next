@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "any", "engine": "cedar"}
 tags: [attendance]
 security: [{ bearerAuth: [] }]
 operationId: decideAttendanceOvertime

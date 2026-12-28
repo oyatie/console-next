@@ -7,6 +7,7 @@ use console_entity_domain::Refusal;
 use console_entity_domain::codes::{OperatingStatus, UnverifiedReason, VatUnitMode};
 use console_entity_domain::registration::{
     EntityContext, RegistrationInput, resolve_vat_unit_mode, validate_registration,
+    validate_registration_draft,
 };
 use console_kernel_core::{ChangeMode, WriteClass};
 use console_platform_db::with_audits;
@@ -112,7 +113,15 @@ impl PgEntityStore {
                 let facts = lock_entity(tx, entity).await?;
                 let today = today_kst(tx).await?;
                 let ctx = EntityContext { biz_kind: facts.biz_kind, entity_name: &facts.name, head_trade_name: None };
-                let (draft, warnings) = validate_registration(&input, ctx, today)?;
+                // What was typed is kept even when it is not the whole certificate: an incomplete one awaits
+                // confirmation, and the rest is asked where the certificate is shown.
+                let (draft, warnings, complete) = match validate_registration(&input, ctx, today) {
+                    Ok((draft, warnings)) => (draft, warnings, true),
+                    Err(_) => {
+                        let (draft, warnings) = validate_registration_draft(&input, ctx, today)?;
+                        (draft, warnings, false)
+                    }
+                };
                 // The unique index is the backstop; checking first names the
                 // number before any later rule (VAT unit) can mask it.
                 if let Some(brn) = &draft.brn {
@@ -129,28 +138,41 @@ impl PgEntityStore {
                 }
                 let open_after = open_registrations(tx, entity, None).await? + 1;
                 let brn = draft.brn.as_ref().map(|b| b.as_str());
-                let kind = crate::setup_confirm::confirm_entity(tx, (entity, facts.biz_kind), admitted.mode, brn).await?;
+                // Only a whole certificate confirms the legal entity it is entered for.
+                let kind = match complete {
+                    true => crate::setup_confirm::confirm_entity(tx, (entity, facts.biz_kind), admitted.mode, brn).await?,
+                    false => facts.biz_kind,
+                };
                 // In setup a kind its number leaves open is the operator's to set later, never a reason asked now.
                 if kind.is_some() || admitted.mode != ChangeMode::Setup {
                     crate::name_evidence::classification(kind, brn, open_after == 1, draft.classification_reason.as_ref().and_then(|r| r.as_deref()))?;
                 }
-                let (mode, basis) = resolve_vat_unit_mode(declared_vat(tx, entity).await?, open_after, draft.unit_taxation)?;
+                // Asked once it is known whether the certificate is one for all workplaces.
+                let vat = match draft.unit_taxation {
+                    Some(unit) => Some(resolve_vat_unit_mode(declared_vat(tx, entity).await?, open_after, unit)?),
+                    None => None,
+                };
                 let id: Uuid = sqlx::query_scalar(
                     "INSERT INTO business_registrations (org_id, legal_entity_id, brn, brn_pending_reason, unverified_reason, \
-                       created_change_mode, created_by) \
-                     VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $3, $4, $5, $6) RETURNING id",
+                       created_change_mode, created_by, needs_confirmation) \
+                     VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7) RETURNING id",
                 )
                 .bind(entity)
                 .bind(draft.brn.as_ref().map(|b| b.as_str().to_owned()))
                 .bind(draft.brn_pending_reason.map(|r| r.as_str()))
-                .bind(if draft.brn.is_some() { UnverifiedReason::NotChecked } else { UnverifiedReason::NewRegistrationPending }.as_str())
+                .bind(match (&draft.brn, draft.brn_pending_reason) {
+                    (Some(_), _) => Some(UnverifiedReason::NotChecked.as_str()),
+                    (None, Some(_)) => Some(UnverifiedReason::NewRegistrationPending.as_str()),
+                    (None, None) => None,
+                })
                 .bind(admitted.mode.as_str())
                 .bind(*actor.user.as_uuid())
+                .bind(!complete)
                 .fetch_one(tx.as_mut())
                 .await?;
                 // INTEG-3: the first record starts at the business start date if known.
-                let effective_from = draft.opened_on;
-                let meta = RevisionMeta { version: 1, effective_from, reason_code: console_entity_domain::SystemReason::Create.into(), admitted, actor: &actor, payload: serde_json::to_value(&draft)? };
+                let effective_from = draft.opened_on.unwrap_or(today);
+                let meta = RevisionMeta { version: 1, effective_from, reason_code: console_entity_domain::SystemReason::Create.into(), admitted: admitted.drafted(complete), actor: &actor, payload: serde_json::to_value(&draft)? };
                 if let Some(doc) = evidence {
                     crate::registration_revision::new_certificate(tx, doc, entity, id).await?;
                 }
@@ -172,10 +194,12 @@ impl PgEntityStore {
                 };
                 // The VAT unit is a fact learned today: dated at the business start date
                 // it would sort under the entity's later revisions and be lost.
-                set_vat_unit(tx, entity, mode, basis.as_str(), &RevisionMeta { effective_from: today, ..meta }).await?;
+                if let Some((mode, basis)) = vat {
+                    set_vat_unit(tx, entity, mode, basis.as_str(), &RevisionMeta { effective_from: today, admitted, ..meta }).await?;
+                }
                 let event = audit(&actor, "business_registration.create", "business_registration", id, admitted, json!({
                     "legal_entity_id": entity, "brn": draft.brn.as_ref().map(|b| b.as_str()),
-                    "vat_unit_mode": mode.as_str(), "vat_unit_mode_basis": basis.as_str(),
+                    "vat_unit_mode": vat.map(|(mode, _)| mode.as_str()), "vat_unit_mode_basis": vat.map(|(_, basis)| basis.as_str()),
                 }))?;
                 finish(tx, &actor, &Outcome { target: Some(id), change_mode: Some(admitted.mode.as_str().into()), count: None }).await?;
                 let record = one(tx, entity, id).await?;

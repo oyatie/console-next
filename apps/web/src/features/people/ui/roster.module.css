@@ -43,6 +43,7 @@
 .order { list-style: none; margin: 0; padding: 0; }
 .order li { display: flex; align-items: center; gap: var(--space-1); min-height: var(--target); }
 .fixed { composes: t-sm muted from global; padding-left: var(--space-1); }
+.fileColumns { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-6) * 4), 1fr)); gap: 0 var(--space-3); }
 .colBox { flex: 1; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target); }
 .said { composes: t-xs muted from global; margin: 0; }
 .peekCrumb { composes: t-xs muted from global; }
@@ -73,13 +74,27 @@
 .consoleTools { display: inline-flex; align-items: center; gap: var(--space-1-5); flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .consoleTools > * { white-space: nowrap; flex-shrink: 0; }
 .consoleDesktopTools { display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
-.consoleFind { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.consoleFind { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-2); flex: 1 1 auto; min-width: 0; max-width: 100%; }
+/* The search box has a width of its own: left to the browser it is half as wide again on some systems, and the head's last button falls onto a second line. */
+.consoleFind > :first-child { width: calc(var(--space-6) * 6); }
+@media (--phone) { .consoleFind > :first-child { flex: 1 1 100%; } }
 @media (max-width: 767px) { .consoleDesktopTools { display: none; } }
 .peekConsole, .peekTabsWrap, .tabHost { min-width: 0; }
 /* The end actions sit on the pane's own inset, as its sections do, not on its edge. */
 .peekInlineRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); }
 .tabHost { flex: 1 1 0%; min-height: 0; }
 .pageWrap { display: contents; }
+/* What narrows the list asks its head for no width (`contain`), so a name set or taken off never wraps the head and moves
+   its buttons. It takes the room beside the search, one name's width at least, else the line under it; several offers
+   take that line at once, where each keeps its name. A name grows to its whole length where its line has the room. */
+.narrowed { contain: inline-size; display: flex; flex: 1 1 calc(var(--space-6) * 3.5); flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.narrowed:has(> button + button) { flex-basis: 100%; }
+.narrowed > :not(button) { flex: auto; min-width: 0; }
+.narrowed li { flex-grow: 1; width: min(100%, var(--space-6) * 3.5); max-width: max-content; }
+.narrowed[data-unread] { visibility: hidden; }
+.narrowedName { display: block; min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hiredDates { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.hiredDates > * { flex: 1 1 calc(var(--space-6) * 5); min-width: 0; }
 .asOfControl { display: inline-flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
 .asOfPopover { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 @media (max-width: 640px) { .under { display: none; } }

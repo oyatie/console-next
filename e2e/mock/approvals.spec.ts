@@ -168,19 +168,48 @@ async function openLongList(page: Page, width: number, released: boolean) {
   return page.getByRole("grid", { name: t("approvals.list"), exact: true }).getByRole("columnheader");
 }
 
-// Console approval list columns: status first and the open command last, with the number, route, requester and date
-// only where the desk is wide. Once returns are released, bulk selection leads (its header is the select-all box,
-// with no text) and the due date follows the route.
+// Console approval list columns: status first and the open command last. Beside a paper on a small laptop the number
+// and the route still have room; the requester and the date only where the desk is wide. Once returns are released,
+// bulk selection leads (its header is the select-all box, with no text) and the due date follows the route.
 for (const [width, released] of [[1280, false], [1440, false], [1440, true]] as const) test(`Console approval list columns at ${width}px${released ? " once returns are released" : ""}`, async ({ page }) => {
   const select = released ? [""] : [];
-  const wide = width === 1440 ? [t("approvals.field.documentNo")] : [];
   const due = released ? [t("approvals.col.dueAt")] : [];
-  const wideTail = width === 1440 ? [t("approvals.preview.route"), ...due, t("approvals.col.requester"), t("approvals.col.requestedAt")] : [];
+  const wide = width === 1440 ? [t("approvals.col.requester"), t("approvals.col.requestedAt")] : [];
   const headers = await openLongList(page, width, released);
   await expect(headers).toHaveText([
-    ...select, t("approvals.col.status"), ...wide, t("approvals.col.title"), t("approvals.col.source"), ...wideTail, t("home.worklist.col.action"),
+    ...select, t("approvals.col.status"), t("approvals.field.documentNo"), t("approvals.col.title"), t("approvals.col.source"),
+    t("approvals.preview.route"), ...due, ...wide, t("home.worklist.col.action"),
   ]);
   if (released) await expect(headers.first().getByRole("checkbox", { name: t("approvals.select.all"), exact: true })).toBeVisible();
+});
+
+test("the same press twice ticks a paper and lets it go, and no row moves", async ({ page }, info) => {
+  const many = Array.from({ length: 40 }, (_, n) => ({ ...item, id: `approval-${n}`, title: `Paper ${n + 1}`, document_no: `AP-2026-${n + 1}`, viewer: { kind: "org_change", id: `change-${n}` } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockScreen(page, screens[0], "empty");
+  await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["approvals-return-bulk-print"] } });
+  await page.route(url => url.pathname === "/api/v1/approvals", route => route.fulfill({ json: { ...response(), items: many } }));
+  await mockDocument(page, many[0]!);
+  await page.goto("/approvals");
+  const rows = page.locator("[data-id]"), box = (n: number) => page.getByRole("checkbox", { name: t("approvals.select.row", { title: `Paper ${n}` }), exact: true });
+  const places = () => rows.evaluateAll(all => all.map(row => row.getBoundingClientRect().top));
+  const approve = page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true });
+  await expect(rows).toHaveCount(40);
+  for (const n of [3, 39]) {
+    await rows.nth(n - 1).evaluate(row => row.scrollIntoView({ block: "center" }));
+    const spot = (await page.locator("label", { has: box(n) }).boundingBox())!, before = await places();
+    const press = () => page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await press();
+    await expect(box(n)).toBeChecked();
+    // The bar is there to press, clear of whatever else lies at the edge of the screen.
+    await approve.click({ trial: true });
+    expect(await places()).toEqual(before);
+    await page.screenshot({ path: info.outputPath(`approvals-ticked-${n}.png`) });
+    await press();
+    await expect(box(n)).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(0);
+    expect(await places()).toEqual(before);
+  }
 });
 
 test("approval rows keep absent document numbers and routes unknown", async ({ page }) => {

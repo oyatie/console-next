@@ -39,7 +39,7 @@ function WideDockSheet(p: Props) {
   const id = useId();
   const draft = useCurrentSheetDraft();
   useLiveHold(p.open);
-  const { ref, dirty, armed, requestClose, onInput } = useSheetDismiss<HTMLElement>({ ...p, dirty: draft?.dirty ?? p.dirty, nativeEscape: true });
+  const { ref, dirty, armed, held, requestClose, edits } = useSheetDismiss<HTMLElement>({ ...p, dirty: draft?.dirty ?? p.dirty, nativeEscape: true });
   useMountFocus(p.open, () => head.current, ref);
   return (
     <aside ref={ref} className={s.dock} aria-labelledby={id} data-sheet-layer>
@@ -51,11 +51,11 @@ function WideDockSheet(p: Props) {
         </div>
         <button type="button" className="btn btn--ghost" aria-label={t("uiSheet.close")} disabled={p.pending} onClick={requestClose}><X size={16} aria-hidden /></button>
       </div>
-      <div className={s.body} inert={p.pending || undefined} onInputCapture={onInput} onChangeCapture={onInput}>{p.children}</div>
+      <div className={s.body} inert={p.pending || undefined} {...edits}>{p.children}</div>
       <div className={s.foot}>
         {p.notice}
         {draft && (draft.problem || draft.restored) && <div role="status">{t(draft.problem ? "draft.unavailable" : "draft.restored")}{draft.restored && !draft.problem && <button type="button" className="btn btn--ghost" onClick={draft.discard}>{t("draft.discard")}</button>}</div>}
-        {armed && dirty && <div role="status">{t("composer.unsaved")}</div>}
+        {(held || (armed && dirty)) && <div role="status">{t(held ? "composer.held" : "composer.unsaved")}</div>}
         <div className={s.consequence}>{p.consequence}</div>
         <div className={s.actions} inert={p.pending || undefined}>{p.actions}</div>
       </div>

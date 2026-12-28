@@ -42,7 +42,7 @@ pub(crate) async fn resolve_feature_grant_keys_for_user_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     context: &UserAuthContext,
 ) -> Result<Vec<String>, RestError> {
-    if context.org_id == OrgId::platform() {
+    if context.org_id == OrgId::platform() || context.former_until.is_some() {
         return Ok(Vec::new());
     }
     let roles = context

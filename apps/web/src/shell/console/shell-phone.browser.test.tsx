@@ -58,6 +58,21 @@ test("the self-service certificates tab opens the employee's own certificates, a
   await expectCurrent("/account?sheet=certificates", t("shell.link.certificates"));
 });
 
+test("a phone asks for its bars with the frame, while the session is still on its way back", async () => {
+  const back = Promise.withResolvers<void>();
+  const asked: string[] = [];
+  const note = (request: { url: () => string }) => { if (request.url().includes("console-phone-chrome.tsx")) asked.push(request.url()); };
+  page.on("request", note);
+  try {
+    const opened = openPhoneShell("LINKED", { restore: { asked: () => {}, done: back.promise } });
+    try { await expect.poll(() => asked.length, { timeout: 5_000 }).toBe(1); } finally { back.resolve(); }
+    await element(await opened).toBeVisible();
+    asked.length = 0;
+    await openPhoneShell("LINKED", { width: 1280 });
+    expect(asked, "a desk never draws them").toEqual([]);
+  } finally { page.off("request", note); }
+});
+
 test("an account with no employee record has no certificates tab, since it holds no certificates of its own", async () => {
   const nav = await openPhoneShell("UNLINKED");
   await expect.poll(async () => await nav.getByRole("link", { name: t("shell.link.profile"), exact: true }).count()).toBe(1);

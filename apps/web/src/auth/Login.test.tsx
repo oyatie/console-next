@@ -7,6 +7,7 @@ import { Login } from "./Login";
 const search = vi.hoisted(() => ({ code: undefined as boolean | undefined }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn(), getRouteApi: () => ({ useSearch: () => search }) }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(), useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot() }));
+vi.mock("@console/api/web", () => ({ passkeysSupported: () => true }));
 beforeAll(() => loadCatalog("ko"));
 
 test.each([undefined, true])("code recovery opens the existing code form (code=%s)", code => {
@@ -16,7 +17,7 @@ test.each([undefined, true])("code recovery opens the existing code form (code=%
   expect(html.match(/autocomplete="one-time-code"/gi)).toHaveLength(1);
   if (code) {
     expect(html).not.toContain("처음이면");
-    expect(html).toContain("일회용 코드");
+    expect(html).toContain("로그인 코드");
     expect(html).toContain('data-code-summary="true"');
     expect(html).toContain(`aria-label="${t("auth.login.code")}"`);
   }

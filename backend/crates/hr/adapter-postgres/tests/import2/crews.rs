@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::file_place::set_up;
 use crate::harness::{Importer, importer, table};
 
-const SITE: &str = "Synthetic Site";
+pub(crate) const SITE: &str = "Synthetic Site";
 
 async fn crew(i: &Importer, site: Uuid, name: &str) -> Uuid {
     let id = Uuid::new_v4();
@@ -28,7 +28,7 @@ async fn crew(i: &Importer, site: Uuid, name: &str) -> Uuid {
     id
 }
 
-fn summary(c: &ImportCrew) -> (&str, bool, usize, usize, Vec<(&str, &str)>) {
+pub(crate) fn summary(c: &ImportCrew) -> (&str, bool, usize, usize, Vec<(&str, &str)>) {
     let held = c
         .held
         .iter()

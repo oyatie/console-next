@@ -269,13 +269,11 @@ pub fn preview(f: &SetupFacts, records: &Records) -> Preview {
 #[must_use]
 pub fn backstop(
     f: &SetupFacts,
-    super_admin: bool,
     step_up: bool,
     sole_holder_acknowledged: bool,
     digest_matches: bool,
 ) -> Vec<&'static str> {
     let checks = [
-        (super_admin, "super_admin"),
         (step_up, "step_up"),
         (f.phase_is_setup, "phase"),
         (

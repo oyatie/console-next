@@ -30,8 +30,6 @@ properties:
       second_person:
         type: boolean
         enum: [false]
-      worker_consent:
-        type: boolean
   earliest_effective_from:
     $ref: '#/components/schemas/Timestamp'
   in_force:

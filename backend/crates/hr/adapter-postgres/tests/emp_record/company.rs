@@ -2,7 +2,7 @@
 //! to end, and the 0262 CHECK backstops for any writer that skips the domain.
 
 use console_hr_adapter_postgres::record::{
-    CreateRecordRequest, ImportRow, ImportSheetRequest, UpdateRecordRequest,
+    CreateRecordRequest, ImportRow, ImportSheetRequest, SectionSheetRow, UpdateRecordRequest,
 };
 use console_hr_domain::record::{RecordFields, Section};
 use serde_json::json;
@@ -111,10 +111,71 @@ async fn company_sections_record_correct_and_import(pool: PgPool) {
         .unwrap();
     assert!(applied.applied);
     let export =
-        f.hr.record_section_sheet(p(), Section::Language, None, None, Some("INTERNAL_REVIEW"))
-            .await
-            .unwrap();
+        f.hr.record_section_sheet(
+            p(),
+            Section::Language,
+            None,
+            None,
+            Some("INTERNAL_REVIEW"),
+            Default::default(),
+        )
+        .await
+        .unwrap();
     assert_eq!(export.items.len(), 2);
+}
+
+/// A file that stops at a page would leave people out without a word. A page is read by itself:
+/// all entries of the people on it would be ten times as many.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_sheet_holds_more_entries_than_a_list_page(pool: PgPool) {
+    let f = fixture(pool).await;
+    let emp = f.employee("C-3").await;
+    let first = create(json!({ "language": "en" }));
+    f.hr.create_record(
+        f.principal.clone(),
+        emp,
+        Section::Language,
+        Uuid::new_v4(),
+        first,
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "WITH e AS (INSERT INTO person_record_entries (org_id, person_id, section, created_by) \
+           SELECT org_id, person_id, section, created_by FROM person_record_entries, \
+                  generate_series(1, 1200) WHERE org_id = $1 RETURNING id) \
+         INSERT INTO person_record_revisions (org_id, entry_id, section, version, kind, command_id, \
+           payload_digest, source, actor_id, lang_language) \
+         SELECT $1, e.id, 'LANGUAGE', 1, 'CREATE', gen_random_uuid(), $2, 'MANUAL', $3, 'en' FROM e",
+    )
+    .bind(f.org)
+    .bind(vec![0_u8; 32])
+    .bind(f.user)
+    .execute(&f.owner)
+    .await
+    .unwrap();
+    let page = |after, limit| {
+        let given = Some("INTERNAL_REVIEW");
+        let hr = f.principal.clone();
+        (f.hr).record_section_sheet(
+            hr,
+            Section::Language,
+            after,
+            Some(limit),
+            given,
+            Default::default(),
+        )
+    };
+    let whole = page(None, 50_000).await.unwrap();
+    assert_eq!((whole.items.len(), whole.next_after), (1_201, None));
+    let first = page(None, 1_000).await.unwrap();
+    let rest = page(first.next_after, 1_000).await.unwrap();
+    assert_eq!((first.items.len(), rest.next_after), (1_000, None));
+    let ids = |items: &[SectionSheetRow]| items.iter().map(|r| r.entry.id).collect::<Vec<_>>();
+    assert_eq!(
+        [ids(&first.items), ids(&rest.items)].concat(),
+        ids(&whole.items)
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

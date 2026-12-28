@@ -4,7 +4,7 @@ import { Avatar } from "../../../ui/avatar/avatar";
 import { EnumValue } from "../../../ui/enum-value";
 import { ACCESS_ENFORCEMENT } from "../../../lib/labels";
 import type { Account } from "../api";
-import { personLabel, type PersonIdentity } from "../../../reference/person/present";
+import { closedLogin, personLabel, type PersonIdentity } from "../../../reference/person/present";
 import { PersonLabel } from "../../../reference/person/ui/person-label";
 import s from "./access.module.css";
 
@@ -16,7 +16,7 @@ export function AccountText({ a, peers }: { a: Account; peers?: readonly PersonI
   return (
     <span>
       <PersonLabel person={a} peers={peers} />
-      {!a.has_passkey && <span className="muted"> · {t("access.account.noPasskey")}</span>}
+      {(!a.is_active || !a.has_passkey) && <span className="muted"> · {a.is_active ? t("access.account.noPasskey") : closedLogin(a)}</span>}
     </span>
   );
 }
@@ -24,7 +24,7 @@ export function AccountText({ a, peers }: { a: Account; peers?: readonly PersonI
 /** A person at the head of a sheet or page (mockups M4, M6): initial, name, then employee number, placement and whether they can sign in. */
 export function PersonHead({ a, ops, title, details = true }: { a: Account; ops?: boolean; title?: ReactNode; details?: boolean }) {
   const label = personLabel(a);
-  const state = ops ? t("access.account.ops") : t(a.has_passkey ? "access.account.passkey" : "access.account.noPasskey");
+  const state = !a.is_active ? closedLogin(a) : ops ? t("access.account.ops") : t(a.has_passkey ? "access.account.passkey" : "access.account.noPasskey");
   return (
     <span className={s.person}>
       <Avatar name={label.name} />

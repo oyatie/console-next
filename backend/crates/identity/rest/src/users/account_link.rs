@@ -4,14 +4,15 @@
 
 use crate::error::RestError;
 use crate::state::IdentityRestState;
-use crate::users::authz::account_scope;
 use crate::users::dto::UpdateUserRequest;
+use crate::users::lifecycle::works_elsewhere;
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use console_identity_application::UpdateUserCommand;
 use console_kernel_core::TraceContext;
 use console_kernel_core::UserId;
+use console_platform_authz::{AccountReach, account_scope};
 use time::OffsetDateTime;
 
 pub(super) async fn change_account_link(
@@ -87,26 +88,24 @@ pub(super) async fn change_account_link(
     }
 }
 
-/// An account is linked only to an employee homed inside the editor's own account scope.
+/// An account is linked only to an employee who works inside the editor's own account scope.
 pub(super) async fn ensure_employee_in_account_scope(
     state: &IdentityRestState,
     principal: &console_platform_authz::Principal,
     employee: uuid::Uuid,
 ) -> Result<(), RestError> {
-    let scope = account_scope(principal);
-    if scope.is_all()
-        || state
-            .store
-            .employee_home_branch(employee)
-            .await
-            .map_err(RestError::from_store)?
-            .is_some_and(|branch| scope.allows(branch))
-    {
-        return Ok(());
+    let reach = state
+        .store
+        .employee_reach(account_scope(principal), employee)
+        .await
+        .map_err(RestError::from_store)?;
+    match reach {
+        AccountReach::Managed => Ok(()),
+        AccountReach::Shared => Err(works_elsewhere()),
+        AccountReach::Outside => Err(RestError::forbidden(
+            "the employee is outside the accounts you manage",
+        )),
     }
-    Err(RestError::forbidden(
-        "the employee is outside the accounts you manage",
-    ))
 }
 
 pub(super) async fn account_link_refusal(

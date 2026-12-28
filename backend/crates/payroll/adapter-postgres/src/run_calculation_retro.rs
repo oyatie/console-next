@@ -8,7 +8,7 @@ use console_payroll_domain::earned_withholding::{
     RetroWithholdingError, resolve_withholding_for_retro,
 };
 use console_payroll_domain::retro::{FoldedRetroAmounts, fold_retro_into_amounts};
-use console_payroll_domain::{LineCalculation, build_line_calculation_for_assessment};
+use console_payroll_domain::{LineCalculation, whole_national_pension_won};
 use time::Date;
 
 use super::super::{LineCalculationInput, SourceAmounts};
@@ -25,6 +25,8 @@ pub(super) struct ComputedLine {
     /// pension income, kept so a settlement recomputes from the same inputs.
     pub(super) insurance_basis_won: i64,
     pub(super) pension_standard_monthly_income_won: Option<i64>,
+    /// The pension of somebody over 60 if they go on, while nobody has said whether they do.
+    pub(super) continues_won: Option<i64>,
 }
 
 pub(super) fn compute_line_with_retro(
@@ -85,7 +87,7 @@ pub(super) fn compute_line_with_retro(
     };
     let insurance_basis_won = effective_taxable.unwrap_or(amounts.gross_won);
     let pension_standard_monthly_income_won = amounts.pension_standard_monthly_income_won;
-    let rated = build_line_calculation_for_assessment(
+    let rated = LineCalculation::with_monthly_premiums(
         LineCalculationInput {
             pay_date,
             gross_won: amounts.gross_won,
@@ -94,8 +96,16 @@ pub(super) fn compute_line_with_retro(
             tax_row: resolved_tax_row,
         },
         period_end,
+        |code| adjustments.unowed.share(code),
     )
     .map_err(|err| format!("CALCULATION_REJECTED: {}", err.message))?;
+    let continues_won = (adjustments.unowed.undecided)
+        .then(|| {
+            let base = pension_standard_monthly_income_won;
+            whole_national_pension_won(base, insurance_basis_won, period_end)
+        })
+        .transpose()
+        .map_err(|err| format!("CALCULATION_REJECTED: {}", err.message))?;
     let net_won = folded
         .gross_won
         .checked_sub(rated.total_employee_deductions_won)
@@ -140,6 +150,7 @@ pub(super) fn compute_line_with_retro(
         net_won,
         insurance_basis_won,
         pension_standard_monthly_income_won,
+        continues_won,
     })
 }
 
@@ -147,7 +158,7 @@ pub(super) fn compute_line_with_retro(
 mod tests {
     use super::super::super::SourceAmounts;
     use super::compute_line_with_retro;
-    use crate::retro::EmployeeRunAdjustments;
+    use crate::retro::{EmployeeRunAdjustments, Unowed};
     use console_payroll_domain::earned_withholding::{MonthlyWithholdingFacts, earned_withholding};
     use console_payroll_domain::retro::RetroTotals;
     use console_payroll_domain::{DeductionCode, VerifiedNtsTaxRow};
@@ -182,6 +193,7 @@ mod tests {
             retro: RetroTotals::default(),
             provisional_settlement_won: 0,
             taxable_source_months: 0,
+            unowed: Unowed::default(),
         };
         let line = |on: bool| {
             compute_line_with_retro(
@@ -235,6 +247,7 @@ mod tests {
             },
             provisional_settlement_won: 0,
             taxable_source_months: 1,
+            unowed: Unowed::default(),
         };
 
         let stale = compute_line_with_retro(
@@ -312,6 +325,7 @@ mod tests {
                 },
                 provisional_settlement_won: 0,
                 taxable_source_months: usize::from(won != 0),
+                unowed: Unowed::default(),
             };
             let certified = Some(3_000_000 + won);
             compute_line_with_retro(
@@ -349,6 +363,7 @@ mod tests {
             retro: RetroTotals::default(),
             provisional_settlement_won: won,
             taxable_source_months: 0,
+            unowed: Unowed::default(),
         };
         let all = baseline.total_deductions_won;
         let exact = compute_line_with_retro(
@@ -394,6 +409,7 @@ mod tests {
                 retro: RetroTotals::default(),
                 provisional_settlement_won: -2_950,
                 taxable_source_months: 0,
+                unowed: Unowed::default(),
             },
             true,
         )

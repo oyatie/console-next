@@ -6,9 +6,12 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 #[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Rows {
     All,
+    ClockedIn,
+    Waiting,
+    Others,
 }
 
 #[derive(Deserialize)]
@@ -59,6 +62,10 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(days_scoped.legal_entity_id, Some(entity));
+
+        let folded: DaysQuery =
+            serde_json::from_str(r#"{"date":"2026-10-06","rows":"clocked_in"}"#).unwrap();
+        assert!(matches!(folded.rows, Some(Rows::ClockedIn)));
 
         let month_plain: MonthQuery = serde_json::from_str(r#"{"month":"2026-10"}"#).unwrap();
         assert!(month_plain.legal_entity_id.is_none());

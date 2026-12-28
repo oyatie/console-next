@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Radio, RadioGroup } from "react-aria-components";
+import { Radio } from "react-aria-components";
 import { t } from "@console/i18n";
+import { RadioGroup } from "../choice/radio-group";
 import s from "./conflict.module.css";
 
 /** ME-2: "theirs" takes the current server value, "mine" keeps the input (lib/pure/three-way Choice). */

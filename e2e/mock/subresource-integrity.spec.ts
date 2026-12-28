@@ -84,7 +84,9 @@ for (const [kind, selector] of [
       ? ":root { --tampered-resource: executed; }"
       : "window.tamperedResource = true;" });
   });
-  await page.goto("/");
+  await page.goto("/", { waitUntil: "commit" });
+  // Refused again after the one reload, which waits for the server to answer: the person is left with the error screen.
+  await expect(page.getByRole("heading", { name: t("common.crashed.title") })).toBeVisible();
   expect(intercepted).toBe(true);
   expect(await page.evaluate(() => ({
     script: (window as unknown as { tamperedResource?: boolean }).tamperedResource ?? false,

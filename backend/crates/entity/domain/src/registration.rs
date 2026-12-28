@@ -47,19 +47,20 @@ pub struct RegistrationDraft {
     /// An individual certificate's printed trade name; other kinds store no name copy.
     pub trade_name: Option<String>,
     pub classification_reason: Option<Option<String>>,
-    pub opened_on: time::Date,
-    pub business_address: KrAddress,
+    /// The five a complete certificate always has; `None` while it is awaiting confirmation.
+    pub opened_on: Option<time::Date>,
+    pub business_address: Option<KrAddress>,
     pub business_types: Vec<BusinessType>,
     pub production_factor: Option<String>,
     pub issue_reason: Option<(IssueReasonKind, Option<CorrectionReason>, Option<String>)>,
     pub co_owners: Vec<String>,
     pub liquor_license_no: Option<String>,
-    pub unit_taxation: bool,
+    pub unit_taxation: Option<bool>,
     pub e_invoice_email: Option<Email>,
     pub cert_issued_on: Option<time::Date>,
     pub tax_office_code: Option<String>,
-    pub tax_office_label: String,
-    pub tax_type: NtsTaxType,
+    pub tax_office_label: Option<String>,
+    pub tax_type: Option<NtsTaxType>,
 }
 
 /// What the entity already is, for the cross-checks a certificate must pass.
@@ -71,12 +72,36 @@ pub struct EntityContext<'a> {
     pub head_trade_name: Option<Option<&'a str>>,
 }
 
+/// A complete certificate.
+///
 /// # Errors
 /// Every field issue at once.
 pub fn validate_registration(
     input: &RegistrationInput,
     ctx: EntityContext<'_>,
     today: time::Date,
+) -> Result<(RegistrationDraft, Vec<Warning>), Refusal> {
+    validate(input, ctx, today, false)
+}
+
+/// As [`validate_registration`] for a certificate typed in part: what is sent is checked as
+/// always, what is still missing may be left out, as long as anything is typed.
+///
+/// # Errors
+/// Every field issue at once.
+pub fn validate_registration_draft(
+    input: &RegistrationInput,
+    ctx: EntityContext<'_>,
+    today: time::Date,
+) -> Result<(RegistrationDraft, Vec<Warning>), Refusal> {
+    validate(input, ctx, today, true)
+}
+
+fn validate(
+    input: &RegistrationInput,
+    ctx: EntityContext<'_>,
+    today: time::Date,
+    draft: bool,
 ) -> Result<(RegistrationDraft, Vec<Warning>), Refusal> {
     let mut is = Issues::default();
     let trade_name = if ctx.biz_kind == Some(BizKind::Individual) {
@@ -99,7 +124,7 @@ pub fn validate_registration(
     let brn = is.parsed(
         "brn",
         input.brn.as_deref(),
-        pending.is_none(),
+        !draft && pending.is_none(),
         BizRegNo::parse,
     );
     if brn.is_some() && pending.is_some() {
@@ -111,15 +136,17 @@ pub fn validate_registration(
         &input.classification_reason,
         1000,
     );
-    let opened_on = is.date("opened_on", input.opened_on.as_deref(), true, Some(today));
+    let opened_on = is.date("opened_on", input.opened_on.as_deref(), !draft, Some(today));
     let business_address = match &input.business_address {
         Some(addr) => validate_address(&mut is, "business_address", addr),
         None => {
-            is.push("business_address", REQUIRED);
+            if !draft {
+                is.push("business_address", REQUIRED);
+            }
             None
         }
     };
-    let business_types = business_types(&mut is, &input.business_types);
+    let business_types = business_types(&mut is, &input.business_types, draft);
     let production_factor = is.text(
         "production_factor",
         input.production_factor.as_deref(),
@@ -147,7 +174,7 @@ pub fn validate_registration(
         200,
         false,
     );
-    if reason_kind == Some(IssueReasonKind::OtherAsPrinted) && reason_text.is_none() {
+    if reason_kind == Some(IssueReasonKind::OtherAsPrinted) && reason_text.is_none() && !draft {
         is.push("issue_reason_as_printed", REQUIRED);
     }
     let co_owners = co_owners(&mut is, &input.co_owners, ctx.biz_kind);
@@ -157,7 +184,7 @@ pub fn validate_registration(
         40,
         false,
     );
-    if input.unit_taxation.is_none() {
+    if input.unit_taxation.is_none() && !draft {
         is.push("unit_taxation", REQUIRED);
     }
     let e_invoice_email = is.parsed(
@@ -182,14 +209,34 @@ pub fn validate_registration(
         "tax_office_label",
         input.tax_office_label.as_deref(),
         60,
-        true,
+        !draft,
     );
     let tax_type = is.choice(
         "tax_type",
         input.tax_type.as_deref(),
-        true,
+        !draft,
         NtsTaxType::parse,
     );
+    // A certificate with nothing on it is none at all; any one value makes it one.
+    let typed = brn.is_some()
+        || pending.is_some()
+        || classification_reason.as_ref().is_some_and(Option::is_some)
+        || opened_on.is_some()
+        || business_address.is_some()
+        || !business_types.is_empty()
+        || production_factor.is_some()
+        || reason_kind.is_some()
+        || !co_owners.is_empty()
+        || liquor_license_no.is_some()
+        || input.unit_taxation.is_some()
+        || e_invoice_email.is_some()
+        || cert_issued_on.is_some()
+        || tax_office_code.is_some()
+        || tax_office_label.is_some()
+        || tax_type.is_some();
+    if draft && !typed && is.is_empty() {
+        is.push("brn", REQUIRED);
+    }
     if let (Some(opened), Some(issued)) = (opened_on, cert_issued_on)
         && issued < opened
     {
@@ -203,27 +250,27 @@ pub fn validate_registration(
             code,
         }));
     }
-    is.finish_opt(|| {
+    is.finish(|| {
         let draft = RegistrationDraft {
             brn,
             brn_pending_reason: pending,
             trade_name,
             classification_reason,
-            opened_on: opened_on?,
-            business_address: business_address?,
+            opened_on,
+            business_address,
             business_types,
             production_factor,
             issue_reason: reason_kind.map(|k| (k, reason_sub, reason_text)),
             co_owners,
             liquor_license_no,
-            unit_taxation: input.unit_taxation?,
+            unit_taxation: input.unit_taxation,
             e_invoice_email,
             cert_issued_on,
             tax_office_code,
-            tax_office_label: tax_office_label?,
-            tax_type: tax_type?,
+            tax_office_label,
+            tax_type,
         };
-        Some((draft, warnings))
+        (draft, warnings)
     })
 }
 

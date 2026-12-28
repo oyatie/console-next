@@ -11,6 +11,10 @@
 .meta > * { min-block-size: 1lh; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .grow { flex: 1; }
+/* What narrows a list stands beside its search in the room its row has left (`data-narrowed`), so setting or taking off a
+   filter never moves the row's buttons. More names than that room holds take a line of their own under the search. */
+.row:has([data-narrowed]) > .filters { flex-grow: 1; }
+.row:has([data-narrowed]) > .grow { display: none; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .primary { display: flex; flex: none; }
 .secondary { display: flex; flex-wrap: wrap; gap: var(--space-2); }

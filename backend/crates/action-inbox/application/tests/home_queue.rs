@@ -65,6 +65,8 @@ fn every_home_kind_carries_its_lane_and_database_deadline_days() {
         ("period_unlock", "turn"),
         ("hr_request", "turn"),
         ("contract_renewal", "turn"),
+        ("contract_pay", "turn"),
+        ("residence_ending", "turn"),
         ("insurance_filing", "turn"),
         ("identity_review", "turn"),
         ("home_branch_review", "turn"),
@@ -73,6 +75,8 @@ fn every_home_kind_carries_its_lane_and_database_deadline_days() {
         ("setup_entity", "turn"),
         ("grant_notice", "turn"),
         ("account_security", "turn"),
+        ("ops_handover", "turn"),
+        ("former_job_roles", "turn"),
     ] {
         let page = merge_pages(
             vec![ActionInboxSourcePage {

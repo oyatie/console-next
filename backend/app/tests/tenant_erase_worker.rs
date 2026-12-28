@@ -5,9 +5,12 @@ use console_platform_test_support::governed_erase;
 
 use console_app::{AppConfig, AppState, install_metrics_recorder, serve};
 use console_kernel_core::OrgId;
+use console_platform_audit_chain::{
+    ChainReportKind, InMemoryEd25519Signer, SealConfig, SealSigner, seal_org_once, verify_org_chain,
+};
 use console_platform_test_support::seed_org_and_super_admin;
-use sqlx::{ConnectOptions, PgPool};
-use std::time::Duration;
+use sqlx::{ConnectOptions, PgPool, postgres::PgPoolOptions};
+use std::{sync::Arc, time::Duration};
 
 #[path = "support/apalis.rs"]
 mod apalis;
@@ -36,6 +39,11 @@ async fn worker_from_config_runs_a_due_tenant_erase(owner: PgPool) {
         .await
         .unwrap();
     governed_erase::due(&owner, *target.as_uuid(), *approver.as_uuid()).await;
+    // The worker keeps clear of the nightly release; this test may run at any hour.
+    sqlx::query("CREATE OR REPLACE FUNCTION platform_erasure_start(p_at TIMESTAMPTZ) RETURNS TIMESTAMPTZ LANGUAGE sql IMMUTABLE AS 'SELECT p_at'")
+        .execute(&owner)
+        .await
+        .unwrap();
 
     let config = AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", "worker".to_owned()),
@@ -104,4 +112,82 @@ async fn worker_from_config_runs_a_due_tenant_erase(owner: PgPool) {
             .render()
             .contains("console_platform_tenant_erase_total{action=\"run\"} 1")
     );
+}
+
+/// What our operators did in the erased company joins the platform's sealed record; the company's
+/// own older rows do not, because a row before the end of the chain reads as tampering.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_erasure_keeps_the_platform_chain_whole_and_our_operators_acts_in_it(owner: PgPool) {
+    let (platform, target) = (OrgId::platform(), OrgId::new());
+    seed_org_and_super_admin(&owner, *target.as_uuid(), "Erase target").await;
+    let operator = seed_org_and_super_admin(&owner, *platform.as_uuid(), "Operator").await;
+    sqlx::query("UPDATE organizations SET status='ARCHIVED' WHERE id=$1")
+        .bind(target.as_uuid())
+        .execute(&owner)
+        .await
+        .unwrap();
+    for (org, action) in [
+        (platform, "platform.before"),
+        (target, "support.access"),
+        (platform, "platform.after"),
+    ] {
+        sqlx::query("INSERT INTO audit_events(org_id,actor,action,target_type,target_id,trace_id,span_id,occurred_at,after_snap)
+                     VALUES($1,$2,$3,'support_sessions','visit',repeat('a',32),repeat('b',16),now(),'{\"path\":\"/api/v1/org\"}')")
+            .bind(org.as_uuid())
+            .bind(operator.as_uuid())
+            .bind(action)
+            .execute(&owner)
+            .await
+            .unwrap();
+    }
+    let rt = PgPoolOptions::new()
+        .connect(&serving_url(
+            &owner,
+            "console_rt",
+            "CONSOLE_TEST_RUNTIME_PASSWORD",
+        ))
+        .await
+        .unwrap();
+    let signer: Arc<dyn SealSigner> = Arc::new(InMemoryEd25519Signer::generate().unwrap());
+    let config = SealConfig::default();
+    let later = time::OffsetDateTime::now_utc() + time::Duration::minutes(5);
+    let sealed = seal_org_once(&rt, platform, &signer, later, &config)
+        .await
+        .unwrap();
+    assert!(sealed.is_some());
+
+    governed_erase::due(&owner, *target.as_uuid(), *operator.as_uuid()).await;
+    let force = PgPoolOptions::new()
+        .connect(&serving_url(
+            &owner,
+            "console_platform_force_cmd",
+            "CONSOLE_TEST_FORCE_PASSWORD",
+        ))
+        .await
+        .unwrap();
+    let erased: i64 =
+        sqlx::query_scalar("SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())")
+            .fetch_one(&force)
+            .await
+            .unwrap();
+    assert_eq!(erased, 1);
+
+    let resealed = seal_org_once(&rt, platform, &signer, later, &config)
+        .await
+        .unwrap();
+    assert!(resealed.is_some());
+    let report = verify_org_chain(&rt, platform, &signer, later, &config)
+        .await
+        .unwrap();
+    assert_eq!(report.kind, ChainReportKind::Ok);
+    assert!(!report.unsealed_tail);
+    let kept: (uuid::Uuid, String) = sqlx::query_as(
+        "SELECT actor, after_snap->>'path' FROM audit_events WHERE org_id=$1 AND action='platform.tenant.operator_act' AND target_id=$2::text",
+    )
+    .bind(platform.as_uuid())
+    .bind(target.as_uuid())
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert_eq!(kept, (*operator.as_uuid(), "/api/v1/org".to_owned()));
 }

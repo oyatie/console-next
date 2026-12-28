@@ -2,7 +2,7 @@ import { ID_TYPE, IMPORT_OUTCOME, LEAVE_TYPE, label } from "../../lib/labels";
 // Words for the import contract's codes. Every enum on screen goes through here, never the raw code.
 import { i18n, isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import type { Classification, ImportDeferred, ImportOutcome, ImportRow, ReasonCatalogEntry, ReviewItem } from "./domain/contract";
+import type { Classification, ImportDeferred, ImportOutcome, ImportReport, ImportRow, ReasonCatalogEntry, ReviewItem } from "./domain/contract";
 
 /** A code's words when the catalog has them; otherwise the code (a value the server added after this build). */
 const known = (id: string, code: string) => (isMessageId(id) ? t(id) : code);
@@ -17,7 +17,10 @@ export const outcomeLabel = (o: ImportOutcome) => label(IMPORT_OUTCOME, o);
 export const sourceLabel = (s: string) => known(`importSheet.source.${s}`, s);
 export const candidateBasisLabel = (basis: string) => known(`importValues.basis.${basis}`, basis);
 
-export const routeLabel = (r: ImportDeferred["route"]) => known(`import.route.${r}`, r);
+const OWN = { own_record: "importChanges.ownRecord", makers_record: "importChanges.makersRecord" } as const;
+/** A line held because it is on the record of somebody who made this import: the reader, or another person. */
+export const heldAsOwn = (route: string): route is keyof typeof OWN => route in OWN;
+export const routeLabel = (r: ImportDeferred["route"]) => (heldAsOwn(r) ? t(OWN[r]) : known(`import.route.${r}`, r));
 export const refusalLabel = (code: string) =>
   known(`import.refusal.${code}`, known(`importReview.refusal.${code}`, code));
 export const employmentTypeLabel = (code: string) => known(`enum.employmentType.${code}`, code);
@@ -72,6 +75,23 @@ export function factText(field: string, v: unknown): string {
   if (field === "work_arrangement") return known(`attendancePatterns.kind.${raw}`, raw);
   return raw;
 }
+
+/** One side of a planned change. A change with neither side is a value the server never sends (a registration number, an address). */
+export const changeText = (c: { field: string; from?: string | null; to?: string | null }, side: "from" | "to") =>
+  c.from == null && c.to == null ? "—" : c.field === "employment_type" && c[side] ? employmentTypeLabel(c[side]) : factText(c.field, c[side]);
+/** A planned change in one line; one without its values is named only. */
+export const changeLine = (c: Parameters<typeof changeText>[0]) =>
+  c.from == null && c.to == null ? fieldLabel(c.field) : t("import.rows.change", { field: fieldLabel(c.field), before: changeText(c, "from"), after: changeText(c, "to") });
+
+/** The columns of the file of rows left out. */
+export const LEFT_OUT = ["sheet", "row", "source_key", "employee_number", "outcome", "reason_code", "changes"];
+
+/** What the file of rows left out holds: the rows not applied, then the own lines somebody else is to write, with their changes. */
+export const leftOut = (skipped: NonNullable<ImportReport["skipped_rows"]>, held: NonNullable<ImportReport["held_rows"]>) => [
+  ...skipped.map((x) => [x.sheet, x.row, x.source_key, x.employee_number ?? "", x.outcome, x.reason_code ?? "", ""]),
+  ...held.filter((x) => x.deferred.some((d) => heldAsOwn(d.route)))
+    .map((x) => [x.sheet, x.row, x.source_key, x.employee_number ?? "", x.outcome, x.deferred[0]!.route, x.deferred.map(changeLine).join("; ")]),
+];
 
 /** A reason code's words: a tenant code carries its own label, a system code its catalog entry. */
 export const reasonLabel = (domain: string, r: ReasonCatalogEntry) =>

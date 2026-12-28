@@ -9,6 +9,7 @@ import { Chip } from "../../ui/chip";
 import { ErrorSummary, type ErrorSummaryItem } from "../../ui/error-summary";
 import { catalogRefusal, failureText, readFailureText } from "../refusal";
 import { SupportReference } from "./support-reference";
+import { unfocused } from "./announce";
 import { focusStays, outcomeUnknown, recoveryOf } from "./command";
 import { OutcomeLink } from "./outcome-link";
 
@@ -83,6 +84,11 @@ export function CommandError({
     focusedErrors.set(api, focusKey);
     refusal.current?.focus();
   }, [api, focusKey]);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // The form stays closed until the outcome is known, so this is the only way on.
+    if (api && !focusStays.has(api) && unfocused()) checkButton.current?.focus();
+  }, [api]);
   if (!error) return null;
   // The transport and useCommand attach intent keys to commands; a read's operation ID is only a support reference.
   const uncertain = outcomeUnknown(error);
@@ -134,7 +140,7 @@ export function CommandError({
 
   return (
     <Banner ref={refusal} tabIndex={refused ? -1 : undefined} tone={checking ? "info" : "danger"} live={live ?? (checking ? "polite" : "assertive")} title={checking ? t("requestOutcome.checking") : undefined}
-      actions={finish && <Button variant="primary" onClick={finish}>{t("requestOutcome.check")}</Button>}>
+      actions={finish && <Button ref={checkButton} variant="primary" onClick={finish}>{t("requestOutcome.check")}</Button>}>
       {readFailure ? readFailureText(error, own) : api?.status === 0 ? t("common.networkError") : failureText(error, own)}
       {checking && <p>{t("requestOutcome.remedy")}</p>}
       {change && (change.redacted ? <p>{t("requestOutcome.other")}</p> : <>

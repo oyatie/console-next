@@ -42,7 +42,10 @@ test.each(IME)("the grid editor leaves input-method keys %j alone, then commits 
   await page.goto(`${server.resolvedUrls!.local[0]}ime-test?case=grid`);
   const editor = page.getByRole("textbox");
   await element(editor).toBeFocused();
-  for (const key of ["Enter", "Tab", "Escape"]) await editor.dispatchEvent("keydown", { key, ...state });
+  for (const key of ["Enter", "Tab", "Escape"]) {
+    await editor.dispatchEvent("keydown", { key, ...state });
+    await editor.dispatchEvent("keyup", { key, ...state });
+  }
   await element(page.locator("#committed")).toHaveText("0");
   await element(page.locator("#open")).toHaveText("open");
   // Nothing above the editor hears the Escape or the Tab; the grid sees the Enter and must leave what was typed alone.

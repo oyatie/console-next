@@ -2,10 +2,10 @@
 // per-account effective view and the ops holder, backed by generated OpenAPI contracts in @console/api.
 export { ApiError } from "@console/api";
 import { api, assertPasskey, unwrap, type components } from "@console/api";
-import { get, offsetRead, type PathPrefix } from "../../lib/query";
+import { get, offsetRead, read, type PathPrefix } from "../../lib/query";
 import { accountAccessQuery, myAccessQuery } from "../../reference/authz/api";
 import type { Level } from "./domain/grid";
-import type { KindRule, Scope } from "./domain/scope";
+import type { KindRule, Scope, ScopeKind } from "./domain/scope";
 
 type Uuid = string;
 type Ts = string;
@@ -16,7 +16,7 @@ export type Enforcement = components["schemas"]["AccessEnforcement"];
  * ACCOUNT_INACTIVE (a deactivated account uses nothing).
  */
 export type EffectiveState = components["schemas"]["AccessEffectiveEntry"]["enforcement"];
-export type AccessCatalogDomain = { domain: string; grantable: boolean; levels: Level[]; operations: { operation: string; level: Level }[] };
+export type AccessCatalogDomain = { domain: string; grantable: boolean; levels: Level[]; operations: { operation: string; level: Level }[]; enforced?: { level: Level; scope_kinds: ScopeKind[] }[] };
 export type AccessCatalog = { domains: AccessCatalogDomain[]; levels: Level[]; scope_kinds: KindRule[]; reason_domain: "role_change" };
 export type AccessRoleLine = { domain: string; levels: Level[] };
 export type AccessRole = { id: Uuid; name_ko: string; name_en?: string | null; description?: string | null; status: "DRAFT" | "ACTIVE" | "RETIRED"; version: number; lines: AccessRoleLine[]; holder_count: number };
@@ -65,6 +65,8 @@ export const grantsQuery = (by?: { account_id: string } | { role_id: string }) =
     refetchOnMount: "always" as const,
   };
 };
+/** Every grant, those that ended or were taken away included. */
+export const everyGrantQuery = { ...get("/api/v1/access/grants", { params: { query: { include_ended: true } } }), refetchOnMount: "always" as const };
 export const effectiveQuery = accountAccessQuery;
 export const accountQuery = (id: string) => get("/api/v1/access/people/{id}", { params: { path: { id } } });
 
@@ -98,6 +100,15 @@ export const accountPagesQuery = (search = "", limit = 100) => {
 };
 
 export const accountsQuery = { ...get("/api/v1/users", { params: { query: { limit: MAX_DIRECTORY_PAGE_LIMIT } } }), refetchOnMount: "always" as const };
+/** Every account, page after page, for numbers over all of them. */
+export const everyAccountQuery = { ...read("/api/v1/users", async ({ signal } = {}) => {
+  const items: Account[] = [];
+  for (;;) {
+    const page = await unwrap(api.GET("/api/v1/users", { params: { query: directoryQueryParams("", MAX_DIRECTORY_PAGE_LIMIT, items.length) }, signal }));
+    items.push(...page.items);
+    if (!page.items.length || items.length >= page.total) return items;
+  }
+}, "every"), refetchOnMount: "always" as const };
 export const reasonCodesQuery = get("/api/v1/reason-codes", { params: { query: { domain: "role_change" } } });
 
 type RoleLineInput = components["schemas"]["AccessRoleLineInput"];
@@ -132,6 +143,9 @@ export const removeRole = (r: AccessRole, reason: RoleReason) =>
         body: { expected_version: r.version, status: "RETIRED", ...reason },
       }));
 
+/** The roles somebody had before they left one of their jobs stay. */
+export const keepRoles = (accountId: string) =>
+  unwrap(api.POST("/api/v1/access/accounts/{accountId}/keep-roles", { params: { path: { accountId } } }));
 export const previewGrants = (b: Batch) =>
   unwrap(api.POST("/api/v1/access/grants/preview", { body: b as components["schemas"]["AccessGrantBatchRequest"] }));
 export type ApplyGrantsOutcome = components["schemas"]["ApplyGrantsOutcome"];

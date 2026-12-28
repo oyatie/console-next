@@ -21,7 +21,6 @@ import { GroupTransferSheet } from "./group-transfer-sheet";
 import { LifecycleSheet } from "./lifecycle-sheet";
 import { RehireSheet } from "./register-rehire";
 import { ProfileHost } from "./profile-host";
-import { FixHost } from "./fix-host";
 import { CaseSheet } from "./lifecycle-trail";
 import type { Card } from "./use-card";
 import s from "./person.module.css";
@@ -225,11 +224,6 @@ export function CardActions({ c, act, back, onClose, onOpen, onRecorded }: { c: 
   return <>
     {act && <ActHost d={c.d} act={act} back={back} events={c.events} onClose={onClose} onOpen={onOpen} onRecorded={onRecorded} />}
     <ProfileHost d={c.d} act={act} onClose={onClose} />
-    <FixHost c={c} act={act} onClose={onClose} onAct={onOpen} />
     {act?.startsWith("case:") && <CaseSheet id={act.slice(5)} onClose={onClose} />}
   </>;
 }
-
-export { StepForm } from "./exit-axis";
-export { CloseForm } from "./exit-close";
-export { ReportForm } from "./exit-report";

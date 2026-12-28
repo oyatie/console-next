@@ -2,13 +2,13 @@ use crate::authz::authorize_org_manage;
 use crate::error::RestError;
 use axum::http::StatusCode;
 use console_kernel_core::BranchId;
-use console_kernel_core::BranchScope;
 use console_platform_authz::Action;
 use console_platform_authz::Feature;
 use console_platform_authz::Principal;
 use console_platform_authz::Role;
+use console_platform_authz::account_scope;
 use console_platform_authz::authorize;
-use console_platform_authz::authorize_capability;
+use console_platform_authz::permit_company_wide;
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
@@ -32,17 +32,17 @@ pub(crate) fn authorize_user_write(
     authorize_org_manage(principal, Feature::UserManage)?;
 
     if !elevated_role_changes.is_empty() {
-        // Only SUPER_ADMIN holds ElevatedRoleGrant; checked org-globally.
-        return authorize_capability(principal, Action::new(Feature::ElevatedRoleGrant))
+        // These roles reach the whole company, and so must the right to take them away.
+        return permit_company_wide(principal, Feature::ElevatedRoleGrant)
             .map_err(|_| RestError::forbidden("not allowed to change elevated roles"));
     }
 
-    // Non-privileged user: cross-branch principals are already covered by the
+    // Non-privileged user: whoever manages every account is already covered by the
     // UserManage check above; branch-scoped principals must additionally hold
     // SubordinateUserCreate in every branch the membership touches (add OR
     // remove). Union is deliberate: authorizing only the post-state set left
     // removals ungated (console-0lj).
-    if matches!(principal.branch_scope, BranchScope::All) {
+    if account_scope(principal).is_all() {
         return Ok(());
     }
     let mut touched = BTreeSet::new();
@@ -58,16 +58,6 @@ pub(crate) fn authorize_user_write(
         .map_err(|_| RestError::forbidden("not allowed to manage users in that branch"))?;
     }
     Ok(())
-}
-
-/// The accounts a caller may list and open: where its access management (`UserManage`)
-/// authority holds — a role over the caller's scope, a tenant role grant over
-/// the grant's own scope (company-wide = every account) — never the data scope
-/// another grant gives (governance-02: a legal-entity HR grant must not hide the
-/// roleless accounts a company-wide access management grant manages).
-pub(crate) fn account_scope(principal: &Principal) -> BranchScope {
-    crate::me::authz::feature_capability(principal, Feature::UserManage)
-        .map_or_else(|| principal.branch_scope.clone(), |(_, scope)| scope)
 }
 
 /// governance-01 (#19, #18): no preset roles and no title-implied access. An
@@ -176,6 +166,7 @@ mod authorize_user_write_tests {
     use console_kernel_core::UserId;
     use console_platform_authz::Principal;
     use console_platform_authz::Role;
+    use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel};
     use std::collections::BTreeSet;
 
     fn admin_in(branches: impl IntoIterator<Item = BranchId>) -> Principal {
@@ -205,6 +196,50 @@ mod authorize_user_write_tests {
         assert_eq!(err.status, StatusCode::FORBIDDEN);
         assert_eq!(err.code, "forbidden");
         assert_eq!(err.message, "not allowed to manage users in that branch");
+    }
+
+    /// Reading the whole company widens no membership write of somebody who manages logins in one place.
+    #[test]
+    fn a_wider_reading_right_does_not_reach_a_membership_elsewhere() {
+        let (here, there) = (BranchId::new(), BranchId::new());
+        let grants = [Feature::UserManage, Feature::SubordinateUserCreate].map(|feature| {
+            EffectiveFeatureGrant::new(feature, PermissionLevel::Allow, BranchScope::single(here))
+        });
+        let principal = Principal::new(
+            UserId::new(),
+            OrgId::one(),
+            BTreeSet::new(),
+            BranchScope::All,
+        )
+        .with_effective_feature_grants(grants.to_vec());
+        let write =
+            |to: &[BranchId]| authorize_user_write(&principal, &BTreeSet::new(), &[here], to);
+        assert!(write(&[here]).is_ok());
+        assert_eq!(write(&[there]).unwrap_err().status, StatusCode::FORBIDDEN);
+    }
+
+    /// EXECUTIVE and SUPER_ADMIN hold everywhere: account management of one place takes them from nobody.
+    #[test]
+    fn a_role_over_the_whole_company_is_changed_by_a_right_over_the_whole_company() {
+        let here = BranchId::new();
+        let holder = |at: BranchScope| {
+            let grants = [Feature::UserManage, Feature::ElevatedRoleGrant].map(|feature| {
+                EffectiveFeatureGrant::new(feature, PermissionLevel::Allow, at.clone())
+            });
+            Principal::new(UserId::new(), OrgId::one(), BTreeSet::new(), at.clone())
+                .with_effective_feature_grants(grants.to_vec())
+        };
+        let write = |at| {
+            authorize_user_write(
+                &holder(at),
+                &BTreeSet::from([Role::Executive]),
+                &[here],
+                &[here],
+            )
+        };
+        assert!(write(BranchScope::All).is_ok());
+        let refused = write(BranchScope::single(here)).unwrap_err();
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
     }
 
     #[test]

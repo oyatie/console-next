@@ -1,4 +1,5 @@
 use crate::context::request::authenticated_user_context;
+use crate::context::request::session_family_from_headers;
 use crate::dto::passkey::StepUpAssertion;
 use crate::dto::passkey::{PasskeyLabelPolicy, PasskeySummary};
 use crate::error::RestError;
@@ -11,12 +12,12 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use console_kernel_core::{AuditAction, AuditEvent, TraceContext, UserId};
+use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
 use console_platform_db::DbError;
 use console_platform_db::with_audits;
 use console_platform_db::with_org_conn;
 use serde::Deserialize;
-use sqlx::Row;
+use sqlx::{Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -146,6 +147,8 @@ pub(crate) struct DeletePasskeyRequest {
 ///
 /// Step-up: the caller must assert one of their passkeys (UV) in this request, so
 /// a stolen bearer token alone cannot strip a user's credentials.
+///
+/// Every other session ends with it: nothing records which passkey opened which, and a lost phone stays signed in.
 pub(crate) async fn delete_self_passkey(
     State(state): State<AuthRestState>,
     headers: HeaderMap,
@@ -167,26 +170,61 @@ pub(crate) async fn delete_self_passkey(
         )
         .await
         .map_err(step_up_error)?;
+    let session = session_family_from_headers(services, &headers)?;
     let now = OffsetDateTime::now_utc();
 
     with_audits::<_, (), RestError>(&state.pool, org_id, move |tx| {
         Box::pin(async move {
-            let event = console_platform_auth::delete_self_passkey_tx(tx, org_id, user_id, id, now)
-                .await
-                .map_err(|error| match error {
-                    console_platform_auth::AuthError::Kernel(error) => {
-                        RestError::from_kernel(error)
-                    }
-                    console_platform_auth::AuthError::InvalidStoredData(_) => {
-                        RestError::unauthorized("inactive or missing Account")
-                    }
-                    _ => RestError::internal("passkey deletion failed"),
-                })?;
-
-            Ok(((), vec![event]))
+            let refused = |error| match error {
+                console_platform_auth::AuthError::Kernel(error) => RestError::from_kernel(error),
+                console_platform_auth::AuthError::InvalidStoredData(_) => {
+                    RestError::unauthorized("inactive or missing Account")
+                }
+                _ => RestError::internal("passkey deletion failed"),
+            };
+            let removed =
+                console_platform_auth::delete_self_passkey_tx(tx, org_id, user_id, id, now)
+                    .await
+                    .map_err(refused)?;
+            let ended =
+                console_platform_auth::end_own_sessions_tx(tx, org_id, user_id, Some(session), now)
+                    .await
+                    .map_err(refused)?;
+            Ok(((), vec![removed, ended]))
         })
     })
     .await?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The name a person gave a passkey while registering it.
+pub(super) async fn name_new_passkey_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+    passkey: Uuid,
+    label: String,
+    now: OffsetDateTime,
+) -> Result<(), RestError> {
+    sqlx::query("UPDATE auth_webauthn_credentials SET label = $1 WHERE id = $2 AND user_id = $3 AND org_id = $4")
+        .bind(&label)
+        .bind(passkey)
+        .bind(user)
+        .bind(*org.as_uuid())
+        .execute(tx.as_mut())
+        .await
+        .map_err(DbError::Sqlx)?;
+    let audit = AuditEvent::new(
+        Some(UserId::from_uuid(user)),
+        AuditAction::new("auth.passkey.rename").map_err(RestError::from_kernel)?,
+        "auth_webauthn_credential",
+        passkey.to_string(),
+        TraceContext::generate(),
+        now,
+    )
+    .with_org(org)
+    .with_snapshots(None, Some(serde_json::json!({"label": label})));
+    console_platform_db::insert_audit_event(tx, &audit).await?;
+    Ok(())
 }
