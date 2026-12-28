@@ -81,6 +81,33 @@ impl crate::HrService {
     }
 }
 
+/// The second-person facts of a correction, by field: another pay is approved by somebody who may change
+/// it too, everything else by any other holder of the staff record.
+#[derive(Debug, Clone, Copy)]
+pub struct CorrectionHolders {
+    pub record: SecondPersonContext,
+    pub pay: SecondPersonContext,
+}
+
+impl From<SecondPersonContext> for CorrectionHolders {
+    fn from(record: SecondPersonContext) -> Self {
+        Self {
+            record,
+            pay: record,
+        }
+    }
+}
+
+impl CorrectionHolders {
+    pub(crate) fn of(self, field: &str) -> SecondPersonContext {
+        if crate::pay_right::is_pay_field(field) {
+            self.pay
+        } else {
+            self.record
+        }
+    }
+}
+
 /// The BW-29 second-person facts for an org-wide HR act, computed by the
 /// caller (identity's D0.2 count, the resolved `authz.sole_holder.mode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

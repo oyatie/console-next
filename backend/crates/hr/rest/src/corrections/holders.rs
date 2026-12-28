@@ -5,7 +5,7 @@
 //! on identity-adapter (layer-boundary); the HR service takes them as input,
 //! as governance's exception admission does.
 
-use console_hr_adapter_postgres::corrections::SecondPersonContext;
+use console_hr_adapter_postgres::corrections::{CorrectionHolders, SecondPersonContext};
 use console_hr_adapter_postgres::{HrError, HrService};
 use console_identity_adapter_postgres::second_person::{
     SecondPersonQuery, second_person_facts_in_tx,
@@ -41,8 +41,23 @@ pub(crate) async fn second_person_context(
     second_person_holding(hr, principal, policy, &[Feature::EmployeeDirectoryManage]).await
 }
 
-/// [`second_person_context`] for an act whose second person must hold every one of `features`.
-pub(crate) async fn second_person_holding(
+/// The facts for a correction of these fields.
+pub(crate) async fn correction_holders(
+    hr: &HrService,
+    principal: &Principal,
+    policy: Option<SettingKey>,
+    names_pay: bool,
+) -> Result<CorrectionHolders, HrApiError> {
+    let mut holders = CorrectionHolders::from(second_person_context(hr, principal, policy).await?);
+    if names_pay {
+        let both = &[Feature::EmployeeDirectoryManage, Feature::PayrollRunManage];
+        holders.pay = second_person_holding(hr, principal, policy, both).await?;
+    }
+    Ok(holders)
+}
+
+/// The facts for an act whose second person must hold every one of `features`.
+async fn second_person_holding(
     hr: &HrService,
     principal: &Principal,
     policy: Option<SettingKey>,

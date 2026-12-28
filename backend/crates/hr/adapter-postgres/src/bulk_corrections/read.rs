@@ -16,7 +16,7 @@ use super::{
     BulkCorrectionCounts, BulkCorrectionJob, BulkCorrectionPreview, BulkCorrectionRequest,
 };
 use crate::authz::authorize_hr_org_wide;
-use crate::corrections::{SecondPersonContext, in_setup, reason_in_phase};
+use crate::corrections::{CorrectionHolders, in_setup, reason_in_phase};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::requests::note;
 use crate::{HrError, HrService};
@@ -56,9 +56,10 @@ impl HrService {
         &self,
         principal: Principal,
         body: BulkCorrectionRequest,
-        holders: SecondPersonContext,
+        holders: impl Into<CorrectionHolders>,
     ) -> Result<BulkCorrectionPreview, HrError> {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
+        let holders = holders.into();
         let CheckedRequest {
             mut targets,
             reason,

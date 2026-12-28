@@ -105,9 +105,11 @@ pub struct ChangeRequestResponse {
 }
 
 impl ChangeRequestResponse {
-    /// Leaves out the pay asked for: a reviewer without the payroll right neither reads nor decides it.
+    /// Leaves out the pay asked for, and the notes, which may name it: a reviewer without the payroll
+    /// right neither reads nor decides it.
     pub(crate) fn withhold_pay(&mut self) {
         self.can_review = false;
+        (self.note, self.decision_note) = (None, None);
         if let Some(changes) = (self.payload.get_mut("changes")).and_then(Value::as_object_mut) {
             for (field, value) in changes.iter_mut() {
                 if is_pay_field(field) {

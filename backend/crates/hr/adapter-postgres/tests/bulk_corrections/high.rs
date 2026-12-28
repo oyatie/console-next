@@ -1,7 +1,7 @@
 //! High-risk fields in bulk: a BW-17 request per employee when another holder
 //! exists; the sole holder's step-up bound to the preview, or refuse mode.
 
-use console_hr_adapter_postgres::corrections::SecondPersonContext;
+use console_hr_adapter_postgres::corrections::{CorrectionHolders, SecondPersonContext};
 use console_platform_test_support::soft_passkey::passkey_service;
 use http::StatusCode;
 use serde_json::json;
@@ -161,4 +161,61 @@ async fn a_sole_holder_commits_high_fields_with_a_step_up_bound_to_the_preview(p
         count(&pool, "SELECT count(*) FROM employee_corrections WHERE review_required AND batch_id IS NOT NULL").await,
         1
     );
+}
+
+/// Another holder of the staff record who may not change pay is no second person for a pay.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_pay_counts_only_the_second_persons_who_may_decide_it(pool: PgPool) {
+    let w = world(&pool).await;
+    owner(
+        &pool,
+        "WITH hired AS (UPDATE employees SET hire_date = '2024-01-01' WHERE id = $1) \
+         INSERT INTO employee_employment_profiles (org_id, employee_id, base_pay, base_pay_won, pay_unit) \
+         SELECT org_id, id, 3000000, 3000000, 'MONTHLY' FROM employees WHERE id = $1 \
+         ON CONFLICT (employee_id) DO UPDATE SET base_pay = 3000000, base_pay_won = 3000000, pay_unit = 'MONTHLY'",
+        w.in_a,
+    )
+    .await;
+    let holders = CorrectionHolders {
+        record: SECOND,
+        pay: SOLE,
+    };
+    let changes = json!({ "hire_date": "2024-02-01", "base_pay": 3_100_000 });
+    let body = json!({ "rows": [{ "employee_id": w.in_a, "changes": changes }], "reason_code": "DATA_ENTRY_ERROR" });
+    let p = (w
+        .hr
+        .preview_bulk_correction(w.hr(w.hr_one), request(body), holders))
+    .await
+    .unwrap();
+    let paths: Vec<_> = (row(&p, w.in_a).fields.iter())
+        .map(|field| (field.field.as_str(), field.path))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ("base_pay", "SOLE_HOLDER_REVIEW"),
+            ("hire_date", "SECOND_PERSON")
+        ]
+    );
+
+    // One record at a time: with somebody for the date only, the pay asks for the step-up.
+    let at: time::OffsetDateTime =
+        sqlx::query_scalar("SELECT updated_at FROM employees WHERE id = $1")
+            .bind(w.in_a)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let at = at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
+    let one =
+        json!({ "changes": changes, "expected_updated_at": at, "reason_code": "DATA_ENTRY_ERROR" });
+    let one = serde_json::from_value(one).unwrap();
+    let hr = w.hr(w.hr_one);
+    let refused = (w
+        .hr
+        .correct_employee(hr, &passkey_service(), w.in_a, one, holders))
+    .await
+    .unwrap_err();
+    assert_eq!(refused.code, "step_up_required");
 }

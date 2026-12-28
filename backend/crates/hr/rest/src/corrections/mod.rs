@@ -28,7 +28,7 @@ use console_hr_adapter_postgres::registration_void::{
 use console_hr_adapter_postgres::requests::approval_class;
 use console_hr_domain::requests::ChangeRequestKind;
 use console_platform_auth::PasskeyService;
-use console_platform_authz::{Feature, Principal};
+use console_platform_authz::Principal;
 use uuid::Uuid;
 
 use crate::HrApiError;
@@ -124,17 +124,11 @@ async fn correct(
     Path(id): Path<Uuid>,
     Json(body): Json<CorrectEmployeeRequest>,
 ) -> Result<(StatusCode, Json<CorrectionOutcome>), HrApiError> {
-    // Another pay is approved by somebody who may change it too.
-    let features: &[Feature] = if body.changes.keys().any(|field| is_pay_field(field)) {
-        &[Feature::EmployeeDirectoryManage, Feature::PayrollRunManage]
-    } else {
-        &[Feature::EmployeeDirectoryManage]
-    };
-    let holders = holders::second_person_holding(
+    let holders = holders::correction_holders(
         &state.hr,
         &principal,
         approval_class(ChangeRequestKind::ProfileCorrection)?,
-        features,
+        body.changes.keys().any(|field| is_pay_field(field)),
     )
     .await?;
     let outcome = state

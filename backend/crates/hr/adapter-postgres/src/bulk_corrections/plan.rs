@@ -7,13 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use console_hr_domain::corrections::bulk::{FieldPath, RowOutcome, field_path};
 use console_hr_domain::corrections::{CorrectionRoute, route_for_current};
-use console_hr_domain::profile::mask::RevealField;
 use console_platform_authz::Principal;
 use http::StatusCode;
 use serde::Serialize;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use super::recorded::{shown, writes};
 use super::select::{ResolvedRows, RowInput};
 use super::{
     BulkCorrectionCounts, BulkCorrectionField, BulkCorrectionPreview, BulkCorrectionPreviewRow,
@@ -21,7 +21,7 @@ use super::{
 };
 use crate::HrError;
 use crate::corrections::{
-    FieldValue, LockedEmployee, SecondPersonContext, check_against_record, in_setup, read_employee,
+    CorrectionHolders, FieldValue, LockedEmployee, check_against_record, in_setup, read_employee,
     refusal,
 };
 use crate::digest::json_sha256_hex;
@@ -37,34 +37,6 @@ struct PlannedRow<'a> {
 pub(super) struct PlannedWrites<'a> {
     pub head: Option<LockedEmployee>,
     pub writes: Vec<(&'a FieldValue, FieldPath)>,
-}
-
-/// The recorded value of `field` in the form `normalize_value` gives: the
-/// legacy `base_pay` column is NUMERIC(14,2) ("3000000.00") while a
-/// correction carries whole won ("3000000").
-fn stored_form<'a>(field: &str, value: Option<&'a str>) -> Option<&'a str> {
-    match (field, value) {
-        ("base_pay", Some(won)) => Some(won.strip_suffix(".00").unwrap_or(won)),
-        (_, value) => value,
-    }
-}
-
-fn current<'a>(head: &'a LockedEmployee, field: &str) -> Option<&'a str> {
-    stored_form(field, head.current(field))
-}
-
-/// The recorded value as a preview shows it: a field the reveal governs as its mask.
-fn shown(head: &LockedEmployee, field: &str) -> Option<String> {
-    current(head, field).map(|value| {
-        RevealField::from_column(field).map_or_else(|| value.to_owned(), |f| f.masked(value))
-    })
-}
-
-/// Whether `value` is a write: it differs from the record, or it lands on a
-/// value the reveal governs, where dropping it as unchanged would confirm a guess.
-fn writes(head: &LockedEmployee, field: &str, value: Option<&str>) -> bool {
-    let recorded = current(head, field);
-    recorded != value || (recorded.is_some() && RevealField::from_column(field).is_some())
 }
 
 /// The record checks of `values`; when they fail, each value is checked on
@@ -101,7 +73,7 @@ async fn plan_row<'a>(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     input: RowInput<'a>,
-    holders: SecondPersonContext,
+    holders: CorrectionHolders,
     (setup, pay_closed): (bool, bool),
     numbers: &mut BTreeSet<String>,
 ) -> Result<
@@ -155,7 +127,6 @@ async fn plan_row<'a>(
     }
     let values: Vec<FieldValue> = checked.iter().map(|change| change.value.clone()).collect();
     refusals.extend(record_refusals(tx, org, input.employee_id, &head, &values).await?);
-    let high = holders.path();
     let mut writes = Vec::with_capacity(checked.len());
     for change in checked {
         let pair = &change.value;
@@ -164,7 +135,7 @@ async fn plan_row<'a>(
             CorrectionRoute::High if setup => CorrectionRoute::Low,
             route => route,
         };
-        match field_path(route, high) {
+        match field_path(route, holders.of(&pair.0).path()) {
             Some(path) => writes.push((pair, path)),
             None => {
                 let sole = refusal(
@@ -190,7 +161,7 @@ pub(super) async fn plan<'a>(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     inputs: ResolvedRows<'a>,
-    holders: SecondPersonContext,
+    holders: CorrectionHolders,
     reason: &str,
     note: Option<&str>,
 ) -> Result<CorrectionPlan<'a>, HrError> {
@@ -395,13 +366,5 @@ mod tests {
                 .as_ptr(),
             after
         );
-    }
-
-    #[test]
-    fn a_recorded_pay_compares_as_whole_won() {
-        assert_eq!(stored_form("base_pay", Some("3000000.00")), Some("3000000"));
-        assert_eq!(stored_form("base_pay", Some("0.00")), Some("0"));
-        assert_eq!(stored_form("job", Some("1.00")), Some("1.00"));
-        assert_eq!(stored_form("base_pay", None), None);
     }
 }
