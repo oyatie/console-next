@@ -9,7 +9,7 @@ import { RouteFrame } from "../lib/react/route-ready";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
 import { ConsoleShellLazy } from "../experience/pack";
 
-const FormerShell = lazy(screen(() => import("./former-shell")));
+const FormerShell = lazy(screen(() => import("./former-shell").then((m) => ({ default: m.FormerShell }))));
 
 const HandoverShell = lazy(screen(() => import("./handover-shell").then((m) => ({ default: m.HandoverShell }))));
 
