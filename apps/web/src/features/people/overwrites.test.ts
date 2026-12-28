@@ -6,6 +6,7 @@ import { fmtDateTime } from "@console/i18n/format";
 import { correctEmployee, isStale, type CorrectionChanges } from "./api";
 import { correctContact } from "./api/list-entry";
 import type { PersonalFacts } from "./api/record";
+import { staleFields } from "./api/stale-fields";
 import { changedBy, conflictHead } from "./present";
 
 // The server as it is: it judges by the whole record, keeps a ledger row per corrected field, and an event per personnel action.
@@ -176,6 +177,8 @@ test.each([["another field", { name_en: "Yi" }], ["the same field", { phone: "75
   const told = t("empCard.conflict.headOf", { actor: COLLEAGUE, at: fmtDateTime(at()) });
   expect(conflictHead(e, "Phone")).toBe(told);
   expect(changedBy(e)).toBe(told);
+  // A form of several fields then asks about each one typed, whatever the newest audit line happens to hold.
+  expect(staleFields(e)).toEqual([]);
   expect(record).toMatchObject({ phone: "7000", ...theirs });
   expect(attempts).toHaveLength(1);
   await save(at(), { phone: "7403" });
