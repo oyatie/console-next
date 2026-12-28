@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json" with { type: "json" };
-import type { GridRow } from "../api";
+import type { components } from "@console/api/schema";
 import { totals } from "./buckets";
 import { declaredText } from "./day";
 import { valueOf } from "./entry-value";
@@ -14,7 +14,7 @@ const WORD: Record<string, string> = {
 };
 
 /** The text a saved square opens with: one that reads back as the same entry, and "" where the grammar has none. */
-export function cellValue({ entry_kind: kind, segments = [], declared, break_minutes }: GridRow["cells"][number]): string {
+export function cellValue({ entry_kind: kind, segments = [], declared, break_minutes }: components["schemas"]["AttendanceGridCell"]): string {
   if (!kind) return "";
   if (kind !== "DECLARED") return WORD[kind] ?? valueOf({ kind, segments, break_minutes });
   if (!declared) return "";
