@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { CatchBoundary, useLocation, useMatches, useRouterState } from "@tanstack/react-router";
-import { session } from "@console/api";
 import { screen } from "../lib/fonts";
 import { CrashScreen } from "../lib/react/crash-screen";
+import { useFormerUntil } from "../lib/react/former";
+import { useHandover } from "../lib/react/handover";
 import { RouteFrame } from "../lib/react/route-ready";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
 import { ConsoleShellLazy } from "../experience/pack";
-import { screen } from "../lib/fonts";
-import { useFormerUntil } from "../lib/react/former";
 
 const FormerShell = lazy(screen(() => import("./former-shell")));
 
@@ -21,7 +20,7 @@ export function RootShell({ children }: { children: ReactNode }): ReactNode {
   const loading = useRouterState({ select: state => state.isLoading });
   const pending = useMatches({ select: matches => matches.some(match => match.status === "pending") }) && loading;
   const former = useFormerUntil();
-  const handover = useSyncExternalStore(session.subscribe, () => session.handover);
+  const handover = useHandover();
   const shell = former ? <FormerShell>{children}</FormerShell> : handover ? <HandoverShell /> : <ConsoleShellLazy pending={pending}>{children}</ConsoleShellLazy>;
   return <RouteFrame>{inApp ? <CatchBoundary getResetKey={() => href} errorComponent={CrashScreen}>
     <Suspense fallback={<ReadSkeleton />}>{shell}</Suspense>
