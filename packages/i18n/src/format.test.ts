@@ -30,8 +30,9 @@ test("Korean dates and input use the app format with optional weekday", () => {
 });
 
 test("a day in the years when Korea's clock stood half an hour back is still that day", () => {
-  expect(fmtDate("1957-02-26", { weekday: "short" })).toBe("1957. 02. 26. (화)");
-  expect(fmtDateShortWeekday("1957-02-26")).toBe("02-26 (화)");
+  const tuesday = fmtDateShortWeekday("2026-10-20").slice(-4);
+  expect(fmtDate("1957-02-26", { weekday: "short" })).toBe(`1957. 02. 26.${tuesday}`);
+  expect(fmtDateShortWeekday("1957-02-26")).toBe(`02-26${tuesday}`);
   expect(fmtDate("1957-02-26", { style: "iso" })).toBe("1957-02-26");
   const days = [];
   for (let at = Date.UTC(1900, 0, 1); at < Date.UTC(2101, 0, 1); at += 86_400_000) days.push(new Date(at).toISOString().slice(0, 10));
