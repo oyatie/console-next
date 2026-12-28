@@ -43,6 +43,37 @@ const OPEN_AGAIN: &str = "UPDATE users u SET is_active = true
        AND NOT EXISTS (SELECT 1 FROM audit_events later WHERE later.org_id = a.org_id AND later.target_type = 'user'
              AND later.target_id = a.target_id AND later.action = 'user.deactivate' AND later.occurred_at > a.occurred_at))";
 
+/// The case is stamped by the database's clock and a receipt by this server's.
+fn receipts_since(confirmed_at: Timestamp) -> Timestamp {
+    confirmed_at - time::Duration::minutes(5)
+}
+
+/// Whether the exit confirmed at `confirmed_at` took the ops account from the person and nobody has named them again:
+/// taken back, it gives back the login and the roles and not this.
+///
+/// # Errors
+/// A query failure.
+pub async fn ops_holding_ended_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    confirmed_at: Timestamp,
+) -> Result<bool, KernelError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users u JOIN audit_events a ON a.org_id = u.org_id AND a.target_type = 'user'
+                 AND a.target_id = u.id::text AND a.action = 'user.access.end_on_exit' AND a.occurred_at >= $3
+                 AND (a.after_snap ->> 'ops_holding_ended')::boolean
+          WHERE u.org_id = $1 AND NOT u.is_tenant_ops
+            AND (u.employee_id = $2 OR u.employee_id IN (SELECT job FROM person_jobs($1, $2))))",
+    )
+    .bind(org)
+    .bind(employee)
+    .bind(receipts_since(confirmed_at))
+    .fetch_one(tx.as_mut())
+    .await
+    .map_err(db)
+}
+
 /// Give back what the exit confirmed at `confirmed_at` ended for the person behind `employee`, also when another job of
 /// theirs carries the login: its roles get the end they had before, and a login it closed opens again. The passkeys are gone, so the person signs in anew with a new code.
 /// The ops account does not come back by itself: another holder names its holders.
@@ -67,8 +98,7 @@ pub async fn give_back_access(
     .fetch_all(tx.as_mut())
     .await
     .map_err(db)?;
-    // The case is stamped by the database's clock and a receipt by this server's.
-    let since = confirmed_at - time::Duration::minutes(5);
+    let since = receipts_since(confirmed_at);
     let mut events = Vec::new();
     for account in accounts {
         events.extend(open_account(tx, org, employee, account, since, actor, now).await?);
