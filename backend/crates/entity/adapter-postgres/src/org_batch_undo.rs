@@ -193,6 +193,10 @@ pub async fn undo_org_setup_batch_in_tx(
             if let Some(was) = was.filter(|_| !revived) {
                 crate::head_setup::undo(tx, HeadTargetKind::OrgUnit, id, was, today).await?;
             }
+            let since = crate::head_setup::Start {
+                on: since,
+                derived: !revived,
+            };
             crate::org_details::record_head(tx, &run, id, restored, since).await?;
         }
     }

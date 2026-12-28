@@ -9,9 +9,9 @@ use console_entity_domain::head_appointments::HeadTargetKind;
 use console_entity_domain::structure_code::structure_code;
 use console_kernel_core::TenantPhase;
 use serde_json::{Value, json};
-use time::Date;
 use uuid::Uuid;
 
+use crate::head_setup::Start;
 use crate::org_batch::Run;
 use crate::{PgEntityError, Tx};
 
@@ -25,7 +25,7 @@ pub(crate) async fn set(
     attributes: &mut Value,
     code: Option<&str>,
     head: Option<Uuid>,
-) -> Result<Date, PgEntityError> {
+) -> Result<Start, PgEntityError> {
     let code = structure_code(&run.field(i, "code"), code)?;
     if let Some(code) = &code
         && code_taken(tx, code, unit).await?
@@ -42,14 +42,14 @@ pub(crate) async fn set(
         return first_day(tx, run, unit, None).await;
     };
     if attributes["head_employee_id"] == json!(head.to_string()) {
-        return Ok(run.today);
+        return Ok(Start::entered(run.today));
     }
     if !head_available(tx, head).await? {
         return Err(run.refuse(i, "head_employee_id", "head_unavailable"));
     }
     let since = first_day(tx, run, unit, Some(head)).await?;
     attributes["head_employee_id"] = json!(head.to_string());
-    attributes["head_since"] = json!(since.to_string());
+    attributes["head_since"] = json!(since.on.to_string());
     Ok(since)
 }
 
@@ -60,11 +60,11 @@ async fn first_day(
     run: &Run<'_>,
     unit: Option<Uuid>,
     head: Option<Uuid>,
-) -> Result<Date, PgEntityError> {
+) -> Result<Start, PgEntityError> {
     let today = crate::today_kst(tx).await?;
     let opens = match unit {
-        _ if run.admitted.phase != TenantPhase::Setup => return Ok(run.today),
-        Some(_) if run.today < today => return Ok(run.today),
+        _ if run.admitted.phase != TenantPhase::Setup => return Ok(Start::entered(run.today)),
+        Some(_) if run.today < today => return Ok(Start::entered(run.today)),
         Some(unit) => crate::org_batch_date::first_day(tx, unit).await?,
         None => Some(run.today),
     };
@@ -111,7 +111,7 @@ pub(crate) async fn record_head(
     run: &Run<'_>,
     unit: Uuid,
     head: Option<Uuid>,
-    on: Date,
+    start: Start,
 ) -> Result<(), PgEntityError> {
     crate::head_appointments::sync_primary_appointment_in_tx(
         tx,
@@ -119,7 +119,7 @@ pub(crate) async fn record_head(
         HeadTargetKind::OrgUnit,
         unit,
         head,
-        on,
+        start,
         Some(*run.actor.user.as_uuid()),
     )
     .await

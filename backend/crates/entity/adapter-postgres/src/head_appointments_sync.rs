@@ -17,6 +17,7 @@ use time::Date;
 use uuid::Uuid;
 
 use crate::closure::per_record;
+use crate::head_setup::Start;
 use crate::head_timeline::{end_from, lock_target, place_primary};
 use crate::org_tree::{self, Head};
 use crate::org_units::{OrgUnitSetupWritePort, port_refusal};
@@ -32,9 +33,10 @@ pub(crate) async fn sync_primary_appointment_in_tx(
     target_kind: HeadTargetKind,
     target_id: Uuid,
     employee_id: Option<Uuid>,
-    effective_on: Date,
+    start: Start,
     actor_id: Option<Uuid>,
 ) -> Result<(), PgEntityError> {
+    let effective_on = start.on;
     lock_target(tx, target_kind, target_id).await?;
     let Some(emp) = employee_id else {
         return end_from(tx, target_kind, target_id, effective_on, false, false).await;
@@ -69,8 +71,8 @@ pub(crate) async fn sync_primary_appointment_in_tx(
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO org_unit_head_appointments \
-         (id, org_id, target_kind, target_id, employee_id, head_role, valid_from, created_by) \
-         VALUES ($1, $2, $3, $4, $5, 'PRIMARY', $6, $7)",
+         (id, org_id, target_kind, target_id, employee_id, head_role, valid_from, created_by, start_derived) \
+         VALUES ($1, $2, $3, $4, $5, 'PRIMARY', $6, $7, $8)",
     )
     .bind(id)
     .bind(*org_id.as_uuid())
@@ -79,6 +81,7 @@ pub(crate) async fn sync_primary_appointment_in_tx(
     .bind(emp)
     .bind(from)
     .bind(actor_id)
+    .bind(start.derived)
     .execute(tx.as_mut())
     .await?;
     place_primary(tx, target_kind, target_id, from, id).await

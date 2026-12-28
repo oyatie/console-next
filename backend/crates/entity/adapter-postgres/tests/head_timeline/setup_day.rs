@@ -33,6 +33,10 @@ impl Unit {
 
     /// Sets the department's head as the drawer does: no date is asked. Gives the batch.
     async fn set_head(&self, head: Option<Uuid>) -> Uuid {
+        self.set_head_on(head, None).await
+    }
+
+    async fn set_head_on(&self, head: Option<Uuid>, on: Option<Date>) -> Uuid {
         let version: i64 = sqlx::query_scalar(
             "SELECT max(version) FROM org_unit_revisions WHERE org_unit_id = $1",
         )
@@ -47,7 +51,7 @@ impl Unit {
             head_employee_id: head,
         };
         self.store
-            .apply_org_setup_batch(&cmd(&self.actor), vec![details], port())
+            .apply_org_setup_batch_on(&cmd(&self.actor), vec![details], on, port())
             .await
             .unwrap()
             .batch_id
@@ -161,6 +165,41 @@ async fn a_head_entered_without_a_date_leaves_dated_terms_alone(owner: PgPool) {
         vec![dated, next],
         "saved again unchanged"
     );
+}
+
+/// A head recorded with their own first day held the place: another entered without a date follows
+/// them from the day of the entry, and undoing or clearing never says they were not in office.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_head_recorded_with_their_own_date_is_followed_not_taken_back(owner: PgPool) {
+    let dated = d(2023, 1, 2);
+    // Appointed with a date, or named in a dated change of the department.
+    for in_a_batch in [false, true] {
+        let mut u = unit(&owner, &format!("heads-own-date-{in_a_batch}")).await;
+        let yesterday = u.today.previous_day().unwrap();
+        u.started(d(2022, 3, 2)).await;
+        let a = u.hired("a", d(2012, 1, 2)).await;
+        let b = u.hired("b", d(2012, 1, 2)).await;
+        let c = u.hired("c", d(2012, 1, 2)).await;
+        if in_a_batch {
+            u.set_head_on(Some(a), Some(dated)).await;
+        } else {
+            u.primary(HeadTargetKind::OrgUnit, u.unit, a, dated).await;
+        }
+        let second = u.set_head(Some(b)).await;
+        let followed = |head: Uuid| vec![(a, dated, Some(yesterday)), (head, u.today, None)];
+        assert_eq!(u.terms().await.0, followed(b));
+        assert_eq!(u.chart_heads().await.0, Some(b));
+        u.store
+            .undo_org_setup_batch(&cmd(&u.actor), second, port())
+            .await
+            .unwrap();
+        assert_eq!(u.terms().await.0, vec![(a, dated, None)], "undone");
+        u.set_head(Some(b)).await;
+        u.set_head(Some(c)).await;
+        assert_eq!(u.terms().await.0, followed(c), "b was the mistake, not a");
+        u.set_head(None).await;
+        assert_eq!(u.terms().await.0, vec![(a, dated, Some(yesterday))]);
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

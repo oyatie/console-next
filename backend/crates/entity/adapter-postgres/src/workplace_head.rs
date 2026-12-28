@@ -15,6 +15,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::command::{Outcome, claim, finish};
+use crate::head_setup::Start;
 use crate::workplace::{lock_workplace, one_view};
 use crate::{PgEntityError, PgEntityStore, admit, audit, today_kst};
 
@@ -88,12 +89,12 @@ impl PgEntityStore {
                     let (kind, head) = (HeadTargetKind::Workplace, cmd.head_employee_id);
                     crate::head_setup::change(tx, kind, Some(id), opens, head, today).await?
                 } else {
-                    today
+                    Start::entered(today)
                 };
                 let head_since = match cmd.head_employee_id {
                     None => None,
                     Some(emp) if Some(emp) == previous => previous_since.or(Some(today)),
-                    Some(_) => Some(since),
+                    Some(_) => Some(since.on),
                 };
                 sqlx::query(
                     "UPDATE workplaces SET head_employee_id = $2, head_since = $3 WHERE id = $1",
@@ -109,7 +110,10 @@ impl PgEntityStore {
                     HeadTargetKind::Workplace,
                     id,
                     cmd.head_employee_id,
-                    head_since.unwrap_or(today),
+                    Start {
+                        on: head_since.unwrap_or(today),
+                        ..since
+                    },
                     Some(*actor.user.as_uuid()),
                 )
                 .await?;
