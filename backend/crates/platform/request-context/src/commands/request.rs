@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use console_platform_db::idempotency::validate_idempotency_key;
-use http::{HeaderMap, HeaderValue};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -37,14 +35,6 @@ fn redact(value: &mut Value) {
         Value::Array(items) => items.iter_mut().for_each(redact),
         _ => {}
     }
-}
-
-/// The command's key. The handler parses the key this layer compares as text: both read one spelling.
-pub(super) fn one_spelling(headers: &mut HeaderMap) -> Option<String> {
-    let sent = headers.get("idempotency-key")?.to_str().ok()?;
-    let key = validate_idempotency_key(Some(sent)).ok()?;
-    headers.insert("idempotency-key", HeaderValue::from_str(&key).ok()?);
-    Some(key)
 }
 
 pub(super) fn target(path: &str) -> Option<(String, String, Option<Uuid>)> {

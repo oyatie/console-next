@@ -14,8 +14,9 @@ use console_platform_authz::Principal;
 use console_platform_db::{
     command_context,
     command_outcomes::{self, Reservation},
+    idempotency::validate_idempotency_key,
 };
-use http::{Method, StatusCode};
+use http::{HeaderMap, HeaderValue, Method, StatusCode};
 pub use request::fingerprint;
 use request::target;
 use response::{audited_refusal, refusal, with_operation};
@@ -36,6 +37,14 @@ pub struct SupportsDryRun;
 /// An already applied invitation may read its redacted receipt, with fresh step-up.
 #[derive(Clone, Copy)]
 pub struct ReadInviteReceipt;
+
+/// The command's key. The handler parses the key this layer compares as text: both read one spelling.
+fn one_spelling(headers: &mut HeaderMap) -> Option<String> {
+    let sent = headers.get("idempotency-key")?.to_str().ok()?;
+    let key = validate_idempotency_key(Some(sent)).ok()?;
+    headers.insert("idempotency-key", HeaderValue::from_str(&key).ok()?);
+    Some(key)
+}
 
 pub(crate) async fn run(
     pool: &PgPool,
@@ -104,7 +113,7 @@ pub(crate) async fn run(
         .await;
     }
     let sent = request.headers().contains_key("idempotency-key");
-    let key = match request::one_spelling(request.headers_mut()) {
+    let key = match one_spelling(request.headers_mut()) {
         Some(key) => key,
         None if !sent => Uuid::new_v4().to_string(),
         None => {
