@@ -26,9 +26,6 @@ const RULES: [&str; 2] = [
     "audit.permission_change.retention",
 ];
 const BATCH: i32 = 500;
-/// Each emptied row is written anew to the log volume that every customer shares.
-/// shortcut: at most 10,000 rows of a company and rule a night; raise when a backlog takes a month.
-const BATCHES_A_NIGHT: usize = 20;
 
 type Hash = [u8; 32];
 
@@ -158,8 +155,8 @@ async fn read(
         .await?)
 }
 
-/// Empty every row of one company whose retention has passed and that no open review, finding,
-/// evidence or legal hold still needs, as many as one night may take. Returns how many.
+/// Empty the next rows of one company whose retention has passed and that no open review, finding,
+/// evidence or legal hold still needs. Returns how many, and whether more are waiting.
 ///
 /// # Errors
 /// Database failure, or a sealed chain without a signer: a row is never emptied unproven.
@@ -167,18 +164,14 @@ pub async fn empty_expired_rows(
     pool: &PgPool,
     org: OrgId,
     signer: Option<&Arc<dyn SealSigner>>,
-) -> Result<usize, AuditChainError> {
-    let mut total = 0;
+) -> Result<(usize, bool), AuditChainError> {
+    let (mut total, mut more) = (0, false);
     for rule in RULES {
-        for _ in 0..BATCHES_A_NIGHT {
-            let emptied = empty_batch(pool, org, rule, signer.cloned()).await?;
-            total += emptied;
-            if emptied < BATCH as usize {
-                break;
-            }
-        }
+        let emptied = empty_batch(pool, org, rule, signer.cloned()).await?;
+        total += emptied;
+        more |= emptied == BATCH as usize;
     }
-    Ok(total)
+    Ok((total, more))
 }
 
 async fn empty_batch(
@@ -280,41 +273,50 @@ async fn store(
     Ok(())
 }
 
-/// The nightly run over every company, then over the rows that erased companies left. One company's
-/// failure never stops the others, and its rows are tried again the next night.
-pub async fn run_nightly(pool: &PgPool, signer: Option<&Arc<dyn SealSigner>>) {
-    let orgs: Vec<Uuid> = match sqlx::query_scalar("SELECT id FROM platform_list_organizations()")
+/// Every company, and `None` for the rows that removed companies left: what a new day has to go through.
+///
+/// # Errors
+/// Database failure.
+pub async fn everyone(pool: &PgPool) -> Result<Vec<Option<OrgId>>, AuditChainError> {
+    let orgs: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM platform_list_organizations()")
         // rls-arming: ok id-only tenant discovery; every company's rows are emptied under its own scope
         .fetch_all(pool)
-        .await
-    {
-        Ok(orgs) => orgs,
-        Err(error) => {
-            tracing::error!(%error, "audit expiry: companies could not be listed");
-            return;
-        }
-    };
-    for org in orgs {
-        match empty_expired_rows(pool, OrgId::from_uuid(org), signer).await {
-            Ok(0) => {}
-            Ok(rows) => tracing::info!(%org, rows, "audit rows past their retention emptied"),
-            Err(error) => {
-                tracing::error!(%org, %error, "audit rows past their retention could not be emptied");
+        .await?;
+    let mut waiting: Vec<_> = orgs.into_iter().map(OrgId::from_uuid).map(Some).collect();
+    waiting.push(None);
+    Ok(waiting)
+}
+
+/// One batch for each company still waiting; who has more stays in the list for the next tick. Each emptied
+/// row is written anew to the log volume that every customer shares, so a large backlog takes its time. One
+/// company's failure never stops the others, and its rows are tried again the next day.
+pub async fn empty_next(
+    pool: &PgPool,
+    signer: Option<&Arc<dyn SealSigner>>,
+    waiting: &mut Vec<Option<OrgId>>,
+) {
+    for org in std::mem::take(waiting) {
+        let emptied = match org {
+            Some(org) => empty_expired_rows(pool, org, signer).await,
+            None => sqlx::query_scalar::<_, i64>("SELECT audit_empty_erased_rows($1)")
+                .bind(BATCH)
+                // rls-arming: ok SECURITY DEFINER over rows that belong to no company any more
+                .fetch_one(pool)
+                .await
+                .map(|rows| (rows as usize, rows == i64::from(BATCH)))
+                .map_err(Into::into),
+        };
+        match emptied {
+            Ok((rows, more)) => {
+                if rows > 0 {
+                    tracing::info!(?org, rows, more, "audit rows past their retention emptied");
+                }
+                if more {
+                    waiting.push(org);
+                }
             }
-        }
-    }
-    for _ in 0..BATCHES_A_NIGHT {
-        match sqlx::query_scalar::<_, i64>("SELECT audit_empty_erased_rows($1)")
-            .bind(BATCH)
-            // rls-arming: ok SECURITY DEFINER over rows that belong to no company any more
-            .fetch_one(pool)
-            .await
-        {
-            Ok(0) => break,
-            Ok(rows) => tracing::info!(rows, "audit rows of erased companies emptied"),
             Err(error) => {
-                tracing::error!(%error, "audit rows of erased companies could not be emptied");
-                break;
+                tracing::error!(?org, %error, "audit rows past their retention could not be emptied");
             }
         }
     }

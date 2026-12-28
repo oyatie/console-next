@@ -75,7 +75,7 @@ use uuid::Uuid;
 
 mod expiry;
 mod external;
-pub use expiry::{empty_expired_rows, run_nightly};
+pub use expiry::{empty_expired_rows, empty_next, everyone};
 pub use external::{ExternalSealSigner, SealSignTransport};
 
 // ===========================================================================
@@ -551,8 +551,8 @@ impl AuditChainHandle {
 
 /// Spawn the audit worker on the app `console_rt` pool. Ticks every
 /// [`SEAL_TICK_SECS`]; per tick, enumerates tenants and seals one batch per org.
-/// Without a signer nothing is sealed. Once per Korean day it also empties the rows
-/// past their retention.
+/// Without a signer nothing is sealed. Each Korean day it also empties the rows past
+/// their retention, one batch per company and tick.
 /// A backlog larger than `batch_max` drains over subsequent ticks (the watermark
 /// bounds staleness to `seal_lag + tick`). The loop runs until the returned
 /// handle is shut down.
@@ -571,6 +571,7 @@ pub fn spawn(pool: PgPool, signer: Option<Arc<dyn SealSigner>>) -> AuditChainHan
         );
 
         let mut emptied_day = None;
+        let mut waiting = Vec::new();
         loop {
             tokio::select! {
                 changed = shutdown_rx.changed() => {
@@ -585,9 +586,14 @@ pub fn spawn(pool: PgPool, signer: Option<Arc<dyn SealSigner>>) -> AuditChainHan
                     }
                     let today = (OffsetDateTime::now_utc() + Duration::hours(9)).date();
                     if emptied_day != Some(today) {
-                        run_nightly(&pool, signer.as_ref()).await;
-                        emptied_day = Some(today);
+                        match everyone(&pool).await {
+                            Ok(all) => (waiting, emptied_day) = (all, Some(today)),
+                            Err(error) => {
+                                tracing::error!(%error, "audit expiry: companies could not be listed");
+                            }
+                        }
                     }
+                    empty_next(&pool, signer.as_ref(), &mut waiting).await;
                 }
             }
         }

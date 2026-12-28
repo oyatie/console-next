@@ -32,7 +32,7 @@ pub fn owner_only_table_allowlist() -> &'static [(&'static str, &'static str)] {
         ),
         (
             "removed_companies",
-            "retention of the audit rows a removed company left; its tenant is gone, read by the nightly job's function",
+            "retention of the audit rows a removed company left; its tenant is gone, read only by the daily job's function",
         ),
     ]
 }

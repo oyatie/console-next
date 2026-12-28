@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Rows past their retention are emptied by the nightly job, and by nobody else unnoticed.
+//! Rows past their retention are emptied by the daily job, and by nobody else unnoticed.
 use super::*;
-use console_platform_audit_chain::{empty_expired_rows, run_nightly};
+use console_platform_audit_chain::{empty_expired_rows, empty_next, everyone};
 use serde_json::{Value, json};
 
 const TWO_YEARS: i32 = 365 * 2 + 10;
@@ -69,6 +69,7 @@ impl Company {
         empty_expired_rows(&self.rt, self.org(), Some(&self.signer))
             .await
             .unwrap()
+            .0
     }
 
     async fn verdict(&self) -> ChainReportKind {
@@ -174,7 +175,7 @@ async fn a_row_that_somebody_else_emptied_is_found(owner: PgPool) {
     // Whoever writes to the database can run the same steps, but signs with a key of their own.
     let stranger = external_signer_from(Arc::new(CustodyStub::generate()), "external:active");
     let emptied = empty_expired_rows(&c.rt, c.org(), Some(&stranger)).await;
-    assert_eq!(emptied.unwrap(), 1);
+    assert_eq!(emptied.unwrap(), (1, false));
     assert_eq!(c.verdict().await, ChainReportKind::BatchHashMismatch);
 }
 
@@ -262,7 +263,9 @@ async fn a_sealed_chain_without_its_signer_is_left_whole(owner: PgPool) {
         empty_expired_rows(&c.rt, c.org(), signer)
             .await
             .unwrap_err();
-        run_nightly(&c.rt, signer).await;
+        let mut waiting = everyone(&c.rt).await.unwrap();
+        empty_next(&c.rt, signer, &mut waiting).await;
+        assert!(waiting.is_empty(), "tried again the next day");
         assert!(c.whole(id).await);
     }
     assert_eq!(c.verdict().await, ChainReportKind::Ok);
@@ -273,7 +276,7 @@ async fn a_company_sealed_only_later_is_sealed_as_it_is_then(owner: PgPool) {
     let c = Company::new(owner).await;
     let (first, second) = (c.looked(TWO_YEARS).await, c.looked(TWO_YEARS).await);
     let emptied = empty_expired_rows(&c.rt, c.org(), None).await.unwrap();
-    assert_eq!(emptied, 2);
+    assert_eq!(emptied, (2, false));
     let third = c.looked(TWO_YEARS).await;
     assert_eq!(c.empty().await, 1);
     for id in [first, second, third] {
@@ -299,19 +302,32 @@ async fn the_rows_of_an_erased_company_are_emptied_on_their_own_date(owner: PgPo
     .execute(&mut *tx)
     .await
     .unwrap();
+    // More than one batch: the rest waits for the next tick.
+    sqlx::query(
+        "INSERT INTO audit_events (org_id, action, target_type, target_id, trace_id, span_id, occurred_at, created_at)
+         SELECT org_id, action, target_type, n::text, trace_id, span_id, occurred_at, created_at
+           FROM audit_events, generate_series(1, 500) n WHERE id = $1",
+    )
+    .bind(due)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
-    run_nightly(&c.rt, Some(&c.signer)).await;
+    let mut waiting = everyone(&c.rt).await.unwrap();
+    empty_next(&c.rt, Some(&c.signer), &mut waiting).await;
+    assert_eq!(waiting, [None]);
+    empty_next(&c.rt, Some(&c.signer), &mut waiting).await;
+    assert!(waiting.is_empty());
     assert!(!c.whole(due).await);
     assert!(c.whole(later).await);
-    run_nightly(&c.rt, Some(&c.signer)).await;
     let told: Vec<Value> = sqlx::query_scalar(
-        "SELECT after_snap FROM audit_events WHERE org_id = $1 AND action = 'audit.rows.emptied'",
+        "SELECT after_snap FROM audit_events WHERE org_id = $1 AND action = 'audit.rows.emptied' ORDER BY created_at",
     )
     .bind(*OrgId::platform().as_uuid())
     .fetch_all(&c.owner)
     .await
     .unwrap();
-    assert_eq!(told, [json!({"rows": 1})]);
+    assert_eq!(told, [json!({"rows": 500}), json!({"rows": 1})]);
 }
 
 /// The only way to empty a row is the job's function, and that takes no row before its time.

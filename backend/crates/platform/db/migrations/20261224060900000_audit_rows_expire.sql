@@ -113,7 +113,7 @@ COMMENT ON COLUMN audit_events.keep_until IS 'pd:none — no longer written, rem
 ALTER TABLE audit_events ADD COLUMN emptied_at TIMESTAMPTZ;
 COMMENT ON COLUMN audit_events.emptied_at IS 'pd:none — when names, address and device were removed after the retention of the act';
 
--- The signed proof that the nightly job, and nobody else, emptied these rows: the hash each had when
+-- The signed proof that the daily job, and nobody else, emptied these rows: the hash each had when
 -- it was sealed, and the hash it has since. The arrays run in parallel.
 CREATE TABLE audit_expiries (
     id UUID PRIMARY KEY,
