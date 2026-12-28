@@ -11,11 +11,13 @@ use console_platform_test_support::{governed_erase, runtime_role_pool, seed_org_
 use sqlx::{ConnectOptions, postgres::PgPoolOptions};
 use std::sync::Arc;
 
-const EMPTIED: [&str; 5] = [
+const EMPTIED: [&str; 7] = [
     "access.grants.apply",
     "auth.login",
     "auth.logout",
     "auth.otp.signin",
+    "auth.refresh",
+    "auth.refresh.issue",
     "directory.list_read",
 ];
 
@@ -39,7 +41,10 @@ async fn four_years_ago(owner: &PgPool) {
     let looked = get_status(&service, "/api/v1/directory/people", &access).await;
     assert_eq!(looked, StatusCode::OK);
     let again = usernameless_login(&service, &mut passkey, &credential).await;
-    let leaving = json!({ "refresh_token": again.refresh_token });
+    let spent = json!({ "refresh_token": again.refresh_token });
+    let renewed = post_raw(service.clone(), "/api/v1/auth/token/refresh", None, spent).await;
+    let renewed: TokenPairResponse = renewed.into_json(StatusCode::OK).await;
+    let leaving = json!({ "refresh_token": renewed.refresh_token });
     let left = post_raw(service, "/api/v1/auth/logout", None, leaving).await;
     assert_eq!(left.status(), StatusCode::NO_CONTENT);
     with_audits(owner, OrgId::one(), move |_tx| {

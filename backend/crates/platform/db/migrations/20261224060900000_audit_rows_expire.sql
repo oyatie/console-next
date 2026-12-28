@@ -191,7 +191,7 @@ CREATE TRIGGER trg_audit_expiries_no_truncate BEFORE TRUNCATE ON audit_expiries
 CREATE FUNCTION audit_row_rule(p_action TEXT, p_after JSONB) RETURNS TEXT
 LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
     SELECT CASE
-        WHEN p_after ? 'self_read' OR p_action ~ '^auth[.](login|logout|logout[.]everywhere|(otp|recovery_code)[.]signin|device_login[.]consume|session[.]idle_timeout|refresh[.](absolute_ttl_revoked|reuse_detected))$'
+        WHEN p_after ? 'self_read' OR p_action ~ '^auth[.](login|logout|logout[.]everywhere|(otp|recovery_code)[.]signin|device_login[.]consume|session[.]idle_timeout|refresh([.](issue|grace_replay|absolute_ttl_revoked|reuse_detected))?)$'
             THEN 'audit.access_log.retention'
         WHEN p_action ~ '^(access[.](grant|grants|role|invites|request)|access_review|policy[.](role|role_assignment|account)|users?|account_link)[.]'
             THEN 'audit.permission_change.retention'
