@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { Drafts } from "../domain/grid";
+import { parts } from "./attendance-parts";
 import { DaySavePaneBody } from "./day-console-rail";
 import { SaveDock } from "./save-dock";
 import { usePreview } from "./use-preview";
@@ -80,7 +81,8 @@ test("no approval line shows when the preview gives none, as for a person outsid
   expect(html).not.toContain(t("attendance.hours.approves", { open: "2:00" }).split("2:00")[0]);
 });
 
-test("Console day view: the save body inside the record pane adds no landmark of its own", () => {
+test("Console day view: the save body inside the record pane adds no landmark of its own", async () => {
+  await Promise.all(parts.map((fetched) => fetched()));
   const client = new QueryClient();
   const html = renderToStaticMarkup(
     <QueryClientProvider client={client}><DaySavePaneBody kindOf={() => "WORK"} drafts={{ "person|2026-10-06": { value: "=", base: null } }} rows={[]} month="2026-10" onClose={() => {}} onSaved={() => {}} /></QueryClientProvider>,
