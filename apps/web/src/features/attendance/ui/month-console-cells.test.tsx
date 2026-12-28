@@ -40,7 +40,7 @@ test("a day without a record says when its shift starts, or what the rotation ca
 
 test("whoever is still at work shows when they came, and only an owed clock-out is an issue", () => {
   const came = cell({ entry_kind: "CLOCK_IN_ONLY", segments: [{ start: 417, end: 417 }], shift: { start: 420, end: 900 } });
-  expect(consoleCellContent(came)).toBe("6:57–");
+  expect(consoleCellContent(came)).toBe("6:57-");
   expect(renderToStaticMarkup(<>{consoleCellContent({ ...came, marks: ["MISSING_OUT"] })}</>)).toContain("blocking");
 });
 
@@ -57,4 +57,10 @@ test("a day recorded as hours shows them as typed, and a missing schedule does n
   expect(unscheduled).toContain(">10h<");
   expect(unscheduled).not.toContain("blocking");
   expect(html({ ...declared(0, 0, ["NO_SCHEDULE"], "NO_SCHEDULE"), entry_kind: undefined, declared: undefined })).toContain("blocking");
+});
+
+test("somebody at work shows when they came in, and is marked once the clock-out is missed", () => {
+  const came: Partial<Cell> = { entry_kind: "CLOCK_IN_ONLY", segments: [{ start: 480, end: 481 }] };
+  for (const plan_kind of ["WORK", "REST_DAY", "PUBLIC_HOLIDAY"] as const) expect(renderToStaticMarkup(<>{consoleCellContent(cell({ ...came, plan_kind }))}</>)).toBe("8-");
+  expect(renderToStaticMarkup(<>{consoleCellContent(cell({ ...came, marks: ["MISSING_OUT"] }))}</>)).toContain('data-badge="blocking"');
 });

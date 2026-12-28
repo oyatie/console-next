@@ -118,7 +118,7 @@ export const heldRowText = ({ code, message, employee_number, person }: RowFound
 export const recordedText = ({ kind, segments, declared }: Entry) =>
   kind === "CLOCK_IN_ONLY" ? `${clockText(segments[0]?.start ?? 0)}–` : kind === "TIMES" || kind === "DECLARED" ? entryText(kind, segments, declared) : undefined;
 
-/** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", "8h+2 · no clock times", or its kind (absent …). */
+/** A saved entry in words: "07:52–17:04", "07:52 in", "8h+2 · no clock times", or its kind (absent …). */
 export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[], declared?: DeclaredHours, breakMinutes?: number): string {
   if (kind === "TIMES") {
     const spans = segments.map(spanText).join(", ");
@@ -176,7 +176,12 @@ export const ruleText = (h: ContractualHoliday) =>
 export function problemText(row: BoardRow): string {
   const r = row.day.recognition;
   const m = row.day.marks[0];
-  if (!m) return t("attendanceRecords.board.fine", { recognised: duration(r.recognised) });
+  if (!m) {
+    const entry = row.day.entry;
+    if (!entry || entry.kind === "VOID") return "";
+    if (entry.kind === "CLOCK_IN_ONLY") return entryText(entry.kind, entry.segments);
+    return t("attendanceRecords.board.fine", { recognised: duration(r.recognised) });
+  }
   return t(`attendanceRecords.board.why.${m}`, {
     recognised: duration(r.recognised),
     late: duration(r.excess_open ?? r.early_unrecognised + r.late_unrecognised),
@@ -228,6 +233,8 @@ export function closeCheckLabel(c: CloseCheck): string {
   const count = Number(c.note ?? 0);
   if (!Number.isFinite(count)) return c.note ?? c.key;
   if (c.key === "blocking_marks" && c.mark) return t("attendanceClose.check.mark", { mark: t(`attendanceRecords.mark.${c.mark}`), count });
+  // The day page's word for them.
+  if (c.key === "still_working") return `${t("attendanceOverview.day.part.clocked_in")} ${t("attendance.people", { count })}`;
   const id = c.key === "not_already_closed" && !c.ok ? "attendanceClose.check.already_closed" : `attendanceClose.check.${c.key}`;
   return isMessageId(id) ? t(id, { count }) : c.note ?? c.key;
 }

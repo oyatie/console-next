@@ -6,7 +6,6 @@ export const enAttendanceClose = {
   "attendanceClose.check.already_closed": "This month is already closed",
   "attendanceClose.check.blocking_marks": "No blocking marks in the month timesheet",
   "attendanceClose.check.mark": "{mark} in the month timesheet: {count, plural, one {# person-day} other {# person-days}}",
-  "attendanceClose.check.still_working": "At work today: {count, number}",
   "attendanceClose.check.before_start": "Days before the start with nothing recorded: {count, number}",
   "attendanceClose.beforeStart.people": "{names} and {more, number} more",
   "attendanceClose.beforeStart.days": "{days, plural, one {# day} other {# days}} within {range}",

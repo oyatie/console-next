@@ -44,7 +44,7 @@ function input(props: Partial<ComponentProps<typeof DateInput>> = {}) {
     }
   };
   const blur = () => render().props.onBlur!({} as never);
-  const enter = () => render().props.onKeyDown!({ key: "Enter", nativeEvent: {}, preventDefault: vi.fn() } as never);
+  const enter = () => render().props.onKeyDown!({ key: "Enter", nativeEvent: {}, currentTarget: { select: vi.fn() }, preventDefault: vi.fn() } as never);
   return { render, type, blur, enter, onChange };
 }
 

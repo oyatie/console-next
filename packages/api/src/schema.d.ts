@@ -18979,15 +18979,19 @@ export interface components {
             unit_id?: components["schemas"]["Uuid"];
             name: string;
             people: number;
-            /** @description People without a mark who are not on a day off, once there is something to judge: a day with no record yet counts nobody. Older servers counted days off here too. */
+            /** @description People without a mark who are not on a day off, once there is something to judge: somebody at work, or a day with no record yet, counts nobody. Older servers counted days off here too. */
             normal: number;
             no_schedule: number;
             /** @description People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0. */
             rest?: number;
             marks: components["schemas"]["AttendanceMarkCounts"];
             rows: components["schemas"]["AttendanceBoardRow"][];
-            /** @description Rows without a mark folded behind the expand toggle. In a scope of up to 200 people nobody still waiting for a record or a schedule is folded. */
+            /** @description People without a mark whose rows are left out of rows; the rows parameter reads them. */
             hidden: number;
+            /** @description Of the hidden, the people at work. Absent from older servers: read as 0. */
+            clocked_in?: number;
+            /** @description Of the hidden, the people with nothing recorded yet today. Absent from older servers: read as 0. */
+            waiting?: number;
             /** @description People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0. */
             on_leave?: number;
         };
@@ -19058,7 +19062,7 @@ export interface components {
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
-            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who came today and has not left yet, and is absent when there is nobody; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
+            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
             key: string;
             ok: boolean;
             warn?: boolean;
@@ -19562,7 +19566,7 @@ export interface components {
             effective_to?: string | null;
             version: number;
         };
-        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: no record, or a clock-in without its clock-out, on a day that owes neither so far: today or later, or before the company started). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
+        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending. A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
         AttendanceLedger: {
             people: number;
             no_schedule: number;
@@ -19574,6 +19578,7 @@ export interface components {
             trip: number;
             late_or_early: number;
             normal: number;
+            /** @description People whose day owes nothing yet: at work (on the shift that began that day, also after midnight), or with nothing recorded on a day that still runs or before the company started. */
             pending: number;
             /** @description Those of pending who have clocked in. Absent from older servers: read as 0. */
             clocked_in?: number;
@@ -42734,8 +42739,8 @@ export interface operations {
                 cursor?: components["schemas"]["Uuid"];
                 /** @description bound returned rows; omitted preserves the unpaged board */
                 limit?: number;
-                /** @description return every row without folding normal people; existing filters still apply */
-                rows?: "all";
+                /** @description all: every row, none folded; existing filters still apply. Up to 200 people none is folded without it either. clocked_in, waiting, others: only the people the one group of workplace_id and unit_id folds, or would, who are at work, have nothing recorded yet today, or are neither. Without unit_id that is the group of the people without a department. */
+                rows?: "all" | "clocked_in" | "waiting" | "others";
             };
             header?: never;
             path?: never;

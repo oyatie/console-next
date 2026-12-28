@@ -101,7 +101,7 @@ async fn a_company_in_set_up_owes_nothing_until_its_first_record(owner: PgPool) 
     );
     assert_eq!((board.marks.blocking, board.issue_groups.len()), (0, 0));
     assert!(board.groups.iter().all(|g| g.normal == 0));
-    // Each still waits for something, so nobody is folded away; on a Sunday only the one without a schedule does.
+    // Few enough to be named each, on a Sunday too.
     let shown = |b: &DayBoard| {
         let groups = b.groups.iter().map(|g| (g.rows.len(), g.hidden));
         groups.collect::<BTreeSet<_>>()
@@ -109,7 +109,7 @@ async fn a_company_in_set_up_owes_nothing_until_its_first_record(owner: PgPool) 
     assert_eq!(shown(&board), [(2, 0), (1, 0)].into());
     let sunday = query(date!(2026 - 10 - 11));
     let board = w.store.day_board(&w.hr(), sunday).await.unwrap();
-    assert_eq!(shown(&board), [(0, 2), (1, 0)].into());
+    assert_eq!(shown(&board), [(2, 0), (1, 0)].into());
 
     // A day recorded is a day they were at work, so the ones after it are owed; taken back, none is.
     let tuesday = date!(2026 - 10 - 13);

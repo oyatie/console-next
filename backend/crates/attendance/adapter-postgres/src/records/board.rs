@@ -1,5 +1,5 @@
 //! Daily · Simple (A1-day): the partition ledger, then workplace › department groups with
-//! issue rows first and clean rows folded. Groups follow the chart's order
+//! issue rows first, and clean rows folded where there are many. Groups follow the chart's order
 //! (workplace, then its departments in their stored order), never the name.
 
 use std::{
@@ -20,6 +20,7 @@ use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+use super::board_fold::{Folded, folds_into, names_everybody, place};
 use super::board_ledger::{Counted, classify};
 use super::day::{count, day_read};
 use super::decisions::DayRecords;
@@ -41,6 +42,9 @@ pub struct BoardQuery {
     pub issues_only: bool,
     pub no_schedule_only: bool,
     pub all_rows: bool,
+    /// Only the folded people of the one group of `workplace_id` and `unit_id` that are in this part;
+    /// without `unit_id`, its people without a department.
+    pub folded: Option<Folded>,
     pub mark: Option<Mark>,
     pub cursor: Option<Uuid>,
     pub limit: Option<usize>,
@@ -187,9 +191,7 @@ impl PgAttendanceStore {
                     let mut records = DayRecords::load(tx, caller.org_id, from, date, &ids).await?;
                     let part_time = PartTime::load(tx, &ids, lead, date).await?;
                     let judged = date < today;
-                    // A person still waiting for a record or a schedule is no one to fold away as in
-                    // order, while the rows fit one page.
-                    let one_page = people.len() <= super::RECORDS_PAGE_LIMIT;
+                    let everybody = q.all_rows || names_everybody(people.len());
                     let closes = Closes::load(tx).await?;
                     let mut ledger = Ledger::default();
                     let mut marks = MarkCounts::default();
@@ -267,6 +269,8 @@ impl PgAttendanceStore {
                                 marks: MarkCounts::default(),
                                 rows: Vec::new(),
                                 hidden: 0,
+                                clocked_in: 0,
+                                waiting: 0,
                                 on_leave: 0,
                             });
                         if counted == Counted::OnLeave {
@@ -276,19 +280,13 @@ impl PgAttendanceStore {
                         g.people += 1;
                         g.no_schedule += i64::from(row.day.plan.kind == DayKind::NoSchedule);
                         count(&mut g.marks, &row.day.marks, declared(&row.day));
-                        let open = q.unit_id.is_some() && q.unit_id == p.unit;
                         if counted == Counted::DayOff {
                             g.rest += 1;
                         } else if counted == Counted::Subject && row.day.marks.is_empty() {
                             g.normal += 1;
                         }
-                        let whole =
-                            (q.all_rows || one_page && counted == Counted::Open) && !q.issues_only;
-                        if whole || open || !row.day.marks.is_empty() {
-                            g.rows.push(row);
-                        } else {
-                            g.hidden += 1;
-                        }
+                        let part = folds_into(&row.day, counted, date == today, &q);
+                        place(g, row, part, everybody, &q);
                     }
                     let mut groups: Vec<BoardGroup> = groups.into_values().collect();
                     let next_cursor = super::board_page::page(&mut groups, &q);

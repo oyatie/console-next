@@ -6,7 +6,9 @@ import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Browser, type Page, platformFromAddress } from "../../../lib/browser-test";
+import { todayKst } from "../../../lib/pure/today";
 import { fillText } from "../present";
 
 const [fixture] = Object.values(import.meta.glob<string>("./day-console-view.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -168,6 +170,70 @@ test("the scale in the head stands over every row's bar, with the hours beside i
   await element(bars).toHaveCount(2);
   for (const bar of await bars.all()) expect(edges(await bar.boundingBox())).toEqual(scale);
   await element(page.locator("[data-day-row]").first()).toContainText("09:00–18:00");
+}, 60_000);
+
+test("an arrow pressed right after a typed day steps from that day, although the page has yet to follow", async () => {
+  const day = page.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&slow=400`, day);
+  await day.click();
+  await page.keyboard.type("2026-11-02");
+  const next = page.waitForRequest(request => request.url().includes("date=2026-11-03"));
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.nextDay"), exact: true }).click();
+  await next;
+  await element(day).toHaveValue(fmtDate("2026-11-03", { weekday: "short" }));
+}, 60_000);
+
+test("a day the calendar does not have is refused in words, and today stands there", async () => {
+  const day = page.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&date=2026-02-30`, day);
+  await element(page.getByText(t("uiDate.bad.day", { month: 2, day: 30 }))).toBeVisible();
+  await element(day).toHaveValue(fmtDate(todayKst(), { weekday: "short" }));
+}, 60_000);
+
+// Today at ten: Choi and Han are at work, Yoon has nothing recorded, and Seo, at work, belongs to no department.
+test("the people at work open in their group, are typed there, and keep their names when the group is folded again", async () => {
+  const [group] = board.groups, kim = group!.rows[0]!, unit = "00000000-0000-4000-8000-0000000000c1", asked: string[] = [];
+  const at = (n: number, name: string): typeof kim => ({ ...kim, employee_id: `00000000-0000-4000-8000-00000000001${n}`, employee_number: `E-1${n}`, name,
+    day: { ...kim.day, marks: [], entry: { ...entry, kind: "CLOCK_IN_ONLY", segments: [{ start: 540, end: 541 }] } } });
+  const yoon = { ...at(3, "Yoon"), day: { ...kim.day, marks: [] } };
+  const groups: typeof board.groups = [
+    { ...group!, unit_id: unit, name: "Production", people: 4, normal: 0, hidden: 3, clocked_in: 2, waiting: 1, rows: [kim] },
+    { ...group!, unit_id: null, people: 1, normal: 0, hidden: 1, clocked_in: 1, waiting: 0, marks: { blocking: 0, decision: 0, info: 0 }, rows: [] },
+  ];
+  await page.route("**/api/v1/attendance/days?*", route => {
+    const q = new URL(route.request().url()).searchParams, part = q.get("rows");
+    if (part) asked.push(`${part} ${q.get("unit_id")}`);
+    const rows = part === "waiting" ? [yoon] : q.get("unit_id") ? [at(1, "Choi"), at(2, "Han")] : [at(4, "Seo")];
+    return route.fulfill({ json: { ...board, judged: false, ledger: { ...board.ledger, people: 5, normal: 0, pending: 4, clocked_in: 3 },
+      groups: part ? groups.filter(g => g.unit_id === q.get("unit_id")).map(g => ({ ...g, rows })) : groups } });
+  });
+  const line = (part: "clocked_in" | "waiting", count: number) => page.getByRole("button", { name: `${t(`attendanceOverview.day.part.${part}`)} ${t("attendance.people", { count })}`, exact: true });
+  const out = (name: string) => page.getByRole("textbox", { name: t("attendanceRecords.board.out", { name }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, line("clocked_in", 2));
+  await element(line("waiting", 1)).toHaveAttribute("aria-expanded", "false");
+  await line("clocked_in", 2).focus();
+  await page.keyboard.press("Enter");
+  await out("Han").fill("18:00");
+  await element(out("Seo")).toHaveCount(0);
+  await line("clocked_in", 1).click();
+  await element(out("Seo")).toBeVisible();
+  expect(asked).toEqual([`clocked_in ${unit}`, "clocked_in null"]);
+  await line("clocked_in", 2).click();
+  await element(out("Han")).toHaveCount(0);
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true }).click();
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toContainText("Han");
+}, 60_000);
+
+// A day typed for somebody whose line is folded after a reload: the page asks who that is.
+test("a typed day whose person is not on the page still names the person when it is saved", async () => {
+  const [group] = board.groups, kim = group!.rows[0]!;
+  await page.route("**/api/v1/attendance/days?*", route => {
+    const all = new URL(route.request().url()).searchParams.get("rows") === "all";
+    return route.fulfill({ json: { ...board, groups: [{ ...group, hidden: all ? 0 : 1, waiting: all ? 0 : 1, rows: all ? [kim] : [] }] } });
+  });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&typed=${kim.employee_id}`, page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true }));
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true }).click();
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toContainText("Kim");
 }, 60_000);
 
 // Last in the file: its board stays on the page. Half of Choi's day is approved leave, and Han's hours are typed already.

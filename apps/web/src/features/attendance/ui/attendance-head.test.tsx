@@ -51,3 +51,10 @@ test.each([
   renderToStaticMarkup(<AttendanceTabNav tab="schedule" />);
   expect([...opened]).toEqual(tabs.map(tab => ({ ...kept, tab })));
 });
+
+test("the tab named today opens today, whatever day the address holds", () => {
+  opened.length = 0;
+  opened.from = { date: "2026-10-05" };
+  renderToStaticMarkup(<AttendanceTabNav tab="month" />);
+  expect([...opened]).toEqual(tabs.map(tab => tab === "day" ? { tab } : { date: "2026-10-05", tab }));
+});

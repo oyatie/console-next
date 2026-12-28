@@ -174,7 +174,7 @@ async fn day_board_rest_filters_a_mixed_group_only_when_requested(pool: PgPool) 
         day["intervals"]
     );
     for (query, expected_rows, expected_hidden) in [
-        ("", 1, 1),
+        ("", 2, 0),
         ("&rows=all", 2, 0),
         ("&rows=all&no_schedule_only=true", 1, 0),
         ("&rows=all&issues_only=true", 1, 1),

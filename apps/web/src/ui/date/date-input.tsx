@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEventHandler, type Ref, type ReactNode } from "react";
 import { i18n, t } from "@console/i18n";
-import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
+import { fmtDate, fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { CalendarDays } from "lucide-react";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components";
 import { todayKst } from "../../lib/pure/today";
@@ -37,7 +37,8 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
   className?: string;
   disabled?: boolean;
   showErrors?: boolean;
-  displayFormat?: "default" | "short-weekday";
+  /** How the date reads while nobody types in it: as it is typed, or with its weekday, without the year ("short-weekday") or with it. */
+  displayFormat?: "default" | "short-weekday" | "weekday";
   onBlur?: FocusEventHandler<HTMLInputElement>;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
   "aria-describedby"?: string;
@@ -48,6 +49,8 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
   const [text, setText] = useState(() => isDate(value) ? fmtDateInput(value) : value);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  // Enter was pressed on what is no date, and the field still has the focus.
+  const [refused, setRefused] = useState(false);
   const dirty = useRef(false);
   const previousValue = useRef(value);
   const emittedValue = useRef<string | undefined>(undefined);
@@ -57,7 +60,8 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
   const parsed = parseTyped(text);
   const typedDate = "date" in parsed ? parsed.date : "";
   const unavailable = Boolean(typedDate && (!inBounds(typedDate, minimum, maximum) || blocked.has(typedDate)));
-  const problem = showErrors && !editing
+  // Where the caller keeps its date, the text would give way to it before anybody could read or correct it.
+  const problem = showErrors && !editing || refused && isDate(value)
     ? ("bad" in parsed ? typedProblem(parsed) : unavailable ? (blocked.has(typedDate) ? t("uiDate.disabled") : minimum && typedDate < minimum ? minReason ?? t("uiDate.outOfRange") : maximum && typedDate > maximum ? maxReason ?? t("uiDate.outOfRange") : t("uiDate.outOfRange")) : undefined)
     : undefined;
   const problemShown = Boolean(problem);
@@ -71,6 +75,12 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
   const initial = minimum && today < minimum ? minimum : maximum && today > maximum ? maximum : today;
   const selected = isDate(value) && inBounds(value, minimum, maximum) && !blocked.has(value) ? value : undefined;
   const valueTaken = value === "" || selected === value;
+  // Entered, a date with its weekday changes to the text that is typed, chosen whole as before: the next key replaces it.
+  const swapped = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => {
+    swapped.current?.select();
+    swapped.current = null;
+  });
 
   const bounds = `${minimum ?? ""}|${maximum ?? ""}|${[...blocked].sort().join()}`;
   const seenBounds = useRef(bounds);
@@ -84,6 +94,7 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
     }
     dirty.current = false;
     setEditing(false);
+    setRefused(false);
     setText(isDate(value) ? fmtDateInput(value) : value);
     // The text now shows the form's date, so bounds that moved with it have no refused date to hand over.
     seenBounds.current = bounds;
@@ -118,6 +129,7 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
     if (!isDate(next) || !inBounds(next, minimum, maximum) || blocked.has(next)) return;
     dirty.current = false;
     setEditing(false);
+    setRefused(false);
     const formatted = fmtDateInput(next);
     setText(formatted);
     emitDraft(next);
@@ -128,12 +140,13 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
   const type = (draft: string) => {
     dirty.current = true;
     setEditing(true);
+    setRefused(false);
     setText(draft);
     emitDraft(draft);
   };
   const commit = (exitEditing = true) => {
     if (exitEditing) setEditing(false);
-    if (!dirty.current) return;
+    if (!dirty.current) return undefined;
     dirty.current = false;
     const result = parseTyped(text);
     const ok = "date" in result && inBounds(result.date, minimum, maximum) && !blocked.has(result.date);
@@ -144,10 +157,12 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
       if (text.trim() !== "") setEditing(false);
       if (!onDraftChange) emitValue("");
     }
-    onInvalid?.(!ok && text.trim() !== "");
+    const taken = ok || text.trim() === "";
+    onInvalid?.(!taken);
+    return taken;
   };
 
-  const shownText = !editing && displayFormat === "short-weekday" && isDate(value) && !problem ? fmtDateShortWeekday(value) : text;
+  const shownText = !editing && displayFormat !== "default" && isDate(value) && !problem ? (displayFormat === "weekday" ? fmtDate(value, { weekday: "short" }) : fmtDateShortWeekday(value)) : text;
 
   return (
     <div className={s.inputRow}>
@@ -165,19 +180,31 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
         aria-invalid={ariaInvalid || problem ? true : undefined}
         placeholder={t("uiDate.placeholder")}
         value={shownText}
-        onFocus={() => {
-          if (displayFormat === "short-weekday") {
+        // The first press would set the caret in a text that is about to change.
+        onMouseDown={(e) => {
+          if (displayFormat === "default" || disabled || e.currentTarget === document.activeElement) return;
+          e.preventDefault();
+          e.currentTarget.focus();
+        }}
+        onFocus={(e) => {
+          if (displayFormat !== "default") {
             setEditing(true);
-            if (isDate(value)) setText(fmtDateInput(value));
+            if (!isDate(value)) return;
+            setText(fmtDateInput(value));
+            swapped.current = e.currentTarget;
           }
         }}
         onChange={(e) => type(e.target.value)}
         onBlur={(e) => {
           commit(true);
+          setRefused(false);
           onBlur?.(e);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !(e.nativeEvent.isComposing || e.keyCode === 229)) commit(false);
+          if (e.key === "Enter" && !(e.nativeEvent.isComposing || e.keyCode === 229) && commit(false) === false) {
+            setRefused(true);
+            e.currentTarget.select();
+          }
           onKeyDown?.(e);
         }}
       />

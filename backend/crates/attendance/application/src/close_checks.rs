@@ -18,7 +18,7 @@ pub struct CloseChecks {
     /// The grid's blocking marks in the close's scope, counted by mark. `None` for a close
     /// recorded before they were checked; such a snapshot never makes a month ready.
     pub blocking_marks: Option<BTreeMap<Mark, i64>>,
-    /// Who came today and has not left yet.
+    /// Who is still at work, also on a shift that began on an earlier day.
     pub still_working: i64,
     /// Person-days before the company started that are without a record or a schedule: they hold nothing, and the
     /// close names them. `None` for a close recorded before they were counted.

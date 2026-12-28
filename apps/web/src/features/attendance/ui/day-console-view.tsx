@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useId, useMemo, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useLocation } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
@@ -13,7 +13,6 @@ import { useOnline } from "../../../lib/react/use-online";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button";
 import { Segmented } from "../../../ui/button/segmented";
-import { addDays, nextMonday } from "../../../ui/date/days";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { PatternShell } from "../../../ui/patterns/pattern-shell";
@@ -21,27 +20,36 @@ import { dayBoardQuery, treeQuery } from "../api";
 import { dateText, refusalText, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
+import { addDays, isDate, nextMonday, parseTyped } from "../../../ui/date/days";
+import { typedProblem } from "../../../ui/date/date-text";
 import { DayConsoleBody } from "./day-console-body";
 import { DayMoment, MomentField } from "./day-moment";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
+import { useDayParts, useDraftPeople } from "./use-day-parts";
 import { useDrafts } from "./use-drafts";
 import { usePlanKinds } from "./use-plan-kinds";
 import s from "./attendance-console.module.css";
 
+const DateInput = lazy(() => chunk(import("../../../ui/date/date-input")).then((m) => ({ default: m.DateInput })));
 const PersonScheduleSheet = lazy(() => chunk(import("./person-schedule-sheet")).then((m) => ({ default: m.PersonScheduleSheet })));
 const SubstitutionsSheet = lazy(() => chunk(import("./substitutions-sheet")).then((m) => ({ default: m.SubstitutionsSheet })));
 const PunchImportSheet = lazy(() => chunk(import("./punch-import-sheet")).then((m) => ({ default: m.PunchImportSheet })));
 
 const route = getRouteApi("/app/attendance");
+const dayOf = (asked?: string) => asked && isDate(asked) ? asked : todayKst();
 
 export function DayConsoleView() {
   const punchImportEnabled = useReleaseToggle("attendance-punch-import");
   const grammarHintId = useId();
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const date = search.date ?? todayKst();
+  // A day the calendar does not have opens today, and says so.
+  const noDay = typedProblem(parseTyped(search.date ?? ""));
+  const date = dayOf(search.date);
+  // The day asked for, which the page follows a moment later: an arrow pressed in between steps from it.
+  const asked = dayOf(useLocation({ select: (l) => (l.search as { date?: string }).date }));
   const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
   const mark = ATTENDANCE_MARK.values.find(value => value === search.mark);
   const board = useQuery(
@@ -59,9 +67,10 @@ export function DayConsoleView() {
     : search.wp
       ? entityNodes.find(n => n.id === workplaceNodes.find(w => w.id === search.wp)?.parent_id)
       : undefined;
-  const rows = useMemo(() => board.data?.groups.flatMap(g => g.rows) ?? [], [board.data]);
-  const kindOf = usePlanKinds(rows, date);
+  const { parts, rows, toggle } = useDayParts(board.data, date, entityId, search.issues);
   const store = useDrafts(`day:${date}:${entityId ?? ""}`, rows);
+  const people = useDraftPeople(rows, store.drafts, dayBoardQuery(date, undefined, undefined, undefined, undefined, "all", undefined, entityId), Boolean(board.data));
+  const kindOf = usePlanKinds(people, date);
   const online = useOnline();
   const [save, setSave] = useState(false);
   // A link to one person's day opens on recording it.
@@ -82,6 +91,7 @@ export function DayConsoleView() {
 
   const drafts = Object.keys(store.drafts).length;
   const feedback = [
+    noDay,
     drafts > 0 && t("attendanceRecords.toolbar.unsaved", { count: drafts, refused: 0 }),
     note,
     store.problem && t(`attendanceRecords.drafts.${store.problem}`),
@@ -141,7 +151,14 @@ export function DayConsoleView() {
         // A day with no one on it keeps its date and scope, so the way to another day or place stays in the head.
         filters: (
           <div className={s.filterPair}>
-            <PeriodStepper unit="day" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate })} />
+            <PeriodStepper
+              unit="day"
+              variant="boxed"
+              value={asked}
+              onChange={nextDate => go({ date: nextDate })}
+              // What cannot be read as a date changes nothing: left, the field shows the day again.
+              field={<DateInput label={t("uiDate.calendar.label")} value={asked} displayFormat="weekday" showErrors={false} onChange={next => next && go({ date: next })} />}
+            />
             <ScopePicker
               compact
               includeEntities
@@ -260,7 +277,10 @@ export function DayConsoleView() {
           mark={mark}
           entityNodes={entityNodes}
           selectedEntity={selectedEntity}
+          parts={parts}
+          onTogglePart={toggle}
           rows={rows}
+          people={people}
           store={store}
           kindOf={kindOf}
           drafts={drafts}

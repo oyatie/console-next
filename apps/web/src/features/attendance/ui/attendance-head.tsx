@@ -9,7 +9,7 @@ import s from "./attendance-console.module.css";
 
 /** A tab opens fresh: the month, the day and the company stay, the calendar's view and whoever it stood on do not. */
 const toTab = (search: AttendanceSearch, tab: Tab): AttendanceSearch => ({
-  ...search, tab, person: undefined, view: undefined, ...(search.kind !== "LEGAL_ENTITY" && { kind: undefined, id: undefined }),
+  ...search, tab, person: undefined, view: undefined, ...(tab === "day" && { date: undefined }), ...(search.kind !== "LEGAL_ENTITY" && { kind: undefined, id: undefined }),
 });
 
 /**

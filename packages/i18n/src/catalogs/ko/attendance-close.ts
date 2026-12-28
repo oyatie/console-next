@@ -7,7 +7,6 @@ export const koAttendanceClose: Record<keyof typeof enAttendanceClose, string> =
   "attendanceClose.check.already_closed": "이미 마감한 달",
   "attendanceClose.check.blocking_marks": "월간 근무표에 마감을 막는 표시 없음",
   "attendanceClose.check.mark": "월간 근무표 {mark} {count, number}건",
-  "attendanceClose.check.still_working": "오늘 근무 중 {count, number}명",
   "attendanceClose.check.before_start": "시작 전 기록 없는 날 {count, number}건",
   "attendanceClose.beforeStart.people": "{names} 외 {more, number}명",
   "attendanceClose.beforeStart.days": "{range} 중 {days, number}일",

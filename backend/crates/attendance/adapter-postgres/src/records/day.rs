@@ -1,20 +1,22 @@
 //! One person-day evaluated: plan from the work schedule, the current entry, the
 //! recognition and the marks. Every read and the save preview share it.
 
-use super::decisions::DayRecords;
+use super::clocks::kst;
+use super::decisions::{DayDecisions, DayRecords};
 use console_attendance_application::records_read::{
     DayRead, EntryRead, GridCell, GridTotals, MarkCounts, PlanRead, PlannedVsActualRead,
     RecognitionRead,
 };
 use console_attendance_domain::records::{
-    BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, OffWork, PlannedVsActual,
-    RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual, declared_planned_vs_actual,
-    evaluate_declared, evaluate_with_decisions, marks, with_break,
+    BUCKET_KEYS, EntryKind, HalfLeave, IntervalCategory, Mark, OffWork, OpenClockIn,
+    PlannedVsActual, RecognitionInterval, Thresholds, Tone, compute_planned_vs_actual,
+    declared_planned_vs_actual, evaluate_declared, evaluate_with_decisions, marks, open_clock_in,
+    with_break,
 };
 use console_attendance_domain::schedule::{DayKind, DayPlan, Window};
 use sqlx::{Postgres, Transaction};
 use std::collections::HashSet;
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::schedule::ScheduleStoreError;
@@ -49,6 +51,21 @@ pub(crate) fn owes_schedule(off_work: Option<OffWork>, entry: Option<&EntryRead>
 /// a schedule and a clock-out.
 pub(crate) fn counted(day: &Evaluated, entry: &EntryRead) -> bool {
     (day.plan.kind != DayKind::NoSchedule || day.declared) && entry.kind != EntryKind::ClockInOnly
+}
+
+/// Where a clock-in with no clock-out stands at the minute `now` of its date: judged by the plan of
+/// the day and the overtime approved after it. The person, the week and the boards all ask here.
+pub(super) fn stands(
+    plan: Option<&DayPlan>,
+    decisions: Option<&DayDecisions>,
+    clock_in: u16,
+    thresholds: Thresholds,
+    now: i64,
+) -> OpenClockIn {
+    let planned = plan.and_then(|p| p.shift.as_ref()).map(|s| s.end);
+    let approved = decisions.into_iter().flat_map(|d| &d.prior).map(|w| w.end);
+    let end = planned.into_iter().chain(approved).max();
+    open_clock_in(clock_in, end, thresholds.long_span_minutes, now)
 }
 
 /// The people of `people` who owe no schedule on `date`, by [`owes_schedule`].
@@ -147,21 +164,24 @@ pub(crate) fn evaluate_day(
     }
     // A record is owed for a day that has ended, unless leave or a leave of absence took the person off work.
     let off_work = records.off_work.get(&(p.id, date)).copied();
-    let owed = date < today && off_work.is_none();
+    let over = match (kind, segments.first()) {
+        (Some(EntryKind::ClockInOnly), Some(at)) => {
+            let (day, minute) = kst(OffsetDateTime::now_utc());
+            let now = (day - date).whole_minutes() + minute;
+            stands(Some(&plan), Some(decisions), at.start, thresholds, now) != OpenClockIn::AtWork
+        }
+        _ => date < today && off_work.is_none(),
+    };
     let mut marks = marks(
         plan.kind,
         plan.holiday_work,
         recorded,
         &rec,
-        owed,
+        over,
         thresholds,
     );
     if !owes_schedule(off_work, entry) {
         marks.retain(|m| *m != Mark::NoSchedule);
-    }
-    // Clocked in and not yet out is no gap before the day has ended.
-    if date >= today {
-        marks.retain(|m| *m != Mark::MissingOut);
     }
     // What was recorded is judged on any day, and a day the person pressed their clock on is owed on any.
     let not_yet = kind.is_none()

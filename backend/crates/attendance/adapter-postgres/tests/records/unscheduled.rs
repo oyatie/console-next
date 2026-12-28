@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use time::{Duration, macros::date};
 
 use super::save::{cell, save, scheduled};
-use super::support::{TestReads, World, assign, key, office, seed, today};
+use super::support::{TestReads, World, add_people, assign, key, office, today};
 
 /// One person had a schedule in January 2026 and nobody has had one since, so everybody is short of
 /// one: before a company's first schedule nobody would be.
@@ -30,13 +30,7 @@ pub async fn planned_once(w: &World) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn unscheduled_people_are_visible_and_never_normal_at_two_thousand(owner: PgPool) {
     let w = scheduled(owner).await;
-    seed(&w.owner, format!(
-        "WITH added AS (INSERT INTO employees (id, org_id, company, name, position, source_filename, source_sheet, source_row, source_key, hire_date, hire_on, employee_number, employment_status) \
-         SELECT gen_random_uuid(), '{org}', 'Co', '일정대상' || n, '사원', 'console', 'console', n, 'scale-' || n, '2020-01-02', '2020-01-02', 'U-' || n, 'ACTIVE' FROM generate_series(1, 1997) n RETURNING id) \
-         INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, valid_from, cause, actor_id, command_id) \
-         SELECT '{org}', id, '{entity}', '{workplace}', '2020-01-02', 'HIRE', '{actor}', gen_random_uuid() FROM added;",
-        org = w.org, entity = w.entity, workplace = w.workplaces[1], actor = w.admin,
-    )).await;
+    add_people(&w, w.workplaces[1], None, 1997).await;
     let board = w
         .store
         .day_board(

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, useState } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components";
 import { t } from "@console/i18n";
@@ -40,6 +40,8 @@ export type PeriodStepperProps = {
   max?: string;
   /** Accessible group label override (defaults to `attendance.period.label`). */
   label?: string;
+  /** A date field in place of the reading, for a day many steps away. The reading stands there until its script has loaded. */
+  field?: ReactNode;
 };
 
 /** Controlled business period: arrows for the one beside it, a press on the period itself for any other. Callers retain their own scope, URL and unsaved-change behaviour. */
@@ -52,6 +54,7 @@ export function PeriodStepper({
   min,
   max,
   label,
+  field,
 }: PeriodStepperProps) {
   const [open, setOpen] = useState(false);
   const today = todayKst();
@@ -70,6 +73,7 @@ export function PeriodStepper({
     setOpen(false);
     if (next !== value) onChange(next);
   };
+  const reading = <strong className={s.text}>{text}</strong>;
 
   return (
     <div className={s.controls} role="group" aria-label={name}>
@@ -77,14 +81,14 @@ export function PeriodStepper({
         <IconButton size="sm" className={s.stepBtn} label={t(labels[unit][0])} disabled={min !== undefined && value <= min} onClick={() => move(-1)}>
           <ChevronLeft size={16} aria-hidden />
         </IconButton>
-        <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-          <AriaButton type="button" className={s.period} onHoverStart={() => prefetchPicker(unit === "day" || unit === "week")}>
-            <strong className={s.text}>{text}</strong>
-          </AriaButton>
-          <Popover className={s.pop} placement="bottom">
-            <Dialog aria-label={name} className={s.dialog}><LazyPart failed={t("uiDate.period.failed")}><PeriodPicker unit={unit} value={value} current={current} min={min} max={max} onPick={pick} /></LazyPart></Dialog>
-          </Popover>
-        </DialogTrigger>
+        {field ? <div className={s.date}><Suspense fallback={reading}>{field}</Suspense></div> : (
+          <DialogTrigger isOpen={open} onOpenChange={setOpen}>
+            <AriaButton type="button" className={s.period} onHoverStart={() => prefetchPicker(unit === "day" || unit === "week")}>{reading}</AriaButton>
+            <Popover className={s.pop} placement="bottom">
+              <Dialog aria-label={name} className={s.dialog}><LazyPart failed={t("uiDate.period.failed")}><PeriodPicker unit={unit} value={value} current={current} min={min} max={max} onPick={pick} /></LazyPart></Dialog>
+            </Popover>
+          </DialogTrigger>
+        )}
         <IconButton size="sm" className={s.stepBtn} label={t(labels[unit][1])} disabled={max !== undefined && value >= max} onClick={() => move(1)}>
           <ChevronRight size={16} aria-hidden />
         </IconButton>

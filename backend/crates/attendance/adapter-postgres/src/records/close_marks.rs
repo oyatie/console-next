@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use console_attendance_application::{DaysBeforeStart, NamedPerson};
-use console_attendance_domain::records::{EntryKind, Mark, Tone};
+use console_attendance_domain::records::{Mark, Tone, at_work};
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
@@ -22,7 +22,8 @@ use crate::schedule::universe::{Universe, today_kst};
 /// What a month close counts of the days in its scope.
 pub(crate) struct CloseDays {
     pub marks: BTreeMap<Mark, i64>,
-    /// Who came today and has not left yet. The sheet marks nothing, and no close may leave out their hours.
+    /// Who is still at work, also on a shift that began on an earlier day. The sheet marks nothing, and nobody can clock
+    /// out of a closed month.
     pub still_working: i64,
     /// The days before the company started that are without a record or a schedule, the most people first.
     pub before_start: Vec<DaysBeforeStart>,
@@ -64,9 +65,7 @@ pub(crate) async fn close_days(
                     let (from, _, days) = early.unwrap_or((day, day, 0));
                     early = Some((from, day, days + 1));
                 }
-                if day >= today && entry.is_some_and(|e| e.kind == EntryKind::ClockInOnly) {
-                    still_working += 1;
-                }
+                still_working += i64::from(at_work(entry.map(|e| e.kind), &evaluated.marks));
                 for mark in evaluated.marks {
                     if mark.tone_on(evaluated.declared) == Tone::Blocking {
                         *marks.entry(mark).or_insert(0) += 1;

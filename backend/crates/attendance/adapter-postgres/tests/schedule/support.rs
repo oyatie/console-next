@@ -19,6 +19,10 @@ use sqlx::{PgPool, Postgres, Transaction};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
+#[path = "data.rs"]
+mod data;
+pub use data::{add_people, name_everybody, rows};
+
 pub struct World {
     pub owner: PgPool,
     pub store: PgAttendanceStore,
@@ -70,12 +74,6 @@ pub async fn seed(pool: &PgPool, sql: String) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-}
-
-/// Everybody's name is known, as it is for the people a company registers.
-pub async fn name_everybody(pool: &PgPool) {
-    let bind = "SELECT console_bind_employee_person(org_id, id) FROM employees";
-    seed(pool, bind.into()).await;
 }
 
 fn unit(org: Uuid, actor: Uuid, id: Uuid, name: &str, kind: &str, parent: Option<Uuid>) -> String {
@@ -327,11 +325,4 @@ pub fn refused(e: ScheduleStoreError) -> &'static str {
         ScheduleStoreError::Forbidden => "forbidden",
         other => panic!("unexpected {other:?}"),
     }
-}
-
-pub async fn rows(w: &World, table: &str) -> i64 {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
-        .fetch_one(&w.owner)
-        .await
-        .unwrap()
 }

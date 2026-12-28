@@ -3,6 +3,7 @@
 //! Errors share `ScheduleStoreError` and its codes.
 
 mod board;
+mod board_fold;
 mod board_issues;
 mod board_ledger;
 mod board_page;
@@ -48,6 +49,7 @@ pub(crate) mod weekly_limit;
 
 pub(crate) use board::once_per_target;
 pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
+pub use board_fold::Folded;
 pub use grid::GridQuery;
 
 pub const RECORDS_PAGE_LIMIT: usize = 200;

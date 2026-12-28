@@ -24,6 +24,7 @@ Use it in a command strip, toolbar, or mobile statement bar where a page shows o
 | Step buttons | `IconButton` (`size="sm"`) | Steps backward (`ChevronLeft`) or forward (`ChevronRight`) by one unit. |
 | Period | `<button>` with `<strong>` | Tabular-numeral formatted period string (`fmtDate`, `fmtMonth`, or year format). A press opens the picker under it. |
 | Picker | Popover with a dialog | Day and week: a field that takes a typed date, and the calendar. Month: the twelve months, with arrows for the year. Year: twelve years. |
+| Date field | the `field` prop | Takes the period's place where a person goes to a day many steps away. Pass a [`DateInput`](date.md) with `displayFormat="weekday"`, loaded with `lazy`: the period holds its place until then. |
 | Jump button | `Button` (`size="sm"`, `variant="ghost"`) | Optional quick-jump to today / this week / this month / this year when `showCurrent` is true. |
 
 ## Looks and sizes
@@ -87,6 +88,7 @@ Dates are formatted via `fmtDate` and `fmtMonth` from `@console/i18n/format`.
 | `onChange` | yes | `(value: string) => void` |  | Called with the shifted or current ISO period string. |
 | `unit` | yes | `"day" \| "month" \| "week" \| "year"` |  | Calendar granularity stepped by prev/next and current-period jump. |
 | `value` | yes | `string` |  | Current business period (`YYYY-MM-DD`, `YYYY-MM`, or `YYYY`). |
+| `field` | no | `ReactNode` |  | A date field in place of the reading, for a day many steps away. The reading stands there until its script has loaded. |
 | `label` | no | `string` |  | Accessible group label override (defaults to `attendance.period.label`). |
 | `max` | no | `string` |  | The latest period there is, in the form of `value`. |
 | `min` | no | `string` |  | The oldest period there is, in the form of `value`: neither the arrows nor the picker go before it. |
@@ -101,7 +103,7 @@ Dates are formatted via `fmtDate` and `fmtMonth` from `@console/i18n/format`.
 
 | Token | Read by |
 | --- | --- |
-| `--border` | `border`, `border-left`, `border-right` |
+| `--border` | `border`, `border-inline`, `border-left`, `border-right` |
 | `--control-border` | `border` |
 | `--fw-semibold` | `font-weight` |
 | `--muted` | `background` |
@@ -109,13 +111,13 @@ Dates are formatted via `fmtDate` and `fmtMonth` from `@console/i18n/format`.
 | `--radius` | `border-radius` |
 | `--radius-lg` | `border-radius` |
 | `--shadow-pop` | `box-shadow` |
-| `--space-1` | `gap` |
-| `--space-2` | `padding` |
+| `--space-1` | `gap`, `padding` |
+| `--space-2` | `padding`, `width` |
 | `--space-3` | `max-width`, `padding`, `width` |
-| `--space-6` | `min-width` |
-| `--space-half` | `min-height` |
+| `--space-6` | `min-width`, `width` |
+| `--space-half` | `height`, `min-height` |
 | `--surface` | `background` |
-| `--target` | `min-height`, `width` |
+| `--target` | `height`, `min-height`, `width` |
 | `--target-touch` | `width` |
 | `--text-sm` | `font-size` |
 

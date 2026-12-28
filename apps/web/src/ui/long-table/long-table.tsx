@@ -178,6 +178,8 @@ export function LongTable<R>(p: {
   const sel = p.selection;
   const unpickable = new Set(p.unselectable);
   const selected = sel ? shownKeys(sel, loaded) : NONE;
+  // The last tick was taken off in the rows, where the next press may follow at once.
+  const [emptied, setEmptied] = useState(false);
   const toggleLabel = t("uiLongTable.selection.toggleAll", { count: loaded.length, unit: p.countUnit ?? "item" });
   const titleId = (r: R) => `${captionId}-${encodeURIComponent(p.rowId(r))}-title`;
   // Action cells delegate focus to their controls, including when collapsed into a card.
@@ -227,9 +229,6 @@ export function LongTable<R>(p: {
           </Button>
         </div>
       )}
-      {sel && p.onSelectionChange && (
-        <SelectionBar sel={sel} loaded={loaded.length} total={p.total ?? undefined} hasMore={p.hasMore} actions={p.selectionActions} unit={p.countUnit ?? "item"} onChange={p.onSelectionChange} />
-      )}
       {/* A plain box, not React Aria's ResizableTableContainer: that learns a new width a frame late, so the columns moved
           twice when a pane beside the table opened or closed. The layout sizes them from the scroller before that frame paints. */}
       <div>
@@ -267,7 +266,12 @@ export function LongTable<R>(p: {
           // switch React Aria from uncontrolled to controlled.
           selectedKeys={selected === "all" ? selected : new Set([...selected].map(rowKey))}
           // A select-all reaches the rows that can be picked; React Aria answers it as "all" whatever is disabled.
-          onSelectionChange={(keys) => sel && p.onSelectionChange?.(applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), p.unselectable?.length ? loaded.filter(id => !unpickable.has(id)) : loaded))}
+          onSelectionChange={(keys) => {
+            if (!sel) return;
+            const next = applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), p.unselectable?.length ? loaded.filter(id => !unpickable.has(id)) : loaded);
+            setEmptied(next.kind === "ids" && next.ids.size === 0);
+            p.onSelectionChange?.(next);
+          }}
           onRowAction={p.onRowAction && ((k) => p.onRowAction?.(rowId(k)))}
           // Esc never drops a selection that took many clicks to build; the caller's Esc (closing a panel) runs.
           {...({ escapeKeyBehavior: "none" } as object)}
@@ -324,6 +328,9 @@ export function LongTable<R>(p: {
           </TableBody>
         </Table>
       </Virtualizer>
+      {sel && p.onSelectionChange && (
+        <SelectionBar sel={sel} loaded={loaded.length} total={p.total ?? undefined} hasMore={p.hasMore} actions={p.selectionActions} unit={p.countUnit ?? "item"} onChange={p.onSelectionChange} stays={emptied} />
+      )}
       </div>
     </section>
   );
