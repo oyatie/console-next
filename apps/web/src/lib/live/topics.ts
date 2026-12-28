@@ -37,7 +37,8 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   org_change: { detail: "/api/v1/org-changes", paths: ["/api/v1/org-changes", "/api/v1/legal-entities", "/api/v1/me/action-inbox", ...STRUCTURE_READS] },
   entity_setup_batch: { paths: [...ENTITY_READS, ...STRUCTURE_READS] },
   employee: { detail: "/api/v1/employees", paths: ["/api/v1/org-structure", "/api/v1/legal-entities", ...EMPLOYEE_READS, "/api/v1/org-units", "/api/v1/onboarding", "/api/v1/workplaces", "/api/v1/employee-import-runs"] },
-  exit_case: { detail: "/api/v1/hr/exit-cases", paths: [...EMPLOYEE_READS, "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/employee-import-runs"] },
+  // An exit ends the login and its roles, and one taken back returns them.
+  exit_case: { detail: "/api/v1/hr/exit-cases", paths: [...EMPLOYEE_READS, "/api/v1/users", "/api/v1/access", "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/employee-import-runs"] },
   change_request: { paths: ["/api/v1/change-requests", ...EMPLOYEE_READS, "/api/v1/employee-import-runs"] },
   import_run: { paths: [...EMPLOYEE_READS, "/api/v1/employee-import-runs", "/api/v1/org-units", "/api/v1/onboarding"] },
   // A bulk job's batch: its progress, the caller's list of jobs the roster follows it by, and the people it changed (their

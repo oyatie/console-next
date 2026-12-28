@@ -5,12 +5,13 @@ use console_compliance_domain::statutory::StatutoryRegister;
 use console_hr_domain::exits::case::EXIT_CASE_STATUSES;
 use console_hr_domain::text::normalize_enum_text;
 use console_kernel_core::KernelError;
+use console_platform_authz::access::ops_holding_ended_tx;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authz::authorize_hr_scoped;
+use crate::authz::{authorize_hr_case, authorize_hr_scoped};
 use crate::directory::access_log::{
     DirectoryAccess, access_event, access_event_on, actor_employee_id,
 };
@@ -19,6 +20,30 @@ use crate::exits::queries::{ExitCaseFilters, count_filtered_exit_cases, load_exi
 use crate::exits::types::{EmployeeExitCasePage, EmployeeExitCaseResponse, ExitCaseListQuery};
 use crate::metrics::record_hr_read;
 use crate::{HrError, HrService};
+
+/// Whether taking the case back leaves the person without the ops account, said to whoever may take it back.
+async fn ops_holding_ended(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    reader: &Principal,
+    case: &EmployeeExitCaseResponse,
+) -> Result<bool, HrError> {
+    let Some(confirmed) = case.hr_confirmed_at else {
+        return Ok(false);
+    };
+    let (branch, employee) = (case.branch_id, case.employee_id);
+    let may_reject = authorize_hr_case(tx, reader, Feature::ExitCaseHrConfirm, branch, employee)
+        .await
+        .is_ok()
+        || authorize_hr_case(tx, reader, Feature::ExitCaseHqConfirm, branch, employee)
+            .await
+            .is_ok();
+    if !may_reject {
+        return Ok(false);
+    }
+    ops_holding_ended_tx(tx, *reader.org_id.as_uuid(), employee, confirmed)
+        .await
+        .map_err(HrError::from_kernel)
+}
 
 fn exit_branch_scope(principal: &Principal) -> console_kernel_core::BranchScope {
     principal.branch_scope.clone()
@@ -141,6 +166,7 @@ impl HrService {
                 item.settlement_deadlines =
                     Some(settlement_deadlines(&item.effective_exit_date, &register)?);
                 super::payment_plan::expose_plans(tx, &reader, &mut item).await?;
+                item.ops_holding_ended = ops_holding_ended(tx, &reader, &item).await?;
                 Ok((item, vec![event]))
             })
         })

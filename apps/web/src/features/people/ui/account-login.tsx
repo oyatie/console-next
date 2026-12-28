@@ -8,6 +8,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { useCommand } from "../../../lib/react/command";
 import { personName } from "../../../reference/person/present";
 import { Button } from "../../../ui/button/button";
+import { KeyValue } from "../../../ui/key-value/key-value";
 import { checkedOnAccount, mySub, setAccountActive } from "../api";
 import { holdsActive } from "../domain/accounts";
 import { accountRefusal } from "../present";
@@ -46,10 +47,10 @@ function OwnPapers({ u, until, onRecorded }: { u: User; until: string; onRecorde
   });
   return (
     <>
-      <div className="row">
-        <span className="grow">{t("accounts.papers")} <bdi className="num">{t("accounts.papers.until", { date: lastDay(until) })}</bdi></span>
-        <Button variant="ghost-danger" disabled={end.isPending} onClick={() => end.mutate(undefined)}>{t("accounts.papers.end")}</Button>
-      </div>
+      <KeyValue items={[{
+        key: "papers", label: t("accounts.papers"), value: t("accounts.papers.until", { date: lastDay(until) }),
+        action: <Button variant="ghost-danger" disabled={end.isPending} onClick={() => end.mutate(undefined)}>{t("accounts.papers.end")}</Button>,
+      }]} />
       <CommandError error={end.error} own={accountRefusal} />
     </>
   );
