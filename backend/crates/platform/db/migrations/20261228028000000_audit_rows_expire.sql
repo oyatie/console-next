@@ -282,7 +282,7 @@ BEGIN
 END $$;
 
 -- The rows of removed companies belong to no sealed chain any more; the platform's own record says how many.
-CREATE FUNCTION audit_empty_erased_rows() RETURNS BIGINT
+CREATE FUNCTION audit_empty_erased_rows(p_limit INTEGER) RETURNS BIGINT
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     emptied BIGINT;
@@ -292,10 +292,11 @@ BEGIN
             decision_snapshot, emptied_at) =
         (SELECT e.ip, e.user_agent, e.device, e.actor_display, e.reason, e.before_snap, e.after_snap,
                 e.decision_snapshot, e.emptied_at FROM audit_row_emptied(a, now()) e)
-      FROM removed_companies c
-     WHERE a.org_id = c.company_id AND a.emptied_at IS NULL AND a.created_at < now() - interval '2 years'
-       AND a.occurred_at < now() - make_interval(years =>
-           CASE WHEN a.after_snap ? 'self_read' THEN c.access_log_years ELSE c.permission_change_years END);
+     WHERE a.id IN (SELECT r.id FROM removed_companies c JOIN audit_events r ON r.org_id = c.company_id
+        WHERE r.emptied_at IS NULL AND r.created_at < now() - interval '2 years'
+          AND r.occurred_at < now() - make_interval(years =>
+              CASE WHEN r.after_snap ? 'self_read' THEN c.access_log_years ELSE c.permission_change_years END)
+        LIMIT p_limit);
     GET DIAGNOSTICS emptied = ROW_COUNT;
     PERFORM set_config('app.audit_empty', 'off', true);
     IF emptied > 0 THEN
@@ -309,6 +310,6 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION audit_row_rule(TEXT, JSONB), audit_without_text(JSONB), audit_row_emptied(audit_events, TIMESTAMPTZ),
     audit_row_held(UUID, UUID, TIMESTAMPTZ), audit_rows_due(TEXT, INTEGER, UUID[]), audit_empty_rows(TEXT, UUID[]),
-    audit_empty_erased_rows() FROM PUBLIC;
+    audit_empty_erased_rows(INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION audit_rows_due(TEXT, INTEGER, UUID[]), audit_empty_rows(TEXT, UUID[]),
-    audit_empty_erased_rows() TO console_rt;
+    audit_empty_erased_rows(INTEGER) TO console_rt;

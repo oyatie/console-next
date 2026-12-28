@@ -26,6 +26,9 @@ const RULES: [&str; 2] = [
     "audit.permission_change.retention",
 ];
 const BATCH: i32 = 500;
+/// Each emptied row is written anew to the log volume that every customer shares.
+/// shortcut: at most 10,000 rows of a company and rule a night; raise when a backlog takes a month.
+const BATCHES_A_NIGHT: usize = 20;
 
 type Hash = [u8; 32];
 
@@ -156,7 +159,7 @@ async fn read(
 }
 
 /// Empty every row of one company whose retention has passed and that no open review, finding,
-/// evidence or legal hold still needs. Returns how many.
+/// evidence or legal hold still needs, as many as one night may take. Returns how many.
 ///
 /// # Errors
 /// Database failure, or a sealed chain without a signer: a row is never emptied unproven.
@@ -167,7 +170,7 @@ pub async fn empty_expired_rows(
 ) -> Result<usize, AuditChainError> {
     let mut total = 0;
     for rule in RULES {
-        loop {
+        for _ in 0..BATCHES_A_NIGHT {
             let emptied = empty_batch(pool, org, rule, signer.cloned()).await?;
             total += emptied;
             if emptied < BATCH as usize {
@@ -300,15 +303,19 @@ pub async fn run_nightly(pool: &PgPool, signer: Option<&Arc<dyn SealSigner>>) {
             }
         }
     }
-    match sqlx::query_scalar::<_, i64>("SELECT audit_empty_erased_rows()")
-        // rls-arming: ok SECURITY DEFINER over rows that belong to no company any more
-        .fetch_one(pool)
-        .await
-    {
-        Ok(0) => {}
-        Ok(rows) => tracing::info!(rows, "audit rows of erased companies emptied"),
-        Err(error) => {
-            tracing::error!(%error, "audit rows of erased companies could not be emptied");
+    for _ in 0..BATCHES_A_NIGHT {
+        match sqlx::query_scalar::<_, i64>("SELECT audit_empty_erased_rows($1)")
+            // rls-arming: ok SECURITY DEFINER over rows that belong to no company any more
+            .bind(BATCH)
+            .fetch_one(pool)
+            .await
+        {
+            Ok(0) => break,
+            Ok(rows) => tracing::info!(rows, "audit rows of erased companies emptied"),
+            Err(error) => {
+                tracing::error!(%error, "audit rows of erased companies could not be emptied");
+                break;
+            }
         }
     }
 }
