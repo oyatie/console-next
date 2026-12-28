@@ -74,7 +74,7 @@ test("somebody who starts in the month pays its pension from one tick, and no lo
 test("over 60, one tick goes on with the pension and pays all of it", async () => {
   const { page } = h;
   await dropRoutes(page);
-  const over60 = t("payrollRun.exceptions.pensionReason.OVER_60"), report = t("payrollRun.pension.report");
+  const over60 = t("payrollRun.exceptions.pensionReason.OVER_60"), applied = t("payrollRun.pension.applied");
   let wished = false;
   const detail = () => run(wished ? row("NATIONAL_PENSION", 304_000, { by_wish: "AFTER_60" }) : row("NATIONAL_PENSION", 0, { none_because: "OVER_60" }), wished ? 304_000 : 0, row("HEALTH_INSURANCE", 115_040));
   await page.route("**/api/v1/payroll/runs/run?*", route => route.fulfill({ json: detail() }));
@@ -83,10 +83,11 @@ test("over 60, one tick goes on with the pension and pays all of it", async () =
   const pension = page.getByRole("row", { name: t("enum.insurer.NPS") });
   const tick = page.getByRole("switch", { name: t("payrollRun.pension.after60"), exact: true });
   await expect(pension).toContainText(over60, { timeout: 15_000 });
-  await expect(pension).not.toContainText(report);
+  await expect(pension).toContainText(applied);
   await tick.click();
   await expect(pension).toContainText("304,000");
-  await expect(pension).toContainText(report);
+  await expect(pension).toContainText(applied);
+  await expect(pension).not.toContainText(t("payrollRun.pension.report"));
   await expect(pension).not.toContainText(over60);
   await expect(tick).toBeChecked();
 }, 60_000);
@@ -97,14 +98,17 @@ test("over 60 with a pension base, the people picked together get one answer", a
   const sent: { employee_ids: string[]; wished: boolean }[] = [];
   const people = [["a", 304_000], ["b", 285_000], ["c", 190_000]] as const;
   const items = () => people.filter(([id]) => !sent.some(answer => answer.employee_ids.includes(id))).map(([id, won]) => ({ id: `question-${id}`, run_id: "run", line_id: `line-${id}`, employee_id: id,
-    employee_display_name: `Person ${id}`, kind: "ABSENCE_DEDUCTION", severity: "warn", summary_ko: "", status: "OPEN", detail: { pension_not_insured: true, last_reason: null, continues_won: won } }));
+    employee_display_name: `Person ${id}`, kind: "ABSENCE_DEDUCTION", severity: "warn", summary_ko: "", status: "OPEN", detail: { pension_not_insured: true, last_reason: null, continues_won: won, over_65: id === "c" } }));
   const detail = run(row("NATIONAL_PENSION", 0, { none_because: "OVER_60" }), 0, row("HEALTH_INSURANCE", 0));
   await page.route("**/api/v1/payroll/runs/run?*", route => route.fulfill({ json: detail }));
   await page.route("**/api/v1/payroll/runs/run/exceptions?*", route => route.fulfill({ json: { decision_version: `v${sent.length}`, items: items(), total: items().length, open: items().length, limit: 200, offset: 0 } }));
   await page.route("**/api/v1/payroll/runs/run/pension-wish", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: detail }); });
   await page.goto("about:blank");
   await page.goto(`${h.url}#questions`);
-  await expect(page.getByText(t("payrollRun.exceptions.pensionAfter60"), { exact: true })).toHaveCount(3, { timeout: 15_000 });
+  await expect(page.getByText(t("payrollRun.exceptions.pensionAfter60", { age: 60 }), { exact: true })).toHaveCount(2, { timeout: 15_000 });
+  await expect(page.getByText(t("payrollRun.exceptions.pensionAfter60", { age: 65 }), { exact: true })).toHaveCount(1);
+  // What an answer depends on stands once, however many are asked.
+  await expect(page.getByText(t("payrollRun.pension.applied"))).toHaveCount(1);
   await expect(page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: t("payrollRun.pension.continue", { amount: "285,000" }), exact: true }).click();
   await page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectAfter60", { count: 2 }), exact: true }).click();

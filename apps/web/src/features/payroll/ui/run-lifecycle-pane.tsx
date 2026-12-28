@@ -216,7 +216,7 @@ export function RunLifecyclePane({
                             </Link>
                           ))}
                           {exc.detail.continues_won != null && exc.employee_id ? (
-                            <PensionQuestion run={detail.run.id} employees={[exc.employee_id]} won={exc.detail.continues_won} blocked={pending || moving} />
+                            <PensionQuestion run={detail.run.id} employees={[exc.employee_id]} won={exc.detail.continues_won} listed={Boolean(kind)} blocked={pending || moving} />
                           ) : exc.detail.pension_not_insured ? (
                             <UninsuredAnswer last={exc.detail.last_reason} onPick={reason => setPicked({ ...picked, [exc.id]: reason !== exc.detail.last_reason })} blocked={pending || moving} onAnswer={reason =>
                               resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM", reason, expected_version: deciding ?? undefined })} />

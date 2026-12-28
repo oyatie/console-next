@@ -13209,7 +13209,7 @@ export interface paths {
         put?: never;
         /**
          * Record whether people pay a pension they do not owe, and calculate the run with it
-         * @description Hired after the 1st, or hired on it and gone before the last day, somebody owes no pension for the month, and from the month after their 60th birthday none at all, unless they ask to pay it. In the month they start in that is the usual half, after 60 the whole premium. The run keeps the answer through every new calculation; the one after 60 also holds in later runs until another one is recorded or the person is hired again. Where the pension is owed anyway the answer changes nothing. One answer holds for everybody named, or for nobody if one of them is not on the run.
+         * @description Hired after the 1st, or hired on it and gone before the last day, somebody owes no pension for the month, and from the month after their 60th birthday none at all, unless they ask to pay it. In the month they start in that is the usual half, after 60 the whole premium. The run keeps the answer through every new calculation; the one after 60 also holds in later runs until another one is recorded or the person is hired again, and a yes no longer than the month of the 65th birthday, after which the run asks once more. Where the pension is owed anyway the answer changes nothing. One answer holds for everybody named, or for nobody if one of them is not on the run.
          */
         post: operations["recordPayrollPensionWish"];
         delete?: never;
@@ -30838,7 +30838,7 @@ export interface components {
             by_wish?: string;
             /**
              * Format: int64
-             * @description On NATIONAL_PENSION, what somebody over 60 pays if they go on, while their pay states a pension base and nobody has said whether they do. The run asks then, and nothing is taken.
+             * @description On NATIONAL_PENSION, what somebody over 60 pays if they go on, while nobody has said whether they do and their pay states a pension base or they went on until 65. The run asks then, and nothing is taken.
              */
             continues_won?: number;
         };
@@ -31041,9 +31041,11 @@ export interface components {
                 pension_not_insured?: boolean;
                 /**
                  * Format: int64
-                 * @description Beside pension_not_insured, what somebody over 60 whose pay states a pension base pays if they go on. It asks whether they do, which only POST /api/v1/payroll/runs/{id}/pension-wish answers.
+                 * @description Beside pension_not_insured, what somebody over 60 pays if they go on, where their pay states a pension base or they went on until 65. It asks whether they do, which only POST /api/v1/payroll/runs/{id}/pension-wish answers.
                  */
                 continues_won?: number | null;
+                /** @description Beside continues_won, that the month of the 65th birthday, up to which one can apply for it, is over. */
+                over_65?: boolean;
                 /** @description Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a reason keeps it. */
                 last_reason?: string | null;
             } & {

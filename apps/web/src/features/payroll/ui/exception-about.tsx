@@ -19,7 +19,7 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
           { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
     ].join(" · ");
   }
-  if (exc.detail.continues_won != null) return t("payrollRun.exceptions.pensionAfter60");
+  if (exc.detail.continues_won != null) return t("payrollRun.exceptions.pensionAfter60", { age: exc.detail.over_65 ? 65 : 60 });
   if (exc.detail.pension_not_insured) return t("payrollRun.exceptions.pensionNotInsured");
   const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
   if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {

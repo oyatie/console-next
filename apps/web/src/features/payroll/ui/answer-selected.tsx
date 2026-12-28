@@ -35,7 +35,7 @@ export function AnswerSelected({ label, uninsured, own, keep = 0, onKeep, open, 
           <Button size="sm" variant="primary" disabled={pending} onClick={onKeep}>{t("payrollRun.exceptions.keepReasons", { count: keep })}</Button>
         </div>}
         {changed.length > 0 && <div role="status">{t("payrollRun.exceptions.changedSelected", { names: changed.join(", ") })}</div>}
-        {count > 0 && (own ? <div className={s.headActions}>{own}</div> : uninsured ? <div className={s.headActions}><UninsuredAnswer count={count} blocked={pending} onAnswer={why => onAnswer("CONFIRM", why)} /></div> : (
+        {own ? <div className={s.headActions}>{own}</div> : count > 0 && (uninsured ? <div className={s.headActions}><UninsuredAnswer count={count} blocked={pending} onAnswer={why => onAnswer("CONFIRM", why)} /></div> : (
           <>
             <Field label={t("payrollRun.exceptions.reason")} required={null}>
               {props => <TextInput {...props} value={reason} onChange={event => setReason(event.target.value)} />}

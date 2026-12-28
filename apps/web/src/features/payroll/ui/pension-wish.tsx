@@ -15,30 +15,39 @@ const useWish = (run: string, employees: readonly string[]) => useCommand({
   announce: () => t("payrollRun.calculate.done"),
 });
 
+/** After 60 the service bills only whoever applied to it themself. */
+const PensionApplied = () => <div className="muted">{t("payrollRun.pension.applied")}</div>;
+
 /** The wish of one person on their pay: the pension of the month they start in, or going on after 60. */
 export function PensionWish({ run, employee, after60, wished }: { run: string; employee: string; after60: boolean; wished: boolean }) {
   const wish = useWish(run, [employee]);
   return (
     <>
       <Check switch checked={wish.isSending ? !wished : wished} disabled={wish.isPending} onChange={wish.mutate}>{t(after60 ? "payrollRun.pension.after60" : "payrollRun.pension.firstMonth")}</Check>
-      {wished && <span className="muted">{t("payrollRun.pension.report")}</span>}
+      {after60 ? <PensionApplied /> : wished && <span className="muted">{t("payrollRun.pension.report")}</span>}
       <CommandError error={wish.error} own={payrollLifecycleError} />
     </>
   );
 }
 
-/** Over 60 with a pension base on their pay: whether they go on, for one person with what it costs or for several. */
-export function PensionQuestion({ run, employees, won, blocked }: { run: string; employees: readonly string[]; won?: number; blocked: boolean }) {
+/**
+ * Whether somebody over 60 goes on, for one person with what it costs or for several. `listed`: the answer for several
+ * stands above and says what it depends on.
+ */
+export function PensionQuestion({ run, employees, won, listed, blocked }: { run: string; employees: readonly string[]; won?: number; listed?: boolean; blocked: boolean }) {
   const wish = useWish(run, employees);
   const off = blocked || wish.isPending, count = employees.length;
   return (
     <>
-      <Button size="sm" disabled={off} onClick={() => wish.mutate(true)}>
-        {won == null ? t("payrollRun.pension.continueSelected", { count }) : t("payrollRun.pension.continue", { amount: fmtNumber(won) })}
-      </Button>
-      <Button size="sm" disabled={off} onClick={() => wish.mutate(false)}>
-        {won == null ? t("payrollRun.pension.stopSelected", { count }) : t("payrollRun.pension.stop")}
-      </Button>
+      {!listed && <PensionApplied />}
+      {count > 0 && <>
+        <Button size="sm" disabled={off} onClick={() => wish.mutate(true)}>
+          {won == null ? t("payrollRun.pension.continueSelected", { count }) : t("payrollRun.pension.continue", { amount: fmtNumber(won) })}
+        </Button>
+        <Button size="sm" disabled={off} onClick={() => wish.mutate(false)}>
+          {won == null ? t("payrollRun.pension.stopSelected", { count }) : t("payrollRun.pension.stop")}
+        </Button>
+      </>}
       <CommandError error={wish.error} own={payrollLifecycleError} />
     </>
   );
