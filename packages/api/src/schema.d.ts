@@ -30843,6 +30843,8 @@ export interface components {
             /** Format: int64 */
             amount_won: number;
             source_url: string;
+            /** @description On a NATIONAL_PENSION of 0, the reason a date on file gives. NEXT_MONTH, hired after the 1st and so insured from the next month on; OVER_60, the 60th birthday was in an earlier month. */
+            none_because?: string;
         };
         PayrollClosePreflight: {
             checks: components["schemas"]["PayrollPreflightCheck"][];
@@ -31039,6 +31041,10 @@ export interface components {
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
                 }[];
+                /** @description On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension), FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused with 422 pension_under_60 where the birth date on file says the month of the 60th birthday is not over, and holds while there is none, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won) and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then. */
+                pension_not_insured?: boolean;
+                /** @description Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a reason keeps it. */
+                last_reason?: string | null;
             } & {
                 [key: string]: unknown;
             };
@@ -31914,7 +31920,10 @@ export interface components {
                 meal_allowance_won?: number | null;
                 /** Format: int64 */
                 taxable_won?: number | null;
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description The base the national pension is taken on, raised or lowered to the legal limits. 0 says that the person is not insured, so nothing is taken. Left out, it is the pay.
+                 */
                 pension_standard_monthly_income_won?: number | null;
                 /** @description Optional final register controls including retroactive adjustments. An upload whose employee differs is refused, naming the employee. A later calculation that differs blocks that employee's line only. Supply integer won only. */
                 expected_register?: {
@@ -34500,7 +34509,7 @@ export interface components {
         ResolvePayrollExceptionRequest: {
             /** @enum {string} */
             action: "CONFIRM" | "HOLD";
-            /** @description Required for HOLD (a blank reason is rejected with 422). */
+            /** @description Required for HOLD (a blank reason is rejected with 422). With detail.pension_not_insured, one of the reasons listed there. */
             reason?: string;
             /** @description The decision_version of the exceptions the reader saw. A missing one, or one of a run that was calculated again since, is refused with 409 stale_version. */
             expected_version?: string;

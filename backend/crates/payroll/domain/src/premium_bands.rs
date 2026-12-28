@@ -100,3 +100,51 @@ pub(super) fn national_pension_standard_income(declared_won: i64, limit: Monthly
         declared_won - declared_won % 1_000
     }
 }
+
+/// What the premium is taken on. A stated base of 0 is no declared income: the person is not
+/// insured, so nothing is taken and the lower limit does not apply. Unstated, it is the pay.
+pub(super) fn national_pension_basis(
+    declared_won: Option<i64>,
+    remuneration_won: i64,
+    limit: MonthlyBaseLimit,
+) -> i64 {
+    match declared_won {
+        Some(0) => 0,
+        declared => national_pension_standard_income(declared.unwrap_or(remuneration_won), limit),
+    }
+}
+
+/// The monthly income from which somebody under 60 hours a month is insured all the same: the amount the minister
+/// sets under art. 2 no. 4 (d) of the Enforcement Decree of the National Pension Act.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PensionIncomeThreshold {
+    pub period: EffectivePeriod,
+    pub amount_won: i64,
+    pub source_url: &'static str,
+    pub retrieved_on: Date,
+    /// The minister's notice itself has not been read, only what the pension service says of it.
+    pub provisional: bool,
+}
+
+#[must_use]
+pub fn national_pension_income_thresholds() -> Vec<PensionIncomeThreshold> {
+    // Set anew every three years, counted from 2022-07-01; it stayed the same in 2025.
+    vec![PensionIncomeThreshold {
+        period: EffectivePeriod::new(date!(2022 - 01 - 01), Some(date!(2028 - 07 - 01))),
+        amount_won: 2_200_000,
+        source_url: "https://nps.or.kr/pnsinfo/ntpsklg/getOHAF0016M0.do",
+        retrieved_on: date!(2026 - 12 - 28),
+        provisional: true,
+    }]
+}
+
+pub fn national_pension_income_threshold_on(
+    day: Date,
+) -> Result<PensionIncomeThreshold, KernelError> {
+    national_pension_income_thresholds()
+        .into_iter()
+        .find(|threshold| threshold.period.contains(day))
+        .ok_or_else(|| {
+            KernelError::validation(format!("missing pension income threshold for {day}"))
+        })
+}

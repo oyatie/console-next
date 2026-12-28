@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { pensionReason } from "../pension-reason";
 import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
@@ -153,16 +154,10 @@ export function RunPayslipPreview({
     const amt = deductionAmount(line, code);
     if (amt == null) return [];
     const basis = deductionRateBasis(code, line, rates, rateDate(code));
-    const detailText =
-      basis?.kind === "taxable"
-        ? t("payroll.run.rateNote.taxable", { rate: basis.rate })
-        : basis?.kind === "healthInsurance"
-          ? t("payroll.run.rateNote.healthInsurance", { rate: basis.rate })
-          : basis?.kind === "simplifiedTax"
-            ? t("payroll.run.rateNote.simplifiedTax")
-            : basis?.kind === "localIncomeTax"
-              ? t("payroll.run.rateNote.localIncomeTax", { rate: basis.rate })
-              : undefined;
+    // Nothing taken for the pension has a reason, not a rate.
+    const detailText = code === "NATIONAL_PENSION" && amt === 0
+      ? pensionReason(line.deductions?.find(row => row.code === code)?.none_because)
+      : basis ? t(`payroll.run.rateNote.${basis.kind}`, { rate: "rate" in basis ? basis.rate : "" }) : undefined;
     return [
       {
         key: code,

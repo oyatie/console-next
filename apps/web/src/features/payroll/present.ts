@@ -269,10 +269,10 @@ export function payrollLifecycleError(code: string) {
 /** The run changed since the version a decision named. */
 export const isStaleVersion = (error: unknown) => error instanceof ApiError && error.code === "stale_version";
 
-/** Whose pay source an upload refused, and which earning item in it. */
+/** Whose pay source an upload refused, and which earning item in it; or whom an answer cannot stand for, and from which income. */
 export function refusedSource(error: unknown) {
-  const { employee_display_name: name, earning_code: code } = error instanceof ApiError ? error.details : {};
-  return [name, code].filter(part => typeof part === "string").join(" · ");
+  const { employee_display_name: name, earning_code: code, names, insured_from_won: from } = error instanceof ApiError ? error.details : {};
+  return [typeof from === "number" && t("payrollRun.exceptions.insuredFrom", { amount: fmtNumber(from) }), Array.isArray(names) ? names.join(", ") : name, code].filter(part => typeof part === "string").join(" · ");
 }
 
 type EarningItem = NonNullable<PayrollLineSummary["earning_items"]>[number];
