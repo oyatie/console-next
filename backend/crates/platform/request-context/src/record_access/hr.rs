@@ -232,9 +232,9 @@ mod tests {
         let original = json!({"id":id,"employee_id":Uuid::new_v4(),"effective_exit_date":"2026-10-09","site_manager_note":"Public","branch_id":f.branches[1],"settlement_package":package});
         let mut result = original.clone();
         let manager = granted(&f, Feature::ExitSettlementManage, scope);
-        mask_saved_result(&f.rt, &manager, &mut result).await;
+        mask_saved_result(&f.rt, &manager, &json!([]), None, &mut result).await;
         assert_eq!(result, original);
-        mask_saved_result(&f.rt, &p, &mut result).await;
+        mask_saved_result(&f.rt, &p, &json!([]), None, &mut result).await;
         let pay = &result["settlement_package"];
         assert_eq!(
             pay,
@@ -249,7 +249,7 @@ mod tests {
             .unwrap(); // rls-arming: ok owner fixture
         assert!(!reads(&f, &p, kind, &id.to_string()).await);
         result = original;
-        mask_saved_result(&f.rt, &manager, &mut result).await;
+        mask_saved_result(&f.rt, &manager, &json!([]), None, &mut result).await;
         assert_eq!(result["settlement_package"]["figures_withheld"], true);
     }
 
