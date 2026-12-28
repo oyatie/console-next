@@ -170,6 +170,8 @@ export const bootKo: Record<BootMessageId, string> = {
   "auth.login.addressCopied": "복사했습니다",
   "auth.login.noPasskey": "이 기기에서 쓸 수 있는 패스키가 없습니다. 휴대전화 등 다른 기기의 패스키로 로그인할 수 있습니다. 처음이거나 새 휴대전화라면 받은 로그인 코드를 아래에 입력하십시오.",
   "auth.login.stale": "이 로그인으로는 시작할 수 없어 로그아웃했습니다. 패스키가 있으면 패스키로 로그인하고, 없으면 계정을 발급해 준 사람에게 새 로그인 코드를 받으십시오.",
+  "auth.login.signOut.failed": "로그아웃을 완료하지 못했습니다",
+  "auth.login.signOut.retry": "다시 시도",
   "auth.login.cancelled": "등록을 취소했습니다 · 코드는 한 번만 쓸 수 있습니다 · 계정을 발급해 준 사람에게 새 코드를 요청하십시오",
   "auth.login.cancelledUnknown": "등록을 취소했습니다 · 코드는 한 번만 쓸 수 있습니다 · 계정을 발급해 준 사람에게 새 코드를 요청하십시오",
   "auth.login.enrolled": "패스키를 등록했지만 이어서 로그인하지 못했습니다. 아래 “패스키로 로그인”으로 등록한 패스키를 써서 로그인하십시오.",

@@ -14,6 +14,7 @@ import { ownerReplaced } from "../lib/react/draft-owner";
 import { consentDestination, rememberInterrupted } from "../lib/react/session";
 import { IDLE_EXPIRED } from "./idle";
 import { OtherBrowser } from "./other-browser";
+import { OwedSignOut } from "./owed-sign-out";
 import { usePasskeyObstacle } from "./passkey-obstacle";
 import { PublicLinks } from "./public-links";
 import { readHashOtp } from "./sign-in-code";
@@ -168,6 +169,7 @@ export function Login() {
   );
   const notices = (
     <>
+      <OwedSignOut />
       {down ? <Suspense fallback={failed}><UnansweredSignIn>{failed}</UnansweredSignIn></Suspense> : failed}
       {notice && <Banner live="polite" tone={obstacle ? "warn" : "info"} actions={obstacle && obstacle !== "lock" && <OtherBrowser address={address} />}>{notice}</Banner>}
     </>

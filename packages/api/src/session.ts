@@ -341,6 +341,28 @@ export async function authPost<T>(path: string, body?: unknown, bearer = false):
   return data;
 }
 
+let finishing: Promise<boolean> | null = null;
+/**
+ * Sends the sign-out this browser still owes, if any: the cookie outlives a request that was cut off and would sign the
+ * same person in again. False while the server has not answered it; a 401 says that the session is over already.
+ */
+export function finishSignOut(): Promise<boolean> {
+  const debt = platform().owedSignOut;
+  if (!debt?.get()) return Promise.resolve(true);
+  return (finishing ??= authPost("/api/v1/auth/logout")
+    .then(() => true, (e: unknown) => e instanceof ApiError && e.status === 401)
+    .then((done) => {
+      if (done) debt.set(false);
+      return done;
+    })
+    .finally(() => (finishing = null)));
+}
+/** A sign-in's answer: its cookie took the place of the old one, so nothing is owed here any more. */
+export function signedInWith(pair: TokenPair) {
+  platform().owedSignOut?.set(false);
+  session.set(pair);
+}
+
 let inflight: Promise<boolean> | null = null;
 /**
  * Single-flight refresh: concurrent 401s share one rotation, and the platform lock serializes it
@@ -354,6 +376,11 @@ export function refresh({ resumed = false } = {}): Promise<boolean> {
     const p = platform();
     const rotate = async () => {
       const t = p.refresh;
+      if (p.owedSignOut?.get()) {
+        await finishSignOut();
+        if (session.principal) session.expire("session_signed_out_elsewhere");
+        return false;
+      }
       const refresh_token = t.kind === "body" ? await t.load() : undefined;
       if (t.kind === "body" && !refresh_token) return false;
       session.set(await authPost<TokenPair>("/api/v1/auth/token/refresh", { refresh_token }));
@@ -368,16 +395,4 @@ export function refresh({ resumed = false } = {}): Promise<boolean> {
     })
     .finally(() => (inflight = null));
   return inflight;
-}
-
-/** Native transport: the stored refresh token, so logout can revoke its family server-side. */
-export async function storedRefresh(): Promise<string | undefined> {
-  const t = platform().refresh;
-  return t.kind === "body" ? ((await t.load()) ?? undefined) : undefined;
-}
-
-/** Sign-out clears the native keystore copy too. */
-export async function clearStoredRefresh() {
-  const t = platform().refresh;
-  if (t.kind === "body") await t.save(null);
 }

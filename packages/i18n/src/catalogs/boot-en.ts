@@ -169,6 +169,8 @@ export const bootEn = {
   "auth.login.addressCopied": "Copied",
   "auth.login.noPasskey": "There’s no passkey you can use on this device. You can sign in with a passkey on another device, such as your phone. If this is your first time or your phone is new, enter the sign-in code you got below.",
   "auth.login.stale": "This sign-in can’t continue, so you were signed out. Sign in with your passkey if you have one; otherwise ask the person who made your account for a new sign-in code.",
+  "auth.login.signOut.failed": "Sign-out did not finish",
+  "auth.login.signOut.retry": "Try again",
   "auth.login.cancelled": "Registration cancelled · The code works once · Ask the person who made your account for a new code",
   "auth.login.cancelledUnknown": "Registration cancelled · The code works once · Ask the person who made your account for a new code",
   "auth.login.enrolled": "Your passkey is registered, but signing in with it right away didn’t work. Use “Sign in with a passkey” below to sign in with it.",
