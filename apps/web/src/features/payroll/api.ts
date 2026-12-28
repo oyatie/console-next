@@ -169,6 +169,10 @@ export const calculatePayrollRun = (id: string, rows: components["schemas"]["Pay
     ? unwrap(api.POST("/api/v1/payroll/runs/{id}/wage-sources", { params: { path: { id } }, headers: { "idempotency-key": key }, body: { wage_sources: rows } }))
     : unwrap(api.POST("/api/v1/payroll/runs/{id}/calculate", { params: { path: { id } }, headers: { "idempotency-key": key } }));
 
+/** Notes whether somebody pays the pension of the month they start in, and calculates the run with it. */
+export const recordFirstMonthPension = (id: string, body: { employee_id: string; wished: boolean }, key: string) =>
+  unwrap(api.POST("/api/v1/payroll/runs/{id}/first-month-pension", { params: { path: { id } }, headers: { "idempotency-key": key }, body }));
+
 export const payrollOvertimeReceiptsQuery = (id: string, employee_id: string) =>
   get("/api/v1/payroll/runs/{id}/wage-sources", { params: { path: { id }, query: { employee_id } } });
 

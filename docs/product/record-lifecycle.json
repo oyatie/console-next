@@ -8039,6 +8039,7 @@
      "be": [
       "POST /api/v1/payroll/runs/{id}/close-attendance",
       "POST /api/v1/payroll/runs/{id}/calculate",
+      "POST /api/v1/payroll/runs/{id}/first-month-pension",
       "POST /api/v1/payroll/runs/{id}/submit"
      ]
     },

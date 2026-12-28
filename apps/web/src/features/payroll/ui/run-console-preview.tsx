@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { lazy, Suspense } from "react";
+import { chunk } from "../../../lib/chunk-guard";
 import { pensionReason } from "../pension-reason";
 import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
@@ -17,6 +19,9 @@ import {
   DEDUCTION_CODES, blockerCode, deductionAmount, deductionRateBasis, hasBankBlocker, otherPayWon,
   type PayrollLineSummary, type PayrollRates, type PayrollRunDetail,
 } from "../domain/run-register";
+
+// Only for whoever starts in the run's month.
+const FirstMonthPension = lazy(() => chunk(import("./first-month-pension")).then(m => ({ default: m.FirstMonthPension })));
 
 const DEDUCTION_LABEL_KEY = {
   NATIONAL_PENSION: "enum.insurer.NPS",
@@ -154,15 +159,16 @@ export function RunPayslipPreview({
     const amt = deductionAmount(line, code);
     if (amt == null) return [];
     const basis = deductionRateBasis(code, line, rates, rateDate(code));
-    // Nothing taken for the pension has a reason, not a rate.
-    const detailText = code === "NATIONAL_PENSION" && amt === 0
-      ? pensionReason(line.deductions?.find(row => row.code === code)?.none_because)
-      : basis ? t(`payroll.run.rateNote.${basis.kind}`, { rate: "rate" in basis ? basis.rate : "" }) : undefined;
+    // A premium that is not taken has a reason, not a rate.
+    const none = amt === 0 ? line.deductions?.find(row => row.code === code)?.none_because : undefined;
+    const detailText = pensionReason(none)
+      ?? (basis && (amt !== 0 || code !== "NATIONAL_PENSION") ? t(`payroll.run.rateNote.${basis.kind}`, { rate: "rate" in basis ? basis.rate : "" }) : undefined);
+    const mayAsk = code === "NATIONAL_PENSION" && onRecordPay && line.employee_id && (line.pension_first_month || none === "NEXT_MONTH" || none === "UNDER_A_MONTH");
     return [
       {
         key: code,
         label: t(DEDUCTION_LABEL_KEY[code]),
-        detail: detailText,
+        detail: mayAsk ? <>{detailText}<Suspense fallback={null}><FirstMonthPension key={line.id} run={detail.run.id} employee={line.employee_id!} wished={line.pension_first_month ?? false} /></Suspense></> : detailText,
         amount: fmtNumber(amt),
         numericValue: amt,
       },
