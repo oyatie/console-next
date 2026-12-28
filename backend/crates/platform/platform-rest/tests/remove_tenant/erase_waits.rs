@@ -2,7 +2,6 @@
 //! What ends an approval, what makes a due erasure wait, and how long one may take.
 use super::due_erase::{an_hour_later, failure, run_due};
 use super::*;
-use time::Date;
 
 /// An archived company whose erasure two operators asked for and whose waiting time is over.
 async fn due_company(owner: &PgPool, h: &Harness, admin: UserId, slug: &str) -> Uuid {
@@ -79,7 +78,7 @@ async fn a_hold_or_a_kept_record_makes_an_approved_erasure_wait_and_is_named(own
     );
 
     // The date is under test, not the support request it belongs to.
-    let support_record = async |sql: &'static str, until: Date| {
+    let support_record = async |sql: &'static str, until: time::Date| {
         let mut tx = owner.begin().await.unwrap();
         sqlx::query("SET LOCAL session_replication_role = replica")
             .execute(&mut *tx)
