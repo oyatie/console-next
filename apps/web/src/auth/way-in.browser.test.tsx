@@ -120,10 +120,20 @@ test("a lost phone is reported from the sign-in page, with the name already type
   await report.getByRole("textbox", { name: "Sign-in ID" }).fill("nobody@nowhere");
   await report.getByRole("button", { name: "Report", exact: true }).click();
   // The form is gone, so the answer has the focus and is read out.
-  await expect(page.getByText("Until they reset the login it stays as it is, so call them as well.")).toBeFocused();
+  const answer = page.getByText("If this sign-in ID is right");
+  await expect(answer).toBeFocused();
+  await expect(answer).toContainText("nobody@nowhere");
   await expect(page.getByRole("main")).not.toContainText(HELP);
   await expect(report).toHaveCount(0);
-  expect(await page.evaluate(() => (window as unknown as { reported: object }).reported)).toEqual({ identifier: "nobody@nowhere" });
+  const reported = () => page.evaluate(() => (window as unknown as { reported: object }).reported);
+  expect(await reported()).toEqual({ identifier: "nobody@nowhere" });
+  // A slip of the finger is seen in the answer and typed again.
+  await page.getByRole("button", { name: "Type the sign-in ID again" }).click();
+  await expect(report.getByRole("textbox", { name: "Sign-in ID" })).toBeFocused();
+  await report.getByRole("textbox", { name: "Sign-in ID" }).fill("cook@bakery");
+  await report.getByRole("button", { name: "Report", exact: true }).click();
+  await expect(answer).toContainText("cook@bakery");
+  expect(await reported()).toEqual({ identifier: "cook@bakery" });
 });
 
 test("the box for administrators' recovery codes is in nobody else's way", async () => {
