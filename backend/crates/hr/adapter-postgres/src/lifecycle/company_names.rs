@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use console_hr_domain::import::plan::ENTITY_UNDECIDED;
-use console_kernel_core::OrgId;
-use console_platform_db::with_org_conn;
+use console_kernel_core::{AuditAction, AuditEvent, AuditSource, OrgId, TraceContext};
+use console_ontology_canonical_adapter_postgres::employment::name_companies_as_placed;
+use console_platform_db::{with_audits, with_org_conn};
+use serde_json::json;
 use sqlx::PgPool;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{HrError, HrService};
@@ -43,28 +46,26 @@ impl HrService {
     }
 }
 
-/// A person whose company still reads "undecided", or who works for one legal entity under the name of another or an
-/// earlier one, gets the name of the one they are placed at. A text that is no legal entity's name is somebody's own and
-/// stays, as does the name of their time for someone who left.
+/// One tenant's comparison; what it put right is in the audit trail with the number, a day without a finding is not.
 async fn name_as_placed(pool: &PgPool, org: OrgId) -> Result<u64, HrError> {
-    with_org_conn::<_, _, HrError>(pool, org, move |tx| {
+    with_audits::<_, _, HrError>(pool, org, move |tx| {
         Box::pin(async move {
-            let named = sqlx::query(
-                "UPDATE employees e SET company = named.name \
-                   FROM employment_resolved_assignments a \
-                   CROSS JOIN LATERAL (SELECT x.name FROM legal_entity_revisions x \
-                          WHERE x.org_id = a.org_id AND x.legal_entity_id = a.legal_entity_id \
-                          ORDER BY x.effective_from > entity_today(), abs(x.effective_from - entity_today()), x.version DESC \
-                          LIMIT 1) named \
-                  WHERE a.org_id = $1 AND e.org_id = $1 AND e.id = a.employee_id AND e.company <> named.name \
-                    AND (e.company = $2 OR (a.employment_status <> 'EXITED' AND e.company IN ( \
-                          SELECT r.name FROM legal_entity_revisions r WHERE r.org_id = $1)))",
+            let count = name_companies_as_placed(tx, org, ENTITY_UNDECIDED).await?;
+            if count == 0 {
+                return Ok((0, Vec::new()));
+            }
+            let event = AuditEvent::new(
+                None,
+                AuditAction::new("employee.company_name.compare").map_err(HrError::from_kernel)?,
+                "organization",
+                org.as_uuid().to_string(),
+                TraceContext::generate(),
+                OffsetDateTime::now_utc(),
             )
-            .bind(*org.as_uuid())
-            .bind(ENTITY_UNDECIDED)
-            .execute(tx.as_mut())
-            .await?;
-            Ok(named.rows_affected())
+            .with_source(AuditSource::Scheduler)
+            .with_org(org)
+            .with_snapshots(None, Some(json!({ "put_right": count })));
+            Ok((count, vec![event]))
         })
     })
     .await

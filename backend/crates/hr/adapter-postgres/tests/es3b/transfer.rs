@@ -106,6 +106,18 @@ async fn a_company_name_that_is_not_the_placements_is_right_after_the_job(pool: 
         .await
         .unwrap();
     assert_eq!(after_the_job("Old Co").await, (0, "Old Co".to_owned()));
+    let told: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT after_snap FROM audit_events WHERE org_id = $1 AND action = 'employee.company_name.compare'",
+    )
+    .bind(f.org)
+    .fetch_all(&f.owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        told,
+        vec![serde_json::json!({ "put_right": 1 }); 3],
+        "only a finding is recorded"
+    );
 }
 
 /// A transfer recorded while nobody had decided the legal entity, undone after it was: the person
