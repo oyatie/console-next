@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 /** A timer holds at most 2^31 - 1 ms (about 24.8 days) and fires at once past it: uncapped, a far wait runs in a loop. */
 export const MAX_TIMER_MS = 2 ** 31 - 1;
 
