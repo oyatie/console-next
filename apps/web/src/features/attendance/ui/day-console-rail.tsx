@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { t } from "@console/i18n";
+import { QueryState } from "../../../lib/react/query-state";
 import { Band } from "../../../ui/band/band";
 import { Button } from "../../../ui/button/button";
 import { ItemList } from "../../../ui/item-list/item-list";
@@ -10,10 +12,11 @@ import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { type DayBoard } from "../api";
 import { cellKey, dayFacts, fillSchedule } from "../domain/grid";
 import { closed } from "../domain/month-state";
-import { boardGroupMeta, fillText, subjectsLabel, type DayDockMode } from "../present";
+import { boardGroupMeta, fillText, refusalText, subjectsLabel, type DayDockMode } from "../present";
 import { DayDock } from "./day-dock";
 import { DayRow } from "./day-row";
 import { SaveDock } from "./save-dock";
+import type { DayPart } from "./use-day-parts";
 import r from "./records.module.css";
 import s from "./attendance-console.module.css";
 
@@ -32,6 +35,7 @@ export function DayLedgerStats({
   scopeMeta?: string;
 }) {
   if (ledger.people <= 0) return null;
+  const clockedIn = ledger.clocked_in ?? 0, waiting = ledger.pending - clockedIn;
   return (
     <StatRow
       label={t("attendanceRecords.toolbar.label")}
@@ -42,6 +46,8 @@ export function DayLedgerStats({
           value: t("attendance.people", { count: ledger.people }),
           meta: scopeMeta,
         },
+        ...(clockedIn > 0 ? [{ key: "clockedIn", label: t("attendanceOverview.day.part.clocked_in"), value: clockedIn }] : []),
+        ...(waiting > 0 ? [{ key: "waiting", label: t("attendanceOverview.day.part.waiting"), value: waiting }] : []),
         ...(ledger.normal > 0 ? [{ key: "normal", label: t("attendanceRecords.ledger.normal", { count: ledger.normal }), value: ledger.normal, tone: "ok" as const }] : []),
         ...(ledger.no_record > 0 ? [{ key: "noRecord", label: t("attendanceRecords.mark.NO_RECORD"), value: ledger.no_record, tone: "danger" as const }] : []),
         ...(ledger.missing_out > 0 ? [{ key: "missingOut", label: t("attendanceRecords.mark.MISSING_OUT"), value: ledger.missing_out, tone: "danger" as const }] : []),
@@ -58,7 +64,8 @@ export function DayGroupSections({
   grammarHintId,
   drafts,
   onPutDraft,
-  onExpandUnit,
+  parts,
+  onTogglePart,
   onOpenRow,
   onAssignRow,
 }: {
@@ -67,10 +74,27 @@ export function DayGroupSections({
   grammarHintId: string;
   drafts: DraftMap;
   onPutDraft: (key: string, value: string | null, entryId: string | null) => void;
-  onExpandUnit: (unitId: string) => void;
+  parts: readonly DayPart[];
+  onTogglePart: (key: string) => void;
   onOpenRow: (row: Row) => void;
   onAssignRow: (row: Row) => void;
 }) {
+  const list = (rows: readonly Row[]) => (
+    <div className={s.groupRows}>
+      {rows.map(r => (
+        <div key={r.employee_id} className={s.groupRowWrap}>
+          <DayRow
+            row={r}
+            grammarHintId={grammarHintId}
+            draft={drafts[cellKey(r.employee_id, date)]}
+            onDraft={v => onPutDraft(cellKey(r.employee_id, date), v, r.day.entry?.id ?? null)}
+            onOpen={() => onOpenRow(r)}
+            onAssign={() => onAssignRow(r)}
+          />
+        </div>
+      ))}
+    </div>
+  );
   return (
     <>
       <Band edge="bottom" className={r.boardHeadDock} data-board-head="">
@@ -91,26 +115,17 @@ export function DayGroupSections({
                 {boardGroupMeta(g)}
               </bdi>
             </div>
-            {g.hidden > 0 && g.unit_id ? (
-              <Button size="sm" variant="ghost" onClick={() => onExpandUnit(g.unit_id!)}>
-                {t("attendanceRecords.board.expand", { count: g.hidden })}
+          </div>
+          {g.rows.length > 0 && list(g.rows)}
+          {parts.filter(p => p.group === g).map(p => (
+            <div key={p.key}>
+              <Button size="sm" variant="ghost" aria-expanded={p.open} onClick={() => onTogglePart(p.key)}>
+                {p.open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+                {t(`attendanceOverview.day.part.${p.part}`)} {t("attendance.people", { count: p.count })}
               </Button>
-            ) : null}
-          </div>
-          <div className={s.groupRows}>
-            {g.rows.map(r => (
-              <div key={r.employee_id} className={s.groupRowWrap}>
-                <DayRow
-                  row={r}
-                  grammarHintId={grammarHintId}
-                  draft={drafts[cellKey(r.employee_id, date)]}
-                  onDraft={v => onPutDraft(cellKey(r.employee_id, date), v, r.day.entry?.id ?? null)}
-                  onOpen={() => onOpenRow(r)}
-                  onAssign={() => onAssignRow(r)}
-                />
-              </div>
-            ))}
-          </div>
+              {p.open && p.read && <QueryState q={p.read} own={refusalText} inline>{() => list(p.rows)}</QueryState>}
+            </div>
+          ))}
         </section>
       ))}
     </>

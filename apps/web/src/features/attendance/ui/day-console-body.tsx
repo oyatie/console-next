@@ -19,6 +19,7 @@ import { EntitySummaryStrip } from "./entity-summary-strip";
 import { IssueGroups } from "./issue-groups";
 import { MonthStateBanner } from "./month-state-banner";
 import type { ScopeSelection } from "./scope-picker";
+import type { DayPart } from "./use-day-parts";
 import type { useDrafts } from "./use-drafts";
 import s from "./attendance-console.module.css";
 
@@ -36,7 +37,11 @@ type Props = {
   mark?: AttendanceMark;
   entityNodes: readonly TreeNode[];
   selectedEntity?: TreeNode;
+  parts: readonly DayPart[];
+  onTogglePart: (key: string) => void;
+  /** Everybody the page lists, and with them the people of days typed elsewhere. */
   rows: readonly BoardRow[];
+  people: readonly BoardRow[];
   store: ReturnType<typeof useDrafts>;
   kindOf: (key: string) => string | undefined;
   drafts: number;
@@ -64,7 +69,10 @@ export function DayConsoleBody({
   mark,
   entityNodes,
   selectedEntity,
+  parts,
+  onTogglePart,
   rows,
+  people,
   store,
   kindOf,
   drafts,
@@ -114,7 +122,6 @@ export function DayConsoleBody({
           <div className={s.dayGroups} role="region" aria-label={t("attendance.tab.day")}>
             {feedback ? <div role="status" aria-live="polite" className="muted t-sm">{feedback}</div> : null}
             <MonthStateBanner state={pageState(b.groups.flatMap(g => g.rows.map(r => r.month_state)))} month={date.slice(0, 7)} />
-            {!b.judged && <RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>}
             {!ledger.adds && <RecordBannerBand tone="warn">{t("attendanceRecords.board.ledgerGap")}</RecordBannerBand>}
             {b.issue_groups && b.issue_groups.some(g => g.count > 0) ? (
               <IssueGroups
@@ -181,7 +188,8 @@ export function DayConsoleBody({
                   onPutDraft={(key, value, entryId) =>
                     store.put(key, value ? { value, base: baseOf(store.drafts, key, entryId) } : null)
                   }
-                  onExpandUnit={unit => onGo({ unit })}
+                  parts={parts}
+                  onTogglePart={onTogglePart}
                   onOpenRow={r => onSetOpen({ id: r.employee_id, own: r.own, mode: "view" })}
                   onAssignRow={r => onSetAssign({ kind: "PERSON", id: r.employee_id, name: r.name })}
                 />
@@ -210,14 +218,14 @@ export function DayConsoleBody({
                 children: (
                   <DaySavePaneBody
                     drafts={store.drafts}
-                    rows={rows}
+                    rows={people}
                     kindOf={kindOf}
                     month={date.slice(0, 7)}
                     onClose={() => onSetSave(false)}
                     onSaved={(r, keys) => {
                       store.saved(keys);
                       onSetSave(false);
-                      onSetNote([t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }), ...adjustedText(r.adjusted, (id) => rows.find((row) => row.employee_id === id)?.name)].join(" · "));
+                      onSetNote([t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }), ...adjustedText(r.adjusted, (id) => people.find((row) => row.employee_id === id)?.name)].join(" · "));
                     }}
                   />
                 ),

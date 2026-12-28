@@ -5,6 +5,9 @@ import type { GridRow } from "../api";
 import { GLYPH, declaredText, hours } from "../domain/day";
 import { totals } from "../domain/buckets";
 
+/** When somebody at work came in, "8-"; once the clock-out is missed the cell's mark says so. */
+export const cameIn = (cell: GridRow["cells"][number]) => cell.entry_kind === "CLOCK_IN_ONLY" ? `${hours(cell.segments?.[0]?.start ?? 0)}-` : null;
+
 /** A day cell drawn from what the grid sends; a work day of approved annual leave shows the leave badge. */
 export function consoleCellContent(cell: GridRow["cells"][number]) {
   const marks = cell.marks ?? [];
@@ -38,7 +41,7 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
   if (cell.plan_kind !== "WORK" && cell.plan_kind !== "NO_SCHEDULE") {
     return cell.recognised > 0
       ? <GridCellBadge tone="holiday">{declared ? declaredText(declared) : t("attendance.monthConsole.grid.badge.holidayWork")}</GridCellBadge>
-      : null;
+      : cameIn(cell);
   }
   if (declared) {
     const text = declaredText(declared);
@@ -71,10 +74,7 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
       return <GridCellBadge tone="overtime">{t("attendanceRecords.cell.OUTSIDE_WORK")}</GridCellBadge>;
     case "BUSINESS_TRIP":
       return <GridCellBadge tone="overtime">{t("attendanceRecords.cell.BUSINESS_TRIP")}</GridCellBadge>;
-    // At work: once it is missed the mark above says so.
-    case "CLOCK_IN_ONLY":
-      return `${hours(cell.segments?.[0]?.start ?? 0)}-`;
     default:
-      return null;
+      return cameIn(cell);
   }
 }

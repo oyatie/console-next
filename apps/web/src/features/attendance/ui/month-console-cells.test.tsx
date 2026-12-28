@@ -45,6 +45,6 @@ test("a day recorded as hours shows them as typed, and a missing schedule does n
 
 test("somebody at work shows when they came in, and is marked once the clock-out is missed", () => {
   const came: Partial<Cell> = { entry_kind: "CLOCK_IN_ONLY", segments: [{ start: 480, end: 481 }] };
-  expect(renderToStaticMarkup(<>{consoleCellContent(cell(came))}</>)).toBe("8-");
+  for (const plan_kind of ["WORK", "REST_DAY", "PUBLIC_HOLIDAY"] as const) expect(renderToStaticMarkup(<>{consoleCellContent(cell({ ...came, plan_kind }))}</>)).toBe("8-");
   expect(renderToStaticMarkup(<>{consoleCellContent(cell({ ...came, marks: ["MISSING_OUT"] }))}</>)).toContain('data-badge="blocking"');
 });

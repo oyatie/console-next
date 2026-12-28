@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useId, useMemo, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useLocation } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -25,6 +25,7 @@ import { DayConsoleBody } from "./day-console-body";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
+import { useDayParts, useDraftPeople } from "./use-day-parts";
 import { useDrafts } from "./use-drafts";
 import { usePlanKinds } from "./use-plan-kinds";
 import s from "./attendance-console.module.css";
@@ -62,9 +63,10 @@ export function DayConsoleView() {
     : search.wp
       ? entityNodes.find(n => n.id === workplaceNodes.find(w => w.id === search.wp)?.parent_id)
       : undefined;
-  const rows = useMemo(() => board.data?.groups.flatMap(g => g.rows) ?? [], [board.data]);
-  const kindOf = usePlanKinds(rows, date);
+  const { parts, rows, toggle } = useDayParts(board.data, date, entityId, search.issues);
   const store = useDrafts(`day:${date}:${entityId ?? ""}`, rows);
+  const people = useDraftPeople(rows, store.drafts, dayBoardQuery(date, undefined, undefined, undefined, undefined, "all", undefined, entityId), Boolean(board.data));
+  const kindOf = usePlanKinds(people, date);
   const online = useOnline();
   const [save, setSave] = useState(false);
   // A link to one person's day opens on recording it.
@@ -246,7 +248,10 @@ export function DayConsoleView() {
           mark={mark}
           entityNodes={entityNodes}
           selectedEntity={selectedEntity}
+          parts={parts}
+          onTogglePart={toggle}
           rows={rows}
+          people={people}
           store={store}
           kindOf={kindOf}
           drafts={drafts}
