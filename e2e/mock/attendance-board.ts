@@ -19,7 +19,8 @@ const attendanceTotals: S["AttendanceGridTotals"] = { recognised: 480, approved:
 const marks = { blocking: 1, decision: 0, info: 0 };
 const attendanceDays: S["AttendanceDay"][] = [480, 1320].map((start, i) => ({
   date: "2026-10-04", plan: { kind: "WORK", holiday_work: false, shift: { start, end: start + 480, breaks: [] } },
-  marks: i ? ["NO_RECORD"] : ["LATE"],
+  // Who came late has a record of it; the other one has none.
+  marks: i ? ["NO_RECORD"] : ["LATE"], ...(!i && { entry: { id: id(704), batch_id: id(702), kind: "TIMES", segments: [{ start: 510, end: 960 }], source: "MANUAL", evidence_kind: "NONE", undone: false, created_at: AT, created_by_name: "근태담당" } }),
   recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 },
 }));
 const attendanceRows: S["AttendanceBoardRow"][] = attendanceDays.map((day, i) => ({
@@ -27,7 +28,7 @@ const attendanceRows: S["AttendanceBoardRow"][] = attendanceDays.map((day, i) =>
 }));
 export const attendancePerson: S["AttendancePersonMonth"] = {
   employee_id: id(100), employee_number: "AT-1", name: "근태직원 1", month: "2026-10", provisional: true, month_state: { state: "OPEN" },
-  days: [...attendanceDays, { ...attendanceDays[0]!, date: "2026-10-05", plan: { kind: "WEEKLY_HOLIDAY", holiday_work: false }, marks: [] }], history: [], totals: attendanceTotals,
+  days: [...attendanceDays, { ...attendanceDays[0]!, date: "2026-10-05", plan: { kind: "WEEKLY_HOLIDAY", holiday_work: false }, marks: [], entry: undefined }], history: [], totals: attendanceTotals,
 };
 export const attendanceDayBoard: S["AttendanceDayBoard"] = {
   date: "2026-10-04", judged: true, marks,

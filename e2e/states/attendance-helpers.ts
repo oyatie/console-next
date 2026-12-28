@@ -25,7 +25,9 @@ export async function attendanceReadState(page: Page, screen: typeof attendanceS
   await expect(nav.getByRole("link", { name: t(`attendance.tab.${screen.tab}`), exact: true })).toHaveAttribute("aria-current", "page");
   for (const tab of tabs) {
     const url = new URL((await nav.getByRole("link", { name: t(`attendance.tab.${tab}`), exact: true }).getAttribute("href"))!, page.url());
-    expect(Object.fromEntries(url.searchParams)).toMatchObject({ tab, month: "2026-10", date: "2026-10-04", wp: id(4) });
+    // The day's tab opens today, whatever day the page before it showed.
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ tab, month: "2026-10", wp: id(4), ...(tab !== "day" && { date: "2026-10-04" }) });
+    if (tab === "day") expect(url.searchParams.has("date")).toBe(false);
   }
   const table = page.getByRole("grid", { name: t(`attendance.tab.${screen.tab}`), exact: true });
   if (state === "failed" || state === "refused") {
