@@ -43,14 +43,13 @@ pub(crate) async fn stands(
     let parent = attributes["parent_id"]
         .as_str()
         .and_then(|id| Uuid::parse_str(id).ok());
-    if let Some(parent) = parent {
-        if first_day(tx, parent)
+    if let Some(parent) = parent
+        && first_day(tx, parent)
             .await?
             .is_some_and(|first| first > run.today)
-            && !crate::site_unit::start_at_opening(tx, run, parent).await?
-        {
-            return Err(Refusal::field("effective_date", "org_setup_date_before_parent").into());
-        }
+        && !crate::site_unit::start_at_opening(tx, run, parent).await?
+    {
+        return Err(Refusal::field("effective_date", "org_setup_date_before_parent").into());
     }
     Ok(())
 }
