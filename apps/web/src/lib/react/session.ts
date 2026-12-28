@@ -1,7 +1,7 @@
 // Route guards over the signed-in session: who may see sign-in, passkey set-up and the app.
 import { notFound, redirect } from "@tanstack/react-router";
 import { logout, refresh, session } from "@console/api";
-import { ownAddress } from "../pure/own-address";
+import { ownAddress } from "../own-address";
 import { draftKey, foreignEntry, ownDocument, stampEntry } from "./draft-owner";
 
 export { observeRouteReady } from "./route-href";
