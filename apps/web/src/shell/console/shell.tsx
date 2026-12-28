@@ -43,8 +43,11 @@ function getPhoneSnapshot() {
   return window.matchMedia(PHONE_QUERY).matches;
 }
 
-const ConsolePhoneTop = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneTop })));
-const ConsolePhoneBottom = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneBottom })));
+const phoneChrome = () => import("./console-phone-chrome");
+const ConsolePhoneTop = lazy(() => chunk(phoneChrome()).then(m => ({ default: m.ConsolePhoneTop })));
+const ConsolePhoneBottom = lazy(() => chunk(phoneChrome()).then(m => ({ default: m.ConsolePhoneBottom })));
+// A phone draws its bars once the session is back: asked for with the frame, they do not wait for a further answer.
+if (getPhoneSnapshot()) phoneChrome().catch(() => {});
 
 export function ConsoleShell(props: { children?: ReactNode; pending?: boolean }) {
   return <ShellFrame layout={ConsoleLayout} {...props} />;
