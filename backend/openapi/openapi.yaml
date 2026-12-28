@@ -45356,7 +45356,7 @@ components:
               recognised: { type: boolean }
               settlement_state: { type: string, enum: [APPROVED, DISPUTED, EXCLUDED, OPEN, SCHEDULE_REQUIRED] }
               pay_components: { type: array, items: { type: string, enum: [OVERTIME, HOLIDAY, NIGHT] } }
-              evidence_kind: { type: [string, "null"], enum: [DECISION, EXCEPTION_RESOLUTION, null] }
+              evidence_kind: { type: [string, "null"], description: 'What approved or excluded these minutes. Known kinds; a client must tolerate kinds it does not know.', x-extensible-enum: [DECISION, EXCEPTION_RESOLUTION, SCHEDULE] }
               evidence_id: { type: [string, "null"], format: uuid }
               prior_rejection_id: { type: [string, "null"], format: uuid }
               prior_rejection_reason: { type: [string, "null"] }
@@ -68705,7 +68705,7 @@ components:
                       from_minutes: { type: integer, minimum: 0, maximum: 2879 }
                       to_minutes: { type: integer, minimum: 1, maximum: 2880 }
                       entry_id: { type: string, format: uuid }
-                      evidence_kind: { type: string, enum: [DECISION, EXCEPTION_RESOLUTION] }
+                      evidence_kind: { type: string, enum: [DECISION, EXCEPTION_RESOLUTION, SCHEDULE] }
                       evidence_id: { type: string, format: uuid }
     PeopleDataHealthResponse:
       # SPDX-License-Identifier: LicenseRef-Proprietary
