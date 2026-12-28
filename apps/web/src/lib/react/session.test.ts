@@ -34,3 +34,24 @@ test("work for a signed-in reader runs once: at once with a session, otherwise w
   expect(early).toHaveBeenCalledTimes(1);
   expect(late).toHaveBeenCalledTimes(1);
 });
+
+test("another person gets a new document, and none of the addresses of the one before", async () => {
+  const pair = (sub: string) => ({ access_token: `h.${btoa(JSON.stringify({ sub, org: "o", platform: false, roles: [] }))}.s`, token_type: "Bearer" as const, refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false, privacy_consent_accepted: true });
+  vi.resetModules();
+  const [api, first] = await Promise.all([import("@console/api"), import("./session")]);
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload });
+  api.session.set(pair("x"));
+  await first.ensureSession({ location: { pathname: "/people", state: {} } });
+  api.session.set(null);
+  api.session.set(pair("y"));
+  void first.ensureSession({ location: { pathname: "/people", state: {} } });
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+
+  vi.resetModules();
+  const [fresh, second] = await Promise.all([import("@console/api"), import("./session")]);
+  fresh.session.set(pair("y"));
+  const back = (person: string) => second.ensureSession({ location: { pathname: "/audit", href: "/audit?actor=typed", state: { person: JSON.stringify(["o", person]) } as object } });
+  await expect(back("x")).rejects.toMatchObject({ options: { href: "/audit", replace: true } });
+  await expect(back("y")).resolves.toBeUndefined();
+});

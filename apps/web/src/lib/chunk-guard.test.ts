@@ -41,6 +41,19 @@ test("an import aborted while leaving never replaces the navigation; a restored 
   expect(p.navigations).toHaveLength(1);
 });
 
+test.each(["locked", "asking"])("a page %s behind its lock is not loaded anew; one that failed there is when it shows again", (state) => {
+  const tab = new Map<string, string>();
+  const p = page(tab);
+  p.dataset[state] = "";
+  p.guard.opened(); // nothing failed yet
+  expect(p.guard.recover()).toBe(true);
+  p.guard.opened(); // still behind it
+  expect([p.navigations, tab.size]).toEqual([[], 0]);
+  delete p.dataset[state];
+  p.guard.opened();
+  expect(p.navigations).toHaveLength(1);
+});
+
 test("a page that loads clears the guard, so a later deploy reloads once again", () => {
   const tab = new Map<string, string>();
   expect(page(tab).guard.recover()).toBe(true);

@@ -66,7 +66,7 @@ export async function openAccount(page: Page, click: (target: Locator) => Promis
   await expect(page).toHaveURL(/\/account$/);
 }
 
-/** A session that ends in use keeps its screen, bar included, under the sign-in-again dialog, which only makes it inert. */
+/** A session that ends in use keeps its screen in the page, transparent and inert: Playwright still calls it visible, so the dialog decides. */
 export async function expectSignedIn(page: Page, options?: { timeout?: number }) {
   await expect(accountControl(page)).toBeVisible(options);
   await expect(page.getByRole("dialog", { name: whole("idle.reauth.title") })).toBeHidden();
