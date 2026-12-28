@@ -358,6 +358,7 @@ mod tests {
             record: PlannedWrites {
                 head: None,
                 writes: vec![],
+                sensitive: None,
             },
         }];
         let result = preview(planned, BTreeMap::new(), reason, note)
