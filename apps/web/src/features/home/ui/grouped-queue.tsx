@@ -223,7 +223,7 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
       return <>{inline}<Link to="/org/changes/$id" params={{ id: link.id }} className={buttonClass(inline && !failed ? "ghost" : "secondary", { size: "sm" })}>{failed ? t("home.inbox.open") : inline && item.kind === "org_change_apply" ? t("home.decide.review") : text}</Link></>;
     }
     case "people_review": return review && <Link to="/people" search={review} className={className}>{text}</Link>;
-    case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "lost_phone" ? { tab: "access" } : item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : undefined} className={className}>{text}</Link>;
+    case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "lost_phone" ? { tab: "access" } : item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : item.kind === "residence_ending" ? "s1" : undefined} className={className}>{text}</Link>;
     case "user": return <Link to="/people" search={{ view: "accounts", sel: link.id }} className={className}>{text}</Link>;
     case "support_session": return <Link to="/audit/support-access" search={{ review: link.id }} className={className}>{text}</Link>;
     case "change_request": return <Link to="/people/requests" search={{ sel: link.id }} className={className}>{text}</Link>;
