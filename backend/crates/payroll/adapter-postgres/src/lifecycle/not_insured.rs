@@ -70,7 +70,7 @@ pub(super) fn unowed(row: &PgRow, base: Option<i64>, wished: bool) -> Result<Uno
 
 /// Asks about each line of the run calculated on a pension base of 0, unless a date on file says why or the answer of
 /// an earlier run still holds. An answer ends with a base, stated since then or before in this run. What a month can
-/// change ends with its month. A leave covers the month it starts in and the one it ends in, unless it ends on the 1st
+/// change ends with its month. 60 or over is said only while no birth date is on file. A leave covers the month it starts in and the one it ends in, unless it ends on the 1st
 /// (Enforcement Decree art. 61(6)). The wish of a minor ends when they turn 18. What may change unseen is asked again in
 /// the first run of a year, with the answer of the year before.
 /// A base corrected to an amount takes the question back, and another 0 asks again; so does an income that is insured
@@ -105,8 +105,8 @@ pub(super) async fn ask_in_tx(
         " LEFT JOIN person_employees_current e ON e.org_id = l.org_id AND e.id = l.employee_id \
            CROSS JOIN LATERAL (SELECT date_trunc('month', r.period_end)::date AS first, (e.birth_date + interval '18 years')::date AS adult) day \
            CROSS JOIN LATERAL ( \
-               SELECT (array_agg(q.resolved_reason ORDER BY a.period_end DESC) FILTER (WHERE stands.yearly))[1] AS last_reason, \
-                 bool_or(CASE q.resolved_reason WHEN 'OVER_60' THEN true \
+               SELECT (array_agg(CASE WHEN stands.yearly THEN q.resolved_reason END ORDER BY a.period_end DESC, q.resolved_at DESC))[1] AS last_reason, \
+                 bool_or(CASE q.resolved_reason WHEN 'OVER_60' THEN e.birth_date IS NULL \
                    WHEN 'LEAVE' THEN COALESCE((SELECT CASE v.event_type \
                          WHEN 'LEAVE_OF_ABSENCE' THEN COALESCE(v.expected_return_date > day.first, true) \
                          WHEN 'RETURN_FROM_LEAVE' THEN entity_try_iso_date(v.effective_date) > day.first END \
@@ -155,9 +155,9 @@ pub(super) async fn ask_in_tx(
     Ok(contradicted.rows_affected() + asked.rows_affected())
 }
 
-/// Refuses an answer to such a question that is not one of the reasons, or that the record contradicts: short hours
-/// with an income that is insured all the same, and less than a month where the hire date, or without one the answer of
-/// the month before, says more. An answer without a reason keeps the one of the year before.
+/// Refuses an answer to such a question that is not one of the reasons, or that the record contradicts: 60 or over
+/// where a birth date is on file, which would have said so itself; short hours with an income that is insured all the
+/// same; and less than a month where the hire date, or without one the answer of the month before, says more. An answer without a reason keeps the one of the year before.
 pub(super) async fn verify_answers(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -168,13 +168,14 @@ pub(super) async fn verify_answers(
     let asked = sqlx::query(concat!(
         "SELECT q.employee_display_name AS name, r.period_end, COALESCE(c.taxable_won, c.gross_won, 0) AS income_won, \
            q.detail->>'last_reason' AS last_reason, \
-           COALESCE((SELECT e.hire_on + interval '1 month' <= LEAST(r.period_end, e.exit_on) + 1 \
-               FROM employees e WHERE e.org_id = q.org_id AND e.id = q.employee_id), \
+           e.birth_date IS NOT NULL AS dated, \
+           COALESCE(e.hire_on + interval '1 month' <= LEAST(r.period_end, e.exit_on) + 1, \
              EXISTS (SELECT 1 FROM payroll_run_exceptions p JOIN payroll_draft_runs a ON a.org_id = p.org_id AND a.id = p.run_id \
                WHERE p.org_id = q.org_id AND p.employee_id = q.employee_id AND p.status = 'CONFIRMED' AND p.resolved_reason = $3 \
                  AND p.detail->'pension_not_insured' = 'true' AND a.status <> 'VOID' AND a.period_end < r.period_start \
                  AND a.period_end >= r.period_start - 31)) AS stayed \
          FROM payroll_run_exceptions q JOIN payroll_draft_runs r ON r.org_id = q.org_id AND r.id = q.run_id \
+         LEFT JOIN person_employees_current e ON e.org_id = q.org_id AND e.id = q.employee_id \
          LEFT JOIN payroll_draft_lines l ON l.org_id = q.org_id AND l.id = q.line_id LEFT JOIN ",
         calculation_in_force!("$1"),
         " WHERE q.run_id = $1 AND q.id = ANY($2) AND q.detail->'pension_not_insured' = 'true' \
@@ -214,6 +215,7 @@ pub(super) async fn verify_answers(
     for row in &asked {
         let contradicted = match insured_from_won {
             Some(from) => row.try_get::<i64, _>("income_won")? >= from,
+            None if reason == "OVER_60" => row.try_get("dated")?,
             None => reason == SHORT_STAY && row.try_get("stayed")?,
         };
         if contradicted {
@@ -226,6 +228,9 @@ pub(super) async fn verify_answers(
     let refusal = if insured_from_won.is_some() {
         KernelError::validation("insured on this income, however short the hours")
             .with_code("pension_income_insured")
+    } else if reason == "OVER_60" {
+        KernelError::validation("insured until the month of the 60th birthday")
+            .with_code("pension_under_60")
     } else {
         KernelError::validation("has worked for a month or longer").with_code("pension_month_over")
     };
