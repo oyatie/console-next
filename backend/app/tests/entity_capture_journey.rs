@@ -122,7 +122,7 @@ async fn a_certificate_is_typed_kept_and_read_back_with_reference_data(pool: PgP
             role_pool(&pool, "console_leave_cmd").await,
             &keys,
         )),
-        token: token(&pool, &keys, org, admin).await,
+        token: token(&pool, &keys, org, admin, "SUPER_ADMIN").await,
     };
 
     let (status, _) = ctx
@@ -162,7 +162,7 @@ async fn a_certificate_is_typed_kept_and_read_back_with_reference_data(pool: PgP
         .unwrap();
     let own = Ctx {
         service: ctx.service.clone(),
-        token: token(&pool, &keys, org, member).await,
+        token: token(&pool, &keys, org, member, "MEMBER").await,
     };
     let (status, banks) = own.call("GET", "/api/v1/ref/lists/bank/codes", None).await;
     assert_eq!(status, StatusCode::OK, "{banks}");
@@ -420,7 +420,13 @@ fn keys() -> (String, String) {
     )
 }
 
-async fn token(pool: &PgPool, keys: &(String, String), org: Uuid, user: UserId) -> String {
+async fn token(
+    pool: &PgPool,
+    keys: &(String, String),
+    org: Uuid,
+    user: UserId,
+    role: &str,
+) -> String {
     let settings = JwtSettings {
         issuer: ISSUER.to_owned(),
         audience: AUDIENCE.to_owned(),
@@ -430,7 +436,7 @@ async fn token(pool: &PgPool, keys: &(String, String), org: Uuid, user: UserId) 
     let input = AccessTokenInput {
         subject: user,
         org_id: OrgId::from_uuid(org),
-        roles: vec!["SUPER_ADMIN".to_owned()],
+        roles: vec![role.to_owned()],
         branches: Vec::new(),
         platform: false,
         support: None,

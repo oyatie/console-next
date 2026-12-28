@@ -25,7 +25,7 @@ test("the figure of doubtful banks shows those people alone, and everybody again
   const page = await browser.newPage();
   await page.route("**/run-exports-test", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Preview</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.goto(`${server.resolvedUrls!.local[0]}run-exports-test`);
-  const names = page.getByRole("rowheader");
+  const names = page.locator("tbody td:first-child");
   await element(names).toHaveCount(30);
   await element(names.first()).toHaveText("Person 28");
   const figure = page.getByRole("button", { name: t("payroll.exports.bank.doubtCount") });

@@ -12,7 +12,7 @@ beforeAll(async () => {
   await loadCatalog("ko");
   mounted = await mountBrowserModule({
     slug: "bank-account-field-browser-test",
-    readySelector: "main button",
+    readySelector: "main",
     moduleCode: `
       import '/apps/web/src/app.css';
       import { createElement as h } from 'react';
@@ -52,12 +52,14 @@ test("the search is fetched while the page is idle; pressed for sooner, the form
   await change().click();
   await dom(standIn()).toHaveValue("Harbour Bank");
   await dom(standIn()).toBeFocused();
-  const [box, below] = [await standIn().boundingBox(), await number().boundingBox()];
+  const drawn = (field: Locator) => field.locator("..").evaluate((el) => { const { x, y, width, height } = el.getBoundingClientRect(), { borderColor } = getComputedStyle(el); return { x, y, width, height, borderColor }; });
+  await mounted.page.evaluate(async () => { await document.fonts.ready; });
+  const [box, below] = [await drawn(standIn()), await number().boundingBox()];
   letScriptIn();
   await dom(bank()).toHaveValue("Harbour Bank");
   await dom(bank()).toBeFocused();
   expect(await number().boundingBox()).toEqual(below);
-  expect(await bank().locator("..").boundingBox()).toEqual(box);
+  expect(await drawn(bank())).toEqual(box);
 
   await mounted.page.keyboard.press("Escape");
   await dom(sheet).toHaveCount(0);
@@ -80,7 +82,8 @@ test("somebody who went on to the number keeps typing there as the search comes"
 test("a press on the box a second before the search comes opens its list then, unless the person has gone on", async () => {
   const option = mounted.page.getByRole("option", { name: "Harbour Bank" });
   await change().click();
-  await standIn().click();
+  // On its arrow, where the list is usually opened.
+  await standIn().locator("..").locator("svg").click();
   setTimeout(letScriptIn, 1000);
   await dom(option).toBeVisible();
   await dom(bank()).toBeFocused();
