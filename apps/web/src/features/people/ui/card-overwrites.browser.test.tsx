@@ -46,7 +46,8 @@ beforeAll(async () => {
   await mockRoute(page, "patch", "/api/v1/employees/{id}", request => {
     const body = request.postDataJSON() as (typeof sent)[number];
     sent.push(body);
-    if (body.expected_updated_at !== at()) return { status: 409, json: failure("conflict") };
+    // The server's plain refusal tells its newest audit line on the person: here an older one, as after a file changed the record.
+    if (body.expected_updated_at !== at()) return { status: 409, json: { error: { ...failure("conflict").error, last_change: { actor_name: "Registrar", actor_kind: "TENANT_USER", recorded_at: "2026-09-03T00:00:00Z", fields: ["applied", "pending", "reason_code"], audit_id: null, redacted: false } } } };
     write(body.changes, "Me");
     return { status: 200, json: { employee_id: ID, updated_at: at(), applied: Object.keys(body.changes), review_required: false } };
   });

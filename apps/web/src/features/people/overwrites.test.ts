@@ -6,6 +6,7 @@ import { fmtDateTime } from "@console/i18n/format";
 import { correctEmployee, isStale, type CorrectionChanges } from "./api";
 import { correctContact } from "./api/list-entry";
 import type { PersonalFacts } from "./api/record";
+import { staleFields } from "./api/stale-fields";
 import { changedBy, conflictHead } from "./present";
 
 // The server as it is: it judges by the whole record, keeps a ledger row per corrected field, and an event per personnel action.
@@ -27,7 +28,8 @@ const write = (changes: Record<string, unknown>, actor_name: string) => {
   ledger.unshift(...Object.keys(changes).map((field) => ({ field, recorded_at: at(), actor_name })));
 };
 const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const refuse = (code: string) => answer(409, { error: { code, message: "" } });
+/** The server's plain refusal tells its newest audit line on the person: here an older one, as after a file changed the record. */
+const refuse = (code: string) => answer(409, { error: { code, message: "", last_change: { actor_name: "Registrar", actor_kind: "TENANT_USER", recorded_at: "2026-09-03T00:00:00Z", fields: ["applied", "pending", "reason_code"], audit_id: null, redacted: false } } });
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
@@ -173,6 +175,9 @@ test.each([["another field", { name_en: "Yi" }], ["the same field", { phone: "75
   const e = await refusal(save(opened, { phone: "7403" }));
   expect(isStale(e)).toBe(true);
   expect(conflictHead(e, "Phone")).toBe(t("empCard.conflict.head"));
+  expect(changedBy(e)).toBe(t("empCard.conflict.head"));
+  // A form of several fields then asks about each one typed, whatever the newest audit line happens to hold.
+  expect(staleFields(e)).toEqual([]);
   expect(record).toMatchObject({ phone: "7000", ...theirs });
   expect(attempts).toHaveLength(1);
   await save(at(), { phone: "7403" });
