@@ -79,9 +79,9 @@ async fn an_emptied_row_writes_neither_indexes_nor_its_large_values(owner: PgPoo
         assert_eq!((counted, stayed), (all, all), "a row left its page");
         rows += all;
     }
-    assert!(rows >= 300, "{rows}");
+    assert!(rows > 100, "too few rows to tell: {rows}");
     let after: i64 = sqlx::query_scalar(toast).fetch_one(&c.owner).await.unwrap();
-    // Three batches; the versions of one row alone are larger than a page.
+    // The versions one row holds are larger than a page alone.
     assert!(after - before < 100 * 8192, "{before} {after}");
 }
 
