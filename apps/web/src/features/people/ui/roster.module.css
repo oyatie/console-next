@@ -84,6 +84,7 @@
 .pageWrap { display: contents; }
 /* Beside the search while they fit, else under it; one long name ends in an ellipsis rather than pushing the others off. */
 .narrowed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.narrowed[data-unread] { visibility: hidden; }
 .narrowedName { display: block; min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hiredDates { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .hiredDates > * { flex: 1 1 calc(var(--space-6) * 5); min-width: 0; }

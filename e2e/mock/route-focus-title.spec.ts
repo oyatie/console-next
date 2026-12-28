@@ -58,7 +58,7 @@ test("route navigation focuses h1 and announces the page title with the current 
   await search.fill("김");
   await expect(search).toHaveValue("김");
   await expect(search).toBeFocused();
-  const status = page.getByRole("button", { name: /^재직 / });
+  const status = page.getByRole("button", { name: "재직", exact: true });
   await status.press("Space");
   await expect(page).toHaveURL(/status=ACTIVE/);
   await expect(heading).not.toBeFocused();

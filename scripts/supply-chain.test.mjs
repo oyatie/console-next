@@ -32,7 +32,7 @@ for (const workspace of ["backend", "backend/fuzz", "apps/desktop/src-tauri"]) {
 }
 
 test("npm check runs the register gate and its regression tests", () => {
-  const command = JSON.parse(read("package.json")).scripts.check;
+  const command = JSON.parse(read("package.json")).scripts["check:static"];
   assert.match(command, /node scripts\/check-deps\.mjs\s*&&/);
   assert.match(command, /node --test[^&]*scripts\/check-deps\.test\.mjs/);
   assert.match(command, /node --test[^&]*scripts\/supply-chain\.test\.mjs/);
