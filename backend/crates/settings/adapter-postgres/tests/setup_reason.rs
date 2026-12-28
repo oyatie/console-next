@@ -28,7 +28,7 @@ async fn a_setup_change_without_a_reason_records_the_setup_reason(pool: PgPool) 
         .unwrap();
     assert!(!plan.requires.reason);
     store
-        .change_setting(actor, cmd, audit(), |_| Ok(()))
+        .change_setting(actor, cmd, None, audit(), |_| Ok(()))
         .await
         .unwrap();
     assert_eq!(reasons(&pool, *actor.org.as_uuid()).await, ["SETUP_ENTRY"]);
@@ -41,7 +41,9 @@ async fn after_go_live_a_change_without_a_reason_is_refused(pool: PgPool) {
     let mut cmd = change(json!(20), None);
     cmd.reason_code = String::new();
     cmd.reason_note = None;
-    let refused = store.change_setting(actor, cmd, audit(), |_| Ok(())).await;
+    let refused = store
+        .change_setting(actor, cmd, None, audit(), |_| Ok(()))
+        .await;
     assert_eq!(code(refused), "reason_code_invalid");
     assert!(reasons(&pool, *actor.org.as_uuid()).await.is_empty());
 }

@@ -14,7 +14,7 @@ properties:
         enum: [int, bool, code]
       unit:
         type: string
-        enum: [business_days, days, hours, minutes, months, years, percent, mebibytes, count]
+        enum: [business_days, days, hours, hour_of_day, minutes, months, years, percent, mebibytes, count]
       min:
         type: integer
         format: int64

@@ -34698,7 +34698,8 @@ paths:
       operationId: changeSetting
       summary: Change one setting
       description: Appends an effective-dated override row. The value must be of the key's kind and inside its range; it is
-        never back-dated; a loosening takes effect no earlier than 24 hours later unless the tenant is onboarding. Cedar
+        never back-dated; a loosening takes effect no earlier than 24 hours later unless the tenant is onboarding, and is
+        scheduled for then when no date is given. Cedar
         decides who may change what (a loosening needs a fresh step-up).
       tags:
       - Settings
@@ -75124,7 +75125,8 @@ components:
         value:
           $ref: '#/components/schemas/SettingValue'
         effective_from:
-          $ref: '#/components/schemas/Timestamp'
+          description: Left out, the change takes effect as early as the rules allow. That is now, or 24 hours later for a loosening after go-live.
+          allOf: [{$ref: '#/components/schemas/Timestamp'}]
         scope_entity_id:
           $ref: '#/components/schemas/Uuid'
         reason_code:
@@ -75133,8 +75135,9 @@ components:
         reason_note:
           type: string
           maxLength: 1000
-        step_up_assertion_id:
-          $ref: '#/components/schemas/Uuid'
+        step_up:
+          description: Required for a loosening after go-live. A signed SETTINGS_CHANGE step-up over the hash of {"key", "value"}, whose object is scope_entity_id, or the nil UUID for the whole company. It is verified and recorded with the change; any other change ignores it.
+          allOf: [{$ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'}]
         expected_version:
           description: Version read at the request scope now; a mismatch returns 409 setting_version_stale. Omit to retain unconditional writes.
           allOf: [{$ref: '#/components/schemas/SettingVersionId'}]
@@ -75158,7 +75161,7 @@ components:
               enum: [int, bool, code]
             unit:
               type: string
-              enum: [business_days, days, hours, minutes, months, years, percent, mebibytes, count]
+              enum: [business_days, days, hours, hour_of_day, minutes, months, years, percent, mebibytes, count]
             min:
               type: integer
               format: int64

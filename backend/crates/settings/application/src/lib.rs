@@ -70,14 +70,15 @@ pub trait SettingsStore {
         note: Option<&str>,
     ) -> impl Future<Output = Result<ValidReason, KernelError>> + Send;
 
-    fn resolve_step_up(
+    /// Verifies the passkey signature sent with the change for exactly this key, value and scope,
+    /// and records it in the change's own transaction. `None` when none was sent.
+    fn record_step_up(
         &mut self,
         actor: Actor,
-        ceremony_id: Option<Uuid>,
         scope_entity_id: Option<Uuid>,
         key: SettingKey,
         value: &SettingValue,
-    ) -> impl Future<Output = Result<bool, KernelError>> + Send;
+    ) -> impl Future<Output = Result<Option<Uuid>, KernelError>> + Send;
 
     /// The most specific first chain, and every row of `key` at those scopes or tenant-wide.
     fn rows(
@@ -129,11 +130,10 @@ pub struct ChangeSetting {
     pub key: String,
     pub scope_entity_id: Option<Uuid>,
     pub value: serde_json::Value,
-    /// `None` = now.
+    /// `None` = as early as the rules allow: now, or after the wait a loosening needs.
     pub effective_from: Option<Timestamp>,
     pub reason_code: String,
     pub reason_note: Option<String>,
-    pub step_up_assertion_id: Option<Uuid>,
     pub expected_version: Option<SettingVersionId>,
 }
 
@@ -152,7 +152,6 @@ pub struct ChangeFacts {
     pub key: SettingKey,
     pub direction: Direction,
     pub step_up: bool,
-    pub step_up_assertion_id: Option<Uuid>,
     pub scope_entity_id: Option<Uuid>,
     pub setup: bool,
 }

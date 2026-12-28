@@ -71,6 +71,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
                     PgSettingsStore::new(pool.clone()),
                     state.jwt_verifier.clone(),
                 )
+                .with_passkey_step_up(state.policy_step_up.clone())
                 .with_approval_policies_released(released(deps, POLICIES_RELEASE)),
             )
             .layer(axum::middleware::from_fn(settings_plan_metrics)),

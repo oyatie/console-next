@@ -16368,7 +16368,12 @@ pub const SETTINGS_FRAGMENT: Fragment = Fragment {
     external_schemas: SETTINGS_FRAGMENT_EXTERNAL,
 };
 
-const SETTINGS_FRAGMENT_EXTERNAL: &[&str] = &["ActorKind", "Timestamp", "Uuid"];
+const SETTINGS_FRAGMENT_EXTERNAL: &[&str] = &[
+    "ActorKind",
+    "MobilePasskeyStepUpEnvelope",
+    "Timestamp",
+    "Uuid",
+];
 
 const SETTINGS_FRAGMENT_PATHS: &[PathItem] = &[
     PathItem {

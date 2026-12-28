@@ -28,7 +28,7 @@ async fn workplace_loader_and_plan_inherit_parent_and_entity_callers_are_unchang
     let mut cmd = change(json!(20), None);
     cmd.scope_entity_id = Some(entity);
     let parent = store
-        .change_setting(actor, cmd, audit(), |_| Ok(()))
+        .change_setting(actor, cmd, None, audit(), |_| Ok(()))
         .await
         .unwrap();
     let key: SettingKey = KEY.parse().unwrap();
@@ -91,7 +91,11 @@ async fn workplace_loader_and_plan_inherit_parent_and_entity_callers_are_unchang
         "setting_loosening_too_soon"
     );
     assert_eq!(
-        code(store.change_setting(actor, cmd, audit(), |_| Ok(())).await),
+        code(
+            store
+                .change_setting(actor, cmd, None, audit(), |_| Ok(()))
+                .await
+        ),
         "setting_loosening_too_soon"
     );
     // Closed employers must remain readable by historical certificate and attendance callers.
@@ -119,7 +123,7 @@ async fn trigger_compares_workplace_against_parent_and_rejects_unknown_scope(poo
     let mut cmd = change(json!(10), None);
     cmd.scope_entity_id = Some(entity);
     store
-        .change_setting(actor, cmd, audit(), |_| Ok(()))
+        .change_setting(actor, cmd, None, audit(), |_| Ok(()))
         .await
         .unwrap();
     hire_someone(&pool, actor.org).await;
@@ -182,7 +186,11 @@ async fn unknown_scope_refusal_matches_plan_and_write(pool: PgPool) {
         "setting_scope_unknown"
     );
     assert_eq!(
-        code(store.change_setting(actor, cmd, audit(), |_| Ok(())).await),
+        code(
+            store
+                .change_setting(actor, cmd, None, audit(), |_| Ok(()))
+                .await
+        ),
         "setting_scope_unknown"
     );
 }
@@ -213,7 +221,11 @@ async fn closed_heads_are_not_live_even_with_a_future_recorded_date(pool: PgPool
             "setting_scope_unknown"
         );
         assert_eq!(
-            code(store.change_setting(actor, cmd, audit(), |_| Ok(())).await),
+            code(
+                store
+                    .change_setting(actor, cmd, None, audit(), |_| Ok(()))
+                    .await
+            ),
             "setting_scope_unknown"
         );
         let err = with_org_conn(store.pool(), actor.org, move |tx| Box::pin(async move {
@@ -251,7 +263,7 @@ async fn tenant_explain_has_one_deciding_layer_and_unknown_scope_is_not_a_legal_
 ) {
     let (actor, store) = tenant(&pool).await;
     store
-        .change_setting(actor, change(json!(20), None), audit(), |_| Ok(()))
+        .change_setting(actor, change(json!(20), None), None, audit(), |_| Ok(()))
         .await
         .unwrap();
     let items = store.list_effective(actor.org, None).await.unwrap();

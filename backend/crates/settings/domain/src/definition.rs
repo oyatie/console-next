@@ -12,6 +12,8 @@ pub enum Unit {
     BusinessDays,
     Days,
     Hours,
+    /// A whole hour on the clock, 0 to 23, not a duration.
+    HourOfDay,
     Minutes,
     Months,
     Years,

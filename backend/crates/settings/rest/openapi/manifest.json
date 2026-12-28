@@ -69,6 +69,7 @@
   ],
   "external_schemas": [
     "ActorKind",
+    "MobilePasskeyStepUpEnvelope",
     "Timestamp",
     "Uuid"
   ]

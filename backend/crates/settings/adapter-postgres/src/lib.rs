@@ -38,7 +38,7 @@ pub use read::{
 };
 pub use reason_codes::{CatalogEntry, validate_reason_in_tx};
 pub use reason_stats::{CodeCount, SourceStats};
-pub use tx::settings_change_payload;
+pub use tx::{StepUp, settings_change_binding};
 
 use console_kernel_core::{
     AuditRequestContext, KernelError, OrgId, SettingVersionId, Timestamp, TraceContext,
@@ -113,7 +113,8 @@ impl PgSettingsStore {
     }
 
     /// Changes one setting in one audited transaction. `authorize` decides
-    /// who may (Cedar `settings_change`) from the change's facts.
+    /// who may (Cedar `settings_change`) from the change's facts. `step_up` is checked and
+    /// recorded in the same transaction, so a refused change leaves no trace of it.
     ///
     /// # Errors
     /// See [`change_setting`]; database failures as [`PgSettingsError::Db`].
@@ -121,6 +122,7 @@ impl PgSettingsStore {
         &self,
         actor: Actor,
         cmd: ChangeSetting,
+        step_up: Option<StepUp>,
         audit: (TraceContext, AuditRequestContext),
         authorize: A,
     ) -> Result<SettingChangeView, PgSettingsError>
@@ -139,6 +141,7 @@ impl PgSettingsStore {
                     tx,
                     org: actor.org,
                     write: true,
+                    step_up,
                 };
                 change_setting(&mut port, authorize, actor, cmd, audit)
                     .await
@@ -163,6 +166,7 @@ impl PgSettingsStore {
                     tx,
                     org: actor.org,
                     write: false,
+                    step_up: None,
                 };
                 plan_setting(&mut port, authorize, actor, cmd, true)
                     .await

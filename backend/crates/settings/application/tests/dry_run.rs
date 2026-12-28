@@ -21,7 +21,7 @@ struct Fake {
     step_up_reads: usize,
     onboarding: bool,
     setup: bool,
-    verified: bool,
+    signed: Option<Uuid>,
 }
 impl SettingsStore for Fake {
     async fn facts(&mut self) -> Result<StoreFacts, KernelError> {
@@ -38,16 +38,15 @@ impl SettingsStore for Fake {
     ) -> Result<ValidReason, KernelError> {
         validate_reason(ReasonDomain::SettingsChange, code, note, &[]).map_err(Into::into)
     }
-    async fn resolve_step_up(
+    async fn record_step_up(
         &mut self,
         _: Actor,
         _: Option<Uuid>,
-        _: Option<Uuid>,
         _: SettingKey,
         _: &SettingValue,
-    ) -> Result<bool, KernelError> {
+    ) -> Result<Option<Uuid>, KernelError> {
         self.step_up_reads += 1;
-        Ok(self.verified)
+        Ok(self.signed)
     }
     async fn rows(
         &mut self,
@@ -91,7 +90,6 @@ fn cmd(value: Value) -> ChangeSetting {
         effective_from: None,
         reason_code: "POLICY_REVIEW".into(),
         reason_note: None,
-        step_up_assertion_id: None,
         expected_version: None,
     }
 }
@@ -120,10 +118,12 @@ async fn dry_run_refusal_equals_write_refusal() {
     backdated.effective_from = Some(NOW - Duration::seconds(1));
     let mut unknown = cmd(json!(20));
     unknown.key = "no.such.key".into();
+    let mut too_soon = cmd(json!(40));
+    too_soon.effective_from = Some(NOW + LOOSENING_DELAY - Duration::seconds(1));
     for (change, code) in [
         (cmd(json!(91)), "setting_out_of_range"),
         (backdated, "setting_backdated"),
-        (cmd(json!(40)), "setting_loosening_too_soon"),
+        (too_soon, "setting_loosening_too_soon"),
         (cmd(json!("bad")), "setting_value_invalid"),
         (unknown, "setting_unknown_key"),
     ] {
@@ -233,39 +233,46 @@ async fn onboarding_and_neutral_report_only_current_enforcement() {
 }
 
 #[tokio::test]
-async fn a_write_stores_only_a_verified_step_up_id_and_a_preview_stores_none() {
-    for (dry_run, verified) in [(false, false), (false, true), (true, true)] {
+async fn only_a_loosening_that_is_written_spends_the_signature() {
+    let signature = Uuid::new_v4();
+    for (value, signed, dry_run, stored) in [
+        (40, Some(signature), false, Some(signature)),
+        (40, None, false, None),
+        (40, Some(signature), true, None),
+        (20, Some(signature), false, None),
+    ] {
         let mut store = Fake {
-            verified,
+            signed,
             ..Fake::default()
         };
-        let mut change = cmd(json!(20));
-        let ceremony = Uuid::new_v4();
-        change.step_up_assertion_id = Some(ceremony);
         let (_, row) = plan_setting(
             &mut store,
             |facts| {
                 if facts.direction != Direction::Neutral {
-                    assert_eq!(facts.step_up, dry_run || verified);
+                    assert_eq!(facts.step_up, dry_run || stored.is_some());
                 }
                 Ok(())
             },
             actor(),
-            change,
+            cmd(json!(value)),
             dry_run,
         )
         .await
         .unwrap();
-        assert_eq!(
-            row.step_up_assertion_id,
-            if !dry_run && verified {
-                Some(ceremony)
-            } else {
-                None
-            }
-        );
-        assert_eq!(store.step_up_reads, usize::from(!dry_run));
+        assert_eq!(row.step_up_assertion_id, stored);
+        assert_eq!(store.step_up_reads, usize::from(value == 40 && !dry_run));
     }
+}
+
+#[tokio::test]
+async fn a_loosening_without_a_date_is_planned_for_the_earliest_allowed() {
+    let change = cmd(json!(40));
+    let (plan, row) = plan_setting(&mut Fake::default(), |_| Ok(()), actor(), change, true)
+        .await
+        .unwrap();
+    assert_eq!(plan.path, "step_up_delayed");
+    assert_eq!(plan.effective_from, NOW + LOOSENING_DELAY);
+    assert_eq!(row.effective_from, NOW + LOOSENING_DELAY);
 }
 
 #[tokio::test]

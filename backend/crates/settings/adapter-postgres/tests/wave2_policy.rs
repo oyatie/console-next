@@ -121,9 +121,9 @@ async fn wave2_scoped_overrides_guards_and_overtime_attestation_dates(pool: PgPo
                 effective_from: None,
                 reason_code: "POLICY_REVIEW".into(),
                 reason_note: None,
-                step_up_assertion_id: None,
                 expected_version: None,
             },
+            None,
             (TraceContext::generate(), AuditRequestContext::default()),
             |_| Ok(()),
         )
@@ -146,9 +146,9 @@ async fn wave2_scoped_overrides_guards_and_overtime_attestation_dates(pool: PgPo
                 effective_from: None,
                 reason_code: "POLICY_REVIEW".into(),
                 reason_note: None,
-                step_up_assertion_id: None,
                 expected_version: None,
             },
+            None,
             (TraceContext::generate(), AuditRequestContext::default()),
             |_| Ok(()),
         )
@@ -165,9 +165,9 @@ async fn wave2_scoped_overrides_guards_and_overtime_attestation_dates(pool: PgPo
                 effective_from: None,
                 reason_code: "POLICY_REVIEW".into(),
                 reason_note: None,
-                step_up_assertion_id: None,
                 expected_version: None,
             },
+            None,
             (TraceContext::generate(), AuditRequestContext::default()),
             |_| Ok(()),
         )
@@ -189,9 +189,9 @@ async fn wave2_scoped_overrides_guards_and_overtime_attestation_dates(pool: PgPo
                 effective_from: None,
                 reason_code: "POLICY_REVIEW".into(),
                 reason_note: None,
-                step_up_assertion_id: None,
                 expected_version: None,
             },
+            None,
             (TraceContext::generate(), AuditRequestContext::default()),
             |_| Ok(()),
         )

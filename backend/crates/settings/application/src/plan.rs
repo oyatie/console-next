@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One validation and authorization path for previews and writes.
-use crate::{Actor, ChangeFacts, ChangeSetting, NewOverride, SettingsStore};
+use crate::{Actor, ChangeFacts, ChangeSetting, NewOverride, SettingsStore, StoreFacts};
 use console_kernel_core::{KernelError, SettingVersionId, Timestamp};
 use console_settings_domain::{
-    Direction, LOOSENING_DELAY, ScopeCeiling, SettingError, SettingKey, SettingValue,
-    check_scoped_change, resolve_chain,
+    AcceptedChange, Direction, LOOSENING_DELAY, OverrideRow, ScopeCeiling, SettingError,
+    SettingKey, SettingValue, check_scoped_change, resolve_chain,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -108,11 +108,10 @@ where
     let facts = store.facts().await?;
     // Setup applies now: a date after go-live would land with no step-up or wait. Once a payroll
     // is paid the loosening delay holds even in setup, so the date it names stays.
-    let effective_from = if facts.setup && facts.onboarding {
-        facts.now
-    } else {
-        cmd.effective_from.unwrap_or(facts.now)
-    };
+    let asked = cmd
+        .effective_from
+        .filter(|_| !(facts.setup && facts.onboarding));
+    let mut effective_from = asked.unwrap_or(facts.now);
     let (chain, rows) = store.rows(key, cmd.scope_entity_id).await?;
     // Check authority before version or loosening refusals reveal the current value.
     authorize_change(&ChangeFacts {
@@ -120,7 +119,6 @@ where
         key,
         direction: Direction::Neutral,
         step_up: dry_run,
-        step_up_assertion_id: cmd.step_up_assertion_id,
         scope_entity_id: cmd.scope_entity_id,
         setup: facts.setup,
     })?;
@@ -138,49 +136,26 @@ where
             current_version,
         });
     }
-    let in_force = match resolve_chain(key, &rows, &chain, effective_from) {
-        Ok(resolved) => Some(resolved.value),
-        Err(SettingError::FactUndeclared(_)) => None,
-        Err(other) => return Err(other.into()),
-    };
-    let parsed_preview = key.def().parse(&cmd.value);
-    let impact = store
-        .scope_impact(key, cmd.scope_entity_id, parsed_preview, effective_from)
-        .await?;
-    let target_layer = impact
-        .target_layer
-        .unwrap_or(if cmd.scope_entity_id.is_some() {
-            ScopeCeiling::Workplace
-        } else {
-            ScopeCeiling::Tenant
-        });
-    let accepted = check_scoped_change(
-        key,
-        &cmd.value,
-        effective_from,
-        facts.now,
-        in_force,
-        facts.onboarding,
-        target_layer,
-    )?;
+    let mut checked = check_at(store, key, &cmd, &facts, (&chain, &rows), effective_from).await;
+    if let (Err(ChangeError::TooSoon { earliest, .. }), None) = (&checked, asked) {
+        effective_from = *earliest;
+        checked = check_at(store, key, &cmd, &facts, (&chain, &rows), effective_from).await;
+    }
+    let (accepted, impact) = checked?;
     let needs_step_up = accepted.direction == Direction::Loosen && !facts.setup;
     let delayed = needs_step_up && !facts.onboarding;
-    let step_up = dry_run
-        || store
-            .resolve_step_up(
-                actor,
-                cmd.step_up_assertion_id,
-                cmd.scope_entity_id,
-                key,
-                &accepted.value,
-            )
-            .await?;
+    let step_up_assertion_id = if needs_step_up && !dry_run {
+        store
+            .record_step_up(actor, cmd.scope_entity_id, key, &accepted.value)
+            .await?
+    } else {
+        None
+    };
     authorize_change(&ChangeFacts {
         resource_entities: chain,
         key,
         direction: accepted.direction,
-        step_up,
-        step_up_assertion_id: cmd.step_up_assertion_id,
+        step_up: dry_run || step_up_assertion_id.is_some(),
         scope_entity_id: cmd.scope_entity_id,
         setup: facts.setup,
     })?;
@@ -238,12 +213,45 @@ where
         set_by: actor.user,
         reason_code: reason.code,
         reason_note: reason.note,
-        step_up_assertion_id: if !dry_run && step_up {
-            cmd.step_up_assertion_id
-        } else {
-            None
-        },
+        step_up_assertion_id,
         now: facts.now,
     };
     Ok((plan, row))
+}
+
+/// The change checked against what is in force at `at`, and whom it reaches then.
+async fn check_at<S: SettingsStore + Send>(
+    store: &mut S,
+    key: SettingKey,
+    cmd: &ChangeSetting,
+    facts: &StoreFacts,
+    (chain, rows): (&[Uuid], &[OverrideRow]),
+    at: Timestamp,
+) -> Result<(AcceptedChange, ScopeImpact), ChangeError> {
+    let in_force = match resolve_chain(key, rows, chain, at) {
+        Ok(resolved) => Some(resolved.value),
+        Err(SettingError::FactUndeclared(_)) => None,
+        Err(other) => return Err(other.into()),
+    };
+    let parsed_preview = key.def().parse(&cmd.value);
+    let impact = store
+        .scope_impact(key, cmd.scope_entity_id, parsed_preview, at)
+        .await?;
+    let target_layer = impact
+        .target_layer
+        .unwrap_or(if cmd.scope_entity_id.is_some() {
+            ScopeCeiling::Workplace
+        } else {
+            ScopeCeiling::Tenant
+        });
+    let accepted = check_scoped_change(
+        key,
+        &cmd.value,
+        at,
+        facts.now,
+        in_force,
+        facts.onboarding,
+        target_layer,
+    )?;
+    Ok((accepted, impact))
 }

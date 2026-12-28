@@ -27,6 +27,7 @@ async fn a_settings_write_holds_the_setup_phase_it_read(pool: sqlx::PgPool) {
         tx: &mut tx,
         org,
         write: true,
+        step_up: None,
     }
     .facts()
     .await
@@ -111,6 +112,7 @@ async fn a_settings_preview_reads_the_phase_without_a_lock(pool: sqlx::PgPool) {
         tx: &mut tx,
         org,
         write: false,
+        step_up: None,
     }
     .facts()
     .await
@@ -132,6 +134,7 @@ async fn a_settings_preview_asks_no_reason_in_setup_without_a_lock(pool: sqlx::P
         tx: &mut tx,
         org,
         write: false,
+        step_up: None,
     }
     .validate_reason("", None)
     .await

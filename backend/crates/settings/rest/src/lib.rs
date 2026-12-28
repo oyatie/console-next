@@ -38,12 +38,12 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use console_kernel_core::{KernelError, SettingVersionId, Timestamp};
-use console_platform_auth::JwtVerifier;
+use console_platform_auth::{JwtVerifier, MobilePasskeyStepUpEnvelope, PasskeyService};
 use console_platform_authz::Principal;
 use console_platform_authz::access::cedar::SETTINGS_RUNTIME_READ;
 use console_platform_authz::access::{NodeKind, NodeRef};
 use console_platform_request_context::{Authorization, current_audit_context};
-use console_settings_adapter_postgres::{EffectiveSettings, PgSettingsStore};
+use console_settings_adapter_postgres::{EffectiveSettings, PgSettingsStore, StepUp};
 use console_settings_application::{Actor, ChangeSetting};
 use console_settings_domain::SettingKey;
 use error::ApiError;
@@ -69,6 +69,7 @@ pub const SETTINGS_ROUTE_PATHS: &[&str] = &[
 pub struct SettingsRestState {
     store: PgSettingsStore,
     jwt_verifier: Option<JwtVerifier>,
+    passkeys: Option<PasskeyService>,
     approval_policies_released: bool,
 }
 
@@ -78,8 +79,16 @@ impl SettingsRestState {
         Self {
             store,
             jwt_verifier,
+            passkeys: None,
             approval_policies_released: false,
         }
+    }
+
+    /// Check the passkey a loosening is signed with. Without it a loosening is unavailable.
+    #[must_use]
+    pub fn with_passkey_step_up(mut self, passkeys: Option<PasskeyService>) -> Self {
+        self.passkeys = passkeys;
+        self
     }
 
     /// Accept approval policy and delegation writes. Off until no previous release,
@@ -205,8 +214,9 @@ struct ChangeRequest {
     reason_code: String,
     #[serde(default)]
     reason_note: Option<String>,
+    /// The signed step-up of a loosening after go-live, bound to this key, value and scope.
     #[serde(default)]
-    step_up_assertion_id: Option<Uuid>,
+    step_up: Option<MobilePasskeyStepUpEnvelope>,
     #[serde(default)]
     expected_version: Option<SettingVersionId>,
 }
@@ -237,7 +247,6 @@ async fn change(
         effective_from: body.effective_from,
         reason_code: body.reason_code,
         reason_note: body.reason_note,
-        step_up_assertion_id: body.step_up_assertion_id,
         expected_version: body.expected_version,
     };
     if query.dry_run {
@@ -248,11 +257,24 @@ async fn change(
         tracing::info!(path = plan.path, direction = ?plan.direction, "settings change planned");
         return Ok((axum::Extension(plan.clone()), Json(plan)).into_response());
     }
+    let step_up = match body.step_up {
+        None => None,
+        Some(envelope) => Some(StepUp {
+            passkeys: state
+                .passkeys
+                .ok_or_else(|| KernelError::unavailable("passkey step-up is not configured"))?,
+            envelope,
+        }),
+    };
     let view = state
         .store
-        .change_setting(actor, cmd, (audit.trace, audit.request), move |facts| {
-            authorize_change(&principal, facts)
-        })
+        .change_setting(
+            actor,
+            cmd,
+            step_up,
+            (audit.trace, audit.request),
+            move |facts| authorize_change(&principal, facts),
+        )
         .await?;
     Ok((StatusCode::CREATED, Json(view)).into_response())
 }
