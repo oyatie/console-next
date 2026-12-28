@@ -182,7 +182,7 @@ test("attendance recovery copies both cells and sign-out purges them before anot
     writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text; },
   } }));
   ended = true;
-  await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 401, json: failure("session_deactivated") });
+  await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 403, json: failure("tenant_inactive") });
   await second.click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText("9-16");

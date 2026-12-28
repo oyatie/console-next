@@ -3,7 +3,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { api, lastReported, lastTouch, refresh, session, touch } from "@console/api";
 import { foreignEntry, ownDocument, recoveryDraftText, stampEntry, syncDraftPrincipal } from "../lib/react/draft-owner";
 import { clearRecentDestinations } from "../shell/recent-destinations";
-import { shutOut } from "./session-recovery";
+import { opened } from "../lib/chunk-guard";
+import { mayCopy, shutOut } from "./session-recovery";
 
 export const IDLE_KEY = "auth.idle_timeout_minutes";
 /** The server remains authoritative for expiry. */
@@ -33,8 +34,35 @@ export function idleCutoff(last: number | null, timeoutMs: number | null, now: n
   return now >= at ? "ended" : now >= at - lead ? at : null;
 }
 
+/** How long the server may keep a hidden page waiting before the lock takes its place; a later answer still opens it. */
+const ASK_MS = 5_000;
+const swallow = (e: KeyboardEvent) => {
+  if (session.lost) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+};
+
+/** Hides the page first and asks the server whose it is then. Out of reach it says nothing, and the page stays shut. */
+export async function confirmSession(): Promise<boolean> {
+  const shut = () => { if (!session.lost) session.expire(IDLE_EXPIRED); };
+  document.documentElement.dataset.asking = "";
+  window.addEventListener("keydown", swallow, true);
+  const late = setTimeout(shut, ASK_MS);
+  try {
+    return await refresh({ resumed: true });
+  } catch {
+    shut();
+    return false;
+  } finally {
+    clearTimeout(late);
+    window.removeEventListener("keydown", swallow, true);
+    // The lock is drawn by then.
+    requestAnimationFrame(() => { delete document.documentElement.dataset.asking; opened(); });
+  }
+}
+
 /** Keep the same user's drafts after expiry; reload after another user signs in so cached data and recent destinations cannot cross accounts. */
-export function watchSession(qc: QueryClient, signedOut: () => void) {
+export function watchSession(qc: QueryClient, signedOut: () => void, empty: (elsewhere: boolean) => void = () => undefined) {
   const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("console.session") : null;
   channel?.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
     if (!data || typeof data !== "object") return;
@@ -47,7 +75,11 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
     if (!("previous" in data) || !("principal" in data)) return;
     if (data.principal === null && data.previous === session.principal)
       session.expire("reason" in data && typeof data.reason === "string" ? data.reason : "session_signed_out_elsewhere");
-    else if (typeof data.principal === "string" && session.principal !== null && data.principal !== session.principal) session.set(null);
+    else if (typeof data.principal === "string" && session.principal !== null && data.principal !== session.principal) {
+      emptied = true;
+      empty(true);
+      session.set(null);
+    }
   });
   let shared = 0;
   const onInput = (e: Event) => {
@@ -69,23 +101,37 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
 
   let principal: string | null = null;
   let wasLost = false;
-  // The browser may keep a document for Back that another person took over.
-  globalThis.window?.addEventListener("pageshow", (e) => { if (e.persisted && session.principal && !ownDocument(session.principal)) location.reload(); });
+  // Whether this window's session reaches the app: one that may only register a passkey opens no other window.
+  let open = false;
+  let emptied = false;
+  // The browser may keep a document for Back while its person leaves or another takes over: hidden, then asked about.
+  globalThis.window?.addEventListener("pagehide", () => { if (session.token) document.documentElement.dataset.asking = ""; });
+  globalThis.window?.addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    if (emptied) location.reload();
+    else if (session.principal) void confirmSession();
+  });
   session.subscribe(() => {
     // Shut out for good: nothing of the screen stays, except where typed text can still be copied (auth/ReAuth.tsx).
-    if (session.lost && shutOut(session.ended) && !recoveryDraftText()) return session.leave();
+    if (session.lost && shutOut(session.ended) && !(mayCopy(session.ended) && recoveryDraftText())) return session.leave();
     if (session.lost) {
+      open = false;
       if (!wasLost && session.principal) channel?.postMessage({ lost: session.principal, reason: session.ended });
       return void (wasLost = true);
     }
     const next = session.token ? session.principal : null;
+    const replaced = principal !== null && next !== null && next !== principal;
+    // Before anything else: what a form still writes as it goes is forgotten with the rest.
+    if (replaced) {
+      emptied = true;
+      empty(false);
+    }
     // A cold refused refresh has not identified anyone; only a known account or its explicit sign-out decides ownership.
     if (next !== null || principal !== null) syncDraftPrincipal(next);
     const resumed = wasLost;
     wasLost = false;
     if (next !== principal) {
       channel?.postMessage({ previous: principal, principal: next, reason: next ? null : session.ended });
-      const replaced = principal !== null && next !== null;
       principal = next;
       qc.clear();
       // The palette's recent screens can name another person's records; they end with the account.
@@ -99,9 +145,9 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
         stampEntry(next);
       }
       if (!next) signedOut();
-    } else if (resumed && next) {
-      channel?.postMessage({ resumed: next });
-      void qc.invalidateQueries();
-    }
+    } else if (resumed && next) void qc.invalidateQueries();
+    const opens = next !== null && session.stage === "app";
+    if (opens && !open) channel?.postMessage({ resumed: next });
+    open = opens;
   });
 }

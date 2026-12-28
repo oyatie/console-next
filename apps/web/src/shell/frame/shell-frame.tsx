@@ -74,7 +74,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const stream = useSyncExternalStore(streamReady.subscribe, streamReady.get);
   const railRevision = useSyncExternalStore(railRefreshed.subscribe, railRefreshed.get);
   const active = Boolean(session.token) && stream;
-  const restore = useQuery({ ...read("/api/v1/auth/token/refresh", refresh), enabled: false });
+  const restore = useQuery({ ...read("/api/v1/auth/token/refresh", () => refresh()), enabled: false });
   const restoring = !claims && restore.isPending;
   const principal = session.principal;
   const railKey = principal ? `console.nav.${principal}` : null;

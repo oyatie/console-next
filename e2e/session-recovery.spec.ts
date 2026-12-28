@@ -233,7 +233,7 @@ test("S23 passkey reset and S25 deactivation deliver their actual server reasons
   expect((await (await deactivated).json()).error.code).toBe("session_deactivated");
   // A closed account takes nothing of a report about somebody else along: the sign-in page says why.
   await expect(again).toHaveURL(/\/login/);
-  await expect(again.getByRole("main")).toContainText(t("idle.reauth.deactivated.bare"));
+  await expect(again.getByRole("main")).toContainText(t("idle.reauth.deactivated"));
   await expect(again.getByText(note)).toHaveCount(0);
   expect(await drafts(again)).toHaveLength(0);
 });

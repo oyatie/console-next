@@ -1,22 +1,45 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ComponentType } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api, refresh, session } from "@console/api";
+import { api, session } from "@console/api";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { chunk } from "../lib/chunk-guard";
+import { localChunk, opened } from "../lib/chunk-guard";
 import { streamReady } from "../lib/live/session-stream";
 import { get } from "../lib/query";
 import { Banner } from "../ui/banner/banner";
 import { Button } from "../ui/button/button";
-import { IDLE_EXPIRED, IDLE_KEY, idleCutoff, lastActive, WARN_LEAD_MS } from "./idle";
+import { confirmSession, IDLE_KEY, idleCutoff, lastActive, WARN_LEAD_MS } from "./idle";
 import s from "./idle.module.css";
 
+type DialogProps = { onCodeSignIn: () => void };
+let dialog: ComponentType<DialogProps> | null = null;
 // The dialog (React Aria's modal) is its own chunk: the initial load carries only the warning.
-const ReAuth = lazy(() => chunk(import("./ReAuth")));
+const loadDialog = () => localChunk(import("./ReAuth")).then((m) => (dialog = m.default));
 const settingsRead = get("/api/v1/settings");
 
 /** Input that can move the last-input time while the warning shows (or before the first input). */
 const INPUT = ["pointerdown", "keydown", "touchstart"] as const;
+
+/** The dialog, or the reason why it cannot come yet. The page is never loaded anew here: it holds what was typed. */
+function Lock(props: DialogProps) {
+  const [Shown, show] = useState(() => dialog);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (Shown) return;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    const load = () => void loadDialog().then((found) => { if (live) show(() => found); }, () => {
+      if (!live) return;
+      setFailed(true);
+      again = setTimeout(load, 5_000);
+    });
+    load();
+    return () => { live = false; clearTimeout(again); };
+  }, [Shown]);
+  if (Shown) return <Shown {...props} />;
+  return failed && createPortal(<div><p className={s.offline} role="alert" data-lock>{t("idle.reauth.offline")}</p></div>, document.body);
+}
 
 /**
  * Mounted beside the router, outside it: a session that ends in use gets a sign-in dialog over the screen it was
@@ -25,6 +48,9 @@ const INPUT = ["pointerdown", "keydown", "touchstart"] as const;
 export function IdleGuard({ onCodeSignIn, signingIn }: { onCodeSignIn: () => void; signingIn: boolean }) {
   const lost = useSyncExternalStore(session.subscribe, () => session.lost);
   const locked = lost && !signingIn;
+  const held = useSyncExternalStore(session.subscribe, () => Boolean(session.token));
+  // Fetched while the session is good: a machine woken without a connection could not fetch it any more.
+  useEffect(() => { if (held) void streamReady().catch(() => undefined).then(loadDialog).catch(() => undefined); }, [held]);
   useLayoutEffect(() => {
     if (!locked) return;
     const left = document.activeElement;
@@ -39,18 +65,13 @@ export function IdleGuard({ onCodeSignIn, signingIn }: { onCodeSignIn: () => voi
     return () => {
       window.removeEventListener("keydown", hold, true);
       delete document.documentElement.dataset.locked;
+      opened();
       // The dialog gives the focus back only to what still had it when it opened.
       requestAnimationFrame(() => { if (left instanceof HTMLElement && document.activeElement === document.body) left.focus(); });
     };
   }, [locked]);
   if (signingIn) return null;
-  return lost ? (
-    <Suspense fallback={null}>
-      <ReAuth onCodeSignIn={onCodeSignIn} />
-    </Suspense>
-  ) : (
-    <IdleWarning />
-  );
+  return lost ? <Lock onCodeSignIn={onCodeSignIn} /> : <IdleWarning />;
 }
 
 function IdleWarning() {
@@ -83,16 +104,17 @@ function IdleWarning() {
     void api.GET("/api/v1/users/me").catch(() => undefined);
   }, []);
   // Past the cut-off (a tab woken from sleep, a resumed or reloaded tab) no warning may name a time already gone: the
-  // server decides. A refused refresh ends the session here (re-auth, "signed out for inactivity"); one it accepts
-  // counts from now. A server out of reach (a laptop woken offline) decides nothing: the time that has passed does.
-  useEffect(() => {
+  // page hides and the server decides. A refused refresh ends the session here (re-auth, "signed out for inactivity");
+  // one it accepts counts from now. A server out of reach (a laptop woken offline) decides nothing: the time that has
+  // passed does.
+  useLayoutEffect(() => {
     if (!ended) return;
     let live = true;
-    refresh().then(() => void (live && setConfirmed(Date.now())), () => void (live && session.expire(IDLE_EXPIRED)));
+    void confirmSession().then((held) => { if (live && held) setConfirmed(Date.now()); });
     return () => void (live = false);
   }, [ended]);
   // One timer at the moment the warning (or the cut-off) becomes due, re-armed on each check. Timers stand still while
-  // the machine sleeps, so the clock is read again each minute, and the first touch after a sleep is not activity.
+  // the machine sleeps, so the clock is read again each second, and the first touch after a sleep is not activity.
   // Before the first input, input checks again at once. While the warning shows, any real input means "stay
   // signed in", sent in the same event: re-rendering first would remove the button between its pointerdown and its
   // click, and the press would never reach the server. Input in another tab (storage) only checks again: that tab
@@ -103,7 +125,7 @@ function IdleWarning() {
     // The warning's own timer is the cut-off itself: past it, the server is asked (above).
     const due = last === null || ended ? null : shown ? last + timeoutMs : last + timeoutMs - WARN_LEAD_MS;
     const timer = due === null ? undefined : setTimeout(check, Math.max(0, due - Date.now()) + 50);
-    const awake = setInterval(check, 60_000);
+    const awake = setInterval(() => { if (idleCutoff(lastSeen(), timeoutMs, Date.now()) === "ended") check(); }, 1_000);
     const onWake = (e: Event) => {
       if (idleCutoff(lastSeen(), timeoutMs, Date.now()) !== "ended") return;
       e.stopImmediatePropagation();
