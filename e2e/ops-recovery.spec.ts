@@ -5,7 +5,7 @@ import { ko } from "../packages/i18n/src/catalogs/ko";
 import { apiAs } from "./chaos";
 import type { Org, OpsRecoveryRead } from "../apps/web/src/features/platform/api";
 import { expectAccessible } from "./a11y";
-import { tenantNameField, tenantOnboardSubmit, firstSignIn, go, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, firstSignIn, go, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp, gotoAndWait } from "./flows";
 import { clearShifts, forgetResize, recordShifts } from "./stability";
 
 // A red here left nothing behind in CI, which runs each test once and keeps a trace only on a retry: keep a failed run's.
@@ -113,7 +113,7 @@ test("regression: a tenant's late ops-recovery read keeps available panel button
   await tenantOnboardSubmit(vendor).click();
   await takeCode(vendor);
   // A fresh load with no tenant chosen (onboarding opened this one's panel), so its recovery read is not cached.
-  await vendor.goto("/platform");
+  await gotoAndWait(vendor, "/platform");
   const row = vendor.getByRole("row").filter({ has: vendor.getByRole("gridcell", { name: slug, exact: true }) });
   await expect(row).toBeVisible();
   // The vendor page is shared by the worker's tests: tall enough that the sections stay in view (a block pushed off

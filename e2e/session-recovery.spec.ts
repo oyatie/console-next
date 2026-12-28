@@ -133,7 +133,7 @@ test("exit-report draft survives close/reload, discards explicitly, and never cr
 
   // Expiry discovered on reload cannot name the account until the user signs in again.
   await admin.route(REFRESH, (r) => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: { code: "session_idle_expired", message: "expired" } }) }));
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin).toHaveURL(/\/login/);
   expect(await drafts(admin)).toHaveLength(1);
   await admin.unroute(REFRESH);

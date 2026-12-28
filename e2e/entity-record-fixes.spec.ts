@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
-import { go, kstDate, koDate, option, shownDate } from "./flows";
+import { go, kstDate, koDate, option, shownDate, gotoAndWait, reloadAndWait } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { expectFieldChange, revisionItems } from "./helpers/entity";
 import { registerEntity, registerWorkplace, SETUP_DEPARTMENT, startOperations } from "./setup-flows";
@@ -27,7 +27,7 @@ async function entityWithWorkplace(page: Page) {
   const record = page.url();
   await page.getByRole("link", { name: "사업장 추가" }).first().click();
   await registerWorkplace(page, "새온정밀", "서울 본사");
-  await page.goto(record);
+  await gotoAndWait(page, record);
   await expect(page.getByRole("heading", { name: /새온정밀/, level: 1 })).toBeVisible();
 }
 
@@ -129,7 +129,7 @@ test("the record rail dates an entry recorded before 09:00 KST by the Korean day
     const body = (await res.json()) as { items: { recorded_at: string }[] };
     await r.fulfill({ response: res, json: { ...body, items: body.items.map((x) => ({ ...x, recorded_at: early })) } });
   });
-  await a.reload();
+  await reloadAndWait(a);
   const rail = a.getByRole("region", { name: "이력" }).first();
   await expect(rail.getByText(t("entityRecord.history.created"))).toBeVisible();
   await expect(rail.getByText(koDate(kstDate())).first()).toBeVisible();

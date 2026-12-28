@@ -124,19 +124,32 @@ export async function firstSignIn(browser: Browser, code: string, keep?: string,
 }
 
 /** Also used after link clicks or reloads when an absence assertion needs the destination's settled screen. */
-export async function routeReady(page: Page, path?: string) {
+export async function routeReady(page: Page, path?: string, timeout?: number) {
   await page.waitForFunction(({ path }) => {
     const ready = document.querySelector<HTMLElement>("[data-route-ready]");
     return (!path || location.pathname === new URL(path, location.href).pathname)
       && ready?.dataset.routeReady === location.pathname + location.search + location.hash
       && ready.dataset.routeKey === history.state?.__TSR_key;
-  }, { path });
+  }, { path }, { timeout });
+}
+
+/** A full load starts the app anew, which takes seconds on a loaded machine: a check made next gets its whole time only once the page is ready. */
+async function started(page: Page, limit: number) {
+  await routeReady(page, undefined, limit).catch((cause: unknown) => {
+    throw new Error(`The page at ${page.url()} never said it was ready (${limit} ms after its load at most)`, { cause });
+  });
+}
+
+/** Loads a page as its address typed into the browser does, until the page says it is ready. */
+export async function gotoAndWait(page: Page, path: string, limit = 30_000) {
+  await page.goto(path);
+  await started(page, limit);
 }
 
 /** A reload finishes loading the document before the app restores the session and its grant scope. */
-export async function reloadAndWait(page: Page) {
+export async function reloadAndWait(page: Page, limit = 30_000) {
   await page.reload();
-  await routeReady(page);
+  await started(page, limit);
 }
 
 /** Expected committed destination, including registered route redirects. */

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { expectAccessible } from "./a11y";
-import { chooseRadio, firstSignIn, go, kstDate, registerEmployee, routeReady, stepUp, takeCode } from "./flows";
+import { chooseRadio, firstSignIn, go, kstDate, registerEmployee, routeReady, stepUp, takeCode, reloadAndWait } from "./flows";
 import { staffedTenant } from "./setup-flows";
 import { signOff } from "./sheet";
 import { bearerOf } from "./helpers/api";
@@ -70,7 +70,7 @@ test("an HR worker granted 인사 실무 over the 법인 and 권한 관리 over 
   await grant(admin, "김인사", "인사 실무", /주식회사 늘봄정밀/);
   await grant(admin, "김인사", "권한 관리 담당", /^전체/);
   await go(admin, "/access/grants");
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin.getByRole("row", { name: /김인사/ })).toHaveCount(2);
   for (const row of await admin.getByRole("row", { name: /김인사/ }).all()) await expect(row).toContainText("적용 중");
 
@@ -119,7 +119,7 @@ test("an HR worker granted 인사 실무 over the 법인 and 권한 관리 over 
 
   // The leaver's session is gone: the next load cannot refresh it and lands on sign-in, reaching no data.
   await go(hr, "/people", true);
-  await hr.reload();
+  await reloadAndWait(hr);
   await expect(hr.getByRole("heading", { name: "접근 권한이 없습니다" }).or(hr.getByRole("button", { name: "패스키로 로그인" }))).toBeVisible();
   await expect(hr.getByRole("rowheader", { name: "김인사", exact: true })).toHaveCount(0);
 });

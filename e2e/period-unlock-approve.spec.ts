@@ -256,7 +256,7 @@ test("a sole close authority delivers separate inbox reviews before and after go
     expect((await receipt).status()).toBe(200);
     await expect(review).toBeHidden();
   }
-  await operator.reload();
+  await reloadAndWait(operator);
   await expect(operator.locator('[data-id^="period_unlock:"]')).toHaveCount(0);
   await go(human, LOCKS);
   await human.getByRole("button", { name: /^해제됨 / }).click();

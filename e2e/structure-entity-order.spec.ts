@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { loadCatalog } from "@console/i18n";
 import { expectAccessible } from "./a11y";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
-import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, newContext, passkeyLogin, takeCode, unique, vendorPage } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, newContext, passkeyLogin, takeCode, unique, vendorPage, reloadAndWait } from "./flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { firstWorkplace } from "./helpers/entity";
 import { statutorySection } from "./helpers/statutory";
@@ -87,7 +87,7 @@ test("keyboard and card menu reorder a legal entity", { tag: "@org" }, async ({ 
   await menu.getByRole("menuitem", { name: /순서 앞으로/ }).click();
   expect((await menuMove).status()).toBe(200);
   await expect.poll(() => chartFirst(admin)).toBe(HOLD);
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(box(admin, HOLD)).toBeVisible();
   expect(await chartFirst(admin)).toBe(HOLD);
 });
@@ -186,7 +186,7 @@ test("legal entities and workplaces reorder on the chart and every surface shows
     .find((e) => e.id === holding.id)?.children.map((e) => e.id)).toEqual([siteIds["기술센터"], siteIds["본사"]]);
 
   // The backend's order is what a chart reload reads, for both sibling levels.
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(box(admin, LAB)).toBeVisible();
   expect(await chartFirst(admin)).toBe(LAB);
   expect(await chartFirstSite(admin)).toBe("기술센터");
@@ -214,7 +214,7 @@ test("legal entities and workplaces reorder on the chart and every surface shows
   expect(undoneSiteResponse.status()).toBe(200);
   expect((await undoneSiteResponse.json() as { children: string[] }).children).toEqual([siteIds["기술센터"], siteIds["본사"]]);
   await expect.poll(() => chartFirstSite(admin)).toBe("기술센터");
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(box(admin, LAB)).toBeVisible();
   expect(await chartFirstSite(admin)).toBe("기술센터");
 
