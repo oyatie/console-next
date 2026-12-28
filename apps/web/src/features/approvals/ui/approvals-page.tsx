@@ -4,6 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
+import { chunk } from "../../../lib/chunk-guard";
 import { SEARCH_DEBOUNCE_MS } from "../../../lib/freshness";
 import { readIdentity } from "../../../lib/query";
 import { useReleaseToggle } from "../../../lib/release-toggles";
@@ -226,5 +227,5 @@ export function ApprovalsPage() {
   );
 }
 
-const LazyApprovalNewPage = lazy(() => import("./approval-new-page").then(m => ({ default: m.ApprovalNewPage })));
+const LazyApprovalNewPage = lazy(() => chunk(() => import("./approval-new-page")).then(m => ({ default: m.ApprovalNewPage })));
 export function ApprovalNew() { return <Suspense fallback={null}><LazyApprovalNewPage /></Suspense>; }

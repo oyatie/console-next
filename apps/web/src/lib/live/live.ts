@@ -141,7 +141,8 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
     pending.push(m);
   };
   applyHeld = () => qc.refetchQueries({ type: "active", predicate: (q) => q.state.isInvalidated });
-  retryQueries = () => qc.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" || q.state.isInvalidated });
+  // What a hold keeps back stays back: read now, it would change the page under an open form.
+  retryQueries = () => qc.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" || (!holds && q.state.isInvalidated) });
 
   let policyQueued = false;
   const refreshGrants = () => {

@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useSyncExternalStore, type ReactNode } from 
 import { session } from "@console/api";
 import { i18n, t } from "@console/i18n";
 import { healthStatus, pickLocalized, STATUS_PAGE_URL } from "../../features/health/api/active-status";
-import { chunk, localChunk } from "../../lib/chunk-guard";
+import { chunk, localChunk, partMissing } from "../../lib/chunk-guard";
 import { useHeldNavigation } from "../../lib/react/held-navigation";
 import { LineStripContext } from "../../lib/react/line-strip-context";
 import { useOnline } from "../../lib/react/use-online";
@@ -13,9 +13,10 @@ const OutageBanner = lazy(() => chunk(() => import("../../ui/live/outage-banner"
 const stalenessBar = () => import("../../ui/live/staleness-bar");
 const StalenessBar = lazy(() => chunk(stalenessBar).then(m => ({ default: m.StalenessBar })));
 
-/** The window's one place for a lost line, over the page (`children`), whose reads then stay quiet about it. `opening`: the page asked for is on its way. */
+/** The window's one place for a lost line or a part that could not be loaded, over the page (`children`), whose reads then stay quiet about it. `opening`: the page asked for is on its way. */
 export function ConsoleLiveNotices({ active, opening, children }: { active: boolean; opening?: boolean; children?: ReactNode }) {
-  const held = useHeldNavigation();
+  const missing = useSyncExternalStore(partMissing.subscribe, partMissing.get, partMissing.get);
+  const held = useHeldNavigation(missing);
   const locale = useSyncExternalStore(i18n.subscribe, () => i18n.locale, () => i18n.locale);
   const notices = useSyncExternalStore(healthStatus.subscribe, healthStatus.get, healthStatus.get);
   // The staleness notice's chunk is fetched while the network is there: the notice says it has gone, when none can be.
@@ -28,7 +29,7 @@ export function ConsoleLiveNotices({ active, opening, children }: { active: bool
   // An ended session cuts the stream: the re-auth dialog says why, and a notice drawn under it would push the kept screen down.
   const lost = useSyncExternalStore(session.subscribe, () => session.lost, () => session.lost);
   const offline = !useOnline();
-  const showStale = !lost && (offline || (active && notices.stale));
+  const showStale = !lost && (offline || missing || (active && notices.stale));
 
   return <>
     {(showOutage || showStale) && <section aria-label={t("live.noticesLabel")} className={s.noticesArea}>
@@ -46,7 +47,7 @@ export function ConsoleLiveNotices({ active, opening, children }: { active: bool
       ) : null}
       {showStale ? (
         <Suspense fallback={null}>
-          <StalenessBar offline={offline} opening={held || opening} lastEventAt={notices.lastEventAt} statusPageHref={notices.unverified ? STATUS_PAGE_URL : undefined} />
+          <StalenessBar offline={offline} opening={held || opening} missing={missing} lastEventAt={notices.lastEventAt} statusPageHref={notices.unverified ? STATUS_PAGE_URL : undefined} />
         </Suspense>
       ) : null}
     </section>}

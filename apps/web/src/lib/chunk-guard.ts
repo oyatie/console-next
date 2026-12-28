@@ -1,6 +1,6 @@
 // The bundle's side of the chunk guard. public/chunk-guard.js (loaded before the entry) owns the decision: reload
 // once per build with a cache-busting navigation, then an error screen. This file routes lazy chunks through it.
-type ChunkGuard = { away?(): boolean; line?(): Promise<void>; handled?(error: unknown): void; recover(): boolean; opened?(): void; reload(): void; loaded(): void; fail(): void; start(statusOrigin?: string): void };
+type ChunkGuard = { away?(): boolean; line?(): Promise<void>; missing?(): boolean; tells?(on: boolean): void; moving?(on: boolean): void; handled?(error: unknown): void; recover(): boolean; opened?(): void; reload(): void; loaded(): void; fail(): void; start(statusOrigin?: string): void };
 const guard = (): ChunkGuard | undefined => (globalThis as { consoleChunkGuard?: ChunkGuard }).consoleChunkGuard;
 
 // Chromium, Firefox, Safari, and Vite's CSS preload. TanStack's lazyRouteComponent reloads on the first three itself.
@@ -10,8 +10,8 @@ export const isChunkError = (e: unknown) => e instanceof Error && MISSING.test(e
 /**
  * A dynamic import whose chunk may be out of reach. Given as a function it is asked for again once the server answers,
  * so a lost line leaves the page as it is and the part opens when the line is back. A chunk that is gone after a deploy
- * reloads the page once (the promise never settles while it goes); after that it rejects with an error TanStack's own
- * plain `location.reload()` ignores (its test is the message prefix), so the route's error screen shows and the guard
+ * reloads the page on the way to it once, or is offered by the window somebody works in (the promise never settles
+ * meanwhile); after that it rejects with an error TanStack's own plain `location.reload()` ignores (its test is the message prefix), so the route's error screen shows and the guard
  * alone decides about reloads.
  */
 export function chunk<M>(load: Promise<M> | (() => Promise<M>)): Promise<M> {
@@ -37,6 +37,20 @@ export const lineAway = {
     return () => globalThis.removeEventListener?.("console:line", on);
   },
 };
+/**
+ * Whether a part of the page in view is out of reach for good, as a `useSyncExternalStore` source for the one place
+ * that says so. While there is one, a page somebody works in is not loaded anew under their hands.
+ */
+export const partMissing = {
+  get: () => guard()?.missing?.() ?? false,
+  subscribe(on: () => void) {
+    guard()?.tells?.(true);
+    const off = lineAway.subscribe(on);
+    return () => { off(); guard()?.tells?.(false); };
+  },
+};
+/** A move to another page began, or ended where it began: a page nobody has worked in yet may load the new files by itself. */
+export const moving = (on: boolean) => guard()?.moving?.(on);
 /** Asks whether the server answers; `lineAway` tells while it does not. */
 export const askLine = () => void guard()?.line?.();
 

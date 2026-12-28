@@ -3,8 +3,8 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "@console/api";
 import type { StreamSnapshot, StreamState } from "@console/api/events";
-import { get } from "../query";
-import { closeLive, openLive } from "./live";
+import { get, invalidateWhere } from "../query";
+import { closeLive, holdLive, openLive, retryLive } from "./live";
 
 const E1 = get("/api/v1/employees/{id}", { params: { path: { id: "e1" } } });
 beforeEach(() => { vi.useFakeTimers(); });
@@ -46,4 +46,21 @@ test("a read without an answer asks for the line, and what failed without it is 
     to("connecting"); // the stream notices a dead network before any click does
     expect(line).toHaveBeenCalledOnce();
   } finally { off(); }
+});
+
+test("a line that is back leaves what an open form holds back unread, so that its save still meets the other person's change", async () => {
+  vi.stubGlobal("consoleChunkGuard", { away: () => false, line: () => {} });
+  const qc = new QueryClient();
+  openLive(qc, "http://test/api/v1/events", () => ({
+    get: () => ({ state: "live", since: 0, lastEventAt: null, partial: [] }), subscribe: () => () => {}, lastEventId: "", close: () => {}, reconnect: () => {},
+  }));
+  const queryFn = vi.fn(async () => ({}) as never);
+  const off = new QueryObserver(qc, { ...E1, queryFn }).subscribe(() => {});
+  const release = holdLive();
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    await invalidateWhere(qc, () => true, false);
+    await retryLive();
+    expect(queryFn).toHaveBeenCalledTimes(1);
+  } finally { release(); off(); }
 });

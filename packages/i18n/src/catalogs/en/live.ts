@@ -1,5 +1,6 @@
 export const enLive = {
   "live.status.opening": "Offline · the page you chose opens when you reconnect",
+  "live.status.missing": "Part of this page could not be loaded",
   "live.status.stale": "Information may not be up to date",
   "live.status.staleAt": "Information may not be up to date · Last updated {time}",
   "live.retry": "Try again",

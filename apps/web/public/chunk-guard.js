@@ -4,6 +4,8 @@
 // whole app (src/lib/chunk-guard.ts calls it for lazy chunks): reload once per build, then show an error screen.
 // The reload is a navigation to a fresh URL (`_r`), so the browser fetches index.html instead of revalidating it.
 // A chunk also fails when the line is gone. A reload would then lose the page and bring none, so it waits for the line.
+// Nor does it take away a page somebody works in: the window says that a part is missing (ui/live/staleness-bar.tsx), and
+// their press, or the next page they open, loads the new files.
 (function () {
   var PREFIX = "console.chunk-reload:";
   var STATE = PREFIX + "state";
@@ -15,6 +17,11 @@
   var started = false;
   var leaving = false;
   var waiting = false;
+  // The page in view is on its way or has just come: nobody has done anything in it yet.
+  var fresh = true;
+  // The window has a place that says when a part is missing.
+  var tells = false;
+  var missing = false;
   var statusOrigin = DEFAULT_STATUS_ORIGIN;
   function isLoopbackHost(hostname) {
     return hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "localhost";
@@ -92,6 +99,10 @@
   // Firefox aborts imports before pagehide; recovery must not cancel the navigation that aborted them.
   window.addEventListener("beforeunload", function () { leaving = true; });
   window.addEventListener("pageshow", function () { leaving = false; });
+  // Whoever presses or types works in this page, and has stayed on it when asked whether to leave.
+  ["pointerdown", "keydown", "input"].forEach(function (type) {
+    window.addEventListener(type, function () { fresh = leaving = false; }, true);
+  });
   // The busting parameter is only for the request: drop it before the router reads the URL.
   if (BUST.test(location.search)) history.replaceState(heldState(), "", location.pathname + location.search.replace(BUST, "") + location.hash);
 
@@ -165,11 +176,21 @@
     var state = document.documentElement && document.documentElement.dataset;
     return Boolean(state && ("locked" in state || "asking" in state));
   }
-  // True: a reload is under way, or comes once the server answers and the page is shown. False: this build already
-  // reloaded once (or storage is unavailable): show an error.
+  // Somebody works in the page in view: the window says that a part is missing.
+  function kept() {
+    if (!tells || fresh) return false;
+    line().then(function () {
+      missing = true;
+      window.dispatchEvent(new Event("console:line"));
+    });
+    return true;
+  }
+  // True: a reload is under way, or comes once the server answers and the page is shown, or the window says that a part
+  // is missing. False: this build already reloaded once (or storage is unavailable): show an error.
   function recover() {
     if (leaving) return true;
     if (reloading || recovering) return true;
+    if (kept()) return true;
     if (hidden()) {
       waiting = true;
       return true;
@@ -186,6 +207,7 @@
     line().then(function () {
       recovering = false;
       if (leaving) return;
+      if (kept()) return sessionStorage.removeItem(key);
       if (!hidden()) return reload();
       // The lock came down while the line was gone: the reload is still to come, so it does not count yet.
       waiting = true;
@@ -304,6 +326,15 @@
     },
     away: function () { return away; },
     line: line,
+    missing: function () { return missing; },
+    tells: function (on) { tells = on; },
+    moving: function (on) {
+      fresh = on;
+      if (!on || !missing) return;
+      // A reload asked for before this move was called off.
+      reloading = false;
+      if (!recover()) fail();
+    },
     recover: recover,
     opened: function () {
       if (!waiting) return;

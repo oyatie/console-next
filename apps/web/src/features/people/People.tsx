@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { chunk } from "../../lib/chunk-guard";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView, type ReadState } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
@@ -25,10 +26,10 @@ import { joinLate } from "../../lib/query";
 
 type PeopleView = "employees" | "accounts";
 
-const ExitCaseListContent = lazy(() => import("./ui/exit-list").then(module => ({ default: module.ExitCaseListContent })));
-const Accounts = lazy(() => import("./Accounts").then(module => ({ default: module.Accounts })));
-const AccountsConsole = lazy(() => import("./ui/accounts-console").then(module => ({ default: module.AccountsConsole })));
-const UnplacedRoster = lazy(() => import("./ui/unplaced-roster").then(module => ({ default: module.UnplacedRoster })));
+const ExitCaseListContent = lazy(() => chunk(() => import("./ui/exit-list")).then(module => ({ default: module.ExitCaseListContent })));
+const Accounts = lazy(() => chunk(() => import("./Accounts")).then(module => ({ default: module.Accounts })));
+const AccountsConsole = lazy(() => chunk(() => import("./ui/accounts-console")).then(module => ({ default: module.AccountsConsole })));
+const UnplacedRoster = lazy(() => chunk(() => import("./ui/unplaced-roster")).then(module => ({ default: module.UnplacedRoster })));
 
 /**
  * The People page's URL: the view, the selected row, and the roster's filters (`status`: a status or "all",
