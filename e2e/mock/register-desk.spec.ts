@@ -10,7 +10,7 @@ import { rrn } from "../helpers/import-layouts";
 import { barControl } from "../shell";
 import { shot } from "../shots";
 import { clearShifts, expectStable, recordShifts } from "../stability";
-import { AT, failure, id, user } from "./fixtures";
+import { AT, authz, failure, id, user } from "./fixtures";
 import { setupConsoleSaeonPeople } from "./people-saeon";
 import { mockRoute } from "./route";
 import { SAEON_EXITED_ID, SAEON_HERO_ID, saeonAdminUser, saeonEmployeeDetail, saeonFilterEmployees, saeonLegalEntities, saeonOrgStructure, saeonOrgUnits, saeonReasonCodes } from "./saeon";
@@ -81,6 +81,8 @@ async function desk(page: Page, width: number, { theme = "light", ops = false, o
     return { status: 201, json: { employee_id: hero.id, recorded: true, masked: "••••••-•••••••", source: "FORM" as const } };
   });
   if (ops || access) await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: user.id, is_ops: ops, phase: "OPERATING", as_of: AT, entries: access ?? [] } });
+  // Whoever may edit access in the whole company manages its logins too, and the page offers the invite by that.
+  if (ops) await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: { ...authz, capabilities: [...authz.capabilities, ...["employee_directory_manage", "user_manage"].map(feature => ({ feature, permission: "allow" as const, branch_scope: { kind: "all" as const }, org_wide: true, scoped: false }))] } });
   await page.goto("/people/new");
   const form = page.getByRole("region", { name: t("register.title"), exact: true });
   await expect(form.getByRole("textbox", { name: named("register.name") })).toBeFocused();
