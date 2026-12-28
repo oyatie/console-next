@@ -179,8 +179,11 @@ test("the event stream is not activity: an idle minute sends no request, and sig
   expect(sent.slice(idle), "requests in an idle minute").toEqual([]);
 
   // Signing out closes the stream, and the signed-out bearer no longer opens one (BW-24 / INF-03).
+  // The page does not wait for the server's answer to a sign-out; the refusal holds from that answer on.
+  const ended = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/auth/logout" && r.status() === 204);
   await signOut(page);
   await expect(page).toHaveURL(/\/login$/);
+  await ended;
   const out = sent.length;
   const refused = await page.request.get(STREAM, { headers: { authorization: bearer, accept: "text/event-stream" }, timeout: 10_000 });
   expect(refused.status()).toBe(401);
