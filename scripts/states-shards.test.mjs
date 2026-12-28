@@ -1002,7 +1002,7 @@ test("CI gives state and web checks their full run budget after measured setup",
   assert.equal(timings.setupAllowanceSeconds, (9 + 3) * 60);
   const check = web.steps.find(s => s.run?.includes("npm run check"));
   assert.equal(check?.name, "Web checks");
-  assert.equal(check["timeout-minutes"], 15);
+  assert.equal(check["timeout-minutes"], 25);
   assert.equal(check.run.trim(), "npm run check:static");
   const scriptTests = web.steps.find(s => s.name === "CI and evidence script tests");
   assert.ok(scriptTests);
@@ -1048,7 +1048,7 @@ test("CI gives state and web checks their full run budget after measured setup",
       && web.steps.indexOf(gridTests) < web.steps.indexOf(opsTests),
   );
   const setup = Math.ceil(timings.setupAllowanceSeconds / 60);
-  assert.equal(web["timeout-minutes"], Math.max(setup + 45, setup + 15 + 5 + 10 + 5));
+  assert.equal(web["timeout-minutes"], Math.max(setup + 45, setup + 25 + 5 + 10 + 5));
 });
 
 test("both jobs cache Chromium by exact locked Playwright version using existing cache actions", () => {

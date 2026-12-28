@@ -120,7 +120,7 @@ jobs:
     needs: [affected]
     if: &web-affected ${{ github.event_name != 'push' && needs.affected.outputs.web == 'true' }}
     runs-on: ubuntu-24.04
-    # 12m setup (9m observed browser install + 3m checkout/npm/artifacts) + 45m unit tests, the longest part.
+    # 12m setup (9m observed browser install + 3m checkout/npm/artifacts) + 45m unit tests, or 25m static checks + 5m script tests + 10m grid table + 5m ops cockpit.
     timeout-minutes: 57
     permissions:
       contents: read
@@ -206,7 +206,7 @@ jobs:
         with: {name: playwright-cache, path: '${{ runner.temp }}/playwright.tgz', retention-days: 1, if-no-files-found: error}
       - name: Web checks
         if: matrix.shard == 'static'
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: npm run check:static
       - name: Web unit tests
         if: matrix.shard != 'static'
