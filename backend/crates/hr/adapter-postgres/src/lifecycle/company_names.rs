@@ -10,8 +10,8 @@ use crate::{HrError, HrService};
 impl HrService {
     /// The day's comparison of the company stored beside each person with the legal entity they are placed at, in every
     /// tenant. It puts right what a release that did not know the rule wrote, and returns how many: every command keeps
-    /// the two together, so a number above 0 on an ordinary day is a fault to look for. A tenant that fails is logged
-    /// and left for the next day.
+    /// the two together, so a number above 0 on an ordinary day is a fault to look for, and the log names the tenant. One
+    /// that fails is logged and left for the next day.
     pub async fn compare_companies_with_placements(&self) -> u64 {
         let orgs: Result<Vec<Uuid>, sqlx::Error> =
             sqlx::query_scalar("SELECT id FROM platform_list_organizations()")
@@ -28,7 +28,11 @@ impl HrService {
         let mut corrected = 0;
         for org in orgs.into_iter().map(OrgId::from_uuid) {
             match name_as_placed(&self.pool, org).await {
-                Ok(count) => corrected += count,
+                Ok(0) => {}
+                Ok(count) => {
+                    corrected += count;
+                    tracing::warn!(org = %org, count, "company names of this tenant did not match their placements and were put right");
+                }
                 Err(error) => {
                     tracing::warn!(org = %org, error = %error.message, "this company's names were not compared with its placements; the next day's run does it");
                 }

@@ -1,7 +1,11 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: contract — a new trigger on employment_assignments replaces the text "legal entity undecided" of a person it places by the name of the legal entity; every write of the previous release is accepted as before, and nothing reads that text to decide anything.
+-- migration-class: contract — a new trigger on employment_assignments replaces the text "legal entity undecided" of a person it places by the name of the legal entity; every write of the previous release is accepted as before.
 -- contract-of: 0259
 -- migration-backfill: name the legal entity of people already placed whose stored company still says it is undecided.
+-- What reads the text: the undo of a move, which gives nobody "undecided" back; the staff list's company filter; and the
+-- count of a legal entity's people an organisation change shows. Each finds the person under the right name from now on.
+-- Rollback: drop the trigger employment_assignments_name_company and its function. The names already given are right and
+-- stay; the previous release leaves "undecided" on the next person it places by hand, and running this again names them.
 SET LOCAL lock_timeout = '2s';
 
 -- The import stores a person nobody has placed as "legal entity undecided". Their first placement decides it, whichever

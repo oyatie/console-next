@@ -1,7 +1,12 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: contract — a new trigger on legal_entity_revisions gives the people of a renamed legal entity its new name; every write of the previous release is accepted as before, and nothing reads the stored name to decide anything.
+-- migration-class: contract — a new trigger on legal_entity_revisions gives the people of a renamed legal entity its new name; every write of the previous release is accepted as before.
 -- contract-of: 0257
 -- migration-backfill: give people whose stored company is an earlier name of their legal entity the name it has now.
+-- What reads the stored name: the undo of a move, the staff list's company filter, and the count of a legal entity's people
+-- an organisation change shows (see 20261224048000000).
+-- Rollback: drop the trigger legal_entity_revisions_name_people, its function and employee_companies_follow. The names
+-- already given are right and stay; after a later rename the previous release keeps the old name on people's records, and
+-- running this again gives them the new one.
 SET LOCAL lock_timeout = '2s';
 
 -- The company stored beside a person is a copy of their legal entity's name. It follows the name the entity has today, or
