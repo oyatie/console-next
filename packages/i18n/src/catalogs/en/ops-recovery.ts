@@ -64,6 +64,7 @@ export const enOpsRecovery = {
   "opsRecovery.refusal.ops_recovery_evidence_identifier": "Do not include a resident registration number in evidence.",
   "opsRecovery.ready": "The hold has ended. The requester or approver can issue the recovery code.",
   "opsRecovery.inactive": "Activate the customer account first.",
-  "opsRecovery.codeFor": "Ops account recovery code for {name}, {org} · valid until {at}",
+  "opsRecovery.codeTitle": "Ops account recovery code",
+  "opsRecovery.codeFor": "{name}, {org} · valid until {at}",
   "opsRecovery.codeLost": "If the code is lost or expires, request ops account recovery again. Both operator checks and the hold apply again.",
 } as const;

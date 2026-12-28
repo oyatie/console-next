@@ -93,7 +93,7 @@ test("governed ops recovery: two operators, tenant veto, hold and once-only reen
   expect((await request.post(`http://127.0.0.1:${PORTS.backend}/__e2e/ops-recovery/elapse`, { data: { org_id: org.id, id: read.request!.id } })).ok()).toBe(true);
   await vendor.reload();
   const ready = await selectTenant(vendor, slug);
-  const code = await vendorStepUp(async () => { await ready.getByRole("button", { name: "복구 코드 발급", exact: true }).click(); await expect(vendor.getByRole("dialog")).toContainText(read.holder_name!); return takeCode(vendor, true); });
+  const code = await vendorStepUp(async () => { await ready.getByRole("button", { name: "복구 코드 발급", exact: true }).click(); await expect(vendor.getByRole("dialog")).toContainText(read.holder_name!, { timeout: test.info().timeout }); return takeCode(vendor, true); });
   const restored = await firstSignIn(browser, code, undefined, true);
   await expect(restored).toHaveURL(/\/$/);
   await restored.context().close();

@@ -65,6 +65,7 @@ export const koOpsRecovery: Record<keyof typeof enOpsRecovery, string> = {
   "opsRecovery.refusal.ops_recovery_evidence_identifier": "확인 기록에 주민등록번호를 넣지 마십시오.",
   "opsRecovery.ready": "대기 기간이 끝났습니다. 요청자나 승인자가 복구 코드를 발급할 수 있습니다.",
   "opsRecovery.inactive": "먼저 고객 계정을 활성화하십시오.",
-  "opsRecovery.codeFor": "{org} 운영 계정(ops) 복구 코드 · {name} · {at}까지",
+  "opsRecovery.codeTitle": "운영 계정(ops) 복구 코드",
+  "opsRecovery.codeFor": "{org} · {name} · {at}까지",
   "opsRecovery.codeLost": "코드를 잃거나 유효 기간이 지나면 운영 계정 복구를 다시 요청하십시오. 두 운영자의 확인과 대기 기간을 다시 거칩니다.",
 };

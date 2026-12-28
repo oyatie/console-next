@@ -23,7 +23,9 @@ export function CodeDialog({ issued, onClose }: { issued: Issued | null; onClose
       ? "tenants.operators.codeTitle"
       : issued?.kind === "groupAccount"
         ? "tenants.groups.codeTitle"
-        : "tenants.code.title";
+        : issued?.recoveryMinutes
+          ? "opsRecovery.codeTitle"
+          : "tenants.code.title";
   const leadKey =
     issued?.kind === "operator"
       ? "tenants.operators.codeFor"
