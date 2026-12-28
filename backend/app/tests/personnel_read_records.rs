@@ -132,7 +132,7 @@ async fn each_personnel_read_leaves_one_access_record(pool: PgPool) {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["error"]["code"], "export_purpose_required", "{body}");
     assert_eq!(written.len(), 1, "{written:?}");
-    assert_eq!(written[0].0, "employee.export_refused");
+    assert_eq!(written[0].0, "employee.record.export_refused");
     assert!(export_logs(&pool, org).await.is_empty());
 
     let language = json!({ "fields": { "language": "en", "test": "Sample Test" } });
@@ -146,7 +146,7 @@ async fn each_personnel_read_leaves_one_access_record(pool: PgPool) {
     assert_eq!(body["items"][0]["entry"]["id"], entry["id"]);
     assert_eq!(written.len(), 1, "{written:?}");
     let (action, _, details) = &written[0];
-    assert_eq!(action, "employee.export");
+    assert_eq!(action, "employee.record.export");
     assert_eq!(details["subject_ids"], json!([id]));
     assert_eq!(details["section"], "LANGUAGE");
     assert_eq!(details["export_purpose"], "INTERNAL_REVIEW");
@@ -177,14 +177,16 @@ async fn an_end_options_read_is_a_lookup(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_refused_download_names_its_view(pool: PgPool) {
     let (c, _, _) = one_employee(&pool).await;
-    for (uri, view, section) in [
+    for (uri, refused, view, section) in [
         (
             "/api/v1/employee-records/family",
+            "employee.record.export_refused",
             "employee_records",
             json!("FAMILY"),
         ),
         (
             "/api/v1/employees/export.csv",
+            "employee.export_refused",
             "employee_directory",
             Value::Null,
         ),
@@ -193,7 +195,7 @@ async fn a_refused_download_names_its_view(pool: PgPool) {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{uri}: {body}");
         assert_eq!(written.len(), 1, "{uri}: {written:?}");
         let (action, _, details) = &written[0];
-        assert_eq!(action, "employee.export_refused");
+        assert_eq!(action, refused);
         assert_eq!(details["view"], view, "{uri}");
         assert_eq!(details["section"], section, "{uri}");
     }

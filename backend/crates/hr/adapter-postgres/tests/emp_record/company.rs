@@ -2,7 +2,7 @@
 //! to end, and the 0262 CHECK backstops for any writer that skips the domain.
 
 use console_hr_adapter_postgres::record::{
-    CreateRecordRequest, ImportRow, ImportSheetRequest, UpdateRecordRequest,
+    CreateRecordRequest, ImportRow, ImportSheetRequest, SectionSheetRow, UpdateRecordRequest,
 };
 use console_hr_domain::record::{RecordFields, Section};
 use serde_json::json;
@@ -124,7 +124,8 @@ async fn company_sections_record_correct_and_import(pool: PgPool) {
     assert_eq!(export.items.len(), 2);
 }
 
-/// A file that stops at a page would leave people out without a word.
+/// A file that stops at a page would leave people out without a word. A page is read by itself:
+/// all entries of the people on it would be ten times as many.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_sheet_holds_more_entries_than_a_list_page(pool: PgPool) {
     let f = fixture(pool).await;
@@ -153,18 +154,28 @@ async fn a_sheet_holds_more_entries_than_a_list_page(pool: PgPool) {
     .execute(&f.owner)
     .await
     .unwrap();
-    let sheet =
-        f.hr.record_section_sheet(
-            f.principal.clone(),
+    let page = |after, limit| {
+        let given = Some("INTERNAL_REVIEW");
+        let hr = f.principal.clone();
+        (f.hr).record_section_sheet(
+            hr,
             Section::Language,
-            None,
-            Some(50_000),
-            Some("INTERNAL_REVIEW"),
+            after,
+            Some(limit),
+            given,
             Default::default(),
         )
-        .await
-        .unwrap();
-    assert_eq!((sheet.items.len(), sheet.next_after), (1_201, None));
+    };
+    let whole = page(None, 50_000).await.unwrap();
+    assert_eq!((whole.items.len(), whole.next_after), (1_201, None));
+    let first = page(None, 1_000).await.unwrap();
+    let rest = page(first.next_after, 1_000).await.unwrap();
+    assert_eq!((first.items.len(), rest.next_after), (1_000, None));
+    let ids = |items: &[SectionSheetRow]| items.iter().map(|r| r.entry.id).collect::<Vec<_>>();
+    assert_eq!(
+        [ids(&first.items), ids(&rest.items)].concat(),
+        ids(&whole.items)
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

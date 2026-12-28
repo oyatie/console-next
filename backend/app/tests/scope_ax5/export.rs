@@ -31,12 +31,12 @@ async fn csv_with(ctx: &Ctx, uri: &str, passkey: Option<&Value>) -> (StatusCode,
 }
 
 /// Why the downloads that were not given were refused, as the access log has it.
-async fn refusals(pool: &PgPool, org: uuid::Uuid) -> Vec<String> {
+async fn refusals(pool: &PgPool, org: uuid::Uuid, action: &str) -> Vec<String> {
     sqlx::query_scalar(
-        "SELECT after_snap->>'code' FROM audit_events \
-         WHERE org_id = $1 AND action = 'employee.export_refused' ORDER BY 1",
+        "SELECT after_snap->>'code' FROM audit_events WHERE org_id = $1 AND action = $2 ORDER BY 1",
     )
     .bind(org)
+    .bind(action)
     .fetch_all(pool)
     .await
     .unwrap()
@@ -156,7 +156,7 @@ async fn a_personal_column_is_clear_only_where_the_reader_edits(pool: PgPool) {
     let after = support::count(&w.pool, "excel_export_logs", w.org).await;
     assert_eq!(after, logs, "a refused file was recorded as taken");
     assert_eq!(
-        refusals(&w.pool, w.org).await,
+        refusals(&w.pool, w.org, "employee.export_refused").await,
         ["passkey_step_up_failed", "step_up_required"]
     );
     let passkey = key.step_up_for(&w.pool, user, file_binding(&file)).await;
@@ -251,11 +251,22 @@ async fn the_section_sheet_takes_the_export_level(pool: PgPool) {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "no passkey: {body}");
     assert_eq!(body["error"]["code"], "step_up_required", "{body}");
     assert_eq!(support::count(&w.pool, "excel_export_logs", w.org).await, 0);
-    assert_eq!(refusals(&w.pool, w.org).await, ["step_up_required"]);
+    let refused = refusals(&w.pool, w.org, "employee.record.export_refused").await;
+    assert_eq!(refused, ["step_up_required"]);
     let mut key = SoftKey::enroll(&w.pool, OrgId::from_uuid(w.org), editor.user).await;
     let file = file_binding(&["employee-records", "family", "INTERNAL_REVIEW"]);
     let passkey = key.step_up_for(&w.pool, editor.user, file).await;
+    // The pages after the first go with the same passkey, but only once the first has used it up.
+    let next = format!("{uri}&after={}", uuid::Uuid::nil());
+    let (status, body) = csv_with(&editor, &next, Some(&passkey)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "not used yet: {body}");
     let (status, body) = csv_with(&editor, uri, Some(&passkey)).await;
     assert_eq!(status, StatusCode::OK, "edit and export: {body}");
-    assert_eq!(support::count(&w.pool, "excel_export_logs", w.org).await, 1);
+    let (status, body) = csv_with(&editor, &next, Some(&passkey)).await;
+    assert_eq!(status, StatusCode::OK, "the next page: {body}");
+    assert_eq!(support::count(&w.pool, "excel_export_logs", w.org).await, 2);
+    for other in [uri, &next.replace("INTERNAL_REVIEW", "OTHER")] {
+        let (status, body) = csv_with(&editor, other, Some(&passkey)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{other}: {body}");
+    }
 }

@@ -14,7 +14,5 @@ export function lastPurpose(by: string | undefined): ExportPurpose | null {
 export function keepPurpose(by: string | undefined, purpose: ExportPurpose) {
   try {
     localStorage.setItem(LAST, JSON.stringify({ by, purpose }));
-  } catch {
-    // Storage refused (private window): the next download asks again.
-  }
+  } catch { return; /* Storage refused (private window): the next download asks again. */ }
 }

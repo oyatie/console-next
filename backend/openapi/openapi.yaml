@@ -9769,8 +9769,8 @@ paths:
         excel_download. A restricted section (discipline,
         disability, veteran) is refused with 409 record_restricted_export_unavailable until the per-export
         approval tier exists. Each page is a download, so export_purpose is required and the page is logged
-        (excel_export_logs and an employee.export access log event naming its employees and the row count);
-        a refusal is logged as employee.export_refused, naming the section.
+        (excel_export_logs and an employee.record.export access log event naming its employees and the row count);
+        a refusal is logged as employee.record.export_refused, naming the section.
       security:
       - bearerAuth: []
       parameters:
@@ -9791,7 +9791,7 @@ paths:
           type: integer
           format: int64
           minimum: 1
-          maximum: 50000
+          maximum: 10000
       - name: export_purpose
         in: query
         required: false
@@ -9805,9 +9805,10 @@ paths:
         schema:
           type: string
         description: >-
-          A MobilePasskeyStepUpEnvelope as JSON, once per page, for the family section (401 step_up_required without it, 401
-          passkey_step_up_failed for a wrong or used one). Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three
-          lines: employee-records, family and the export_purpose. The access log event records that it was given.
+          A MobilePasskeyStepUpEnvelope as JSON for the family section (401 step_up_required without it, 401
+          passkey_step_up_failed for a wrong or used one). The first page uses it up; the pages after it carry the same one, for
+          ten minutes. Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three lines: employee-records, family and
+          the export_purpose. The access log event records that it was given.
       responses:
         '200':
           description: One page of the sheet.
@@ -9821,6 +9822,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          description: export_busy; as many downloads as may run at once are running. Ask again in a few seconds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
   /api/v1/employee-records/{section}/import/apply:

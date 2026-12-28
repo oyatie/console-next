@@ -84,10 +84,9 @@
 .pageWrap { display: contents; }
 /* Beside the search while they fit, else under it; one long name ends in an ellipsis rather than pushing the others off. */
 .narrowed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
-.narrowedName { min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.filterOn { color: var(--primary); }
+.narrowedName { display: block; min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hiredDates { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-.hiredDates > * { flex: 1 1 10rem; min-width: 0; }
+.hiredDates > * { flex: 1 1 calc(var(--space-6) * 5); min-width: 0; }
 .asOfControl { display: inline-flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
 .asOfPopover { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 @media (max-width: 640px) { .under { display: none; } }

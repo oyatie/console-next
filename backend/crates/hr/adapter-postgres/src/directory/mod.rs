@@ -35,7 +35,7 @@ pub mod read_export;
 mod read_export_columns;
 mod read_export_record;
 pub mod read_export_register;
-mod read_export_turns;
+pub(crate) mod read_export_turns;
 pub mod read_facets;
 mod read_filter_chosung;
 mod read_filter_groups;

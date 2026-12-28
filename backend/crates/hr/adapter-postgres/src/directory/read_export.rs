@@ -175,7 +175,11 @@ pub(crate) async fn log_refusal(
     principal: &Principal,
     view: Value,
 ) -> Result<(), HrError> {
-    let refused = access_event(principal, DirectoryAccess::DownloadRefused, &[], None, view)?;
+    let access = match view["view"].as_str() {
+        Some("employee_records") => DirectoryAccess::RecordDownloadRefused,
+        _ => DirectoryAccess::DownloadRefused,
+    };
+    let refused = access_event(principal, access, &[], None, view)?;
     with_audits::<_, _, HrError>(pool, principal.org_id, move |_tx| {
         Box::pin(async move { Ok(((), vec![refused])) })
     })
@@ -278,6 +282,16 @@ impl HrService {
         let view = json!({ "view": "employee_directory" });
         let purpose = admitted_purpose(&self.pool, &principal, given, view).await?;
 
+        let by = principal.clone();
+        let file = chosen.as_deref().unwrap_or("register");
+        let asked = file.split(',').collect::<Vec<_>>();
+        let view =
+            json!({ "view": "employee_directory", "export_purpose": purpose, "columns": asked });
+        if personal {
+            let given = passkey.expect(&["employees/export", file, purpose]);
+            or_logged(given, &self.pool, &by, view.clone()).await?;
+        }
+
         let turn = own_turn()?;
         let (sender, mut receiver) = mpsc::channel(4);
         let logged = filters.clone();
@@ -329,14 +343,6 @@ impl HrService {
                     .unwrap_or_else(|| HrError::internal("export preparation failed")));
             }
         };
-        let by = principal.clone();
-        let asked = chosen
-            .as_deref()
-            .unwrap_or("register")
-            .split(',')
-            .collect::<Vec<_>>();
-        let view =
-            json!({ "view": "employee_directory", "export_purpose": purpose, "columns": asked });
         let recorded = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let file = chosen.as_deref().unwrap_or("register");

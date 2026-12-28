@@ -19,7 +19,7 @@ const PATIENCE: Duration = Duration::from_secs(60);
 
 type Pieces = mpsc::Sender<Result<String, HrError>>;
 
-pub(super) fn own_turn() -> Result<SemaphorePermit<'static>, HrError> {
+pub(crate) fn own_turn() -> Result<SemaphorePermit<'static>, HrError> {
     DOWNLOADS.try_acquire().map_err(|_| {
         refused(
             StatusCode::TOO_MANY_REQUESTS,
