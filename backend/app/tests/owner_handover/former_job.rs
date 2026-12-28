@@ -17,8 +17,8 @@ impl World {
              INSERT INTO employee_person_bindings (org_id, employee_id, person_id, payload_digest, origin) \
              SELECT $3, job.id, own.person_id, own.payload_digest, 'binding' FROM job, employee_person_bindings own \
                JOIN users u ON u.org_id = own.org_id AND u.employee_id = own.employee_id WHERE u.id = $1 AND $2 <> u.id",
-            "INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, granted_at, change_mode, reason_code, granted_by) \
-             SELECT $3, $1, role_id, scope_kind, '2026-11-01', '2026-11-01', change_mode, reason_code, granted_by \
+            "INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, granted_at, effective_in_setup, change_mode, reason_code, granted_by) \
+             SELECT $3, $1, role_id, scope_kind, '2026-11-01', '2026-11-01', effective_in_setup, change_mode, reason_code, granted_by \
                FROM access_grants WHERE account_id = $2",
         ] {
             let done = sqlx::query(sql)
@@ -113,8 +113,8 @@ async fn only_roles_from_before_the_last_day_ask(owner: PgPool) {
 
     for sql in [
         "UPDATE access_grants SET status = 'REVOKED', revoked_at = now(), revoked_by = granted_by WHERE account_id = $1",
-        "INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, change_mode, reason_code, granted_by) \
-         SELECT org_id, account_id, role_id, scope_kind, now(), change_mode, reason_code, granted_by FROM access_grants WHERE account_id = $1",
+        "INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, effective_in_setup, change_mode, reason_code, granted_by) \
+         SELECT org_id, account_id, role_id, scope_kind, now(), effective_in_setup, change_mode, reason_code, granted_by FROM access_grants WHERE account_id = $1",
     ] {
         sqlx::query(sql)
             .bind(person.as_uuid())

@@ -178,8 +178,8 @@ impl World {
         .unwrap();
         sqlx::query("INSERT INTO access_role_lines (org_id, role_id, version, domain, levels) VALUES ($1, $2, 1, 'access', ARRAY['view', 'edit'])")
             .bind(org).bind(role).execute(&self.owner).await.unwrap();
-        sqlx::query("INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, change_mode, reason_code, granted_by) \
-                     VALUES ($1, $2, $3, 'TENANT', now() - interval '1 day', 'SETUP', 'NEW_HIRE', $4)")
+        sqlx::query("INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, effective_in_setup, change_mode, reason_code, granted_by) \
+                     VALUES ($1, $2, $3, 'TENANT', now() - interval '1 day', true, 'SETUP', 'NEW_HIRE', $4)")
             .bind(org).bind(user.as_uuid()).bind(role).bind(self.fx.user_a.as_uuid())
             .execute(&self.owner).await.unwrap();
     }

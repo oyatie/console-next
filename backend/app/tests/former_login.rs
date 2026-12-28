@@ -83,6 +83,16 @@ async fn somebody_who_left_signs_in_for_their_own_papers(owner: PgPool) {
         assert_eq!(status, expected, "{body}");
     }
 
+    // rls-arming: ok owner seeds the numbering and seal of the company
+    sqlx::query(
+        "INSERT INTO hr_certificate_entity_settings (org_id, legal_entity_id, prefix, width, seal_text, updated_by) \
+         SELECT org_id, id, 'HR', 6, 'TestCorp', $2 FROM legal_entities WHERE org_id = $1",
+    )
+    .bind(w.fx.org_a.as_uuid())
+    .bind(w.fx.user_a.as_uuid())
+    .execute(&w.owner)
+    .await
+    .unwrap();
     let certificate = json!({ "kind": "EXIT", "items": ["period"], "purpose": "Bank submit" });
     let (status, issued) = w
         .call("POST", CERTIFICATES, &token, Some(certificate))
