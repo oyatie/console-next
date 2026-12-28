@@ -4,8 +4,7 @@
 use std::collections::HashMap;
 
 use console_entity_application::{
-    ReadOptions, ReadPoint, RegularWorkers, WORKPLACE_PERSONAL_FIELDS, WorkplaceState,
-    WorkplaceView,
+    Personal, ReadOptions, ReadPoint, RegularWorkers, WorkplaceState, WorkplaceView,
 };
 use console_entity_domain::codes::{BizKind, OperatingStatus, WithholdingMode};
 use console_entity_domain::workplace::{WithholdingFacts, withholding_target};
@@ -17,8 +16,8 @@ use crate::read::fmt_phone;
 use crate::{PgEntityError, Tx};
 
 /// Every non-voided workplace of `entities`, keyed by entity. The workplace's
-/// own representative, mobile phone and email are personal: only for
-/// `personal` callers (INTEG-6, the same rule as the entity's representative).
+/// own representative, mobile phone and email are personal: only for whoever
+/// may change that workplace, as `personal` answers.
 pub(crate) async fn views(
     tx: &mut Tx<'_>,
     entities: &[Uuid],
@@ -31,7 +30,7 @@ pub(crate) async fn views(
         entities,
         granted,
         ReadPoint::new(today, ReadOptions::default()),
-        personal,
+        &personal.into(),
     )
     .await
 }
@@ -41,7 +40,7 @@ pub(crate) async fn views_at(
     entities: &[Uuid],
     granted: Option<&[Uuid]>,
     point: ReadPoint,
-    personal: bool,
+    personal: &Personal,
 ) -> Result<HashMap<Uuid, Vec<WorkplaceView>>, PgEntityError> {
     // SameAsRegistration reuses the certificate address ID; Own inserts a distinct immutable row.
     let rows = sqlx::query(
@@ -60,8 +59,7 @@ pub(crate) async fn views_at(
                 0::bigint AS headcount \
          FROM (SELECT (jsonb_populate_record(NULL::workplaces, entity_known_row(to_jsonb(b), $4))).* FROM workplaces b) w \
          JOIN (SELECT (jsonb_populate_record(NULL::legal_entities, entity_known_row(to_jsonb(b), $4))).* FROM legal_entities b) e ON e.id = w.legal_entity_id \
-         LEFT JOIN LATERAL (SELECT (jsonb_populate_record(NULL::workplace_revisions, \
-                            to_jsonb(x) - CASE WHEN $5 THEN ARRAY[]::text[] ELSE $6 END)).*, x.pick \
+         LEFT JOIN LATERAL (SELECT x.* \
                             FROM (SELECT x.*, row_number() OVER (ORDER BY x.effective_from > $2, abs(x.effective_from - $2), x.version DESC) = 1 AS pick \
                                   FROM workplace_revisions x WHERE x.workplace_id = w.id \
                                   AND ($4::timestamptz IS NULL OR x.created_at <= $4)) x \
@@ -82,8 +80,6 @@ pub(crate) async fn views_at(
     .bind(point.as_of)
     .bind(granted)
     .bind(point.known_at)
-    .bind(personal)
-    .bind(WORKPLACE_PERSONAL_FIELDS.iter().map(|field| field.name()).collect::<Vec<_>>())
     .fetch_all(tx.as_mut())
     .await?;
     let represented = crate::asof::placements::represented(tx, point).await?;
@@ -265,5 +261,6 @@ pub(crate) async fn views_at(
             regular_workers: RegularWorkers::hold(headcount),
         });
     }
+    out.values_mut().flatten().for_each(|w| personal.mask(w));
     Ok(out)
 }

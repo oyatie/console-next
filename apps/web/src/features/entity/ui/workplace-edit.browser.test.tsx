@@ -95,6 +95,9 @@ beforeAll(async () => {
             opened_on: mode === 'first' || mode === 'draft' ? null : mode === 'unentered' ? '2026-01-01' : '2020-01-01',
             status: 'CONTINUING',
             is_construction_site: false,
+            representative_name: '대표자 가',
+            mobile: { value: '+821012340000', display: '010-1234-0000' },
+            email: 'place@example.com',
             address: mode === 'draft' ? null : { source: 'MANUAL_UNVERIFIED', road_addr_part1: '서울특별시 종로구 세종대로 209' },
           };
           const w = {
@@ -260,7 +263,11 @@ test("in setup a rename saves at once, as an entry correction of the record, wit
   const saved = await page.evaluate(() => (window as unknown as { savedBody?: unknown }).savedBody);
   expect(saved).toEqual({
     workplaceId: "wp-1",
-    body: expect.objectContaining({ name: "Second Site", effective_from: "2026-01-01", reason_code: "ENTRY_CORRECTION", expected_version: 2 }),
+    body: expect.objectContaining({
+      name: "Second Site", effective_from: "2026-01-01", reason_code: "ENTRY_CORRECTION", expected_version: 2,
+      // The save replaces the whole workplace, so the contacts the read gave go back with the new name.
+      representative_name: "대표자 가", mobile: "+821012340000", email: "place@example.com",
+    }),
   });
 });
 

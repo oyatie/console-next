@@ -90,7 +90,7 @@ async fn build(
     let workplaces = departments
         .map(|pairs| departments::restrict(&mut tree, &mut members, &represented, pairs));
     let granted = workplaces.as_deref().or(granted);
-    let entities = crate::read::entity_records_at(tx, None, granted, false, point).await?;
+    let entities = crate::read::entity_records_at(tx, None, granted, &false.into(), point).await?;
     let counts = crate::asof::membership::count(
         &mut tree,
         &mut members,

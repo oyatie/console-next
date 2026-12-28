@@ -73,6 +73,8 @@ mod team_leader;
 mod trail_queries;
 #[path = "scope_ax5/warnings.rs"]
 mod warnings;
+#[path = "scope_ax5/workplace_fields.rs"]
+mod workplace_fields;
 #[path = "scope_ax5/world.rs"]
 mod world;
 
