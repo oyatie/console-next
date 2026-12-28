@@ -23714,6 +23714,7 @@ export interface components {
             status: components["schemas"]["EmployeeExitCaseStatus"];
             /** @description YYYY-MM-DD */
             effective_exit_date: string;
+            /** @description Empty for a reader who does not report, confirm, approve or settle exits; closed_reason is then omitted. */
             site_manager_note: string;
             /** @description BE-EMP-UI. The case's exit reason (BW-07 exit_reason code); omitted when none was given. */
             exit_reason_code?: string;
@@ -23760,7 +23761,7 @@ export interface components {
             closed_at?: components["schemas"]["Timestamp"];
             /** @description Present on REJECTED/CANCELLED cases. */
             closed_reason?: string;
-            /** @description Present and true when the reader has no part in the exit (keeps neither the person's HR record nor reports, confirms or settles exits). site_manager_note is then empty, exit_reason_code and closed_reason are omitted, dismissal_notice is null, and involuntary and notice_required read false whatever the reason is. */
+            /** @description Present and true when the reader neither keeps the person's HR record nor reports, confirms, approves or settles exits, and always on the reader's own exit. The case then tells the person, the last working day and the stage. site_manager_note is empty, exit_reason_code and closed_reason are omitted, the `*_name` fields, dismissal_notice, notice_disposition and notice_pay are null, protected_periods is empty, and involuntary and notice_required read false whatever the reason is. */
             reason_withheld?: boolean;
             /** @description Present and true with reason_withheld when nobody has recorded a reason yet, so an HR confirmation has to bring one. */
             reason_missing?: boolean;
@@ -23855,7 +23856,7 @@ export interface components {
             generated_by_name?: string;
             submitted_by?: components["schemas"]["Uuid"];
             submitted_at?: components["schemas"]["Timestamp"];
-            /** @description True when the reader lacks exit_settlement_manage over the case's branch (BW-26); every pay figure is then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false. */
+            /** @description True when the reader does not settle exits of the person's workplace, legal entity or company; every pay figure and service_days are then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false. */
             figures_withheld?: boolean;
         };
         EmployeeFacetCount: {
@@ -24797,8 +24798,9 @@ export interface components {
             acquisition_refile?: boolean;
             /** @description System-authored comment catalog code; absent on legacy or user-written notes. */
             comment_code?: string | null;
+            /** @description Empty on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody who does not report, confirm, approve or settle exits. */
             comment: string;
-            /** @description Present and true on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody with no part in it. comment is then empty, and reason_code, comment_code, failure_code and failure_reason are omitted. */
+            /** @description Present and true on an exit whose reason the reader may not read, their own included. reason_code, comment_code, failure_code and failure_reason are then omitted. */
             reason_withheld?: boolean;
             signoffs: components["schemas"]["EmployeeLifecycleSignoffs"];
             created_by: components["schemas"]["Uuid"];
@@ -28333,7 +28335,7 @@ export interface components {
             cancellation_reason: string | null;
             /** Format: int64 */
             version: number;
-            /** @description The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and cancellation_reason is null. */
+            /** @description The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and nobody reads them of their own exit. cancellation_reason is null for whoever does not handle exits. */
             items: components["schemas"]["LifecycleCaseItem"][];
         };
         LifecycleCaseItem: {
@@ -29188,7 +29190,10 @@ export interface components {
             gap_days: number | null;
             rule: components["schemas"]["LegalRule"];
             minimum_service_rule: components["schemas"]["LegalRule"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Null with unavailable_reason figures_withheld for a reader who does not settle exits of the workplace, the legal entity or the company.
+             */
             amount_won: number | null;
             unavailable_reason: string | null;
         };
