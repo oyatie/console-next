@@ -456,5 +456,5 @@ test("the script runs when it is started through a symlinked path", () => {
 });
 
 test("npm run check runs the generator's check, straight after the reach check", () => {
-  expect(JSON.parse(readFileSync(path.join(repo, "package.json"), "utf8")).scripts.check).toContain("node scripts/check-reach.mjs && node scripts/ds-docs.mjs --check && ");
+  expect(JSON.parse(readFileSync(path.join(repo, "package.json"), "utf8")).scripts["check:static"]).toContain("node scripts/check-reach.mjs && node scripts/ds-docs.mjs --check && ");
 });

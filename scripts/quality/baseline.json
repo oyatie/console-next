@@ -216,7 +216,6 @@
   "unused-export:apps/web/src/ui/receipt/receipt.tsx:ReceiptProps": 1,
   "unused-export:apps/web/src/ui/record/field-row.tsx:MarkKind": 1,
   "unused-export:apps/web/src/ui/skeleton/skeleton.tsx:Bone": 1,
-  "unused-export:e2e/auth.ts:Authenticator": 1,
   "unused-export:e2e/chaos.ts:Fault": 1,
   "unused-export:e2e/console-guard.ts:DOM_NESTING": 1,
   "unused-export:e2e/emp/universe.ts:bearer": 1,

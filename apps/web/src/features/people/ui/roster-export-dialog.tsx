@@ -42,7 +42,6 @@ export function RosterExportDialog({ manage, query, total, sel, shown, exited, c
   const [layout, setLayout] = useState("directory");
   const navigate = useNavigate();
   const [purpose, setPurpose] = useState<ExportPurpose | null>(() => lastPurpose(signedInAccount()));
-  const [tried, setTried] = useState(false);
   const ownFields = useReleaseToggle("hr-custom-fields");
   const own = useQuery({ ...rosterFieldsQuery, enabled: ownFields, retry: false }).data?.items.filter((f) => f.active) ?? NONE;
   const [changed, setPicked] = useState<readonly string[] | null>(null);
@@ -69,7 +68,6 @@ export function RosterExportDialog({ manage, query, total, sel, shown, exited, c
     announce: ({ count }) => t("roster.export.done", { count }),
   });
   const submit = () => {
-    setTried(true);
     if (layout === "register") {
       close();
       void navigate({ to: "/statutory", search: { tab: "register", site: query.workplace_id } });
@@ -91,7 +89,6 @@ export function RosterExportDialog({ manage, query, total, sel, shown, exited, c
             options={EXPORT_PURPOSES.map((p) => ({ value: p, label: t(`roster.export.purpose.${p}`) }))}
             value={purpose}
             onChange={(p) => setPurpose(p as ExportPurpose)}
-            error={tried && !purpose ? t("roster.export.purpose.pick") : undefined}
           />
           <details>
             <summary>{t("roster.columns.title")}</summary>
