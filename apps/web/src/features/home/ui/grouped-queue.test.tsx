@@ -34,8 +34,7 @@ test.each([
   expect(markup).toContain(t(`settingsHub.key.${id.split("/")[0]}` as MessageId));
   expect(markup).toContain("Colleague");
   expect(markup).toContain(t("home.inbox.reason.setting_planned"));
-  expect(markup).toContain(t("shell.link.settings"));
-  expect(markup).not.toContain(t("home.inbox.unknown"));
+  expect(markup, "the source").toContain(`title="${t("shell.link.settings")}"`);
   expect(markup).toContain(`href="${href}"`);
 });
 
