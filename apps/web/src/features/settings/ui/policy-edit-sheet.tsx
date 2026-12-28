@@ -21,7 +21,7 @@ import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { NumberField } from "../../../ui/number-field/number-field";
 import { SelectField } from "../../../ui/select/select-field";
-import { formatEntryLabel, formatEntryValue, parseSettingInput, type SettingEntry } from "../domain/catalog";
+import { formatEntryLabel, formatEntryValue, formatSaved, parseSettingInput, waitsForConfirmation, type SettingEntry } from "../domain/catalog";
 import { type SummaryCopy } from "../domain/summaries";
 import { PolicyConsentCheck } from "./overtime-attestation-panel";
 import { useSettingScopes } from "./use-setting-scopes";
@@ -131,11 +131,7 @@ export function PolicyEditSheet({
     verify: async () => sentAs.current ? savedSetting(entry.key, scopeEntityId, sentAs.current) : COMMAND_NOT_APPLIED,
     invalidates: ["/api/v1/settings", "/api/v1/settings/{key}/history", "/api/v1/me/action-inbox"],
     awaitFirstRead: true,
-    announce: (saved) => saved ? t("settingsHub.policy.saved", {
-      key: formatEntryLabel(entry, settingsCopy),
-      value: formatEntryValue(entry, saved.value, settingsCopy),
-      date: fmtDateTime(saved.effective_from),
-    }) : t("settingsHub.policy.notSavedYet"),
+    announce: (saved) => saved ? formatSaved(entry, saved, settingsCopy, fmtDateTime) : t("settingsHub.policy.notSavedYet"),
     onSuccess: (saved) => {
       if (!saved) return;
       onSaved?.(saved);
@@ -282,7 +278,7 @@ export function PolicyEditSheet({
               ? t("settingsHub.policy.startsAt", { date: fmtDateTime(plan.effective_from) })
               : t("settingsHub.policy.startsNow")}</div>
             {entry.key === "attendance.overtime_recognition" && !setup && (
-              <div>{entry.until_confirmed !== undefined && parsed.ok && parsed.value !== entry.until_confirmed
+              <div>{parsed.ok && waitsForConfirmation(entry, parsed.value)
                 ? t("settingsHub.policy.heldAfterConfirmation")
                 : t("settingsHub.policy.countsFromDay", { date: fmtDate(firstWholeDay(plan.effective_from)) })}</div>
             )}

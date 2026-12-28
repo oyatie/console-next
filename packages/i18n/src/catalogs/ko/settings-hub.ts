@@ -87,6 +87,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.policy.stepUpRequired": "저장 시 패스키 본인 확인 진행",
   "settingsHub.policy.keepsOwnValue": "자체 재정의 유지 하위 법인·사업장 {count, number}곳",
   "settingsHub.policy.saved": "{key} 설정을 저장했습니다 · {value} (적용 {date})",
+  "settingsHub.policy.savedWaiting": "{key} 설정을 저장했습니다 · {when}",
   "settingsHub.policy.noChange": "현재 값과 다른 값을 입력하십시오.",
   "settingsHub.policy.problem.day": "적용일을 다시 입력하십시오.",
   "settingsHub.policy.invalidNumber": "정수를 입력하십시오.",

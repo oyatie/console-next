@@ -85,6 +85,7 @@ export const enSettingsHub = {
   "settingsHub.policy.stepUpRequired": "A passkey verification prompt will appear when saving.",
   "settingsHub.policy.keepsOwnValue": "{count, number} descendant scopes keep their own override.",
   "settingsHub.policy.saved": "Saved {key} · {value} (effective {date})",
+  "settingsHub.policy.savedWaiting": "Saved {key} · {when}",
   "settingsHub.policy.noChange": "Select or enter a different value.",
   "settingsHub.policy.problem.day": "Enter the effective date again.",
   "settingsHub.policy.invalidNumber": "Enter a whole number.",

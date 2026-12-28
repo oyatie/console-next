@@ -22,7 +22,7 @@ import { Card } from "../../../ui/card/card";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import {
   formatEntryLabel,
-  formatEntryValue,
+  formatSaved,
   parseSettingsSection,
   SETTINGS_SECTIONS,
   settingSectionOf,
@@ -236,11 +236,7 @@ export function SettingsHubView({
         savedChange ? (
           <Suspense fallback={null}>
             <PolicySavedReceipt
-              message={t("settingsHub.policy.saved", {
-                key: formatEntryLabel(savedChange.entry, settingsCopy),
-                value: formatEntryValue(savedChange.entry, savedChange.change.value, settingsCopy),
-                date: fmtDateTime(savedChange.change.effective_from),
-              })}
+              message={formatSaved(savedChange.entry, savedChange.change, settingsCopy, fmtDateTime)}
               onDismiss={() => setSavedChange(null)}
             />
           </Suspense>
