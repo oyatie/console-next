@@ -62,7 +62,7 @@ async function assertBinding(binding: Envelope["binding"]): Promise<Envelope> {
 
 /**
  * Serializes the exact `{ "key": ..., "value": ... }` JSON expected by
- * `backend/crates/settings/adapter-postgres/src/tx.rs::settings_change_payload`.
+ * `backend/crates/settings/adapter-postgres/src/tx.rs::settings_change_binding`.
  */
 function settingsChangePayload(key: string, value: unknown): string {
   return JSON.stringify({ key, value });

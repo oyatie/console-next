@@ -6,7 +6,7 @@ import type { components } from "@console/api/schema";
 import { chunk } from "../../../lib/chunk-guard";
 import { codeText } from "../../../lib/code-text";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDateTime } from "@console/i18n/format";
 import { ChevronRight } from "lucide-react";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { BenefitCatalogLink } from "../../../reference/benefits/ui/benefit-catalog-link";
@@ -227,7 +227,7 @@ export function SettingsHubView({
               message={t("settingsHub.policy.saved", {
                 key: formatEntryLabel(savedChange.entry, settingsCopy),
                 value: formatEntryValue(savedChange.entry, savedChange.change.value, settingsCopy),
-                date: fmtDate(savedChange.change.effective_from),
+                date: fmtDateTime(savedChange.change.effective_from),
               })}
               onDismiss={() => setSavedChange(null)}
             />

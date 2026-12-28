@@ -2,7 +2,7 @@
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
 import { reasonLabel } from "../../../lib/reason-codes";
 import { ApiError, settingHistoryQuery } from "../../../reference/settings/api";
@@ -135,7 +135,7 @@ export function PolicyInspector({
           <div className={s.stack}>
             {entry.scheduled.map((next) => (
               <div key={next.id} className={s.row}>
-                <span>{fmtDate(next.effective_from)}</span>
+                <span>{fmtDateTime(next.effective_from)}</span>
                 <Chip tone="warn">{formatEntryValue(entry, next.value, settingsCopy)}</Chip>
               </div>
             ))}
