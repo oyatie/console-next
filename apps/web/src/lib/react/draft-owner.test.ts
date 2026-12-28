@@ -33,6 +33,7 @@ const WRITERS: Record<string, Kept> = {
   "apps/web/src/shell/locale.ts": { device: ["console.locale"] },
   "apps/web/src/shell/phase-band.tsx": { browser: (p) => [`console.phase.dismissed.${p}`] },
   "apps/web/src/shell/theme.ts": { device: ["console.theme"] },
+  "packages/api/src/web.ts": { device: ["console.signOut.owed"] },
   "apps/web/src/ui/org-canvas/minimap.tsx": { browser: (p) => [`console.orgCanvas.minimap.${(JSON.parse(p) as string[])[1]}`] },
 };
 
