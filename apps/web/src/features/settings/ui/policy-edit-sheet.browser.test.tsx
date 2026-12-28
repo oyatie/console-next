@@ -137,7 +137,7 @@ test("a change to the workers' disadvantage is saved only with their consent con
   const consent = sheet.getByRole("checkbox", { name: t("settingsHub.policy.workerConsentRequired") });
   await expect(consent).toBeVisible();
   expect(sent.bindings, "no passkey is asked for a change that cannot be saved yet").toEqual([]);
-  await sheet.locator("label", { has: consent }).click();
+  await sheet.getByText(t("settingsHub.policy.workerConsentRequired"), { exact: true }).click();
   await expect(consent).toBeChecked();
   await sheet.locator('button[type="submit"]').click();
   await expect.poll(() => sent.changes.length).toBe(1);
