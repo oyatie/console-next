@@ -14,7 +14,7 @@ test("admin-issued code rejects replay while its winning session can finish enro
   await virtualAuthenticator(page);
   await page.goto("/login");
   await openCodeSignIn(page);
-  await page.getByLabel("일회용 코드").fill(otp);
+  await page.getByLabel("로그인 코드", { exact: true }).fill(otp);
   const signedIn = page.waitForResponse((response) => response.url().endsWith("/api/v1/auth/otp/redeem"));
   await page.getByRole("button", { name: "코드로 로그인" }).click();
   const response = await signedIn;

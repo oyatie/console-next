@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-// One-time codes for many people: one press, and what stands on the screen, on paper and after no answer.
+// Sign-in codes for many people: one press, and what stands on the screen, on paper and after no answer.
 import { expect } from "@playwright/test";
 import { afterEach, test } from "vitest";
 import { mountBrowserModule, type MountedGallery } from "../../../lib/gallery-browser-test";
@@ -55,7 +55,7 @@ test("one press gives the codes once, says who got none, and prints one slip a p
     { employee_id: person(4).employee_id, name: "Person 4", reason: "HAS_ACCESS" }, { employee_id: person(5).employee_id, name: "Person 5", employee_number: "E5", reason: "SIGNED_IN", account_id: person(5).account_id, signed_in_at: "2026-12-28T09:05:00+09:00" },
   ] }]);
   await page.locator("#people-logins").click();
-  const codes = page.getByRole("dialog", { name: "One-time codes · 4", exact: true });
+  const codes = page.getByRole("dialog", { name: "Sign-in codes · 4", exact: true });
   await expect(codes).toContainText("The codes are not shown again");
   await expect(codes).toContainText(/No date of birth, until .*Dec.*Person 3No date of birth, until .*Jan.*Person 6/);
   await expect(codes).toContainText("Holds a role, invite one by onePerson 4");
@@ -63,8 +63,8 @@ test("one press gives the codes once, says who got none, and prints one slip a p
   await codes.getByText("Already signed in").first().click();
   const signedIn = codes.getByRole("row").filter({ hasText: "Person 5 · E5" });
   await expect(signedIn).toContainText("2026");
-  await expect(signedIn.getByRole("link", { name: "Reset passkeys" })).toHaveAttribute("href", new RegExp(`view=accounts&sel=${person(5).account_id}`));
-  await expect(signedIn.getByRole("link", { name: "Reset passkeys" })).toHaveAttribute("target", "_blank");
+  await expect(signedIn.getByRole("link", { name: "Open account" })).toHaveAttribute("href", new RegExp(`view=accounts&sel=${person(5).account_id}`));
+  await expect(signedIn.getByRole("link", { name: "Open account" })).toHaveAttribute("target", "_blank");
   const [request] = await sent();
   expect(request!.body.employees).toHaveLength(6);
   expect(request!.body.step_up).toBeTruthy();
@@ -105,7 +105,7 @@ test("whoever holds a code is left out with a number, and renewing says how many
   await expect(page.getByRole("dialog")).toContainText("Left out, already have a code2");
   await page.getByRole("button", { name: "End 2 slips and issue new codes" }).click();
   // Beside the code already on the screen, which is shown nowhere else.
-  const codes = page.getByRole("dialog", { name: "One-time codes · 2", exact: true });
+  const codes = page.getByRole("dialog", { name: "Sign-in codes · 2", exact: true });
   await expect(codes).toContainText("Left the companyPerson 3");
   await expect(codes).not.toContainText("already have a code");
   const [, renewal] = await sent();
@@ -118,7 +118,7 @@ test("without an answer the next press is a new command, since codes nobody saw 
   await expect(page.getByRole("dialog")).toContainText("No answer came back. Press again");
   await page.locator("#people-logins").click();
   await expect.poll(async () => (await sent()).length).toBe(2);
-  await expect(page.getByRole("dialog", { name: "One-time codes · 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Sign-in codes · 1", exact: true })).toBeVisible();
   const [first, second] = await sent();
   expect(second!.key).not.toBe(first!.key);
   expect([first!.body.renew, second!.body.renew], "only the codes nobody saw end").toEqual([undefined, "UNANSWERED"]);

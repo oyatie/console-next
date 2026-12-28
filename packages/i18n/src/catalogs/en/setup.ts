@@ -166,7 +166,7 @@ export const enSetup = {
   "setup.fix.assign_departments": "Assign department",
   "setup.golive.item.unresolved_departments": "Department missing for {count, number} people · Assign",
   "setup.remedy.assign_departments": "Assign departments",
-  "setup.fix.hand_out_logins": "Issue one-time codes",
+  "setup.fix.hand_out_logins": "Issue sign-in codes",
   "setup.fix.place_people": "View unplaced people",
   "setup.fix.grant_access_admin": "Add an access administrator",
   "setup.golive.item.unplaced_people": "{count, number} unplaced people · placement remains available after starting",

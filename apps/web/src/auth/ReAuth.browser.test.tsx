@@ -57,8 +57,8 @@ test.each([["session_deactivated", "idle.reauth.deactivated"], ["tenant_inactive
 test("code sign-in focuses the single code field", async () => {
   await page.goto(`${served.url}?view=login`);
   // The app boots after the load event; wait for the field itself so a slow runner cannot outlast the poll.
-  await page.getByLabel("일회용 코드").waitFor();
-  await expect.poll(() => page.getByLabel("일회용 코드").evaluate(el => el === document.activeElement)).toBe(true);
+  await page.getByLabel("로그인 코드", { exact: true }).waitFor();
+  await expect.poll(() => page.getByLabel("로그인 코드", { exact: true }).evaluate(el => el === document.activeElement)).toBe(true);
   expect(await page.getByText("처음이면", { exact: false }).count()).toBe(0);
 });
 
@@ -66,7 +66,7 @@ test.each(["reset", "login", "setup"])("%s recovery screen fits phone and deskto
   await page.route("**/api/v1/onboarding/terms", route => route.fulfill({ json: { version: "terms", sha256: "hash", body: "서비스 이용약관", privacy: { version: "privacy", sha256: "hash", body: "개인정보 수집·이용", policy_url: "https://example.com/privacy", review_pending: false } } }));
   await page.goto(`${served.url}?${view === "reset" ? "reason=session_passkey_reset&draft" : `view=${view}`}`);
   if (view === "reset") await page.getByRole("button", { name: "코드로 로그인" }).waitFor();
-  if (view === "login") await page.getByLabel("일회용 코드").waitFor();
+  if (view === "login") await page.getByLabel("로그인 코드", { exact: true }).waitFor();
   if (view === "setup") await page.getByRole("button", { name: /동의하고 패스키 등록/, disabled: false }).waitFor();
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });

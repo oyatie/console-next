@@ -13,7 +13,7 @@ async function inviteNamesake(admin: Page, login: string) {
   await sheet.getByRole("button", { name: "직원이 아닌 사람 초대" }).click();
   await sheet.getByRole("textbox", { name: /^이름/ }).fill("권한없음테스트");
   await sheet.getByRole("textbox", { name: /^아이디/ }).fill(login);
-  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   await takeCode(admin);
 }
 

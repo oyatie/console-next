@@ -168,7 +168,7 @@ export const koSetup: Record<keyof typeof enSetup, string> = {
   "setup.fix.assign_departments": "부서 없음 · 지정",
   "setup.golive.item.unresolved_departments": "부서 없음 {count, number}명 · 지정",
   "setup.remedy.assign_departments": "부서를 지정하십시오",
-  "setup.fix.hand_out_logins": "일회용 코드 발급",
+  "setup.fix.hand_out_logins": "로그인 코드 발급",
   "setup.fix.place_people": "미배치 보기",
   "setup.fix.grant_access_admin": "권한 관리 담당자 추가",
   "setup.golive.item.unplaced_people": "미배치 {count, number}명 · 운영 시작 후에도 배치할 수 있습니다",

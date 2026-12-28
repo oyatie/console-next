@@ -52,7 +52,7 @@ const good = { status: 200, body: { access_token: `h.${btoa(JSON.stringify({ sub
 
 test("the ID button leads somebody without a passkey to the open code box, which reads O, I and L as digits", async () => {
   const page = await mount([refused(401, "unauthorized")]);
-  const code = page.getByRole("textbox", { name: "One-time code" });
+  const code = page.getByRole("textbox", { name: "Sign-in code" });
   await expect(code).toBeHidden();
   await page.getByRole("textbox", { name: "Sign-in ID" }).fill("cook@bakery");
   await page.getByRole("button", { name: "Continue with sign-in ID" }).click();
@@ -65,8 +65,8 @@ test("the ID button leads somebody without a passkey to the open code box, which
 
 test("a typed code that asks the date of birth says so in place; a wrong one names both, and the company comes after both are right", async () => {
   const page = await mount([refused(422, "birth_date_required"), refused(401, "unauthorized"), good]);
-  await page.getByText("First time? Use a one-time code").click();
-  await page.getByRole("textbox", { name: "One-time code" }).fill("ABCDE-00001");
+  await page.getByText("First time? Use a sign-in code").click();
+  await page.getByRole("textbox", { name: "Sign-in code" }).fill("ABCDE-00001");
   await page.getByRole("button", { name: "Sign in with code" }).click();
   const birth = page.getByRole("textbox", { name: "Date of birth" });
   await expect(birth).toBeFocused();
@@ -83,7 +83,7 @@ test("a typed code that asks the date of birth says so in place; a wrong one nam
 
 test("the slip's link fills the code in and waits only for the date of birth", async () => {
   const page = await mount([good], "#otp=ABCDE-00001&birth=1");
-  await expect(page.getByRole("textbox", { name: "One-time code" })).toHaveValue("ABCDE-00001");
+  await expect(page.getByRole("textbox", { name: "Sign-in code" })).toHaveValue("ABCDE-00001");
   await expect(page.getByRole("textbox", { name: "Date of birth" })).toBeFocused();
   expect(await page.evaluate(() => location.hash)).toBe("");
   await expect(page.getByRole("button", { name: "Sign in with code" })).toBeDisabled();

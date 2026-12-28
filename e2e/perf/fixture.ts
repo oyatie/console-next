@@ -249,7 +249,7 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
 
   await go(admin, urls["/people/$id"]!);
   await admin.getByRole("button", { name: "계정 초대", exact: true }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const subject = await firstSignIn(admin.context().browser()!, await takeCode(admin));
   subject.setDefaultTimeout(30_000);
   try {

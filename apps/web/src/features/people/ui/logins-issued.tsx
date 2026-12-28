@@ -81,7 +81,7 @@ export function IssuedCodes({ made, refusal, renewing, onRenew, onDone }: {
             { header: t("people.col.name"), cell: (p) => [personName(p.name), p.employee_number].filter(Boolean).join(" · ") },
             { header: t("accounts.logins.firstSignIn"), fit: true, cell: (p) => <time className="num" dateTime={p.signed_in_at ?? undefined}>{fmtDateTime(p.signed_in_at)}</time> },
             // In a tab of its own: the codes on this screen are not shown again.
-            { header: "", fit: true, card: "action", cell: (p) => <Link to="/people" search={{ view: "accounts", sel: p.account_id ?? undefined }} target="_blank" rel="noopener noreferrer" className={buttonClass("ghost")}>{t("accounts.reset")}</Link> },
+            { header: "", fit: true, card: "action", cell: (p) => <Link to="/people" search={{ view: "accounts", sel: p.account_id ?? undefined }} target="_blank" rel="noopener noreferrer" className={buttonClass("ghost")}>{t("accounts.logins.account")}</Link> },
           ]} />
         </details>
       )}
@@ -115,7 +115,7 @@ function Slips({ issued }: { issued: Issued[] }) {
                     { key: "id", label: t("accounts.issued.signInId"), value: p.sign_in_id },
                     { key: "code", label: t("common.oneTimeCode"), value: <strong className="code">{p.otp}</strong> },
                     ...(p.starts_at ? [{ key: "starts", label: t("accounts.logins.starts"), value: fmtDate(p.starts_at) }] : []),
-                    { key: "expires", label: t("accounts.logins.expires"), value: fmtDateTime(p.expires_at) },
+                    { key: "expires", label: t("accounts.logins.expires"), value: t("accounts.logins.until", { at: fmtDateTime(p.expires_at) }) },
                   ]} />
                   <p>{t(p.asks_birth_date ? "accounts.logins.slip.howBirth" : "accounts.logins.slip.how", { host: window.location.host })}</p>
                 </div>

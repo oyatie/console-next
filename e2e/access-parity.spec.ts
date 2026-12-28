@@ -34,7 +34,7 @@ async function person(browser: Browser, admin: Page, name: string, entity: strin
   const sheet = admin.getByRole("dialog", { name: "계정 초대" });
   // No role and no 지점 (governance-01): the account holds nothing until a grant.
   await expect(sheet.getByRole("radio")).toHaveCount(0);
-  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const code = await takeCode(admin);
   if (signIn) await firstSignIn(browser, code);
   return id;

@@ -247,7 +247,7 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await addDepartments(admin, "물류센터", ["영업부"]);
   await registerAt(admin, "김인사", "늘봄정밀", "인사부");
   await admin.getByRole("button", { name: "계정 초대" }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const code = await takeCode(admin);
   const inside = await registerAt(admin, "박담당", "늘봄정밀", "총무부");
   const outside = await registerAt(admin, "최물류", "늘봄물류", "영업부");

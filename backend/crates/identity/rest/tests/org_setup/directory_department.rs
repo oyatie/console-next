@@ -29,7 +29,8 @@ async fn one_persons_account_is_found_by_the_person_not_by_a_page_of_matches(poo
         None,
     )
     .await;
-    assert_eq!(page["total"], 22, "{page}");
+    // A drawn sign-in ID may hold a 7 too.
+    assert!(page["total"].as_i64().unwrap() >= 22, "{page}");
     assert!(!has(&page), "the twenty matches before them fill the page");
     let (status, page) = send(
         &h,

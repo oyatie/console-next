@@ -105,7 +105,7 @@ test.each([
   { manage: false, of: ["user_manage", true], opens: true },
   { manage: true, of: ["user_manage", false], opens: false },
   { manage: true, of: ["employee_directory_manage", true], opens: false },
-] as const)("the one-time codes of the list open for whoever manages every account ($manage, $of)", async ({ manage, of: [feature, orgWide], opens }) => {
+] as const)("the sign-in codes of the list open for whoever manages every account ($manage, $of)", async ({ manage, of: [feature, orgWide], opens }) => {
   const client = new QueryClient();
   await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature, permission: "allow", org_wide: orgWide, scoped: !orgWide }] }) as never });
   const s = screen(false);
