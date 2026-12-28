@@ -38,6 +38,15 @@ parameters:
     type: string
     enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
   description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
+- name: X-Passkey-Assertion
+  in: header
+  required: false
+  schema:
+    type: string
+  description: >-
+    A MobilePasskeyStepUpEnvelope as JSON, once per page, for the family section (401 step_up_required without it, 401
+    passkey_step_up_failed for a wrong or used one). Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three
+    lines: employee-records, family and the export_purpose. The access log event records that it was given.
 responses:
   '200':
     description: One page of the sheet.

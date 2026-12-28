@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, unwrap } from "@console/api";
+import { api, filePasskey, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import type { ExportPurpose } from "../../../reference/directory/domain/export";
 
@@ -8,10 +8,14 @@ type RecordImportRequest = components["schemas"]["PersonRecordImportRequest"];
 export type RecordImportReport = components["schemas"]["PersonRecordImportReport"];
 
 /** Export live entries of one personnel card section (`GET /api/v1/employee-records/{section}`). */
-export const exportRecordSheet = (section: RecordSegment, exportPurpose: ExportPurpose) =>
+export const exportRecordSheet = async (section: RecordSegment, exportPurpose: ExportPurpose) =>
   unwrap(
     api.GET("/api/v1/employee-records/{section}", {
-      params: { path: { section }, query: { export_purpose: exportPurpose, limit: 1000 } },
+      params: {
+        path: { section },
+        query: { export_purpose: exportPurpose, limit: 1000 },
+        header: section === "family" ? await filePasskey("employee-records", section, exportPurpose) : {},
+      },
     }),
   );
 

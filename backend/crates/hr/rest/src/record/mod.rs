@@ -7,12 +7,14 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
+use console_hr_adapter_postgres::file_passkey::FilePasskey;
 use console_hr_adapter_postgres::record::{
     CreateRecordRequest, ImportReport, ImportSheetRequest, RecordEntryView, RecordHistory,
     RecordList, RecordPurpose, SectionSheet, UpdateRecordRequest, VoidRecordRequest,
 };
 use console_hr_adapter_postgres::{HrError, HrService};
 use console_hr_domain::record::Section;
+use console_platform_auth::PasskeyService;
 use console_platform_authz::Principal;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -38,14 +40,14 @@ pub const RECORD_ROUTE_PATHS: &[&str] = &[
     RECORD_IMPORT_APPLY_PATH,
 ];
 
-pub fn router(service: HrService) -> Router {
+pub fn router(service: HrService, passkeys: Option<PasskeyService>) -> Router {
     Router::new()
         .route(RECORDS_PATH, get(list))
         .route(RECORD_SECTION_PATH, post(create))
         .route(RECORD_ENTRY_PATH, put(update))
         .route(RECORD_VOID_PATH, post(void))
         .route(RECORD_HISTORY_PATH, get(history))
-        .route(RECORD_SHEET_PATH, get(sheet))
+        .route(RECORD_SHEET_PATH, get(sheet).layer(Extension(passkeys)))
         .route(RECORD_IMPORT_PREVIEW_PATH, post(preview))
         .route(RECORD_IMPORT_APPLY_PATH, post(apply))
         .with_state(service)
@@ -194,6 +196,8 @@ async fn sheet(
     Extension(principal): Extension<Principal>,
     Path(segment): Path<String>,
     Query(query): Query<SheetQuery>,
+    Extension(passkeys): Extension<Option<PasskeyService>>,
+    headers: HeaderMap,
 ) -> Result<Json<SectionSheet>, HrApiError> {
     let section = section(&segment)?;
     Ok(Json(
@@ -204,6 +208,7 @@ async fn sheet(
                 query.after,
                 query.limit,
                 query.export_purpose.as_deref(),
+                FilePasskey::from_headers(&headers, passkeys)?,
             )
             .await?,
     ))

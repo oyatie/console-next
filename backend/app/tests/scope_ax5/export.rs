@@ -232,6 +232,13 @@ async fn the_section_sheet_takes_the_export_level(pool: PgPool) {
         .await;
     w.grant(editor.user, &export, "TENANT", None).await;
     let (status, body) = editor.call("GET", uri, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "no passkey: {body}");
+    assert_eq!(body["error"]["code"], "step_up_required", "{body}");
+    assert_eq!(support::count(&w.pool, "excel_export_logs", w.org).await, 0);
+    let mut key = SoftKey::enroll(&w.pool, OrgId::from_uuid(w.org), editor.user).await;
+    let file = file_binding(&["employee-records", "family", "INTERNAL_REVIEW"]);
+    let passkey = key.step_up_for(&w.pool, editor.user, file).await;
+    let (status, body) = csv_with(&editor, uri, Some(&passkey)).await;
     assert_eq!(status, StatusCode::OK, "edit and export: {body}");
     assert_eq!(support::count(&w.pool, "excel_export_logs", w.org).await, 1);
 }
