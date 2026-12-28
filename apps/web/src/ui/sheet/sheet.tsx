@@ -55,7 +55,8 @@ function OpenSheet(p: Props) {
   const reads = useContext(SheetReadContext);
   const { ref, dirty, armed, requestClose, onInput, onBackdrop } = useSheetDismiss<HTMLDivElement>({ ...p, dirty: draft?.dirty ?? p.dirty });
   return (
-    <SheetReadContext value={[]}><ModalOverlay className={s.overlay} isOpen onOpenChange={(open) => !open && requestClose()}
+    // The page's own strip lies behind the sheet, so what is read in here says itself that the line is gone.
+    <LineStripContext value={false}><SheetReadContext value={[]}><ModalOverlay className={s.overlay} isOpen onOpenChange={(open) => !open && requestClose()}
       isDismissable={false} isKeyboardDismissDisabled={Boolean(p.pending || (dirty && !armed))}
       onPointerDown={(event) => event.target === event.currentTarget && onBackdrop()}>
       <Modal ref={ref} className={s.sheet} data-size={p.size ?? "md"} data-sheet-layer>
@@ -71,7 +72,7 @@ function OpenSheet(p: Props) {
           <div className={s.body} inert={p.pending || p.locked || undefined} onInputCapture={onInput} onChangeCapture={onInput}>{p.loading ? <Skeleton bones={["title", "row", "row", "row"]} label={t("common.loading")} /> : p.children}</div>
           {armed && dirty && <div className={s.unsaved} role="status">{t("composer.unsaved")}</div>}
           <div className={s.foot}>
-            {reads.length > 0 && <LineStripContext value={false}><QueryState q={readGroup(reads)}>{() => null}</QueryState></LineStripContext>}
+            {reads.length > 0 && <QueryState q={readGroup(reads)}>{() => null}</QueryState>}
             {p.notice}
             {draft && (draft.problem || draft.restored) && <div role="status">{t(draft.problem ? "draft.unavailable" : "draft.restored")}{draft.restored && !draft.problem && <Button className="btn btn--ghost" onPress={draft.discard}>{t("draft.discard")}</Button>}</div>}
             <div className={s.consequence}>{p.consequence}</div>
@@ -79,6 +80,6 @@ function OpenSheet(p: Props) {
           </div>
         </Dialog>
       </Modal>
-    </ModalOverlay></SheetReadContext>
+    </ModalOverlay></SheetReadContext></LineStripContext>
   );
 }
