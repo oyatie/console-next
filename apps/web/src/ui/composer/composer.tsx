@@ -72,7 +72,7 @@ export function Composer(p: {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [p.open, id]);
-  const waited = useWaitingFor(id, Boolean(p.open !== false && (p.missing || p.incomplete)));
+  const waited = useWaitingFor(id, Boolean(p.open !== false && !p.loading && (p.missing || p.incomplete)));
   if (p.open === false) return null;
   const sections = { ...p.sections, effects: p.sections?.effects ?? p.consequence };
   if (p.routing) sections.approvals = p.routing.routed && <RoutingPreview routing={p.routing} />;

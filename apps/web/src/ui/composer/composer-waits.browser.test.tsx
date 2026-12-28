@@ -25,12 +25,12 @@ beforeAll(async () => {
       import { ServerPicker } from '/apps/web/src/ui/server-picker/server-picker.tsx';
       import '/apps/web/src/app.css';
       await loadCatalog('ko');
-      function Waits({ layout, pressed }) {
+      function Waits({ layout, pressed, loading }) {
         const [v, setV] = useState({ kind: null, items: [], person: null, date: '', memo: '', told: false });
         const [query, setQuery] = useState('');
         const set = patch => setV(x => ({ ...x, ...patch }));
         const ready = v.kind && v.items.length && v.person && v.date && v.memo && v.told;
-        return h(Composer, { layout, headingLevel: 3, commitId: 'commit', title: 'Review', action: { kind: 'appointment', mode: 'schedule' }, onClose: () => {},
+        return h(Composer, { layout, loading, headingLevel: 3, commitId: 'commit', title: 'Review', action: { kind: 'appointment', mode: 'schedule' }, onClose: () => {},
           onSubmit: () => false, ...(pressed ? { missing: ready ? 0 : 1 } : { incomplete: !ready }) },
           h(ChoiceField, { label: 'Kind', required: true, options: [{ value: 'a', label: 'First' }, { value: 'b', label: 'Second' }], value: v.kind, onChange: kind => set({ kind }) }),
           h(Checks, { label: 'Items', items: [{ id: 'x', label: 'Position held' }, { id: 'y', label: 'Pay' }], value: v.items, onChange: items => set({ items }) }),
@@ -93,4 +93,24 @@ test.each([["drawer", 1440], ["drawer", 390], ["page", 1440], ["inline", 1440]] 
 test("what a press found missing is announced", async () => {
   await show("drawer", true);
   await element(page.getByRole("status").filter({ hasText: t("composer.missing", { fields: "Kind, Items, Person, Date, Memo, Told" }) })).toBeVisible();
+});
+
+// A menu that opened the form keeps everything else shut until it has gone, and the lists of a form can come later.
+test("a form names its fields although it was shut, or still empty, when it opened", async () => {
+  const all = t("composer.missing", { fields: "Kind, Items, Person, Date, Memo, Told" }), commit = page.locator("#commit");
+  const put = (next: unknown) => page.evaluate(v => (window as unknown as { show: (v: unknown) => void }).show(v), next);
+  await put(null);
+  await page.evaluate(() => { document.querySelector("main")!.inert = true; });
+  await put({ layout: "inline" });
+  await commit.waitFor();
+  await page.evaluate(() => { document.querySelector("main")!.inert = false; });
+  await element(commit).toHaveAccessibleDescription(all);
+  await put(null);
+  await put({ layout: "drawer", loading: true });
+  await commit.waitFor();
+  await element(commit).toHaveAccessibleDescription("");
+  await put({ layout: "drawer", loading: false });
+  await element(commit).toHaveAccessibleDescription(all);
+  await page.getByRole("checkbox").last().evaluate(told => { (told as HTMLInputElement).required = false; });
+  await element(commit).toHaveAccessibleDescription(t("composer.missing", { fields: "Kind, Items, Person, Date, Memo" }));
 });

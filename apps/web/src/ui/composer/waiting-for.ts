@@ -9,7 +9,9 @@ const WHOLE = '[role="radiogroup"], [data-checks], [data-rac][data-form-value]';
 function waitingFor(form: Element) {
   const names = new Set<string>();
   for (const field of form.querySelectorAll<HTMLElement>(`${WHOLE}, input, select, textarea`)) {
-    if (field.parentElement?.closest(WHOLE) || field.matches(":disabled, [data-disabled], [inert] *")) continue;
+    if (field.parentElement?.closest(WHOLE) || field.matches(":disabled, [data-disabled]")) continue;
+    // A menu that is closing still holds the whole form shut as it opens; only a part shut inside the form is left out.
+    if (form.contains(field.closest("[inert]"))) continue;
     const input = field.matches("input, select, textarea") ? (field as HTMLInputElement) : null;
     const wrong = field.matches('[aria-invalid="true"], [data-invalid]');
     const required = field.matches(':required, [aria-required="true"], [data-required]');
