@@ -30,7 +30,7 @@ export function IssueCode({ u, onIssued }: { u: User; onIssued: (r: Issued) => v
           <KeyRound size={16} aria-hidden /> {t("accounts.issueCode")}
         </Button>
       </div>
-      <PasskeyError error={issue.error} />
+      <PasskeyError error={issue.error} own={accountRefusal} />
     </>
   );
 }
