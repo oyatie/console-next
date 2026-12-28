@@ -5,15 +5,11 @@ import { UserPlus } from "lucide-react";
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { LongTable } from "../../../ui/long-table/long-table";
-import { useCan, useMayInvite } from "../../../reference/authz/ui/use-can";
+import { useAccountsAdmin, useCompanyAccounts, useMayInvite } from "../../../reference/authz/ui/use-can";
 import { accountColumns } from "./account-columns";
 import { AccountPanel } from "./account-panel";
 import { AccountsEmptyState, AccountsOverlays, AccountsSearchField } from "./accounts-shared";
 import { useAccountsModel } from "./use-accounts-model";
-
-/** May the reader manage accounts? Both accounts views read it from the capability list, here. */
-// oxlint-disable-next-line react/only-export-components -- The classic list and the accounts console share this one decision.
-export const useAccountsAdmin = () => useCan()("user_manage");
 
 /**
  * Accounts: a server-searched list (deactivated accounts behind a toggle), loaded a page at a time; the selected
@@ -24,7 +20,7 @@ export const useAccountsAdmin = () => useCan()("user_manage");
 export function Accounts({ sel, head }: { sel?: string; head?: (available: boolean, search?: ReactNode) => ReactNode }) {
   const admin = useAccountsAdmin();
   const mayInvite = useMayInvite();
-  const seesRoles = useCan()("user_manage", "tenant");
+  const seesRoles = useCompanyAccounts();
   const model = useAccountsModel(sel);
   const searchField = <AccountsSearchField model={model} sel={sel} />;
 

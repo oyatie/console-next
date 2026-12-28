@@ -20,7 +20,7 @@ vi.mock("./use-access-context", () => ({ useAccessContext: () => ({
   ops: "ops", roles: [], setup: true,
   q: { data: true, isPending: false, error: null },
 }) }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (feature: string, scope?: string) => feature === "user_manage" && scope === "tenant" && state.whole, useMayInvite: () => true }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (feature: string, scope?: string) => feature === "user_manage" && scope === "tenant" && state.whole, useCompanyAccounts: () => state.whole, useMayInvite: () => true }));
 vi.mock("./use-org-roots", () => ({ useOrgRoots: () => [] }));
 vi.mock("./access-head", () => ({ AccessHead: () => null, AccessNavTabs: () => null }));
 vi.mock("./access-requests", () => ({ AccessRequests: () => null }));

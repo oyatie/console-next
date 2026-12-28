@@ -2,14 +2,13 @@
 import type { ReactNode } from "react";
 import { UserPlus } from "lucide-react";
 import { t } from "@console/i18n";
-import { useCan, useMayInvite } from "../../../reference/authz/ui/use-can";
+import { useAccountsAdmin, useCompanyAccounts, useMayInvite } from "../../../reference/authz/ui/use-can";
 import { personName } from "../../../reference/person/present";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { accountColumns } from "./account-columns";
 import { AccountPanel } from "./account-panel";
-import { useAccountsAdmin } from "./accounts-list";
 import { AccountsEmptyState, AccountsOverlays, AccountsSearchField } from "./accounts-shared";
 import { useAccountsModel } from "./use-accounts-model";
 
@@ -20,7 +19,7 @@ import { useAccountsModel } from "./use-accounts-model";
 export function AccountsConsole({ sel, tabs, switcher }: { sel?: string; tabs?: ReactNode; switcher?: ReactNode }) {
   const admin = useAccountsAdmin();
   const mayInvite = useMayInvite();
-  const seesRoles = useCan()("user_manage", "tenant");
+  const seesRoles = useCompanyAccounts();
   const model = useAccountsModel(sel);
 
   return (
