@@ -14,6 +14,8 @@ use uuid::Uuid;
 async fn a_loosening_planned_for_a_place_that_closed_since_asks_nobody(pool: PgPool) {
     let (actor, store) = tenant(&pool).await;
     let (_, workplace) = scopes(&pool, actor).await;
+    // While a company is being set up nothing is planned: every change holds at once.
+    go_live(&pool, actor).await;
     let mut cmd = change(
         json!(60),
         Some(OffsetDateTime::now_utc() + time::Duration::days(3)),
