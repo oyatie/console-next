@@ -44,7 +44,7 @@ pub(crate) async fn papers_until(
     let Some(SettingValue::Int(days)) = resolved
         .get(&key)
         .and_then(|found| found.as_ref().ok())
-        .map(|found| found.value.clone())
+        .map(|found| found.value)
     else {
         return Ok(None);
     };
