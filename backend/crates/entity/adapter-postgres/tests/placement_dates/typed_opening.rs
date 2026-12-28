@@ -12,7 +12,7 @@ use time::macros::date;
 
 const OPENED: Date = date!(2019 - 03 - 02);
 
-fn plant(opened_on: Option<Date>) -> WorkplaceInput {
+pub(super) fn plant(opened_on: Option<Date>) -> WorkplaceInput {
     WorkplaceInput {
         name: Some("Plant".into()),
         opened_on: opened_on.map(|d| d.to_string()),
@@ -51,7 +51,7 @@ async fn named(owner: &PgPool, opened_on: Option<Date>) -> World {
 
 /// What the entity read serves: the basis of the opening, the opening typed, and the first day a
 /// placement is taken.
-async fn served(w: &World) -> (String, Option<Date>, Option<Date>) {
+pub(super) async fn served(w: &World) -> (String, Option<Date>, Option<Date>) {
     let records = w
         .store
         .list_entities_at(&w.actor, false, ReadOptions::default());
@@ -67,7 +67,7 @@ async fn served(w: &World) -> (String, Option<Date>, Option<Date>) {
 }
 
 /// A hire the day before `first` is refused and one on it is taken.
-async fn hires_from(owner: &PgPool, w: &World, first: Date) {
+pub(super) async fn hires_from(owner: &PgPool, w: &World, first: Date) {
     let early = employee(owner, &w.actor).await;
     let refused = hire(
         owner,

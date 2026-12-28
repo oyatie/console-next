@@ -11,6 +11,8 @@ mod hire_many;
 mod reads;
 #[path = "placement_dates/setup_opening.rs"]
 mod setup_opening;
+#[path = "placement_dates/typed_company_opening.rs"]
+mod typed_company_opening;
 #[path = "placement_dates/typed_opening.rs"]
 mod typed_opening;
 #[path = "placement_dates/unentered_opening.rs"]
