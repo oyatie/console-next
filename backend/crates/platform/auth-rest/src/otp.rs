@@ -17,6 +17,7 @@ use axum::Json;
 use axum::extract::Extension;
 use axum::extract::State;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use console_kernel_core::BranchId;
@@ -67,12 +68,13 @@ pub(crate) async fn redeem_otp(
     {
         Ok(redemption) => redemption,
         Err(err) => {
+            // The try a wrong birth date cost, and its record, stay. It has its own few tries, so a
+            // colleague's typing mistake does not shut out the office behind the same address.
             if matches!(err, ProvisioningError::WrongBirthDate) {
-                // The try it cost stays.
                 tx.commit().await.map_err(DbError::Sqlx)?;
-            } else {
-                tx.rollback().await.map_err(DbError::Sqlx)?;
+                return Err(RestError::from_provisioning(err));
             }
+            tx.rollback().await.map_err(DbError::Sqlx)?;
             // A good code that still lacks its birth date is no failed attempt.
             if matches!(err, ProvisioningError::BirthDateRequired) {
                 return Err(RestError::from_provisioning(err));
@@ -93,6 +95,9 @@ pub(crate) async fn redeem_otp(
             )
             .await
             .ok();
+            if let ProvisioningError::UsedBootstrapCredential(at) = err {
+                return used_code(at);
+            }
             return Err(RestError::from_provisioning(err));
         }
     };
@@ -176,6 +181,17 @@ pub(crate) async fn redeem_otp(
         })
         .into_response())
     }
+}
+
+/// The right code, used before: when, so that whoever holds the slip notices somebody else's sign-in.
+fn used_code(at: OffsetDateTime) -> Result<Response, RestError> {
+    let used_at = console_kernel_core::rfc3339(at).map_err(RestError::from_kernel)?;
+    let body = serde_json::json!({ "error": {
+        "code": "code_used",
+        "message": "this one-time code was already used",
+        "details": { "used_at": used_at },
+    }});
+    Ok((StatusCode::UNAUTHORIZED, Json(body)).into_response())
 }
 
 /// Issue a one-time sign-in OTP for a pre-provisioned zero-credential user.

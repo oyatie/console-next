@@ -6,7 +6,7 @@ mod redeem;
 mod reset;
 mod token;
 
-pub(crate) use issue::ONE_DAY;
+pub(crate) use issue::{ONE_DAY, work_ends_at_tx};
 pub(crate) use issue_tx::*;
 pub(crate) use token::*;
 pub use token::{OTP_ALPHABET, OTP_GROUP_LEN, OTP_LEN, OtpHmacKey, bootstrap_otp_pattern};

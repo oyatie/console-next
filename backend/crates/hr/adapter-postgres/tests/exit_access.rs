@@ -6,6 +6,8 @@
 //! after the exit date) and, once that has passed, suspends the account and
 //! ends its sessions — in the exit's own transaction. Red on 99dafebc.
 
+#[path = "exit_access/first_code.rs"]
+mod first_code;
 #[path = "support/go_live.rs"]
 mod go_live;
 

@@ -76,13 +76,13 @@ async fn legacy_codes_and_new_codes_accept_their_formats_once(pool: PgPool) {
             assert_eq!(redeemed.expires_at, issue.expires_at);
             assert!(matches!(
                 store.redeem_otp(&pool, input, now).await,
-                Err(ProvisioningError::InvalidBootstrapCredential)
+                Err(ProvisioningError::UsedBootstrapCredential(_))
             ));
         }
         let expired = store.redeem_otp(&pool, stored, issue.expires_at).await;
         assert!(matches!(
             expired,
-            Err(ProvisioningError::InvalidBootstrapCredential)
+            Err(ProvisioningError::UsedBootstrapCredential(_))
         ));
     }
     let consumed: Option<OffsetDateTime> =
@@ -137,6 +137,6 @@ async fn first_sign_in_code_refuses_registered_passkey_and_recovery_remains_sing
     let replay = store.redeem_otp(&pool, issue.token.as_str(), now).await;
     assert!(matches!(
         replay,
-        Err(ProvisioningError::InvalidBootstrapCredential)
+        Err(ProvisioningError::UsedBootstrapCredential(_))
     ));
 }

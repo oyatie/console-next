@@ -172,6 +172,11 @@ pub async fn create(
                         left_out.push(skip("STOPPED"));
                         continue;
                     }
+                    // No open job is left, though this row's own dates do not say so.
+                    Err(ProvisioningError::Conflict(why)) if why == "employment_ended" => {
+                        left_out.push(skip("LEFT"));
+                        continue;
+                    }
                     Err(error) => return Err(AccessError::internal(error)),
                 };
                 events.extend(audited);

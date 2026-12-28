@@ -6265,6 +6265,7 @@ paths:
         once; only its hash is stored. `ttl_seconds` is optional and defaults to 24 hours. Requires an enrolled passkey; an OTP-only session (`requires_passkey_setup` true) is refused with 403 and error code
         `passkey_required`. Each caller may issue 10 codes per minute (429 too_many_requests). The caller also sends a fresh
         `step_up` assertion of one of their own passkeys; without one, or when it fails, it returns 401 and no code is minted.
+        A code never outlives the person's last working day; after that day it is refused with 409 `employment_ended`.
       security:
       - bearerAuth: []
       requestBody:
@@ -6404,7 +6405,7 @@ paths:
       description: First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or
         the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong
         or expired code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one
-        reads like a wrong code, and the fifth uses the code up. Rate-limited per client (IP and optional device). `requires_passkey_setup`
+        reads like a wrong code, and the third uses the code up. The right code after its use answers 401 `code_used` with `details.used_at`. Rate-limited per client (IP and optional device). `requires_passkey_setup`
         is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
       requestBody:
         required: true

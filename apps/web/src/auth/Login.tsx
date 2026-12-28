@@ -36,7 +36,9 @@ export const normalizeOtp = (text: string) => {
 
 /** Where to turn after a failed sign-in: a rejected code, or no passkey on this device. */
 type Recovery = "code" | "passkey" | null;
-const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 ? "code" : null);
+const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 && !usedAt(e) ? "code" : null);
+/** When the right code was used before, so that whoever holds the slip notices somebody else's sign-in. */
+const usedAt = (e: unknown) => (e instanceof ApiError && e.code === "code_used" && typeof e.details.used_at === "string" ? e.details.used_at : undefined);
 const passkeyRecovery = (e: unknown): Recovery => (signInError(e) === null ? "passkey" : null);
 
 /**
@@ -100,7 +102,9 @@ function readHashOtp(): { otp: string; birth: boolean } | null {
   return fragOtp ? { otp: normalizeOtp(fragOtp), birth: params.has("birth") } : null;
 }
 const needsBirthDate = (e: unknown) => e instanceof ApiError && e.code === "birth_date_required";
+/** YYMMDD; a year written in full is taken too. */
 const BIRTH_LENGTH = 6;
+const FULL_YEAR = 8;
 
 export function Login() {
   const nav = useNavigate();
@@ -166,16 +170,17 @@ export function Login() {
     } catch (e) {
       // The next step of a good code, not an error.
       if (needsBirthDate(e)) return setBirthAsked(true);
-      setError(signInError(e));
+      const used = usedAt(e);
+      setError(used ? t("auth.login.codeUsed", { at: fmtDateTime(used) }) : signInError(e));
       setRecovery(onFail(e));
     } finally {
       announce("");
       setBusy(false);
     }
   };
-  const codeReady = otp.trim() !== "" && (!birthAsked || birth.length === BIRTH_LENGTH);
+  const codeReady = otp.trim() !== "" && (!birthAsked || birth.length === BIRTH_LENGTH || birth.length === FULL_YEAR);
   const submitOtp = () => {
-    if (codeReady) void run(() => redeemOtp(otp, birthAsked ? birth : undefined), codeRecovery, t("auth.login.pending"));
+    if (codeReady) void run(() => redeemOtp(otp, birthAsked ? birth.slice(-BIRTH_LENGTH) : undefined), codeRecovery, t("auth.login.pending"));
   };
   const enterSubmits = (e: KeyboardEvent) => void (e.key === "Enter" && !(e.nativeEvent.isComposing || e.keyCode === 229) && !busy && submitOtp());
   // Identifier first: the challenge names this account's passkeys, so a security key with no resident slot works.
@@ -270,7 +275,7 @@ export function Login() {
           </Field>
           {birthAsked && (
             <Field label={t("auth.login.birth")} required={null}>
-              {(p) => <TextInput {...p} readOnly={busy} ref={birthInput} inputMode="numeric" autoComplete="off" maxLength={BIRTH_LENGTH} value={birth} onChange={(e) => setBirth(e.target.value.replace(/\D/g, ""))} onKeyDown={enterSubmits} />}
+              {(p) => <TextInput {...p} readOnly={busy} ref={birthInput} inputMode="numeric" autoComplete="off" value={birth} onChange={(e) => setBirth(e.target.value.replace(/\D/g, "").slice(0, FULL_YEAR))} onKeyDown={enterSubmits} />}
             </Field>
           )}
           <Button type="submit" disabled={busy || !codeReady}>{t("auth.login.submitCode")}</Button>

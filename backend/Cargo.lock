@@ -2093,6 +2093,7 @@ dependencies = [
  "console-platform-db",
  "console-platform-excel",
  "console-platform-preconditions",
+ "console-platform-provisioning",
  "console-platform-request-context",
  "console-platform-test-support",
  "console-settings-adapter-postgres",

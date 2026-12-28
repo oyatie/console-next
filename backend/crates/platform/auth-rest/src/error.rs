@@ -192,10 +192,13 @@ impl RestError {
 
     pub(crate) fn from_provisioning(error: ProvisioningError) -> Self {
         match error {
-            // Generic, non-revealing message for any OTP-redeem rejection so the
-            // client cannot distinguish unknown vs expired vs already-used.
-            // A wrong birth date beside a good code reads the same.
-            ProvisioningError::InvalidBootstrapCredential | ProvisioningError::WrongBirthDate => {
+            // Generic, non-revealing message for an OTP-redeem rejection so the
+            // client cannot distinguish unknown vs expired vs revoked.
+            // A wrong birth date beside a good code reads the same. The redeem route
+            // says of a used code when it was used.
+            ProvisioningError::InvalidBootstrapCredential
+            | ProvisioningError::UsedBootstrapCredential(_)
+            | ProvisioningError::WrongBirthDate => {
                 Self::unauthorized("invalid or expired one-time code")
             }
             ProvisioningError::BirthDateRequired => Self {
@@ -225,6 +228,11 @@ impl RestError {
                     message: "register a recovery contact first".to_owned(),
                 }
             }
+            ProvisioningError::Conflict(ref code) if code == "employment_ended" => Self {
+                status: StatusCode::CONFLICT,
+                code: "employment_ended",
+                message: "the last working day of this person is over".to_owned(),
+            },
             ProvisioningError::Conflict(_) | ProvisioningError::SlugTaken => {
                 Self::conflict(error.to_string())
             }
