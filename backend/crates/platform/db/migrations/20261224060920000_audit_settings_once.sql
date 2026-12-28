@@ -14,14 +14,16 @@ CREATE TABLE audit_setting_sets (
     CONSTRAINT audit_setting_sets_own_checksum CHECK (digest = sha256(convert_to(versions::text, 'UTF8'))),
     CONSTRAINT audit_setting_sets_versions_only CHECK (jsonb_typeof(versions) = 'object'
         AND NOT jsonb_path_exists(versions, '$.* ? (@.type() != "string")')
-        AND jsonb_path_query_array(versions, '$.*')::text ~ '^\[(?:"sha256:[0-9a-f]{64}"(?:, )?)*\]$')
+        AND jsonb_path_query_array(versions, '$.*')::text ~ '^\[(?:"sha256:[0-9a-f]{64}"(?:, )?)*\]$'
+        AND jsonb_path_query_array(versions, '$.keyvalue().key')::text ~ '^\[(?:"[a-z0-9_.]{1,100}"(?:, )?)*\]$')
 );
 COMMENT ON COLUMN audit_setting_sets.digest IS 'pd:none — checksum of the set';
 COMMENT ON COLUMN audit_setting_sets.versions IS 'pd:none — setting keys and checksums of their defaults, never values';
 COMMENT ON COLUMN audit_setting_sets.first_used_at IS 'pd:none — time of the first audit row under these defaults';
 REVOKE ALL ON audit_setting_sets FROM PUBLIC, console_rt;
 
--- A row may name any set for as long as it is kept, so none is ever changed or deleted.
+-- A row may name any set for as long as it is kept, so none is ever changed. None is deleted either: a release that
+-- changes a default adds one of about 20 KB, while finding out that no row names one means reading every audit row.
 CREATE FUNCTION audit_setting_sets_append_only() RETURNS TRIGGER
 LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
@@ -84,8 +86,8 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION audit_decision(BYTEA, JSONB), audit_setting_set(JSONB) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION audit_decision(BYTEA, JSONB), audit_setting_set(JSONB) TO console_rt;
--- A command names its set before the leave functions run, on their own login.
-GRANT EXECUTE ON FUNCTION audit_setting_set(JSONB) TO console_leave_cmd;
+-- A command names its set before the leave and ontology functions run, on their own logins.
+GRANT EXECUTE ON FUNCTION audit_setting_set(JSONB) TO console_leave_cmd, console_ontology_cmd;
 
 -- The same two views once more, so that a.* shows the new column.
 CREATE OR REPLACE VIEW ordinary_audit_events WITH (security_invoker = true) AS

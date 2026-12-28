@@ -34,6 +34,7 @@ async fn a_set_is_stored_once_and_never_changes(pool: PgPool) {
         ("INSERT INTO audit_setting_sets VALUES ('\\x00', '{}')", "own_checksum"),
         ("SELECT audit_setting_set('{\"payroll.pay_day\": \"25\"}')", "versions_only"),
         ("SELECT audit_setting_set('{\"payroll.pay_day\": 25}')", "versions_only"),
+        ("SELECT audit_setting_set(jsonb_build_object('Morgan Lee 010-0000-0000', 'sha256:' || repeat('a', 64)))", "versions_only"),
         ("INSERT INTO audit_events (action, target_type, target_id, trace_id, span_id, occurred_at, setting_set)
           VALUES ('test.act', 'test', '1', repeat('a', 32), repeat('b', 16), now(), '\\x00')", "does not exist: setting_set"),
     ] {
@@ -78,13 +79,18 @@ async fn a_row_never_waits_for_another_to_store_its_set(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn only_the_functions_reach_the_sets(pool: PgPool) {
-    let (table, read, store): (bool, bool, bool) = sqlx::query_as(
-        "SELECT has_table_privilege('console_rt', 'audit_setting_sets', 'SELECT, INSERT, UPDATE, DELETE'),
+    let (table, read, store): (bool, bool, Vec<String>) = sqlx::query_as(
+        "SELECT has_table_privilege('console_rt', 'audit_setting_sets', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE'),
                 has_function_privilege('console_rt', 'audit_decision(bytea, jsonb)', 'EXECUTE'),
-                has_function_privilege('console_leave_cmd', 'audit_setting_set(jsonb)', 'EXECUTE')",
+                ARRAY(SELECT login FROM unnest(ARRAY['console_leave_cmd', 'console_ontology_cmd', 'console_platform_force_cmd', 'console_rt']) login
+                       WHERE has_function_privilege(login, 'audit_setting_set(jsonb)', 'EXECUTE'))",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!((table, read, store), (false, true, true));
+    assert!(!table && read);
+    assert_eq!(
+        store,
+        ["console_leave_cmd", "console_ontology_cmd", "console_rt"]
+    );
 }
