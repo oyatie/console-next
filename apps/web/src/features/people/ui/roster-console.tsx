@@ -120,6 +120,11 @@ export function RosterConsole({
   // pages the reader asks for by scrolling to the end still join.
   const held = useHeldList(r.list, r.rows, picking);
   const displayedRows = held.rows;
+  const rangeTotal = total ?? displayedRows.length;
+  // The bottom bar keeps the last count until the next filter's is read; in between it would fall back to the page's general facts.
+  const now = { status, rangeTotal, filterKey: r.filterKey };
+  const [counted, setCounted] = useState(r.loading ? undefined : now);
+  if (!r.loading && (counted?.filterKey !== now.filterKey || counted.rangeTotal !== rangeTotal)) setCounted(now);
   useBulkComposer(picking);
   const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading, holding: picking || Boolean(cancelling) });
 
@@ -131,7 +136,7 @@ export function RosterConsole({
   // An empty roster waits for that read in the page's loading shape: drawing the console (its rail and stats) and then
   // the first-run panel would pull the page out from under the reader.
   if (emptyFirst && jobsUnread) return <ReadSkeleton layout="list" />;
-  const places = placeTree(entities, r.places);
+  const places = placeTree(entities, r.places, r.whole);
   const openPlace = (id: string) => { find("", false); setFilter({ unit: id }); };
   const chips = narrowings({ ...screen, places, hired });
   const registerMissingCount = r.review.totals.register ?? 0;
@@ -139,7 +144,6 @@ export function RosterConsole({
   const probationCount = r.railCounts?.inProbation ?? 0;
   const addressMissingCount = r.railCounts?.addressMissing ?? 0;
   const rowIndexMap = new Map(displayedRows.map((row, idx) => [row.id, firstOffset + idx + 1]));
-  const rangeTotal = total ?? displayedRows.length;
   // The foot counts gaps on the server, not in the loaded rows, so the numbers hold still while pages arrive.
   const unplacedCount = r.review.totals.unplaced ?? 0;
   const unplacedText = t("people.foot.unplacedCount", { count: unplacedCount });
@@ -270,7 +274,7 @@ export function RosterConsole({
           />
         ) : undefined
       }
-      statusSegments={!r.loading && !r.list.error && !firstRun ? buildConsoleStatusSegments({ status, rangeTotal, filterKey: r.filterKey, sel, openPerson, sort }) : null}
+      statusSegments={counted && !r.list.error && !firstRun ? buildConsoleStatusSegments({ ...counted, sel, openPerson, sort }) : null}
       overlays={
         <>
           <PeopleJump />

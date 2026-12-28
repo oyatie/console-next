@@ -36,6 +36,19 @@ test("without the departments (an older server) the tree is entities and workpla
   expect(lines(placeTree(entities, undefined))).toEqual(["Alpha", "-Seoul", "-Busan", "Beta"]);
 });
 
+test("a filter changes the numbers and not the rows: a place it empties stays at 0", () => {
+  const filtered = { legal_entity: [{ value: "a", count: 2 }], workplace: [{ value: "a2", count: 2 }], departments: [dept("d3", "Sales", null, "a2", 2), dept("d7", "Leavers", null, "a2", 1)] };
+  expect(lines(placeTree(entities, filtered, facets))).toEqual([
+    "Alpha 2", "-Seoul 0", "--Sales 0", "---Sales 1 0", "-Busan 2", "--Sales 2", "--Leavers 1",
+    "Beta 0", "-Works 0", "-Lent 0",
+    "Elsewhere 0",
+  ]);
+  // Until the filter's counts are read no number is claimed.
+  expect(lines(placeTree(entities, undefined, facets)).slice(0, 4)).toEqual(["Alpha", "-Seoul", "--Sales", "---Sales 1"]);
+  // A place the whole list has nobody of may be outside the reader's range: no number is claimed for it.
+  expect(lines(placeTree(entities, filtered, { legal_entity: [{ value: "a", count: 9 }], workplace: [] }))).toContain("Beta");
+});
+
 test("a typed name finds places, closest first, and two of one name say where they are", () => {
   const tree = placeTree(entities, facets);
   expect(placesNamed(tree, "sales").map(p => `${p.label} ${p.count}`)).toEqual(["Seoul › Sales 6", "Busan › Sales 2", "Sales 1 4"]);

@@ -63,14 +63,16 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   // redraw the filter chips under the pointer when the new ones land.
   const probeRead = get("/api/v1/employees/facets", { params: { query: facets.list } });
   const reviewRead = get("/api/v1/employees/facets", { params: { query: facets.review } });
+  // The unfiltered list's answer, where this visit has read it (never asked for on its own): the tree's rows.
+  const whole = useQuery({ ...get("/api/v1/employees/facets", { params: { query: facetQueries({ status: "current", review: [] }, today).list as FacetQuery } }), enabled: false }).data;
   const probe = useFreshOnArrival(useQuery({ ...probeRead, enabled: windowSettled }), probeRead);
   const review = useFreshOnArrival(useQuery({ ...reviewRead, enabled: windowSettled }), reviewRead);
   // The tree keeps its places while a new filter's counts load: rows leaving and coming back would move it under the pointer.
   const [places, setPlaces] = useState(probe.data);
   if (probe.data && places !== probe.data) setPlaces(probe.data);
   // A typed name narrows every count, so the places it names are counted without it: what the list held before it was typed.
-  const whole = get("/api/v1/employees/facets", { params: { query: facetQueries({ ...f, q: undefined, sort: undefined }, today, soonDays).list as FacetQuery } });
-  const everywhere = useQuery({ ...whole, enabled: windowSettled && Boolean(f.q) }).data;
+  const unnamed = get("/api/v1/employees/facets", { params: { query: facetQueries({ ...f, q: undefined, sort: undefined }, today, soonDays).list as FacetQuery } });
+  const everywhere = useQuery({ ...unnamed, enabled: windowSettled && Boolean(f.q) }).data;
   /** A count read after the rows says this filter moved (someone else added or changed people); an older one never does. */
   const changed = !f.ids?.length && windowSettled && total !== undefined && probe.data !== undefined && probe.data.total !== total && !list.isFetching && probe.dataUpdatedAt > list.dataUpdatedAt;
   // An empty list that the counts say has people (an import from another tab) re-reads at once: no row is under the pointer.
@@ -94,6 +96,7 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
     railCounts: windowSettled ? railReviewCounts(review.data?.review) : { inProbation: undefined, addressMissing: undefined },
     facets: windowSettled ? probe.data : undefined,
     places,
+    whole,
     everywhere: f.q ? everywhere : undefined,
     reviewFacets: windowSettled ? review.data : undefined,
     query,
