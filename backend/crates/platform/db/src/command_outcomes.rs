@@ -93,6 +93,8 @@ pub async fn lookup(
 ) -> Result<Option<CommandOutcome>, DbError> {
     with_org_conn(pool,org,move |tx| Box::pin(async move {
         let operation_id = Uuid::parse_str(&key).ok();
+        // Kept as `validate_idempotency_key` spells it.
+        let key = operation_id.map_or(key, |id| id.to_string());
         let query = format!("SELECT {COLUMNS} FROM command_outcomes WHERE org_id=$1 AND (id=$2 OR idempotency_key=$3) ORDER BY (id=$2) DESC NULLS LAST,(actor_id=$4) DESC,created_at DESC LIMIT 2");
         let rows = sqlx::query_as(sqlx::AssertSqlSafe(query)).bind(org.as_uuid()).bind(operation_id).bind(key).bind(actor.as_uuid()).fetch_all(tx.as_mut()).await?;
         // A key shared by different actors is ambiguous; expose neither.

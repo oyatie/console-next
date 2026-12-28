@@ -29,6 +29,7 @@ use crate::authz::{
 use crate::clock::today_kst;
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::exits::group_transfer_case::{sending_branch, withdraw_settlement_case};
+use crate::exits::reader::withhold_from_events;
 use crate::idempotency::idempotency_key_reused;
 use crate::metrics::record_hr_read;
 use crate::{HrError, HrService, lifecycle_event_select};
@@ -90,6 +91,7 @@ impl HrService {
                     .map(employee_lifecycle_event_from_row)
                     .collect::<Result<Vec<_>, HrError>>()?;
                     super::action_refusals::project(tx, &reader, employee_id, &mut items).await?;
+                    withhold_from_events(tx, &reader, &mut items).await?;
                     Ok(((head_version, items, manager), vec![event]))
                 })
             })

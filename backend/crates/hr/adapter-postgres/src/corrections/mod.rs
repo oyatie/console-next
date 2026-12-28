@@ -26,6 +26,7 @@ use console_hr_domain::corrections::{
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -78,6 +79,38 @@ impl crate::HrService {
     #[must_use]
     pub const fn pool(&self) -> &sqlx::PgPool {
         &self.pool
+    }
+}
+
+/// The second-person facts of a correction, by field: another pay is approved by somebody who may change
+/// it too, everything else by any other holder of the staff record.
+#[derive(Debug, Clone)]
+pub struct CorrectionHolders {
+    pub record: SecondPersonContext,
+    pub pay: SecondPersonContext,
+    /// By company with a sensitive pay group, for the pay of somebody whom that group may hold.
+    pub sensitive_pay: HashMap<Uuid, SecondPersonContext>,
+}
+
+impl From<SecondPersonContext> for CorrectionHolders {
+    fn from(record: SecondPersonContext) -> Self {
+        Self {
+            record,
+            pay: record,
+            sensitive_pay: HashMap::new(),
+        }
+    }
+}
+
+impl CorrectionHolders {
+    /// The facts for `field` of somebody whose pay is sensitive in `company`, if it is.
+    pub(crate) fn of(&self, field: &str, company: Option<Uuid>) -> SecondPersonContext {
+        if !crate::pay_right::is_pay_field(field) {
+            return self.record;
+        }
+        company
+            .and_then(|company| self.sensitive_pay.get(&company).copied())
+            .unwrap_or(self.pay)
     }
 }
 

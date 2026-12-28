@@ -9,7 +9,7 @@ import { consoleRosterLayout, useRosterLayout } from "./use-roster-layout";
 
 type RosterPageProps = { manage: boolean; switcher?: ReactNode; notice?: ReactNode; tabs?: ReactNode };
 
-export function RosterPage({ switcher: _switcher, ...props }: RosterPageProps) {
+export function RosterPage(props: RosterPageProps) {
   const screen = useRosterScreen();
   const can = useCan();
   const download = (sel: Selection) => <RosterExport manage={props.manage} query={screen.r.query} total={screen.r.total} sel={sel} shown={screen.view.shown} exited={screen.status === "EXITED"} />;

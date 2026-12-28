@@ -7,6 +7,7 @@ import { personLabel, type PersonIdentity } from "../../reference/person/present
 import { domainText, levelText } from "../../reference/authz/present";
 export { domainText, levelText };
 import { lastDay } from "./domain/grants";
+import { namesPeople } from "./domain/grid";
 import type { DraftLifecycleStep } from "./domain/policy-lifecycle";
 import { find, reach, type OrgNode, type Scope } from "./domain/scope";
 import type { AccessGrant, AccessRoleLine, AccessScope, Account, PreviewItem } from "./api";
@@ -34,6 +35,39 @@ export const accessRefusal = (code: string) => {
 /** "HR records create & edit, org view": each line by the levels beyond view (view alone when it is the only one). */
 export const linesText = (lines: readonly AccessRoleLine[]) =>
   lines.map((l) => `${domainText(l.domain)} ${l.levels.filter((v) => v !== "view" || l.levels.length === 1).map(levelText).join("·")}`).join(" · ");
+
+/** The lines of a role, and that they name people where the role does not read them anyway. */
+export const roleText = (lines: readonly AccessRoleLine[]) =>
+  namesPeople(lines) ? t("accessGrants.names", { role: linesText(lines) }) : linesText(lines);
+
+/**
+ * What an exit line shows beside the person, for these levels at this kind of place. A role is made before its places
+ * are known, so the amounts name theirs.
+ */
+export const exitOpens = (levels: readonly string[], kind?: Scope["kind"]) => {
+  const edits = levels.includes("edit");
+  return [
+    t("accessGrants.exit.view"),
+    ...(edits || levels.includes("approve") ? [t("accessGrants.exit.reason")] : []),
+    ...(edits ? [t("accessGrants.exit.notice")] : []),
+    ...(edits && kind !== "DEPARTMENT" ? [t(kind ? "accessGrants.exit.amounts" : "accessGrants.exit.amounts.above")] : []),
+  ].join(" · ");
+};
+
+/** What managing access opens at this kind of place, and what stays with a wider one. */
+export const managingOpens = (kind: Scope["kind"]) =>
+  [
+    t("accessGrants.manage.grants"),
+    ...(kind === "DEPARTMENT" ? [t("accessCodes.caveat.accounts_from_workplace")] : [t("accessGrants.manage.logins")]),
+    t(kind === "TENANT" ? "accessGrants.manage.roles" : "accessCodes.caveat.tenant_wide_roles"),
+  ].join(" · ");
+
+/** What editing the HR record also shows of an exit: the statutory register states the reason. */
+export const recordsOpen = () => [t("accessGrants.records.reason"), t("accessGrants.exit.notice")].join(" · ");
+
+/** An appointment is recorded on the person's card and a login is managed on the accounts page; both open with the HR record alone. */
+export const withoutRecords = (domain: "appointment" | "access", lines: readonly { domain: string; levels: readonly string[] }[]) =>
+  lines.some((l) => l.domain === domain && l.levels.includes("edit")) && !lines.some((l) => l.domain === "hr_basic" && l.levels.length);
 
 /** "<entity> and below, n people" or "whole company, n people" for a scope being chosen (the count is today's headcount). */
 export function scopeLabel(roots: readonly OrgNode[], v: Scope) {

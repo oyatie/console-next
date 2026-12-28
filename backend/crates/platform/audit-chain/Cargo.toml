@@ -19,6 +19,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
+metrics = { workspace = true }
 sqlx = { workspace = true }
 # The workspace tokio enables only rt-multi-thread + macros; the seal worker also
 # needs the watch channel (sync) and interval timer (time).

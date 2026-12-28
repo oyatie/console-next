@@ -241,7 +241,7 @@ impl HrService {
                     ),
                     _ => HrError::from(error),
                 })?;
-                let notice = load_notice(tx, org_uuid, id, true).await?;
+                let notice = load_notice(tx, &principal, id, true).await?;
                 let audit = AuditEvent::new(
                     Some(actor),
                     AuditAction::new(OPERATION).map_err(HrError::from_kernel)?,

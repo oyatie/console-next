@@ -5,10 +5,10 @@
 //! on identity-adapter (layer-boundary); the HR service takes them as input,
 //! as governance's exception admission does.
 
-use console_hr_adapter_postgres::corrections::SecondPersonContext;
+use console_hr_adapter_postgres::corrections::{CorrectionHolders, SecondPersonContext};
 use console_hr_adapter_postgres::{HrError, HrService};
 use console_identity_adapter_postgres::second_person::{
-    SecondPersonQuery, second_person_fact_in_tx,
+    SecondPersonQuery, second_person_facts_in_tx,
 };
 use console_kernel_core::KernelError;
 use console_platform_authz::{Feature, Principal};
@@ -18,6 +18,7 @@ use console_settings_adapter_postgres::{
 };
 use console_settings_domain::{SettingKey, SettingValue};
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::HrApiError;
 
@@ -38,9 +39,48 @@ pub(crate) async fn second_person_context(
     principal: &Principal,
     policy: Option<SettingKey>,
 ) -> Result<SecondPersonContext, HrApiError> {
+    let record = &[Feature::EmployeeDirectoryManage];
+    Ok(second_person_holding(hr, principal, policy, record)
+        .await?
+        .0)
+}
+
+/// The facts for a correction of these fields.
+pub(crate) async fn correction_holders(
+    hr: &HrService,
+    principal: &Principal,
+    policy: Option<SettingKey>,
+    names_pay: bool,
+) -> Result<CorrectionHolders, HrApiError> {
+    let mut holders = CorrectionHolders::from(second_person_context(hr, principal, policy).await?);
+    if names_pay {
+        let both = &[Feature::EmployeeDirectoryManage, Feature::PayrollRunManage];
+        let (pay, others) = second_person_holding(hr, principal, policy, both).await?;
+        let deciders = hr.sensitive_pay_deciders(principal.org_id, others).await?;
+        holders.sensitive_pay = (deciders.into_iter())
+            .map(|(company, other_eligible_holders)| {
+                let facts = SecondPersonContext {
+                    other_eligible_holders,
+                    ..pay
+                };
+                (company, facts)
+            })
+            .collect();
+        holders.pay = pay;
+    }
+    Ok(holders)
+}
+
+/// The facts for an act whose second person must hold every one of `features`, and who they are.
+async fn second_person_holding(
+    hr: &HrService,
+    principal: &Principal,
+    policy: Option<SettingKey>,
+    features: &'static [Feature],
+) -> Result<(SecondPersonContext, Vec<Uuid>), HrApiError> {
     let org = principal.org_id;
     let requester = principal.user_id;
-    let context = with_org_conn::<_, _, HrError>(hr.pool(), org, move |tx| {
+    let facts = with_org_conn::<_, _, HrError>(hr.pool(), org, move |tx| {
         Box::pin(async move {
             let now = OffsetDateTime::now_utc();
             let keys = [
@@ -64,33 +104,39 @@ pub(crate) async fn second_person_context(
                 setting(&settings, keys[1])?,
                 SettingValue::Code("step_up_notice_review")
             );
-            let fact = second_person_fact_in_tx(
-                tx,
-                &SecondPersonQuery {
+            let queries: Vec<SecondPersonQuery> = features
+                .iter()
+                .map(|feature| SecondPersonQuery {
                     org,
-                    feature: Feature::EmployeeDirectoryManage,
+                    feature: *feature,
                     // A correction is an org-wide HR act: all-scope holders only.
                     branch: None,
                     requester,
                     excluded: Vec::new(),
                     case_created_at: now,
                     min_grant_age_days,
-                },
-            )
-            .await?;
+                })
+                .collect();
+            let others = second_person_facts_in_tx(tx, &queries, None)
+                .await?
+                .into_iter()
+                .map(|fact| fact.eligible)
+                .reduce(|all, holders| &all & &holders)
+                .unwrap_or_default();
             // The route as configured: this read commits before the write, so the write decides
             // setup itself under its own phase lock (`in_setup`) and never trusts a stale phase.
             let routed = match policy {
                 Some(key) => approval_route_configured_in_tx(tx.as_mut(), org, key).await?,
                 None => true,
             };
-            Ok(SecondPersonContext {
-                other_eligible_holders: u64::try_from(fact.other_eligible_holders).unwrap_or(0),
+            let context = SecondPersonContext {
+                other_eligible_holders: u64::try_from(others.len()).unwrap_or(0),
                 sole_holder_refuse,
                 routed,
-            })
+            };
+            Ok((context, others.into_iter().collect()))
         })
     })
     .await?;
-    Ok(context)
+    Ok(facts)
 }

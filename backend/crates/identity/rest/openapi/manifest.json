@@ -149,6 +149,9 @@
     "/api/v1/access/invites": [
       "post"
     ],
+    "/api/v1/access/invites/employees": [
+      "post"
+    ],
     "/api/v1/access/invites/preview": [
       "post"
     ],
@@ -629,6 +632,8 @@
     "CreateAccessInviteResponse",
     "CreateAccessRequest",
     "CreateAccessRoleRequest",
+    "CreateEmployeeLoginsRequest",
+    "CreateEmployeeLoginsResponse",
     "CreateActionInboxCommentRequest",
     "CreateBranchRequest",
     "CreatePlatformGroupAccountRequest",

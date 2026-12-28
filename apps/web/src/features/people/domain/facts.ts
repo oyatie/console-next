@@ -7,7 +7,7 @@ import { wholeOf } from "../../../ui/number-field/whole-amount";
 export type Facts = paths["/api/v1/employees/{id}/employment-facts"]["get"]["responses"][200]["content"]["application/json"];
 export type Contract = paths["/api/v1/employees/{id}/contracts"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
 export type ContractKind = Contract["kind"];
-export type PayUnit = Contract["pay_unit"];
+export type PayUnit = NonNullable<Contract["pay_unit"]>;
 export type PatchOp = { op: "test" | "replace"; path: string; value: unknown };
 
 /** The facts an HR admin edits, by the JSON pointer the server takes. */
@@ -94,19 +94,22 @@ export const workDays = (days: string) => (/^[1-7](?:\.0+)?$/.test(days.trim()) 
 
 /**
  * What stops a contract from being recorded, per field; an empty object records. `recorded`: the corrected row has a
- * working day, which a correction can change but not clear (the server keeps it when none is stated).
+ * working day, which a correction can change but not clear (the server keeps it when none is stated). `payClosed`: the
+ * form does not ask for a wage its reader may not change, and the server keeps the recorded one.
  */
-export function contractIssues(d: ContractDraft, recorded = false): Partial<Record<keyof ContractDraft, ContractIssue>> {
+export function contractIssues(d: ContractDraft, recorded = false, payClosed = false): Partial<Record<keyof ContractDraft, ContractIssue>> {
   const out: Partial<Record<keyof ContractDraft, ContractIssue>> = {};
   const labour = d.kind !== null && LABOUR.includes(d.kind);
   if (!d.kind) out.kind = "required";
   if (!d.start) out.start = "required";
   if (d.kind === "FIXED_TERM" && !d.end) out.end = "required";
   else if (d.end && d.start && d.end < d.start) out.end = "endBeforeStart";
-  if (d.wage === "") out.wage = "required";
-  else if (wholeOf(d.wage) === null) out.wage = "wageWhole";
-  else if (labour && wholeOf(d.wage) === 0) out.wage = "wagePositive";
-  if (!d.unit) out.unit = "required";
+  if (!payClosed) {
+    if (d.wage === "") out.wage = "required";
+    else if (wholeOf(d.wage) === null) out.wage = "wageWhole";
+    else if (labour && wholeOf(d.wage) === 0) out.wage = "wagePositive";
+    if (!d.unit) out.unit = "required";
+  }
   if (labour && d.hours.trim() === "") out.hours = "required";
   else if (d.hours.trim() !== "" && weeklyMinutes(d.hours) === null) out.hours = "hoursRange";
   // The working day is recorded whole or not at all, with the weekly hours, and must fit its week (the server's rule).
@@ -132,8 +135,8 @@ export const draftOf = (c: Contract): ContractDraft => ({
   kind: c.kind,
   start: c.start_date,
   end: c.end_date ?? "",
-  wage: String(c.wage_won),
-  unit: c.pay_unit,
+  wage: c.wage_won == null ? "" : String(c.wage_won),
+  unit: c.pay_unit ?? null,
   hours: c.weekly_minutes == null ? "" : typedHours(c.weekly_minutes),
   daily: c.daily_minutes == null ? "" : typedHours(c.daily_minutes),
   days: c.scheduled_days_per_week == null ? "" : String(c.scheduled_days_per_week),

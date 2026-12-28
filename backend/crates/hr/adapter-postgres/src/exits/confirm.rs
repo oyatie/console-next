@@ -21,6 +21,7 @@ use crate::corrections::refusal;
 use crate::digest::sha256_hex;
 use crate::exits::audit::exit_case_audit_event;
 use crate::exits::queries::load_exit_case_by_id;
+use crate::exits::reader::shown_one;
 use crate::exits::settlement_store::upsert_exit_settlement_package;
 use crate::exits::store::{insert_confirmed_exit_lifecycle_event, load_exit_case_context};
 use crate::exits::types::{ConfirmEmployeeExitCaseRequest, EmployeeExitCaseResponse};
@@ -73,7 +74,7 @@ impl HrService {
         let org_uuid = *org.as_uuid();
         let note = normalize_optional_limited_text(body.note, 1000, "note")?;
 
-        let exit_case = with_audits::<_, _, HrError>(&self.pool, org, |tx| {
+        with_audits::<_, _, HrError>(&self.pool, org, |tx| {
         Box::pin(async move {
             let context = load_exit_case_context(tx, org_uuid, case_id, true).await?;
             let mut involuntary = false;
@@ -145,6 +146,10 @@ impl HrService {
                         "HR confirmation requires a REPORTED exit case",
                     )));
                 }
+                if body.exit_reason_code.is_some() {
+                    let seen = load_exit_case_by_id(tx, org_uuid, case_id).await?;
+                    super::reason::keeps_unread_reason(&shown_one(tx, &principal, seen).await?)?;
+                }
                 let class = super::reason::confirmation_reason(tx, org, &context, body.exit_reason_code.as_deref()).await?;
                 super::guards::check_exit_guards(tx.as_mut(), org, context.employee_id, &context.effective_exit_date, &class, body.dismissal_notice.as_ref(), "confirm", body.notice_disposition.as_ref()).await?;
                 let notice = super::notice::checked_notice(class.notice_required, body.dismissal_notice, super::guards::termination_date(&context.effective_exit_date)?)?;
@@ -162,6 +167,11 @@ impl HrService {
                 )
                 .await?
             };
+
+            if body.settlement_input.is_some() {
+                let confirms = if body.hq_confirmation { Feature::ExitCaseHqConfirm } else { Feature::ExitCaseHrConfirm };
+                super::settling::refuse_below_workplace(tx, &principal, confirms, context.employee_id).await?;
+            }
 
             let next_status = if body.hq_confirmation {
                 "HQ_CONFIRMED"
@@ -232,12 +242,10 @@ impl HrService {
                 }),
             )?;
             events.push(event);
-            Ok((exit_case, events))
+            Ok((shown_one(tx, &reader, exit_case).await?, events))
         })
     })
-    .await?;
-
-        Ok(exit_case.for_reader(&reader))
+    .await
     }
 }
 

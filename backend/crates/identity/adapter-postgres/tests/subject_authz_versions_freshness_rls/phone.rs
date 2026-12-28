@@ -47,6 +47,8 @@ async fn account_contact_edits_keep_person_reads_and_directory_privacy_separate(
             store.list_directory_people(
                 &BranchScope::All,
                 DirectoryListQuery {
+                    employee_id: None,
+                    without_role: false,
                     search: None,
                     team: None,
                     branch_id: None,

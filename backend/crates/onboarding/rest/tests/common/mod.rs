@@ -108,7 +108,6 @@ pub async fn harness_with_payroll(owner: &PgPool, ops: bool, compiled: bool) -> 
         actor: OnboardingActor {
             org,
             user,
-            roles: vec!["SUPER_ADMIN".into()],
             trace: TraceContext::generate(),
         },
         token,

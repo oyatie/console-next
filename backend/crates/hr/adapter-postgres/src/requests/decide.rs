@@ -20,6 +20,7 @@ use super::{
 };
 use crate::authz::{HrReach, hr_reach, person_in_reach};
 use crate::corrections::{SecondPersonContext, apply_requested_correction_in_tx};
+use crate::pay_right::{asks_for_pay, pay_changeable, pay_right_required};
 use crate::{HrError, HrService, change_request_columns};
 
 fn close_refusal(refused: CloseRefusal) -> HrError {
@@ -145,6 +146,13 @@ impl HrService {
                 validate_answer(kind, decision, note.as_deref())?;
                 if decides && holds {
                     cedar()?;
+                }
+                // Nobody decides on a pay they may not change, nor on one they were not shown.
+                if decides
+                    && asks_for_pay(&current.payload)
+                    && pay_changeable(tx, &principal, &[current.subject_id]).await?.is_empty()
+                {
+                    return Err(pay_right_required());
                 }
                 // Kinds with something to carry out apply it in this transaction.
                 let mut events = if decision == ChangeRequestDecision::Apply {

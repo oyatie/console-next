@@ -24,6 +24,7 @@ pub mod exit_guards;
 pub mod fixed_term;
 pub mod job_title;
 pub mod lifecycle_void;
+pub mod people_names;
 pub mod requests;
 pub mod roster_field;
 // --- lane: PEOPLE-B ---

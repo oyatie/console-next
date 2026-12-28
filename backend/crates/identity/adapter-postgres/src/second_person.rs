@@ -13,7 +13,7 @@
 
 use std::collections::BTreeSet;
 
-use console_kernel_core::{BranchId, BranchScope, KernelError, OrgId, UserId};
+use console_kernel_core::{BranchId, KernelError, OrgId, UserId};
 use console_platform_authz::{EffectiveFeatureGrant, Feature, PermissionLevel, Role};
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
@@ -23,7 +23,7 @@ use uuid::Uuid;
 /// Not a tenant setting: the decision fixes it.
 pub const DEMOTION_LOOKBACK_DAYS: i32 = 7;
 
-/// Roles that resolve to [`BranchScope::All`]; mirrors
+/// Roles that resolve to `BranchScope::All`; mirrors
 /// `console_platform_authz::resolve_branch_scope_in_tx`.
 // copied list of two; take it from authz once it exports one.
 const ALL_SCOPE_ROLES: [Role; 2] = [Role::SuperAdmin, Role::Executive];
@@ -140,7 +140,7 @@ fn covers(grants: &[EffectiveFeatureGrant], query: &SecondPersonQuery) -> bool {
             && grant.permission == PermissionLevel::Allow
             && match query.branch {
                 Some(branch) => grant.branch_scope.allows(branch),
-                None => grant.branch_scope == BranchScope::All,
+                None => grant.branch_scope.is_all(),
             }
     })
 }

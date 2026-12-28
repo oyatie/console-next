@@ -215,8 +215,9 @@ test("an account manager or audit reader reaches settings without a directory gr
   expect(links(access("audit", "view"))).toEqual(["/", "/settings"]);
 });
 
-test("an exit writer does not get a directory read link the server refuses", () => {
-  expect(links(access("exit", "edit"))).toEqual(links({ is_ops: false, entries: [] } as unknown as AccessEffective));
+test("an exit writer gets the names their work is about", () => {
+  const signedIn = links({ is_ops: false, entries: [] } as unknown as AccessEffective);
+  expect(links(access("exit", "edit"))).toEqual([...signedIn, "/people"]);
 });
 
 test.each(["TENANT", "DEPARTMENT"])("attendance rights at %s open attendance and no staff card", kind => {

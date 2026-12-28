@@ -107,7 +107,7 @@ async fn canonicalized_v2_and_legacy_v1_redeem_once_and_reject_replay(pool: PgPo
     assert_eq!(redeemed.user_id, user_a);
     assert!(matches!(
         store.redeem_otp(&pool, issue.token.as_str(), now).await,
-        Err(ProvisioningError::InvalidBootstrapCredential)
+        Err(ProvisioningError::UsedBootstrapCredential(_))
     ));
 
     let v1_otp = "23456-789AB";
@@ -127,7 +127,7 @@ async fn canonicalized_v2_and_legacy_v1_redeem_once_and_reject_replay(pool: PgPo
     assert_eq!(v1_redeemed.user_id, user_b);
     assert!(matches!(
         store.redeem_otp(&pool, v1_otp, now).await,
-        Err(ProvisioningError::InvalidBootstrapCredential)
+        Err(ProvisioningError::UsedBootstrapCredential(_))
     ));
 }
 
@@ -162,7 +162,7 @@ async fn otp_hmac_key_rotation_accepts_prev_key_and_issues_under_active_key(pool
         store_rotated
             .redeem_otp(&pool, old_issue.token.as_str(), now)
             .await,
-        Err(ProvisioningError::InvalidBootstrapCredential)
+        Err(ProvisioningError::UsedBootstrapCredential(_))
     ));
 
     let new_issue = store_rotated

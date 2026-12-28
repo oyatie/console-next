@@ -29,7 +29,7 @@ beforeAll(async () => {
         // Each test gets a fresh form, committed before it reads one: the previous test's form must not answer.
         window.correct=(schedule)=>{
           flushSync(()=>root.render(createElement(QueryClientProvider,{client:new QueryClient()},createElement(ContractForm,{
-            key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, onClose:()=>{}, onCorrect:()=>{}}))));
+            key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, payClosed:schedule.pay_withheld, onClose:()=>{}, onCorrect:()=>{}}))));
           return {wage:t('facts.contract.wage'),daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
             save:t('facts.contract.saveCorrection'),wageWhole:t('facts.contract.error.wageWhole'),whole:t('facts.contract.error.scheduleWhole')};
         };
@@ -93,5 +93,18 @@ test("amounts and hours typed or pasted in the form are sent at their own size, 
   const request = page.waitForRequest("**/api/v1/employees/e-1/contracts");
   await page.getByRole("button", { name: l.save }).click();
   expect((await request).postDataJSON()).toMatchObject({ wage_won: 3200000, weekly_paid_minutes: 30, scheduled_days_per_week: 4 });
+  await page.unroute("**/api/v1/employees/e-1/contracts");
+});
+
+test("a correction by somebody who was not shown the wage neither asks for it nor sends it", async () => {
+  const l = await correct({ wage_won: undefined, pay_unit: undefined, pay_withheld: true });
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/v1/employees/e-1/contracts", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: {} }); });
+  expect(await page.getByLabel(l.wage, { exact: false }).count()).toBe(0);
+  await page.getByRole("button", { name: l.save }).click();
+  await element.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ kind: "OPEN_ENDED", supersedes_id: "c-1" });
+  expect(sent[0]).not.toHaveProperty("wage_won");
+  expect(sent[0]).not.toHaveProperty("pay_unit");
   await page.unroute("**/api/v1/employees/e-1/contracts");
 });

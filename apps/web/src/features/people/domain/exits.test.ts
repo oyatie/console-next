@@ -14,6 +14,17 @@ test("a failed HR-confirmed exit offers only rejecting, never cancellation, HQ c
   expect(usableActions(exitCase({ status: "HR_CONFIRMED", next_actions: keys("confirm_exit_hq", "reject_exit"), exit_event_state: "APPLIED" }), all)).toEqual(["confirm_exit_hq", "reject_exit"]);
 });
 
+test("the server's word on a step decides, and an answer without it falls back on the grants", () => {
+  const steps = (may?: boolean) => exitCase({ status: "HQ_CONFIRMED", next_actions: [{ key: "prepare_settlement", may }] });
+  const [all, none] = [() => true, () => false];
+  // A leader of a department holds the right and does not settle; the only administrator settles their own exit.
+  expect(usableActions(steps(false), all)).toEqual([]);
+  expect(usableActions(steps(true), all, true)).toEqual(["prepare_settlement"]);
+  expect(usableActions(steps(), all)).toEqual(["prepare_settlement"]);
+  expect(usableActions(steps(), none)).toEqual([]);
+  expect(usableActions(steps(), all, true)).toEqual([]);
+});
+
 test("the forward step is the first step that moves the case on, whoever holds it", () => {
   expect(forwardStep(exitCase({ next_actions: keys("reject_exit", "confirm_exit_hq", "cancel_exit") }))).toBe("confirm_exit_hq");
   expect(forwardStep(exitCase({ next_actions: keys("reject_exit") }))).toBeNull();

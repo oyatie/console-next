@@ -24,7 +24,7 @@ test("마감된 달: read-only with the unlock path, editable while unlocked, cl
   // The sole-authority unlock path is available during setup and requires a linked person.
   await registerEmployee(operator, { name: "김마감", number: "C-AUTHORITY", unit: "본사", hired: kstDate(-60) });
   await operator.getByRole("button", { name: "계정 초대", exact: true }).click();
-  await stepUp(operator.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", operator.getByLabel("일회용 코드"));
+  await stepUp(operator.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", operator.getByLabel("로그인 코드", { exact: true }));
   const admin = await firstSignIn(browser, await takeCode(operator));
   const bearer = bearerOf(admin);
   await registerEmployee(operator, { name: "윤하준", number: "C-0001", unit: "본사", hired: kstDate(-60) });

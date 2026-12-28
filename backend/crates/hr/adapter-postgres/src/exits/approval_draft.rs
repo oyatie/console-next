@@ -3,22 +3,23 @@
 
 use console_hr_domain::exits::case::ExitCaseContext;
 use console_hr_domain::text::normalize_optional_limited_text;
-use console_kernel_core::{AuditEvent, KernelError, OrgId, UserId};
+use console_kernel_core::{AuditEvent, KernelError};
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
 use serde_json::json;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use crate::authz::authorize_hr_case;
 use crate::exits::audit::exit_case_audit_event;
 use crate::exits::payloads::build_exit_approval_payload;
 use crate::exits::queries::load_exit_case_by_id;
+use crate::exits::reader::shown_one;
 use crate::exits::seen_figures::refuse_unseen_in_tx;
 use crate::exits::settlement::with_ordinary_wage_basis;
 use crate::exits::settlement_store::{
     inputs_fingerprint, stale_inputs, upsert_exit_settlement_package,
 };
+use crate::exits::settling::authorize_settlement;
 use crate::exits::store::load_exit_case_context;
 use crate::exits::types::{DraftEmployeeExitApprovalRequest, EmployeeExitCaseResponse};
 use crate::lifecycle::rules::lifecycle_refusal;
@@ -42,9 +43,7 @@ impl HrService {
             // The person (the contract writer's lock), then the case: no contract lands between the check of
             // what the figures were computed from and the commit.
             let context = load_exit_case_context(tx, org_uuid, case_id, true).await?;
-            authorize_hr_case(
-                tx, &principal, Feature::ExitSettlementManage, context.branch_id, context.employee_id,
-            ).await?;
+            authorize_settlement(tx, &principal, context.branch_id, context.employee_id).await?;
             own_record_guard(tx, org, actor, context.employee_id, Feature::ExitSettlementManage).await?;
             if !matches!(
                 context.status.as_str(),
@@ -187,7 +186,7 @@ impl HrService {
                     .bind(case_id)
                     .execute(tx.as_mut())
                     .await?;
-                    let done = Done { actor, org, context: &context, package_id, submit: false, has_input: false };
+                    let done = Done { principal: &principal, context: &context, package_id, submit: false, has_input: false };
                     return done.record(tx, "employee.exit.settlement_recomputed").await;
                 }
                 return Err(HrError::validation(
@@ -265,7 +264,7 @@ impl HrService {
             .await?;
 
             let has_input = body.settlement_input.is_some();
-            let done = Done { actor, org, context: &context, package_id, submit: body.submit, has_input };
+            let done = Done { principal: &principal, context: &context, package_id, submit: body.submit, has_input };
             done.record(tx, "employee.exit.approval_draft").await
         })
     })
@@ -277,8 +276,7 @@ impl HrService {
 
 /// What a draft request did, recorded once its work is done.
 struct Done<'a> {
-    actor: UserId,
-    org: OrgId,
+    principal: &'a Principal,
     context: &'a ExitCaseContext,
     package_id: Uuid,
     submit: bool,
@@ -293,7 +291,7 @@ impl Done<'_> {
         tx: &mut Transaction<'_, Postgres>,
         action: &'static str,
     ) -> Result<(EmployeeExitCaseResponse, Vec<AuditEvent>), HrError> {
-        let (org_uuid, case_id) = (*self.org.as_uuid(), self.context.id);
+        let (org_uuid, case_id) = (*self.principal.org_id.as_uuid(), self.context.id);
         crate::cases::open::initialise(tx, org_uuid, case_id).await?;
         let (package_status, certification_status): (String, String) = sqlx::query_as(
             "SELECT status, certification_status FROM employee_exit_settlement_packages WHERE org_id = $1 AND id = $2",
@@ -304,8 +302,8 @@ impl Done<'_> {
         .await?;
         let exit_case = load_exit_case_by_id(tx, org_uuid, case_id).await?;
         let event = exit_case_audit_event(
-            self.actor,
-            self.org,
+            self.principal.user_id,
+            self.principal.org_id,
             action,
             self.context,
             json!({
@@ -318,6 +316,6 @@ impl Done<'_> {
                 "certification_status": certification_status,
             }),
         )?;
-        Ok((exit_case, vec![event]))
+        Ok((shown_one(tx, self.principal, exit_case).await?, vec![event]))
     }
 }

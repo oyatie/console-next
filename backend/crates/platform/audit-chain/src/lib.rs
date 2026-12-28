@@ -73,7 +73,9 @@ use time::{Duration, OffsetDateTime};
 use tokio::sync::watch;
 use uuid::Uuid;
 
+mod expiry;
 mod external;
+pub use expiry::{ROWS_A_DAY, empty_expired_rows, empty_next, everyone, overdue_days};
 pub use external::{ExternalSealSigner, SealSignTransport};
 
 // ===========================================================================
@@ -286,17 +288,11 @@ impl SealSigner for InMemoryEd25519Signer {
 
 mod row;
 mod row_context;
-use row::{AuditRow, row_hash};
-use row::{format_ts, lp};
+use row::{AuditRow, format_ts, lp};
 
 /// `batch_hash := SHA-256(DOMAIN_BATCH ‖ row_hash_1 ‖ … ‖ row_hash_n)`.
-fn batch_hash(rows: &[AuditRow]) -> Result<[u8; 32], AuditChainError> {
-    let mut hasher = Sha256::new();
-    hasher.update(DOMAIN_BATCH);
-    for row in rows {
-        hasher.update(row_hash(row)?);
-    }
-    Ok(finalize32(hasher))
+fn batch_hash(row_hashes: &[[u8; 32]]) -> [u8; 32] {
+    sha256(DOMAIN_BATCH, row_hashes.as_flattened())
 }
 
 /// `seal_hash := SHA-256(DOMAIN_SEAL ‖ org ‖ u64_be(seq) ‖ from_ca ‖ from_id ‖
@@ -382,7 +378,7 @@ const SELECT_HEAD: &str = "SELECT seq, to_created_at, to_event_id, seal_hash \
      FROM audit_chain_seals ORDER BY seq DESC LIMIT 1";
 
 const SELECT_BATCH_COLUMNS: &str = "id, actor, action, target_type, target_id, branch_id, \
-     org_id, before_snap, after_snap, trace_id, span_id, occurred_at, created_at, row_hash_version, source, change_mode, reason_code, decision_snapshot, command_id, scope_ids, actor_kind, principal_type, session_id, outcome, actor_display, actor_employer, ip, user_agent, auth_method, device, classification_badges, anomaly, reason";
+     org_id, before_snap, after_snap, trace_id, span_id, occurred_at, created_at, emptied_at, row_hash_version, source, change_mode, reason_code, decision_snapshot, command_id, scope_ids, actor_kind, principal_type, session_id, outcome, actor_display, actor_employer, ip, user_agent, auth_method, device, classification_badges, anomaly, reason";
 
 /// Seal at most `config.batch_max` not-yet-sealed rows for one org, in a single
 /// tenant-scoped transaction as `console_rt`. Returns `Ok(None)` when there is
@@ -408,15 +404,7 @@ pub async fn seal_org_once(
 
     with_org_conn(pool, org, move |tx| {
         Box::pin(async move {
-            // Per-org advisory lock: two worker replicas never seal one org
-            // concurrently (belt-and-suspenders over the PK/UNIQUE constraints).
-            // Transaction-scoped ⇒ auto-released on COMMIT/ROLLBACK.
-            sqlx::query(
-                "SELECT pg_advisory_xact_lock(hashtext('console.audit-chain'), hashtext($1))",
-            )
-            .bind(org_id.to_string())
-            .execute(tx.as_mut())
-            .await?;
+            expiry::lock_chain(tx, org_id).await?;
 
             // Head seal → resume cursor + predecessor hash + sequence.
             let head: Option<HeadRow> = sqlx::query_as(SELECT_HEAD)
@@ -439,7 +427,7 @@ pub async fn seal_org_once(
             let seq_u64 = u64::try_from(prev_seq + 1)
                 .map_err(|_| AuditChainError::CorruptSeal("seq overflow".to_owned()))?;
             let row_count = rows.len();
-            let batch = batch_hash(&rows)?;
+            let batch = batch_hash(&expiry::sealed_hashes(tx, org_id, &*signer, &rows).await?);
             let seal = seal_hash(
                 org_id,
                 seq_u64,
@@ -542,13 +530,15 @@ impl AuditChainHandle {
     }
 }
 
-/// Spawn the seal worker on the app `console_rt` pool. Ticks every
+/// Spawn the audit worker on the app `console_rt` pool. Ticks every
 /// [`SEAL_TICK_SECS`]; per tick, enumerates tenants and seals one batch per org.
+/// Without a signer nothing is sealed. Each Korean day it also empties the rows past
+/// their retention, one batch per company and tick.
 /// A backlog larger than `batch_max` drains over subsequent ticks (the watermark
 /// bounds staleness to `seal_lag + tick`). The loop runs until the returned
 /// handle is shut down.
 #[must_use]
-pub fn spawn(pool: PgPool, signer: Arc<dyn SealSigner>) -> AuditChainHandle {
+pub fn spawn(pool: PgPool, signer: Option<Arc<dyn SealSigner>>) -> AuditChainHandle {
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
     let config = SealConfig::default();
 
@@ -557,9 +547,11 @@ pub fn spawn(pool: PgPool, signer: Arc<dyn SealSigner>) -> AuditChainHandle {
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         tracing::info!(
             tick_secs = SEAL_TICK_SECS,
-            "audit-chain seal worker started"
+            sealing = signer.is_some(),
+            "audit worker started"
         );
 
+        let mut daily = expiry::Daily::default();
         loop {
             tokio::select! {
                 changed = shutdown_rx.changed() => {
@@ -569,7 +561,10 @@ pub fn spawn(pool: PgPool, signer: Arc<dyn SealSigner>) -> AuditChainHandle {
                     }
                 }
                 _ = ticker.tick() => {
-                    run_tick(&pool, &signer, &config).await;
+                    if let Some(signer) = &signer {
+                        run_tick(&pool, signer, &config).await;
+                    }
+                    daily.tick(&pool, signer.as_ref()).await;
                 }
             }
         }
@@ -741,11 +736,8 @@ const SELECT_SEALS: &str = "SELECT seq, from_event_id, from_created_at, to_event
 /// unparseable stored `key_ref` → `BadSignature`. `Err` is reserved strictly for
 /// GENUINE DB/infra failures (the `sqlx` queries, `fetch_range`, `rows_in_gap`).
 ///
-/// Re-homed / deleted-tenant note (charter §1): a re-homed row (owner-only,
-/// separately audited PIPA reference release) drops out of its tenant chain
-/// under RLS and would surface as `BatchHashMismatch`. That is expected for a
-/// *deleted* tenant and out of the threat model; verify is meant for LIVE
-/// tenants.
+/// Only a company that exists can be verified: a removal deletes its seals and
+/// leaves the rows, which no session reads any more.
 pub async fn verify_org_chain(
     pool: &PgPool,
     org: OrgId,
@@ -863,7 +855,9 @@ pub async fn verify_org_chain(
                     (seal.to_created_at, seal.to_event_id),
                 )
                 .await?;
-                if batch_hash(&rows)? != stored_batch {
+                if batch_hash(&expiry::sealed_hashes(tx, org_id, &*signer, &rows).await?)
+                    != stored_batch
+                {
                     return Ok(ChainReport::tampered(
                         org_id,
                         Some(seal.seq),
@@ -980,7 +974,7 @@ async fn rows_in_gap(
 
 #[cfg(test)]
 mod tests {
-    use super::row::canonical_json;
+    use super::row::{canonical_json, row_hash};
     use super::*;
 
     fn base_row() -> AuditRow {
@@ -999,6 +993,7 @@ mod tests {
             span_id: "0".repeat(16),
             occurred_at: OffsetDateTime::from_unix_timestamp(1_700_000_000).unwrap(),
             created_at: OffsetDateTime::from_unix_timestamp(1_700_000_001).unwrap(),
+            emptied_at: None,
         }
     }
 

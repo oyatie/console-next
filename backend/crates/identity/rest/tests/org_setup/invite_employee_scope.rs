@@ -152,3 +152,6 @@ async fn a_relink_names_only_an_employee_inside_the_editors_scope(pool: PgPool) 
     let (status, body) = relink(inside).await;
     assert!(status.is_success(), "{status} {body}");
 }
+
+#[path = "account_place_scope.rs"]
+mod account_place_scope;

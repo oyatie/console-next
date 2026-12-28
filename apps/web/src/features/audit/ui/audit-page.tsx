@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { auditActor } from "../../../lib/audit-actor";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { saveFile } from "../../../lib/download";
@@ -218,7 +219,7 @@ export function AuditPage() {
                 card: "title",
                 rowHeader: true,
                 width: 112,
-                cell: row => row.actor_erased ? t("audit.actorErased") : row.actor_display ?? row.actor ?? "—",
+                cell: row => auditActor(row, row.actor_display ?? row.actor ?? "—"),
               },
               {
                 id: "action",
