@@ -252,7 +252,7 @@ test("a link to a planned change opens the setting at its scope, where only that
       scheduled: searchParams.get("entity") === "site" ? scheduled : [above],
     }] } });
     // The place has closed since: it keeps its name and is not offered to anybody choosing.
-    if (pathname.endsWith("/legal-entities")) return route.fulfill({ json: { items: [{ id: "entity", name: "Hanbit",
+    if (pathname.endsWith("/legal-entities")) return route.fulfill({ json: { items: [{ id: "entity", current: { name: "Hanbit" }, registrations: [],
       workplaces: [{ id: "site", current: { name: "Old site" }, closed_on: "2026-12-01" }] }] } });
     return route.fulfill({ json: { items: [] } });
   });

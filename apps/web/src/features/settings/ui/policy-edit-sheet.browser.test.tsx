@@ -71,7 +71,7 @@ async function serve(query = "", plan: { ends?: object[]; worker_consent?: boole
 
 test("a loosening goes with the whole signature and without a date the server has to accept", async () => {
   const { sheet, sent } = await serve();
-  await sheet.getByRole("textbox", { name: t("settingsHub.policy.valueLabel") }).fill("60");
+  await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("60");
   await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
   await sheet.getByRole("button", { name: t("settingsHub.policy.dryRun") }).click();
   await expect(sheet.getByText(t("settingsHub.policy.startsAt", { date: fmtDateTime(TOMORROW) }))).toBeVisible();
@@ -87,7 +87,7 @@ test("a loosening goes with the whole signature and without a date the server ha
 
 test("a day too early is answered with the earliest moment, and that moment's day is taken", async () => {
   const { sheet, sent } = await serve();
-  await sheet.getByRole("textbox", { name: t("settingsHub.policy.valueLabel") }).fill("60");
+  await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("60");
   await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
   const day = sheet.getByRole("textbox", { name: t("settingsHub.policy.effectiveFrom") });
   await day.fill("2026-12-28");
@@ -108,7 +108,7 @@ test("a colleague's planned change that ends is named before anything is saved",
   const ends = [{ id: "planned", value: 60, effective_from: "2026-12-29T03:00:00Z" }];
   const { sheet, sent } = await serve("?planned", { ends });
   // The value in force may be entered again: it takes the planned one back.
-  await sheet.getByRole("textbox", { name: t("settingsHub.policy.valueLabel") }).fill("30");
+  await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("30");
   await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
   const save = sheet.locator('button[type="submit"]');
   await save.click();
@@ -122,7 +122,7 @@ test("a colleague's planned change that ends is named before anything is saved",
 
 test("a change to the workers' disadvantage is saved only with their consent confirmed", async () => {
   const { sheet, sent } = await serve("", { worker_consent: true });
-  await sheet.getByRole("textbox", { name: t("settingsHub.policy.valueLabel") }).fill("60");
+  await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("60");
   await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
   await sheet.locator('button[type="submit"]').click();
   const consent = sheet.getByRole("checkbox", { name: t("settingsHub.policy.workerConsentRequired") });
