@@ -132,9 +132,9 @@ test("the required check has no unexplained orphan and runs the lifecycle and st
   const inherited = JSON.parse(readFileSync(path.join(root, "scripts/script-reachability-baseline.json"), "utf8")).orphans;
   expect(inventoryProblems(rows, inherited)).toEqual([]);
   expect(rows.find(row => row.file === "scripts/lifecycle-correction-contract.test.mjs")?.callers.length).toBeGreaterThan(0);
-  expect(rows.find(row => row.file === "deploy/ci/stack.test.mjs")?.callers).toContain("package.json#check");
+  expect(rows.find(row => row.file === "deploy/ci/stack.test.mjs")?.callers).toContain("package.json#check:static");
   expect(rows.find(row => row.file === "deploy/ci/admission.test.mjs")?.callers).toContain(".github/workflows/platform.yml");
-  expect(rows.find(row => row.file === "e2e/helpers/nts-fake.test.mjs")?.callers).toContain("package.json#check");
+  expect(rows.find(row => row.file === "e2e/helpers/nts-fake.test.mjs")?.callers).toContain("package.json#check:static");
 });
 
 test("CLI refuses a planted orphan in the candidate worktree", () => {
