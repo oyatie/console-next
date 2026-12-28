@@ -33,6 +33,7 @@ pub mod read_departments;
 pub mod read_detail;
 pub mod read_export;
 mod read_export_columns;
+pub(crate) mod read_export_log;
 mod read_export_record;
 pub mod read_export_register;
 pub(crate) mod read_export_turns;

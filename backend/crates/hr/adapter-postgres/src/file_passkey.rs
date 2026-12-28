@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::digest::sha256_hex;
-use crate::directory::read_export::log_refusal;
+use crate::directory::read_export_log::log_refusal;
 use crate::rrn::govern::{not_authorized, required, verify_binding};
 
 /// Holds the assertion as JSON: a file is read with a GET, which has no body.

@@ -12,6 +12,7 @@ mod head;
 mod hire_follow;
 mod id_type;
 pub mod identity;
+mod ledger;
 pub mod merge;
 mod number_conflict;
 pub mod patch;
@@ -34,10 +35,8 @@ use crate::requests::{ChangeRequestResponse, reason_code};
 pub use apply::apply_requested_correction_in_tx;
 pub(crate) use fields::normalize_value;
 pub(crate) use head::{LockedEmployee, lock_employee, read_employee};
-pub(crate) use write::{
-    FieldValue, LedgerMeta, apply_fields_in_tx, check_against_record, ledger_other_records,
-    ledger_value,
-};
+pub(crate) use ledger::{ledger_other_records, ledger_value};
+pub(crate) use write::{FieldValue, LedgerMeta, apply_fields_in_tx, check_against_record};
 
 /// Whether the tenant is in SETUP, where an admin's correction applies as entered: every
 /// field now, with no second person, step-up or review flag (owner: nothing governs before

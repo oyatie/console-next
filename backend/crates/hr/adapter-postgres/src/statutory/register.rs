@@ -5,7 +5,7 @@ use crate::authz::{
 };
 use crate::clock::today_kst;
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
-use crate::directory::read_export::{
+use crate::directory::read_export_log::{
     EXPORT_PURPOSES, export_purpose_required, log_export, scope_key,
 };
 use crate::directory::read_export_register::{ExportLayout, REGISTER_SELECT, register_cells};

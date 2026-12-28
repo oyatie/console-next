@@ -21,7 +21,7 @@ use crate::authz::{authorize_hr_org_wide, authorize_hr_person, hr_reach};
 use crate::directory::access_log::{
     DirectoryAccess, access_event, actor_employee_id, lookup_event,
 };
-use crate::directory::read_export::{admitted_purpose, log_export};
+use crate::directory::read_export_log::{admitted_purpose, log_export};
 use crate::directory::read_export_turns::own_turn;
 use crate::file_passkey::{FilePasskey, or_logged};
 use crate::metrics::record_hr_read;
