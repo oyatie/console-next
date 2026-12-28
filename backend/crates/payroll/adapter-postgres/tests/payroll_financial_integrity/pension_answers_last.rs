@@ -78,6 +78,38 @@ async fn an_answer_holds_as_long_as_its_reason_can(pool: PgPool) {
     );
 }
 
+/// 60 or over is said only of somebody without a birth date: with one the record says it, or says otherwise. A date
+/// added later asks, once it says otherwise.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_birth_date_on_file_refuses_sixty_or_over(pool: PgPool) {
+    let (desk, run) = Desk::new(&pool).await;
+    let people = uninsured(&desk, run, &["At 45", "Dated later", "Never dated"]).await;
+    dates(&pool, people[0].1, Some("1981-03-02"), None).await;
+    desk.calculate(run).await;
+    let mut asked = open(&desk, run).await;
+    let all = asked.values().copied().collect();
+    let refused = desk
+        .resolve_all(run, all, "CONFIRM", "OVER_60")
+        .await
+        .unwrap_err();
+    assert!(refused.ends_with("60th birthday: At 45"), "{refused}");
+    let one = asked.remove("At 45").unwrap();
+    assert_eq!(desk.resolve(run, one, "CONFIRM", "FOREIGN").await, Ok(()));
+    let rest = asked.into_values().collect();
+    assert_eq!(
+        desk.resolve_all(run, rest, "CONFIRM", "OVER_60").await,
+        Ok(())
+    );
+
+    dates(&pool, people[1].1, Some("1966-07-31"), None).await;
+    let next = next_month(&desk, run, &people).await;
+    let asked = open(&desk, next).await;
+    assert_eq!(asked.keys().collect::<Vec<_>>(), ["Dated later"]);
+    dates(&pool, people[1].1, Some("1966-06-30"), None).await;
+    desk.calculate(next).await;
+    assert!(open(&desk, next).await.is_empty());
+}
+
 /// A leave holds for the months it starts and ends in, unless it ends on the 1st: June was answered, and July is asked
 /// or not.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -151,19 +183,23 @@ async fn an_own_wish_ends_when_somebody_turns_eighteen(pool: PgPool) {
     }
 }
 
-/// What may have changed unseen is asked in the first run of a year, with the answer of the year before; one press keeps
-/// them all.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_answer_that_may_have_changed_is_asked_once_a_year(pool: PgPool) {
-    let (desk, run) = Desk::new(&pool).await;
+async fn move_to_december(desk: &Desk, run: Uuid) {
     sqlx::query(
         "UPDATE payroll_draft_runs SET attribution_month = '2026-12-01', pay_date = '2026-12-24', period_start = '2026-12-01', \
            period_end = '2026-12-31', variable_period_start = '2026-12-01', variable_period_end = '2026-12-31' WHERE id = $1",
     )
     .bind(run)
-    .execute(&pool)
+    .execute(&desk.owner)
     .await
     .unwrap();
+}
+
+/// What may have changed unseen is asked in the first run of a year, with the answer of the year before; one press keeps
+/// them all.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_answer_that_may_have_changed_is_asked_once_a_year(pool: PgPool) {
+    let (desk, run) = Desk::new(&pool).await;
+    move_to_december(&desk, run).await;
     let names = ["PUBLIC_PENSION", "FOREIGN", "OPTED_OUT", "OVER_60", "Minor"];
     let people = uninsured(&desk, run, &names).await;
     dates(&pool, people[4].1, Some("2010-03-02"), None).await;
@@ -195,4 +231,32 @@ async fn an_answer_that_may_have_changed_is_asked_once_a_year(pool: PgPool) {
     assert!(kept.iter().all(|(name, reason)| name == reason), "{kept:?}");
     let february = next_month(&desk, january, &people).await;
     assert!(open(&desk, february).await.is_empty());
+}
+
+/// Only the newest answer is offered again: another scheme that was followed by a leave in January is not.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_older_answer_is_not_offered_again(pool: PgPool) {
+    let (desk, december) = Desk::new(&pool).await;
+    move_to_december(&desk, december).await;
+    let people = uninsured(&desk, december, &["Changed"]).await;
+    desk.calculate(december).await;
+    let mut run = december;
+    for (reason, offered) in [
+        ("PUBLIC_PENSION", None),
+        ("LEAVE", Some("PUBLIC_PENSION")),
+        ("LEAVE", None),
+    ] {
+        let last: Option<String> = sqlx::query_scalar(
+            "SELECT detail->>'last_reason' FROM payroll_run_exceptions WHERE run_id = $1 AND status = 'OPEN'",
+        )
+        .bind(run)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(last.as_deref(), offered, "{reason}");
+        let asked = open(&desk, run).await;
+        let answered = desk.resolve(run, asked["Changed"], "CONFIRM", reason).await;
+        assert_eq!(answered, Ok(()));
+        run = next_month(&desk, run, &people).await;
+    }
 }
