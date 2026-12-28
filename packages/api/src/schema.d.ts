@@ -37089,6 +37089,8 @@ export interface components {
             /** Format: uuid */
             workplace_id: string;
             workplace_name: string;
+            /** @description The departments the caller's range ends at within this workplace; absent when it covers the whole workplace */
+            departments?: string[];
             headers: string[];
             /** Format: int64 */
             total: number;
