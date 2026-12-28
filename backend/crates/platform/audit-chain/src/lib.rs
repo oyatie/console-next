@@ -292,12 +292,7 @@ use row::{AuditRow, format_ts, lp};
 
 /// `batch_hash := SHA-256(DOMAIN_BATCH ‖ row_hash_1 ‖ … ‖ row_hash_n)`.
 fn batch_hash(row_hashes: &[[u8; 32]]) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(DOMAIN_BATCH);
-    for hash in row_hashes {
-        hasher.update(hash);
-    }
-    finalize32(hasher)
+    sha256(DOMAIN_BATCH, row_hashes.as_flattened())
 }
 
 /// `seal_hash := SHA-256(DOMAIN_SEAL ‖ org ‖ u64_be(seq) ‖ from_ca ‖ from_id ‖
@@ -409,7 +404,7 @@ pub async fn seal_org_once(
 
     with_org_conn(pool, org, move |tx| {
         Box::pin(async move {
-            lock_chain(tx, org_id).await?;
+            expiry::lock_chain(tx, org_id).await?;
 
             // Head seal → resume cursor + predecessor hash + sequence.
             let head: Option<HeadRow> = sqlx::query_as(SELECT_HEAD)
@@ -480,20 +475,6 @@ pub async fn seal_org_once(
         })
     })
     .await
-}
-
-/// Per-org advisory lock: two worker replicas never seal one org concurrently
-/// (belt-and-suspenders over the PK/UNIQUE constraints), and never while its
-/// expired rows are being emptied. Released at COMMIT/ROLLBACK.
-async fn lock_chain(
-    tx: &mut Transaction<'_, Postgres>,
-    org_id: Uuid,
-) -> Result<(), AuditChainError> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('console.audit-chain'), hashtext($1))")
-        .bind(org_id.to_string())
-        .execute(tx.as_mut())
-        .await?;
-    Ok(())
 }
 
 /// Select the next `(created_at, id)`-ordered batch after `cursor`, no newer
@@ -570,8 +551,7 @@ pub fn spawn(pool: PgPool, signer: Option<Arc<dyn SealSigner>>) -> AuditChainHan
             "audit worker started"
         );
 
-        let mut emptied_day = None;
-        let mut waiting = Vec::new();
+        let mut daily = expiry::Daily::default();
         loop {
             tokio::select! {
                 changed = shutdown_rx.changed() => {
@@ -584,16 +564,7 @@ pub fn spawn(pool: PgPool, signer: Option<Arc<dyn SealSigner>>) -> AuditChainHan
                     if let Some(signer) = &signer {
                         run_tick(&pool, signer, &config).await;
                     }
-                    let today = (OffsetDateTime::now_utc() + Duration::hours(9)).date();
-                    if emptied_day != Some(today) {
-                        match everyone(&pool).await {
-                            Ok(all) => (waiting, emptied_day) = (all, Some(today)),
-                            Err(error) => {
-                                tracing::error!(%error, "audit expiry: companies could not be listed");
-                            }
-                        }
-                    }
-                    empty_next(&pool, signer.as_ref(), &mut waiting).await;
+                    daily.tick(&pool, signer.as_ref()).await;
                 }
             }
         }
@@ -887,8 +858,9 @@ pub async fn verify_org_chain(
                     (seal.to_created_at, seal.to_event_id),
                 )
                 .await?;
-                let hashes = expiry::sealed_hashes(tx, org_id, &*signer, &rows).await?;
-                if batch_hash(&hashes) != stored_batch {
+                if batch_hash(&expiry::sealed_hashes(tx, org_id, &*signer, &rows).await?)
+                    != stored_batch
+                {
                     return Ok(ChainReport::tampered(
                         org_id,
                         Some(seal.seq),
@@ -1005,7 +977,7 @@ async fn rows_in_gap(
 
 #[cfg(test)]
 mod tests {
-    use super::row::canonical_json;
+    use super::row::{canonical_json, row_hash};
     use super::*;
 
     fn base_row() -> AuditRow {

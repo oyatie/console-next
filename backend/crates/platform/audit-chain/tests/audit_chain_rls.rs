@@ -18,8 +18,8 @@ use console_platform_audit_chain::{
     SealSignError, SealSignTransport, SealSigner, seal_org_once, verify_org_chain,
 };
 use console_platform_db::{DbError, with_audit};
+use console_platform_test_support::runtime_role_pool;
 use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
@@ -29,23 +29,6 @@ const ORG_B: Uuid = Uuid::from_u128(0x2222_2222_2222_2222_2222_2222_2222_2222);
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
-
-/// A pool whose every connection runs `SET ROLE console_rt`, so statements execute
-/// as the production runtime role (NOSUPERUSER, NOBYPASSRLS) under FORCE RLS.
-async fn runtime_role_pool(owner_pool: &PgPool) -> PgPool {
-    let options = owner_pool.connect_options().as_ref().clone();
-    PgPoolOptions::new()
-        .max_connections(4)
-        .after_connect(|conn, _meta| {
-            Box::pin(async move {
-                sqlx::query("SET ROLE console_rt").execute(conn).await?;
-                Ok(())
-            })
-        })
-        .connect_with(options)
-        .await
-        .unwrap()
-}
 
 fn signer() -> Arc<dyn SealSigner> {
     Arc::new(InMemoryEd25519Signer::generate().unwrap())

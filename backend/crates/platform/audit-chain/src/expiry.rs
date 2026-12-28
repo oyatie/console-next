@@ -14,10 +14,12 @@ use sqlx::{PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+mod daily;
+pub(super) use daily::Daily;
+pub use daily::{empty_next, everyone};
+
 use super::row::{AuditRow, format_ts, lp, row_hash};
-use super::{
-    AuditChainError, SELECT_BATCH_COLUMNS, SealSignError, SealSigner, hash32, lock_chain, sha256,
-};
+use super::{AuditChainError, SELECT_BATCH_COLUMNS, SealSignError, SealSigner, hash32, sha256};
 
 const DOMAIN_EXPIRY: &[u8] = b"console.audit-chain.expiry.v1";
 /// The settings that give a row its retention; a row under neither is never emptied.
@@ -273,51 +275,16 @@ async fn store(
     Ok(())
 }
 
-/// Every company, and `None` for the rows that removed companies left: what a new day has to go through.
-///
-/// # Errors
-/// Database failure.
-pub async fn everyone(pool: &PgPool) -> Result<Vec<Option<OrgId>>, AuditChainError> {
-    let orgs: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM platform_list_organizations()")
-        // rls-arming: ok id-only tenant discovery; every company's rows are emptied under its own scope
-        .fetch_all(pool)
+/// Per-org advisory lock: two worker replicas never seal one org concurrently
+/// (belt-and-suspenders over the PK/UNIQUE constraints), and never while its
+/// expired rows are being emptied. Released at COMMIT/ROLLBACK.
+pub(super) async fn lock_chain(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+) -> Result<(), AuditChainError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('console.audit-chain'), hashtext($1))")
+        .bind(org_id.to_string())
+        .execute(tx.as_mut())
         .await?;
-    let mut waiting: Vec<_> = orgs.into_iter().map(OrgId::from_uuid).map(Some).collect();
-    waiting.push(None);
-    Ok(waiting)
-}
-
-/// One batch for each company still waiting; who has more stays in the list for the next tick. Each emptied
-/// row is written anew to the log volume that every customer shares, so a large backlog takes its time. One
-/// company's failure never stops the others, and its rows are tried again the next day.
-pub async fn empty_next(
-    pool: &PgPool,
-    signer: Option<&Arc<dyn SealSigner>>,
-    waiting: &mut Vec<Option<OrgId>>,
-) {
-    for org in std::mem::take(waiting) {
-        let emptied = match org {
-            Some(org) => empty_expired_rows(pool, org, signer).await,
-            None => sqlx::query_scalar::<_, i64>("SELECT audit_empty_erased_rows($1)")
-                .bind(BATCH)
-                // rls-arming: ok SECURITY DEFINER over rows that belong to no company any more
-                .fetch_one(pool)
-                .await
-                .map(|rows| (rows as usize, rows == i64::from(BATCH)))
-                .map_err(Into::into),
-        };
-        match emptied {
-            Ok((rows, more)) => {
-                if rows > 0 {
-                    tracing::info!(?org, rows, more, "audit rows past their retention emptied");
-                }
-                if more {
-                    waiting.push(org);
-                }
-            }
-            Err(error) => {
-                tracing::error!(?org, %error, "audit rows past their retention could not be emptied");
-            }
-        }
-    }
+    Ok(())
 }
