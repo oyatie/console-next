@@ -23,7 +23,7 @@ use super::{
 use crate::authz::{authorize_hr_person, hr_reach};
 use crate::digest::sha256_hex;
 use crate::own_record::own_record_guard;
-use crate::pay_right::{guard_pay_change, is_pay_field};
+use crate::pay_right::{guard_pay_change, is_pay_field, sensitive_among};
 use crate::requests::cedar::sole_holder_cedar;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
 use crate::requests::note;
@@ -116,8 +116,10 @@ impl HrService {
                 let head = lock_employee(tx, org_uuid, employee_id).await?;
                 let actor = UserId::from_uuid(me);
                 own_record_guard(tx, org, actor, employee_id, Feature::EmployeeDirectoryManage).await?;
+                let mut sensitive = None;
                 if checked.iter().any(|change| is_pay_field(&change.value.0)) {
                     guard_pay_change(tx, &principal, employee_id).await?;
+                    sensitive = sensitive_among(tx, org_uuid, &[employee_id]).await?.remove(&employee_id);
                 }
                 if head.updated_at != expected {
                     return Err(HrError::from_kernel(KernelError::conflict(
@@ -138,7 +140,7 @@ impl HrService {
                 };
                 let (mut alone, mut later) = (Vec::new(), Vec::new());
                 for change in high {
-                    match holders.of(&change.0).path() {
+                    match holders.of(&change.0, sensitive).path() {
                         Some(HighRiskPath::SoleHolderReview) => alone.push(change),
                         Some(HighRiskPath::SecondPerson) => later.push(change),
                         None => {
@@ -167,7 +169,7 @@ impl HrService {
                             unauthorized("step_up_failed", "the passkey step-up did not verify")
                         })?;
                     for (field, _) in &alone {
-                        sole_holder_cedar(&principal, employee_id, holders.of(field))?;
+                        sole_holder_cedar(&principal, employee_id, holders.of(field, sensitive))?;
                     }
                     // review_required is the only exception-handling mark;
                     // the governed-exception row and after-the-fact review item

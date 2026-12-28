@@ -73,7 +73,7 @@ impl HrService {
                 let reason = reason_in_phase(&reason, in_setup(tx, org_uuid).await?)?;
                 let inputs = resolve(tx, &mut targets).await?;
                 let CorrectionPlan { preview, records } =
-                    plan(tx, &principal, inputs, holders, &reason, note.as_deref()).await?;
+                    plan(tx, &principal, inputs, &holders, &reason, note.as_deref()).await?;
                 let shown: Vec<Uuid> = preview
                     .rows
                     .iter()

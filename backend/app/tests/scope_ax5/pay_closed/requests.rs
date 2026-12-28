@@ -63,6 +63,24 @@ async fn a_group_correction_does_not_show_or_confirm_the_pay(pool: PgPool) {
     assert_eq!(out["rows"][0]["fields"][0]["before"], "3100000", "{out}");
 }
 
+async fn pay_group(w: &World, name: &str, sensitive: bool) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO pay_groups (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, \
+                                 proration, channel, sensitive, pay_basis_allowed) \
+         VALUES ($1, gen_random_uuid(), $2::uuid, $3, \
+                 '{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}', \
+                 '{\"start_day\":\"FIRST\",\"month_offset\":0}', '{\"start_day\":\"FIRST\",\"month_offset\":0}', \
+                 'CALENDAR_DAYS', 'ATTESTATION_ONLY', $4, ARRAY['MONTHLY']) RETURNING id",
+    )
+    .bind(w.org)
+    .bind(&w.le_a)
+    .bind(name)
+    .bind(sensitive)
+    .fetch_one(&w.pool)
+    .await
+    .unwrap()
+}
+
 /// Until a person is placed in a pay group, a company with a sensitive group may mean that one.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_person_who_may_belong_to_the_sensitive_group_is_closed_to_payroll_without_it(
@@ -86,26 +104,9 @@ async fn a_person_who_may_belong_to_the_sensitive_group_is_closed_to_payroll_wit
         (card["employment"].get("base_pay").is_some(), asked)
     };
     assert_eq!(open().await, (true, true));
-    let group = async |name: &str, sensitive: bool| -> Uuid {
-        sqlx::query_scalar(
-            "INSERT INTO pay_groups (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, \
-                                     proration, channel, sensitive, pay_basis_allowed) \
-             VALUES ($1, gen_random_uuid(), $2::uuid, $3, \
-                     '{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}', \
-                     '{\"start_day\":\"FIRST\",\"month_offset\":0}', '{\"start_day\":\"FIRST\",\"month_offset\":0}', \
-                     'CALENDAR_DAYS', 'ATTESTATION_ONLY', $4, ARRAY['MONTHLY']) RETURNING id",
-        )
-        .bind(p.w.org)
-        .bind(&p.w.le_a)
-        .bind(name)
-        .bind(sensitive)
-        .fetch_one(&p.w.pool)
-        .await
-        .unwrap()
-    };
-    group("Executives", true).await;
+    pay_group(&p.w, "Executives", true).await;
     assert_eq!(open().await, (false, false), "in no group yet");
-    let staff = group("Staff", false).await;
+    let staff = pay_group(&p.w, "Staff", false).await;
     // rls-arming: ok owner places the person in the other group.
     sqlx::query(
         "INSERT INTO employee_pay_group_assignments (org_id, employee_id, pay_group_id, effective_from) \
@@ -122,4 +123,51 @@ async fn a_person_who_may_belong_to_the_sensitive_group_is_closed_to_payroll_wit
         (true, true),
         "placed outside the sensitive group"
     );
+}
+
+/// Whoever may decide the pay of others, but not of the sensitive group, is no second person for it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_sensitive_pay_waits_only_for_somebody_who_may_decide_it(pool: PgPool) {
+    let mut p = paid(pool).await;
+    let lines = json!([{ "domain": "hr_basic", "levels": ["edit"] },
+                       { "domain": "pay", "levels": ["view", "edit"] },
+                       { "domain": "sensitive", "levels": ["view", "edit"] }]);
+    let role = p.w.role("Executive payroll", lines).await;
+    let first = account(&mut p.w, &[(&role, "TENANT", None)]).await;
+    // The payroll holder has a staff record, and holds the roles long enough to be somebody's second person.
+    let payroll = p.payroll.user.as_uuid();
+    sqlx::query("UPDATE users SET employee_id = $2::uuid WHERE id = $1")
+        .bind(payroll)
+        .bind(&p.w.a2)
+        .execute(&p.w.pool)
+        .await
+        .unwrap();
+    for sql in [
+        "UPDATE access_roles SET updated_at = now() - interval '400 days' \
+          WHERE id IN (SELECT role_id FROM access_grants WHERE account_id = $1)",
+        "UPDATE authz_grant_ledger SET occurred_at = now() - interval '400 days' WHERE user_id = $1",
+        "INSERT INTO authz_grant_ledger (org_id, user_id, grant_kind, grant_ref, event, source, channel) \
+         SELECT org_id, user_id, grant_kind, grant_ref, 'NOTICE_DELIVERED', 'NOTIFIER', 'IN_APP' \
+           FROM authz_grant_ledger WHERE user_id = $1 AND grant_kind = 'ACCESS_GRANT' AND event = 'GRANTED'",
+    ] {
+        let mut tx = p.w.pool.begin().await.unwrap();
+        sqlx::query("SET LOCAL session_replication_role = replica")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let done = sqlx::query(sql).bind(payroll).execute(&mut *tx).await;
+        assert!(done.unwrap().rows_affected() > 0, "{sql}");
+        tx.commit().await.unwrap();
+    }
+    let path = async || {
+        let body = json!({ "reason_code": "DATA_ENTRY_ERROR",
+                           "rows": [{ "employee_id": p.w.a1, "changes": { "base_pay": 3_300_000 } }] });
+        let uri = "/api/v1/employees/corrections/bulk/preview";
+        let (status, out) = first.call("POST", uri, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{out}");
+        out["rows"][0]["fields"][0]["path"].clone()
+    };
+    assert_eq!(path().await, "SECOND_PERSON", "an ordinary pay");
+    pay_group(&p.w, "Executives", true).await;
+    assert_eq!(path().await, "SOLE_HOLDER_REVIEW", "nobody else decides it");
 }

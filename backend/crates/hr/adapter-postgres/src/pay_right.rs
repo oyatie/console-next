@@ -4,9 +4,10 @@
 //! that person, or for the person themselves. Whoever registers someone types a first amount; one
 //! that is recorded changes only by the payroll right.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use console_platform_authz::cedar_pbac::visible::load_facts;
+use console_kernel_core::OrgId;
+use console_platform_authz::cedar_pbac::visible::{DecisionFacts, load_facts};
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_org_conn;
 use http::StatusCode;
@@ -57,7 +58,37 @@ async fn reached(
         .await?
         .into_iter()
         .collect();
-    let sensitive: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
+    let sensitive = sensitive_among(tx, *principal.org_id.as_uuid(), people).await?;
+    if !sensitive.is_empty() {
+        let facts = load_facts(tx, principal.org_id, *principal.user_id.as_uuid())
+            .await
+            .map_err(HrError::from_kernel)?;
+        for (person, entity) in sensitive {
+            if !reaches_sensitive(&facts, feature, entity)? {
+                open.remove(&person);
+            }
+        }
+    }
+    Ok(open)
+}
+
+fn reaches_sensitive(
+    facts: &DecisionFacts,
+    feature: Feature,
+    entity: Uuid,
+) -> Result<bool, HrError> {
+    facts
+        .authorize_pay_group(feature, entity, true)
+        .map_err(|error| HrError::internal(format!("pay decision unavailable: {error}")))
+}
+
+/// Of `people`, those whose pay takes the sensitive right, each with the company it is needed for.
+pub(crate) async fn sensitive_among(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    people: &[Uuid],
+) -> Result<HashMap<Uuid, Uuid>, HrError> {
+    let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
         "SELECT e.id, g.legal_entity_id FROM employees e",
         crate::assignment_lateral!(),
         " JOIN pay_groups g ON g.org_id = e.org_id AND g.legal_entity_id = ea.legal_entity_id \
@@ -68,25 +99,12 @@ async fn reached(
                             AND own.legal_entity_id = g.legal_entity_id \
                             AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > $3)), TRUE)"
     ))
-    .bind(principal.org_id.as_uuid())
+    .bind(org)
     .bind(people)
     .bind(crate::clock::today_kst())
     .fetch_all(tx.as_mut())
     .await?;
-    if !sensitive.is_empty() {
-        let facts = load_facts(tx, principal.org_id, *principal.user_id.as_uuid())
-            .await
-            .map_err(HrError::from_kernel)?;
-        for (person, entity) in sensitive {
-            let allowed = facts
-                .authorize_pay_group(feature, entity, true)
-                .map_err(|error| HrError::internal(format!("pay decision unavailable: {error}")))?;
-            if !allowed {
-                open.remove(&person);
-            }
-        }
-    }
-    Ok(open)
+    Ok(rows.into_iter().collect())
 }
 
 /// Of `people`, those whose pay `principal` may read: over the payroll right, or the reader's own.
@@ -116,6 +134,40 @@ pub(crate) async fn may_read_pay(
 }
 
 impl HrService {
+    /// By company with a sensitive pay group, how many of `accounts` may change a pay in it.
+    pub async fn sensitive_pay_deciders(
+        &self,
+        org: OrgId,
+        accounts: Vec<Uuid>,
+    ) -> Result<HashMap<Uuid, u64>, HrError> {
+        with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
+            Box::pin(async move {
+                let companies: Vec<Uuid> = sqlx::query_scalar(
+                    "SELECT DISTINCT legal_entity_id FROM pay_groups WHERE org_id = $1 AND sensitive",
+                )
+                .bind(org.as_uuid())
+                .fetch_all(tx.as_mut())
+                .await?;
+                let mut deciders: HashMap<Uuid, u64> =
+                    companies.into_iter().map(|company| (company, 0)).collect();
+                if deciders.is_empty() {
+                    return Ok(deciders);
+                }
+                for account in accounts {
+                    let facts = load_facts(tx, org, account)
+                        .await
+                        .map_err(HrError::from_kernel)?;
+                    for (company, count) in &mut deciders {
+                        *count +=
+                            u64::from(reaches_sensitive(&facts, Feature::PayrollRunManage, *company)?);
+                    }
+                }
+                Ok(deciders)
+            })
+        })
+        .await
+    }
+
     /// Whether `principal` may read the pay of every one of `people` now.
     pub async fn may_read_pay_of(
         &self,

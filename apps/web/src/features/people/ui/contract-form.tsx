@@ -25,7 +25,8 @@ const EMPTY: ContractDraft = { kind: null, start: "", end: "", wage: "", unit: n
  * Records a contract (G1), or a correction of `of`: rows are never edited, a correction is a new row that names the
  * one it replaces and starts from its terms. Required terms follow the kind (LSA art. 17(1): a labour contract states
  * its wage and weekly hours; a fixed-term one its end). Nothing is preselected; errors show on press. With
- * `payClosed` the wage is on record and not this reader's to change: it is neither asked for nor sent, and stays.
+ * `payClosed` the wage is on record and not this reader's to change: it is neither asked for nor sent, and the
+ * server carries it on to a new contract for the same hours.
  */
 export function ContractForm({ employeeId, name, of, payClosed = false, onClose, onCorrect }: { employeeId: string; name: string; of?: Contract; payClosed?: boolean; onClose: () => void; onCorrect: (id: string) => void }) {
   const today = todayKst();
@@ -90,7 +91,7 @@ export function ContractForm({ employeeId, name, of, payClosed = false, onClose,
             error={error("end")}
           />
         )}
-        {payClosed ? <KeyValue items={[{ key: "wage", label: t("facts.contract.wage"), value: contractPay(of) }]} /> : <>
+        {payClosed ? <KeyValue items={[{ key: "wage", label: t("facts.contract.wage"), value: of ? contractPay(of) : t("facts.contract.wage.kept") }]} /> : <>
           <Field label={t("facts.contract.wage")} required unit={t("facts.won")} error={error("wage")}>
             {(p) => <WholeInput {...p} value={d.wage} onValue={set("wage")} />}
           </Field>

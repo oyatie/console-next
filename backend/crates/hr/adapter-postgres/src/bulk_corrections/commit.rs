@@ -120,7 +120,7 @@ impl HrService {
                     .execute(tx.as_mut())
                     .await?;
                 let CorrectionPlan { preview: fresh, records } =
-                    plan(tx, &principal, inputs, holders, &reason, note.as_deref()).await?;
+                    plan(tx, &principal, inputs, &holders, &reason, note.as_deref()).await?;
                 if fresh.preview_digest != expected {
                     let rows = fresh.rows.into_iter().map(serde_json::to_value)
                         .collect::<Result<Vec<_>, _>>()
@@ -188,7 +188,7 @@ impl HrService {
                     let mut review = false;
                     for ((field, _), path) in &record.writes {
                         if *path == FieldPath::SoleHolderReview {
-                            sole_holder_cedar(&principal, row.employee_id, holders.of(field))?;
+                            sole_holder_cedar(&principal, row.employee_id, holders.of(field, record.sensitive))?;
                             review = true;
                         }
                     }

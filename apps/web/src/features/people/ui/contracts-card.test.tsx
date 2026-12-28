@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
 import { beforeAll, expect, test, vi } from "vitest";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { loadCatalog, t } from "@console/i18n";
 import { ContractsCard } from "./contracts-card";
 import { ContractForm } from "./contract-form";
@@ -32,4 +32,16 @@ test("a wage the reader sees but may not change is shown beside the form, not as
   expect(form(paid, true)).not.toContain('value="3,100,000"');
   expect(form(paid, false)).toContain('value="3,100,000"');
   expect(form({ ...row, pay_undetermined: true }, false)).not.toMatch(/value="(undefined|0)"/);
+});
+
+test("a first contract asks for no wage where the pay is on the staff record and not this reader's to change", async () => {
+  const first = async (pay_editable: boolean) => {
+    reads.list = { items: [], pay_editable };
+    const page = await renderToReadableStream(<ContractsCard e={{ id: "e-1", name: "Synthetic employee" } as never} open={{ kind: "new" }} onOpen={() => {}} />);
+    await page.allReady;
+    return new Response(page).text();
+  };
+  expect(await first(false)).toContain(t("facts.contract.wage.kept"));
+  expect(await first(false)).not.toContain(t("facts.contract.unit"));
+  expect(await first(true)).toContain(t("facts.contract.unit"));
 });

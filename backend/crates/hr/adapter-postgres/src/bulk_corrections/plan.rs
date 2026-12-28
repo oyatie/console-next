@@ -25,7 +25,7 @@ use crate::corrections::{
     refusal,
 };
 use crate::digest::json_sha256_hex;
-use crate::pay_right::{is_pay_field, pay_closed, pay_right_required};
+use crate::pay_right::{is_pay_field, pay_closed, pay_right_required, sensitive_among};
 
 /// One employee's plan: the preview row, and for CHANGE / PENDING the record
 /// read and the differing values with their path.
@@ -37,6 +37,8 @@ struct PlannedRow<'a> {
 pub(super) struct PlannedWrites<'a> {
     pub head: Option<LockedEmployee>,
     pub writes: Vec<(&'a FieldValue, FieldPath)>,
+    /// The company whose sensitive pay right this person's pay takes.
+    pub sensitive: Option<Uuid>,
 }
 
 /// The record checks of `values`; when they fail, each value is checked on
@@ -73,8 +75,8 @@ async fn plan_row<'a>(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     input: RowInput<'a>,
-    holders: CorrectionHolders,
-    (setup, pay_closed): (bool, bool),
+    holders: &CorrectionHolders,
+    (setup, pay_closed, sensitive): (bool, bool, Option<Uuid>),
     numbers: &mut BTreeSet<String>,
 ) -> Result<
     Result<(LockedEmployee, Vec<(&'a FieldValue, FieldPath)>), Vec<BulkCorrectionRefusal>>,
@@ -135,7 +137,7 @@ async fn plan_row<'a>(
             CorrectionRoute::High if setup => CorrectionRoute::Low,
             route => route,
         };
-        match field_path(route, holders.of(&pair.0).path()) {
+        match field_path(route, holders.of(&pair.0, sensitive).path()) {
             Some(path) => writes.push((pair, path)),
             None => {
                 let sole = refusal(
@@ -161,7 +163,7 @@ pub(super) async fn plan<'a>(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     inputs: ResolvedRows<'a>,
-    holders: CorrectionHolders,
+    holders: &CorrectionHolders,
     reason: &str,
     note: Option<&str>,
 ) -> Result<CorrectionPlan<'a>, HrError> {
@@ -187,6 +189,7 @@ pub(super) async fn plan<'a>(
         .map(|input| input.employee_id)
         .collect();
     let closed = pay_closed(tx, principal, &paid).await?;
+    let sensitive = sensitive_among(tx, org, &paid).await?;
     let mut planned = Vec::with_capacity(inputs.rows.len());
     for input in inputs.rows {
         let mut row = BulkCorrectionPreviewRow {
@@ -200,7 +203,9 @@ pub(super) async fn plan<'a>(
             message: None,
             refusals: Vec::new(),
         };
-        let facts = (setup, closed.contains(&input.employee_id));
+        let person = input.employee_id;
+        let company = sensitive.get(&person).copied();
+        let facts = (setup, closed.contains(&person), company);
         match plan_row(tx, org, input, holders, facts, &mut numbers).await? {
             Ok((head, writes)) => {
                 row.name = Some(head.name.clone());
@@ -231,6 +236,7 @@ pub(super) async fn plan<'a>(
                     record: PlannedWrites {
                         head: Some(head),
                         writes,
+                        sensitive: company,
                     },
                 });
             }
@@ -245,6 +251,7 @@ pub(super) async fn plan<'a>(
                     record: PlannedWrites {
                         head: None,
                         writes: Vec::new(),
+                        sensitive: company,
                     },
                 });
             }

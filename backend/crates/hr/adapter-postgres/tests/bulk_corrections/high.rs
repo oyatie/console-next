@@ -177,14 +177,14 @@ async fn a_pay_counts_only_the_second_persons_who_may_decide_it(pool: PgPool) {
     )
     .await;
     let holders = CorrectionHolders {
-        record: SECOND,
         pay: SOLE,
+        ..SECOND.into()
     };
     let changes = json!({ "hire_date": "2024-02-01", "base_pay": 3_100_000 });
     let body = json!({ "rows": [{ "employee_id": w.in_a, "changes": changes }], "reason_code": "DATA_ENTRY_ERROR" });
     let p = (w
         .hr
-        .preview_bulk_correction(w.hr(w.hr_one), request(body), holders))
+        .preview_bulk_correction(w.hr(w.hr_one), request(body), holders.clone()))
     .await
     .unwrap();
     let paths: Vec<_> = (row(&p, w.in_a).fields.iter())

@@ -57,6 +57,7 @@ export const enFacts = {
   "facts.contract.start": "Start date",
   "facts.contract.end": "End date",
   "facts.contract.wage": "Wage",
+  "facts.contract.wage.kept": "Stays as it is if the hours are the same",
   "facts.contract.unit": "Wage unit",
   "facts.contract.hours": "Contracted weekly hours",
   "facts.contract.hours.unit": "h",

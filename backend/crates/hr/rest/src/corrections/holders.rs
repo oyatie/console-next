@@ -18,6 +18,7 @@ use console_settings_adapter_postgres::{
 };
 use console_settings_domain::{SettingKey, SettingValue};
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::HrApiError;
 
@@ -38,7 +39,10 @@ pub(crate) async fn second_person_context(
     principal: &Principal,
     policy: Option<SettingKey>,
 ) -> Result<SecondPersonContext, HrApiError> {
-    second_person_holding(hr, principal, policy, &[Feature::EmployeeDirectoryManage]).await
+    let record = &[Feature::EmployeeDirectoryManage];
+    Ok(second_person_holding(hr, principal, policy, record)
+        .await?
+        .0)
 }
 
 /// The facts for a correction of these fields.
@@ -51,21 +55,32 @@ pub(crate) async fn correction_holders(
     let mut holders = CorrectionHolders::from(second_person_context(hr, principal, policy).await?);
     if names_pay {
         let both = &[Feature::EmployeeDirectoryManage, Feature::PayrollRunManage];
-        holders.pay = second_person_holding(hr, principal, policy, both).await?;
+        let (pay, others) = second_person_holding(hr, principal, policy, both).await?;
+        let deciders = hr.sensitive_pay_deciders(principal.org_id, others).await?;
+        holders.sensitive_pay = (deciders.into_iter())
+            .map(|(company, other_eligible_holders)| {
+                let facts = SecondPersonContext {
+                    other_eligible_holders,
+                    ..pay
+                };
+                (company, facts)
+            })
+            .collect();
+        holders.pay = pay;
     }
     Ok(holders)
 }
 
-/// The facts for an act whose second person must hold every one of `features`.
+/// The facts for an act whose second person must hold every one of `features`, and who they are.
 async fn second_person_holding(
     hr: &HrService,
     principal: &Principal,
     policy: Option<SettingKey>,
     features: &'static [Feature],
-) -> Result<SecondPersonContext, HrApiError> {
+) -> Result<(SecondPersonContext, Vec<Uuid>), HrApiError> {
     let org = principal.org_id;
     let requester = principal.user_id;
-    let context = with_org_conn::<_, _, HrError>(hr.pool(), org, move |tx| {
+    let facts = with_org_conn::<_, _, HrError>(hr.pool(), org, move |tx| {
         Box::pin(async move {
             let now = OffsetDateTime::now_utc();
             let keys = [
@@ -114,13 +129,14 @@ async fn second_person_holding(
                 Some(key) => approval_route_configured_in_tx(tx.as_mut(), org, key).await?,
                 None => true,
             };
-            Ok(SecondPersonContext {
+            let context = SecondPersonContext {
                 other_eligible_holders: u64::try_from(others.len()).unwrap_or(0),
                 sole_holder_refuse,
                 routed,
-            })
+            };
+            Ok((context, others.into_iter().collect()))
         })
     })
     .await?;
-    Ok(context)
+    Ok(facts)
 }
