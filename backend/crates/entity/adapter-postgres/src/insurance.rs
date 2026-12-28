@@ -19,9 +19,8 @@ use crate::{
 };
 
 impl PgEntityStore {
-    /// `expected_version` is the highest four-social-insurance revision
-    /// version of the workplace the client read (0 when it has none): any
-    /// insurance change since is 409 `stale_revision`.
+    /// `expected_version` is the `insurance_version` the client read (0 when the workplace has
+    /// none): any insurance change since is 409 `stale_revision`.
     ///
     /// # Errors
     /// Field refusals, `stale_revision`, the phase refusal, or database faults.
@@ -77,7 +76,8 @@ impl PgEntityStore {
                 }
                 for draft in &drafts {
                     let meta = RevisionMeta {
-                        version: 0, // insert_insurance numbers per insurer
+                        // One number for the whole change, so the newest version rises with every one of them.
+                        version: current + 1,
                         effective_from: env.effective_from,
                         reason_code: env.reason.clone().into(),
                         admitted,

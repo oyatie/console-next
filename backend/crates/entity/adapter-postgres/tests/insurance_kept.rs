@@ -27,15 +27,29 @@ struct World {
 }
 
 impl World {
-    /// Changes the rows from `on`, on the newest version; what is refused, by field and code.
+    /// The workplace as the page gets it.
+    async fn read(&self) -> Value {
+        let entity = self.store.get_entity(&self.actor, self.entity, true).await;
+        let entity = serde_json::to_value(entity.unwrap()).unwrap();
+        let places = entity["workplaces"].as_array().unwrap();
+        let id = json!(self.workplace);
+        places.iter().find(|w| w["id"] == id).unwrap().clone()
+    }
+
+    /// Changes the rows from `on`, on the version the read gives; what is refused, by field and code.
     async fn change(&self, on: &str, rows: Value) -> Result<(), Vec<(String, &'static str)>> {
-        let read: i32 = sqlx::query_scalar(
-            "SELECT max(version) FROM workplace_insurance_revisions WHERE workplace_id = $1",
-        )
-        .bind(self.workplace)
-        .fetch_one(&self.owner)
-        .await
-        .unwrap();
+        let read = self.read().await["insurance_version"].clone();
+        self.change_after(read, on, rows)
+            .await
+            .map_err(|(_, fields)| fields)
+    }
+
+    async fn change_after(
+        &self,
+        read: Value,
+        on: &str,
+        rows: Value,
+    ) -> Result<(), (&'static str, Vec<(String, &'static str)>)> {
         let change = serde_json::from_value(json!({
             "expected_version": read, "effective_from": on, "reason_code": "INSURANCE_NUMBER",
             "insurers": rows,
@@ -45,7 +59,10 @@ impl World {
             .store
             .revise_insurance(&cmd(&self.actor), self.workplace, change)
             .await;
-        saved.map(|_| ()).map_err(|refused| code(refused).1)
+        saved.map(|_| ()).map_err(|refused| {
+            let (code, fields, _) = code(refused);
+            (code, fields)
+        })
     }
 
     /// The insurer's newest row: its columns by name, without what every row has of its own.
@@ -223,6 +240,69 @@ async fn insurance_started_again_takes_nothing_over_from_the_one_that_ended(owne
         };
         assert_eq!(*value, due, "{field}");
     }
+}
+
+/// Rates and numbers are entered ahead, and corrected back: neither closes the insurance to the next change.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_dated_later_or_earlier_leaves_the_next_one_open(owner: PgPool) {
+    let (w, _) = joint_site(owner).await;
+    let number = |n: &str| json!([{ "insurer": "NPS", "mgmt_no": n }]);
+    w.change("2026-06-01", number("12345678902")).await.unwrap();
+    w.change("2026-03-02", number("12345678903")).await.unwrap();
+    w.change("2099-01-01", number("12345678904")).await.unwrap();
+    w.change("2098-01-01", number("12345678905")).await.unwrap();
+    w.change("2026-06-01", number("12345678906")).await.unwrap();
+
+    // The page is given today's row of each insurer, and what is planned after it.
+    let read = w.read().await;
+    let rows = |list: &str| -> Vec<(String, String, String)> {
+        let text = |v: &Value| v.as_str().unwrap().to_owned();
+        let row = |r: &Value| {
+            (
+                text(&r["insurer"]),
+                text(&r["effective_from"]),
+                text(&r["mgmt_no"]["value"]),
+            )
+        };
+        read[list].as_array().unwrap().iter().map(row).collect()
+    };
+    let row = |insurer: &str, on: &str, number: &str| {
+        (insurer.to_owned(), on.to_owned(), number.to_owned())
+    };
+    assert_eq!(
+        rows("insurance"),
+        [
+            row("EI", "2026-01-05", "12345678901"),
+            row("IACI", "2026-01-05", "12345678901"),
+            row("NHIS", "2026-01-05", "12345678901"),
+            row("NPS", "2026-06-01", "12345678906"),
+        ]
+    );
+    assert_eq!(
+        rows("insurance_scheduled"),
+        [
+            row("NPS", "2098-01-01", "12345678905"),
+            row("NPS", "2099-01-01", "12345678904"),
+        ]
+    );
+}
+
+/// Each insurer has fewer changes than the workplace: a change of the one changed least counts too.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_somebody_else_made_meanwhile_is_never_written_over(owner: PgPool) {
+    let (w, _) = joint_site(owner).await;
+    let number = |insurer: &str, n: &str| json!([{ "insurer": insurer, "mgmt_no": n }]);
+    w.change("2026-02-02", number("NPS", "12345678902"))
+        .await
+        .unwrap();
+    let read = w.read().await["insurance_version"].clone();
+    w.change("2026-02-02", number("NHIS", "12345678903"))
+        .await
+        .unwrap();
+    let mine = number("NHIS", "12345678904");
+    let refused = w.change_after(read, "2026-02-02", mine).await.unwrap_err();
+    assert_eq!(refused.0, "stale_revision");
+    assert_eq!(w.row("NHIS").await["mgmt_no"], json!("12345678903"));
 }
 
 /// The rate of the employment insurance follows how many people its unit has.

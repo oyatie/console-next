@@ -60072,8 +60072,8 @@ components:
         expected_version:
           type: integer
           minimum: 0
-          description: The highest four-social-insurance revision version of the workplace the client read (0 when it has none). A
-            change since is 409 stale_revision, with error.current_version.
+          description: The workplace's `insurance_version` the client read (0 when it has none). A change since, whatever its date, is
+            409 stale_revision, with error.current_version.
         effective_from:
           type: string
           format: date
@@ -81632,6 +81632,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/InsuranceRelation'
+        insurance_scheduled:
+          type: array
+          description: Social insurance changes dated after the row `insurance` gives for their insurer, by date; always sent.
+          items:
+            $ref: '#/components/schemas/InsuranceRelation'
+        insurance_version:
+          type: integer
+          description: The newest social insurance change of the workplace, whatever its date (0 when it has none); always sent. An
+            insurance change names it as `expected_version`.
         withholding:
           $ref: '#/components/schemas/WithholdingTarget'
         headcount:

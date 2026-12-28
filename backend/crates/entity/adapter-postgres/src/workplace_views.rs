@@ -209,6 +209,7 @@ pub(crate) async fn views_at(
             head_office_has_no_workplace: r.try_get("head_office_has_no_workplace")?,
         });
         let headcount: i64 = r.try_get("headcount")?;
+        let insured = insurance.remove(&id).unwrap_or_default();
         let appointed = heads.remove(&id).unwrap_or_default();
         let legacy_head = r
             .try_get::<Option<Uuid>, _>("head_employee_id")?
@@ -254,7 +255,9 @@ pub(crate) async fn views_at(
                 .filter(|d| *d <= point.as_of),
             current,
             scheduled: Vec::new(),
-            insurance: insurance.remove(&id).unwrap_or_default(),
+            insurance: insured.now,
+            insurance_scheduled: insured.scheduled,
+            insurance_version: insured.version,
             withholding,
             headcount,
             org_unit_id: represented.get(&id).copied(),
