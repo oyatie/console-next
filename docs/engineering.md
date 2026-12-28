@@ -112,13 +112,17 @@ The database workflow display name is `Database tests` (formerly `db-tests`), an
 `Database tests · shard <number>` (formerly `db-tests (<number>)`). Its workflow filename, job IDs,
 artifact names and timing lookups remain stable. Repository settings are managed separately.
 
+CI runs `check:static` apart from the unit tests and splits their files into three parts of equal measured time
+(`scripts/web-test-timings.json`). When one part takes clearly longer than the others, renew the table from the logs of
+its three jobs in a green run: `node scripts/web-test-parts.mjs <log> <log> <log>`.
+
 A workflow uploads an artifact through `./.github/actions/upload` and fetches one through
 `./.github/actions/download`. Each tries a second time when the first one fails. A job without a checkout, such as
 `ci-ok`, writes out the same two tries.
 
 | Touched | Run |
 |---|---|
-| Web client | `npm run check` (contract, types, lint, unit tests, build, secret scan, licence headers) |
+| Web client | `npm run check`: `npm run check:static` (contract, types, lint, build, secret scan, licence headers), then the unit tests |
 | A screen | also its state and mock specs: `npm run e2e:states -- e2e/states/<area>.spec.ts e2e/mock/<screen>.spec.ts`, or by test title, `npm run e2e:states -- --grep '<screen key>: '` (see below). Without a filter the command runs every mock and state spec, far more than its ten-minute limit allows on one machine; CI runs them in shards |
 | A journey | the spec you changed, against the [local stack](../deploy/dev/README.md) (Docker Compose and a backend built with `full,e2e-test-support`): `npx playwright test e2e/<spec>.spec.ts --project=parallel` |
 | Backend code | in `backend/`: `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings` for the touched packages, and their tests |

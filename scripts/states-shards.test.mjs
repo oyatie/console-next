@@ -1002,8 +1002,8 @@ test("CI gives state and web checks their full run budget after measured setup",
   assert.equal(timings.setupAllowanceSeconds, (9 + 3) * 60);
   const check = web.steps.find(s => s.run?.includes("npm run check"));
   assert.equal(check?.name, "Web checks");
-  assert.equal(check["timeout-minutes"], 45);
-  assert.equal(check.run.trim(), "npm run check");
+  assert.equal(check["timeout-minutes"], 15);
+  assert.equal(check.run.trim(), "npm run check:static");
   const scriptTests = web.steps.find(s => s.name === "CI and evidence script tests");
   assert.ok(scriptTests);
   assert.equal(scriptTests["timeout-minutes"], 5);
@@ -1019,32 +1019,36 @@ test("CI gives state and web checks their full run budget after measured setup",
     "python3 scripts/pull_measured_evidence_test.py",
   ]);
   const gridTests = web.steps.find(s => s.name === "Grid table browser tests");
-  assert.ok(gridTests && gridTests.if === "matrix.shard == 2" && !gridTests["continue-on-error"]);
+  assert.ok(gridTests && gridTests.if === "matrix.shard == 'static'" && !gridTests["continue-on-error"]);
   assert.equal(gridTests["timeout-minutes"], 10);
   assert.equal(
     gridTests.run.trim(),
     "CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts grid-page-paste.spec.ts grid-page-list.spec.ts grid-page-check.spec.ts",
   );
   const opsTests = web.steps.find(s => s.name === "Ops cockpit browser tests");
-  assert.ok(opsTests && opsTests.if === "matrix.shard == 2");
+  assert.ok(opsTests && opsTests.if === "matrix.shard == 'static'");
   assert.equal(opsTests["timeout-minutes"], 5);
-  // Shard 2 runs the other half of the unit tests on the same step budget, then the browser specs.
+  // What needs no unit test runs apart from them; both together are `npm run check`.
+  assert.equal(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts.check, "npm run check:static && npm test");
   const shardTests = web.steps.find(s => s.name === "Web unit tests");
-  assert.equal(shardTests?.if, "matrix.shard == 2");
-  assert.equal(shardTests["timeout-minutes"], check["timeout-minutes"]);
+  assert.equal(shardTests?.if, "matrix.shard != 'static'");
+  assert.equal(shardTests["timeout-minutes"], 45);
   assert.equal(shardTests.run.trim(), "npm test");
-  assert.equal(check.if, "matrix.shard == 1");
-  assert.equal(scriptTests.if, "matrix.shard == 1");
-  assert.deepEqual(web.strategy, { "fail-fast": false, matrix: { shard: [1, 2] } });
-  assert.equal(web.env.VITEST_SHARD, "${{ matrix.shard }}/2");
-  assert.ok(web.steps.indexOf(shardTests) < web.steps.indexOf(gridTests));
+  assert.equal(check.if, "matrix.shard == 'static'");
+  assert.equal(scriptTests.if, "matrix.shard == 'static'");
+  assert.deepEqual(web.strategy, { "fail-fast": false, matrix: { include: [
+    { part: "build and static checks", shard: "static" },
+    ...[1, 2, 3].map(shard => ({ part: `unit tests · ${shard} of 3`, shard })),
+  ] } });
+  assert.equal(web.env.VITEST_SHARD, "${{ matrix.shard }}/3");
   assert.equal(opsTests.run.trim(), "E2E_WORKERS=2 npx playwright test --config playwright.ops.config.ts");
   assert.ok(
     web.steps.indexOf(check) < web.steps.indexOf(scriptTests)
       && web.steps.indexOf(scriptTests) < web.steps.indexOf(gridTests)
       && web.steps.indexOf(gridTests) < web.steps.indexOf(opsTests),
   );
-  assert.equal(web["timeout-minutes"], Math.ceil(timings.setupAllowanceSeconds / 60) + 45 + 5 + 10 + 5);
+  const setup = Math.ceil(timings.setupAllowanceSeconds / 60);
+  assert.equal(web["timeout-minutes"], Math.max(setup + 45, setup + 15 + 5 + 10 + 5));
 });
 
 test("both jobs cache Chromium by exact locked Playwright version using existing cache actions", () => {

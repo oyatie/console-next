@@ -11,10 +11,10 @@ import yaml from "js-yaml";
 const ci = yaml.load(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const backendJobs = ["backend", "backend-gates", "backend-tests", "backend-release"];
 
-test("spreadsheet paste starts its own server after browser-backed unit tests", () => {
+test("spreadsheet paste starts its own server, apart from the unit tests", () => {
   const steps = ci.jobs.web.steps, step = steps.find(s => s.run?.includes("grid-table-paste.spec.ts"));
-  assert.ok(step && step.if === "matrix.shard == 2" && !step["continue-on-error"]);
-  assert.ok(steps.indexOf(steps.find(s => s.if === step.if && s.run === "npm test")) < steps.indexOf(step));
+  assert.ok(step && step.if === "matrix.shard == 'static'" && !step["continue-on-error"]);
+  assert.equal(steps.find(s => s.run === "npm test").if, "matrix.shard != 'static'");
   const port = Number(step.run.match(/CONSOLE_WEB_PORT=(\d+)/)?.[1]);
   assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
   const config = readFileSync(new URL("../apps/web/src/features/people/ui/grid-table.playwright.ts", import.meta.url), "utf8");
@@ -158,7 +158,7 @@ test("ci-ok accepts only exact event/path skips and fails closed on missing clas
   const backendJobs = ["backend", "backend-gates", "backend-tests", "backend-release"];
   for (const event of ["pull_request", "merge_group", "push"]) for (const backend of ["true", "false"]) for (const web of ["true", "false"]) {
     const push = event === "push";
-    const skips = new Set(push ? ["workflows", "web", "states-plan", "states", ...backendJobs.filter(name => name !== "backend-gates"), "home", "supply-chain"] : ["dev-artifacts"]);
+    const skips = new Set(push ? ["web", "states-plan", "states", ...backendJobs.filter(name => name !== "backend-gates"), "home", "supply-chain"] : ["dev-artifacts"]);
     skips.add("cargo-db");
     if (!push || web === "false") skips.add("states-timings");
     if (!push || backend === "false") skips.add("backend-cache");
@@ -423,7 +423,6 @@ test("push consumers import queue reports and caches without promoting backend b
   assert.ok(!dev.steps.some(s => s.with?.name === "d10-backend"));
   assert.ok(dev.steps.some(s => s.uses?.startsWith("actions/cache/save@")));
   assert.ok(dev.steps.some(s => s.with?.name === "${{ needs.affected.outputs.tools }}"));
-  assert.equal(ci.jobs.workflows.if, "github.event_name != 'push'");
   assert.equal(ci.jobs["supply-chain"].if, "github.event_name != 'push'");
   assert.ok(ci.jobs["ci-ok"].steps.some(s => s.with?.name === "ci-proof"));
   const admission = JSON.parse(readFileSync(new URL("../.github/release-admission-policy.json", import.meta.url)));
@@ -519,14 +518,11 @@ test("duplicate browser, compiler and workflow checks retain a merge-gating copy
   assert.ok(ci.jobs.home.steps.some(s => s.run?.includes("e2e/error-beacon.spec.ts")));
   assert.ok(ci.jobs["ci-ok"].needs.includes("home"));
   const pkg = JSON.parse(read("package.json"));
-  assert.doesNotMatch(pkg.scripts.check, /npm run typecheck/);
+  assert.doesNotMatch(pkg.scripts["check:static"], /npm run typecheck/);
   assert.match(pkg.scripts.build, /^tsc /);
-  assert.match(pkg.scripts.check, /npm run build/);
-  const lint = yaml.load(read(".github/workflows/workflows-check.yml"));
-  assert.deepEqual(Object.keys(lint.on), ["workflow_call"]);
-  assert.equal(ci.jobs.workflows.uses, "./.github/workflows/workflows-check.yml");
-  assert.ok(ci.jobs["ci-ok"].needs.includes("workflows"));
-  assert.equal(lint.on.push, undefined);
+  assert.match(pkg.scripts["check:static"], /npm run build/);
+  assert.ok(ci.jobs["supply-chain"].steps.some(s => s.name === "actionlint"));
+  assert.ok(ci.jobs["ci-ok"].needs.includes("supply-chain"));
   const platform = yaml.load(read(".github/workflows/platform.yml"));
   for (const job of Object.values(platform.jobs)) for (const step of job.steps ?? [])
     assert.doesNotMatch(step.run ?? "", /(?:^|[;&|])\s*(?:npx\s+)?actionlint(?:\s|$)/m);
@@ -613,9 +609,9 @@ test("queue producers cover every push consumer and every job gates ci-ok", () =
     if (!condition) return true;
     const expression = condition.replace(/^\$\{\{\s*|\s*\}\}$/g, "");
     const needs = { affected: { result: "success", outputs }, "backend-release": { result: event !== "push" && (outputs.backend === "true" || outputs.web === "true") ? "success" : "skipped" }, "states-plan": { result: "success" } };
-    // The web shard that exports the browser cache is the one a producer must be.
+    // The web part that exports the browser cache is the one a producer must be.
     return !!new Function("github", "needs", "matrix", "cancelled", "always", "success", `return ${expression}`)(
-      { event_name: event, ref: "refs/heads/dev", job }, needs, { shard: 1 }, () => false, () => true, () => true);
+      { event_name: event, ref: "refs/heads/dev", job }, needs, { shard: "static" }, () => false, () => true, () => true);
   };
   const active = (job, event, outputs) => {
     const definition = ci.jobs[job];
@@ -676,7 +672,7 @@ test("a design-system PR runs the repository text gates and passes ci-ok with ev
   const outputs = { backend: "false", web: "true", docs: "only", "cargo-db": "false" };
   const github = { event_name: "pull_request" };
   const needs = { affected: { result: "success", outputs } };
-  const active = (expression, matrix = { shard: 1 }) => new Function("github", "needs", "matrix", "cancelled", `return ${expression.replace(/^\$\{\{\s*|\s*\}\}$/g, "")}`)(github, needs, matrix, () => false);
+  const active = (expression, matrix = { shard: "static" }) => new Function("github", "needs", "matrix", "cancelled", `return ${expression.replace(/^\$\{\{\s*|\s*\}\}$/g, "")}`)(github, needs, matrix, () => false);
   assert.equal(ci.jobs.affected.outputs.docs, "${{ steps.paths.outputs.docs }}");
   for (const name of backendJobs) {
     assert.equal(active(ci.jobs[name].if), false, name);

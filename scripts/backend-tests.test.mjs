@@ -851,7 +851,7 @@ test("backend tests inherit hardening, pinned tooling, JUnit artifacts and block
   const run = job.steps.find((s) => s.run === "node scripts/backend-tests.mjs");
   assert.ok(run && !run.if);
   assert.equal(run["working-directory"], ".");
-  const check = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts.check;
+  const check = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts["check:static"];
   assert.match(check, /node --test[^&]*scripts\/backend-tests\.test\.mjs/);
   const install = job.steps.find((s) => s.name === "Install pinned Rust test runner");
   assert.ok(install.run.includes("releases/download/cargo-nextest-${CARGO_NEXTEST_VERSION}/"));

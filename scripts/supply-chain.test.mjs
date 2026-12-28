@@ -32,7 +32,7 @@ for (const workspace of ["backend", "backend/fuzz", "apps/desktop/src-tauri"]) {
 }
 
 test("npm check runs the register gate and its regression tests", () => {
-  const command = JSON.parse(read("package.json")).scripts.check;
+  const command = JSON.parse(read("package.json")).scripts["check:static"];
   assert.match(command, /node scripts\/check-deps\.mjs\s*&&/);
   assert.match(command, /node --test[^&]*scripts\/check-deps\.test\.mjs/);
   assert.match(command, /node --test[^&]*scripts\/supply-chain\.test\.mjs/);
@@ -264,7 +264,7 @@ test("affected paths uses full history, the event base and the checked-out merge
 
 test("ci-ok requires the affected-path aggregate and its regression controls", () => {
   assert.equal(workflow.jobs["ci-ok"].if, "${{ always() }}");
-  assert.deepEqual([...workflow.jobs["ci-ok"].needs].sort(), ["affected", "backend", "backend-cache", "backend-gates", "backend-release", "backend-tests", "cargo-db", "dev-artifacts", "home", "release-evidence", "states", "states-plan", "states-timings", "supply-chain", "web", "workflows"]);
+  assert.deepEqual([...workflow.jobs["ci-ok"].needs].sort(), ["affected", "backend", "backend-cache", "backend-gates", "backend-release", "backend-tests", "cargo-db", "dev-artifacts", "home", "release-evidence", "states", "states-plan", "states-timings", "supply-chain", "web"]);
   assert.ok(workflow.jobs.web.steps.some(s => s.run?.includes("node --test scripts/ci-backend.test.mjs")));
 });
 

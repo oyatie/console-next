@@ -502,12 +502,6 @@
           "user": ".github/workflows/release-admission.yml",
           "pin": "3d3c42e5aac5ba805825da76410c181273ba90b1",
           "layer": "CI/supply chain"
-        },
-        {
-          "file": ".github/workflows/workflows-check.yml",
-          "user": ".github/workflows/workflows-check.yml",
-          "pin": "3d3c42e5aac5ba805825da76410c181273ba90b1",
-          "layer": "CI/supply chain"
         }
       ],
       "callsites": [],
@@ -537,8 +531,7 @@
         ".github/workflows/commits.yml",
         ".github/workflows/platform-negative-signer.yml",
         ".github/workflows/platform.yml",
-        ".github/workflows/release-admission.yml",
-        ".github/workflows/workflows-check.yml"
+        ".github/workflows/release-admission.yml"
       ],
       "resolvedFootprint": null,
       "observedLayers": [
@@ -588,10 +581,6 @@
         {
           "layer": "CI/supply chain",
           "user": ".github/workflows/release-admission.yml"
-        },
-        {
-          "layer": "CI/supply chain",
-          "user": ".github/workflows/workflows-check.yml"
         }
       ],
       "approvedUsers": [
@@ -599,8 +588,7 @@
         ".github/workflows/codeql.yml",
         ".github/workflows/platform-negative-signer.yml",
         ".github/workflows/platform.yml",
-        ".github/workflows/release-admission.yml",
-        ".github/workflows/workflows-check.yml"
+        ".github/workflows/release-admission.yml"
       ],
       "architectureRecord": "docs/architecture/frontend-module-map.md",
       "rulingEvidence": {
@@ -1556,12 +1544,6 @@
           "user": ".github/workflows/probe.yml",
           "pin": "46b06cea07f9e64621fdf066ba77ac6915163d43",
           "layer": "CI/supply chain"
-        },
-        {
-          "file": ".github/workflows/workflows-check.yml",
-          "user": ".github/workflows/workflows-check.yml",
-          "pin": "46b06cea07f9e64621fdf066ba77ac6915163d43",
-          "layer": "CI/supply chain"
         }
       ],
       "callsites": [],
@@ -1589,8 +1571,7 @@
         ".github/workflows/commits.yml",
         ".github/workflows/platform-negative-signer.yml",
         ".github/workflows/platform.yml",
-        ".github/workflows/probe.yml",
-        ".github/workflows/workflows-check.yml"
+        ".github/workflows/probe.yml"
       ],
       "resolvedFootprint": null,
       "observedLayers": [
@@ -46090,8 +46071,8 @@
       "direct": true,
       "uses": [
         {
-          "file": ".github/workflows/workflows-check.yml",
-          "user": ".github/workflows/workflows-check.yml",
+          "file": ".github/workflows/ci.yml",
+          "user": ".github/workflows/ci.yml",
           "pin": "@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667",
           "layer": "CI/supply chain"
         }
@@ -46110,7 +46091,7 @@
         "unavailable": "https://api.github.com/repos/rhysd/actionlint/releases/latest: HTTP 403"
       },
       "allowedUsers": [
-        ".github/workflows/workflows-check.yml"
+        ".github/workflows/ci.yml"
       ],
       "resolvedFootprint": null,
       "observedLayers": [
