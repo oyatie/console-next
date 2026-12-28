@@ -21,10 +21,11 @@ beforeAll(async () => {
       await loadCatalog('ko');
       const read = { isPending: false, isSuccess: true, status: 'success', error: null, data: {}, refetch() {} };
       const items = Array.from({ length: 30 }, (_, n) => ({ id: String(n), label: 'filter ' + n, checked: false, onChange() {} }));
+      const place = { id: 'p', label: 'place', checked: false, onChange() {}, expandLabel: 'open place', onToggleExpand() {}, children: [{ id: 'c', label: 'under it', checked: false, onChange() {} }] };
       function Page() {
         const [landed, setLanded] = useState(false);
         window.land = () => setLanded(true);
-        const rail = h(FilterRail, { label: 'filters', toggleLabel: 'filters', groups: landed ? [{ id: 'all', title: 'all', items }] : [], reset: { label: 'clear', onReset() {} } });
+        const rail = h(FilterRail, { label: 'filters', toggleLabel: 'filters', groups: landed ? [{ id: 'all', title: 'all', items }] : [], org: landed ? { title: 'places', nodes: [place], last: true } : undefined, reset: { label: 'clear', onReset() {} } });
         return h('div', { style: { height: '500px', overflow: 'auto' } }, h(ListRecord, { q: read, head: { title: 'list' }, rail, list: landed ? h('div', { style: { height: '2000px' } }, 'rows') : null }));
       }
       createRoot(document.getElementById('root')).render(h(Page));
@@ -43,13 +44,13 @@ test("below the desktop width the button under the filters stays in view and in 
   await page.evaluate(() => (window as unknown as { land: () => void }).land());
   await element(page.getByText("rows", { exact: true })).toBeVisible();
   expect(await clear.boundingBox()).toEqual(before);
-  // No filter a keyboard goes through comes to rest under it.
+  // Nothing a keyboard goes through comes to rest under it, the arrow of a place included.
   await page.getByRole("checkbox", { name: "filter 0", exact: true }).focus();
-  for (let n = 1; n < 30; n += 1) {
+  const boxes = Array.from({ length: 29 }, (_, n) => page.getByRole("checkbox", { name: `filter ${n + 1}`, exact: true }));
+  for (const stop of [...boxes, page.getByRole("button", { name: "open place", exact: true })]) {
     await page.keyboard.press("Tab");
-    const filter = page.getByRole("checkbox", { name: `filter ${n}`, exact: true });
-    await element(filter).toBeFocused();
-    const box = (await filter.boundingBox())!;
-    expect(box.y + box.height, `filter ${n}`).toBeLessThanOrEqual((await clear.boundingBox())!.y);
+    await element(stop).toBeFocused();
+    const box = (await stop.boundingBox())!;
+    expect(box.y + box.height, String(stop)).toBeLessThanOrEqual((await clear.boundingBox())!.y);
   }
 });

@@ -79,8 +79,8 @@
   padding: 0;
 }
 
-/* A box reached by keyboard comes to rest above the foot that stays in view. */
-.rail :global(.check input) {
+/* A box or an arrow reached by keyboard comes to rest above the foot that stays in view. */
+.rail :is(:global(.check input), .chevBtn) {
   scroll-margin-block-end: calc(var(--control-h) + var(--space-2) * 2);
 }
 
