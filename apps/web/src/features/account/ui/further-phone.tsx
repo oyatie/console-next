@@ -13,12 +13,12 @@ import { KeyValue } from "../../../ui/key-value/key-value";
 import { passkeysQuery } from "../api";
 
 const QrCode = lazy(() => chunk(import("../../../ui/qr-code/qr-code")));
-/** The other phone answers within seconds while its owner holds both. */
-const LOOK_EVERY_MS = 3000;
 
 /** The code another phone scans or types; the dialog closes by itself once that phone has registered. */
 export function FurtherPhone({ code, onClose, onAdded }: { code: components["schemas"]["EnrollHandoffResponse"]; onClose: () => void; onAdded: (id: string) => void }) {
-  const passkeys = useQuery({ ...passkeysQuery, refetchInterval: LOOK_EVERY_MS }).data;
+  // The open dialog holds back what the event stream tells; this one read follows it.
+  const { data: passkeys, isStale, refetch } = useQuery({ ...passkeysQuery, staleTime: Infinity });
+  useEffect(() => { if (isStale) void refetch(); }, [isStale, refetch]);
   const [before] = useState(passkeys);
   const added = before && passkeys?.find(p => !before.some(old => old.id === p.id))?.id;
   useEffect(() => { if (added) onAdded(added); }, [added, onAdded]);
