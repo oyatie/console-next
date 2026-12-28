@@ -69,7 +69,7 @@ test("a second click sets the caret, and a drag marks a part of the amount", asy
 test("back from another window the amount is typed on", async () => {
   const { page } = harness;
   await amount(page).focus();
-  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowRight");
   // A window that loses the front blurs its field and keeps it as the active element.
   await amount(page).evaluate((input) => {
     input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));

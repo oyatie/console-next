@@ -135,7 +135,11 @@ export function NumberField({
   // So it is selected again, but never by touch, where a selection opens the phone's menu over the field.
   const visit = useRef<"key" | "mouse" | "on">("key");
   useLayoutEffect(() => {
-    if (focused && visit.current === "key" && !matchMedia("(pointer: coarse)").matches) inputNode.current?.select();
+    const input = inputNode.current;
+    if (!focused || !input) return;
+    if (visit.current === "key" && !matchMedia("(pointer: coarse)").matches) input.select();
+    // A field left for another window stays the active element: back here the amount is typed on, not over.
+    return () => { visit.current = document.activeElement === input ? "on" : "key"; };
   }, [focused]);
   const effectiveStep = step ?? (variant === "decimal" ? "any" : 1);
   const parsed = parseNumberText(canonical, variant);
@@ -221,7 +225,6 @@ export function NumberField({
         }}
         onClick={({ currentTarget: input }) => {
           if (visit.current === "mouse" && input.selectionStart === input.selectionEnd) input.select();
-          visit.current = "on";
         }}
         onFocus={(event) => {
           setFocused(true);
@@ -230,8 +233,6 @@ export function NumberField({
         }}
         onBlur={(event) => {
           setFocused(false);
-          // Another window came to the front: back here the amount is typed on, not over.
-          visit.current = document.activeElement === event.currentTarget ? "on" : "key";
           onBlur?.(event);
         }}
         onChange={(event) => {
