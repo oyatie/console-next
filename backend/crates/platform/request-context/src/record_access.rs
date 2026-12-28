@@ -5,7 +5,7 @@ use console_platform_authz::access::{AccessSlice, NodeKind, load_access_subject,
 use console_platform_authz::cedar_pbac::actions::command_outcome;
 use console_platform_authz::{
     Action, Feature, Principal, account_scope, authorize, authorize_account_management,
-    authorize_capability, authorize_org_wide, push_account_in_scope,
+    authorize_org_wide, push_account_in_scope,
 };
 use console_platform_db::{DbError, with_org_conn};
 use serde_json::Value;
