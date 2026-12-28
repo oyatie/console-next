@@ -5,10 +5,12 @@ import { draftKey, DEVICE_KEYS, ownerReplaced, syncDraftPrincipal } from "./draf
 
 const X = JSON.stringify(["o1", "x"]);
 const Y = JSON.stringify(["o1", "y"]);
+/** That this build was already loaded anew: nobody's, and it stays. */
+const RELOADED = "console.chunk-reload:https://app.example/assets/index-1.js";
 type Kept = { device?: string[]; tab?: (person: string) => string[]; browser?: (person: string) => string[] };
 /** Every place that writes to the browser's stores, one entry a write: a new one fails here until its key is judged. */
 const WRITERS: Record<string, Kept> = {
-  "apps/web/public/chunk-guard.js": { tab: () => ["console.chunk-reload:state", "console.chunk-reload:/assets/a.js"] },
+  "apps/web/public/chunk-guard.js": { tab: () => ["console.chunk-reload:state", RELOADED] },
   "apps/web/src/auth/idle.ts": { device: ["console.lastInteraction"] },
   "apps/web/src/auth/sign-in-id.ts": { device: ["console.signIn.domains"] },
   "apps/web/src/experience/dom.ts": { device: ["console.experience", "console.experience.source"] },
@@ -70,10 +72,10 @@ test("another person finds nothing of the one before, and keeps what is the devi
   expect([Object.keys(tab), Object.keys(browser)]).toEqual(before);
 
   syncDraftPrincipal(null);
-  expect(Object.keys(tab).filter((key) => !DEVICE_KEYS.has(key))).toEqual([]);
+  expect(Object.keys(tab).filter((key) => !DEVICE_KEYS.has(key))).toEqual([RELOADED]);
 
   syncDraftPrincipal(Y);
-  expect(Object.keys(tab).filter((key) => !DEVICE_KEYS.has(key))).toEqual(["console.draft.principal"]);
+  expect(Object.keys(tab).filter((key) => !DEVICE_KEYS.has(key))).toEqual([RELOADED, "console.draft.principal"]);
   expect(Object.keys(browser).filter((key) => !DEVICE_KEYS.has(key) && !key.includes(Y))).toEqual(["console.draft.principal"]);
   expect(Object.keys(browser)).toEqual(expect.arrayContaining([...device, `console.nav.${Y}`]));
 });
@@ -90,10 +92,9 @@ test("a tab that was somebody else's is known as such while its document lives",
 
 /** regression: a sign-in forgot that the page had been loaded anew for a missing part, so it was loaded once more. */
 test("a sign-in keeps the mark of a reload and drops the form's step kept for it", () => {
-  const built = "console.chunk-reload:https://app.example/assets/index-1.js";
-  const tab = storage([built, "console.chunk-reload:state"]);
+  const tab = storage([RELOADED, "console.chunk-reload:state"]);
   vi.stubGlobal("sessionStorage", tab);
   vi.stubGlobal("localStorage", storage([]));
   syncDraftPrincipal(Y);
-  expect(Object.keys(tab)).toEqual([built, "console.draft.principal"]);
+  expect(Object.keys(tab)).toEqual([RELOADED, "console.draft.principal"]);
 });
