@@ -13,6 +13,23 @@ use console_platform_request_context::current_org;
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
+/// Only accounts of these branches. An employee's account belongs to the branch its person is at home in, since no
+/// invite writes a membership any more; the old memberships decide for an employee without a live home branch and for
+/// an account that belongs to no employee.
+pub(crate) fn push_account_branches(builder: &mut QueryBuilder<Postgres>, branches: Vec<Uuid>) {
+    builder
+        .push("COALESCE((SELECT b.id = ANY(")
+        .push_bind(branches.clone())
+        .push(
+            ") FROM employees e JOIN branches b \
+               ON b.org_id = e.org_id AND b.id = e.home_branch_id AND b.deactivated_at IS NULL \
+             WHERE e.org_id = u.org_id AND e.id = u.employee_id), \
+             EXISTS (SELECT 1 FROM user_branches ub WHERE ub.user_id = u.id AND ub.branch_id = ANY(",
+        )
+        .push_bind(branches)
+        .push(")))");
+}
+
 /// A branch filter never lets a reader infer branch membership from a department.
 /// Both arrays come from the same ordered set of Cedar decisions.
 fn push_departments(builder: &mut QueryBuilder<Postgres>, placements: &[(Uuid, Uuid)]) {
@@ -106,13 +123,7 @@ impl PgOrgStore {
             {
                 let branch_ids: Vec<uuid::Uuid> =
                     branches.iter().map(|branch| *branch.as_uuid()).collect();
-                builder
-                    .push(
-                        "EXISTS (SELECT 1 FROM user_branches ub \
-                         WHERE ub.user_id = u.id AND ub.branch_id = ANY(",
-                    )
-                    .push_bind(branch_ids)
-                    .push("))");
+                push_account_branches(builder, branch_ids);
             } else {
                 builder.push(if scope.is_all() { "TRUE" } else { "FALSE" });
             }
