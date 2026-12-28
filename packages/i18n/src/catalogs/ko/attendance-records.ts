@@ -274,7 +274,7 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.refusal.future_date": "아직 오지 않은 날은 기록할 수 없습니다 · 외근·출장 예정만 입력할 수 있습니다",
   "attendanceRecords.refusal.month_closed": "마감된 달의 결정은 저장하지 않습니다",
   "attendanceRecords.refusal.entry_month_closed": "마감된 달의 값은 저장하지 않습니다",
-  "attendanceRecords.refusal.not_on_roster": "이 날 근태 대상이 아닌 사람입니다 (입사 전 · 퇴직 후 · 다른 사업장)",
+  "attendanceRecords.refusal.not_on_roster": "이 날 근태 대상이 아닌 사람입니다 (입사 전 · 퇴직 후 · 다른 사업장이나 부서)",
   "attendanceRecords.refusal.own_row": "본인 줄은 저장할 수 없습니다 · 다른 담당자가 기록합니다",
   "attendanceRecords.refusal.day_twice": "같은 사람의 같은 날이 저장에 두 번 있습니다 · 하나만 남기십시오",
   "attendanceRecords.refusal.approval_changed": "표시된 뒤 이 저장으로 승인되는 시간이 바뀌었습니다 · 새 값을 확인하고 다시 저장하십시오",

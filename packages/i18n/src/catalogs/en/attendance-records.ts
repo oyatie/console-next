@@ -271,7 +271,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.refusal.future_date": "A day still to come cannot be recorded · only outside work or a trip can be planned",
   "attendanceRecords.refusal.month_closed": "A decision in a closed month is not saved",
   "attendanceRecords.refusal.entry_month_closed": "Values in a closed month are not saved",
-  "attendanceRecords.refusal.not_on_roster": "Not in attendance on this day (before hire, after exit, another workplace)",
+  "attendanceRecords.refusal.not_on_roster": "Not in attendance on this day (before hire, after exit, another workplace or department)",
   "attendanceRecords.refusal.own_row": "You cannot save your own row · another HR worker records it",
   "attendanceRecords.refusal.day_twice": "This person's day is in the save twice · keep one value",
   "attendanceRecords.refusal.approval_changed": "What this save approves changed after it was shown · check the new figure and save again",
