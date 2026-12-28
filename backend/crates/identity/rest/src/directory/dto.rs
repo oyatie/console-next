@@ -133,6 +133,11 @@ pub(crate) struct DirectoryPerson {
     pub(crate) roles: Vec<String>,
     pub(crate) branch_ids: Vec<BranchId>,
     pub(crate) is_active: bool,
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) former_until: Option<Timestamp>,
     pub(crate) is_tenant_ops: bool,
     pub(crate) has_passkey: bool,
     pub(crate) account_status: AccountStatus,
