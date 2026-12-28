@@ -168,6 +168,17 @@ async fn get(service: &Router, path: &str, token: &str) -> (StatusCode, Value) {
     (status, json)
 }
 
+/// One company as the platform's list shows it.
+async fn org_row(h: &Harness, token: &str, org: Uuid) -> Value {
+    let (status, body) = get(&h.service(), "/api/platform/orgs", token).await;
+    assert_eq!(status, StatusCode::OK);
+    let rows = body.as_array().unwrap();
+    rows.iter()
+        .find(|r| r["id"] == org.to_string())
+        .unwrap()
+        .clone()
+}
+
 /// Insert the platform-admin user under the sentinel org so the audit-event
 /// actor FK is satisfiable. Runs as the owner pool role (bypasses RLS).
 async fn seed_platform_admin(pool: &PgPool) -> UserId {
@@ -304,14 +315,7 @@ async fn tenant_list_reports_credential_facts_instead_of_active_flags(pool: PgPo
             .unwrap()
             .ends_with("@facts-tenant")
     );
-    let (status, body) = get(&h.service(), "/api/platform/orgs", &token).await;
-    assert_eq!(status, StatusCode::OK);
-    let row = body
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["id"] == tenant.organization.id.to_string())
-        .unwrap();
+    let row = org_row(&h, &token, tenant.organization.id).await;
     assert_eq!(row["lifecycle"], "CODE_ISSUED");
     assert_eq!(row["code_issued_count"], 1);
     assert_eq!(row["passkey_registered_count"], 0);
@@ -322,26 +326,14 @@ async fn tenant_list_reports_credential_facts_instead_of_active_flags(pool: PgPo
         .execute(&pool)
         .await
         .unwrap();
-    let (_, body) = get(&h.service(), "/api/platform/orgs", &token).await;
-    let row = body
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["id"] == tenant.organization.id.to_string())
-        .unwrap();
+    let row = org_row(&h, &token, tenant.organization.id).await;
     assert_eq!(row["lifecycle"], "OPENED");
     sqlx::query("INSERT INTO legal_entities(org_id,needs_confirmation,created_change_mode) VALUES($1,true,'MIGRATION')")
         .bind(tenant.organization.id)
         .execute(&pool)
         .await
         .unwrap();
-    let (_, body) = get(&h.service(), "/api/platform/orgs", &token).await;
-    let row = body
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["id"] == tenant.organization.id.to_string())
-        .unwrap();
+    let row = org_row(&h, &token, tenant.organization.id).await;
     assert_eq!(row["removable"], false);
     assert_eq!(row["removal_refusal"], "tenant_has_data");
 }

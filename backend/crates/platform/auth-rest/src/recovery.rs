@@ -291,30 +291,22 @@ pub(crate) async fn redeem_recovery(
     insert_audit_event(&mut tx, &signin_audit).await?;
     tx.commit().await.map_err(DbError::Sqlx)?;
 
-    if wants_cookie_transport(&headers) {
+    let cookie = wants_cookie_transport(&headers).then(|| {
         let max_age = (tokens.refresh_expires_at - now).whole_seconds();
-        let cookie = refresh_set_cookie(&tokens.refresh_token, max_age);
-        let response = Json(RecoveryRedeemResponse {
-            access_token: tokens.access_token,
-            refresh_token: None,
-            token_type: "Bearer",
-            refresh_expires_at: tokens.refresh_expires_at,
-            requires_passkey_setup: true,
-            privacy_consent_accepted: tokens.privacy_consent_accepted,
-            cancelled_recovery_request: redemption.cancelled_recovery_request,
-        })
-        .into_response();
-        Ok(with_refresh_cookie(response, cookie))
-    } else {
-        Ok(Json(RecoveryRedeemResponse {
-            access_token: tokens.access_token,
-            refresh_token: Some(tokens.refresh_token),
-            token_type: "Bearer",
-            refresh_expires_at: tokens.refresh_expires_at,
-            requires_passkey_setup: true,
-            privacy_consent_accepted: tokens.privacy_consent_accepted,
-            cancelled_recovery_request: redemption.cancelled_recovery_request,
-        })
-        .into_response())
-    }
+        refresh_set_cookie(&tokens.refresh_token, max_age)
+    });
+    let response = Json(RecoveryRedeemResponse {
+        access_token: tokens.access_token,
+        refresh_token: cookie.is_none().then_some(tokens.refresh_token),
+        token_type: "Bearer",
+        refresh_expires_at: tokens.refresh_expires_at,
+        requires_passkey_setup: true,
+        privacy_consent_accepted: tokens.privacy_consent_accepted,
+        cancelled_recovery_request: redemption.cancelled_recovery_request,
+    })
+    .into_response();
+    Ok(match cookie {
+        Some(cookie) => with_refresh_cookie(response, cookie),
+        None => response,
+    })
 }
