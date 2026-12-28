@@ -66721,8 +66721,8 @@ components:
                 nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the
                 next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension),
                 FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused
-                with 422 pension_under_60 where a birth date is on file and holds while there is none, LEAVE in the months a
-                leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise
+                with 422 pension_under_60 where the birth date on file says the month of the 60th birthday is not over,
+                and holds while there is none, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise
                 asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won)
                 and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the
                 hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then."

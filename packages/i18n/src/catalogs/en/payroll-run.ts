@@ -141,7 +141,7 @@ export const enPayrollRun = {
   "payrollRun.error.no_deliverable_payslips": "No payslip can be issued yet: no one in this run has a linked account to receive it.",
   "payrollRun.error.stale_version": "This run has changed. Check the current figures, then decide.",
   "payrollRun.error.pension_income_insured": "This income is insured even under 60 hours a month. Nothing was saved. Enter the pension base.",
-  "payrollRun.error.pension_month_over": "This person has worked for a month or longer. Nothing was saved. Enter the last day of work, choose another reason or enter the pension base.",
+  "payrollRun.error.pension_month_over": "This person has worked for a month or longer. Nothing was saved. Enter the last working day, choose another reason or enter the pension base.",
   "payrollRun.error.pension_under_60": "By the date of birth on file, the month of this person's 60th birthday is not over. Nothing was saved. Check the date of birth, choose another reason or enter the pension base.",
   "payrollRun.error.already_resolved": "A selected exception has already been resolved. Nothing was saved.",
   "payrollRun.error.preflight_blocked": "Resolve all hard preflight blockers before closing attendance.",

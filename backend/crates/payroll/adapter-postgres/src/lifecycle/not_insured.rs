@@ -120,8 +120,9 @@ pub(super) async fn ask_in_tx(
 }
 
 /// Refuses an answer to such a question that is not one of the reasons, or that the record contradicts: 60 or over
-/// where a birth date is on file, which would have said so itself; short hours with an income that is insured all the
-/// same; and less than a month where the hire date, or without one the answer of the month before, says more. An answer without a reason keeps the one of the year before.
+/// where the birth date on file says the month of the 60th birthday is not over; short hours with an income that is
+/// insured all the same; and less than a month where the hire date, or without one the answer of the month before, says
+/// more. An answer without a reason keeps the one of the year before.
 pub(super) async fn verify_answers(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -132,7 +133,7 @@ pub(super) async fn verify_answers(
     let asked = sqlx::query(concat!(
         "SELECT q.employee_display_name AS name, r.period_end, COALESCE(c.taxable_won, c.gross_won, 0) AS income_won, \
            q.detail->>'last_reason' AS last_reason, \
-           e.birth_date IS NOT NULL AS dated, \
+           COALESCE((e.birth_date + interval '60 years')::date >= date_trunc('month', r.period_end)::date, false) AS under_sixty, \
            COALESCE(e.hire_on + interval '1 month' <= LEAST(r.period_end, e.exit_on) + 1, \
              EXISTS (SELECT 1 FROM payroll_run_exceptions p JOIN payroll_draft_runs a ON a.org_id = p.org_id AND a.id = p.run_id \
                WHERE p.org_id = q.org_id AND p.employee_id = q.employee_id AND p.status = 'CONFIRMED' AND p.resolved_reason = $3 \
@@ -179,7 +180,7 @@ pub(super) async fn verify_answers(
     for row in &asked {
         let contradicted = match insured_from_won {
             Some(from) => row.try_get::<i64, _>("income_won")? >= from,
-            None if reason == "OVER_60" => row.try_get("dated")?,
+            None if reason == "OVER_60" => row.try_get("under_sixty")?,
             None => reason == SHORT_STAY && row.try_get("stayed")?,
         };
         if contradicted {

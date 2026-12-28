@@ -142,7 +142,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.error.no_deliverable_payslips": "임금명세서를 받을 계정이 연결된 직원이 없어 아직 교부할 수 없습니다.",
   "payrollRun.error.stale_version": "급여가 변경되었습니다. 현재 금액을 확인한 뒤 결정하십시오.",
   "payrollRun.error.pension_income_insured": "월 60시간 미만이어도 국민연금에 가입하는 소득입니다. 저장되지 않았습니다. 기준소득월액을 입력하십시오.",
-  "payrollRun.error.pension_month_over": "1개월 이상 근무한 직원입니다. 저장되지 않았습니다. 퇴직일을 입력하거나 다른 사유를 선택하거나 기준소득월액을 입력하십시오.",
+  "payrollRun.error.pension_month_over": "1개월 이상 근무한 직원입니다. 저장되지 않았습니다. 마지막 근무일을 입력하거나 다른 사유를 선택하거나 기준소득월액을 입력하십시오.",
   "payrollRun.error.pension_under_60": "등록된 생년월일로는 60세가 되는 달이 지나지 않은 직원입니다. 저장되지 않았습니다. 생년월일을 확인하거나 다른 사유를 선택하거나 기준소득월액을 입력하십시오.",
   "payrollRun.error.already_resolved": "이미 처리된 예외가 있습니다. 저장되지 않았습니다.",
   "payrollRun.error.preflight_blocked": "사전 점검의 마감 불가 항목을 해소한 뒤 근태 마감을 진행하십시오.",
