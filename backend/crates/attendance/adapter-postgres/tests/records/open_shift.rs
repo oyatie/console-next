@@ -227,9 +227,9 @@ async fn an_open_clock_in_is_missing_on_the_boards_only_once_its_shift_is_over(o
     let counts: Vec<_> = simple
         .groups
         .iter()
-        .map(|g| (g.unit_id, g.rows.len(), g.hidden, g.clocked_in, g.waiting))
+        .map(|g| (g.unit_id, g.people, g.clocked_in, g.waiting))
         .collect();
-    assert_eq!(counts, [(None, 199, 1, 1, 0), (group.unit_id, 1, 0, 0, 0)]);
+    assert_eq!(counts, [(None, 200, 1, 0), (group.unit_id, 1, 0, 0)]);
     for (unit_id, names) in [(None, vec![w.people[0]]), (group.unit_id, vec![])] {
         let part = board_of(unit_id, Some(Folded::ClockedIn)).await.unwrap();
         assert!(part.groups.iter().all(|g| g.unit_id == unit_id));
