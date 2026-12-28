@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What the scheduled run does with due erasures, and who is told when one does not happen.
-use super::every_table_erase::admin_of;
 use super::*;
 
 pub(crate) async fn run_due(h: &Harness) -> i64 {
@@ -110,18 +109,22 @@ async fn a_failed_erasure_is_told_and_never_stops_the_next_company(owner: PgPool
         archive_org(&service, &token, org).await;
         erase::due(&owner, org, *admin.as_uuid()).await;
     }
-    sqlx::query("CREATE TABLE later_module (user_id uuid REFERENCES users(id))")
+    // A table without a company that names a row the sweep deletes. An account would be kept and emptied.
+    sqlx::query("CREATE TABLE later_module (region_id uuid REFERENCES regions(id))")
         .execute(&owner)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO later_module VALUES ($1)")
-        .bind(admin_of(&owner, held).await)
-        .execute(&owner)
-        .await
-        .unwrap();
+    sqlx::query(
+        "WITH region AS (INSERT INTO regions (name, org_id) VALUES ('Region', $1) RETURNING id)
+         INSERT INTO later_module SELECT id FROM region",
+    )
+    .bind(held)
+    .execute(&owner)
+    .await
+    .unwrap();
 
     assert_eq!(run_due(&h).await, 0);
-    let reason = "23503 later_module later_module_user_id_fkey";
+    let reason = "23503 later_module later_module_region_id_fkey";
     assert_eq!(failure(&h, held).await.as_deref(), Some(reason));
     assert_eq!(run_due(&h).await, 1);
     assert!(org_exists(&owner, held).await);

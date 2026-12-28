@@ -11,6 +11,6 @@ type RosterPageProps = { manage: boolean; switcher?: ReactNode; notice?: ReactNo
 export function RosterPage(props: RosterPageProps) {
   const screen = useRosterScreen();
   const can = useCan();
-  const content = useRosterLayout(consoleRosterLayout, { ...props, screen, actions: can("excel_download") && <RosterExport query={screen.r.query} total={screen.r.total} sel={screen.sel} shown={screen.view.shown} exited={screen.status === "EXITED"} /> });
+  const content = useRosterLayout(consoleRosterLayout, { ...props, screen, actions: can("excel_download") && <RosterExport manage={props.manage} query={screen.r.query} total={screen.r.total} sel={screen.sel} shown={screen.view.shown} exited={screen.status === "EXITED"} /> });
   return <Suspense fallback={<ReadSkeleton layout="list" />}>{content}</Suspense>;
 }

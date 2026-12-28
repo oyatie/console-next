@@ -16,13 +16,12 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
 vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: () => true }));
 vi.mock("../../../reference/directory/domain/export", async original => ({ ...await original<typeof import("../../../reference/directory/domain/export")>(), lastPurpose: () => state.last }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => state.navigate }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => state.manage }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ mutate: state.mutate, reset: vi.fn(), isPending: false }) }));
 vi.mock("../../../ui/dialog", () => ({ Dialog: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("../../../ui/button/button", async original => ({ ...await original<typeof import("../../../ui/button/button")>(), Form: ({ children, onSubmit }: { children: ReactNode; onSubmit: () => void }) => { state.submit = onSubmit; return <div>{children}</div>; } }));
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => { state.cursor = 0; state.layout = "directory"; state.last = null; state.manage = true; state.navigate.mockClear(); state.mutate.mockClear(); });
-const render = (query = {}, sel: Selection = NO_SELECTION) => renderToStaticMarkup(<RosterExportDialog query={query} total={2054} sel={sel} shown={["entity", "hired"]} exited={false} close={() => {}} />);
+const render = (query = {}, sel: Selection = NO_SELECTION) => renderToStaticMarkup(<RosterExportDialog manage={state.manage} query={query} total={2054} sel={sel} shown={["entity", "hired"]} exited={false} close={() => {}} />);
 
 /** The columns ticked in the dialog. */
 const ticked = (html: string) => [...html.matchAll(/<input type="checkbox"([^>]*)\/><span><bdi>([^<]*)/g)].filter((m) => m[1]!.includes("checked")).map((m) => m[2]);
@@ -47,7 +46,7 @@ test("more ticked people than one download names leave the whole list, with the 
   expect(html).toContain(`>${t("roster.export.commit", { count: 2054 })}<`);
 });
 test("nothing is offered for download before the list is counted", () => {
-  const button = (total?: number) => renderToStaticMarkup(<RosterExport query={{}} total={total} sel={NO_SELECTION} shown={[]} exited={false} />);
+  const button = (total?: number) => renderToStaticMarkup(<RosterExport manage query={{}} total={total} sel={NO_SELECTION} shown={[]} exited={false} />);
   expect(button()).toContain("disabled");
   expect(button(2)).not.toContain("disabled");
 });

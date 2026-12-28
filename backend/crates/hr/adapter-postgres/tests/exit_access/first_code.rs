@@ -10,9 +10,8 @@ use sqlx::PgPool;
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
-/// Somebody with a login and no role, who never signed in.
-async fn cook(w: &World) -> (Uuid, Uuid) {
-    let employee: Uuid = sqlx::query_scalar(
+async fn job(w: &World) -> Uuid {
+    sqlx::query_scalar(
         "INSERT INTO employees (org_id, company, name, birth_date, employment_status, hire_date, \
                 source_filename, source_sheet, source_row, source_key) \
          VALUES ($1, 'Co', 'Cook', '1990-03-07', 'ACTIVE', '2025-01-02', 'test', 'test', 1, gen_random_uuid()::text) \
@@ -21,7 +20,12 @@ async fn cook(w: &World) -> (Uuid, Uuid) {
     .bind(w.org)
     .fetch_one(&w.owner)
     .await
-    .unwrap();
+    .unwrap()
+}
+
+/// Somebody with a login and no role, who never signed in.
+async fn cook(w: &World) -> (Uuid, Uuid) {
+    let employee = job(w).await;
     let account = sqlx::query_scalar(
         "INSERT INTO users (display_name, roles, org_id, employee_id) VALUES ('Cook', '{}', $1, $2) RETURNING id",
     )
@@ -106,15 +110,15 @@ async fn after_the_last_working_day_no_code_is_made_unless_another_job_goes_on(p
         "{refused:?}"
     );
 
-    let (second, _) = cook(&w).await;
+    // The login's trigger bound its own job; the second job is the same person's.
+    let second = job(&w).await;
     sqlx::query(
-        "WITH person AS (INSERT INTO persons (org_id) VALUES ($1) RETURNING id) \
-         INSERT INTO employee_person_bindings (org_id, employee_id, person_id, actor_id, payload_digest) \
-         SELECT $1, job, person.id, $2, decode(repeat('00', 32), 'hex') FROM person, unnest($3::uuid[]) job",
+        "INSERT INTO employee_person_bindings (org_id, employee_id, person_id, actor_id, payload_digest) \
+         SELECT org_id, $1, person_id, $2, payload_digest FROM employee_person_bindings WHERE employee_id = $3",
     )
-    .bind(w.org)
+    .bind(second)
     .bind(w.ops.user_id.as_uuid())
-    .bind([employee, second])
+    .bind(employee)
     .execute(&w.owner)
     .await
     .unwrap();
