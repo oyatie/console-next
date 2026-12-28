@@ -11,6 +11,7 @@ beforeAll(async () => {
     import { createElement as h } from 'react';
     import { createRoot } from 'react-dom/client';
     import { loadCatalog } from '@console/i18n';
+    import { Dialog } from '/apps/web/src/ui/dialog.tsx';
     import { DateInput } from '/apps/web/src/ui/date/date-input.tsx';
     import { MenuButton } from '/apps/web/src/ui/menu/menu-button.tsx';
     import { PopoverButton } from '/apps/web/src/ui/popover/popover-button.tsx';
@@ -23,6 +24,7 @@ beforeAll(async () => {
       popover: () => h(PopoverButton, { label: 'Open', trigger: 'Open', title: 'Lines' }, () => lines),
       menu: () => h(MenuButton, { label: 'Open', onAction() {}, items: lines.map((_, i) => ({ id: String(i), label: 'Line ' + (i + 1), text: 'Line ' + (i + 1) })) }),
     };
+    popups.dialog = () => h(Dialog, { open: true, title: 'Lines', onClose() {} }, h('div', { 'data-box': '', style: { overflow: 'auto', flex: 'none' } }, line(0)), lines);
     const name = location.search.slice(1);
     const Shown = popups[name] ?? (await import('/apps/web/src/ui/' + name)).default;
     createRoot(document.getElementById('root')).render(h('main', { 'data-ready': '' }, h(Shown), popups[name] ? null : lines));
@@ -37,9 +39,12 @@ async function show(name: string, width: number, height: number) {
   return page;
 }
 
-/** Puts the middle of the page's scroll range under the window, then returns a point of `box` that is in view. */
+/** Turns `box` and what is in it to their end and the page to `box`, then returns a point of it that is in view. */
 async function pointIn(box: Locator) {
-  await box.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await box.evaluate(el => {
+    for (const part of [el, ...el.querySelectorAll("*")]) part.scrollTop = part.scrollHeight;
+    el.scrollIntoView({ block: "center" });
+  });
   return box.evaluate(el => {
     const r = el.getBoundingClientRect();
     return { x: (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2, y: (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2 };
@@ -62,7 +67,7 @@ const boxes: [string, string, number, number][] = [
   ["patterns/register-totals.fixture.tsx", "[class*=registerWrap] tbody", 1440, 420],
 ];
 
-test.each(boxes)("the wheel over a box that cannot turn turns the page: %s %s at %ipx", async (name, box, width, height) => {
+test.each(boxes)("the wheel over a box that cannot turn further turns the page: %s %s at %ipx", async (name, box, width, height) => {
   const page = await show(name, width, height);
   const at = await pointIn(page.locator(box).first());
   await page.mouse.move(at.x, at.y);
@@ -72,7 +77,7 @@ test.each(boxes)("the wheel over a box that cannot turn turns the page: %s %s at
   await expect.poll(top).toBeGreaterThan(before);
 });
 
-test.skipIf(browserEngine() !== chromium).each(boxes)("a finger over a box that cannot turn turns the page: %s %s at %ipx", async (name, box, width, height) => {
+test.skipIf(browserEngine() !== chromium).each(boxes)("a finger over a box that cannot turn further turns the page: %s %s at %ipx", async (name, box, width, height) => {
   const page = await show(name, width, height);
   const at = await pointIn(page.locator(box).first());
   const top = () => page.evaluate(() => scrollY);
@@ -81,6 +86,21 @@ test.skipIf(browserEngine() !== chromium).each(boxes)("a finger over a box that 
   await devtools.send("Input.synthesizeScrollGesture", { ...at, yDistance: -120, gestureSourceType: "touch" });
   await devtools.detach();
   await expect.poll(top).toBeGreaterThan(before);
+});
+
+test("the wheel, and a finger, over a box in a dialog that cannot turn turns the dialog", async () => {
+  const page = await show("dialog", 390, 420);
+  const box = (await page.locator("[data-box]").boundingBox())!, at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const top = () => page.locator(".dialog").evaluate(el => el.scrollTop);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.wheel(0, 30);
+  await expect.poll(top).toBeGreaterThan(0);
+  if (browserEngine() !== chromium) return;
+  await page.locator(".dialog").evaluate(el => { el.scrollTop = 0; });
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Input.synthesizeScrollGesture", { ...at, yDistance: -60, gestureSourceType: "touch" });
+  await devtools.detach();
+  await expect.poll(top).toBeGreaterThan(0);
 });
 
 test("Home and End reach both ends of the page from a row of the pay table", async () => {
