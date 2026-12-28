@@ -8,7 +8,7 @@ import { Button } from "../../../ui/button/button";
 import { signOutEverywhere, signOutHere } from "../api";
 import s from "./account.module.css";
 
-/** Out of this device, or out of all of them: the way to end a phone that is not in one's hand. */
+/** Out of this device, or out of all of them. The passkeys stay: a lost phone signs in again until its key is removed. */
 export function SignOut() {
   const nav = useNavigate();
   const left = () => void nav({ to: "/login" });
