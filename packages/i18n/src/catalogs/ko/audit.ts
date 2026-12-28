@@ -247,6 +247,7 @@ export const koAudit: Record<keyof typeof enAudit, string> = {
   "audit.log.action.access.grant.create": "접근 권한 부여",
   "audit.log.action.access.grant.assign": "접근 권한 부여",
   "audit.log.action.employee.export": "직원 명부 내보내기",
+  "audit.log.action.employee.company_name.compare": "직원의 법인명 자동 정정",
   "audit.log.action.privacy.request.decide": "개인정보 권리 요구 결정",
   "audit.log.action.attendance.close.confirm": "근태 월 마감 확정",
   "audit.log.action.audit.export": "감사 기록 내보내기",

@@ -115,7 +115,7 @@ async fn a_company_name_that_is_not_the_placements_is_right_after_the_job(pool: 
     .unwrap();
     assert_eq!(
         told,
-        vec![serde_json::json!({ "put_right": 1 }); 3],
+        vec![json!({ "put_right": 1, "employee_ids": [f.employee] }); 3],
         "only a finding is recorded"
     );
 }

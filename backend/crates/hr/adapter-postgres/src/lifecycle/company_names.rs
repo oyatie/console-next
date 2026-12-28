@@ -18,7 +18,7 @@ impl HrService {
     pub async fn compare_companies_with_placements(&self) -> u64 {
         let orgs: Result<Vec<Uuid>, sqlx::Error> =
             sqlx::query_scalar("SELECT id FROM platform_list_organizations()")
-                // rls-arming: ok platform_list_organizations() is the SECURITY DEFINER id-only tenant discovery; each comparison below runs under with_org_conn
+                // rls-arming: ok platform_list_organizations() is the SECURITY DEFINER id-only tenant discovery; each comparison below runs under with_audits
                 .fetch_all(&self.pool)
                 .await;
         let orgs = match orgs {
@@ -46,14 +46,16 @@ impl HrService {
     }
 }
 
-/// One tenant's comparison; what it put right is in the audit trail with the number, a day without a finding is not.
+/// One tenant's comparison; the audit trail says how many it put right and whose, the first hundred of them by id. A day
+/// without a finding is not in it.
 async fn name_as_placed(pool: &PgPool, org: OrgId) -> Result<u64, HrError> {
     with_audits::<_, _, HrError>(pool, org, move |tx| {
         Box::pin(async move {
-            let count = name_companies_as_placed(tx, org, ENTITY_UNDECIDED).await?;
-            if count == 0 {
+            let people = name_companies_as_placed(tx, org, ENTITY_UNDECIDED).await?;
+            if people.is_empty() {
                 return Ok((0, Vec::new()));
             }
+            let named = &people[..people.len().min(100)];
             let event = AuditEvent::new(
                 None,
                 AuditAction::new("employee.company_name.compare").map_err(HrError::from_kernel)?,
@@ -64,8 +66,11 @@ async fn name_as_placed(pool: &PgPool, org: OrgId) -> Result<u64, HrError> {
             )
             .with_source(AuditSource::Scheduler)
             .with_org(org)
-            .with_snapshots(None, Some(json!({ "put_right": count })));
-            Ok((count, vec![event]))
+            .with_snapshots(
+                None,
+                Some(json!({ "put_right": people.len(), "employee_ids": named })),
+            );
+            Ok((people.len() as u64, vec![event]))
         })
     })
     .await
