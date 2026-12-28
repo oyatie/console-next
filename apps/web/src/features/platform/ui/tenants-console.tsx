@@ -30,13 +30,14 @@ import {
   type TenantSortField,
   type View,
 } from "../domain/tenants";
-import { ErasedTenant, useOpenTenant } from "./erased-tenant";
+import { ErasedTenant } from "./erased-tenant";
 import { TenantConsoleOverlays, type IssuedTenantCode } from "./tenant-console-overlays";
 import { TenantConsolePanel } from "./tenant-console-panel";
 import { buildTenantColumns, statusesForView, viewForStatuses } from "./tenants-console-data";
 import { TenantsConsoleRail } from "./tenants-console-rail";
 import { useDelayedSearch } from "./use-delayed-search";
 import { useDesktopAutoSelect } from "./use-desktop-auto-select";
+import { useOpenTenant } from "./use-open-tenant";
 import s from "./platform-console.module.css";
 
 const route = getRouteApi("/app/platform");
