@@ -35,6 +35,10 @@ pub fn owner_only_table_allowlist() -> &'static [(&'static str, &'static str)] {
             "retention of the audit rows a removed company left; its tenant is gone, read only by the daily job's function",
         ),
         (
+            "audit_setting_sets",
+            "checksums of the program's default settings, the same for every tenant; reached only through two functions",
+        ),
+        (
             "audit_expiry_marks",
             "how far the daily job emptied a company's audit rows, also after its removal; read only by that job's functions",
         ),

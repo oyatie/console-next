@@ -120,7 +120,8 @@ impl Company {
 
     async fn whole(&self, id: Uuid) -> bool {
         let row: Value = sqlx::query_scalar(
-            "SELECT to_jsonb(a) - 'emptied_at' FROM audit_events a WHERE id = $1",
+            "SELECT to_jsonb(a) - 'emptied_at' || jsonb_build_object('decision_snapshot', audit_decision(setting_set, decision_snapshot))
+               FROM audit_events a WHERE id = $1",
         )
         .bind(id)
         .fetch_one(&self.owner)
@@ -268,3 +269,5 @@ mod acts;
 mod day;
 #[path = "expiry_left.rs"]
 mod left;
+#[path = "settings_once.rs"]
+mod settings_once;
