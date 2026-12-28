@@ -39,7 +39,6 @@ export const documentQuery = (id: string) => get("/api/v1/entity-documents/{id}"
 export const correctionCaseQuery = (id: string) => get("/api/v1/entity-identifier-corrections/{id}", { params: { path: { id } } });
 /** One page of an official code list matching `q` (code or label). */
 export const codesQuery = (key: RefListKey, q: string) => get("/api/v1/ref/lists/{key}/codes", { params: { path: { key }, query: { q } } });
-export const addressQuery = (q: string) => get("/api/v1/ref/address-search", { params: { query: { q } } });
 
 /** Every read an entity or workplace command may change, onboarding's checklist and the org structure included. */
 // A workplace brings its default branch (the employee's home branch) and its place in the org tree.
