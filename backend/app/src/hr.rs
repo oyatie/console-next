@@ -121,7 +121,6 @@ pub const EMPLOYEES_IMPORT_APPLY_PATH_TEMPLATE: &str = "/api/v1/employees/import
 pub const EMPLOYEES_IMPORT_UNPLACED_PATH: &str = "/api/v1/employees/import/unplaced";
 pub const EMPLOYEES_EXPORT_CSV_PATH: &str = "/api/v1/employees/export.csv";
 pub const EMPLOYEE_FACETS_PATH: &str = "/api/v1/employees/facets";
-pub const EMPLOYEE_NAMES_PATH: &str = "/api/v1/employees/names";
 pub const EMPLOYEE_LIFECYCLE_EVENTS_PATH_TEMPLATE: &str = "/api/v1/employees/{id}/lifecycle-events";
 pub const EMPLOYEES_LIFECYCLE_BULK_PATH: &str = "/api/v1/employees/lifecycle-events/bulk";
 pub const EMPLOYEE_LIFECYCLE_EVENT_CANCEL_PATH_TEMPLATE: &str =
@@ -161,7 +160,6 @@ pub const HR_ROUTE_PATHS: &[&str] = &[
     EMPLOYEES_IMPORT_UNPLACED_PATH,
     EMPLOYEES_EXPORT_CSV_PATH,
     EMPLOYEE_FACETS_PATH,
-    EMPLOYEE_NAMES_PATH,
     EMPLOYEE_LIFECYCLE_EVENTS_PATH_TEMPLATE,
     EMPLOYEES_LIFECYCLE_BULK_PATH,
     EMPLOYEE_LIFECYCLE_EVENT_CANCEL_PATH_TEMPLATE,
@@ -244,7 +242,6 @@ pub fn router(state: HrState) -> Router {
         .route(EMPLOYEES_PATH, get(list_employees).post(create_employee))
         .route(EMPLOYEE_DETAIL_PATH_TEMPLATE, get(get_employee_detail))
         .route(EMPLOYEE_FACETS_PATH, get(console_hr_rest::employee_facets))
-        .route(EMPLOYEE_NAMES_PATH, get(console_hr_rest::people_names))
         .route(HR_ORG_CHART_PATH, get(get_hr_org_chart))
         .route(HR_LEAVE_BALANCES_PATH, get(list_leave_balances))
         .route(HR_ATTENDANCE_SUMMARY_PATH, get(list_attendance_summary))

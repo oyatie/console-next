@@ -24,12 +24,13 @@ pub mod exit_guards;
 pub mod fixed_term;
 pub mod job_title;
 pub mod lifecycle_void;
+pub mod people_names;
 pub mod requests;
 pub mod roster_field;
 // --- lane: PEOPLE-B ---
 pub mod data_health;
 mod directory;
-pub use directory::{employee_facets, export_employees_csv, people_names};
+pub use directory::{employee_facets, export_employees_csv};
 
 // --- lane: EMP-CREATE ---
 pub mod registration;

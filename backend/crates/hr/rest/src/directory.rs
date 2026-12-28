@@ -9,7 +9,6 @@ use console_hr_adapter_postgres::HrService;
 use console_hr_adapter_postgres::directory::read_export::ExportPurposeQuery;
 use console_hr_adapter_postgres::directory::read_facets::EmployeeFacets;
 use console_hr_adapter_postgres::directory::read_filters::EmployeeListQuery;
-use console_hr_adapter_postgres::directory::read_names::{PeopleNamesPage, PeopleNamesQuery};
 use console_platform_authz::Principal;
 use futures::StreamExt;
 
@@ -23,16 +22,6 @@ pub async fn employee_facets(
     Query(query): Query<EmployeeListQuery>,
 ) -> Result<Json<EmployeeFacets>, HrApiError> {
     Ok(Json(hr.employee_facets(principal, query).await?))
-}
-
-/// `GET /api/v1/employees/names`: the name, number and place of the people an exit, an appointment
-/// or an account line is about, for a holder who may not read their record.
-pub async fn people_names(
-    State(hr): State<HrService>,
-    Extension(principal): Extension<Principal>,
-    Query(query): Query<PeopleNamesQuery>,
-) -> Result<Json<PeopleNamesPage>, HrApiError> {
-    Ok(Json(hr.people_names(principal, query).await?))
 }
 
 /// `GET /api/v1/employees/export.csv`: the filtered CSV with its purpose

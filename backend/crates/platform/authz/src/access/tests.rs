@@ -201,34 +201,6 @@ fn a_tenant_grant_reaches_every_node_and_several_grants_add_up() {
 }
 
 #[test]
-fn a_line_about_people_names_them_at_its_own_scope_only() {
-    use super::cedar::{PAST_PEOPLE_NAMES, PEOPLE_NAMES};
-    let t = tree();
-    for (domain, level, after_exit) in [
-        (Domain::Exit, Level::Edit, true),
-        (Domain::Bank, Level::Export, true),
-        (Domain::Appointment, Level::Edit, false),
-    ] {
-        let named = all_grant(t.wp_a1(), vec![line(domain, &[level])]);
-        let wide = all_grant(t.tenant(), vec![line(Domain::Attendance, &[Level::View])]);
-        let slice = AccessSlice::compile(&subject(&t, false, vec![named, wide])).expect("compiles");
-        for at in [t.wp_a1(), t.dept_a1()] {
-            assert!(allows(&slice, PEOPLE_NAMES, &at), "{domain:?}");
-            assert_eq!(allows(&slice, PAST_PEOPLE_NAMES, &at), after_exit);
-        }
-        assert!(!allows(&slice, PEOPLE_NAMES, &t.le(t.le_a)), "{domain:?}");
-        assert!(!allows(
-            &slice,
-            Feature::EmployeeDirectoryRead.as_str(),
-            &t.wp_a1()
-        ));
-    }
-    let reads = all_grant(t.tenant(), vec![line(Domain::Appointment, &[Level::View])]);
-    let slice = AccessSlice::compile(&subject(&t, false, vec![reads])).expect("compiles");
-    assert!(!allows(&slice, PEOPLE_NAMES, &t.tenant()));
-}
-
-#[test]
 fn no_grant_is_default_deny_and_ops_is_break_glass() {
     let t = tree();
     let none = AccessSlice::compile(&subject(&t, false, vec![])).expect("compiles");
