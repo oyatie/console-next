@@ -19,6 +19,19 @@ parameters:
   schema:
     type: string
     maxLength: 200
+- name: employee_id
+  in: query
+  required: false
+  description: Only the accounts linked to this employee, closed ones included when `include_inactive` is set.
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: without_role
+  in: query
+  required: false
+  description: Only accounts of employees who never held a role; refused without account management for the whole company.
+  schema:
+    type: boolean
+    default: false
 - name: team
   in: query
   required: false

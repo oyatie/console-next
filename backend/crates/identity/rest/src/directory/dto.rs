@@ -45,6 +45,10 @@ pub(crate) struct DirectoryListRequest {
     #[serde(default)]
     pub(crate) search: Option<String>,
     #[serde(default)]
+    pub(crate) employee_id: Option<Uuid>,
+    #[serde(default)]
+    pub(crate) without_role: bool,
+    #[serde(default)]
     pub(crate) team: Option<String>,
     #[serde(default)]
     pub(crate) branch_id: Option<String>,
@@ -95,6 +99,8 @@ impl DirectoryListRequest {
         Ok(DirectoryListQuery {
             search: normalize_directory_search(self.search.as_deref())
                 .map_err(RestError::from_kernel)?,
+            employee_id: self.employee_id,
+            without_role: self.without_role,
             team,
             branch_id,
             roles,
@@ -402,6 +408,8 @@ mod directory_query_tests {
             team: Some("unknown".to_owned()),
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: None,
             offset: None,
@@ -416,6 +424,8 @@ mod directory_query_tests {
             team: None,
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: Some(10),
             offset: Some(-1),
@@ -430,6 +440,8 @@ mod directory_query_tests {
             team: None,
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: Some(MAX_DIRECTORY_PAGE_LIMIT + 1),
             offset: None,

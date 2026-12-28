@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-query", () => ({
     : { data: reads.error ? undefined : reads.detail ?? q.placeholderData, isSuccess: !reads.error && (reads.detail !== undefined || q.placeholderData !== undefined), isPlaceholderData: !reads.error && reads.detail === undefined, isError: !!reads.error, error: reads.error, refetch: vi.fn() },
 }));
 vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useNavigate: () => vi.fn() }), Link: () => null }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useMayInvite: () => true, useCan: () => () => true }));
 vi.mock("../api", () => ({
   exitCasesQuery: () => ({ read: "cases" }),
   caseQuery: () => ({ read: "case" }),

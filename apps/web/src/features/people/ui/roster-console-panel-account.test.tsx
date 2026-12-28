@@ -6,6 +6,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { RosterPanelTabBody } from "./roster-console-panel-tabs";
 
 vi.mock("@tanstack/react-router", () => ({ Link: () => null, useNavigate: () => vi.fn() }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true, useMayInvite: () => true }));
 beforeAll(() => loadCatalog("en"));
 
 const body = (account: object | undefined, status = "ACTIVE") => renderToStaticMarkup(<RosterPanelTabBody

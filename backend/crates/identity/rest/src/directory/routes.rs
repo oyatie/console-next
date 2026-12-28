@@ -13,7 +13,7 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use console_identity_application::DirectoryListQuery;
-use console_platform_authz::Principal;
+use console_platform_authz::{Action, Feature, Principal, authorize_org_wide};
 
 pub(crate) async fn list_directory_people(
     State(state): State<IdentityRestState>,
@@ -23,6 +23,11 @@ pub(crate) async fn list_directory_people(
 ) -> Result<impl IntoResponse, RestError> {
     let principal = resolve_request_principal(&state, principal, &headers).await?;
     let scope = directory_read_scope(&principal)?;
+    // Who holds a role is not for every reader of the employee list.
+    if request.without_role {
+        authorize_org_wide(&principal, Action::new(Feature::UserManage))
+            .map_err(RestError::from_kernel)?;
+    }
     let page = state
         .store
         .list_directory_for_reader(&principal, &scope, request.into_query()?)
@@ -48,6 +53,8 @@ pub(crate) async fn list_visible_directory_people(
                 &scope,
                 DirectoryListQuery {
                     search: None,
+                    employee_id: None,
+                    without_role: false,
                     team: None,
                     branch_id: None,
                     roles: Vec::new(),

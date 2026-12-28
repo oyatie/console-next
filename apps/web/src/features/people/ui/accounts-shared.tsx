@@ -40,16 +40,16 @@ export function AccountsEmptyState({ model }: { model: AccountsModel }) {
     <EmptyState
       title={t("accounts.noMatch.title")}
       reason={model.q ? t("accounts.noMatch.reason", { q: model.q }) : t("accounts.noMatch.filtered")}
-      actions={model.filtered ? <Button onClick={() => model.set({ inactive: undefined })}>{t("accounts.filter.reset")}</Button> : undefined}
+      actions={model.filtered ? <Button onClick={() => model.set({ inactive: undefined, norole: undefined })}>{t("accounts.filter.reset")}</Button> : undefined}
     />
   );
 }
 
 /** Shared invite composer and issued-code dialog for both Accounts views. */
-export function AccountsOverlays({ model, admin }: { model: AccountsModel; admin: boolean }) {
+export function AccountsOverlays({ model, mayInvite }: { model: AccountsModel; mayInvite: boolean }) {
   return (
     <>
-      {admin && model.sheet?.kind === "invite" && (
+      {mayInvite && model.sheet?.kind === "invite" && (
         <InviteSheet
           employeeId={model.search.employee}
           onClose={() => model.closeSheet()}

@@ -25,11 +25,10 @@ import {
 } from "../api/access-invite";
 import { blankLine, endToWire, missing, ready, startProblem, startToWire, type DraftLine, type Start } from "../domain/grants";
 import type { OrgNode } from "../domain/scope";
-import { lineUntil, refusalText, scopeLabel } from "../present";
+import { refusalText, scopeLabel } from "../present";
 import { GrantLine } from "./grant-line";
-import { StartPick } from "./grant-sheet-parts";
+import { NoRoles, StartPick } from "./grant-sheet-parts";
 import { ScopeSheet } from "./scope-picker";
-import { useLeader } from "./use-leader";
 import { useReasons } from "./use-reasons";
 import accessStyles from "./access.module.css";
 
@@ -69,20 +68,18 @@ export function InviteWithRolesSheet({
   const [tried, setTried] = useState(false);
   const [pickingKey, setPickingKey] = useState<string | null>(null);
 
+  const roles = rolesQ.data?.items ?? [];
   // Setup (owner): an invitee's roles apply at once with no reason asked; only an operating grant picks its start and why.
   const setup = meAccess.data?.phase !== "OPERATING";
   const roots = (tree.data?.entities ?? []) as OrgNode[];
-  const leader = useLeader({ roles: rolesQ.data?.items ?? [], employeeId, roots, rules: cat.data?.scope_kinds ?? [] });
-  const roles = leader.choices;
 
   const atomicInvite = useCommand({
-    run: async (draft: CreateAccessInviteBody, key: string) => {
-      const body = { ...draft, grants: await leader.settle(draft.grants ?? []) };
+    run: async (body: CreateAccessInviteBody, key: string) => {
       const preview = await previewAccessInvite(body);
       if (preview.refused > 0) throw new InviteRefused(preview);
       return createAccessInvite(body, key);
     },
-    verify: async (draft: CreateAccessInviteBody, key) => createAccessInvite({ ...draft, grants: await leader.settle(draft.grants ?? []) }, key),
+    verify: createAccessInvite,
     invalidates: INVITE_WITH_ROLES_INVALIDATES,
     onSuccess: (out) => {
       onIssued({
@@ -98,7 +95,7 @@ export function InviteWithRolesSheet({
     forget: true,
   });
 
-  const setLine = (next: DraftLine) => setLines(lines.map((x) => (x.key === next.key ? leader.fill(x, next) : x)));
+  const setLine = (next: DraftLine) => setLines(lines.map((x) => (x.key === next.key ? next : x)));
   const scoping = lines.find((l) => l.key === pickingKey);
   if (scoping && cat.data) {
     return (
@@ -157,7 +154,7 @@ export function InviteWithRolesSheet({
     t("access.grant.named", {
       role: roles.find((r) => r.id === l.role_id)?.name_ko ?? "",
       scope: scopeLabel(roots, l.scope),
-      until: lineUntil(l.end),
+      until: t("access.until", { date: l.end }),
     }),
   );
 
@@ -179,7 +176,7 @@ export function InviteWithRolesSheet({
       onClose={onClose}
       pending={atomicInvite.isPending}
       error={nonPreviewError}
-      consequence={<span>{consequence}</span>}
+      consequence={consequence}
       blocked={
         accountBlockedWhy
           ? { reason: accountBlockedWhy, press: () => { setTried(true); onTriedAccount(); onFocusInvalid(); } }
@@ -199,7 +196,7 @@ export function InviteWithRolesSheet({
       onSubmit={submit}
     >
       {accountFields}
-      <div className={accessStyles.lines} role="group" aria-labelledby="invite-grant-lines">
+      {rolesQ.isSuccess && !roles.length ? <NoRoles /> : <div className={accessStyles.lines} role="group" aria-labelledby="invite-grant-lines">
         <strong id="invite-grant-lines">{t("access.grant.lines")}</strong>
         {lines.map((l, i) => (
           <GrantLine
@@ -220,7 +217,7 @@ export function InviteWithRolesSheet({
             <Plus size={16} aria-hidden /> {t("access.grant.addLine")}
           </Button>
         </div>
-      </div>
+      </div>}
       {!setup && <StartPick value={start} onChange={setStart} today={today} tried={tried} />}
       {!setup && (
         <ReasonField

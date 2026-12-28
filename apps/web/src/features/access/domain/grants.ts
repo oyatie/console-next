@@ -1,6 +1,6 @@
 // A grant draft (design §2.3(c), contract AccessGrantOpGrant): role × scope × end, several per person under one reason.
-// Only the ready-made leader's role brings a scope and an end; any other line starts empty. The end is the last day it
-// counts, or the chosen NO_END. The wire end is exclusive (RFC 3339).
+// Nothing is preselected, and an explicit grant always ends (design §9.2): the end is the last day it counts. The wire end
+// is exclusive (RFC 3339).
 import { addDays, addMonths } from "../../../ui/date/days";
 import { todayKst } from "../../../lib/pure/today";
 import { sameScope, type Scope } from "./scope";
@@ -12,11 +12,8 @@ export type Missing = "role" | "scope" | "end" | "end_past" | "duplicate";
 export const endPresets = (start: string) =>
   ([["m3", 3], ["m6", 6], ["y1", 12]] as const).map(([id, months]) => ({ id, date: addDays(addMonths(start, months), -1) }));
 
-/** A chosen open end. It sorts after every date, so no line with it counts as past. */
-export const NO_END = "none";
-
-/** The exclusive wire end for a last day (KST midnight after it); null for a chosen open end. */
-export const endToWire = (end: string) => (end === NO_END ? null : `${addDays(end, 1)}T00:00:00+09:00`);
+/** The exclusive wire end for a last day (KST midnight after it). */
+export const endToWire = (end: string) => `${addDays(end, 1)}T00:00:00+09:00`;
 
 /** The last day an exclusive wire end still counts, as a KST date; null = open-ended. */
 export const lastDay = (validTo: string | null | undefined) => (validTo ? todayKst(new Date(Date.parse(validTo) - 1)) : null);

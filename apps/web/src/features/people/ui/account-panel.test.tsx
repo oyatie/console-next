@@ -17,7 +17,7 @@ const state = vi.hoisted(() => ({
 vi.mock("@console/api", async (original) => (await import("./account-link-test-api")).accountLinkApi(await original<object>(), state));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useMayInvite: () => true, useCan: () => () => true }));
 vi.mock("./binding-evidence", () => ({ BindingReviewChip: () => <span data-binding-review />, BindingEvidence: () => null }));
 vi.mock("./use-issue-code", () => ({ useIssueCode: () => ({}) }));
 vi.mock("./account-sign-in-id", () => ({ SignInId: () => null }));

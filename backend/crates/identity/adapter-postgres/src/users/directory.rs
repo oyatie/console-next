@@ -92,6 +92,8 @@ impl PgOrgStore {
             .search
             .map(|s| s.trim().to_ascii_lowercase())
             .filter(|s| !s.is_empty());
+        let employee = query.employee_id;
+        let without_role = query.without_role;
         let team = query.team;
         let roles = query.roles;
         let include_inactive = query.include_inactive;
@@ -144,6 +146,15 @@ impl PgOrgStore {
                         .push(" || '%' ESCAPE '\\')");
                 }
                 builder.push(")");
+            }
+            if let Some(employee) = employee {
+                builder.push(" AND u.employee_id = ").push_bind(employee);
+            }
+            if without_role {
+                builder.push(
+                    " AND u.employee_id IS NOT NULL AND NOT u.is_tenant_ops AND NOT EXISTS (\
+                     SELECT 1 FROM access_grants g WHERE g.org_id = u.org_id AND g.account_id = u.id)",
+                );
             }
             if let Some(team) = team {
                 builder.push(" AND u.team = ").push_bind(team.as_db_str());

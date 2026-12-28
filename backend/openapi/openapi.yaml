@@ -9447,6 +9447,19 @@ paths:
         schema:
           type: string
           maxLength: 200
+      - name: employee_id
+        in: query
+        required: false
+        description: Only the accounts linked to this employee, closed ones included when `include_inactive` is set.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: without_role
+        in: query
+        required: false
+        description: Only accounts of employees who never held a role; refused without account management for the whole company.
+        schema:
+          type: boolean
+          default: false
       - name: team
         in: query
         required: false
@@ -58118,7 +58131,35 @@ components:
           items: *id001
         hr_accounts_with_no_grant:
           type: array
+          deprecated: true
+          description: Every account without a grant, employees included; account_facts tells them apart.
           items: *id001
+        account_facts:
+          type: object
+          description: Accounts by what they lack, without the ops accounts.
+          required:
+          - before_sign_in
+          - grants_ended
+          - no_grant
+          - employees_without_role
+          properties:
+            before_sign_in:
+              type: array
+              description: No passkey yet; the account may stand in another list too.
+              items: *id001
+            grants_ended:
+              type: array
+              description: Held a role and holds none now, because it ran out, was taken away or was deleted.
+              items: *id001
+            no_grant:
+              type: array
+              description: Never held a role, and the account belongs to nobody on the employee list.
+              items: *id001
+            employees_without_role:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Employees who never held a role and use their own pages only.
         line_digests:
           type: object
           additionalProperties:
