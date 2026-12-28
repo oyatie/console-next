@@ -158,7 +158,7 @@ test("ci-ok accepts only exact event/path skips and fails closed on missing clas
   const backendJobs = ["backend", "backend-gates", "backend-tests", "backend-release"];
   for (const event of ["pull_request", "merge_group", "push"]) for (const backend of ["true", "false"]) for (const web of ["true", "false"]) {
     const push = event === "push";
-    const skips = new Set(push ? ["web", "states-plan", "states", ...backendJobs.filter(name => name !== "backend-gates"), "home", "supply-chain"] : ["dev-artifacts"]);
+    const skips = new Set(push ? ["workflows", "web", "states-plan", "states", ...backendJobs.filter(name => name !== "backend-gates"), "home", "supply-chain"] : ["dev-artifacts"]);
     skips.add("cargo-db");
     if (!push || web === "false") skips.add("states-timings");
     if (!push || backend === "false") skips.add("backend-cache");
@@ -423,6 +423,7 @@ test("push consumers import queue reports and caches without promoting backend b
   assert.ok(!dev.steps.some(s => s.with?.name === "d10-backend"));
   assert.ok(dev.steps.some(s => s.uses?.startsWith("actions/cache/save@")));
   assert.ok(dev.steps.some(s => s.with?.name === "${{ needs.affected.outputs.tools }}"));
+  assert.equal(ci.jobs.workflows.if, "${{ !cancelled() && github.event_name != 'push' }}");
   assert.equal(ci.jobs["supply-chain"].if, "github.event_name != 'push'");
   assert.ok(ci.jobs["ci-ok"].steps.some(s => s.with?.name === "ci-proof"));
   const admission = JSON.parse(readFileSync(new URL("../.github/release-admission-policy.json", import.meta.url)));
@@ -521,8 +522,11 @@ test("duplicate browser, compiler and workflow checks retain a merge-gating copy
   assert.doesNotMatch(pkg.scripts["check:static"], /npm run typecheck/);
   assert.match(pkg.scripts.build, /^tsc /);
   assert.match(pkg.scripts["check:static"], /npm run build/);
-  assert.ok(ci.jobs["supply-chain"].steps.some(s => s.name === "actionlint"));
-  assert.ok(ci.jobs["ci-ok"].needs.includes("supply-chain"));
+  const lint = yaml.load(read(".github/workflows/workflows-check.yml"));
+  assert.deepEqual(Object.keys(lint.on), ["workflow_call"]);
+  assert.equal(ci.jobs.workflows.uses, "./.github/workflows/workflows-check.yml");
+  assert.ok(ci.jobs["ci-ok"].needs.includes("workflows"));
+  assert.equal(lint.on.push, undefined);
   const platform = yaml.load(read(".github/workflows/platform.yml"));
   for (const job of Object.values(platform.jobs)) for (const step of job.steps ?? [])
     assert.doesNotMatch(step.run ?? "", /(?:^|[;&|])\s*(?:npx\s+)?actionlint(?:\s|$)/m);

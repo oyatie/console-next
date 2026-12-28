@@ -99,6 +99,14 @@ jobs:
           }
           JS
 
+  workflows:
+    name: Commit and workflow checks
+    # Both jobs take about a minute; one after the other they hold one of the 20 runners a pull request may have at once.
+    needs: [supply-chain]
+    if: ${{ !cancelled() && github.event_name != 'push' }}
+    permissions: {contents: read}
+    uses: ./.github/workflows/workflows-check.yml
+
   cargo-db:
     name: Database tests for Cargo dependency updates
     # Start the four database shards only after the four Rust workers have finished.
@@ -885,9 +893,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  # The commit and workflow checks share this short job, because a pull request may hold 20 runners at once.
   supply-chain:
-    name: Commits, workflows, dependency security and licenses
+    name: Dependency security and licenses
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -901,7 +908,7 @@ jobs:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false, fetch-depth: 0}
+        with: {persist-credentials: false}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .node-version}
       # Reuse approved artifact actions for a cross-run binary cache; only a successful push of this workflow to dev
@@ -968,20 +975,6 @@ jobs:
           path: ${{ env.TOOL_ROOT }}/bin/cargo-*
           retention-days: 90
           if-no-files-found: error
-      - name: Commit grammar and Git history regression tests
-        if: ${{ !cancelled() }}
-        run: node --test scripts/check-commit-subjects.test.mjs
-      - name: Check every new commit subject
-        if: ${{ !cancelled() }}
-        env:
-          COMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          COMMIT_HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-          COMMIT_EVENT: ${{ github.event_name }}
-        run: node scripts/check-commit-subjects.mjs "$COMMIT_BASE" "$COMMIT_HEAD" "$COMMIT_EVENT"
-      # actionlint includes shellcheck.
-      - name: actionlint
-        if: ${{ !cancelled() }}
-        run: docker run --rm -v "${PWD}:/repo" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
 
   dev-artifacts:
     name: Cache proven build artifacts
@@ -1025,7 +1018,7 @@ jobs:
     name: ci-ok
     permissions: {contents: read}
     if: ${{ always() }}
-    needs: [affected, web, states-plan, states, states-timings, backend, backend-gates, backend-tests, backend-release, cargo-db, home, supply-chain, dev-artifacts, backend-cache, release-evidence]
+    needs: [affected, workflows, web, states-plan, states, states-timings, backend, backend-gates, backend-tests, backend-release, cargo-db, home, supply-chain, dev-artifacts, backend-cache, release-evidence]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -235,6 +235,10 @@
       {
         "layer": "CI/supply chain",
         "user": ".github/workflows/release-admission.yml"
+      },
+      {
+        "layer": "CI/supply chain",
+        "user": ".github/workflows/workflows-check.yml"
       }
     ],
     "approvedUsers": [
@@ -242,7 +246,8 @@
       ".github/workflows/codeql.yml",
       ".github/workflows/platform-negative-signer.yml",
       ".github/workflows/platform.yml",
-      ".github/workflows/release-admission.yml"
+      ".github/workflows/release-admission.yml",
+      ".github/workflows/workflows-check.yml"
     ],
     "architectureRecord": "docs/architecture/frontend-module-map.md",
     "rulingEvidence": {
