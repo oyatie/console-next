@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "support/plan.rs"]
+mod plan;
 mod support;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -85,7 +87,8 @@ async fn exact_filters_use_tenant_keyset_indexes(pool: PgPool) {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(conditions.contains(column), "{rendered}");
-        assert!(!rendered.contains("Seq Scan"), "{rendered}");
+        let scans = plan::full_scans(&plan);
+        assert!(scans.is_empty(), "{scans:?} {rendered}");
         assert!(rendered.contains("Index Cond"), "{rendered}");
         eprintln!("{rendered}");
     }
