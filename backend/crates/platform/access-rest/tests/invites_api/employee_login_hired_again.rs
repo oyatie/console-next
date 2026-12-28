@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Somebody hired again gets the login of the time before back with the new code, never a second one.
+//! Who worked here before: hired again they get the login of the time before back with the new code, never a second one.
 use super::*;
 use console_platform_test_support::soft_passkey::SoftKey;
 
@@ -67,4 +67,28 @@ async fn the_new_code_opens_the_login_of_the_time_before(pool: PgPool) {
     // Closed by somebody, it stays closed until somebody opens it.
     assert_eq!(of(&out["left_out"], blocked)["reason"], "STOPPED", "{out}");
     assert_eq!(state(&w, blocked_login).await, (false, true, 1, 1));
+}
+
+/// regression: one such person ended the whole sheet without a code for anybody.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn somebody_past_the_last_day_is_left_out_before_the_exit_is_carried_out(pool: PgPool) {
+    let mut w = world(pool).await;
+    let leaving = employee(&w, "Leaving", Some("1980-01-01")).await;
+    let stays = employee(&w, "Stays", Some("1980-01-01")).await;
+    sqlx::query(
+        "INSERT INTO employee_lifecycle_events (org_id, employee_id, event_type, from_status, to_status, \
+             effective_date, comment, created_by, state) \
+         VALUES ($1, $2, 'TERMINATE', 'ACTIVE', 'EXITED', entity_today() - 1, 'leaves', $3, 'SCHEDULED')",
+    )
+    .bind(w.org)
+    .bind(leaving)
+    .bind(w.ops.as_uuid())
+    .execute(&w.owner)
+    .await
+    .unwrap();
+    let people = json!([{ "employee_id": leaving }, { "employee_id": stays }]);
+    let (status, out) = send(&mut w, people, "logins-past-last-day-0001-key").await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(of(&out["left_out"], leaving)["reason"], "LEFT", "{out}");
+    of(&out["issued"], stays);
 }
