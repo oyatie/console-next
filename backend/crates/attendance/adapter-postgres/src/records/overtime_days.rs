@@ -6,8 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::overtime::{
-    DayLeftOut, OvertimeAction, OvertimeDay, OvertimeDayLeftOut, OvertimeDaysInput,
-    OvertimeDaysReceipt,
+    DayLeftOut, OvertimeDay, OvertimeDayLeftOut, OvertimeDaysInput, OvertimeDaysReceipt,
 };
 use console_attendance_application::records::MAX_CELLS;
 use console_attendance_domain::records::{EntryKind, IntervalReason, Thresholds};
@@ -174,8 +173,7 @@ impl PgAttendanceStore {
             + Send
             + 'static,
     {
-        if cmd.action != OvertimeAction::PostApproved || cmd.days.iter().any(|day| day.minutes == 0)
-        {
+        if cmd.days.iter().any(|day| day.minutes == 0) {
             return Err(Error::Invalid("overtime_decision_invalid"));
         }
         if cmd.days.len() > MAX_CELLS {
