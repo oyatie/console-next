@@ -7,7 +7,7 @@ async fn live_state(pool: &PgPool, account: Uuid, otp: Uuid, family: Uuid) -> se
     sqlx::query_scalar(
         "SELECT jsonb_build_object( \
          'account',(SELECT to_jsonb(a) FROM auth_security.account_state a WHERE account_id=$1), \
-         'otp',(SELECT to_jsonb(b) - 'single_use' - 'redeemed_at' - 'birth_date_tries' - 'starts_at' \
+         'otp',(SELECT to_jsonb(b) - 'single_use' - 'redeemed_at' - 'birth_date_tries' - 'starts_at' - 'adds_passkey' \
             FROM auth_bootstrap_credentials b WHERE id=$2), \
          'family',(SELECT to_jsonb(f) - 'last_activity_at' - 'idle_timeout_minutes' - 'privacy_acceptance' \
             FROM auth_refresh_token_families f WHERE id=$3))",
