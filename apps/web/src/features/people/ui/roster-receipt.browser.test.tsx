@@ -41,7 +41,7 @@ beforeAll(async () => {
         const router = createRouter({routeTree:root.addChildren([app.addChildren([people,away])]),history:createMemoryHistory({initialEntries:['/people?unit=department']})});
         // A person was given a department on another page: the counts kept from the last visit are out of date.
         window.change = async () => { await router.navigate({to:'/away'}); await client.invalidateQueries({refetchType:'none'}); };
-        window.back = () => router.navigate({to:'/people',search:{unit:'department'}});
+        window.back = () => router.navigate({to:'/people',search:{unit:'sales'}});
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
