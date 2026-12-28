@@ -218,6 +218,36 @@ async fn a_manager_of_one_company_sees_which_of_its_people_have_a_login(pool: Pg
         assert!(has(helper.to_string()), "{list}: {page}");
         assert_eq!(page["total"], 2, "{list}: the count follows the same rule");
     }
+
+    // Opening and blocking follow the list: nobody who is shown is "not found", nobody who left can be reached.
+    let account = async |employee: uuid::Uuid| {
+        sqlx::query_scalar::<_, uuid::Uuid>("SELECT id FROM users WHERE employee_id = $1")
+            .bind(employee)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let (inside, outside) = (account(inside).await, account(outside).await);
+    for (id, expected) in [
+        (*moved.as_uuid(), StatusCode::NOT_FOUND),
+        (outside, StatusCode::NOT_FOUND),
+        (*helper.as_uuid(), StatusCode::OK),
+        (inside, StatusCode::OK),
+    ] {
+        let one = format!("/api/v1/users/{id}");
+        let (status, body) = send(&h, "GET", &one, &token, None).await;
+        assert_eq!(status, expected, "{body}");
+        let step_up = fresh_step_up_assertion(&pool, manager, "Manager of one company").await;
+        let block = Some(json!({ "step_up": step_up }));
+        let (status, body) = send(&h, "POST", &format!("{one}/deactivate"), &token, block).await;
+        assert_eq!(status, expected, "{body}");
+        let active: bool = sqlx::query_scalar("SELECT is_active FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(active, expected == StatusCode::NOT_FOUND, "{id}");
+    }
 }
 
 /// Two grants for two companies reach as far as one grant for both.

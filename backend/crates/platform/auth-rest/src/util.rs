@@ -9,10 +9,15 @@ use std::str::FromStr;
 /// (e.g. internal DB errors) pass through unchanged.
 pub(crate) fn forbidden_if_unauthorized(err: RestError) -> RestError {
     if err.status == StatusCode::UNAUTHORIZED {
-        RestError::forbidden("target user is not eligible for a sign-in code")
+        not_eligible()
     } else {
         err
     }
+}
+
+/// One answer for a login that is unknown, blocked or managed by somebody else: it must not say which.
+pub(crate) fn not_eligible() -> RestError {
+    RestError::forbidden("target user is not eligible for a sign-in code")
 }
 
 /// Parse a target's stored role strings into [`Role`]s, rejecting unknown codes.

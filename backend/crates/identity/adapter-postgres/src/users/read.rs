@@ -1,14 +1,14 @@
-use crate::users::directory::push_account_branches;
 use crate::users::rows::fetch_user;
 use crate::users::rows::fetch_user_tx;
 use crate::users::rows_batch::fetch_users_by_ids_tx;
 use crate::users::scope::user_in_scope;
 use crate::{PgOrgError, PgOrgStore};
 use console_identity_application::{UserListQuery, UserPage, UserSummary};
-use console_kernel_core::{BranchId, BranchScope, KernelError, UserId};
+use console_kernel_core::{BranchScope, KernelError, UserId};
 use console_platform_authz::access::{
     AccessSlice, Domain, Level, NodePath, action_group, load_access_subject,
 };
+use console_platform_authz::{manages_employee_tx, push_account_in_scope};
 use console_platform_db::with_org_conn;
 use console_platform_request_context::current_org;
 use sqlx::{Postgres, QueryBuilder, Row, Transaction};
@@ -86,27 +86,17 @@ impl PgOrgStore {
         .await
     }
 
-    /// Employee `id`'s live home branch; `None` when it has none, or no such employee.
-    pub async fn employee_home_branch(
+    /// Whether the person behind `employee` works only inside `scope` ([`manages_employee_tx`]).
+    pub async fn manages_employee(
         &self,
-        id: uuid::Uuid,
-    ) -> Result<Option<BranchId>, PgOrgError> {
+        scope: BranchScope,
+        employee: uuid::Uuid,
+    ) -> Result<bool, PgOrgError> {
         let org = current_org().map_err(KernelError::from)?;
-        let branch: Option<uuid::Uuid> = with_org_conn::<_, _, PgOrgError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(sqlx::query_scalar(
-                    "SELECT b.id FROM employees e JOIN branches b \
-                     ON b.org_id = e.org_id AND b.id = e.home_branch_id AND b.deactivated_at IS NULL \
-                     WHERE e.org_id = $1 AND e.id = $2",
-                )
-                .bind(org.as_uuid())
-                .bind(id)
-                .fetch_optional(tx.as_mut())
-                .await?)
-            })
+        with_org_conn::<_, _, PgOrgError>(&self.pool, org, move |tx| {
+            Box::pin(async move { Ok(manages_employee_tx(tx, org, &scope, employee).await?) })
         })
-        .await?;
-        Ok(branch.map(BranchId::from_uuid))
+        .await
     }
 
     /// List users visible within the caller's branch scope, as one page plus the
@@ -132,19 +122,7 @@ impl PgOrgStore {
             .map(|s| s.trim().to_ascii_lowercase())
             .filter(|s| !s.is_empty());
         let push_filter = move |builder: &mut QueryBuilder<Postgres>| {
-            match &scope {
-                BranchScope::All => {
-                    builder.push("TRUE");
-                }
-                BranchScope::Branches(branches) if branches.is_empty() => {
-                    builder.push("FALSE");
-                }
-                BranchScope::Branches(branches) => {
-                    let branch_ids: Vec<uuid::Uuid> =
-                        branches.iter().map(|b| *b.as_uuid()).collect();
-                    push_account_branches(builder, branch_ids);
-                }
-            }
+            push_account_in_scope(builder, &scope);
             if !include_inactive {
                 builder.push(" AND u.is_active = true");
             }

@@ -1,16 +1,15 @@
 //! Current record authority shared by outcome and conflict metadata readers.
+use console_kernel_core::BranchId;
 use console_kernel_core::personal_data::WORKPLACE_PERSONAL_FIELDS;
-use console_kernel_core::{BranchId, BranchScope};
-use console_platform_authz::access::model::union_branches;
 use console_platform_authz::access::{AccessSlice, NodeKind, load_access_subject, scope_path};
 use console_platform_authz::cedar_pbac::actions::command_outcome;
 use console_platform_authz::{
-    Action, Feature, PermissionLevel, Principal, authorize, authorize_capability,
-    authorize_org_wide, permission_for,
+    Action, Feature, Principal, account_scope, authorize, authorize_account_management,
+    authorize_org_wide, push_account_in_scope,
 };
 use console_platform_db::{DbError, with_org_conn};
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 #[path = "record_access/access.rs"]
@@ -89,19 +88,14 @@ pub async fn may_read(
             return access::may_read(tx, &p, &kind, node).await;
         }
         if kind == "user" {
-            if authorize_capability(&p, Action::new(Feature::UserManage)).is_err() {
+            if authorize_account_management(&p).is_err() {
                 return Ok(false);
             }
-            let branches = match account_scope(&p) {
-                BranchScope::All => None,
-                BranchScope::Branches(branches) => Some(branches.into_iter().map(|id| *id.as_uuid()).collect::<Vec<_>>()),
-            };
-            return Ok(sqlx::query_scalar::<_, bool>(
-                "SELECT EXISTS (SELECT 1 FROM users u WHERE u.org_id=$1 AND u.id=$2
-                  AND ($3::uuid[] IS NULL OR EXISTS (
-                    SELECT 1 FROM user_branches b WHERE b.org_id=u.org_id
-                      AND b.user_id=u.id AND b.branch_id=ANY($3))))",
-            ).bind(org.as_uuid()).bind(node).bind(branches).fetch_one(tx.as_mut()).await?);
+            let mut account = QueryBuilder::<Postgres>::new("SELECT EXISTS (SELECT 1 FROM users u WHERE u.org_id = ");
+            account.push_bind(*org.as_uuid()).push(" AND u.id = ").push_bind(node).push(" AND ");
+            push_account_in_scope(&mut account, &account_scope(&p));
+            account.push(")");
+            return Ok(account.build_query_scalar().fetch_one(tx.as_mut()).await?);
         }
         // Entity readers can hold a legal-entity scope without an all-branch grant.
         let path=match (kind.as_str(),node) {
@@ -207,24 +201,6 @@ pub async fn all_readable(pool: &PgPool, p: &Principal, touched: &Value) -> bool
         }
     }
     true
-}
-
-fn account_scope(p: &Principal) -> BranchScope {
-    let mut scope = if p
-        .roles
-        .iter()
-        .any(|role| permission_for(*role, Feature::UserManage) == PermissionLevel::Allow)
-    {
-        p.branch_scope.clone()
-    } else {
-        BranchScope::none()
-    };
-    for grant in p.effective_feature_grants.iter().filter(|grant| {
-        grant.feature == Feature::UserManage && grant.permission == PermissionLevel::Allow
-    }) {
-        scope = union_branches(&scope, &grant.branch_scope);
-    }
-    scope
 }
 
 /// Apply the same sensitive-field omission as lifecycle history after access changes.

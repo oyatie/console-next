@@ -15,7 +15,7 @@
 
 use console_identity_adapter_postgres::PgOrgStore;
 use console_identity_application::DeactivateUserCommand;
-use console_kernel_core::{OrgId, TraceContext, UserId};
+use console_kernel_core::{BranchScope, OrgId, TraceContext, UserId};
 use console_platform_auth::{RefreshSuccessorKey, RefreshTokenStore, RefreshTokenUseError};
 use console_platform_request_context::CURRENT_ORG;
 use sqlx::PgPool;
@@ -160,6 +160,7 @@ async fn deactivate_revokes_passkeys_and_sessions_as_runtime_role(owner_pool: Pg
         .scope(
             sae,
             store.deactivate_user(DeactivateUserCommand {
+                scope: BranchScope::All,
                 actor: UserId::from_uuid(actor_id),
                 user_id: UserId::from_uuid(user_id),
                 trace: TraceContext::generate(),

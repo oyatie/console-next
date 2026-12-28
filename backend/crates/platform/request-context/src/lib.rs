@@ -33,7 +33,7 @@ pub use commands::{ReadInviteReceipt, SupportsDryRun};
 pub mod conflict;
 pub mod record_access;
 mod refusals;
-pub use refusals::record_refusal;
+pub use refusals::{manages_login, record_refusal};
 pub mod error_i18n;
 mod error_response;
 mod idle;
