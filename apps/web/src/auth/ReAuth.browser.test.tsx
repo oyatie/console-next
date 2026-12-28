@@ -51,7 +51,7 @@ test("a slip's link opened over the sign-in page fills in its code and leaves th
 
 test.each([["session_deactivated", "idle.reauth.deactivated"], ["tenant_inactive", "common.failed.code.tenant_inactive"]] as const)("the sign-in page says why after %s", async (reason, says) => {
   await page.goto(`${served.url}?view=login&ended=${reason}`);
-  await page.getByText(t(says)).waitFor();
+  await expect.poll(() => page.getByText(t(says)).isVisible()).toBe(true);
 });
 
 test("code sign-in focuses the single code field", async () => {
