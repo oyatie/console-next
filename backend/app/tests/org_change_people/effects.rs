@@ -92,7 +92,19 @@ async fn a_move_says_what_follows_from_the_new_place(pool: PgPool) {
     assert_eq!(effect(&report, "WORK_SCHEDULE"), Some(2), "{report}");
     assert_eq!(effect(&report, "INSURANCE_WORKPLACE"), Some(0), "{report}");
 
-    insured(&t, there, 2, None).await;
+    // A corrected number changes no unit: the people there are still insured through the old one.
+    let number = json!({
+        "expected_version": 1, "effective_from": "2026-01-01", "reason_code": "INSURANCE_NUMBER",
+        "insurers": [{ "insurer": "EI", "status": "ESTABLISHED", "mgmt_no": "12345678901",
+                       "established_on": "2026-01-01" }],
+    });
+    let path = format!("/api/v1/workplaces/{there}/insurance");
+    let (status, saved) = t.ops.call("PUT", &path, Some(number)).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let report = check(&t, &id).await;
+    assert_eq!(effect(&report, "INSURANCE_WORKPLACE"), Some(0), "{report}");
+
+    insured(&t, there, 3, None).await;
     let report = check(&t, &id).await;
     assert_eq!(effect(&report, "INSURANCE_WORKPLACE"), Some(2), "{report}");
 }
