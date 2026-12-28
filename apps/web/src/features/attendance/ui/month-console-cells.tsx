@@ -71,8 +71,9 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
       return <GridCellBadge tone="overtime">{t("attendanceRecords.cell.OUTSIDE_WORK")}</GridCellBadge>;
     case "BUSINESS_TRIP":
       return <GridCellBadge tone="overtime">{t("attendanceRecords.cell.BUSINESS_TRIP")}</GridCellBadge>;
+    // At work: once it is missed the mark above says so.
     case "CLOCK_IN_ONLY":
-      return <GridCellBadge tone="blocking">{GLYPH.danger}</GridCellBadge>;
+      return `${hours(cell.segments?.[0]?.start ?? 0)}-`;
     default:
       return null;
   }

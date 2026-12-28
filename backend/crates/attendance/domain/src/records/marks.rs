@@ -85,15 +85,16 @@ pub struct Thresholds {
     pub long_span_minutes: u32,
 }
 
-/// Marks of one person-day. `past` is a day before today (KST): today is
-/// judged only after it ends (A1 "the ruling comes after the work ends").
+/// Marks of one person-day. `over`: what is not there would be there by now. For a day with
+/// nothing recorded that is once the day has ended (A1 "the ruling comes after the work ends"),
+/// for a clock-in alone once nobody leaves that shift any later.
 #[must_use]
 pub fn marks(
     day: DayKind,
     holiday_work: bool,
     recorded: Recorded,
     rec: &Recognition,
-    past: bool,
+    over: bool,
     t: Thresholds,
 ) -> Vec<Mark> {
     let mut out = Vec::new();
@@ -102,8 +103,8 @@ pub fn marks(
     }
     let work_day = day == DayKind::Work || holiday_work;
     match recorded {
-        Recorded::Nothing if past && work_day => out.push(Mark::NoRecord),
-        Recorded::ClockInOnly => out.push(Mark::MissingOut),
+        Recorded::Nothing if over && work_day => out.push(Mark::NoRecord),
+        Recorded::ClockInOnly if over => out.push(Mark::MissingOut),
         Recorded::Absent if work_day => out.push(Mark::Absent),
         // Hours carry the minutes late, early and away as entered, never a clock-in.
         Recorded::Declared { holiday } => {
@@ -255,10 +256,22 @@ mod tests {
                 false,
                 Recorded::ClockInOnly,
                 &worked,
-                false,
+                true,
                 T
             ),
             vec![Mark::MissingOut]
+        );
+        assert!(
+            marks(
+                DayKind::Work,
+                false,
+                Recorded::ClockInOnly,
+                &worked,
+                false,
+                T
+            )
+            .is_empty(),
+            "still at work"
         );
         assert_eq!(
             marks(DayKind::Work, false, Recorded::Absent, &worked, true, T),

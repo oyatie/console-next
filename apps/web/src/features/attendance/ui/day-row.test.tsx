@@ -31,3 +31,15 @@ test.each(["LATE", "EARLY_OUT"] as const)("%s is named once in the status senten
   expect(text.split(t(`attendanceRecords.mark.${mark}`))).toHaveLength(2);
   expect(text).toContain("5분");
 });
+
+test.each([
+  ["at work", { entry: { kind: "CLOCK_IN_ONLY", segments: [{ start: 480, end: 481 }] } }, "attendanceRecords.board.out"],
+  ["nothing recorded yet today", {}, "attendanceRecords.board.record"],
+] as const)("%s: the time is typed in place, and nothing is marked as missing", (_, day, label) => {
+  const row = { employee_id: "person", name: "Person", own: false, month_state: { state: "OPEN" },
+    day: { date: "2026-10-04", plan: { kind: "WORK", holiday_work: false }, marks: [], recognition: { recorded: 0, recognised: 0 }, ...day } } as unknown as BoardRow;
+  const html = renderToStaticMarkup(<DayRow row={row} grammarHintId={grammarHintId} onDraft={() => {}} onOpen={() => {}} onAssign={() => {}} />);
+  expect(html).toContain(t(label, { name: "Person" }));
+  expect(html).not.toContain("<strong>");
+  expect(html).not.toContain(t("attendanceRecords.board.fine", { recognised: "0:00" }));
+});

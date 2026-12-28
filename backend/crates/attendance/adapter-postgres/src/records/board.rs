@@ -276,7 +276,7 @@ impl PgAttendanceStore {
                         let open = q.unit_id.is_some() && q.unit_id == p.unit;
                         if counted == Counted::DayOff {
                             g.rest += 1;
-                        } else if row.day.marks.is_empty() {
+                        } else if counted == Counted::Subject && row.day.marks.is_empty() {
                             g.normal += 1;
                         }
                         if (q.all_rows && !q.issues_only) || open || !row.day.marks.is_empty() {

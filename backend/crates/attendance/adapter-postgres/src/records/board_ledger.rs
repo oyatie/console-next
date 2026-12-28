@@ -2,7 +2,7 @@
 //! Where the day board puts a person-day: its part of the partition ledger, and whether its group counts it.
 
 use console_attendance_application::records_read::{DayRead, Ledger};
-use console_attendance_domain::records::EntryKind;
+use console_attendance_domain::records::{EntryKind, Mark};
 use console_attendance_domain::schedule::DayKind;
 
 use super::day::owes_schedule;
@@ -14,6 +14,8 @@ pub(super) enum Counted {
     OnLeave,
     /// A day off, counted in `rest`.
     DayOff,
+    /// Not over yet for this person, counted in `pending`: neither normal nor missing.
+    Pending,
     /// In any other part.
     Subject,
 }
@@ -40,8 +42,13 @@ pub(super) fn classify(l: &mut Ledger, judged: bool, d: &DayRead) -> Counted {
             l.people += 1;
             return Counted::DayOff;
         }
-        (_, None) if !judged => &mut l.pending,
-        (_, None) => &mut l.no_record,
+        (_, None) if judged => &mut l.no_record,
+        // Nothing yet today, or at work: judged once the day or the shift is over.
+        (_, None | Some(EntryKind::ClockInOnly)) if !d.marks.contains(&Mark::MissingOut) => {
+            l.pending += 1;
+            l.people += 1;
+            return Counted::Pending;
+        }
         (_, Some(EntryKind::ClockInOnly)) => &mut l.missing_out,
         (_, Some(EntryKind::Absent)) => &mut l.absent,
         (_, Some(EntryKind::OutsideWork)) => &mut l.outside,
