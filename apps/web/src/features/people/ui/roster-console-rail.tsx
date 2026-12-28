@@ -34,8 +34,8 @@ export function RosterConsoleRail({
   resetAll,
   phoneTools,
 }: {
-  /** Undefined until the entities read answers: the rail's sections wait for it, so the affiliation tree heading them never
-   * lands above sections already drawn. */
+  /** Undefined until the entities and the counts have answered: the rail's sections wait for them, so the affiliation tree
+   * heading them never lands, or grows, above sections already drawn. */
   places: readonly Place[] | undefined;
   facets: EmployeeFacets | undefined;
   unit: string | null | undefined;
