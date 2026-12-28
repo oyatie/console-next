@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use super::should_erase;
 use console_platform_test_support::governed_erase;
 
 use console_kernel_core::OrgId;
@@ -8,6 +9,17 @@ use console_platform_provisioning::PlatformProvisioner;
 use console_platform_test_support::{runtime_role_pool, seed_org_and_super_admin};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
+
+#[test]
+fn a_release_api_never_erases_and_a_single_process_build_needs_the_connection() {
+    for connected in [false, true] {
+        for single_process in [false, true] {
+            assert!(should_erase(true, single_process, connected));
+        }
+        assert!(!should_erase(false, false, connected));
+        assert_eq!(should_erase(false, true, connected), connected);
+    }
+}
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn idle_worker_recovers_distinct_organizations_with_the_same_ledger_sequence(owner: PgPool) {
