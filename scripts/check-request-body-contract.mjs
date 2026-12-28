@@ -256,6 +256,10 @@ function rustFilePrelude(source) {
   };
 }
 
+// Characters the scanner copies unread, taken as one run: no delimiter, comma, quote or slash, and no r, b or c
+// that could open a raw string.
+const PLAIN_RUN = /(?:[^/"'()[\]{},rbc]|r(?!["#])|[bc](?!r))+/y;
+
 export function scanRustSyntax(source, {
   start = 0,
   rootDelimiter = null,
@@ -282,6 +286,14 @@ export function scanRustSyntax(source, {
   }
 
   for (let index = start; index < source.length;) {
+    PLAIN_RUN.lastIndex = index;
+    const run = PLAIN_RUN.exec(source)?.[0];
+    if (run) {
+      append(run);
+      project(run);
+      index += run.length;
+      continue;
+    }
     const character = source[index];
     const next = source[index + 1];
 
@@ -621,8 +633,9 @@ function moduleScopes(
     ? dirname(absoluteFile)
     : join(dirname(absoluteFile), fileStem);
   const visit = (start, end, modulePath, conditional, moduleDirectory, insideInline) => {
-    const surface = Array(end - start).fill(" ");
     const scopeHead = moduleScopeHead(source, projection, start, end, file, modulePath);
+    // Always as long as the part already walked, so an offset in the module is an offset in it.
+    let surface = " ".repeat(scopeHead.cursor - start);
     const scopeConditional = conditional || scopeHead.conditional;
     let itemStart = scopeHead.cursor;
     for (let index = scopeHead.cursor; index < end;) {
@@ -632,10 +645,9 @@ function moduleScopes(
         if (!group.valid || group.closing >= end) {
           throw new Error(`cannot scan Rust module scope ${file}: ${group.error ?? "delimiter escapes module"}`);
         }
-        surface[index - start] = character;
-        surface[group.closing - start] = projection[group.closing];
+        let contents = " ".repeat(group.closing - index - 1);
         if (character === "{") {
-          const head = surface.slice(itemStart - start, index - start).join("");
+          const head = surface.slice(itemStart - start);
           const authoredHead = source.slice(itemStart, index);
           const inlineModule = moduleHead(authoredHead, head, file, "{");
           let useStart = skipProjectedWhitespace(head, 0);
@@ -662,19 +674,17 @@ function moduleScopes(
               true,
             );
           } else if (useGroup) {
-            const contents = projection.slice(index + 1, group.closing);
-            for (let offset = 0; offset < contents.length; offset += 1) {
-              surface[index + 1 - start + offset] = contents[offset];
-            }
+            contents = projection.slice(index + 1, group.closing);
           }
           if (!useGroup) itemStart = group.closing + 1;
         }
+        surface += character + contents + projection[group.closing];
         index = group.closing + 1;
         continue;
       }
-      surface[index - start] = character;
+      surface += character;
       if (character === ";") {
-        const projectedHead = surface.slice(itemStart - start, index + 1 - start).join("");
+        const projectedHead = surface.slice(itemStart - start);
         const authoredHead = source.slice(itemStart, index + 1);
         const declaration = moduleHead(authoredHead, projectedHead, file, ";");
         if (declaration) {
@@ -690,20 +700,19 @@ function moduleScopes(
       }
       index += 1;
     }
-    const joined = surface.join("");
-    if (/#\s*!/.test(joined)) {
+    if (/#\s*!/.test(surface)) {
       throw new Error(`Rust shebang or inner attribute outside the start of a module in ${file}`);
     }
     const imports = [];
     USE.lastIndex = 0;
     let useMatch;
-    while ((useMatch = USE.exec(joined)) !== null) imports.push(...parseUseTree(useMatch[1]));
+    while ((useMatch = USE.exec(surface)) !== null) imports.push(...parseUseTree(useMatch[1]));
     const reexports = [];
     PUB_USE.lastIndex = 0;
-    while ((useMatch = PUB_USE.exec(joined)) !== null) {
+    while ((useMatch = PUB_USE.exec(surface)) !== null) {
       for (const binding of parseUseTree(useMatch[2])) reexports.push({ ...binding, public: !useMatch[1] });
     }
-    scopes.push({ start, end, modulePath, surface: joined, imports, reexports, conditional: scopeConditional });
+    scopes.push({ start, end, modulePath, surface, imports, reexports, conditional: scopeConditional });
   };
   visit(rootStart, source.length, rootModulePath, rootConditional, rootModuleDirectory, false);
   return { scopes, outlined };
@@ -1943,9 +1952,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`request body contract gate FAILED: ${report.findings.length} finding(s), `
       + `resolved ${report.resolved}, skipped ${report.skipped}, enum-resolved ${report.enumResolved}, `
       + `enum-skipped ${report.enumSkipped}`);
-    process.exit(1);
-  }
-  if (!json) {
+    process.exitCode = 1; // process.exit would cut a report longer than the pipe takes at once
+  } else if (!json) {
     console.log(`request body contract gate passed (resolved ${report.resolved}, skipped ${report.skipped})`);
     console.log(`request body census ${report.population}; enum candidates ${report.enumCandidates}, `
       + `resolved ${report.enumResolved}, skipped ${report.enumSkipped}`);
