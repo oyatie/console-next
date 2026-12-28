@@ -28,8 +28,8 @@ const write = (changes: Record<string, unknown>, actor_name: string) => {
   ledger.unshift(...Object.keys(changes).map((field) => ({ field, recorded_at: at(), actor_name })));
 };
 const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-/** The server's plain refusal: who wrote last, and the keys of that audit line in place of the record's fields. */
-const refuse = (code: string) => answer(409, { error: { code, message: "", last_change: { actor_name: ledger[0]?.actor_name ?? null, actor_kind: "TENANT_USER", recorded_at: ledger[0]?.recorded_at ?? null, fields: ["applied", "pending", "reason_code"], audit_id: null, redacted: !ledger[0] } } });
+/** The server's plain refusal tells its newest audit line on the person: here an older one, as after a file changed the record. */
+const refuse = (code: string) => answer(409, { error: { code, message: "", last_change: { actor_name: "Registrar", actor_kind: "TENANT_USER", recorded_at: "2026-09-03T00:00:00Z", fields: ["applied", "pending", "reason_code"], audit_id: null, redacted: false } } });
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
@@ -168,15 +168,14 @@ test("the question says the field was changed only where that is known", async (
   expect(changedBy(await refusal(save(opened, { base_pay: 1 })))).toBe(t("empCard.conflict.head"));
 });
 
-test.each([["another field", { name_en: "Yi" }], ["the same field", { phone: "7503" }]])("while the ledger is closed, a colleague's change to %s stops the save and asks, naming who and not which field; read again, it is saved", async (_, theirs) => {
+test.each([["another field", { name_en: "Yi" }], ["the same field", { phone: "7503" }]])("while the ledger is closed, a colleague's change to %s stops the save and asks, naming nobody; read again, it is saved", async (_, theirs) => {
   released = false;
   const opened = at();
   write(theirs, COLLEAGUE);
   const e = await refusal(save(opened, { phone: "7403" }));
   expect(isStale(e)).toBe(true);
-  const told = t("empCard.conflict.headOf", { actor: COLLEAGUE, at: fmtDateTime(at()) });
-  expect(conflictHead(e, "Phone")).toBe(told);
-  expect(changedBy(e)).toBe(told);
+  expect(conflictHead(e, "Phone")).toBe(t("empCard.conflict.head"));
+  expect(changedBy(e)).toBe(t("empCard.conflict.head"));
   // A form of several fields then asks about each one typed, whatever the newest audit line happens to hold.
   expect(staleFields(e)).toEqual([]);
   expect(record).toMatchObject({ phone: "7000", ...theirs });
