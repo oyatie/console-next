@@ -22,7 +22,9 @@ beforeAll(async () => {
       import { Composer } from '/apps/web/src/ui/composer/composer.tsx';
       import { DateField } from '/apps/web/src/ui/date/date-field.tsx';
       import { Field, TextInput } from '/apps/web/src/ui/field/field.tsx';
+      import { PathPicker } from '/apps/web/src/ui/path-picker/path-picker.tsx';
       import { ServerPicker } from '/apps/web/src/ui/server-picker/server-picker.tsx';
+      import { UnitTarget } from '/apps/web/src/features/people/ui/transfer-target.tsx';
       import '/apps/web/src/app.css';
       await loadCatalog('ko');
       function Waits({ layout, pressed, loading }) {
@@ -41,10 +43,17 @@ beforeAll(async () => {
           h(Field, { label: 'Extra', required: false }, p => h(TextInput, p)),
           h(Field, { label: 'Closed', required: true }, p => h(TextInput, { ...p, disabled: true })));
       }
+      const team = { id: 't', name: 'Team', kind: 'TEAM', status: 'ACTIVE', headcount: 2 };
+      function Places() {
+        const [where, setWhere] = useState(''), [bank, setBank] = useState('');
+        return h(Composer, { layout: 'inline', headingLevel: 3, commitId: 'commit', title: 'Places', action: { kind: 'appointment', mode: 'schedule' }, onSubmit: () => false, incomplete: !where || !bank },
+          h(UnitTarget, { label: 'Where', units: [team], options: [{ unit: team, entity: 'Company', entityId: null, workplaceId: null, site: '' }], value: where, onChange: setWhere }),
+          h(Field, { label: 'Bank', required: true }, p => h(PathPicker, { ...p, label: 'Bank name', options: [{ id: 'h', text: 'Harbour' }], value: bank, onChange: setBank, placeholder: 'Find', openLabel: 'Open' })));
+      }
       function App() {
         const [shown, setShown] = useState(null);
         window.show = setShown;
-        return h('main', null, h('h1', { id: 'open' }, 'Record'), shown && h(Waits, { key: shown.layout, ...shown }));
+        return h('main', null, h('h1', { id: 'open' }, 'Record'), shown && (shown.places ? h(Places) : h(Waits, { key: shown.layout, ...shown })));
       }
       const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
       createRoot(document.getElementById('root')).render(h(RouterContextProvider, { router }, h(App)));
@@ -93,6 +102,21 @@ test.each([["drawer", 1440], ["drawer", 390], ["page", 1440], ["inline", 1440]] 
 test("what a press found missing is announced", async () => {
   await show("drawer", true);
   await element(page.getByRole("status").filter({ hasText: t("composer.missing", { fields: "Kind, Items, Person, Date, Memo, Told" }) })).toBeVisible();
+});
+
+// The label of such a picker stands outside it: over it, or tied to its box.
+test("a place or a bank still to be chosen is named, and its box says that it is needed", async () => {
+  await put({ places: true });
+  const commit = page.locator("#commit"), box = (name: RegExp) => page.getByRole("combobox", { name });
+  const waits = (fields: string) => element(commit).toHaveAccessibleDescription(fields && t("composer.missing", { fields }));
+  await waits("Where, Bank");
+  for (const picker of [box(/^Where/), box(/^Bank/)]) await element(picker).toHaveJSProperty("required", true);
+  await box(/^Where/).fill("Team");
+  await page.getByRole("option", { name: /Team/ }).click();
+  await waits("Bank");
+  await box(/^Bank/).fill("Harbour");
+  await page.getByRole("option", { name: "Harbour" }).click();
+  await waits("");
 });
 
 // A menu that opened the form keeps everything else shut until it has gone, and the lists of a form can come later.

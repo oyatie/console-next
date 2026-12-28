@@ -68,6 +68,7 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
   ];
   const picker = (id?: string) => <PathPicker
     id={id}
+    required={required}
     dense={dense}
     label={label}
     options={options}
