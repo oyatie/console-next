@@ -10,7 +10,7 @@ import { fmtDateTime } from "@console/i18n/format";
 import { ChevronRight } from "lucide-react";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { BenefitCatalogLink } from "../../../reference/benefits/ui/benefit-catalog-link";
-import { settingsQuery } from "../../../reference/settings/api";
+import { settingsForEntityQuery, settingsQuery } from "../../../reference/settings/api";
 import { canOpenOvertimeSettings, settingsViews, type SettingsView } from "../../../shell/settings-views";
 import { useSettingsHostedLinks, type SettingsHostedLink } from "../../../shell/use-settings-views";
 import { QueryState } from "../../../lib/react/query-state";
@@ -51,8 +51,9 @@ export function SettingsHub() {
   const hosted = useSettingsHostedLinks();
   const router = useRouter();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { section?: string };
-  const section = parseSettingsSection(search.section);
+  const search = useSearch({ strict: false }) as { section?: string; key?: string; entity?: string };
+  const focus = search.key ? { key: search.key, entity: search.entity } : undefined;
+  const section = focus ? (focus.entity ? "workplace" : settingSectionOf(focus.key)) : parseSettingsSection(search.section);
   const routes = Object.values(router.routesByPath);
   const rows = settingsViews(routes, access.data);
   return (
@@ -62,6 +63,7 @@ export function SettingsHub() {
       showOvertime={canOpenOvertimeSettings(routes, access.data)}
       interactive
       section={section}
+      focus={focus}
       onSelectSection={(next) => {
         void navigate({
           to: "/settings",
@@ -81,6 +83,7 @@ export function SettingsHubView({
   showOvertime = false,
   interactive = false,
   section = "overview",
+  focus,
   onSelectSection,
 }: {
   rows: readonly SettingsView[];
@@ -88,11 +91,14 @@ export function SettingsHubView({
   showOvertime?: boolean;
   interactive?: boolean;
   section?: SettingSectionId;
+  /** The setting a link opened the page for, and the scope it was changed at. */
+  focus?: { key: string; entity?: string };
   onSelectSection?: (section: SettingSectionId) => void;
 }) {
   const isDesktop = useIsDesktop();
   const approvalPoliciesUi = useReleaseToggle("approval-policies-ui");
-  const settings = useQuery({ ...settingsQuery, enabled: joinLate(interactive && section !== "overview") });
+  const reading = joinLate(interactive && section !== "overview");
+  const settings = useQuery({ ...settingsQuery, enabled: reading });
   const [inspecting, setInspecting] = useState<InspectState | null>(null);
   const [dismissedSection, setDismissedSection] = useState<SettingSectionId | null>(null);
   const [editing, setEditing] = useState<EditState | null>(null);
@@ -117,11 +123,16 @@ export function SettingsHubView({
   };
 
   const isCategorySection = section === "approvals" || section === "operations" || section === "privacy";
-  const autoInspectEntry =
-    isDesktop && interactive && isCategorySection && dismissedSection !== section
-      ? settings.data?.items.find((entry) => entry.key !== "display.experience" && settingSectionOf(entry.key) === section) ?? null
-      : null;
-  const activeInspect = inspecting ?? (autoInspectEntry ? { entry: autoInspectEntry, scopeEntityId: null } : null);
+  const scope = inspecting ? inspecting.scopeEntityId : focus?.entity ?? null;
+  const scoped = useQuery({ ...settingsForEntityQuery(scope), enabled: reading });
+  const autoInspectEntry = !interactive || dismissedSection === section
+    ? undefined
+    : focus
+      ? scoped.data?.items.find((entry) => entry.key === focus.key)
+      : isDesktop && isCategorySection
+        ? settings.data?.items.find((entry) => entry.key !== "display.experience" && settingSectionOf(entry.key) === section)
+        : undefined;
+  const activeInspect: InspectState | null = inspecting ?? (autoInspectEntry ? { entry: autoInspectEntry, scopeEntityId: scope } : null);
 
   const renderPanel = () => {
     if (!interactive || section === "overview") {
@@ -136,6 +147,7 @@ export function SettingsHubView({
         <Suspense fallback={null}>
           <WorkplaceScopePanel
             selectedKey={activeInspect?.entry.key}
+            initialScope={focus?.entity}
             onInspect={(entry, scopeEntityId, scopeLabel) => {
               setDismissedSection(null);
               setInspecting({ entry, scopeEntityId, scopeLabel });
@@ -182,9 +194,7 @@ export function SettingsHubView({
   };
 
   const latestInspectedEntry = activeInspect
-    ? (activeInspect.scopeEntityId == null
-        ? settings.data?.items.find((item) => item.key === activeInspect.entry.key) ?? activeInspect.entry
-        : activeInspect.entry)
+    ? scoped.data?.items.find((item) => item.key === activeInspect.entry.key) ?? activeInspect.entry
     : null;
 
   return (
@@ -251,7 +261,7 @@ export function SettingsHubView({
                   <PolicyInspector
                     entry={latestInspectedEntry}
                     scopeEntityId={activeInspect?.scopeEntityId ?? null}
-                    canChange={Boolean(settings.data?.can_change ?? true)}
+                    canChange={Boolean(scoped.data?.can_change ?? true)}
                     onEdit={() =>
                       setEditing({
                         entry: latestInspectedEntry,

@@ -3,7 +3,7 @@ import { platform } from "./platform";
 import { requestDeadline } from "./request-deadline";
 
 export type TokenPair = components["schemas"]["TokenPairResponse"];
-type ErrorBody = components["schemas"]["ErrorBody"]["error"] & { operation_id?: string; original_operation_id?: string; refusals?: Refusal[]; details?: Record<string, unknown>; last_change?: LastChange | null };
+type ErrorBody = components["schemas"]["ErrorBody"]["error"] & { operation_id?: string; original_operation_id?: string; refusals?: Refusal[]; details?: Record<string, unknown>; earliest_effective_from?: string; last_change?: LastChange | null };
 /** One refused item of an all-or-nothing batch (bulk_lifecycle_refused). */
 export type Refusal = { employee_id: string; code: string; message: string };
 /** One refused input of a refusal (`error.errors[]`): which field and the domain code why. */
@@ -28,6 +28,8 @@ export type ErrorExtras = {
   errors?: FieldError[];
   /** The refusal's facts by name (`error.details`), e.g. the lock that refused a dated write. */
   details?: Record<string, unknown>;
+  /** The first moment a dated change is accepted for (`error.earliest_effective_from`). */
+  earliest?: string;
   /** The server's `Retry-After` (a 503 shed or a 429), in milliseconds from when it answered. */
   retryAfterMs?: number;
   /** The transport's original intent key, preserved when its outcome is unknown. */
@@ -50,6 +52,7 @@ export class ApiError extends Error {
   readonly supportRefAt?: string;
   readonly errors: FieldError[];
   readonly details: Record<string, unknown>;
+  readonly earliest?: string;
   readonly retryAfterMs?: number;
   readonly requestKey?: string;
   readonly lastChange?: LastChange;
@@ -72,6 +75,7 @@ export class ApiError extends Error {
     this.supportRefAt = extras.supportRefAt;
     this.errors = extras.errors ?? [];
     this.details = extras.details ?? {};
+    this.earliest = extras.earliest;
     this.retryAfterMs = extras.retryAfterMs;
     this.requestKey = extras.requestKey;
     this.lastChange = extras.lastChange;
@@ -99,6 +103,7 @@ export class ApiError extends Error {
       supportRefAt: e?.support_ref_at,
       errors: e?.errors,
       details: e?.details,
+      earliest: e?.earliest_effective_from,
       retryAfterMs: retryAfterMs(res.headers.get("retry-after")),
       requestKey: request?.key,
       lastChange: e?.last_change ?? undefined,

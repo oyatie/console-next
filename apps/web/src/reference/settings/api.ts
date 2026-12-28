@@ -19,9 +19,13 @@ export const planSetting = (key: string, body: components["schemas"]["SettingCha
 export const changeSetting = (key: string, body: components["schemas"]["SettingChangeRequest"]) =>
   unwrap(api.POST("/api/v1/settings/{key}", { params: { path: { key } }, body })) as Promise<components["schemas"]["SettingChange"]>;
 
-/** Setting override history; backend returns 403 until `PolicyConfigView` is enabled so callers disable retry. */
-export const settingHistoryQuery = (key: string) =>
-  ({ ...get("/api/v1/settings/{key}/history", { params: { path: { key } } }), retry: false });
+/** Takes back a change that has not started yet. */
+export const cancelPlannedSetting = (key: string, id: string) =>
+  unwrap(api.POST("/api/v1/settings/{key}/planned/{id}/cancel", { params: { path: { key, id } } }));
+
+/** What was stored for the key at a scope, those above it and the tenant; 403 for a reader who may not change it there. */
+export const settingHistoryQuery = (key: string, entityId?: string | null) =>
+  ({ ...get("/api/v1/settings/{key}/history", { params: { path: { key }, ...(entityId ? { query: { entity: entityId } } : {}) } }), retry: false });
 
 export const addReasonCode = (body: components["schemas"]["ReasonCodeAddRequest"]) =>
   unwrap(api.POST("/api/v1/reason-codes", { body }));

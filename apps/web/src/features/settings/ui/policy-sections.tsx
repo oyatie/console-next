@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDateTime } from "@console/i18n/format";
 import { codeText } from "../../../lib/code-text";
 import { get } from "../../../lib/query";
 import { CommandError } from "../../../lib/react/command-error";
@@ -107,7 +107,7 @@ export function PolicyCategoryPanel({
             cell: (entry) => (
               <div className={s.chips}>
                 <Chip tone={entry.value === null ? "warn" : "neutral"}>{formatEntryValue(entry, entry.value, settingsCopy)}</Chip>
-                {entry.scheduled.length > 0 && <Chip tone="info">{fmtDate(entry.scheduled[0]!.effective_from)}</Chip>}
+                {entry.scheduled.length > 0 && <Chip tone="info">{fmtDateTime(entry.scheduled[0]!.effective_from)}</Chip>}
               </div>
             ),
           },
@@ -156,14 +156,16 @@ export function PolicyCategoryPanel({
 
 export function WorkplaceScopePanel({
   selectedKey,
+  initialScope,
   onInspect,
   onEdit,
 }: {
   selectedKey?: string;
+  initialScope?: string;
   onInspect: (entry: SettingEntry, scopeEntityId: string | null, scopeLabel: string) => void;
   onEdit: (entry: SettingEntry, scopeEntityId: string | null, scopeLabel: string) => void;
 }) {
-  const [scopeId, setScopeId] = useState<string>("tenant");
+  const [scopeId, setScopeId] = useState<string>(initialScope ?? "tenant");
   const entities = useQuery({ ...entitiesRef, retry: false });
   const orgUnits = useQuery({ ...get("/api/v1/org-units"), retry: false });
   const entityParam = scopeId === "tenant" ? null : scopeId;

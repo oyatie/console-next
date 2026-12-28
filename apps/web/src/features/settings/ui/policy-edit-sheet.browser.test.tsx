@@ -18,8 +18,10 @@ import { PolicyEditSheet } from '/apps/web/src/features/settings/ui/policy-edit-
 import '/apps/web/src/app.css';
 configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => ({ id: 'signed-by-this-key' }), create: async () => null } });
 await loadCatalog('ko');
-const hour = new URLSearchParams(location.search).has('hour');
+const query = new URLSearchParams(location.search);
+const hour = query.has('hour');
 const entry = { key: hour ? 'access_log_review.off_hours.start_hour' : 'auth.idle_timeout_minutes', value: hour ? 20 : 30, version: 'code_default',
+  scheduled: query.has('planned') ? [{ id: 'planned', scope_entity_id: null, value: 60, effective_from: '2026-12-29T03:00:00Z', set_by_name: 'Colleague' }] : [],
   kind: { type: 'int', unit: hour ? 'hour_of_day' : 'minutes', min: hour ? 0 : 5, max: hour ? 23 : 60 } };
 const root = createRootRoute({ component: () => e(PolicyEditSheet, { entry, onClose: () => {} }) });
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -34,8 +36,8 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await h?.close(); });
 
-/** A company after go-live: a loosening is planned for a day later, and a day before that is refused. */
-async function serve(query = "") {
+/** A company after go-live: a loosening starts a day later, on that day as early as it may, and a day before is refused. */
+async function serve(query = "", plan: { ends?: object[]; worker_consent?: boolean } = {}) {
   const { page } = h;
   const sent: { plans: Record<string, unknown>[]; bindings: Record<string, unknown>[]; changes: Record<string, unknown>[] } = { plans: [], bindings: [], changes: [] };
   await dropRoutes(page);
@@ -50,12 +52,12 @@ async function serve(query = "") {
     }
     if (!url.pathname.includes("/settings/")) return route.fulfill({ json: { items: [] } });
     const body = route.request().postDataJSON() as { value: number; effective_from?: string };
-    const start = body.effective_from ?? TOMORROW;
+    const start = body.effective_from && body.effective_from !== "2026-12-29T00:00:00+09:00" ? body.effective_from : TOMORROW;
     if (url.searchParams.get("dry_run")) {
       sent.plans.push(body);
-      if (Date.parse(start) < Date.parse(NOW)) return route.fulfill({ status: 422, json: { error: { code: "setting_backdated", message: "" } } });
+      if (Date.parse(start) < Date.parse(NOW)) return route.fulfill({ status: 422, json: { error: { code: "setting_backdated", message: "", earliest_effective_from: TOMORROW } } });
       return route.fulfill({ json: { key: "k", scope_entity_id: null, value: body.value, effective_from: start, direction: "loosen", path: "step_up_delayed",
-        requires: { reason: true, step_up: true, second_person: false }, earliest_effective_from: TOMORROW,
+        requires: { reason: true, step_up: true, second_person: false, worker_consent: plan.worker_consent ?? false }, ends: plan.ends ?? [], earliest_effective_from: TOMORROW,
         in_force: { value: 30, version: "code_default", scope_entity_id: null }, reaches: { scope_entity_id: null, keeps_own_value: [] } } });
     }
     sent.changes.push(body);
@@ -98,7 +100,38 @@ test("a day too early is answered with the earliest moment, and that moment's da
   await day.blur();
   await sheet.locator('button[type="submit"]').click();
   await expect.poll(() => sent.changes.length).toBe(1);
-  expect(sent.changes[0]).not.toHaveProperty("effective_from");
+  expect(sent.changes[0]).toHaveProperty("effective_from", "2026-12-29T00:00:00+09:00");
+  expect(sent.plans, "one question to the server a press").toHaveLength(2);
+}, 30_000);
+
+test("a colleague's planned change that ends is named before anything is saved", async () => {
+  const ends = [{ id: "planned", value: 60, effective_from: "2026-12-29T03:00:00Z" }];
+  const { sheet, sent } = await serve("?planned", { ends });
+  // The value in force may be entered again: it takes the planned one back.
+  await sheet.getByRole("textbox", { name: t("settingsHub.policy.valueLabel") }).fill("30");
+  await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
+  const save = sheet.locator('button[type="submit"]');
+  await save.click();
+  const told = sheet.getByText(t("settingsHub.policy.endsPlanned", { value: t("settingsHub.unit.minutes", { value: 60 }) }));
+  await expect(told).toBeVisible();
+  expect(sent.changes).toEqual([]);
+  await save.click();
+  await expect.poll(() => sent.changes.length).toBe(1);
+  expect(sent.changes[0]).not.toHaveProperty("worker_consent");
+}, 30_000);
+
+test("a change to the workers' disadvantage is saved only with their consent confirmed", async () => {
+  const { sheet, sent } = await serve("", { worker_consent: true });
+  await sheet.getByRole("textbox", { name: t("settingsHub.policy.valueLabel") }).fill("60");
+  await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
+  await sheet.locator('button[type="submit"]').click();
+  const consent = sheet.getByRole("checkbox", { name: t("settingsHub.policy.workerConsentRequired") });
+  await expect(consent).toBeVisible();
+  expect(sent.bindings, "no passkey is asked for a change that cannot be saved yet").toEqual([]);
+  await consent.click();
+  await sheet.locator('button[type="submit"]').click();
+  await expect.poll(() => sent.changes.length).toBe(1);
+  expect(sent.changes[0]).toMatchObject({ value: 60, worker_consent: true });
 }, 30_000);
 
 test("an hour of the day is picked as a time, not typed as a number of hours", async () => {

@@ -26,6 +26,17 @@ test("privacy intake uses the rights catalog and the server deadline", () => {
   expect(t("account.privacy.status.RECEIVED")).toBe("접수됨");
 });
 
+test.each([
+  ["approval.delegation.max_days", "/settings?key=approval.delegation.max_days"],
+  ["attendance.late.grace_minutes/site", "/settings?key=attendance.late.grace_minutes&amp;entity=site"],
+])("a planned loosening is named by its setting and opens it where it was planned: %s", (id, href) => {
+  const markup = html([item("planned", { kind: "setting_planned", title: "Colleague", links: [{ kind: "setting", id }] })]);
+  expect(markup).toContain(t(`settingsHub.key.${id.split("/")[0]}` as MessageId));
+  expect(markup).toContain("Colleague");
+  expect(markup).toContain(t("home.inbox.reason.setting_planned"));
+  expect(markup).toContain(`href="${href}"`);
+});
+
 test("deadline groups put the D-day exit before undated reviews in the server item set", () => {
   const items = [
     item("undated review", { links: [] }),
@@ -237,7 +248,7 @@ test("every registered operational source kind has Korean and English task and v
     HrIdentity: ["identity_review"], HrUnplaced: ["unplaced"], HrContract: ["contract_renewal"], HrResidence: ["residence_ending"], PeriodUnlock: ["period_unlock"],
     Setup: [], // Setup work is rendered by the checklist, never as selectable queue rows.
     GrantNotice: ["grant_notice", "account_security"], SupportAccess: ["support_access"], PrivacyRequests: ["privacy_request"],
-    AccountBindingReview: ["account_binding_review"], SoleHolderReview: ["payroll_sole_holder_review", "bank_account_sole_holder_review"], AccessMoves: ["access_move"],
+    AccountBindingReview: ["account_binding_review"], SoleHolderReview: ["payroll_sole_holder_review", "bank_account_sole_holder_review"], AccessMoves: ["access_move"], PlannedSettings: ["setting_planned"],
     // To-do requests are served only in the full build; their kinds gain labels with the ask sheet.
     TodoAssigned: [], TodoRequested: [],
   };

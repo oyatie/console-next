@@ -5681,8 +5681,9 @@
    "effective_dated": true,
    "ops": {
     "create": {
-     "st": "gap",
+     "st": "ok",
      "be": [
+      "POST /api/v1/settings/{key}/plan",
       "POST /api/v1/settings/{key}"
      ]
     },
@@ -5693,16 +5694,20 @@
      ]
     },
     "update": {
-     "st": "gap",
+     "st": "ok",
      "be": [
+      "POST /api/v1/settings/{key}/plan",
       "POST /api/v1/settings/{key}"
      ]
     },
     "lifecycle": {
-     "st": "gap"
+     "st": "partial",
+     "be": [
+      "POST /api/v1/settings/{key}/planned/{id}/cancel"
+     ]
     },
     "history": {
-     "st": "gap",
+     "st": "ok",
      "be": [
       "GET /api/v1/settings/{key}/history"
      ]
@@ -5713,39 +5718,11 @@
    },
    "gaps": [
     {
-     "op": "update",
-     "sev": "P1",
-     "layer": "gov",
-     "title": "settings_manage Cedar action not enrolled: no tenant can change any setting",
-     "lane": "existing: GOV-CED-1 (docs/plans/governance-work-items.md:39)"
-    },
-    {
-     "op": "update",
-     "sev": "P1",
-     "layer": "FE",
-     "title": "No settings screen (value, bounds, citation, effective date, history)",
-     "lane": "existing: H-ADMIN-5 (docs/plans/inventory-frontend.md:595); ACC-5 (docs/plans/ideal-backlog.md:147)"
-    },
-    {
-     "op": "history",
-     "sev": "P2",
-     "layer": "gov",
-     "title": "Setting history read hard-denied",
-     "lane": "existing: GOV-CED-1 (docs/plans/governance-work-items.md:39)"
-    },
-    {
      "op": "lifecycle",
-     "sev": "P2",
-     "layer": "BE",
-     "title": "No cancel-scheduled / revert-to-default verb",
+     "sev": "P3",
+     "layer": "both",
+     "title": "No verb takes a stored value away again; entering the value above it does the same until that one changes",
      "lane": "NEW: settings-lifecycle"
-    },
-    {
-     "op": "create",
-     "sev": "P1",
-     "layer": "gov",
-     "title": "No override can be written (settings_manage not enrolled)",
-     "lane": "existing: GOV-CED-1 (docs/plans/governance-work-items.md:39)"
     }
    ]
   },

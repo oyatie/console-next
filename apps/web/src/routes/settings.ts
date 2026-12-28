@@ -15,6 +15,8 @@ export const settingsRoute = createRoute({
   },
   validateSearch: (search: Record<string, unknown>) => ({
     section: typeof search.section === "string" ? search.section : undefined,
+    key: typeof search.key === "string" ? search.key : undefined,
+    entity: typeof search.entity === "string" ? search.entity : undefined,
   }),
   component: lazyRouteComponent(screen(() => import("../features/settings/ui/settings-hub")), "SettingsHub"),
 });
