@@ -7,7 +7,7 @@ import { chunk } from "../../../lib/chunk-guard";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView, type ReadState } from "../../../lib/react/query-view";
-import { useCompanyAccounts } from "../../../reference/authz/ui/use-can";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { Banner } from "../../../ui/banner/banner";
 import { Button, IconButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -38,7 +38,7 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 export function ImportConsole() {
   const ws = useImportWorkspace();
   const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
-  const logins = useCompanyAccounts();
+  const logins = useCan()("user_manage", "tenant");
   const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {

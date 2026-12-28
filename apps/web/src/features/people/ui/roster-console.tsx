@@ -12,7 +12,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { isImeKey } from "../../../lib/pure/ime";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
-import { useCompanyAccounts } from "../../../reference/authz/ui/use-can";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { unitPath } from "../../../reference/org/present";
@@ -108,7 +108,7 @@ export function RosterConsole({
   const [followedCancel, setFollowedCancel] = useState(false);
   if (cancelling && !followedCancel) setFollowedCancel(true);
   const { peopleAccess } = route.useRouteContext();
-  const handsOutLogins = useCompanyAccounts();
+  const handsOutLogins = useCan()("user_manage", "tenant");
   const canUnplaced = Boolean(access.data && accessRefusal(access.data, peopleAccess.unplaced) === null);
   const entitiesQ = useQuery(entitiesRef);
   const unitsQ = useQuery(unitsQuery);

@@ -4,7 +4,7 @@ import { t } from "@console/i18n";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
-import { useCompanyAccounts } from "./use-can";
+import { useCan } from "./use-can";
 
 const FACTS = ["before_sign_in", "grants_ended", "no_grant"] as const;
 type AccountFacts = Record<(typeof FACTS)[number], { id: string; name: string }[]> & { employees_without_role: number };
@@ -14,7 +14,7 @@ type AccountFacts = Record<(typeof FACTS)[number], { id: string; name: string }[
  * are a number, which opens the accounts list on them for whoever manages access in the whole company.
  */
 export function AccountFactLists({ facts }: { facts: AccountFacts }) {
-  const opensList = useCompanyAccounts();
+  const opensList = useCan()("user_manage", "tenant");
   const roleless = t("access.facts.employees_without_role", { count: facts.employees_without_role });
   const lists = FACTS.filter((fact) => facts[fact].length > 0).map((fact) => {
     const title = t(`access.facts.${fact}`, { count: facts[fact].length });
