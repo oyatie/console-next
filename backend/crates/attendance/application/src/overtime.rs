@@ -119,7 +119,11 @@ pub enum DayLeftOut {
     MonthClosed,
     /// The work is not over yet.
     NotOver,
-    /// Another entry or other minutes than the caller saw, or a decision made elsewhere.
+    /// Some of the minutes were refused before they were worked: that takes a decision of its own.
+    Refused,
+    /// Another entry than the caller saw: the day was corrected or removed since.
+    Corrected,
+    /// The same entry with other minutes than the caller saw, or a decision made elsewhere.
     Changed,
 }
 

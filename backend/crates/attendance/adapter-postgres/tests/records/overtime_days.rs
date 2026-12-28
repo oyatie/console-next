@@ -183,7 +183,7 @@ async fn a_day_that_is_not_decided_is_named_and_the_rest_is_decided(owner: PgPoo
             days: 1,
             minutes: 120,
             left_out: vec![
-                left_out(&w, 0, WED, DayLeftOut::Changed),
+                left_out(&w, 0, WED, DayLeftOut::Corrected),
                 left_out(&w, 0, THU, DayLeftOut::Changed),
                 left_out(&w, 1, TUE, DayLeftOut::Own),
                 left_out(&w, 2, TUE, DayLeftOut::NotAllowed),
@@ -281,4 +281,72 @@ async fn the_undo_takes_back_the_last_press_and_leaves_an_earlier_approval(owner
         refused.left_out,
         vec![left_out(&w, 0, TUE, DayLeftOut::Changed)]
     );
+}
+
+/// Refuses an hour before it is worked, as an approver does with an application.
+async fn refuse(w: &World, date: Date, from: i32, to: i32) {
+    // rls-arming: ok owner seeds a decision dated before the shift, which cannot be recorded now.
+    sqlx::query(
+        "INSERT INTO attendance_overtime_approvals (org_id, employee_id, work_date, from_minutes, to_minutes, approver_employee_id, \
+         method_code, evidence, recorded_by, recorded_at, decision_kind, decision_reason, idempotency_key, request_fingerprint) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'IN_APP', '[]', $7, '2026-10-05T01:00:00Z', 'PRIOR_REJECTED', 'No work order', $8, repeat('a', 64))",
+    )
+    .bind(w.org)
+    .bind(w.people[0])
+    .bind(date)
+    .bind(from)
+    .bind(to)
+    .bind(w.people[1])
+    .bind(w.admin)
+    .bind(format!("refused-{date}"))
+    .execute(&w.owner)
+    .await
+    .unwrap();
+}
+
+/// What was refused before it was worked stays open and held: approving it takes a decision that
+/// looks at the refusal. Work outside the refused time is an ordinary day.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_day_with_overtime_refused_in_advance_is_left_out(owner: PgPool) {
+    let w = world(owner).await;
+    type_in(&w, &[(0, TUE, "9-20"), (0, WED, "8h+2"), (0, THU, "8-18")]).await;
+    for date in [TUE, WED, THU] {
+        refuse(&w, date, 1080, 1140).await;
+    }
+    let days = seen(&w, &[(0, TUE), (0, WED), (0, THU)]).await;
+    let open: Vec<u32> = days.iter().map(|d| d.minutes).collect();
+    assert_eq!(open, [120, 120, 60]);
+    let done = decide(&w, false, &days).await.unwrap();
+    assert_eq!(
+        done.left_out,
+        vec![
+            left_out(&w, 0, TUE, DayLeftOut::Refused),
+            left_out(&w, 0, WED, DayLeftOut::Refused),
+        ]
+    );
+    assert_eq!((done.days, done.minutes), (1, 60));
+    assert_eq!(day(&w, 0, TUE).await.0, 120);
+    assert_eq!(day(&w, 0, WED).await.0, 120);
+}
+
+/// Typed hours are approved as that entry: once it is corrected there is nothing of it to take
+/// back, and the answer says that the record is another one.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_undo_after_a_correction_names_the_corrected_record(owner: PgPool) {
+    let w = world(owner).await;
+    type_in(&w, &[(0, WED, "8h+2")]).await;
+    let days = seen(&w, &[(0, WED)]).await;
+    decide(&w, false, &days).await.unwrap();
+    let mut again = cell(&w, 0, WED, "8h+3");
+    again.base_entry_id = Some(days[0].entry_id);
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![again]))
+        .await
+        .unwrap();
+    let back = decide(&w, true, &days).await.unwrap();
+    assert_eq!(
+        back.left_out,
+        vec![left_out(&w, 0, WED, DayLeftOut::Corrected)]
+    );
+    assert_eq!(day(&w, 0, WED).await.0, 180);
 }

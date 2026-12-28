@@ -9,7 +9,7 @@ import { decideOvertimeDays, type OvertimeDay, type OvertimeDaysReceipt } from "
 import { cellKey } from "../domain/grid";
 import { duration } from "../domain/minutes";
 
-const REASONS = ["OWN", "NOT_ALLOWED", "MONTH_CLOSED", "NOT_OVER", "CHANGED"] as const;
+const REASONS = ["OWN", "NOT_ALLOWED", "MONTH_CLOSED", "NOT_OVER", "REFUSED", "CORRECTED", "CHANGED"] as const;
 export const amount = (count: number, minutes: number) => t("attendance.overtime.press.amount", { count, minutes: duration(minutes) });
 const toldText = (undo: boolean, done: OvertimeDaysReceipt) =>
   [

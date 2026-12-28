@@ -61,12 +61,10 @@ impl Read {
         if !self.closes.state(date, &[branch]).takes_writes() {
             return Ok(Err(DayLeftOut::MonthClosed));
         }
-        let Some(entry) = self.records.entries.get(&(who, date)) else {
-            return Ok(Err(DayLeftOut::Changed));
+        let entry = self.records.entries.get(&(who, date));
+        let Some(entry) = entry.filter(|entry| entry.id == seen.entry_id) else {
+            return Ok(Err(DayLeftOut::Corrected));
         };
-        if entry.id != seen.entry_id {
-            return Ok(Err(DayLeftOut::Changed));
-        }
         let day = evaluate_day(
             &self.universe,
             &p,
@@ -92,12 +90,21 @@ impl Read {
         if day.recognition.excess_open != seen.minutes {
             return Err(DayLeftOut::Changed);
         }
+        let decided = self
+            .records
+            .decisions
+            .get(&(seen.employee_id, seen.work_date));
+        let refused = decided.map_or(&[][..], |d| &d.rejected);
         let decision = |window, minutes| Decision {
             window,
             minutes,
             cancels: None,
         };
         if kind == EntryKind::Declared {
+            // Hours have no clock times to tell the refused ones from the rest by.
+            if !refused.is_empty() {
+                return Err(DayLeftOut::Refused);
+            }
             let minutes = i32::try_from(seen.minutes).map_err(|_| DayLeftOut::Changed)?;
             return Ok(vec![decision(None, minutes)]);
         }
@@ -107,6 +114,13 @@ impl Read {
         )
         .map(|(from, to)| decision(Some((from, to)), to - from))
         .collect();
+        if open.iter().filter_map(|d| d.window).any(|(from, to)| {
+            refused
+                .iter()
+                .any(|(_, w, _)| from < i32::from(w.end) && i32::from(w.start) < to)
+        }) {
+            return Err(DayLeftOut::Refused);
+        }
         let minute = (self.now.date() - seen.work_date).whole_minutes()
             + i64::from(self.now.hour()) * 60
             + i64::from(self.now.minute());
