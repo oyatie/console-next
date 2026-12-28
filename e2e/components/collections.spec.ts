@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
-import { go, kstDate, registerEmployee } from "../flows";
+import { go, kstDate, registerEmployee, routeReady } from "../flows";
 import { openTenant } from "../helpers/tenant";
 import { setupCompany, SETUP_DEPARTMENT, startOperations } from "../setup-flows";
 
@@ -48,6 +48,7 @@ test("a solo recorder reads routine ops badges on the employee ledger and entity
   });
   // A reload deliberately performs the read again instead of using the route query's cached result.
   await admin.goto(`${personPath}?tab=events`);
+  await routeReady(admin);
   const history = admin.getByRole("region", { name: "인사 이력", exact: true });
   const rows = history.locator('li[id^="ev-"]');
   await expect(rows).toHaveCount(50);
@@ -59,6 +60,7 @@ test("a solo recorder reads routine ops badges on the employee ledger and entity
 
   eventCount = 0;
   await admin.goto(`${personPath}?tab=events`);
+  await routeReady(admin);
   await expect(history.getByText("아직 기록된 발령이 없습니다", { exact: true })).toBeVisible();
   await expect(rows).toHaveCount(0);
 });
