@@ -28,8 +28,8 @@ use console_platform_authz::access::{
 use console_platform_authz::account_scope;
 use console_platform_authz::authorize;
 use console_platform_authz::authorize_capability;
-use console_platform_authz::manages_account_tx;
 use console_platform_authz::resolve_branch_scope_in_org;
+use console_platform_authz::{hold_person_tx, manages_account_tx};
 use console_platform_request_context::manages_login;
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
@@ -42,9 +42,7 @@ async fn require_credential_authority_tx(
     scope: &BranchScope,
     target: Uuid,
 ) -> Result<OffsetDateTime, RestError> {
-    // Asked first, which holds the person's record before the accounts as every writer does, and again on the locked
-    // account: a transfer meanwhile must not slip through.
-    let manages = manages_account_tx(tx, org, scope, target)
+    hold_person_tx(tx, org, scope, target)
         .await
         .map_err(RestError::from_kernel)?;
     let actor_id = *actor.as_uuid();
@@ -58,10 +56,9 @@ async fn require_credential_authority_tx(
             return Err(RestError::credential_reset_authority_required());
         }
     }
-    if !manages
-        || !manages_account_tx(tx, org, scope, target)
-            .await
-            .map_err(RestError::from_kernel)?
+    if !manages_account_tx(tx, org, scope, target)
+        .await
+        .map_err(RestError::from_kernel)?
     {
         return Err(not_eligible());
     }
