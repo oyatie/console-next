@@ -228,7 +228,13 @@ mod tests {
         let package = json!({"service_days":10,"average_wage_total_won":1,"average_daily_wage_milliwon":2,"severance_pay_won":3,"monthly_ordinary_wage_won":4,"ordinary_daily_wage_won":5,"statutory_daily_wage_milliwon":6,"statutory_basis":{"private":true},"insurance_loss_payload":{"private":true},"approval_payload":{"private":true},"certification_status":"CERTIFIED"});
         let original = json!({"id":id,"employee_id":Uuid::new_v4(),"effective_exit_date":"2026-10-09","site_manager_note":"Quarrel","exit_reason_code":"PERSONAL","closed_reason":"Stays","involuntary":true,"notice_required":true,"dismissal_notice":{"reason_text":"Quarrel"},"branch_id":f.branches[1],"settlement_package":package});
         let mut result = original.clone();
-        let manager = granted(&f, Feature::ExitSettlementManage, scope);
+        // As the exit line grants them: settling and confirming go together.
+        let both = [Feature::ExitSettlementManage, Feature::ExitCaseHrConfirm].map(|feature| {
+            EffectiveFeatureGrant::new(feature, PermissionLevel::Allow, scope.clone())
+        });
+        let manager = f
+            .principal(scope)
+            .with_effective_feature_grants(both.to_vec());
         mask_saved_result(&f.rt, &manager, &mut result).await;
         assert_eq!(result, original);
         mask_saved_result(&f.rt, &p, &mut result).await;
