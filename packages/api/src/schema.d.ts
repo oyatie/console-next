@@ -35616,12 +35616,17 @@ export interface components {
         };
         SettingChangeRequest: {
             value: components["schemas"]["SettingValue"];
-            /** @description Left out, the change takes effect as early as the rules allow. That is now, or 24 hours later for a loosening after go-live. Midnight in Korea of that day means the same. */
             effective_from?: components["schemas"]["Timestamp"];
             scope_entity_id?: components["schemas"]["Uuid"];
             /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
             reason_code?: components["schemas"]["ReasonCode"];
             reason_note?: string;
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description Ignored; send step_up.
+             */
+            step_up_assertion_id?: string;
             /** @description Required for a loosening after go-live. A signed SETTINGS_CHANGE step-up over the hash of {"key", "value"}, whose object is scope_entity_id, or the nil UUID for the whole company. It is verified and recorded with the change; any other change ignores it. */
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
             /** @description Version read at the request scope now; a mismatch returns 409 setting_version_stale. Omit to retain unconditional writes. */
@@ -35638,11 +35643,13 @@ export interface components {
                 /** @enum {string} */
                 type: "int" | "bool" | "code";
                 /** @enum {string} */
-                unit?: "business_days" | "days" | "hours" | "hour_of_day" | "minutes" | "months" | "years" | "percent" | "mebibytes" | "count";
+                unit?: "business_days" | "days" | "hours" | "minutes" | "months" | "years" | "percent" | "mebibytes" | "count";
                 /** Format: int64 */
                 min?: number | null;
                 /** Format: int64 */
                 max?: number | null;
+                /** @description The value is an hour on the clock, 0 to 23, not a duration. Present only when true. */
+                hour_of_day?: boolean;
                 /** @description Allowed codes, strictest first. */
                 allowed?: string[];
             };
