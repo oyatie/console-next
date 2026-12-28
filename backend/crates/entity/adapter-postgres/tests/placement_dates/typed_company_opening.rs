@@ -36,7 +36,6 @@ async fn goes_live(owner: &PgPool, actor: &Actor) {
     let founder = OnboardingActor {
         org: actor.org,
         user: actor.user,
-        roles: vec!["SUPER_ADMIN".into()],
         trace: TraceContext::generate(),
     };
     store

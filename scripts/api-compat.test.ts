@@ -104,7 +104,9 @@ test("org decision 409 is one object preserving the N-1 error and optional refus
   expect(schemas.ErrorBody).not.toHaveProperty("anyOf");
   expect(schemas.ErrorBody).not.toHaveProperty("oneOf");
   expect(schemas.ErrorBody!.properties!.error!.properties!.details).toEqual({ type: "object", properties: {
+    audit_rows_until: { type: "string", format: "date-time", description: "When the last of its audit rows loses its names, present on a tenant_erased refusal." },
     current_version: { type: "string", description: "Current opaque decision version; re-read the document before deciding again." },
+    erased_at: { type: "string", format: "date-time", description: "When the customer's data was erased, present on a tenant_erased refusal." },
     latest: { type: "string", format: "date", description: "The last day an inbox item may be postponed to, present on a snooze_past_legal_due refusal." },
   } });
   expect(schemas.ErrorBody!.properties!.error!.required).toEqual(["code", "message"]);
