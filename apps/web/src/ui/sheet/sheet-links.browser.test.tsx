@@ -26,11 +26,11 @@ beforeAll(async () => {
     import '/apps/web/src/app.css';
     await loadCatalog('ko');
     const kind = new URLSearchParams(location.search).get('kind');
-    function Form() {
+    function Form({ onClose }) {
       const [pending, setPending] = useState(false);
       const [typed, setTyped] = useState('');
       window.send = setPending;
-      return h(kind === 'dock' ? DockSheet : Sheet, { open: true, title: 'Form', onClose() {}, pending, dirty: typed !== '', consequence: 'Saved at once', actions: null,
+      return h(kind === 'dock' ? DockSheet : Sheet, { open: true, title: 'Form', onClose, pending, dirty: typed !== '', consequence: 'Saved at once', actions: null,
         notice: h('p', null, h(Link, { to: '/elsewhere' }, 'Elsewhere'), h('a', { href: '/elsewhere', target: '_blank', rel: 'noopener' }, 'New tab'), h('a', { href: '/sheet-links', download: 'file.html' }, 'File')) },
         h('input', { 'aria-label': 'Reason', value: typed, onChange: e => setTyped(e.target.value) }));
     }
@@ -45,13 +45,13 @@ beforeAll(async () => {
         : kind === 'exports' ? h(RunExportsSheet, { detail: { run: { id: 'run', status: 'APPROVED' } }, entityLabel: 'Entity', visibleLines: [], onClose })
         : kind === 'invite' ? h(InviteSheet, { onClose, onIssued: none, onOpenAccount: none })
         : kind === 'assign' ? h(AssignSheet, { targets: [{ kind: 'LEGAL_ENTITY', id: 'entity', name: 'Entity' }], patterns: [{ id: 'office', name: 'Office', kind: 'FIXED', status: 'ACTIVE' }], onClose() {}, onAssigned() {} })
-        : h(Form));
+        : h(Form, { onClose }));
     }
     const router = createRouter({ routeTree: createRootRoute({ component: Page, notFoundComponent: () => null }), history: createMemoryHistory({ initialEntries: ['/'] }) });
     createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h(RouterProvider, { router })));
   `);
   browser = await chromium.launch();
-  windows = await Promise.all(Array.from({ length: 7 }, () => browser.newPage({ viewport: { width: 1280, height: 900 } })));
+  windows = await Promise.all(Array.from({ length: 9 }, () => browser.newPage({ viewport: { width: 1280, height: 900 } })));
 }, 60_000);
 beforeEach(() => { page = windows.pop()!; });
 afterEach(async () => { await page.close(); });
@@ -59,6 +59,11 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 
 const open = (kind: string) => page.goto(`${server.resolvedUrls!.local[0]}sheet-links?kind=${kind}`);
 const at = () => page.locator("#at");
+/** Escape once the sheet may close: a receipt can stand a moment before the sending has ended. */
+const escape = async () => {
+  await element(page.getByRole("button", { name: t("uiSheet.close"), exact: true }).first()).toBeEnabled();
+  await page.keyboard.press("Escape");
+};
 const said = (id: "composer.unsaved" | "composer.held") => page.getByText(t(id), { exact: true });
 
 test("what became of an assignment with an unknown outcome opens at once", async () => {
@@ -90,6 +95,21 @@ test.each(["sheet", "dock"])("a link pressed while a save is under way says when
   await element(at()).toHaveText("/elsewhere");
 });
 
+test.each(["sheet", "dock"])("a sheet that stays open after a save hears Escape again (%s)", async kind => {
+  await open(kind);
+  const field = page.getByLabel("Reason");
+  await field.focus();
+  // React Aria looks after the focus once, half a second after a dialog opened. A save comes later than that.
+  await page.waitForTimeout(700);
+  const send = (on: boolean) => page.evaluate(on => (window as unknown as { send: (on: boolean) => void }).send(on), on);
+  await send(true);
+  // The browser lets go of what the form no longer lets it reach.
+  await page.waitForFunction(() => document.activeElement === document.body);
+  await send(false);
+  await escape();
+  await element(field).toHaveCount(0);
+});
+
 test("a new tab, a download and a press with Alt keep the form, so none of them asks", async () => {
   await open("sheet");
   await page.getByLabel("Reason").fill("Typed");
@@ -109,7 +129,7 @@ test("a new tab, a download and a press with Alt keep the form, so none of them 
 
 // The request is in, so what is typed there is no longer only in the form.
 const closes = async (sheet: Locator) => {
-  await sheet.getByRole("button", { name: t("uiSheet.close"), exact: true }).first().click();
+  await escape();
   await element(sheet).toHaveCount(0);
   await element(said("composer.unsaved")).toHaveCount(0);
 };
@@ -129,7 +149,7 @@ test("the receipt of an accepted request opens what it names at once, and Escape
   await page.reload();
   await send();
   await element(track).toBeVisible();
-  await page.keyboard.press("Escape");
+  await escape();
   await element(sheet).toHaveCount(0);
 });
 
