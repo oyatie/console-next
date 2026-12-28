@@ -71,11 +71,20 @@ test("back from another window the amount is typed on", async () => {
   await amount(page).focus();
   await page.keyboard.press("ArrowRight");
   // A window that loses the front blurs its field and keeps it as the active element.
-  await amount(page).evaluate((input) => {
-    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-  });
+  await amount(page).dispatchEvent("focusout");
+  await expect.poll(() => amount(page).inputValue()).toBe("3,000,000");
+  await amount(page).dispatchEvent("focusin");
+  await expect.poll(() => amount(page).inputValue()).toBe("3000000");
   expect(await selected(page)).toBe("");
+});
+
+test("after a finger scrolled away from the amount, Tab still selects it", async () => {
+  const { page } = harness;
+  await amount(page).dispatchEvent("pointerdown", { pointerType: "touch" });
+  await amount(page).dispatchEvent("pointercancel", { pointerType: "touch" });
+  await page.getByLabel("before").focus();
+  await page.keyboard.press("Tab");
+  expect(await selected(page)).toBe("3000000");
 });
 
 test("a tap marks nothing, so no menu opens over the field", async () => {

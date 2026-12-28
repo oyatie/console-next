@@ -223,6 +223,8 @@ export function NumberField({
         onPointerDown={(event) => {
           visit.current = !focused && event.pointerType === "mouse" ? "mouse" : "on";
         }}
+        // A finger that scrolls away from the field never reached it.
+        onPointerCancel={() => { if (!focused) visit.current = "key"; }}
         onClick={({ currentTarget: input }) => {
           if (visit.current === "mouse" && input.selectionStart === input.selectionEnd) input.select();
         }}
