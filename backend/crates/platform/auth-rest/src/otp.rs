@@ -202,10 +202,10 @@ pub(crate) async fn redeem_otp(
 ///   guard only a `SUPER_ADMIN` — who is authorized org-wide for this feature —
 ///   can ever reach here; `caller_is_super_admin` is re-asserted as defense in
 ///   depth so a future refactor of that guard cannot open a hole.
-/// * an empty branch set → `None` only for a roleless account (governance-01: no
-///   title, no branch; it carries no access of its own) when the caller manages
-///   accounts (`caller_manages_roleless`); otherwise, and for any other scope,
-///   403 (nothing issuable).
+/// * a roleless account (governance-01: no title; it carries no access of its own)
+///   → `None` when the caller manages accounts (`caller_manages_roleless`): the
+///   place of work was asked before, and an old membership says nothing beside it.
+/// * otherwise an empty branch set, and any other scope, is 403 (nothing issuable).
 ///
 /// Shared by `issue_admin_otp` and `admin_credential_reset` so the two cannot
 /// drift: both previously matched only `Branches(non-empty)` and so 403'd on an
@@ -218,9 +218,9 @@ pub(crate) fn authorizable_target_branches(
     caller_manages_roleless: bool,
 ) -> Result<Option<BTreeSet<BranchId>>, RestError> {
     match target_scope {
+        BranchScope::Branches(_) if caller_manages_roleless => Ok(None),
         BranchScope::Branches(branches) if !branches.is_empty() => Ok(Some(branches)),
         BranchScope::All if caller_is_super_admin => Ok(None),
-        BranchScope::Branches(_) if caller_manages_roleless => Ok(None),
         _ => Err(RestError::forbidden(
             "target user has no issuable branch scope",
         )),
@@ -257,8 +257,13 @@ mod tests {
         // authz loop (regardless of caller role — the loop enforces caller scope).
         let branch = BranchId::from_uuid(Uuid::nil());
         assert!(matches!(
-            authorizable_target_branches(BranchScope::single(branch), false, true),
+            authorizable_target_branches(BranchScope::single(branch), false, false),
             Ok(Some(branches)) if branches == BTreeSet::from([branch])
+        ));
+        // Without a title the old membership is not asked again: the place of work was.
+        assert!(matches!(
+            authorizable_target_branches(BranchScope::single(branch), false, true),
+            Ok(None)
         ));
         // An empty branch set is issuable only for a roleless account by an
         // account manager (governance-01, regression: 403 on 99dafebc).
