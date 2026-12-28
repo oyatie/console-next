@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { installFaultClock } from "./fault-clock";
 import { mockNavigate } from "../mock/navigation";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api";
 import { expectAxe, fits } from "../a11y";
@@ -56,9 +56,18 @@ async function fixture(page: Page, initial: User = linked) {
     return { status: 200, json: account };
   });
   return { ...shell, writes, setAccount: (next: User) => { account = next; waiting = []; },
-    /** A relink of the account to `replacement` that waits for a second person. */
-    wait: (requested_by: string, requester_name: string) => { waiting = [{ request_id: id(700), user_id: linked.id, user_name: linked.display_name, previous_employee_id: employee.id,
-      employee_id: replacement.id, employee_name: replacement.name, requested_by, requester_name, requested_at: "2026-12-28T00:00:00Z" }]; }, failSearch: () => { searchFailed = true; }, recoverSearch: () => { searchFailed = false; } };
+    /** A change of the account's link that waits for a second person: to `replacement` unless `over` says otherwise. */
+    wait: (requested_by: string, requester_name: string, over: Partial<WaitingAccountLink> = {}) => { waiting = [{ request_id: id(700), user_id: linked.id, user_name: linked.display_name, previous_employee_id: employee.id,
+      employee_id: replacement.id, employee_name: replacement.name, requested_by, requester_name, requested_at: "2026-12-28T00:00:00Z", ...over }]; }, failSearch: () => { searchFailed = true; }, recoverSearch: () => { searchFailed = false; } };
+}
+
+/** Taking the link away stands in the menu and asks once. */
+async function askToUnlink(page: Page, section: Locator) {
+  await section.getByRole("button", { name: "계정 더 보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "계정 연결 해제", exact: true }).click();
+  const ask = page.getByRole("dialog", { name: "계정 연결 해제", exact: true });
+  await ask.getByRole("button", { name: "패스키로 확인하고 계정 연결 해제 요청", exact: true }).click();
+  return ask;
 }
 
 for (const intent of ["hover", "focus"] as const) test(`a person link ${intent} preloads code without reading the record @ui-state`, async ({ page }) => {
@@ -280,7 +289,7 @@ for (const width of [1440, 390]) {
     await page.getByRole("option", { name: /김직원/ }).click();
     await section.getByRole("button", { name: "패스키로 확인하고 직원 연결", exact: true }).click();
     await expect(section.getByRole("link", { name: /김직원.*EMP-12.*연결회사.*인사팀/ })).toBeVisible();
-    await section.getByRole("button", { name: "패스키로 확인하고 연결 해제", exact: true }).click();
+    await askToUnlink(page, section);
     await expect(section.getByRole("combobox", { name: "연결할 직원", exact: true })).toBeVisible();
     expect(f.writes).toEqual([
       { employee_id: employee.id, step_up: { ceremony_id: id(600), credential: { id: "test-passkey", type: "public-key" } } },
@@ -302,10 +311,13 @@ for (const width of [1440, 390]) {
         ...["employee_directory_manage", "user_manage"].map(feature => ({ feature, permission: "allow" as const, branch_scope: { kind: "all" as const }, org_wide: true, scoped: false })),
       ],
     } });
-    await mockRoute(page, "patch", "/api/v1/users/{id}", { status: 202, json: { ...unlinked, account_link: {
-      status: "PENDING", request_id: id(700), requested_by: user.id, requester_name: user.display_name,
-      user_id: unlinked.id, employee_id: moveDetail.employee.id,
-    } } });
+    await mockRoute(page, "patch", "/api/v1/users/{id}", () => {
+      f.wait(user.id, user.display_name, { previous_employee_id: null, employee_id: moveDetail.employee.id, employee_name: moveDetail.employee.name });
+      return { status: 202, json: { ...unlinked, account_link: {
+        status: "PENDING" as const, request_id: id(700), requested_by: user.id, requester_name: user.display_name,
+        user_id: unlinked.id, employee_id: moveDetail.employee.id,
+      } } };
+    });
     await page.goto(`/people/${moveDetail.employee.id}?tab=access`);
     const card = page.getByRole("region", { name: "로그인 계정", exact: true });
     await card.getByRole("combobox").fill(unlinked.display_name);
@@ -394,17 +406,22 @@ test("a failed refresh removes previously loaded people from the picker @ui-stat
 for (const initial of [linked, unlinked]) {
   test(`a pending ${initial.employee_id ? "unlink" : "link"} preserves the stored identity @ui-state`, async ({ page }) => {
     const f = await fixture(page, initial);
-    await mockRoute(page, "patch", "/api/v1/users/{id}", { status: 202, json: { ...initial, account_link: {
-      status: "PENDING", request_id: id(700), requested_by: user.id, requester_name: user.display_name,
-      user_id: initial.id, employee_id: initial.employee_id ? null : employee.id,
-    } } });
+    const asked = initial.employee_id ? { employee_id: null, employee_name: null } : { employee_id: employee.id, employee_name: employee.name };
+    await mockRoute(page, "patch", "/api/v1/users/{id}", () => {
+      f.wait(user.id, user.display_name, { previous_employee_id: initial.employee_id, ...asked });
+      return { status: 202, json: { ...initial, account_link: {
+        status: "PENDING" as const, request_id: id(700), requested_by: user.id, requester_name: user.display_name,
+        user_id: initial.id, employee_id: asked.employee_id,
+      } } };
+    });
     await page.goto(`/people?view=accounts&sel=${initial.id}`);
     const section = page.getByRole("region", { name: "직원 연결", exact: true });
-    if (!initial.employee_id) {
+    if (initial.employee_id) await askToUnlink(page, section);
+    else {
       await section.getByRole("combobox", { name: "연결할 직원", exact: true }).fill("김직원");
       await page.getByRole("option", { name: /김직원/ }).click();
+      await section.getByRole("button", { name: "패스키로 확인하고 직원 연결", exact: true }).click();
     }
-    await section.getByRole("button", { name: initial.employee_id ? "패스키로 확인하고 연결 해제" : "패스키로 확인하고 직원 연결", exact: true }).click();
     await expect(section).toContainText("확인 대기");
     await expect(section).toContainText(user.display_name);
     await expect(section).toContainText(initial.employee_id ? "연결 안 됨" : "김직원");
@@ -424,10 +441,11 @@ for (const code of ["account_link_self_forbidden", "account_link_second_person_r
       json: { error: { ...failure(code).error, message } } });
     await page.goto(`/people?view=accounts&sel=${linked.id}`);
     const section = page.getByRole("region", { name: "직원 연결", exact: true });
-    await section.getByRole("button", { name: "패스키로 확인하고 연결 해제", exact: true }).click();
-    await expect(section.getByRole("alert")).toContainText(code);
+    const ask = await askToUnlink(page, section);
+    await expect(ask.getByRole("alert")).toContainText(code);
+    await expect(ask.getByRole("button", { name: "패스키로 확인하고 계정 연결 해제 요청", exact: true })).toBeEnabled();
+    await ask.getByRole("button", { name: "돌아가기", exact: true }).click();
     await expect(section.getByRole("link", { name: /김직원.*EMP-12.*연결회사.*인사팀/ })).toBeVisible();
-    await expect(section.getByRole("button", { name: "패스키로 확인하고 연결 해제", exact: true })).toBeEnabled();
     expect(f.writes).toEqual([]);
     expect(f.unexpected).toEqual([]);
   });
