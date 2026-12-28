@@ -39,8 +39,8 @@ pub async fn has_left_tx(
     Ok(left == Some(true))
 }
 
-/// Somebody who clocked in on the last day and has not clocked out works the last night. A clock nobody
-/// stopped holds the login for twelve hours after midnight at the most.
+/// Somebody who clocked in on the last day, in whichever job, and has not clocked out works the last night. A clock
+/// nobody stopped holds the login for twelve hours after midnight at the most.
 ///
 /// # Errors
 /// A query failure.
@@ -50,22 +50,63 @@ pub async fn last_shift_open_tx(
     employee: Uuid,
 ) -> Result<bool, KernelError> {
     let open: Option<bool> = sqlx::query_scalar(
-        "SELECT last.state_after <> 'OFF_DUTY' AND last.work_date >= e.exit_on
-                AND clock_timestamp() < (e.exit_on + 1)::timestamp AT TIME ZONE 'Asia/Seoul' + interval '12 hours'
-           FROM employees e CROSS JOIN LATERAL (SELECT r.state_after, r.work_date FROM employee_attendance_records r
-                 WHERE r.org_id = e.org_id AND r.employee_id = e.id ORDER BY r.occurred_at DESC, r.id DESC LIMIT 1) last
-          WHERE e.org_id = $1 AND e.id = $2 AND e.exit_on IS NOT NULL",
+        "SELECT bool_or(last.state_after <> 'OFF_DUTY' AND last.work_date >= ends.day)
+                AND clock_timestamp() < (min(ends.day) + 1)::timestamp AT TIME ZONE 'Asia/Seoul' + interval '12 hours'
+           FROM (SELECT person_last_day($1, $2) AS day) ends CROSS JOIN person_jobs($1, $2) mine
+           CROSS JOIN LATERAL (SELECT r.state_after, r.work_date FROM employee_attendance_records r
+                 WHERE r.org_id = $1 AND r.employee_id = mine.job ORDER BY r.occurred_at DESC, r.id DESC LIMIT 1) last",
     )
     .bind(org)
     .bind(employee)
-    .fetch_optional(tx.as_mut())
+    .fetch_one(tx.as_mut())
     .await
     .map_err(db)?;
     Ok(open == Some(true))
 }
 
+/// Whether the exit has ended the access of the last holder of the ops account: after the last day and its night, or
+/// already at the confirmation. Until somebody else holds it, that login names the next holder and nothing else.
+///
+/// # Errors
+/// A query failure.
+pub async fn only_hands_over_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    account: Uuid,
+    today: Date,
+) -> Result<bool, KernelError> {
+    let leaving: Option<(Uuid, Date)> = sqlx::query_as(
+        "SELECT employee_id, last_day FROM (SELECT employee_id, person_last_day(org_id, employee_id) AS last_day
+           FROM users WHERE org_id = $1 AND id = $2 AND is_tenant_ops) holder WHERE last_day IS NOT NULL",
+    )
+    .bind(org)
+    .bind(account)
+    .fetch_optional(tx.as_mut())
+    .await
+    .map_err(db)?;
+    let Some((employee, last_day)) = leaving else {
+        return Ok(false);
+    };
+    if last_day < today && !last_shift_open_tx(tx, org, employee).await? {
+        return Ok(true);
+    }
+    // The newest receipt speaks: an exit taken back and confirmed anew may let the last days be worked.
+    let at_confirmation: Option<bool> = sqlx::query_scalar(
+        "SELECT (after_snap ->> 'ops_handover_required')::boolean FROM audit_events
+          WHERE org_id = $1 AND target_type = 'user' AND target_id = $2::text AND action = 'user.access.end_on_exit'
+          ORDER BY occurred_at DESC, id DESC LIMIT 1",
+    )
+    .bind(org)
+    .bind(account)
+    .fetch_optional(tx.as_mut())
+    .await
+    .map_err(db)?
+    .flatten();
+    Ok(at_confirmation == Some(true))
+}
+
 /// Whether another holder of the ops account stays. Locks the holders, as naming and releasing one do. Of two who
-/// left together one stays the last, or neither could name a third.
+/// have left the one who left later stays the last, or neither could name a third.
 ///
 /// # Errors
 /// A query failure.
@@ -83,8 +124,9 @@ pub async fn other_holder_stays_tx(
     .await
     .map_err(db)?;
     let staying: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM users WHERE id = ANY($1) AND id <> $2
-            AND (id > $2 OR COALESCE(person_last_day(org_id, employee_id) >= $3, true))",
+        "WITH ends AS (SELECT id, person_last_day(org_id, employee_id) AS day FROM users WHERE id = ANY($1))
+         SELECT other.id FROM ends other JOIN ends own ON own.id = $2 AND other.id <> own.id
+          WHERE COALESCE(other.day >= $3, true) OR (other.day, other.id) > (own.day, own.id)",
     )
     .bind(holders)
     .bind(account)
@@ -159,8 +201,8 @@ pub async fn leaving_last_holder_tx(
     org: Uuid,
 ) -> Result<Option<LeavingHolder>, KernelError> {
     let holders: Vec<(Uuid, String, Option<Date>)> = sqlx::query_as(
-        "SELECT id, display_name, person_last_day(org_id, employee_id) FROM users
-          WHERE org_id = $1 AND is_tenant_ops AND is_active ORDER BY id",
+        "SELECT id, display_name, person_last_day(org_id, employee_id) AS last_day FROM users
+          WHERE org_id = $1 AND is_tenant_ops AND is_active ORDER BY last_day, id",
     )
     .bind(org)
     .fetch_all(tx.as_mut())

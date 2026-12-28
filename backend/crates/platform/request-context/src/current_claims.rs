@@ -1,6 +1,6 @@
 use super::*;
 use console_kernel_core::Timestamp;
-use console_platform_authz::access::{has_left_tx, last_shift_open_tx, work_day};
+use console_platform_authz::access::{only_hands_over_tx, work_day};
 use sqlx::{Postgres, Transaction};
 
 /// Validate current authority at the request boundary.
@@ -125,14 +125,14 @@ async fn validate_in_tx(
         Option<i32>,
         Timestamp,
         bool,
-        Option<uuid::Uuid>,
+        bool,
     );
     let row = sqlx::query_as::<_, Row>(
             "SELECT u.is_active, u.roles, o.status, COALESCE(v.version,0), COALESCE(v.session_generation,0), \
                     f.last_activity_at, f.idle_timeout_minutes, clock_timestamp(), \
                     f.session_purpose IS NOT DISTINCT FROM 'enrollment' \
                     OR EXISTS (SELECT 1 FROM auth_legacy_otp_family_sources s WHERE s.family_id=f.id), \
-                    CASE WHEN u.is_tenant_ops THEN u.employee_id END \
+                    u.is_tenant_ops AND u.employee_id IS NOT NULL \
              FROM users u JOIN organizations o ON o.id=u.org_id \
              JOIN auth_refresh_token_families f ON f.user_id=u.id AND f.org_id=u.org_id AND f.id=$3 AND f.revoked_at IS NULL \
              LEFT JOIN subject_authz_versions v ON v.org_id=u.org_id AND v.user_id=u.id \
@@ -186,28 +186,15 @@ async fn validate_in_tx(
         .validate_expiry()
         .map_err(|_| RequestContextError::InvalidToken)?;
     // Only the last holder's login is still open then; the daily run closes any other.
-    if let Some(employee) = holder.filter(|_| !delegated)
-        && works_no_more(tx, *home.as_uuid(), employee, now).await?
+    // A sign-in by code opens only the registering of a passkey, which our recovery of a company needs.
+    if holder
+        && !delegated
+        && !otp_family
+        && only_hands_over_tx(tx, *home.as_uuid(), *user.as_uuid(), work_day(now))
+            .await
+            .map_err(|error| RequestContextError::EffectivePolicy(error.message))?
     {
         crate::handover::admit(crate::access::request_line())?;
     }
     Ok((user, target, write_back))
-}
-
-/// The last working day is over, the last night shift too.
-async fn works_no_more(
-    tx: &mut Transaction<'_, Postgres>,
-    org: uuid::Uuid,
-    employee: uuid::Uuid,
-    now: Timestamp,
-) -> Result<bool, RequestContextError> {
-    let failed = |error: console_kernel_core::KernelError| {
-        RequestContextError::EffectivePolicy(error.message)
-    };
-    Ok(has_left_tx(tx, org, employee, work_day(now))
-        .await
-        .map_err(failed)?
-        && !last_shift_open_tx(tx, org, employee)
-            .await
-            .map_err(failed)?)
 }

@@ -5,7 +5,7 @@
 use crate::PgOrgError;
 use console_identity_application::user_audit_event;
 use console_kernel_core::{AuditEvent, KernelError, OrgId, TraceContext, UserId};
-use console_platform_authz::access::end_holding_tx;
+use console_platform_authz::access::{end_holding_tx, only_hands_over_tx, work_day};
 use sqlx::{Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -103,7 +103,8 @@ pub async fn designate_ops_holder_in_tx(
     .bind(now)
     .fetch_one(tx.as_mut())
     .await?;
-    if has_grants {
+    // The last holder of a company who has left names whoever is there; the roles held stay beside it.
+    if has_grants && !only_hands_over_tx(tx, org_uuid, actor, work_day(now)).await? {
         return Err(coded(
             KernelError::conflict("revoke active role grants before designating an ops holder"),
             "ops_candidate_has_grants",
