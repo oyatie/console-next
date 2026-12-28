@@ -8,6 +8,7 @@ import { maskedAccount } from "../../../reference/person/present";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useOpenedAt } from "../../../lib/react/use-opened";
 import { QueryState } from "../../../lib/react/query-state";
 import type { ReadState } from "../../../lib/react/query-view";
 import { Button, Check } from "../../../ui/button/button";
@@ -50,16 +51,18 @@ export function BankAccountRow({ employeeId, who, q, readable = true, revealable
 }
 
 /** The second Bank holder's confirmation of the account HR entered, for an employee with no account of their own. */
-function SecondConfirmEntry({ employeeId, who, account }: { employeeId: string; who: string; account: components["schemas"]["MaskedBankAccount"] }) {
+function SecondConfirmEntry({ employeeId, who, account: recorded }: { employeeId: string; who: string; account: components["schemas"]["MaskedBankAccount"] }) {
+  // The account the dialog opened on: one entered by somebody else meanwhile is not the one being confirmed.
+  const [opened, setOpened] = useState(recorded);
   const [open, setOpen] = useState(false);
   const confirm = useCommand({
-    run: () => confirmBankAccount(employeeId, account.recorded_at),
+    run: () => confirmBankAccount(employeeId, opened.recorded_at),
     invalidates: ["/api/v1/employees/{id}/bank-account"],
     onSuccess: () => setOpen(false),
     announce: () => t("identifiers.bank.secondConfirmed"),
   });
   return <>
-    <Button variant="ghost" onClick={() => setOpen(true)}>{t("identifiers.bank.secondConfirm")}</Button>
+    <Button variant="ghost" onClick={() => { setOpened(recorded); setOpen(true); }}>{t("identifiers.bank.secondConfirm")}</Button>
     {open && <Composer
       open
       title={t("identifiers.bank.secondConfirm")}
@@ -72,7 +75,7 @@ function SecondConfirmEntry({ employeeId, who, account }: { employeeId: string; 
       action={{ kind: "profile", mode: "confirm", count: 1 }}
       onSubmit={() => confirm.mutate(undefined)}
     >
-      <div className="num">{[maskedAccount(account.bank_name, account.account_last4), account.holder_name].join(" · ")}</div>
+      <div className="num">{[maskedAccount(opened.bank_name, opened.account_last4), opened.holder_name].join(" · ")}</div>
     </Composer>}
   </>;
 }
@@ -135,12 +138,13 @@ const bankError = (code: string) => {
 
 /** Enters or replaces the account, naming the version seen. The number lives in a ref until sent, never in the command's variables. */
 function BankAccountSheet({ employeeId, who, seen, onClose }: { employeeId: string; who: string; seen: string | null; onClose: () => void }) {
+  const opened = useOpenedAt(seen, seen);
   const number = useRef("");
   const [form, setForm] = useState(blank);
   const command = useCommand({
     // The number stays until the write settles: a refusal leaves it to correct, and a replay of a
     // lost answer sends the same number.
-    run: () => recordBankAccount(employeeId, { ...form, account_number: number.current, expected_recorded_at: seen }),
+    run: () => recordBankAccount(employeeId, { ...form, account_number: number.current, expected_recorded_at: opened.at }),
     forget: true,
     invalidates: ["/api/v1/employees/{id}/bank-account", "/api/v1/hr/people/data-health", "/api/v1/me/action-inbox"],
     onSuccess: () => { number.current = ""; setForm(blank); announce(t("identifiers.bank.recorded", { who })); onClose(); },
@@ -164,7 +168,7 @@ function BankAccountSheet({ employeeId, who, seen, onClose }: { employeeId: stri
       consequence={t("identifiers.bank.consequence", { who })}
       action={{ kind: "profile", mode: "save", count: 1 }}
       incomplete={!ready}
-      onSubmit={() => { if (ready) command.mutate(undefined); }}
+      onSubmit={() => { if (ready) command.mutate(undefined, { onError: opened.refused }); }}
     >
       <Field label={t("identifiers.bank.bankName")} required>{(p) => <TextInput {...p} maxLength={40} value={form.bank_name} onChange={set("bank_name")} />}</Field>
       <Field label={t("identifiers.bank.bankCode")} required>{(p) => <TextInput {...p} inputMode="numeric" maxLength={3} value={form.bank_code} onChange={set("bank_code")} />}</Field>

@@ -71,6 +71,7 @@ function makeCard(contacts: unknown[] = []): Card {
       workplace_id: null,
       updated_at: "2026-10-20T00:00:00Z",
     } as Card["e"],
+    at: "2026-10-20T00:00:00Z",
     manage: true,
     editable: true,
     readable: true,

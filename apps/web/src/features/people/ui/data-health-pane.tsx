@@ -30,6 +30,9 @@ import { useCard } from "./use-card";
 
 const HealthEditor = lazy(() => chunk(import("./data-health-editor")).then((m) => ({ default: m.HealthEditor })));
 
+/** A value not saved because a colleague recorded the detail first: the refusal that names them, and what was typed. */
+export type Lost = { error: unknown; said: string };
+
 type Props = {
   row: WorkRow;
   person: string;
@@ -37,6 +40,7 @@ type Props = {
   focus: boolean;
   leave: LeavePane;
   onPick: (at: number) => void;
+  onLost: (lost: Lost) => void;
   /** Which changes the reader may make for many people at once. */
   bulk: { edit: boolean; appoint: boolean };
 };
@@ -47,7 +51,7 @@ export function HealthPane(props: Props) {
   return <QueryState q={detail}>{(d) => <Person {...props} d={d} />}</QueryState>;
 }
 
-function Person({ d, row, person, focus, leave, onPick, bulk }: Props & { d: components["schemas"]["EmployeeDetail"] }) {
+function Person({ d, row, person, focus, leave, onPick, onLost, bulk }: Props & { d: components["schemas"]["EmployeeDetail"] }) {
   const c = useCard(d);
   const e = d.employee;
   const [picked, setPicked] = useState<string | null>(null);
@@ -110,7 +114,7 @@ function Person({ d, row, person, focus, leave, onPick, bulk }: Props & { d: com
       </RecordPaneSection>
       <Suspense fallback={<ReadSkeleton layout="form" />}>
         {!ready ? <ReadSkeleton layout="form" /> : <>
-          {may(at) && <HealthEditor key={at.field} c={c} field={at.field} name={healthField(at.field)} focus={focus || picked !== null} />}
+          {may(at) && <HealthEditor key={at.field} c={c} field={at.field} name={healthField(at.field)} focus={focus || picked !== null} onLost={onLost} />}
           {row.employee_ids.length > 1 && <Others row={row} person={person} leave={leave} onPick={onPick} bulk={bulk} />}
         </>}
       </Suspense>

@@ -165,6 +165,14 @@ impl HrService {
                     .await?;
                     updated_fields.push("emergency_contacts");
                 }
+                if !updated_fields.is_empty() {
+                    let own = [employee_id];
+                    console_ontology_canonical_adapter_postgres::employee_facts::touch_employees(
+                        tx, org_uuid, &own,
+                    )
+                    .await?;
+                    crate::corrections::ledger_other_records(tx, org_uuid, &own).await?;
+                }
                 let mut events = Vec::new();
                 if let Some(change) = bank_change {
                     let own = (&principal, employee_id, passkeys.as_ref());

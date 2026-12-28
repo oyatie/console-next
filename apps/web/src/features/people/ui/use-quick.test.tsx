@@ -7,15 +7,15 @@ import { useQuick } from "./use-quick";
 
 // The command lands at once, so one render reaches the receipt with its undo.
 vi.mock("../../../lib/react/command", () => ({
-  useCommand: (opts: { onSuccess: (out: unknown, input: unknown) => void }) => ({
-    mutate: (input: unknown) => opts.onSuccess(undefined, input), reset: () => {}, isPending: false, isError: false,
+  useCommand: (opts: { onSuccess: (out: { updated_at: string }, input: unknown) => void }) => ({
+    mutate: (input: unknown) => opts.onSuccess({ updated_at: "2026-11-19T00:00:01Z" }, input), reset: () => {}, isPending: false, isError: false,
   }),
 }));
 beforeAll(() => loadCatalog("ko"));
 
 function Receipt() {
   const quick = useQuick({ e: { id: "e1", updated_at: "2026-11-19T00:00:00Z" } } as Card);
-  if (!quick.toast) quick.save("Phone", { phone: "010-0000-0001" }, { phone: "010-0000-0002" });
+  if (!quick.toast) quick.save("Phone", { phone: "010-0000-0001" }, { phone: "010-0000-0002" }, "2026-11-19T00:00:00Z");
   return quick.toast;
 }
 

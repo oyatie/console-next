@@ -124,7 +124,6 @@
   "unused-export:apps/web/src/features/people/api.ts:unplacedQuery": 1,
   "unused-export:apps/web/src/features/people/api/record.ts:EmploymentFacts": 1,
   "unused-export:apps/web/src/features/people/api/record.ts:RecordList": 1,
-  "unused-export:apps/web/src/features/people/api/record.ts:RegisterFacts": 1,
   "unused-export:apps/web/src/features/people/api/record.ts:Segment": 1,
   "unused-export:apps/web/src/features/people/domain/accounts.ts:AccountsSheet": 1,
   "unused-export:apps/web/src/features/people/domain/bulk.ts:Group": 1,
