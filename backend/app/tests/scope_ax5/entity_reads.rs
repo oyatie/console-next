@@ -6,6 +6,9 @@ use std::collections::BTreeSet;
 
 use super::*;
 
+#[path = "workplace_fields.rs"]
+mod workplace_fields;
+
 fn lines() -> Value {
     json!([{ "domain": "hr_basic", "levels": ["edit"] }, { "domain": "org", "levels": ["edit"] }])
 }
