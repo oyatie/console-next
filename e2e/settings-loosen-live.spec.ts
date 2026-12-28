@@ -4,7 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { expectAccessible } from "./a11y";
 import { soloTenant } from "./chaos";
-import { go, registerEmployee } from "./flows";
+import { go } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
 import { setupCompany, startOperations } from "./setup-flows";
 test.beforeAll(() => loadCatalog("ko"));
@@ -18,7 +18,6 @@ test("after go-live an administrator loosens a setting with the passkey and gets
   const admin = await soloTenant(browser, "loosen", "Loosen Works");
   const api = apiOf(admin, bearerOf(admin));
   await setupCompany(admin, "Loosen Works", "Head office");
-  await registerEmployee(admin, { name: "Jamie Sample", number: "LS-0001", hired: "2024-03-04" });
   await startOperations(admin);
 
   await go(admin, "/settings?section=approvals");
