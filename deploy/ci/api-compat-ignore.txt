@@ -112,3 +112,13 @@ POST /api/v1/employees/{id}/contracts the response property `pay_unit` became op
 POST /api/v1/employees/{id}/contracts the response property `pay_unit` became optional for the status `201`
 POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `200`
 POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `201`
+
+# Reviewed response change: linking one's own account to the employee record of somebody who has left is
+# refused with a code of its own; the released server made that link. A page opened before the release
+# does not know the code and shows the server's general sentence for it, with the code under "why"; the
+# name typed stays and the button can be pressed again. Before the passkey step the same answer only
+# means that the page does not offer the link. No other path answers the code in a closed list.
+# backend/crates/identity/rest/tests/org_setup/leaver_login.rs covers both paths. Remove when no
+# supported released baseline declares the list without the code.
+POST /api/v1/users/me/employee-link added the new `account_link.refuse.employee_left` enum value to the `error/code` response property for the response status `409`
+POST /api/v1/users/me/employee-link/prepare added the new `account_link.refuse.employee_left` enum value to the `error/code` response property for the response status `409`

@@ -8965,6 +8965,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/RouteAdoptionMetric.yaml"),
     },
     NamedYaml {
+        name: "SelfBindingConflict",
+        body: include_str!("../../identity/rest/openapi/schemas/SelfBindingConflict.yaml"),
+    },
+    NamedYaml {
         name: "SelfBindingError",
         body: include_str!("../../identity/rest/openapi/schemas/SelfBindingError.yaml"),
     },
