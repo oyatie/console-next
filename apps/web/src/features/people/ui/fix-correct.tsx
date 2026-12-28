@@ -35,7 +35,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
   const now = currentOf(c, field);
   // The version the sheet opened against; only an explicit "keep mine" after a conflict goes over the one on screen then.
   const [opened, setOpened] = useState({ text: now.text, at: c.at });
-  const [choice, setChoice] = useState<{ on: number; at: string | null } | null>(null);
+  const [choice, setChoice] = useState<{ on: number; over: string; at: string | null } | null>(null);
   const label = t(`empFix.field.${field}`);
   const catalogPending = useCatalogPending(field in CATALOG_FIELD);
   const change = toChange(field, v, c);
@@ -49,8 +49,8 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
     onSuccess: onDone,
   });
   const stale = run.isError && isStale(run.error);
-  // Made on an earlier refusal, a choice says nothing about the change that came after it.
-  const chosen = stale && choice?.on === run.submittedAt ? choice : null;
+  // Made on an earlier refusal or over another value, a choice says nothing about the change that came after it.
+  const chosen = stale && choice?.on === run.submittedAt && choice.over === now.text ? choice : null;
   const missing = !change ? "value" : !why && asks ? "why" : stale && !chosen ? "conflict" : null;
   const press = () => {
     if (missing) return void document.getElementById(`fix-${missing}`)?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
@@ -71,7 +71,7 @@ export function FixCorrect({ c, field, onClose, onDone, lead }: { c: Card; field
       onClose={onClose}
       pending={run.isPending}
       loading={catalogPending}
-      notice={stale ? <div id="fix-conflict"><SheetConflict key={run.submittedAt} field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={(keep) => setChoice({ on: run.submittedAt, at: keep ? c.at : null })} /></div> : run.isError && <CommandError error={run.error} own={refusalText} />}
+      notice={stale ? <div id="fix-conflict"><SheetConflict key={`${run.submittedAt} ${now.text}`} field={label} opened={opened.text} now={now.text} mine={draftText(field, v, c)} error={run.error} onChoose={(keep) => setChoice({ on: run.submittedAt, over: now.text, at: keep ? c.at : null })} /></div> : run.isError && <CommandError error={run.error} own={refusalText} />}
       consequence={
         <>
           <span><b>{change ? t(now.first ? "empFix.cons.what.first" : "empFix.cons.what", { field: label, from: now.text, to: draftText(field, v, c) }) : t(now.first ? "empFix.cons.pick.first" : c.setup ? "empFix.cons.pick.setup" : "empFix.cons.pick", { field: label })}</b></span>

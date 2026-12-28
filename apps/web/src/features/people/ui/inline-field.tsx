@@ -73,7 +73,7 @@ export function InlineField({ label, children, raw, sub, sending, onSave, placeh
       {value}
     </FieldRow>
     {/* Under the row, across the section: the choice this field's lost race needs (E12-conflict). */}
-    {conflict && <InlineConflict key={conflict.head} field={label} now={raw} c={conflict} />}
+    {conflict && <InlineConflict key={`${conflict.head} ${raw}`} field={label} now={raw} c={conflict} />}
     </>
   );
 }

@@ -7,6 +7,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { focusOnce } from "../../../lib/react/focus-once";
 import { QueryState } from "../../../lib/react/query-state";
+import { useOpenedAt } from "../../../lib/react/use-opened";
 import { Button, Form } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { commitLabel } from "../../../ui/composer/actions";
@@ -60,10 +61,10 @@ type Save = { name: string; onLost: (lost: Lost) => void };
 
 /** Once a colleague has recorded the detail, the person leaves the list and the pane with it: `onLost` says so outside the pane. */
 function useSave(c: Card, { name, onLost }: Save) {
-  // The version the form opened on.
-  const [at] = useState(c.at);
+  const opened = useOpenedAt(c.at, c.at);
   return useCommand({
-    run: ({ changes, mine }: { changes: CorrectionChanges; mine: string }) => correctEmployee(c.e.id, at, changes).catch((e) => {
+    run: ({ changes, mine }: { changes: CorrectionChanges; mine: string }) => correctEmployee(c.e.id, opened.at, changes).catch((e) => {
+      opened.refused(e);
       if (isStale(e)) onLost({ error: e, said: [t("empCard.quick.left", { field: name }), mine && `${t("empFix.conflict.mine")} ${mine}`].filter(Boolean).join(" · ") });
       throw e;
     }),
