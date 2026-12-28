@@ -54,7 +54,7 @@ test("an HR worker granted 인사 실무 over the 법인 and 권한 관리 over 
   const record = admin.url();
   await admin.getByRole("button", { name: "계정 초대" }).click();
   const invite = admin.getByRole("dialog", { name: "계정 초대" });
-  await stepUp(invite, "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(invite, "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const hr = await firstSignIn(browser, await takeCode(admin));
   // With nothing granted, no roster is readable, and a refused screen names the way forward.
   await go(hr, "/people");

@@ -106,11 +106,32 @@ fn platform_invite_token_is_256_bit_domain_separated_and_redacted() {
     assert_eq!(hash_platform_invite_token(a.as_str()).len(), 32);
 }
 
+/// A release from before these codes looks up everything but this one hash, so it opens none of them without asking.
+#[test]
+fn a_conditional_code_is_found_however_it_is_typed_and_only_under_its_own_hash() {
+    let old = OtpHmacKey::from_bytes([0x44; 32], None).unwrap();
+    let rotated = OtpHmacKey::from_bytes([0x55; 32], Some([0x44; 32])).unwrap();
+    let stored = hash_conditional_otp(&old, "ABCDE-01234");
+    for typed in ["ABCDE-01234", "abcde01234", " abcde-012 34"] {
+        assert!(
+            otp_lookup_candidates(&old, typed).contains(&stored),
+            "{typed}"
+        );
+        assert!(
+            otp_lookup_candidates(&rotated, typed).contains(&stored),
+            "{typed}"
+        );
+    }
+    assert_ne!(stored, hash_otp_v2(&old, "ABCDE-01234"));
+    assert_ne!(stored, hash_otp_legacy_v1("ABCDE-01234"));
+}
+
 #[test]
 fn every_message_keyed_by_the_otp_pepper_starts_with_its_own_domain() {
     use crate::ops_self_recovery::codes::{RECOVERY_CHALLENGE_DOMAIN, RECOVERY_CODE_DOMAIN};
-    let domains: [&[u8]; 4] = [
+    let domains: [&[u8]; 5] = [
         BOOTSTRAP_OTP_HASH_DOMAIN,
+        CONDITIONAL_OTP_HASH_DOMAIN,
         RECOVERY_CODE_DOMAIN,
         RECOVERY_CHALLENGE_DOMAIN,
         console_platform_auth::RefreshSuccessorKey::MASTER_MESSAGE,

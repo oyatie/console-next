@@ -98,6 +98,7 @@ impl PgOrgStore {
                     r#"
                     SELECT a.id, a.occurred_at, a.created_at, a.action, a.target_type,
                            COALESCE(NULLIF(a.actor_display, ''), u.display_name, '') AS actor_name,
+                           a.actor_display IS NULL AND audit_actor_erased(a.actor) AS actor_erased,
                            COALESCE(
                                NULLIF(btrim(unit.unit_name), ''),
                                NULLIF(btrim(e.org_unit), ''),
@@ -175,6 +176,7 @@ impl PgOrgStore {
                         event_id,
                         occurred_at,
                         actor_name: row.try_get("actor_name")?,
+                        actor_erased: row.try_get("actor_erased")?,
                         actor_team: row.try_get("actor_team")?,
                         action: row.try_get("action")?,
                         field: row.try_get("field")?,

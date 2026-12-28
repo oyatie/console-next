@@ -3,8 +3,9 @@ tags:
 summary: First sign-in by redeeming a one-time code
 description: First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or
   the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong
-  or used code returns a single generic 401, the right code that came too late 401 `code_expired`. A code made for a week also takes the person's birth date; a wrong one
-  reads like a wrong code, and the fifth uses the code up. Rate-limited per client (IP and optional device). `requires_passkey_setup`
+  code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one
+  reads like a wrong code, and the third uses the code up. The right code answers 401 `code_used` with `details.used_at`
+  after its use and 401 `code_expired` after its time. Rate-limited per client (IP and optional device). `requires_passkey_setup`
   is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
 requestBody:
   required: true
@@ -30,7 +31,8 @@ responses:
         schema:
           $ref: '#/components/schemas/ErrorBody'
   '422':
-    description: birth_date_required — the code is good but opens only together with the birth date.
+    description: birth_date_required — the code is good but opens only together with the birth date. code_not_started —
+      the person's first working day is still ahead; `details.starts_at` says when it begins.
     content:
       application/json:
         schema:

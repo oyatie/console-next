@@ -8,7 +8,7 @@ use console_kernel_core::{BranchScope, KernelError, UserId};
 use console_platform_authz::access::{
     AccessSlice, Domain, Level, NodePath, action_group, load_access_subject,
 };
-use console_platform_authz::manages_employee_tx;
+use console_platform_authz::{AccountReach, employee_reach_tx, push_account_in_scope};
 use console_platform_db::with_org_conn;
 use console_platform_request_context::current_org;
 use sqlx::{Postgres, QueryBuilder, Row, Transaction};
@@ -86,15 +86,15 @@ impl PgOrgStore {
         .await
     }
 
-    /// Whether the person behind `employee` works only inside `scope` ([`manages_employee_tx`]).
-    pub async fn manages_employee(
+    /// How far `scope` reaches to a login of the person behind `employee` ([`employee_reach_tx`]).
+    pub async fn employee_reach(
         &self,
         scope: BranchScope,
         employee: uuid::Uuid,
-    ) -> Result<bool, PgOrgError> {
+    ) -> Result<AccountReach, PgOrgError> {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn::<_, _, PgOrgError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(manages_employee_tx(tx, org, &scope, employee).await?) })
+            Box::pin(async move { Ok(employee_reach_tx(tx, org, &scope, employee).await?) })
         })
         .await
     }
@@ -122,25 +122,7 @@ impl PgOrgStore {
             .map(|s| s.trim().to_ascii_lowercase())
             .filter(|s| !s.is_empty());
         let push_filter = move |builder: &mut QueryBuilder<Postgres>| {
-            match &scope {
-                BranchScope::All => {
-                    builder.push("TRUE");
-                }
-                BranchScope::Branches(branches) if branches.is_empty() => {
-                    builder.push("FALSE");
-                }
-                BranchScope::Branches(branches) => {
-                    let branch_ids: Vec<uuid::Uuid> =
-                        branches.iter().map(|b| *b.as_uuid()).collect();
-                    builder
-                        .push(
-                            "EXISTS (SELECT 1 FROM user_branches ub \
-                             WHERE ub.user_id = u.id AND ub.branch_id = ANY(",
-                        )
-                        .push_bind(branch_ids)
-                        .push("))");
-                }
-            }
+            push_account_in_scope(builder, &scope);
             if !include_inactive {
                 builder.push(" AND u.is_active = true");
             }

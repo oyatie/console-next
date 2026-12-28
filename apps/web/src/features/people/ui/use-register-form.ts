@@ -8,6 +8,7 @@ import { phoneE164 } from "../../../lib/pure/formats";
 import { todayKst } from "../../../lib/pure/today";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { myAccessQuery } from "../../../reference/authz/api";
+import { useMayInvite } from "../../../reference/authz/ui/use-can";
 import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { duplicateCandidates, problemOf, type DuplicateCandidate } from "../api";
@@ -70,8 +71,7 @@ export function useRegisterForm({ preset, goesOn = false, carry = NOTHING, onSav
   // The route waited for this read before opening the form.
   const access = useQuery({ ...myAccessQuery, refetchOnMount: false }).data;
   const tenantWide = access !== undefined && accessRefusal(access, { domain: "hr_basic", level: "edit", tenant: true }) === null;
-  // The server takes an account from whoever may edit access.
-  const canInvite = access !== undefined && accessRefusal(access, { domain: "access", level: "edit" }) === null;
+  const canInvite = useMayInvite();
   const options = placeOptions(units, roots, entities, d.where, tenantWide);
   const place = resolvePlace(options.find((o) => o.unit.id === d.unitId), entities, d.workplaceId);
   const beforeOpening = Boolean(d.hire && place?.opensOn && d.hire < place.opensOn);

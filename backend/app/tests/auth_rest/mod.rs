@@ -6,6 +6,7 @@ mod account_place;
 mod consent;
 mod credential_issue_access;
 mod credential_reset_access;
+mod printed_code;
 
 async fn seed_credential_role(pool: &PgPool, actor: UserId, include_pay: bool) -> Uuid {
     let role = Uuid::new_v4();

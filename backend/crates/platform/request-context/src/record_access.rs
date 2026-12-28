@@ -275,6 +275,10 @@ fn mask_entity_fields(
 mod tests;
 
 #[cfg(test)]
+#[path = "record_access/masking_tests.rs"]
+mod masking_tests;
+
+#[cfg(test)]
 #[path = "record_access/access_tests.rs"]
 mod access_tests;
 

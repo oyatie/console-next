@@ -62,7 +62,7 @@ export function SecPersonal({ c, quick, onFix }: { c: Card; quick: Quick; onFix:
         raw={nameEn ?? ""}
         sending={sending("name_en")}
         placeholder={t("empCard.f.nameEn.hint")}
-        onSave={(v) => quick.save(t("empCard.f.nameEn"), { name_en: v || null }, { name_en: nameEn ?? null })}
+        at={c.at} onSave={(v, at) => quick.save(t("empCard.f.nameEn"), { name_en: v || null }, { name_en: nameEn ?? null }, at)}
       >
         {[p?.name_hanja, nameEn].filter(Boolean).join(" · ") || none}
       </InlineField>
@@ -80,24 +80,24 @@ export function SecPersonal({ c, quick, onFix }: { c: Card; quick: Quick; onFix:
         {r?.address ? <FieldValue employeeId={e.id} allowed={c.readable} fieldCode="ADDRESS" masked={r.address} field={t("empCard.f.address")} who={who} /> : <span className={s.warn}>{t("empCard.missing")}</span>}
       </FieldRow>
       {/* Phone and personal email arrive as the server's mask: the editor opens on it, and no undo writes back a value never read. */}
-      <InlineField manage={c.editable} conflict={quick.conflictFor(t("empCard.f.phone"))} label={t("empCard.f.phone")} raw={phone ?? ""} sending={sending("phone")} onSave={(v) => quick.save(t("empCard.f.phone"), { phone: v }, {})}>
+      <InlineField manage={c.editable} conflict={quick.conflictFor(t("empCard.f.phone"))} label={t("empCard.f.phone")} raw={phone ?? ""} sending={sending("phone")} at={c.at} onSave={(v, at) => quick.save(t("empCard.f.phone"), { phone: v }, {}, at)}>
         {phone ? <FieldValue employeeId={e.id} allowed={c.readable} fieldCode="PHONE" masked={phone} field={t("empCard.f.phone")} who={who} /> : none}
       </InlineField>
-      <InlineField manage={c.editable} conflict={quick.conflictFor(t("empCard.f.workEmail"))} label={t("empCard.f.workEmail")} raw={e.work_email ?? ""} sending={sending("work_email")} onSave={(v) => quick.save(t("empCard.f.workEmail"), { work_email: v || null }, { work_email: e.work_email ?? null })}>
+      <InlineField manage={c.editable} conflict={quick.conflictFor(t("empCard.f.workEmail"))} label={t("empCard.f.workEmail")} raw={e.work_email ?? ""} sending={sending("work_email")} at={c.at} onSave={(v, at) => quick.save(t("empCard.f.workEmail"), { work_email: v || null }, { work_email: e.work_email ?? null }, at)}>
         {e.work_email ?? none}
       </InlineField>
-      <InlineField manage={c.editable} conflict={quick.conflictFor(t("empCard.f.personalEmail"))} label={t("empCard.f.personalEmail")} raw={p?.personal_email ?? ""} sending={sending("personal_email")} onSave={(v) => quick.save(t("empCard.f.personalEmail"), { personal_email: v || null }, {})}>
+      <InlineField manage={c.editable} conflict={quick.conflictFor(t("empCard.f.personalEmail"))} label={t("empCard.f.personalEmail")} raw={p?.personal_email ?? ""} sending={sending("personal_email")} at={c.at} onSave={(v, at) => quick.save(t("empCard.f.personalEmail"), { personal_email: v || null }, {}, at)}>
         {p?.personal_email ? <FieldValue employeeId={e.id} allowed={c.readable} fieldCode="PERSONAL_EMAIL" masked={p.personal_email} field={t("empCard.f.personalEmail")} who={who} /> : none}
       </InlineField>
       <EmergencyContacts c={c} quick={quick} />
-      <InlineField manage={c.editable} conflict={quick.conflictFor(t("empCard.f.registerNote"))} label={t("empCard.f.registerNote")} raw={r?.register_note ?? ""} sending={sending("register_note")} placeholder={t("empCard.f.registerNote.hint")} onSave={(v) => quick.save(t("empCard.f.registerNote"), { register_note: v || null }, { register_note: r?.register_note ?? null })}>
+      <InlineField manage={c.editable} conflict={quick.conflictFor(t("empCard.f.registerNote"))} label={t("empCard.f.registerNote")} raw={r?.register_note ?? ""} sending={sending("register_note")} placeholder={t("empCard.f.registerNote.hint")} at={c.at} onSave={(v, at) => quick.save(t("empCard.f.registerNote"), { register_note: v || null }, { register_note: r?.register_note ?? null }, at)}>
         {r?.register_note ?? none}
       </InlineField>
       <NationalityField facts={p} manage={facts} conflict={quick.conflictFor(t("empCard.f.nationality"))} sending={sending("nationality")}
-        onSave={(v) => quick.save(t("empCard.f.nationality"), { nationality: v || null }, { nationality: p?.nationality ?? null })}>
+        at={c.at} onSave={(v, at) => quick.save(t("empCard.f.nationality"), { nationality: v || null }, { nationality: p?.nationality ?? null }, at)}>
         {f?.id_type && ` · ${label(ID_TYPE, f.id_type)}`}
       </NationalityField>
-      <RosterFacts facts={p} manage={facts} quick={quick} />
+      <RosterFacts facts={p} at={c.at} manage={facts} quick={quick} />
       <FieldRow label={t("empCard.f.notCollected")} >
         <Muted>{t("empCard.notCollected")}</Muted>
       </FieldRow>

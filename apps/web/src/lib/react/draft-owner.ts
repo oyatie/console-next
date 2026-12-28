@@ -34,7 +34,7 @@ export function recoveryDraftText() {
 export function syncDraftPrincipal(principal: string | null) {
   for (const [key, draft] of activeDrafts) if (draft.principal !== principal) activeDrafts.delete(key);
   // What stays in the browser waits for its person over a sign-out; this tab's own keys do not.
-  if (principal) try { handOver(localStorage, principal); } catch { /* Blocked: nothing was kept either. */ }
+  if (principal) browserHandsOver(principal);
   try {
     for (const key of Object.keys(sessionStorage)) if (key.startsWith(LEGACY_ATTENDANCE_PREFIX)) sessionStorage.removeItem(key);
     const before = sessionStorage.getItem(OWNER);
@@ -50,6 +50,14 @@ export function syncDraftPrincipal(principal: string | null) {
 let replaced = false;
 /** Whether this tab was somebody else's when this document opened: the address it stood on may carry what they typed. */
 export const ownerReplaced = () => replaced;
+/** Apart from this tab's own keys: a browser that blocks the one may still hold the other. */
+function browserHandsOver(principal: string) {
+  try {
+    handOver(localStorage, principal);
+  } catch {
+    return; // Blocked: nothing was kept either.
+  }
+}
 
 function handOver(store: Storage, principal: string | null) {
   if (principal !== null && store.getItem(OWNER) === principal) return;

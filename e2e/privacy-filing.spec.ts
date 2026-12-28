@@ -10,7 +10,7 @@ import { clearShifts } from "./stability";
 async function employeeAccount(admin: Page, name: string, number: string) {
   await registerEmployee(admin, { name, number, unit: "본점" });
   await admin.getByRole("button", { name: "계정 초대" }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   return takeCode(admin);
 }
 

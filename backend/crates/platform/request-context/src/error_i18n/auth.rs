@@ -43,7 +43,7 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "invalid or expired one-time code",
-        "일회용 코드가 올바르지 않거나 만료되었습니다.",
+        "로그인 코드가 올바르지 않거나 만료되었습니다.",
     ),
     (
         "resetting credentials requires a step-up assertion of your passkey",
@@ -65,7 +65,7 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "issuing a sign-in code requires a step-up assertion of your passkey",
-        "일회용 코드를 발급하려면 먼저 본인 패스키로 확인해야 합니다.",
+        "로그인 코드를 발급하려면 먼저 본인 패스키로 확인해야 합니다.",
     ),
     (
         "adding a passkey requires a step-up assertion of an existing passkey",

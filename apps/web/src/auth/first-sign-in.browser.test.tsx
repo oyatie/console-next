@@ -52,7 +52,7 @@ const good = { status: 200, body: { access_token: `h.${btoa(JSON.stringify({ sub
 
 test("the ID button leads somebody without a passkey to the open code box, which reads O, I and L as digits", async () => {
   const page = await mount([refused(401, "unauthorized")]);
-  const code = page.getByRole("textbox", { name: "One-time code" });
+  const code = page.getByRole("textbox", { name: "Sign-in code" });
   await expect(code).toBeHidden();
   await page.getByRole("textbox", { name: "Sign-in ID" }).fill("cook@bakery");
   await page.getByRole("button", { name: "Continue with sign-in ID" }).click();
@@ -65,8 +65,8 @@ test("the ID button leads somebody without a passkey to the open code box, which
 
 test("a typed code that asks the date of birth says so in place; a wrong one names both, and the company comes after both are right", async () => {
   const page = await mount([refused(422, "birth_date_required"), refused(401, "unauthorized"), good]);
-  await page.getByText("Sign in with a one-time code").click();
-  await page.getByRole("textbox", { name: "One-time code" }).fill("ABCDE-00001");
+  await page.getByText("First time? Use a sign-in code").click();
+  await page.getByRole("textbox", { name: "Sign-in code" }).fill("ABCDE-00001");
   await page.getByRole("button", { name: "Sign in with code" }).click();
   const birth = page.getByRole("textbox", { name: "Date of birth" });
   await expect(birth).toBeFocused();
@@ -83,8 +83,32 @@ test("a typed code that asks the date of birth says so in place; a wrong one nam
 
 test("the slip's link fills the code in and waits only for the date of birth", async () => {
   const page = await mount([good], "#otp=ABCDE-00001&birth=1");
-  await expect(page.getByRole("textbox", { name: "One-time code" })).toHaveValue("ABCDE-00001");
+  await expect(page.getByRole("textbox", { name: "Sign-in code" })).toHaveValue("ABCDE-00001");
   await expect(page.getByRole("textbox", { name: "Date of birth" })).toBeFocused();
   expect(await page.evaluate(() => location.hash)).toBe("");
   await expect(page.getByRole("button", { name: "Sign in with code" })).toBeDisabled();
+});
+
+test("a year typed in full is taken, whole or pasted with its dashes", async () => {
+  const page = await mount([good], "#otp=ABCDE-00001&birth=1");
+  const birth = page.getByRole("textbox", { name: "Date of birth" });
+  await birth.fill("1990030");
+  await expect(page.getByRole("button", { name: "Sign in with code" })).toBeDisabled();
+  await birth.fill("1990-03-07");
+  await birth.press("Enter");
+  await expect.poll(sent).toEqual([{ otp: "ABCDE-00001", birth_date: "900307" }]);
+});
+
+test("a used code says when it was used and whom to tell, so a stranger's sign-in is noticed", async () => {
+  const page = await mount([{ status: 401, body: { error: { code: "code_used", message: "used", details: { used_at: "2026-12-28T09:05:00+09:00" } } } }], "#otp=ABCDE-00001");
+  await page.getByRole("button", { name: "Sign in with code" }).click();
+  await expect(page.getByRole("alert")).toContainText(/already used on .*2026.*09:05.*If that was not you, tell your HR team/);
+  await expect(page.getByRole("alert")).not.toContainText("Check for a typing error");
+});
+
+test("a slip handed out ahead says from which day it works", async () => {
+  const page = await mount([{ status: 422, body: { error: { code: "code_not_started", message: "ahead", details: { starts_at: "2027-01-04T00:00:00+09:00" } } } }], "#otp=ABCDE-00001");
+  await page.getByRole("button", { name: "Sign in with code" }).click();
+  await expect(page.getByRole("alert")).toContainText(/works from .*2027/);
+  await expect(page.getByRole("alert")).not.toContainText("Check for a typing error");
 });

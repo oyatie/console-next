@@ -176,6 +176,12 @@ test("a reported phone opens where the login is reset, named by the person", () 
   expect(hasDistinctTaskLead(reported("employee"))).toBe(false);
 });
 
+test("a code used up by wrong birth dates opens the account that needs a new one, named by the person", () => {
+  const failed = sample({ kind: "login_code_failed", title: "Cook One", links: [{ kind: "user", id: "1" }] });
+  expect(worklistItemHref(failed)).toBe("/people?view=accounts&sel=1");
+  expect(hasDistinctTaskLead(failed)).toBe(false);
+});
+
 test("a payroll run waiting for approval is opened from its row, not approved there", () => {
   const run = sample({ kind: "payroll", links: [{ kind: "pay_run", id: "run-1" }] });
   expect(inlineDecisionClass(run)).toBeNull();

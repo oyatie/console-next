@@ -18,7 +18,6 @@ export const koEmpFix: Record<keyof typeof enEmpFix, string> = {
   "empFix.newAddress": "새 주소",
   "empFix.registerItem": "명부 항목 {no}",
   "empFix.review": "검토 대상",
-  "empFix.conflict.title": "시트를 연 뒤 다른 사람이 이 직원을 변경했습니다 · {field}",
   "empFix.conflict.kept": "저장하지 않았습니다. 쓴 내용은 그대로 남아 있습니다.",
   "empFix.conflict.table": "세 값",
   "empFix.conflict.value": "값",

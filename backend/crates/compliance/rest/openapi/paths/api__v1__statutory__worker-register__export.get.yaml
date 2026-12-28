@@ -2,11 +2,19 @@ operationId: exportWorkerRegister
 tags: [HR]
 description: Every register row in reach as a download. export_purpose is required; the download is logged
   (excel_export_logs and an employee.export access log row naming the log row) and a refusal as employee.export_refused.
+  The rows hold clear birth dates, phones and addresses, so each file takes one passkey.
 parameters:
 - { in: query, name: workplace_id, required: true, schema: { type: string, format: uuid } }
 - { in: query, name: as_of, required: true, schema: { type: string, format: date } }
 - { in: query, name: format, required: true, schema: { type: string, x-extensible-enum: [xlsx, pdf] } }
 - { in: query, name: export_purpose, required: true, schema: { type: string } }
+- name: X-Passkey-Assertion
+  in: header
+  required: false
+  schema: { type: string }
+  description: >-
+    A MobilePasskeyStepUpEnvelope as JSON, once per file. Its binding is PII_REVEAL on the nil UUID with the SHA-256 of five
+    lines: statutory/worker-register, workplace_id, as_of, format and export_purpose, as sent.
 responses:
   '200':
     description: All scoped register rows as XLSX or audited print data for browser Save as PDF
@@ -15,5 +23,6 @@ responses:
         schema: { type: string, format: binary }
       application/json:
         schema: { $ref: '#/components/schemas/WorkerRegisterPage' }
+  '401': { description: 'step_up_required without a passkey, passkey_step_up_failed for a wrong or used one' }
   '403': { description: Cedar denies register or export access }
   '422': { description: Missing purpose or invalid date }

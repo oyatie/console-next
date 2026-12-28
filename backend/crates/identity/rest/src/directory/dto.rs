@@ -45,6 +45,10 @@ pub(crate) struct DirectoryListRequest {
     #[serde(default)]
     pub(crate) search: Option<String>,
     #[serde(default)]
+    pub(crate) employee_id: Option<Uuid>,
+    #[serde(default)]
+    pub(crate) without_role: bool,
+    #[serde(default)]
     pub(crate) team: Option<String>,
     #[serde(default)]
     pub(crate) branch_id: Option<String>,
@@ -95,6 +99,8 @@ impl DirectoryListRequest {
         Ok(DirectoryListQuery {
             search: normalize_directory_search(self.search.as_deref())
                 .map_err(RestError::from_kernel)?,
+            employee_id: self.employee_id,
+            without_role: self.without_role,
             team,
             branch_id,
             roles,
@@ -280,6 +286,9 @@ impl From<UserSummary> for DirectoryPerson {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct DirectoryPage {
     pub(crate) items: Vec<DirectoryPerson>,
+    /// Only for the accounts of one employee: the caller manages accounts where the person works, but not everywhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) works_elsewhere: Option<bool>,
     pub(crate) limit: i64,
     pub(crate) offset: i64,
     pub(crate) total: i64,
@@ -295,6 +304,7 @@ impl From<UserPage> for DirectoryPage {
         } = page;
         Self {
             items: items.into_iter().map(DirectoryPerson::from).collect(),
+            works_elsewhere: None,
             limit,
             offset,
             total,
@@ -410,6 +420,8 @@ mod directory_query_tests {
             team: Some("unknown".to_owned()),
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: None,
             offset: None,
@@ -424,6 +436,8 @@ mod directory_query_tests {
             team: None,
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: Some(10),
             offset: Some(-1),
@@ -438,6 +452,8 @@ mod directory_query_tests {
             team: None,
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: Some(MAX_DIRECTORY_PAGE_LIMIT + 1),
             offset: None,

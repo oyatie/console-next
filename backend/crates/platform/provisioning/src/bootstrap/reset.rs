@@ -1,4 +1,4 @@
-use super::issue::{ask_birth_date_tx, code_rule_tx};
+use super::issue::{code_rule_tx, condition_code_tx};
 use crate::{
     BootstrapCredentialIssue, BootstrapCredentialStore, IssueMode, ProvisioningError,
     issue_bootstrap_if_needed_tx, require_active_account_tx,
@@ -130,7 +130,7 @@ impl BootstrapCredentialStore {
         .await?
         .ok_or(ProvisioningError::ActiveBootstrapCredentialExists)?;
         if asks_birth_date {
-            ask_birth_date_tx(tx, &mut issue).await?;
+            condition_code_tx(tx, &hmac_key, &mut issue, true, None).await?;
         }
 
         events.push(

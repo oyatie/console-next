@@ -44,7 +44,7 @@ async function invite(admin: Page, name: string, login: string, audit = false) {
   await id.fill(login);
   await expect(submit).toBeEnabled();
   if (audit) await expectAccessible(admin, "invite sheet with a sign-in ID");
-  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const signInId = (await admin.getByRole("dialog").locator("dl .code").textContent())!.trim();
   return { code: await takeCode(admin), signInId };
 }
@@ -177,8 +177,8 @@ test("sign-in ID: a security key without a resident credential enrols, signs in 
   const page = await (await newContext(browser)).newPage();
   await securityKey(page);
   await page.goto("/login");
-  await page.getByText("일회용 코드로 로그인", { exact: true }).click();
-  await page.getByLabel("일회용 코드").fill(code);
+  await page.getByText("처음이면 로그인 코드", { exact: true }).click();
+  await page.getByLabel("로그인 코드", { exact: true }).fill(code);
   await page.getByRole("button", { name: "코드로 로그인" }).click();
   await acceptConsent(page);
   const enroll = page.getByRole("button", { name: /동의하고 패스키 등록|패스키 등록/ });
@@ -218,9 +218,9 @@ test("sign-in ID leads, first-time codes open on demand, and cancelled enrollmen
   await page.goto("/login");
   const continuation = page.getByRole("button", { name: "아이디로 계속", exact: true });
   const passkey = page.getByRole("button", { name: "패스키로 로그인", exact: true });
-  const disclosure = page.getByText("일회용 코드로 로그인", { exact: true });
+  const disclosure = page.getByText("처음이면 로그인 코드", { exact: true });
   await expect(idField(page)).toHaveAttribute("autocomplete", "username webauthn");
-  await expect(page.getByLabel("일회용 코드")).toBeHidden();
+  await expect(page.getByLabel("로그인 코드", { exact: true })).toBeHidden();
   expect((await idField(page).boundingBox())!.y).toBeLessThan((await continuation.boundingBox())!.y);
   expect((await continuation.boundingBox())!.y).toBeLessThan((await passkey.boundingBox())!.y);
   expect((await passkey.boundingBox())!.y).toBeLessThan((await disclosure.boundingBox())!.y);
@@ -228,10 +228,10 @@ test("sign-in ID leads, first-time codes open on demand, and cancelled enrollmen
   await atPhoneWidth(page, async () => {
     await expectAccessible(page, "identifier-first login at 390px");
     await disclosure.click();
-    await expect(page.getByLabel("일회용 코드")).toHaveAccessibleDescription(new RegExp(`${OTP_LENGTH}자`));
+    await expect(page.getByLabel("로그인 코드", { exact: true })).toHaveAccessibleDescription(new RegExp(`${OTP_LENGTH}자`));
     await expectAccessible(page, "first-sign-in code form at 390px");
   });
-  await page.getByLabel("일회용 코드").fill(code.toLowerCase());
+  await page.getByLabel("로그인 코드", { exact: true }).fill(code.toLowerCase());
   await page.getByRole("button", { name: "코드로 로그인", exact: true }).click();
   await expect(page).toHaveURL(/\/setup-passkey$/);
   await page.getByRole("button", { name: "로그인 취소", exact: true }).click();
@@ -242,7 +242,7 @@ test("sign-in ID leads, first-time codes open on demand, and cancelled enrollmen
     return takeCode(vendor);
   });
   await disclosure.click();
-  await page.getByLabel("일회용 코드").fill(replacement);
+  await page.getByLabel("로그인 코드", { exact: true }).fill(replacement);
   await page.getByRole("button", { name: "코드로 로그인", exact: true }).click();
   await acceptConsent(page);
   await page.getByRole("button", { name: /동의하고 패스키 등록|패스키 등록/, disabled: false }).click();
@@ -250,7 +250,7 @@ test("sign-in ID leads, first-time codes open on demand, and cancelled enrollmen
   await signOut(page);
   await disclosure.click();
   const refused = page.waitForResponse(r => r.url().endsWith("/api/v1/auth/otp/redeem"));
-  await page.getByLabel("일회용 코드").fill(replacement);
+  await page.getByLabel("로그인 코드", { exact: true }).fill(replacement);
   await page.getByRole("button", { name: "코드로 로그인", exact: true }).click();
   expect((await refused).status()).toBe(401);
   await expect(page.getByRole("alert")).toBeVisible();

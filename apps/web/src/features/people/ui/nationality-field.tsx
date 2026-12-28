@@ -7,9 +7,9 @@ import { InlineField } from "./inline-field";
 import { type FieldConflict } from "./inline-conflict";
 import type { PersonalFacts } from "../api/record";
 
-export function NationalityField({ facts, manage, sending, conflict, children, onSave }: {
-  facts?: PersonalFacts; manage: boolean; sending?: string; conflict?: FieldConflict;
-  children: ReactNode; onSave: (code: string) => void;
+export function NationalityField({ facts, manage, sending, conflict, at, children, onSave }: {
+  facts?: PersonalFacts; manage: boolean; sending?: string; conflict?: FieldConflict; at: string;
+  children: ReactNode; onSave: (code: string, at: string) => void;
 }) {
   const label = t("empCard.f.nationality");
   const raw = facts?.nationality ?? "";
@@ -17,7 +17,7 @@ export function NationalityField({ facts, manage, sending, conflict, children, o
     id: country.code, search: `${country.code} ${country.label_ko} ${country.label_en} ${country.search_terms ?? ""}`.toLocaleLowerCase(), name: `${i18n.locale === "ko" ? country.label_ko : country.label_en} · ${country.code}`,
   })).sort((a, b) => a.name.localeCompare(b.name, i18n.locale));
   const display = (code: string) => options.find(o => o.id === code)?.name ?? code;
-  return <InlineField label={label} raw={raw} manage={manage} sending={sending} conflict={conflict} onSave={onSave}
+  return <InlineField label={label} raw={raw} manage={manage} sending={sending} conflict={conflict} at={at} onSave={onSave}
     display={code => <>{code ? display(code) : t("empCard.none")}{children}</>}
     editor={(query, setQuery, save, close) => <>
       <FactPicker label={label} group={label} query={query} onQueryChange={setQuery}

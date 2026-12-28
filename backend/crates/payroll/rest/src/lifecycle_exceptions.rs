@@ -109,7 +109,7 @@ async fn resolve(
                     Some(json!({
                         "run_id": run_id,
                         "action": answer.action,
-                        "reason": answer.reason,
+                        "reason": exception.resolved_reason,
                         "status": exception.status,
                         "detail": exception.detail,
                     })),

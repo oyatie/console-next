@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { afterEach, expect, test, vi } from "vitest";
 import { isModuleNotFoundError } from "@tanstack/router-core";
 import { i18n, loadBootCatalog, t } from "@console/i18n";
-import { chunk, crashed, isChunkError, localChunk } from "./chunk-guard";
+import { ahead, chunk, crashed, isChunkError, localChunk } from "./chunk-guard";
 import { page, SRC, type Guard } from "./chunk-guard.fixture";
 import { resolveStatusOrigin } from "./live/status-origin";
 
@@ -42,8 +42,7 @@ test("an import aborted while leaving never replaces the navigation; a restored 
 });
 
 test.each(["locked", "asking"])("a page %s behind its lock is not loaded anew; one that failed there is when it shows again", (state) => {
-  const tab = new Map<string, string>();
-  const p = page(tab);
+  const tab = new Map<string, string>(), p = page(tab);
   p.dataset[state] = "";
   p.guard.opened(); // nothing failed yet
   expect(p.guard.recover()).toBe(true);
@@ -115,6 +114,8 @@ test("a locally handled preload rejects to its boundary without reloading the fo
   await expect(localChunk(Promise.reject(error))).rejects.toBe(error);
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(event.defaultPrevented).toBe(true);
+  // Nor does one that was only fetched ahead: whoever needs it asks again.
+  await expect(ahead(() => Promise.reject(error))).resolves.toBeUndefined();
   expect(p.navigations).toEqual([]);
 });
 

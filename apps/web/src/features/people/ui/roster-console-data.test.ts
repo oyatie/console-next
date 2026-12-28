@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
-import { CHOSUNG, filterConsoleRows, missingLabel, type EmpType } from "./roster-console-data";
+import { buildStatItems, CHOSUNG, filterConsoleRows, missingLabel, type EmpType } from "./roster-console-data";
 
 type Employee = components["schemas"]["Employee"];
 
@@ -61,4 +61,14 @@ describe("filterConsoleRows", () => {
     expect(filterConsoleRows(rows, { ...baseFilter, activeChosung: CHOSUNG[6]! }).map(r => r.id)).toEqual(["2"]);
     expect(filterConsoleRows(rows, { ...baseFilter, activeChosung: CHOSUNG[13]! }).map(r => r.id)).toEqual(["3"]);
   });
+});
+
+test("the pressed tile counts the people the list shows", () => {
+  const statusTotals = { current: 15, ACTIVE: 14, ON_LEAVE: 0, PRE_HIRE: 1, EXITED: 3 };
+  const pressed = (status: "current" | "ACTIVE" | "PRE_HIRE" | "EXITED") =>
+    buildStatItems({ status, review: [], statusTotals, registerMissingCount: 2, setFilter: () => {} }).filter(i => i.active).map(i => i.value);
+  expect(pressed("current")).toEqual(["15"]);
+  expect(pressed("ACTIVE")).toEqual(["14"]);
+  expect(pressed("PRE_HIRE")).toEqual(["1"]);
+  expect(pressed("EXITED")).toEqual(["3"]);
 });

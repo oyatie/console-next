@@ -84,7 +84,7 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
       aside={draft.restored && !draft.problem && <Button variant="ghost" onClick={draft.discard} disabled={run.pending}>{t("draft.discard")}</Button>}
       action={{ kind: "exitReport", mode: "apply", count: 1 }}
     >
-      <OpsExitNote employeeId={employee.id} search={employee.employee_number || employee.name} />
+      <OpsExitNote employeeId={employee.id} />
       <fieldset className={s.group} disabled={run.locked}>
         <DateField
           label={t("exit.field.date")}

@@ -131,7 +131,7 @@ export const enEmpRec = {
   "empRec.import.step.preview": "Preview",
   "empRec.import.step.done": "Applied",
   "empRec.import.sectionLabel": "Section",
-  "empRec.import.fileLabel": "CSV or TSV sheet",
+  "empRec.import.fileLabel": "CSV or TSV sheet (up to 1,000 rows)",
   "empRec.import.pasteLabel": "Sheet rows (CSV or TSV)",
   "empRec.import.exportTitle": "Template & live export",
   "empRec.import.purposeLabel": "Download purpose",

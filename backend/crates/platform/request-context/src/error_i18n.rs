@@ -158,7 +158,7 @@ const CODES: &[(&str, &str)] = &[
     ),
     (
         "ops_recovery_not_enrolled",
-        "패스키를 등록하기 전에는 일회용 코드를 재발급하십시오.",
+        "패스키를 등록하기 전에는 로그인 코드를 재발급하십시오.",
     ),
     (
         "ops_recovery_already_open",

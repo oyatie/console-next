@@ -7,6 +7,10 @@ import { RosterPanelTabBody } from "./roster-console-panel-tabs";
 
 vi.mock("./account-login", () => ({ LoginActs: ({ u, left }: { u: { id: string }; left: boolean }) => `acts on ${u.id}, left: ${left}` }));
 vi.mock("@tanstack/react-router", () => ({ Link: () => null, useNavigate: () => vi.fn() }));
+const works = vi.hoisted(() => ({ elsewhere: false }));
+vi.mock("@tanstack/react-query", async (original) => ({ ...await original<object>(), useQuery: () => ({ data: { items: [], works_elsewhere: works.elsewhere } }) }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true, useMayInvite: () => true }));
+vi.mock("./account-login", () => ({ LoginActs: () => null }));
 beforeAll(() => loadCatalog("en"));
 
 const body = (account: object | undefined, status = "ACTIVE") => renderToStaticMarkup(<RosterPanelTabBody
@@ -34,4 +38,12 @@ test("an account on file, somebody who left, and an unread directory offer no in
   // Not read, or not for this reader: never "not linked".
   expect(body(undefined)).not.toContain(t("people.panel.account.unlinked"));
   expect(body(undefined)).not.toContain(t("people.account.invite"));
+});
+
+test("somebody who also works elsewhere: the tab says who manages the account and offers no invite", () => {
+  works.elsewhere = true;
+  const html = body({ linked: undefined });
+  works.elsewhere = false;
+  expect(html).toContain(t("accounts.code.works_elsewhere_too"));
+  expect(html).not.toContain(t("people.account.invite"));
 });

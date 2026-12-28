@@ -14,7 +14,8 @@ WHERE a.org_id=$1 AND a.created_at >= $2 AND a.created_at < $3
       (a.occurred_at AT TIME ZONE $7)::text, (a.created_at AT TIME ZONE $7)::text
     ]) field WHERE strpos(lower(field),$5)>0
   ))
-  AND ($8::text IS NULL OR a.actor=($8::text)::uuid)
+  AND ($8::text IS NULL OR a.actor=($8::text)::uuid
+    OR ($8='00000000-0000-0000-0000-000000000000' AND a.actor_display IS NULL AND audit_actor_erased(a.actor)))
   AND ($9::text IS NULL OR a.action=$9)
   AND ($10::text IS NULL OR a.target_type=$10)
   AND ($11::text IS NULL OR a.created_at >= (($11::text)::date::timestamp AT TIME ZONE $7))

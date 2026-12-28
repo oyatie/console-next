@@ -40,19 +40,21 @@ pub async fn set_employee_person_facts(
     .map(|_| ())
 }
 
-/// Bumps `updated_at` for an edit that changed only the employment profile,
-/// so the facts record's provenance timestamp moves with it (ME-8).
+/// Moves `updated_at`, the version every save is judged by, after a write to
+/// the person's facts outside `employees` (their profile, personal facts or
+/// register). Without it a save prepared before that write goes over it. A
+/// ledger row of the same transaction carries the same time.
 ///
 /// # Errors
 /// The driver error verbatim.
-pub async fn touch_employee(
+pub async fn touch_employees(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
-    employee_id: Uuid,
+    employee_ids: &[Uuid],
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE employees SET updated_at = now() WHERE org_id = $1 AND id = $2")
+    sqlx::query("UPDATE employees SET updated_at = now() WHERE org_id = $1 AND id = ANY($2)")
         .bind(org_id)
-        .bind(employee_id)
+        .bind(employee_ids)
         .execute(tx.as_mut())
         .await
         .map(|_| ())

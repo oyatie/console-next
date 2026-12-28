@@ -21,5 +21,11 @@ properties:
           - string
           - 'null'
           description: Suggestion for a new account; a taken one gets a number behind it. Without one the employee number is taken.
+  renew:
+    type: string
+    enum:
+    - ALL
+    - UNANSWERED
+    description: Which codes nobody used yet end with a new one; none when left out. UNANSWERED means those of the last minutes, whose answer never came.
   step_up:
     $ref: '#/components/schemas/PasskeyStepUpAssertion'

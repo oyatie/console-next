@@ -115,7 +115,7 @@ test("a failed account-facts read uses the page refusal and retry restores the a
   await admin.getByRole("button", { name: "다시 불러오기", exact: true }).click();
   const keys = admin.getByRole("region", { name: "패스키", exact: true });
   await expect(keys.getByRole("table").getByRole("row")).toHaveCount(2);
-  await expect(keys.getByText(/권한 관리 담당자에게 일회용 코드를 다시 받아야/)).toHaveCount(0);
+  await expect(keys.getByText(/권한 관리 담당자에게 로그인 코드를 다시 받아야/)).toHaveCount(0);
   await expect(keys.getByRole("button", { name: "패스키 1 이름 변경", exact: true })).toBeVisible();
   await expect(keys.getByRole("button", { name: / 삭제$/ })).toHaveCount(0);
   await expectAccessible(admin, "my account: account facts restored");
@@ -160,8 +160,8 @@ test("a refused sign-in right after enrollment lands on the login screen, and th
     return route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: { code: "rate_limited", message: "too many sign-ins" } }) });
   });
   await page.goto("/login");
-  await page.locator("summary").filter({ hasText: "일회용 코드로 로그인" }).click();
-  await page.getByLabel("일회용 코드").fill(code);
+  await page.locator("summary").filter({ hasText: "처음이면 로그인 코드" }).click();
+  await page.getByLabel("로그인 코드", { exact: true }).fill(code);
   await page.getByRole("button", { name: "코드로 로그인" }).click();
   await acceptConsent(page);
   const agree = page.getByRole("button", { name: /동의하고 패스키 등록|패스키 등록/ });

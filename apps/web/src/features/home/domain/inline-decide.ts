@@ -77,7 +77,7 @@ export function isStatutoryDeadline(item: AttentionInboxItem): boolean {
 }
 
 /** The row's title is a person or a department, so the task is named by its kind. */
-const TITLE_IS_SUBJECT = new Set(["unplaced", "register_review", "identity_review", "access_move", "lost_phone"]);
+const TITLE_IS_SUBJECT = new Set(["unplaced", "register_review", "identity_review", "access_move", "login_code_failed", "lost_phone"]);
 
 /** How many people one row stands for, when it stands for more than the person its title names. */
 export function groupedPeople(item: AttentionInboxItem): number | undefined {

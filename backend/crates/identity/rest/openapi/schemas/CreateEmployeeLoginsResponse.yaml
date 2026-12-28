@@ -6,6 +6,7 @@ required:
 properties:
   issued:
     type: array
+    description: In the order the slips are handed out, by workplace, team and name.
     items:
       type: object
       required:
@@ -14,6 +15,7 @@ properties:
       - name
       - sign_in_id
       - otp
+      - starts_at
       - expires_at
       - asks_birth_date
       - replaced
@@ -28,6 +30,10 @@ properties:
           type:
           - string
           - 'null'
+        workplace:
+          type:
+          - string
+          - 'null'
         org_unit:
           type:
           - string
@@ -38,6 +44,12 @@ properties:
           - 'null'
         otp:
           type: string
+        starts_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: The first working day of somebody who has not started; the code opens nothing before.
         expires_at:
           $ref: '#/components/schemas/Timestamp'
         asks_birth_date:
@@ -60,6 +72,20 @@ properties:
           type:
           - string
           - 'null'
+        employee_number:
+          type:
+          - string
+          - 'null'
+        account_id:
+          oneOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        signed_in_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the account's first passkey was registered; asked of the person when they say they never signed in.
         reason:
           type: string
           x-extensible-enum:
@@ -68,5 +94,6 @@ properties:
           - NOT_STARTED
           - STOPPED
           - HAS_ACCESS
+          - HAS_CODE
           - NOT_FOUND
-          description: HAS_ACCESS means the account holds a role; its code is made one person at a time.
+          description: HAS_ACCESS means the account holds a role; its code is made one person at a time. HAS_CODE means a code nobody used yet is still valid.

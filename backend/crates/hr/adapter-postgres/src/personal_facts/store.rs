@@ -111,6 +111,7 @@ pub(crate) async fn write_in_tx(
             "group_service_start_date" => set!("group_service_start_date = $3::date"),
             "bank_account_registered" => set!("bank_account_registered = ($3 = 'true')"),
             "residence_status" => set!("residence_status = $3"),
+            "residence_end_date" => set!("residence_end_date = $3::date"),
             "first_hire_date" => set!("first_hire_date = $3::date"),
             "leave_base_date" => set!("leave_base_date = $3::date"),
             "leave_settlement_basis" => set!("leave_settlement_basis = $3"),

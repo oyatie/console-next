@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The roster facts beside nationality: residence status, first hire date,
+//! The roster facts beside nationality: residence status and its last day, first hire date,
 //! annual-leave base date and settlement basis, work arrangement,
 //! qualifications and the severance interim-settlement date.
 
@@ -10,7 +10,8 @@ use super::{collapse, invalid};
 
 /// The dated items that are plain days with no rule beyond the 1900 floor
 /// (the first hire date also stays on or before the hire date).
-pub const PERSONAL_DATE_FIELDS: [&str; 3] = [
+pub const PERSONAL_DATE_FIELDS: [&str; 4] = [
+    "residence_end_date",
     "first_hire_date",
     "leave_base_date",
     "severance_interim_date",

@@ -18,6 +18,9 @@ properties:
     format: date-time
   actor_name:
     type: string
+  actor_erased:
+    type: boolean
+    description: The account that acted belonged to a company that has been erased.
   actor_team:
     type: [string, 'null']
   action:

@@ -16,7 +16,7 @@ import { Muted } from "../../../ui/muted/muted";
 const QrCode = lazy(() => chunk(import("../../../ui/qr-code/qr-code")));
 
 /**
- * A one-time code, shown once: Esc and outside clicks do nothing, only the explicit acknowledgement closes it.
+ * A sign-in code, shown once: Esc and outside clicks do nothing, only the explicit acknowledgement closes it.
  * Peer ops-holder resets deliver the code to the target's registered recovery contact and never render the secret on screen.
  */
 export function IssuedCode({ issued, onDone }: { issued: Issued | null; onDone: () => void }) {
@@ -42,7 +42,7 @@ export function IssuedCode({ issued, onDone }: { issued: Issued | null; onDone: 
           {/* The sign-in ID goes with the code: the person signs in with both. */}
           <KeyValue items={[
             ...(issued.signInId ? [{ key: "signInId", label: t("accounts.issued.signInId"), value: <code className="code">{issued.signInId}</code> }] : []),
-            ...(replayed ? [] : [{ key: "expires", label: t("accounts.logins.expires"), value: fmtDateTime(issued.expires_at) }]),
+            ...(replayed ? [] : [{ key: "expires", label: t("accounts.logins.expires"), value: t("accounts.logins.until", { at: fmtDateTime(issued.expires_at) }) }]),
           ]} />
           {issued.asks_birth_date && <Muted>{t("accounts.issued.birth")}</Muted>}
           {inviteUrl && (

@@ -5,9 +5,8 @@ use console_platform_authz::Action;
 use console_platform_authz::Feature;
 use console_platform_authz::PermissionLevel;
 use console_platform_authz::Principal;
-use console_platform_authz::authorize_account_management;
-use console_platform_authz::authorize_capability;
 use console_platform_authz::permission_for;
+use console_platform_authz::{authorize_account_management, authorize_capability};
 
 // ---------------------------------------------------------------------------
 // Passkey self-management handlers (any authenticated user, OWN credentials)

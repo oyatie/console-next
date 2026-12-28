@@ -26,7 +26,8 @@ pub(super) fn router(
     // compiled only there) and, at run time, only with the E2E stub mail mode (platform.rs).
     let router = router
         .route("/__e2e/ops-recovery/operator", post(recovery_operator))
-        .route("/__e2e/ops-recovery/elapse", post(recovery_elapse));
+        .route("/__e2e/ops-recovery/elapse", post(recovery_elapse))
+        .route("/__e2e/tenant-erase/elapse", post(tenant_erase_elapse));
     router
         .route(
             "/__e2e/support-reference-failure",
@@ -132,7 +133,11 @@ mod tests {
     async fn ops_recovery_fixtures_are_mounted_in_the_e2e_debug_build() {
         use tower::ServiceExt;
         let pool = sqlx::PgPool::connect_lazy("postgres://fixture@127.0.0.1:1/none").unwrap();
-        for uri in ["/__e2e/ops-recovery/operator", "/__e2e/ops-recovery/elapse"] {
+        for uri in [
+            "/__e2e/ops-recovery/operator",
+            "/__e2e/ops-recovery/elapse",
+            "/__e2e/tenant-erase/elapse",
+        ] {
             let request = http::Request::post(uri)
                 .header(http::header::CONTENT_TYPE, "application/json")
                 .body(axum::body::Body::from("{}"))
@@ -230,6 +235,25 @@ async fn recovery_elapse(
         let changed=sqlx::query("UPDATE ops_recovery_requests SET hold_until=clock_timestamp()-interval '1 second' WHERE org_id=$1 AND id=$2 AND approved_by IS NOT NULL AND issued_at IS NULL AND cancelled_at IS NULL")
             .bind(body.org_id).bind(body.id).execute(tx.as_mut()).await?.rows_affected();
         let event=AuditEvent::new(None,AuditAction::new("e2e.ops_recovery.elapse").map_err(|err|DbError::CodeIssuance(err.to_string()))?,"ops_recovery_request",body.id.to_string(),TraceContext::generate(),OffsetDateTime::now_utc()).with_org(org);
+        Ok::<_,DbError>((changed,vec![event]))
+    })).await.map_err(|_|StatusCode::INTERNAL_SERVER_ERROR).and_then(|changed|if changed==1 {Ok(StatusCode::NO_CONTENT)}else{Err(StatusCode::NOT_FOUND)})
+}
+#[derive(Deserialize)]
+struct TenantEraseElapseRequest {
+    id: uuid::Uuid,
+}
+async fn tenant_erase_elapse(
+    State(state): State<E2eFixtureState>,
+    Json(body): Json<TenantEraseElapseRequest>,
+) -> Result<StatusCode, StatusCode> {
+    let platform = OrgId::platform();
+    with_audits(&state.pool, platform, move |tx| Box::pin(async move {
+        // The guard keeps an approved waiting time fixed, so the test clock moves it as the table's owner.
+        sqlx::query("ALTER TABLE tenant_erase_requests DISABLE TRIGGER tenant_erase_request_guard").execute(tx.as_mut()).await?;
+        let changed=sqlx::query("UPDATE tenant_erase_requests SET opened_at=opened_at-interval '8 days',approved_at=approved_at-interval '8 days',cooling_until=cooling_until-interval '8 days' WHERE id=$1 AND approved_by IS NOT NULL AND cancelled_at IS NULL AND erased_at IS NULL")
+            .bind(body.id).execute(tx.as_mut()).await?.rows_affected();
+        sqlx::query("ALTER TABLE tenant_erase_requests ENABLE TRIGGER tenant_erase_request_guard").execute(tx.as_mut()).await?;
+        let event=AuditEvent::new(None,AuditAction::new("e2e.tenant_erase.elapse").map_err(|err|DbError::CodeIssuance(err.to_string()))?,"tenant_erase",body.id.to_string(),TraceContext::generate(),OffsetDateTime::now_utc()).with_org(platform);
         Ok::<_,DbError>((changed,vec![event]))
     })).await.map_err(|_|StatusCode::INTERNAL_SERVER_ERROR).and_then(|changed|if changed==1 {Ok(StatusCode::NO_CONTENT)}else{Err(StatusCode::NOT_FOUND)})
 }
