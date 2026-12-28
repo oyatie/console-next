@@ -79,8 +79,8 @@ export function RunLifecyclePane({
   const changed = ticked.filter(exc => ticks.about[exc.id] !== about(exc));
   const tick = (ids: readonly string[]) => setTicks({ at: selected.length ? ticks.at : shown,
     about: Object.fromEntries(unrecorded.flatMap(exc => (ids.includes(exc.id) ? [[exc.id, about(exc)]] : changed.includes(exc) ? [[exc.id, ticks.about[exc.id]!]] : []))) });
-  // Rows move when one leaves the list, and when the form above them that answers several appears, grows or goes away.
-  const still = useSettled(exceptions.data && `${questions.gone}:${open.length > 1}:${selected.length > 0}:${changed.length}:${ticks.at}`);
+  // Rows move when one leaves the list, and when the card above them that answers several appears, grows or goes away.
+  const still = useSettled(exceptions.data && `${questions.gone}:${open.length > 1}:${changed.length}:${ticks.at}`);
   const moving = !settled || !still;
 
   const resolveCmd = useCommand({

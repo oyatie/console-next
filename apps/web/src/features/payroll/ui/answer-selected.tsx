@@ -24,17 +24,14 @@ export function AnswerSelected({ open, selected, changed, onSelect, pending, onA
       <div className={s.sectionStack}>
         <Check checked={count === open.length} onChange={on => onSelect(on ? open : [])}>{label}</Check>
         {changed.length > 0 && <div role="status">{t("payrollRun.exceptions.changedSelected", { names: changed.join(", ") })}</div>}
-        {count > 0 && (
-          <>
-            <Field label={t("payrollRun.exceptions.reason")} required={null}>
-              {props => <TextInput {...props} value={reason} onChange={event => setReason(event.target.value)} />}
-            </Field>
-            <div className={s.headActions}>
-              <Button size="sm" variant="primary" disabled={pending} onClick={() => onAnswer("CONFIRM", reason.trim() || undefined)}>{t("payrollRun.exceptions.confirmSelected", { count })}</Button>
-              <Button size="sm" disabled={pending || !reason.trim()} onClick={() => onAnswer("HOLD", reason.trim())}>{t("payrollRun.exceptions.holdSelected", { count })}</Button>
-            </div>
-          </>
-        )}
+        {/* Drawn before anybody is ticked, or the questions under this card would move away from the next press. */}
+        <Field label={t("payrollRun.exceptions.reason")} required={null}>
+          {props => <TextInput {...props} value={reason} onChange={event => setReason(event.target.value)} />}
+        </Field>
+        <div className={s.headActions}>
+          <Button size="sm" variant="primary" disabled={pending || !count} onClick={() => onAnswer("CONFIRM", reason.trim() || undefined)}>{t("payrollRun.exceptions.confirmSelected", { count })}</Button>
+          <Button size="sm" disabled={pending || !count || !reason.trim()} onClick={() => onAnswer("HOLD", reason.trim())}>{t("payrollRun.exceptions.holdSelected", { count })}</Button>
+        </div>
       </div>
     </Card>
   );

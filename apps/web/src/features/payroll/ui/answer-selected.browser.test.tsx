@@ -3,7 +3,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
-import { pressOnceDrawn, startHarness } from "../../../lib/browser-test";
+import { startHarness } from "../../../lib/browser-test";
 import { daySpan } from "../present";
 
 const code = `
@@ -58,10 +58,12 @@ test("one press answers the people picked about the days they were picked for, a
   // Only days without a record share an answer: every other question keeps its own.
   const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUnrecorded", { count: 61 }), exact: true });
   await expect(everyone).toBeVisible({ timeout: 15_000 });
-  // The form that opens moves the questions: a press on its way in that frame answers none of them.
-  const second = pressOnceDrawn(page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).first(), t("payrollRun.exceptions.reason"));
+  // The first tick moves no question: the next press is on its way to the place where it was seen.
+  const first = page.getByRole("checkbox", { name: "Person 1", exact: true });
+  const seen = await first.evaluate(box => box.getBoundingClientRect().y);
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 0 }), exact: true })).toBeDisabled();
   await everyone.check();
-  await second;
+  expect(await first.evaluate(box => box.getBoundingClientRect().y)).toBe(seen);
   await expect(page.getByRole("checkbox")).toHaveCount(62);
   await page.getByRole("checkbox", { name: "Person 2", exact: true }).uncheck();
   await expect(everyone).not.toBeChecked();

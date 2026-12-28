@@ -169,7 +169,7 @@ export function ApprovalsPage() {
       </div>}
       list={() => (
         <div className={s.consoleListWrap}>
-          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={bulkApproveCmd.isPending ? [] : changed.map(documentName)} /> : null}
+          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={[]} /> : null}
           <ConsoleApprovalsTable
             ref={rows}
             items={visibleItems}
@@ -186,6 +186,7 @@ export function ApprovalsPage() {
             onBulkApprove={handleBulkApprove}
             onClearSelection={() => setTicks({})}
             bulkPending={bulkApproveCmd.isPending}
+            notice={!bulkApproveCmd.isPending && changed.length > 0 && <BulkOutcome error={null} receipt={null} changed={changed.map(documentName)} />}
             emptiedFocus={findInput}
           />
         </div>

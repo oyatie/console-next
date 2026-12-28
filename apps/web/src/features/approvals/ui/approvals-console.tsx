@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useCallback, type Ref } from "react";
+import { useCallback, type ReactNode, type Ref } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { t } from "@console/i18n";
@@ -35,6 +35,7 @@ export function ConsoleApprovalsTable({
   onBulkApprove,
   onClearSelection,
   bulkPending = false,
+  notice,
   emptiedFocus,
 }: {
   /** The box around the rows, drawn while there are any. */
@@ -53,14 +54,19 @@ export function ConsoleApprovalsTable({
   onBulkApprove?: () => void;
   onClearSelection?: () => void;
   bulkPending?: boolean;
+  /** What is said of the ticked rows, in the bar under them. */
+  notice?: ReactNode;
   /** Where focus goes when the last rows leave while it is among them, rather than the page body. */
   emptiedFocus?: () => HTMLElement | null | undefined;
 }) {
   // The due column and the delegate marks ship with the return, bulk and print release, whose board is still proposed.
   const proposed = useReleaseToggle("approvals-return-bulk-print");
-  // The bar goes away under a focused Clear or Approve: focus moves to select all, so the keyboard keeps its place.
-  const keepFocus = useCallback((actions: HTMLDivElement | null) => {
+  const withBar = useCallback((actions: HTMLDivElement | null) => {
     if (!actions) return;
+    // It may come up over the paper just ticked: that one comes out above it.
+    const ticked = actions.closest("[data-selectable]")?.querySelectorAll("[data-id]:has(input:checked)");
+    if (ticked?.length === 1) ticked[0]!.scrollIntoView({ block: "nearest" });
+    // It goes away under a focused Clear or Approve: focus moves to select all, so the keyboard keeps its place.
     return () => {
       const focused = document.activeElement;
       if (focused && focused !== document.body && !actions.contains(focused)) return;
@@ -257,14 +263,16 @@ export function ConsoleApprovalsTable({
 
   return (
     <div ref={root} className={s.consoleTable} data-selectable={boxes && onToggleCheck && onToggleAll ? "true" : undefined} data-due={proposed || undefined}>
-      {selectable && checkedIds.length > 0 && onBulkApprove ? (
+      {selectable && (checkedIds.length > 0 || notice) && onBulkApprove ? (
         <ActionBar
+          sticky
+          notice={notice}
           consequence={<>
             <bdi>{t("approvals.bulk.selected", { count: checkedIds.length })}</bdi>
             {atCap ? <bdi data-bulk-cap="">{t("approvals.bulk.cap", { max: MAX_BULK_APPROVALS })}</bdi> : null}
           </>}
           actions={
-            <div ref={keepFocus} className={s.bulkActions}>
+            <div ref={withBar} className={s.bulkActions} data-empty={checkedIds.length === 0 || undefined}>
               {onClearSelection ? (
                 <Button variant="ghost" size="sm" disabled={bulkPending} onClick={onClearSelection}>
                   {t("approvals.bulk.clear")}

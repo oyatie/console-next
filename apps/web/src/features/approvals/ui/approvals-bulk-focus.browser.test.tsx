@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { chromium, expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, test } from "vitest";
-import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { afterAll, beforeAll, expect as same, test } from "vitest";
+import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
 import type { ApprovalItem } from "../api";
 
 const item = (n: number): ApprovalItem => ({
@@ -35,7 +35,7 @@ beforeAll(async () => {
         await loadCatalog('en'); i18n.set('en');
         // With payrun, a payroll run is listed too, and a row leaves the list as its approval is answered.
         const payrun = new URL(location.href).searchParams.has('payrun');
-        const start = payrun ? ${JSON.stringify([item(1), payRun])} : ${JSON.stringify([item(1), item(2)])};
+        const start = payrun ? ${JSON.stringify([item(1), payRun])} : new URL(location.href).searchParams.has('many') ? ${JSON.stringify(Array.from({ length: 60 }, (_, i) => item(i + 1)))} : ${JSON.stringify([item(1), item(2)])};
         // With settle, the inbox reads its list again after an approval and the approved rows leave it.
         const settle = new URL(location.href).searchParams.has('settle');
         function Demo() {
@@ -48,6 +48,7 @@ beforeAll(async () => {
             if (payrun) setItems(left => left.filter(i => !checked.includes(i.id)));
             if (settle) setTimeout(() => setItems(left => left.filter(i => !checked.includes(i.id))), 100);
           }, 200); };
+          window.ticked = checked;
           return h('div', null, h('input', { id: 'find', 'aria-label': 'Find' }), h(ConsoleApprovalsTable, { items, onSelect: () => {}, emptyTitle: 'None', selectable: true, checkedIds: checked,
             onToggleCheck: (id, on) => setChecked(c => on ? [...c, id] : c.filter(x => x !== id)),
             onToggleAll: on => setChecked(on ? items.map(i => i.id) : []),
@@ -69,7 +70,7 @@ beforeAll(async () => {
     }],
   });
   await server.listen();
-  browser = await chromium.launch();
+  browser = await browserEngine().launch();
   page = await browser.newPage();
   await page.setViewportSize({ width: 1440, height: 900 });
 }, 60_000);
@@ -134,4 +135,43 @@ test("a payroll run has no box, and once only runs are left there is no box at a
   await page.keyboard.press("Enter");
   await expect(boxes).toHaveCount(0);
   await expect(page.locator('[data-id="payroll_run:run-3"]')).toBeFocused();
+});
+
+// Sixty papers waiting: a page of its own that scrolls, so the bar for the ticked ones is needed far below the head.
+const paper = (n: number) => page.getByRole("checkbox", { name: t("approvals.select.row", { title: `Change ${n}` }), exact: true });
+const places = () => page.locator("[data-id]").evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().top)));
+const ticked = () => page.evaluate(() => (window as unknown as { ticked: string[] }).ticked);
+const approveBar = () => page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true });
+
+for (const end of [false, true]) test(`pressing the same spot again takes the tick off the same paper${end ? " at the end of the list" : ""}`, async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test?many=1`);
+  const n = end ? 59 : 3;
+  await expect(paper(n)).toHaveCount(1);
+  if (end) await page.locator("[data-id]").last().evaluate(row => {
+    for (let box: Element | null = row; box; box = box.parentElement) box.scrollTop = box.scrollHeight;
+  });
+  const { x, y, width, height } = (await paper(n).boundingBox())!, before = await places();
+  const press = () => page.mouse.click(x + width / 2, y + height / 2);
+  await press();
+  await expect(approveBar()).toBeInViewport({ ratio: 1 });
+  same(await places()).toEqual(before);
+  same(await ticked()).toEqual([`approval-${n}`]);
+  await press();
+  await expect(approveBar()).toHaveCount(0);
+  same(await ticked()).toEqual([]);
+  same(await places()).toEqual(before);
+});
+
+test("the lowest paper in view keeps its tick and its focus in view as it is ticked", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test?many=1`);
+  await expect(paper(60)).toHaveCount(1);
+  const n = await page.locator("[data-id]").evaluateAll(rows => rows.filter(row => row.getBoundingClientRect().bottom <= innerHeight).length);
+  same(n).toBeLessThan(59);
+  // With the keyboard: Safari gives a pressed box no focus.
+  await paper(n).press("Space");
+  await expect(approveBar()).toBeInViewport({ ratio: 1 });
+  same(await ticked()).toEqual([`approval-${n}`]);
+  const covered = await paper(n).evaluate(box => box.closest("[data-id]")!.getBoundingClientRect().bottom - document.querySelector("[data-sticky]")!.getBoundingClientRect().top);
+  same(Math.round(covered)).toBeLessThanOrEqual(0);
+  await expect(paper(n)).toBeFocused();
 });
