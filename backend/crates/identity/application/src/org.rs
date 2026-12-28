@@ -80,6 +80,8 @@ pub struct UpdateSelfProfileCommand {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeactivateUserCommand {
     pub actor: UserId,
+    /// Where the actor manages logins; asked on the locked account.
+    pub scope: BranchScope,
     pub user_id: UserId,
     pub trace: TraceContext,
     pub occurred_at: Timestamp,
@@ -90,6 +92,8 @@ pub struct DeactivateUserCommand {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActivateUserCommand {
     pub actor: UserId,
+    /// Where the actor manages logins; asked on the locked account.
+    pub scope: BranchScope,
     pub user_id: UserId,
     pub trace: TraceContext,
     pub occurred_at: Timestamp,

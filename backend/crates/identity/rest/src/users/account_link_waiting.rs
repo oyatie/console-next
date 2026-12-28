@@ -5,13 +5,12 @@ use crate::authz::authorize_org_manage;
 use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::state::IdentityRestState;
-use crate::users::authz::account_scope;
 use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use console_identity_adapter_postgres::account_link_waiting::WaitingAccountLink;
 use console_kernel_core::{ErrorKind, UserId};
-use console_platform_authz::{Feature, Principal};
+use console_platform_authz::{Feature, Principal, account_scope};
 
 /// The requests about logins inside the caller's own scope.
 async fn visible(

@@ -1,6 +1,7 @@
 use crate::PgOrgError;
 use crate::users::rows::fetch_user_branch_uuid_ids_tx;
 use console_kernel_core::{BranchId, BranchScope, KernelError, UserId};
+use console_platform_authz::manages_account_tx;
 use console_platform_db::with_org_conn;
 use console_platform_request_context::current_org;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -122,16 +123,24 @@ pub(crate) async fn user_in_scope(
         BranchScope::Branches(branches) if branches.is_empty() => Ok(false),
         BranchScope::Branches(branches) => {
             let branch_ids: Vec<uuid::Uuid> = branches.iter().map(|b| *b.as_uuid()).collect();
+            let scope = scope.clone();
             let found: Option<uuid::Uuid> =
                 with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
                     Box::pin(async move {
-                        Ok(sqlx::query_scalar(
+                        let member: Option<uuid::Uuid> = sqlx::query_scalar(
                             "SELECT user_id FROM user_branches WHERE user_id = $1 AND branch_id = ANY($2) LIMIT 1",
                         )
                         .bind(*user_id.as_uuid())
                         .bind(&branch_ids)
                         .fetch_optional(tx.as_mut())
-                        .await?)
+                        .await?;
+                        if member.is_some() {
+                            return Ok(member);
+                        }
+                        // Accounts without memberships belong to the place where their person works.
+                        let works_here =
+                            manages_account_tx(tx, org, &scope, *user_id.as_uuid()).await?;
+                        Ok(works_here.then_some(*user_id.as_uuid()))
                     })
                 })
                 .await?;
