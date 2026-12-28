@@ -101,27 +101,19 @@ async fn different_tenant_and_lower_scope_refuse_all_record_operations(owner: Pg
                 },
             )
             .await;
-        if caller.org_id == foreign_org {
-            let preview = preview.unwrap();
-            assert_eq!(preview.cells[0].code, Some("not_on_roster"));
-            assert!(preview.cells[0].after.is_none());
-            let refusal = w
-                .store
-                .save_entries(&caller, &key(), save(cells))
-                .await
-                .unwrap_err();
-            assert_eq!(refusal.to_string(), "cells_refused");
-            assert!(
-                matches!(refusal, console_attendance_adapter_postgres::ScheduleStoreError::CellsRefused(cells)
-                if cells.len() == 1 && cells[0].code == Some("not_on_roster"))
-            );
-        } else {
-            assert_eq!(code(preview), "forbidden");
-            assert_eq!(
-                code(w.store.save_entries(&caller, &key(), save(cells)).await),
-                "forbidden"
-            );
-        }
+        let preview = preview.unwrap();
+        assert_eq!(preview.cells[0].code, Some("not_on_roster"));
+        assert!(preview.cells[0].after.is_none());
+        let refusal = w
+            .store
+            .save_entries(&caller, &key(), save(cells))
+            .await
+            .unwrap_err();
+        assert_eq!(refusal.to_string(), "cells_refused");
+        assert!(
+            matches!(refusal, console_attendance_adapter_postgres::ScheduleStoreError::CellsRefused(cells)
+            if cells.len() == 1 && cells[0].code == Some("not_on_roster"))
+        );
         assert_eq!(business(&owner).await, before);
         assert_eq!(
             code(

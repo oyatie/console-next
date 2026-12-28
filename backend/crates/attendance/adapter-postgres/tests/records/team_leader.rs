@@ -12,7 +12,7 @@ use time::Date;
 use time::macros::date;
 use uuid::Uuid;
 
-use super::declared::{THU, TUE, WED, day};
+use super::declared::{THU, TUE, WED, allow, day};
 use super::department::department;
 use super::save::{cell, save, scheduled};
 use super::support::{World, key, rows, seed};
@@ -189,4 +189,25 @@ async fn typed_hours_are_approved_by_the_leader_of_that_day(owner: PgPool) {
         .await
         .unwrap();
     assert_eq!(day(&w, 0, TUE).await.0, 0);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn who_recorded_a_decision_is_named_to_the_company_alone(owner: PgPool) {
+    let w = world(owner).await;
+    w.store
+        .save_entries(&w.hr(), &key(), save(vec![cell(&w, 0, WED, "9-20")]))
+        .await
+        .unwrap();
+    lead(&w).await;
+    let cmd = window(WED, OvertimeAction::PostApproved);
+    assert!(taken(&w, 0, &[w.team], cmd).await);
+    let team = department(w.workplaces[0], vec![w.team]);
+    let hr = w.hr();
+    let own = w.store.overtime_decisions(&hr, w.people[0], WED, team);
+    let all = w.store.overtime_decisions(&hr, w.people[0], WED, allow);
+    for (read, named) in [(own.await, false), (all.await, true)] {
+        let decisions = read.unwrap().decisions;
+        assert_eq!(decisions.len(), 1);
+        assert_eq!(!decisions[0].recorded_by_name.is_empty(), named);
+    }
 }

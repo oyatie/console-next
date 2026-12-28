@@ -8,11 +8,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use console_attendance_adapter_postgres::{
     BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, ScheduleStoreError,
 };
+use console_attendance_application::records::PreviewInput;
 use sqlx::{PgPool, Postgres, Transaction};
 use time::macros::date;
 use uuid::Uuid;
 
-use super::support::{TestAccessFuture, seed, world};
+use super::save::{cell, save, scheduled};
+use super::support::{TestAccessFuture, key, rows, seed, world};
 
 /// Seoul-only access that counts every decision it is asked for.
 fn seoul_only(
@@ -164,4 +166,54 @@ async fn a_scoped_reader_decides_each_workplace_once_however_many_people_the_ten
         decisions <= bound + 1,
         "person month: {decisions} access decisions"
     );
+}
+
+/// One square out of reach is refused by itself, told like somebody not there on the day.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_square_out_of_reach_is_refused_alone(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let day = date!(2026 - 10 - 06);
+    let theirs = save(vec![cell(&w, 0, day, "9-18")]);
+    w.store.save_entries(&w.hr(), &key(), theirs).await.unwrap();
+    let seoul = w.seoul_hr();
+    let cells = vec![cell(&w, 2, day, "9-18"), cell(&w, 0, day, "9-20")];
+    let preview = w
+        .store
+        .preview_entries(
+            &seoul,
+            PreviewInput {
+                cells: cells.clone(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!((preview.ok, preview.refused), (1, 1));
+    let refused = w.store.save_entries(&seoul, &key(), save(cells)).await;
+    let Err(ScheduleStoreError::CellsRefused(refused)) = refused else {
+        panic!("{refused:?}");
+    };
+    let refused: Vec<_> = refused.iter().map(|c| (c.employee_id, c.code)).collect();
+    assert_eq!(refused, [(w.people[0], Some("not_on_roster"))]);
+    assert_eq!(rows(&w, "attendance_entries").await, 1);
+}
+
+/// A save over a day that changed meanwhile says what stands there, and who typed it only to
+/// whoever reads the whole company.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_changed_day_names_who_typed_it_to_the_company_alone(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let day = date!(2026 - 10 - 06);
+    let typed = || save(vec![cell(&w, 2, day, "9-18")]);
+    w.store
+        .save_entries(&w.hr(), &key(), typed())
+        .await
+        .unwrap();
+    for (caller, named) in [(w.hr(), true), (w.seoul_hr(), false)] {
+        let stale = w.store.save_entries(&caller, &key(), typed()).await;
+        let Err(ScheduleStoreError::EntryConflict(conflicts)) = stale else {
+            panic!("{stale:?}");
+        };
+        let current = conflicts[0].current.as_ref().unwrap();
+        assert_eq!(!current.created_by_name.is_empty(), named);
+    }
 }

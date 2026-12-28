@@ -14,7 +14,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
-use super::cells::{Judging, judge, refusal_of};
+use super::cells::{Judging, Outcome, judge, refusal_of};
 use super::entries::{current, one};
 use super::next_month::retire_next_month;
 use super::roster::{load_members, own_employee};
@@ -114,6 +114,10 @@ impl PgAttendanceStore {
                 let (employee, date) = current_entry(tx, id).await?;
                 let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2), approves_minutes: value.as_ref().map_or(0, |v| v.3) };
                 let judged = judge(tx, &caller, vec![cell], if value.is_none() { Judging::Void } else { Judging::Save }, hours).await?;
+                // Asked for by its id: whose day it is stays unsaid.
+                if !caller.org_wide && matches!(judged[0].outcome, Outcome::Refused(codes::NOT_ON_ROSTER)) {
+                    return Err(ScheduleStoreError::Forbidden);
+                }
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);
                 }

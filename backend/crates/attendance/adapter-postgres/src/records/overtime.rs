@@ -206,7 +206,13 @@ impl PgAttendanceStore {
             Box::pin(async move {
                 let access = load_access(tx).await?;
                 let p = person(tx, employee, date, &access).await?;
-                let decisions = history(tx, org, employee, date).await?;
+                let mut decisions = history(tx, org, employee, date).await?;
+                // As with who typed a day: the range is over the person's time, not over who decided.
+                if !access(BoardReadTarget::Person { workplace: None })? {
+                    for decision in &mut decisions {
+                        decision.recorded_by_name.clear();
+                    }
+                }
                 let sources = super::overtime_register::sources(tx, org, &p, date).await?;
                 let minutes_approvals =
                     super::overtime_minutes::minutes_approvals(tx, org, employee, date).await?;

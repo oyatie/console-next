@@ -94,7 +94,7 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
           </Button>}
       </li>)}</ul>}
       {rows.length === 0 ? <p>{t("attendance.overtime.decision.empty")}</p> : <ul>{rows.map(row =>
-        <li key={row.id}><strong>{label(row.action)}</strong> {clock(row.from_minutes)}–{clock(row.to_minutes)} · {row.recorded_by_name} · {fmtDateTime(row.recorded_at)}
+        <li key={row.id}><strong>{label(row.action)}</strong> {clock(row.from_minutes)}–{clock(row.to_minutes)}{row.recorded_by_name && <> · {row.recorded_by_name}</>} · {fmtDateTime(row.recorded_at)}
           {row.non_work && <> · {t(`reason.excess_not_work.${row.non_work.reason_code}`)} · {row.non_work.evidence_ref} · {t("attendance.overtime.decision.writtenNotice")} {row.non_work.written_notice_on}</>}
           {row.cancelled && <> ({t("attendance.overtime.decision.cancelled")})</>}{row.reason && <> · {row.reason}</>}
         </li>)}</ul>}

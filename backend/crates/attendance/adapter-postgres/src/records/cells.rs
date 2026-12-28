@@ -118,12 +118,13 @@ pub(crate) async fn judge(
         let (id, date) = (cell.employee_id, cell.work_date);
         let now = records.entries.get(&(id, date));
         let refused = |code| (Outcome::Refused(code), None);
+        // Somebody out of range is answered as somebody not there: the square alone is refused.
         let person = members.get(&id).and_then(|m| m.on(date));
+        let person = person.filter(|p| reach.covers(&u, p));
         let mut long_span_minutes = None;
         let mut adjusted = Vec::new();
         let (outcome, after) = match &person {
             None => refused(codes::NOT_ON_ROSTER),
-            Some(p) if !reach.covers(&u, p) => return Err(ScheduleStoreError::Forbidden),
             Some(_) if own == Some(id) => refused(codes::OWN_ROW),
             Some(_) if twice.contains(&(id, date)) => refused(codes::DAY_TWICE),
             Some(p) if !closes.open_for(date, branch_of(&u, p)) => {
@@ -131,7 +132,11 @@ pub(crate) async fn judge(
             }
             Some(p) if now.map(|e| e.id) != cell.base_entry_id => {
                 let (_, plan) = u.day(p, &u.layers_for(p), date);
-                let current = now.cloned().map(|e| as_shown(plan.kind, e));
+                let mut current = now.cloned().map(|e| as_shown(plan.kind, e));
+                // As on every read: who typed it may work elsewhere.
+                if let Some(entry) = current.as_mut().filter(|_| !caller.org_wide) {
+                    entry.created_by_name.clear();
+                }
                 (Outcome::Conflict(current), None)
             }
             Some(p) => {

@@ -120,17 +120,19 @@ async fn a_leader_corrects_the_hours_of_their_team_on_its_days(pool: PgPool) {
         let (status, body) = leader
             .call("POST", &format!("{ENTRIES}/preview"), Some(preview))
             .await;
-        let expected = if allowed { StatusCode::OK } else { FORBIDDEN };
-        assert_eq!(status, expected, "{date}: {body}");
+        // A day out of range is a refused square, as a day somebody was not there.
+        assert_eq!(status, StatusCode::OK, "{date}: {body}");
+        assert_eq!(body["ok"], i64::from(allowed), "{date}: {body}");
         let (status, body) = leader
             .call("POST", ENTRIES, Some(typed(person, date)))
             .await;
-        let expected = if allowed {
-            StatusCode::CREATED
+        if allowed {
+            assert_eq!(status, StatusCode::CREATED, "{date}: {body}");
         } else {
-            FORBIDDEN
-        };
-        assert_eq!(status, expected, "{date}: {body}");
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{date}: {body}");
+            let refused = &body["error"]["details"]["refused"][0];
+            assert_eq!(refused["code"], "not_on_roster", "{date}: {body}");
+        }
     }
     let (status, body) = leader
         .call("POST", ENTRIES, Some(typed(&t.own, &t.before)))
