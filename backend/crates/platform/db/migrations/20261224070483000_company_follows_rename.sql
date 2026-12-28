@@ -3,7 +3,7 @@
 -- contract-of: 0257
 -- migration-backfill: give people whose stored company is an earlier name of their legal entity the name it has now.
 -- What reads the stored name: the undo of a move, the staff list's company filter, and the count of a legal entity's people
--- an organisation change shows (see 20261224048000000).
+-- an organisation change shows (see 20261224070480000).
 -- Rollback: drop the trigger legal_entity_revisions_name_people, its function and employee_companies_follow. The names
 -- already given are right and stay; after a later rename the previous release keeps the old name on people's records, and
 -- running this again gives them the new one.
