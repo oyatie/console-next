@@ -144,6 +144,20 @@ impl Fixture {
         )
     }
 
+    async fn open(&self, by: &Manager, login: Uuid) -> StatusCode {
+        let request = Request::builder()
+            .uri(format!("/api/v1/users/{login}"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", by.token))
+            .body(Body::empty())
+            .unwrap();
+        self.service
+            .clone()
+            .oneshot(request)
+            .await
+            .unwrap()
+            .status()
+    }
+
     async fn held(&self, login: Uuid) -> (i64, i64, bool) {
         sqlx::query_as(HELD)
             .bind(login)
@@ -188,15 +202,29 @@ async fn a_login_is_managed_only_where_its_person_works(pool: PgPool) {
     f.second_job(ended, &here).await;
     f.run("UPDATE employees SET employment_status = 'EXITED', exit_on = '2026-01-31' WHERE org_id = $1 AND id = $2", &[ended]).await;
 
+    for login in [elsewhere, unplaced, nobody] {
+        assert_eq!(f.open(&local, login).await, StatusCode::NOT_FOUND);
+        assert_eq!(f.open(&company_wide, login).await, StatusCode::OK);
+    }
+    for login in [own, moved, both] {
+        assert_eq!(f.open(&local, login).await, StatusCode::OK);
+    }
+
     for (route, attempt) in ROUTES {
         let unknown = f.call(&mut local, route, Uuid::new_v4()).await;
         assert!(unknown.0.is_client_error(), "{unknown:?}");
         for login in [elsewhere, unplaced, nobody, both] {
             let before = f.held(login).await;
             let answer = f.call(&mut local, route, login).await;
-            assert_eq!(answer.0, unknown.0, "{route} {answer:?}");
-            assert_eq!(answer.1["error"]["code"], unknown.1["error"]["code"]);
-            assert_eq!(answer.1["error"]["message"], unknown.1["error"]["message"]);
+            if login == both {
+                // The manager sees this person, so the answer says why.
+                assert_eq!(answer.0, StatusCode::FORBIDDEN, "{route} {answer:?}");
+                assert_eq!(answer.1["error"]["code"], "works_elsewhere_too");
+            } else {
+                assert_eq!(answer.0, unknown.0, "{route} {answer:?}");
+                assert_eq!(answer.1["error"]["code"], unknown.1["error"]["code"]);
+                assert_eq!(answer.1["error"]["message"], unknown.1["error"]["message"]);
+            }
             assert_eq!(f.held(login).await, before, "{route}: untouched");
             let written: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM audit_events WHERE action = 'user.login.refused' AND actor = $1 \
