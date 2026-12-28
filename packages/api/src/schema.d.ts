@@ -35259,11 +35259,8 @@ export interface components {
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
             /** @description Version read at the request scope now; a mismatch returns 409 setting_version_stale. Omit to retain unconditional writes. */
             expected_version?: components["schemas"]["SettingVersionId"];
-            /**
-             * @description Confirms the workers' consent. Required on a write when the plan's requires.worker_consent is true.
-             * @default false
-             */
-            worker_consent: boolean;
+            /** @description Confirms the workers' consent. Required on a write when the plan's requires.worker_consent is true. */
+            worker_consent?: boolean;
         };
         /** @enum {string} */
         SettingDirection: "tighten" | "loosen" | "neutral";

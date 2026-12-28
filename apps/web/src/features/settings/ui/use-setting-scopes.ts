@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { get } from "../../../lib/query";
+import { get, joinLate } from "../../../lib/query";
 import { entityName } from "../../../reference/entity/domain/names";
 import { entitiesRef } from "../../../reference/entity/api/reads";
 import type { SelectOption } from "../../../ui/select/select-field";
@@ -9,8 +9,8 @@ import type { SettingEntry } from "../domain/catalog";
 
 /** Where a setting can be set, and what a place is called by its id: a closed workplace keeps its name and is not offered. */
 export function useSettingScopes(enabled = true) {
-  const entities = useQuery({ ...entitiesRef, retry: false, enabled });
-  const orgUnits = useQuery({ ...get("/api/v1/org-units"), retry: false, enabled });
+  const entities = useQuery({ ...entitiesRef, retry: false, enabled: joinLate(enabled) });
+  const orgUnits = useQuery({ ...get("/api/v1/org-units"), retry: false, enabled: joinLate(enabled) });
   const places = [
     ...(entities.data?.items ?? []).flatMap((entity) => {
       const name = entityName(entity) || entity.id;

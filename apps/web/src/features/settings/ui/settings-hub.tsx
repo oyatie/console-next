@@ -126,7 +126,7 @@ export function SettingsHubView({
   const isCategorySection = section === "approvals" || section === "operations" || section === "privacy";
   const scope = inspecting ? inspecting.scopeEntityId : focus?.entity ?? null;
   const scoped = useQuery({ ...settingsForEntityQuery(scope), enabled: reading });
-  const { nameOf } = useSettingScopes(reading && scope !== null);
+  const { nameOf } = useSettingScopes(scope !== null);
   const autoInspectEntry = !interactive || dismissedSection === section
     ? undefined
     : focus

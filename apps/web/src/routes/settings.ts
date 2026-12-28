@@ -13,7 +13,7 @@ export const settingsRoute = createRoute({
     floorplan: "P-05",
     pattern: "settings",
   },
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { section?: string; key?: string; entity?: string } => ({
     section: typeof search.section === "string" ? search.section : undefined,
     key: typeof search.key === "string" ? search.key : undefined,
     entity: typeof search.entity === "string" ? search.entity : undefined,
