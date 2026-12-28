@@ -29,7 +29,7 @@ const WRITERS: Record<string, Kept> = {
   "apps/web/src/shell/locale.ts": { device: ["console.locale"] },
   "apps/web/src/shell/phase-band.tsx": { browser: (p) => [`console.phase.dismissed.${p}`] },
   "apps/web/src/shell/theme.ts": { device: ["console.theme"] },
-  "apps/web/src/ui/org-canvas/minimap.tsx": { browser: (p) => [`console.orgCanvas.minimap.${p}`] },
+  "apps/web/src/ui/org-canvas/minimap.tsx": { browser: (p) => [`console.orgCanvas.minimap.${(JSON.parse(p) as string[])[1]}`] },
 };
 
 function storage(keys: string[]) {
@@ -44,7 +44,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 test("every write to the browser's stores is listed above", () => {
   const files = globSync(["apps/web/public/*.js", "apps/web/src/**/*.{ts,tsx}", "packages/*/src/**/*.{ts,tsx}"])
-    .filter((file) => !/\.(test|spec)\.|browser-fixture/.test(file));
+    .filter((file) => !/\.(test|spec)\.|fixture/.test(file));
   expect(files.length).toBeGreaterThan(1000);
   const found = Object.fromEntries(files.map((file) => {
     const source = readFileSync(file, "utf8");

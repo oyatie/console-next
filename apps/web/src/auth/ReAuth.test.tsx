@@ -71,7 +71,7 @@ afterEach(() => {
 test.each([
   ["session_expired", "idle.reauth.expired"],
   ["session_passkey_reset", "idle.reauth.reset.bare"],
-  ["session_deactivated", "idle.reauth.deactivated.bare"],
+  ["session_deactivated", "idle.reauth.deactivated"],
 ] as const)("%s without a mounted draft offers no copy action or receipt", (reason, message) => {
   view.reason = reason;
   const html = render();
@@ -83,29 +83,29 @@ test.each([
   expect(writeText).not.toHaveBeenCalled();
 });
 
-test.each(["session_idle_expired", "session_expired", "session_passkey_reset", null])("whoever can sign in again (%s) finds the typing afterwards; nobody reads it before", (reason) => {
+test.each(["session_idle_expired", "session_expired", "session_passkey_reset", "session_deactivated", null])("nobody reads or copies the typing after %s", (reason) => {
   view.reason = reason as string;
   renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
   expect(render()).not.toContain("작성 중인 퇴직 경위");
   expect(copyAction()).toBeUndefined();
 });
 
-test("a form about somebody else gives a closed account nothing to take along", () => {
-  view.reason = "session_deactivated";
+test("a form about somebody else gives a closed company's people nothing to take along", () => {
+  view.reason = "tenant_inactive";
   renderToStaticMarkup(<Draft />);
-  expect(render()).toContain(t("idle.reauth.deactivated.bare"));
+  expect(render()).toContain(t("common.failed.code.tenant_inactive"));
   expect(copyAction()).toBeUndefined();
 });
 
 test("a mounted form with empty draft text offers no copy action", () => {
-  view.reason = "session_deactivated";
+  view.reason = "tenant_inactive";
   renderToStaticMarkup(<Draft text="" />);
   render();
   expect(copyAction()).toBeUndefined();
 });
 
 test("a refused clipboard write offers the draft for manual copying without a success receipt", async () => {
-  view.reason = "session_deactivated";
+  view.reason = "tenant_inactive";
   renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
   writeText.mockRejectedValueOnce(new Error("denied"));
   render();
@@ -116,8 +116,8 @@ test("a refused clipboard write offers the draft for manual copying without a su
   expect(html).not.toContain(t("idle.reauth.copied"));
 });
 
-test.each(["session_deactivated", "tenant_inactive"])("%s with a mounted draft copies its text before showing a receipt", async (reason) => {
-  view.reason = reason;
+test("a closed company's people copy what they typed before a receipt shows", async () => {
+  view.reason = "tenant_inactive";
   renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
   expect(render()).not.toContain(t("idle.reauth.copied"));
   copyAction()!();
@@ -126,7 +126,7 @@ test.each(["session_deactivated", "tenant_inactive"])("%s with a mounted draft c
 });
 
 test("a draft removed after rendering cannot copy an empty string or announce success", async () => {
-  view.reason = "session_deactivated";
+  view.reason = "tenant_inactive";
   renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
   render();
   const copy = copyAction()!;

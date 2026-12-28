@@ -275,7 +275,7 @@ test("idle past the timeout, a returning user signs in again at once, told why; 
   await page.clock.runFor(1_000);
   const dialog = page.getByRole("dialog", { name: "다시 로그인" });
   await expect(dialog).toContainText(IDLE_OUT);
-  await expect(dialog).toContainText("작성 중인 내용은 이 화면에 그대로 있으니");
+  await expect(dialog).toContainText("작성 중인 내용은 그대로 있으니");
   expect(warned(), "no warning naming a cut-off already past").toBe(false);
   await expectAccessible(page, "re-auth after idle");
 
