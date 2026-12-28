@@ -10,7 +10,7 @@ use console_hr_adapter_postgres::{HrError, exits::settlement_deadlines};
 use console_kernel_core::KernelError;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_org_conn;
-use console_settings_adapter_postgres::approval_routes_for_read_in_tx;
+use console_settings_adapter_postgres::ApprovalRoute;
 use console_settings_domain::SettingKey;
 use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
@@ -29,6 +29,7 @@ struct Exit {
     status: String,
     exit_date: Date,
     hr_confirmed_by: Option<Uuid>,
+    hr_confirmed_at: Option<OffsetDateTime>,
     created_at: OffsetDateTime,
     due: Option<OffsetDateTime>,
 }
@@ -56,8 +57,8 @@ pub(crate) async fn page(
     let authorization = authorization.clone();
     let (rows, exhausted) = with_org_conn::<_, _, HrError>(pool, org, move |tx| {
         Box::pin(async move {
-            let routed =
-                approval_routes_for_read_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyExit)
+            let route =
+                ApprovalRoute::load_for_read(tx.as_mut(), org, SettingKey::ApprovalPolicyExit)
                     .await
                     .map_err(HrError::from_kernel)?;
             let register =
@@ -111,7 +112,7 @@ pub(crate) async fn page(
                             &row.status,
                             row.hr_confirmed_by,
                             *reader.user_id.as_uuid(),
-                            routed,
+                            route.routes_since(row.hr_confirmed_at),
                             reader.is_tenant_ops,
                         )
                         .is_err()

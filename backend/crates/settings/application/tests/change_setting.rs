@@ -9,10 +9,10 @@ use console_kernel_core::{
     AuditRequestContext, KernelError, OrgId, Timestamp, TraceContext, UserId,
 };
 use console_settings_application::{
-    Actor, ChangeFacts, ChangeSetting, InsertedOverride, NewOverride, SettingsStore, StoreFacts,
-    change_setting,
+    Actor, ChangeFacts, ChangeSetting, InsertedOverride, NewOverride, ScopeImpact, ScopedRows,
+    SettingsStore, StoreFacts, change_setting,
 };
-use console_settings_domain::{Direction, OverrideRow, SettingKey};
+use console_settings_domain::{Direction, OverrideRow, ScopeCeiling, SettingKey, SettingValue};
 use serde_json::json;
 use time::{Duration, macros::datetime};
 use uuid::Uuid;
@@ -54,7 +54,7 @@ impl SettingsStore for Fake {
         _actor: Actor,
         _scope_entity_id: Option<Uuid>,
         _key: SettingKey,
-        _value: &console_settings_domain::SettingValue,
+        _value: &SettingValue,
     ) -> Result<Option<Uuid>, KernelError> {
         Ok(None)
     }
@@ -63,8 +63,34 @@ impl SettingsStore for Fake {
         &mut self,
         _key: SettingKey,
         _entity: Option<Uuid>,
-    ) -> Result<(Vec<Uuid>, Vec<OverrideRow>), KernelError> {
-        Ok((_entity.into_iter().collect(), Vec::new()))
+    ) -> Result<ScopedRows, KernelError> {
+        Ok(ScopedRows {
+            layer: ScopeCeiling::Tenant,
+            chain: _entity.into_iter().collect(),
+            rows: Vec::new(),
+        })
+    }
+
+    async fn planned(
+        &mut self,
+        _: SettingKey,
+        _: Uuid,
+    ) -> Result<Option<OverrideRow>, KernelError> {
+        Ok(None)
+    }
+
+    async fn cancel(&mut self, _: &[Uuid]) -> Result<(), KernelError> {
+        panic!("nothing is planned")
+    }
+
+    async fn scope_impact(
+        &mut self,
+        _: SettingKey,
+        _: Option<Uuid>,
+        _: SettingValue,
+        _: Timestamp,
+    ) -> Result<ScopeImpact, KernelError> {
+        panic!("a write of this setting counts nobody")
     }
 
     async fn keeps_own_value(
@@ -98,6 +124,7 @@ fn cmd(value: serde_json::Value, effective_from: Option<Timestamp>) -> ChangeSet
         reason_code: "POLICY_REVIEW".to_owned(),
         reason_note: None,
         expected_version: None,
+        worker_consent: false,
     }
 }
 

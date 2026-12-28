@@ -18,6 +18,7 @@ pub const OPENAPI_FRAGMENT: Fragment = Fragment {
 
 const EXTERNAL_SCHEMAS: &[&str] = &[
     "ActorKind",
+    "ErrorBody",
     "MobilePasskeyStepUpEnvelope",
     "Timestamp",
     "Uuid",
@@ -123,6 +124,15 @@ const PATHS: &[PathItem] = &[
         operations: &[Operation {
             method: "get",
             body: include_str!("../openapi/paths/api__v1__settings__key__history.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/settings/{key}/planned/{id}/cancel",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__settings__key__planned__id__cancel.post.yaml"
+            ),
         }],
     },
 ];

@@ -51,10 +51,7 @@ fn ops_policy_overrides_scope_grants_but_keeps_step_up_and_closed_domains() {
         facts.step_up = true;
         assert!(authorize_change(&principal, &facts).is_ok());
     }
-    assert_eq!(
-        authorize_history(&principal).unwrap_err().kind,
-        ErrorKind::Forbidden
-    );
+    assert!(authorize_history(&principal, &[]).is_ok());
     assert!(authorize_manage(&principal, Some(ReasonDomain::OrgChangeReason)).is_ok());
     assert!(authorize_manage(&principal, None).is_ok());
     assert_eq!(
@@ -66,7 +63,7 @@ fn ops_policy_overrides_scope_grants_but_keeps_step_up_and_closed_domains() {
 }
 
 #[test]
-fn legacy_super_admin_cannot_read_history_or_stats_and_history_stays_closed() {
+fn history_is_read_by_those_who_may_change_the_settings_there() {
     let legacy_admin = Principal::new(
         UserId::new(),
         OrgId::one(),
@@ -74,7 +71,7 @@ fn legacy_super_admin_cannot_read_history_or_stats_and_history_stays_closed() {
         BranchScope::All,
     );
     for got in [
-        authorize_history(&legacy_admin),
+        authorize_history(&legacy_admin, &[]),
         authorize_manage(&legacy_admin, None),
     ] {
         let err = got.unwrap_err();
@@ -82,6 +79,7 @@ fn legacy_super_admin_cannot_read_history_or_stats_and_history_stays_closed() {
         assert_eq!(err.code, None);
     }
 
+    let entity = Uuid::new_v4();
     let settings_scoped = Principal::new(
         UserId::new(),
         OrgId::one(),
@@ -91,9 +89,11 @@ fn legacy_super_admin_cannot_read_history_or_stats_and_history_stays_closed() {
     .with_scope_grants(vec![ScopeGrant {
         feature: Feature::SettingsManage,
         kind: NodeKind::LegalEntity,
-        id: Uuid::new_v4(),
+        id: entity,
     }]);
-    let history_err = authorize_history(&settings_scoped).unwrap_err();
-    assert_eq!(history_err.kind, ErrorKind::Forbidden);
-    assert_eq!(history_err.code, None);
+    assert!(authorize_history(&settings_scoped, &[entity]).is_ok());
+    for elsewhere in [&[][..], &[Uuid::new_v4()]] {
+        let err = authorize_history(&settings_scoped, elsewhere).unwrap_err();
+        assert_eq!((err.kind, err.code), (ErrorKind::Forbidden, None));
+    }
 }

@@ -4,6 +4,7 @@
 //! [`SettingError`] the domain check returns.
 
 use crate::impact::{compute_scope_impact, descendant_overrides};
+use crate::planned;
 use crate::read::{db_error, load_rows_in_tx, parse_direction};
 use crate::reason_codes::validate_reason_in_tx;
 use console_kernel_core::{KernelError, OrgId, Timestamp};
@@ -11,12 +12,14 @@ use console_platform_auth::{
     AuthError, MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope,
     MobilePasskeyStepUpVerificationError, MobileStepUpActionKind, PasskeyService,
 };
+use console_platform_db::settings_read::SettingLayerKind;
 use console_settings_application::{
-    Actor, ChangeError, InsertedOverride, NewOverride, ScopeImpact, SettingsStore, StoreFacts,
+    Actor, ChangeError, InsertedOverride, NewOverride, ScopeImpact, ScopedRows, SettingsStore,
+    StoreFacts,
 };
 use console_settings_domain::code_lists::{ReasonDomain, ValidReason};
 use console_settings_domain::{
-    LOOSENING_DELAY, OverrideRow, SettingError, SettingKey, SettingValue,
+    LOOSENING_DELAY, OverrideRow, ScopeCeiling, SettingError, SettingKey, SettingValue,
 };
 use sha2::Digest;
 use sqlx::{Postgres, Row, Transaction};
@@ -74,6 +77,9 @@ pub(crate) async fn require_live_scope(
     }
     Ok(())
 }
+
+/// The code of a signature that does not verify. The kernel has no kind for it: the REST face answers 401.
+pub const STEP_UP_FAILED: &str = "passkey_step_up_failed";
 
 /// The reason recorded for a setting changed during SETUP without one.
 const SETUP_REASON: &str = "SETUP_ENTRY";
@@ -162,7 +168,7 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
                     error @ (AuthError::Sqlx(_) | AuthError::Db(_)),
                 ) => KernelError::internal(error.to_string()),
                 _ => KernelError::forbidden("the passkey signature does not fit this change")
-                    .with_code("passkey_step_up_failed"),
+                    .with_code(STEP_UP_FAILED),
             })
     }
 
@@ -170,13 +176,32 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
         &mut self,
         key: SettingKey,
         entity: Option<Uuid>,
-    ) -> Result<(Vec<Uuid>, Vec<OverrideRow>), KernelError> {
+    ) -> Result<ScopedRows, KernelError> {
         require_live_scope(self.tx.as_mut(), self.org, entity).await?;
         let (chain, mut rows) = load_rows_in_tx(self.tx.as_mut(), self.org, &[key], entity).await?;
-        Ok((
-            chain.into_iter().map(|scope| scope.id).collect(),
-            rows.remove(&key).unwrap_or_default(),
-        ))
+        Ok(ScopedRows {
+            layer: match chain.first().map(|scope| scope.layer) {
+                None => ScopeCeiling::Tenant,
+                Some(SettingLayerKind::LegalEntity) => ScopeCeiling::LegalEntity,
+                Some(SettingLayerKind::Department) => ScopeCeiling::Department,
+                Some(SettingLayerKind::Person) => ScopeCeiling::Person,
+                Some(_) => ScopeCeiling::Workplace,
+            },
+            chain: chain.into_iter().map(|scope| scope.id).collect(),
+            rows: rows.remove(&key).unwrap_or_default(),
+        })
+    }
+
+    async fn planned(
+        &mut self,
+        key: SettingKey,
+        id: Uuid,
+    ) -> Result<Option<OverrideRow>, KernelError> {
+        planned::planned_in_tx(self.tx.as_mut(), self.org, key, id).await
+    }
+
+    async fn cancel(&mut self, ids: &[Uuid]) -> Result<(), KernelError> {
+        planned::cancel_in_tx(self.tx.as_mut(), self.org, ids).await
     }
 
     async fn insert(&mut self, row: NewOverride) -> Result<InsertedOverride, ChangeError> {
@@ -222,7 +247,7 @@ impl SettingsStore for PgSettingsTx<'_, '_> {
         &mut self,
         key: SettingKey,
         entity: Option<Uuid>,
-        proposed: Option<SettingValue>,
+        proposed: SettingValue,
         as_of: Timestamp,
     ) -> Result<ScopeImpact, KernelError> {
         compute_scope_impact(self.tx.as_mut(), self.org, key, entity, proposed, as_of).await

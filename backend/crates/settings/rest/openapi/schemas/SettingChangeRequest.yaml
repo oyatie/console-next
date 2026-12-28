@@ -5,7 +5,7 @@ properties:
   value:
     $ref: '#/components/schemas/SettingValue'
   effective_from:
-    description: Left out, the change takes effect as early as the rules allow. That is now, or 24 hours later for a loosening after go-live.
+    description: Left out, the change takes effect as early as the rules allow. That is now, or 24 hours later for a loosening after go-live. Midnight in Korea of that day means the same.
     allOf: [{$ref: '#/components/schemas/Timestamp'}]
   scope_entity_id:
     $ref: '#/components/schemas/Uuid'
@@ -21,3 +21,7 @@ properties:
   expected_version:
     description: Version read at the request scope now; a mismatch returns 409 setting_version_stale. Omit to retain unconditional writes.
     allOf: [{$ref: '#/components/schemas/SettingVersionId'}]
+  worker_consent:
+    description: Confirms the workers' consent. Required on a write when the plan's requires.worker_consent is true.
+    type: boolean
+    default: false

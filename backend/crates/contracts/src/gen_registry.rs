@@ -16497,6 +16497,15 @@ const SETTINGS_FRAGMENT_PATHS: &[PathItem] = &[
             ),
         }],
     },
+    PathItem {
+        path: "/api/v1/settings/{key}/planned/{id}/cancel",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../settings/rest/openapi/paths/api__v1__settings__key__planned__id__cancel.post.yaml"
+            ),
+        }],
+    },
 ];
 
 const SETTINGS_FRAGMENT_SCHEMAS: &[NamedYaml] = &[

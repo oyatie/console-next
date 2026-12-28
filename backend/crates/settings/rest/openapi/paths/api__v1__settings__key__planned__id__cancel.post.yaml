@@ -1,0 +1,36 @@
+operationId: cancelPlannedSettingChange
+summary: Take back a planned setting change
+description: Removes a stored change that has not started yet. Whoever may change the setting at its scope may do so
+  without a step-up, since what is in force stays in force.
+tags:
+- Settings
+security:
+- bearerAuth: []
+parameters:
+- name: key
+  in: path
+  required: true
+  schema:
+    type: string
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+responses:
+  '204':
+    description: The change is taken back.
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    description: setting_planned_gone. The change has started or was taken back already.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '503':
+    $ref: '#/components/responses/ServiceUnavailable'

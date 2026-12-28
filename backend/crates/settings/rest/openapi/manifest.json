@@ -36,6 +36,9 @@
     ],
     "/api/v1/settings/{key}/history": [
       "get"
+    ],
+    "/api/v1/settings/{key}/planned/{id}/cancel": [
+      "post"
     ]
   },
   "schemas": [
@@ -69,6 +72,7 @@
   ],
   "external_schemas": [
     "ActorKind",
+    "ErrorBody",
     "MobilePasskeyStepUpEnvelope",
     "Timestamp",
     "Uuid"

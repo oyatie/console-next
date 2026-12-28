@@ -33,7 +33,7 @@ fn a_member_is_refused_on_every_swapped_route() {
     let domain = console_settings_domain::code_lists::ReasonDomain::ALL[0];
     for got in [
         authorize_change(&member, &change),
-        authorize_history(&member),
+        authorize_history(&member, &[]),
         authorize_manage(&member, Some(domain)),
         authorize_manage(&member, None),
     ] {
@@ -71,10 +71,7 @@ fn an_admin_with_grant_is_permitted_for_settings_and_reason_codes() {
     };
     let domain = console_settings_domain::code_lists::ReasonDomain::OrgChangeReason;
     assert!(authorize_change(&admin, &tighten).is_ok());
-    assert_eq!(
-        authorize_history(&admin).unwrap_err().kind,
-        ErrorKind::Forbidden
-    );
+    assert!(authorize_history(&admin, &[]).is_ok());
     assert!(authorize_manage(&admin, Some(domain)).is_ok());
     assert!(authorize_manage(&admin, None).is_ok());
 }

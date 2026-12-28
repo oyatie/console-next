@@ -4,11 +4,13 @@ use console_kernel_core::{
     AuditRequestContext, KernelError, OrgId, Timestamp, TraceContext, UserId,
 };
 use console_settings_application::{
-    Actor, ChangeError, ChangeSetting, InsertedOverride, NewOverride, SettingsStore, StoreFacts,
-    change_setting, plan_setting,
+    Actor, ChangeError, ChangeSetting, InsertedOverride, NewOverride, ScopeImpact, ScopedRows,
+    SettingsStore, StoreFacts, cancel_planned, change_setting, plan_setting,
 };
 use console_settings_domain::code_lists::{ReasonDomain, ValidReason, validate_reason};
-use console_settings_domain::{Direction, LOOSENING_DELAY, OverrideRow, SettingKey, SettingValue};
+use console_settings_domain::{
+    Direction, LOOSENING_DELAY, OverrideRow, ScopeCeiling, SettingKey, SettingValue,
+};
 use serde_json::{Value, json};
 use time::{Duration, macros::datetime};
 use uuid::Uuid;
@@ -22,6 +24,10 @@ struct Fake {
     onboarding: bool,
     setup: bool,
     signed: Option<Uuid>,
+    layer: Option<ScopeCeiling>,
+    cancelled: Vec<Uuid>,
+    counts: usize,
+    disfavored: i64,
 }
 impl SettingsStore for Fake {
     async fn facts(&mut self) -> Result<StoreFacts, KernelError> {
@@ -48,12 +54,40 @@ impl SettingsStore for Fake {
         self.step_up_reads += 1;
         Ok(self.signed)
     }
-    async fn rows(
+    async fn rows(&mut self, _: SettingKey, _: Option<Uuid>) -> Result<ScopedRows, KernelError> {
+        Ok(ScopedRows {
+            layer: self.layer.unwrap_or(ScopeCeiling::Tenant),
+            chain: Vec::new(),
+            rows: self.rows.clone(),
+        })
+    }
+    async fn planned(
+        &mut self,
+        _: SettingKey,
+        id: Uuid,
+    ) -> Result<Option<OverrideRow>, KernelError> {
+        Ok(self
+            .rows
+            .iter()
+            .find(|row| row.id == id && row.effective_from > NOW)
+            .copied())
+    }
+    async fn cancel(&mut self, ids: &[Uuid]) -> Result<(), KernelError> {
+        self.cancelled.extend(ids);
+        Ok(())
+    }
+    async fn scope_impact(
         &mut self,
         _: SettingKey,
         _: Option<Uuid>,
-    ) -> Result<(Vec<Uuid>, Vec<OverrideRow>), KernelError> {
-        Ok((Vec::new(), self.rows.clone()))
+        _: SettingValue,
+        _: Timestamp,
+    ) -> Result<ScopeImpact, KernelError> {
+        self.counts += 1;
+        Ok(ScopeImpact {
+            disfavored_people_count: self.disfavored,
+            ..ScopeImpact::default()
+        })
     }
     async fn keeps_own_value(
         &mut self,
@@ -91,6 +125,7 @@ fn cmd(value: Value) -> ChangeSetting {
         reason_code: "POLICY_REVIEW".into(),
         reason_note: None,
         expected_version: None,
+        worker_consent: false,
     }
 }
 fn refused(error: ChangeError) -> KernelError {
@@ -304,5 +339,7 @@ async fn undeclared_facts_report_null_and_refuse_an_expected_default_version() {
 
 #[path = "dry_run/authorization.rs"]
 mod authorization;
+#[path = "dry_run/planned.rs"]
+mod planned;
 #[path = "dry_run/setup.rs"]
 mod setup;

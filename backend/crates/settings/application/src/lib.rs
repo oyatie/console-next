@@ -10,12 +10,14 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod plan;
+pub mod planned;
 pub mod reason_codes;
 pub use plan::{ChangeError, ScopeImpact, SettingChangePlan, plan_setting};
+pub use planned::cancel_planned;
 
 use console_kernel_core::{
-    AuditAction, AuditEvent, AuditRequestContext, KernelError, OrgId, SettingVersionId, Timestamp,
-    TraceContext, UserId,
+    AuditEvent, AuditRequestContext, KernelError, OrgId, SettingVersionId, Timestamp, TraceContext,
+    UserId,
 };
 use console_settings_domain::code_lists::ValidReason;
 use console_settings_domain::{Direction, OverrideRow, ScopeCeiling, SettingKey, SettingValue};
@@ -25,6 +27,8 @@ use uuid::Uuid;
 
 /// The audit action recorded for every accepted change.
 pub const SETTING_CHANGE_AUDIT_ACTION: &str = "settings.override_insert";
+/// The audit action recorded for a planned change that is taken back before it starts.
+pub const SETTING_CANCEL_AUDIT_ACTION: &str = "settings.override_cancel";
 
 /// Facts read from the database's clock after write serialization, so a
 /// waiting writer checks versions that became effective while it waited.
@@ -60,6 +64,15 @@ pub struct InsertedOverride {
     pub onboarding_exempt: bool,
 }
 
+/// Where a change applies: the layer it is written at, its scopes from the most specific one up,
+/// and every row of the key at those scopes or tenant-wide.
+#[derive(Debug, Clone)]
+pub struct ScopedRows {
+    pub layer: ScopeCeiling,
+    pub chain: Vec<Uuid>,
+    pub rows: Vec<OverrideRow>,
+}
+
 /// The output port, implemented once on the adapter's transaction wrapper.
 pub trait SettingsStore {
     fn facts(&mut self) -> impl Future<Output = Result<StoreFacts, KernelError>> + Send;
@@ -80,12 +93,21 @@ pub trait SettingsStore {
         value: &SettingValue,
     ) -> impl Future<Output = Result<Option<Uuid>, KernelError>> + Send;
 
-    /// The most specific first chain, and every row of `key` at those scopes or tenant-wide.
     fn rows(
         &mut self,
         key: SettingKey,
         entity: Option<Uuid>,
-    ) -> impl Future<Output = Result<(Vec<Uuid>, Vec<OverrideRow>), KernelError>> + Send;
+    ) -> impl Future<Output = Result<ScopedRows, KernelError>> + Send;
+
+    /// The planned row `id` of `key`; `None` once it started, was cancelled or never was.
+    fn planned(
+        &mut self,
+        key: SettingKey,
+        id: Uuid,
+    ) -> impl Future<Output = Result<Option<OverrideRow>, KernelError>> + Send;
+
+    /// Removes planned rows. Refused when one of them has started meanwhile.
+    fn cancel(&mut self, ids: &[Uuid]) -> impl Future<Output = Result<(), KernelError>> + Send;
 
     /// Descendant scopes with an override in force at the proposed effective time.
     fn keeps_own_value(
@@ -95,27 +117,14 @@ pub trait SettingsStore {
         as_of: Timestamp,
     ) -> impl Future<Output = Result<Vec<Uuid>, KernelError>> + Send;
 
-    /// Target scope layer and employee impact counts for a proposed change.
+    /// Whom a proposed value reaches at `as_of`.
     fn scope_impact(
         &mut self,
-        _key: SettingKey,
+        key: SettingKey,
         entity: Option<Uuid>,
-        _proposed: Option<SettingValue>,
-        _as_of: Timestamp,
-    ) -> impl Future<Output = Result<ScopeImpact, KernelError>> + Send {
-        async move {
-            Ok(ScopeImpact {
-                target_layer: if entity.is_some() {
-                    Some(ScopeCeiling::Workplace)
-                } else {
-                    Some(ScopeCeiling::Tenant)
-                },
-                affected_people_count: 0,
-                out_of_scope_people_count: 0,
-                disfavored_people_count: 0,
-            })
-        }
-    }
+        proposed: SettingValue,
+        as_of: Timestamp,
+    ) -> impl Future<Output = Result<ScopeImpact, KernelError>> + Send;
 
     fn insert(
         &mut self,
@@ -135,6 +144,8 @@ pub struct ChangeSetting {
     pub reason_code: String,
     pub reason_note: Option<String>,
     pub expected_version: Option<SettingVersionId>,
+    /// The sender confirmed the workers' consent that a change to their disadvantage needs.
+    pub worker_consent: bool,
 }
 
 /// Who acts, and the request trace for the audit row.
@@ -190,6 +201,20 @@ where
     let step_up_assertion_id = row.step_up_assertion_id;
     let reason_code = row.reason_code.clone();
     let now = row.now;
+    let audit = planned::Audit {
+        actor,
+        now,
+        trace,
+        request,
+    };
+    let mut events = Vec::with_capacity(plan.ends.len() + 1);
+    if !plan.ends.is_empty() {
+        let ended: Vec<Uuid> = plan.ends.iter().map(|row| row.id).collect();
+        store.cancel(&ended).await?;
+        for row in &plan.ends {
+            events.push(audit.cancelled(plan.key, plan.scope_entity_id, row)?);
+        }
+    }
     let inserted = store.insert(row).await?;
     let view = SettingChangeView {
         id: inserted.id,
@@ -197,28 +222,22 @@ where
         scope_entity_id: plan.scope_entity_id,
         value: plan.value,
         effective_from: plan.effective_from,
-        direction: inserted.direction,
+        // The trigger compares with one moment only; the plan also with the value in force today.
+        direction: plan.direction,
         onboarding_exempt: inserted.onboarding_exempt,
     };
-    // the D0.3 loosening notice (every EXECUTIVE/SUPER_ADMIN and the
-    // security contact) is not sent here; `direction` on this audit row is
-    // what it keys on. Add with BW-29's security-contact channel.
     let mut after =
         serde_json::to_value(&view).map_err(|e| KernelError::internal(e.to_string()))?;
     after["reason_code"] = reason_code.into();
     after["step_up_assertion_id"] = serde_json::json!(step_up_assertion_id);
-    let event = AuditEvent::new(
-        Some(actor.user),
-        AuditAction::new(SETTING_CHANGE_AUDIT_ACTION)?,
-        "tenant_setting_override",
-        view.id.to_string(),
-        trace,
-        now,
-    )
-    .with_org(actor.org)
-    .with_request_context(request)
-    .with_snapshots(None, Some(after));
-    Ok((view, vec![event]))
+    let before = serde_json::json!({ "value": plan.in_force.value });
+    events.push(audit.event(
+        SETTING_CHANGE_AUDIT_ACTION,
+        view.id,
+        Some(before),
+        Some(after),
+    )?);
+    Ok((view, events))
 }
 
 fn unknown_key(raw: &str) -> KernelError {

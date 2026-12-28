@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! One validation and authorization path for previews and writes.
-use crate::{Actor, ChangeFacts, ChangeSetting, NewOverride, SettingsStore, StoreFacts};
+use crate::{
+    Actor, ChangeFacts, ChangeSetting, NewOverride, ScopedRows, SettingsStore, StoreFacts,
+};
 use console_kernel_core::{KernelError, SettingVersionId, Timestamp};
 use console_settings_domain::{
-    AcceptedChange, Direction, LOOSENING_DELAY, OverrideRow, ScopeCeiling, SettingError,
-    SettingKey, SettingValue, check_scoped_change, resolve_chain,
+    AcceptedChange, Direction, LOOSENING_DELAY, OverrideRow, SettingError, SettingKey,
+    SettingValue, WorkerFavorable, check_scoped_change, direction, resolve_chain,
 };
 use serde::Serialize;
+use time::{OffsetDateTime, Time, macros::offset};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ScopeImpact {
-    pub target_layer: Option<ScopeCeiling>,
     pub affected_people_count: i64,
     pub out_of_scope_people_count: i64,
     pub disfavored_people_count: i64,
@@ -64,6 +66,26 @@ pub struct SettingChangePlan {
     pub earliest_effective_from: Timestamp,
     pub in_force: InForce,
     pub reaches: Reach,
+    /// Looser values planned for the same place that this change takes back.
+    pub ends: Vec<PlannedValue>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlannedValue {
+    pub id: Uuid,
+    pub value: SettingValue,
+    #[serde(with = "time::serde::rfc3339")]
+    pub effective_from: Timestamp,
+}
+
+impl From<OverrideRow> for PlannedValue {
+    fn from(row: OverrideRow) -> Self {
+        Self {
+            id: row.id,
+            value: row.value,
+            effective_from: row.effective_from,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -111,18 +133,17 @@ where
     let asked = cmd
         .effective_from
         .filter(|_| !(facts.setup && facts.onboarding));
-    let mut effective_from = asked.unwrap_or(facts.now);
-    let (chain, rows) = store.rows(key, cmd.scope_entity_id).await?;
+    let scope = store.rows(key, cmd.scope_entity_id).await?;
     // Check authority before version or loosening refusals reveal the current value.
     authorize_change(&ChangeFacts {
-        resource_entities: chain.clone(),
+        resource_entities: scope.chain.clone(),
         key,
         direction: Direction::Neutral,
         step_up: dry_run,
         scope_entity_id: cmd.scope_entity_id,
         setup: facts.setup,
     })?;
-    let current = match resolve_chain(key, &rows, &chain, facts.now) {
+    let current = match resolve_chain(key, &scope.rows, &scope.chain, facts.now) {
         Ok(resolved) => Some(resolved),
         Err(SettingError::FactUndeclared(_)) => None,
         Err(other) => return Err(other.into()),
@@ -136,12 +157,28 @@ where
             current_version,
         });
     }
-    let mut checked = check_at(store, key, &cmd, &facts, (&chain, &rows), effective_from).await;
-    if let (Err(ChangeError::TooSoon { earliest, .. }), None) = (&checked, asked) {
-        effective_from = *earliest;
-        checked = check_at(store, key, &cmd, &facts, (&chain, &rows), effective_from).await;
+    let in_force = current.map(|resolved| resolved.value);
+    let (effective_from, (accepted, ended)) = start(asked, facts.now, |at| {
+        check_at(key, &cmd, &facts, &scope, in_force, at)
+    })?;
+    // A preview tells whom it reaches; a write counts only where the workers may have to agree.
+    let impact = if dry_run || key.def().worker_favorable != WorkerFavorable::Neutral {
+        store
+            .scope_impact(key, cmd.scope_entity_id, accepted.value, effective_from)
+            .await?
+    } else {
+        ScopeImpact::default()
+    };
+    // What a company enters before go-live is the rule it already has.
+    let worker_consent = !facts.setup && impact.disfavored_people_count > 0;
+    if worker_consent && !dry_run && !cmd.worker_consent {
+        return Err(
+            KernelError::validation("the workers' consent has to be confirmed first")
+                .with_code("setting_worker_consent_required")
+                .with_field("worker_consent")
+                .into(),
+        );
     }
-    let (accepted, impact) = checked?;
     let needs_step_up = accepted.direction == Direction::Loosen && !facts.setup;
     let delayed = needs_step_up && !facts.onboarding;
     let step_up_assertion_id = if needs_step_up && !dry_run {
@@ -152,7 +189,7 @@ where
         None
     };
     authorize_change(&ChangeFacts {
-        resource_entities: chain,
+        resource_entities: scope.chain,
         key,
         direction: accepted.direction,
         step_up: dry_run || step_up_assertion_id.is_some(),
@@ -160,7 +197,8 @@ where
         setup: facts.setup,
     })?;
     let source = current_version.and_then(|version| match version {
-        SettingVersionId::Override(id) => rows
+        SettingVersionId::Override(id) => scope
+            .rows
             .iter()
             .find(|r| r.id == id)
             .and_then(|r| r.scope_entity_id),
@@ -183,7 +221,7 @@ where
             reason: !facts.setup,
             step_up: needs_step_up,
             second_person: false,
-            worker_consent: impact.disfavored_people_count > 0,
+            worker_consent,
         },
         earliest_effective_from: if delayed {
             facts.now + LOOSENING_DELAY
@@ -191,7 +229,7 @@ where
             facts.now
         },
         in_force: InForce {
-            value: current.map(|r| r.value),
+            value: in_force,
             version: current_version,
             scope_entity_id: source,
         },
@@ -204,6 +242,7 @@ where
             out_of_scope_people_count: impact.out_of_scope_people_count,
             disfavored_people_count: impact.disfavored_people_count,
         },
+        ends: ended.into_iter().map(PlannedValue::from).collect(),
     };
     let row = NewOverride {
         key,
@@ -219,39 +258,85 @@ where
     Ok((plan, row))
 }
 
-/// The change checked against what is in force at `at`, and whom it reaches then.
-async fn check_at<S: SettingsStore + Send>(
-    store: &mut S,
+type Checked = (AcceptedChange, Vec<OverrideRow>);
+
+/// The moment a change starts, and the change checked for it. No date, or the day on which it first
+/// may start, means as early as it may: people pick a day, and that day has begun.
+fn start(
+    asked: Option<Timestamp>,
+    now: Timestamp,
+    check: impl Fn(Timestamp) -> Result<Checked, SettingError>,
+) -> Result<(Timestamp, Checked), ChangeError> {
+    let at = asked.unwrap_or(now);
+    let error = match check(at) {
+        Ok(checked) => return Ok((at, checked)),
+        Err(error) => error,
+    };
+    let earliest = match error {
+        SettingError::LooseningTooSoon { earliest, .. } => earliest,
+        SettingError::Backdated(_) => match check(now) {
+            Err(SettingError::LooseningTooSoon { earliest, .. }) => earliest,
+            _ => now,
+        },
+        _ => return Err(error.into()),
+    };
+    if asked.is_none_or(|day| begins_the_day_of(day, earliest)) {
+        return Ok((earliest, check(earliest)?));
+    }
+    Err(match error {
+        SettingError::Backdated(_) => ChangeError::TooSoon {
+            error: error.into(),
+            earliest,
+        },
+        other => other.into(),
+    })
+}
+
+fn begins_the_day_of(at: Timestamp, moment: Timestamp) -> bool {
+    let korea = |t: OffsetDateTime| t.to_offset(offset!(+9));
+    korea(at).time() == Time::MIDNIGHT && korea(at).date() == korea(moment).date()
+}
+
+/// A change is a loosening when it is looser than the value in force now or than the one that will
+/// be in force at `at`. One that loosens nothing takes back every looser value planned for its place.
+fn check_at(
     key: SettingKey,
     cmd: &ChangeSetting,
     facts: &StoreFacts,
-    (chain, rows): (&[Uuid], &[OverrideRow]),
+    scope: &ScopedRows,
+    in_force: Option<SettingValue>,
     at: Timestamp,
-) -> Result<(AcceptedChange, ScopeImpact), ChangeError> {
-    let in_force = match resolve_chain(key, rows, chain, at) {
+) -> Result<Checked, SettingError> {
+    let check = |value| {
+        let layer = scope.layer;
+        check_scoped_change(
+            key,
+            &cmd.value,
+            at,
+            facts.now,
+            value,
+            facts.onboarding,
+            layer,
+        )
+    };
+    let mut accepted = check(in_force)?;
+    let (ended, kept): (Vec<_>, Vec<_>) = scope.rows.iter().copied().partition(|row| {
+        row.scope_entity_id == cmd.scope_entity_id
+            && row.effective_from > facts.now
+            && direction(key, Some(row.value), accepted.value) == Direction::Tighten
+    });
+    let then = match resolve_chain(key, &kept, &scope.chain, at) {
         Ok(resolved) => Some(resolved.value),
         Err(SettingError::FactUndeclared(_)) => None,
-        Err(other) => return Err(other.into()),
+        Err(other) => return Err(other),
     };
-    let parsed_preview = key.def().parse(&cmd.value);
-    let impact = store
-        .scope_impact(key, cmd.scope_entity_id, parsed_preview, at)
-        .await?;
-    let target_layer = impact
-        .target_layer
-        .unwrap_or(if cmd.scope_entity_id.is_some() {
-            ScopeCeiling::Workplace
-        } else {
-            ScopeCeiling::Tenant
-        });
-    let accepted = check_scoped_change(
-        key,
-        &cmd.value,
-        at,
-        facts.now,
-        in_force,
-        facts.onboarding,
-        target_layer,
-    )?;
-    Ok((accepted, impact))
+    let later = check(then)?.direction;
+    if [accepted.direction, later].contains(&Direction::Loosen) {
+        accepted.direction = Direction::Loosen;
+        return Ok((accepted, Vec::new()));
+    }
+    if later == Direction::Tighten || !ended.is_empty() {
+        accepted.direction = Direction::Tighten;
+    }
+    Ok((accepted, ended))
 }

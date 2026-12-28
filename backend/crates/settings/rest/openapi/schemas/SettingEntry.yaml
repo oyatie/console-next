@@ -68,7 +68,7 @@ properties:
     items:
       type: object
       additionalProperties: false
-      required: [id, scope_entity_id, value, effective_from]
+      required: [id, scope_entity_id, value, effective_from, set_by_name]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -80,6 +80,10 @@ properties:
           $ref: '#/components/schemas/SettingValue'
         effective_from:
           $ref: '#/components/schemas/Timestamp'
+        set_by_name:
+          type: string
+          nullable: true
+          description: Who planned it; null for a reader who may not change settings at the requested scope.
   source:
     type: object
     additionalProperties: false

@@ -1,121 +1,81 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Scoped people-reach and worker-favorability impact calculation for settings previews.
 
-use crate::read::{db_error, load_rows_in_tx};
+use crate::read::db_error;
 use console_kernel_core::{KernelError, OrgId, Timestamp};
-use console_platform_db::settings_read::resolve_loaded;
 use console_settings_application::ScopeImpact;
-use console_settings_domain::{ScopeCeiling, SettingKey, SettingValue, WorkerFavorable};
+use console_settings_domain::{SettingKey, SettingValue, WorkerFavorable};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+/// Everybody employed today, once: whether the change's scope is above them, whether a more specific
+/// value in force at `as_of` keeps the change away, and the value in force for them then.
 pub(crate) async fn compute_scope_impact(
     conn: &mut PgConnection,
     org: OrgId,
     key: SettingKey,
     entity: Option<Uuid>,
-    proposed: Option<SettingValue>,
+    proposed: SettingValue,
     as_of: Timestamp,
 ) -> Result<ScopeImpact, KernelError> {
-    let target_layer = if let Some(scope_id) = entity {
-        let raw_layer: Option<String> = sqlx::query_scalar(
-            "SELECT layer FROM setting_scope_chain($1, $2) ORDER BY seq LIMIT 1",
-        )
-        .bind(org.as_uuid())
-        .bind(scope_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(db_error)?;
-        let Some(raw) = raw_layer else {
-            return Err(KernelError::validation("unknown or inactive setting scope")
-                .with_code("setting_scope_unknown")
-                .with_field("scope_entity_id"));
-        };
-        match raw.as_str() {
-            "legal_entity" => Some(ScopeCeiling::LegalEntity),
-            "workplace" => Some(ScopeCeiling::Workplace),
-            "department" => Some(ScopeCeiling::Department),
-            "person" => Some(ScopeCeiling::Person),
-            _ => Some(ScopeCeiling::Workplace),
-        }
-    } else {
-        Some(ScopeCeiling::Tenant)
-    };
-
-    let active_employees: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM employees
-          WHERE org_id = $1
-            AND merged_into_employee_id IS NULL
-            AND entity_employed_on(entity_today(), hire_on, exit_on, employment_status)",
+    let groups: Vec<(bool, Option<serde_json::Value>, i64)> = sqlx::query_as(
+        "WITH overrides AS MATERIALIZED (
+            SELECT DISTINCT ON (scope_entity_id) scope_entity_id, value
+              FROM tenant_setting_overrides
+             WHERE org_id = $1 AND key = $2 AND effective_from <= $4
+             ORDER BY scope_entity_id, effective_from DESC
+         ), people AS (
+            SELECT ($3::uuid IS NULL OR changed.seq IS NOT NULL)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM unnest(chain.ids) WITH ORDINALITY c(id, seq)
+                         JOIN overrides o ON o.scope_entity_id = c.id
+                        WHERE changed.seq IS NULL OR c.seq < changed.seq) AS reached,
+                   COALESCE((SELECT o.value FROM unnest(chain.ids) WITH ORDINALITY c(id, seq)
+                               JOIN overrides o ON o.scope_entity_id = c.id ORDER BY c.seq LIMIT 1),
+                            (SELECT o.value FROM overrides o WHERE o.scope_entity_id IS NULL)) AS value
+              FROM employees e
+             CROSS JOIN LATERAL (
+                   SELECT COALESCE(array_agg(s.scope_id ORDER BY s.seq), '{}') AS ids
+                     FROM setting_scope_chain($1, e.id) s) chain
+             CROSS JOIN LATERAL (SELECT array_position(chain.ids, $3) AS seq) changed
+             WHERE e.org_id = $1 AND e.merged_into_employee_id IS NULL
+               AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status)
+         )
+         SELECT reached, value, count(*) FROM people GROUP BY reached, value",
     )
     .bind(org.as_uuid())
+    .bind(key.as_str())
+    .bind(entity)
+    .bind(as_of)
     .fetch_all(&mut *conn)
     .await
     .map_err(db_error)?;
 
-    if active_employees.is_empty() {
-        return Ok(ScopeImpact {
-            target_layer,
-            affected_people_count: 0,
-            out_of_scope_people_count: 0,
-            disfavored_people_count: 0,
-        });
-    }
-
     let def = key.def();
-    let proposed_ord = proposed.and_then(|v| def.ordinal(v));
-    let mut affected = 0_i64;
-    let mut out_of_scope = 0_i64;
-    let mut disfavored = 0_i64;
-
-    for emp_id in active_employees {
-        let (chain, rows_map) = load_rows_in_tx(&mut *conn, org, &[key], Some(emp_id)).await?;
-        let in_scope = match entity {
-            None => true,
-            Some(scope_id) => chain.iter().any(|s| s.id == scope_id),
-        };
-        if !in_scope {
-            out_of_scope += 1;
+    let mut impact = ScopeImpact::default();
+    for (reached, value, people) in groups {
+        if !reached {
+            impact.out_of_scope_people_count += people;
             continue;
         }
-        let rows = rows_map.get(&key).map_or(&[][..], Vec::as_slice);
-        let shielded = match entity {
-            None => chain.iter().any(|s| {
-                rows.iter()
-                    .any(|r| r.scope_entity_id == Some(s.id) && r.effective_from <= as_of)
-            }),
-            Some(scope_id) => chain.iter().take_while(|s| s.id != scope_id).any(|s| {
-                rows.iter()
-                    .any(|r| r.scope_entity_id == Some(s.id) && r.effective_from <= as_of)
-            }),
-        };
-        if shielded {
-            out_of_scope += 1;
+        impact.affected_people_count += people;
+        let in_force = value.and_then(|raw| def.parse(&raw)).or(def.default);
+        let (Some(from), Some(to)) = (
+            in_force.and_then(|value| def.ordinal(value)),
+            def.ordinal(proposed),
+        ) else {
             continue;
-        }
-        affected += 1;
-        if def.worker_favorable != WorkerFavorable::Neutral
-            && let Some(next_ord) = proposed_ord
-            && let Ok(current) = resolve_loaded(key, rows, &chain, as_of)
-            && let Some(cur_ord) = def.ordinal(current.value)
-        {
-            let worse = match def.worker_favorable {
-                WorkerFavorable::Higher => next_ord < cur_ord,
-                WorkerFavorable::Lower => next_ord > cur_ord,
-                WorkerFavorable::Neutral => false,
-            };
-            if worse {
-                disfavored += 1;
-            }
+        };
+        let worse = match def.worker_favorable {
+            WorkerFavorable::Higher => to < from,
+            WorkerFavorable::Lower => to > from,
+            WorkerFavorable::Neutral => false,
+        };
+        if worse {
+            impact.disfavored_people_count += people;
         }
     }
-
-    Ok(ScopeImpact {
-        target_layer,
-        affected_people_count: affected,
-        out_of_scope_people_count: out_of_scope,
-        disfavored_people_count: disfavored,
-    })
+    Ok(impact)
 }
 
 pub(crate) async fn descendant_overrides(
