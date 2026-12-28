@@ -8,6 +8,7 @@ pub mod cedar;
 mod cedar_schema;
 mod dept;
 pub mod exit;
+mod former;
 mod give_back;
 pub mod leaver;
 pub mod load;
@@ -27,10 +28,8 @@ pub use catalog::{
     CatalogError, Domain, Level, action_group, normalize_levels, parse_action_group,
 };
 pub use cedar::{AccessEngineError, AccessSlice};
-pub use exit::{
-    CredentialSweep, ExitRevocation, end_former_login, revoke_privileged_access,
-    sweep_credentials_tx,
-};
+pub use exit::{CredentialSweep, ExitRevocation, revoke_privileged_access, sweep_credentials_tx};
+pub use former::end_former_login;
 pub use give_back::give_back_access;
 pub use leaver::{
     LeavingHolder, end_holding_tx, has_left_tx, last_shift_open_tx, leaving_last_holder_tx,

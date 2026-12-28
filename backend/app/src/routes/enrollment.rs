@@ -6,7 +6,7 @@ use axum::middleware::Next;
 use axum::response::IntoResponse;
 use axum::{Json, Router};
 use console_platform_auth::{AccessClaims, JwtVerifier};
-use console_platform_request_context::former_login_refusal;
+use console_platform_request_context::former::former_login_refusal;
 use sqlx::PgPool;
 
 fn session_claims(verifier: &JwtVerifier, headers: &HeaderMap) -> Option<AccessClaims> {

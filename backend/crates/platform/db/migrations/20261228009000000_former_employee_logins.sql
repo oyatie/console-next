@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: expand — Somebody who has left can sign in for their own pay slips and certificates until a set instant.
+-- migration-class: contract — Somebody who has left can sign in for their own pay slips and certificates until a set instant.
+-- contract-of: 20261014021847364
 SET LOCAL lock_timeout = '2s';
 
 -- The login itself stays off (is_active = false), so a release that does not know this column refuses every sign-in.
