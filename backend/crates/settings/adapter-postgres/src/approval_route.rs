@@ -86,7 +86,7 @@ impl ApprovalRoute {
 
     fn configured(&self, at: Timestamp) -> bool {
         !matches!(
-            resolve(self.key, &self.rows, &[], at),
+            resolve(self.key, &self.rows, None, at),
             Ok(Resolved {
                 value: SettingValue::Code("none"),
                 ..
