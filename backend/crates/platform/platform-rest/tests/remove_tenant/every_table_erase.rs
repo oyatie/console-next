@@ -205,3 +205,37 @@ async fn every_guard_against_a_delete_steps_aside_for_an_erasure(owner: PgPool) 
     assert!(guards > 0);
     assert_eq!(misplaced, Vec::<String>::new());
 }
+
+/// The erasure lists the stored files it deletes by table; a table added later must join that list,
+/// or its files stay in storage with nothing left that names them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn every_column_that_names_a_stored_file_is_on_the_erasures_list(owner: PgPool) {
+    let columns: Vec<(String, bool)> = sqlx::query_as(
+        r"SELECT c.relname || '.' || a.attname, list.sql ~ ('\m' || a.attname || '\s+FROM\s+' || c.relname || '\M')
+            FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped,
+                 (SELECT substring(prosrc FROM 'WITH candidates AS(.*?)INSERT INTO tenant_erase_s3_outbox') AS sql
+                    FROM pg_proc WHERE proname = 'platform_force_remove_organization_command') list
+           WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+             AND a.attname ~ '(s3|object|storage|original|token|thumbnail|preview|file|blob|media)_key$|storage_object_id$'
+             AND EXISTS (SELECT FROM pg_attribute o WHERE o.attrelid = c.oid AND o.attname = 'org_id' AND NOT o.attisdropped)
+           ORDER BY 1",
+    )
+    .fetch_all(&owner)
+    .await
+    .unwrap();
+    assert!(columns.iter().filter(|(_, listed)| *listed).count() > 9);
+    let missing: Vec<_> = columns
+        .iter()
+        .filter(|(_, listed)| !listed)
+        .map(|(column, _)| column.as_str())
+        .collect();
+    // An original and its time stamp are deleted by the row of their upload, which has the same keys.
+    assert_eq!(
+        missing,
+        [
+            "docs_retained_originals.original_key",
+            "docs_retained_originals.token_key",
+            "tenant_erase_s3_outbox.object_key",
+        ]
+    );
+}
