@@ -32,6 +32,17 @@ function RollbackStatus({ status, run }: { status: ImportRun["status"]; run?: Im
   </p>;
 }
 
+/** Whose own line stayed, for whoever has to change it. */
+export function Left({ people }: { people: ImportRun["rollback"]["left"] }) {
+  if (!people?.length) return null;
+  return <>
+    <h3>{t("importRollback.left")}</h3>
+    <ul className={s.lines}>
+      {people.map((p) => <li key={p.id}><Link to="/people/$id" params={{ id: p.id }} search={{}}>{p.name ?? p.id}</Link></li>)}
+    </ul>
+  </>;
+}
+
 /** The server's inverse plan is acknowledged before its digest is submitted. */
 export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; onChanged: () => void; children?: ReactNode }) {
   const canPreview = run.allowed.includes("preview_rollback");
@@ -49,7 +60,10 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
     <section className="card panel form" aria-labelledby="import-rollback">
       <h2 id="import-rollback" className="panel__title">{t("importRollback.title")}</h2>
       <p className="muted">{t("importRollback.kept")}</p>
-      {run.status === "ROLLED_BACK" || pending ? <RollbackStatus status={answered ?? run.status} run={run} /> : <>
+      {run.status === "ROLLED_BACK" || pending ? <>
+        <RollbackStatus status={answered ?? run.status} run={run} />
+        <Left people={run.rollback.left} />
+      </> : <>
         {(closed || run.rollback.window_until) && <p>
           {closed && t("importRollback.closed")}
           {run.rollback.window_until && <> {t("importRollback.until", { until: fmtZonedDateTime(run.rollback.window_until), days: run.rollback.window_days })}</>}
@@ -77,20 +91,22 @@ const REMOVED = [
 export function Removes({ removes }: { removes: NonNullable<RollbackPreview["removes"]> }) {
   const lines = REMOVED.filter(([kind]) => removes[kind].length > 0);
   if (lines.length === 0) return null;
-  // The server lists only records nobody else is placed in, so each line says what goes.
+  // The server lists only records nobody who stays is placed in, so each line says what goes.
   return <ul className={s.lines} aria-label={t("importRollback.removes")}>
     {lines.map(([kind, id]) => <li key={kind}>{t(id, { names: removes[kind].map((r) => r.name).join(", ") })}</li>)}
   </ul>;
 }
 
-/** One person the undo puts back; their own line stays, and what it holds is named. */
+/** One person the undo puts back; the reader's own line stays, with the values it keeps. */
 export function Restored({ row, own = false }: { row: RollbackPreview["rows"][number]; own?: boolean }) {
   return <section aria-label={row.employee_number ?? row.employee_id}>
     <h4><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></h4>
     <ul className={s.lines}>
       {own && <li className={s.held}>{routeLabel("own_record")}</li>}
-      {row.fields.map((field) => <li key={field.field}>{t("import.rows.change", { field: fieldLabel(field.field), before: value(field.current), after: field.field === "home_branch_id" ? t("importRollback.branchUnset") : value(field.before) })}</li>)}
-      {row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: label("effect", effect) })}</li>)}
+      {row.fields.map((field) => <li key={field.field}>{own
+        ? t("importRollback.stays", { field: fieldLabel(field.field), value: value(field.current) })
+        : t("import.rows.change", { field: fieldLabel(field.field), before: value(field.current), after: field.field === "home_branch_id" ? t("importRollback.branchUnset") : value(field.before) })}</li>)}
+      {!own && row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: label("effect", effect) })}</li>)}
     </ul>
   </section>;
 }

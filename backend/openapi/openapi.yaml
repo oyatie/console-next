@@ -53835,8 +53835,8 @@ components:
         removes:
           type: object
           description: >-
-            During setup, the legal entities, workplaces and departments the run created that still
-            stand. The rollback removes them with its people; one someone else is placed in stays.
+            During setup, the legal entities, workplaces and departments the run created that the
+            rollback removes with its people. One somebody who stays is placed in stays and is not named.
           required: [legal_entities, workplaces, departments]
           properties:
             legal_entities:
@@ -54033,6 +54033,18 @@ components:
                       type: string
                     message:
                       type: string
+            left:
+              type: array
+              description: The people whose own line stayed when the run was rolled back, because they asked for it or decided it. Somebody else changes these; absent where there are none.
+              items:
+                type: object
+                required: [id, name]
+                properties:
+                  id:
+                    $ref: '#/components/schemas/Uuid'
+                  name:
+                    type: string
+                    nullable: true
             refusal_code:
               type: string
               nullable: true

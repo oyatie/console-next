@@ -38,7 +38,7 @@ pub(super) async fn apply(
     let left: Vec<Uuid> = p.own_rows.iter().map(|r| r.employee_id).collect();
     for (who, employee) in &loaded.flagged {
         let feature = Feature::EmployeeDirectoryManage;
-        record_break_glass(tx, principal.org_id, *who, *employee, feature, None).await?;
+        record_break_glass(tx, principal.org_id, *who, *employee, feature, Some(run)).await?;
     }
     for row in p.rows.iter().filter(|r| !r.inserted) {
         let fields: Vec<_> = row

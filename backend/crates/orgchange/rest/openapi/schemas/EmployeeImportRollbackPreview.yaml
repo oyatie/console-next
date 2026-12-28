@@ -56,8 +56,8 @@ properties:
   removes:
     type: object
     description: >-
-      During setup, the legal entities, workplaces and departments the run created that still
-      stand. The rollback removes them with its people; one someone else is placed in stays.
+      During setup, the legal entities, workplaces and departments the run created that the
+      rollback removes with its people. One somebody who stays is placed in stays and is not named.
     required: [legal_entities, workplaces, departments]
     properties:
       legal_entities:

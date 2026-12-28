@@ -41,6 +41,8 @@ export const koImportRollback: Record<keyof typeof enImportRollback, string> = {
   "importRollback.execute": "되돌리기",
   "importRollback.completedAt": "{name}님이 {at}에 되돌렸습니다",
   "importRollback.requestedAt": "{at}에 되돌리기를 요청했습니다",
+  "importRollback.stays": "{field}: {value}",
+  "importRollback.left": "본인 행이라 되돌리지 않은 직원 · 다른 담당자가 처리합니다",
   "importRollback.effect.profile_created": "고용 정보",
   "importRollback.effect.rrn_recorded": "주민등록번호",
   "importRollback.effect.placed": "사업장 배치",
@@ -53,5 +55,5 @@ export const koImportRollback: Record<keyof typeof enImportRollback, string> = {
   "importRollback.blocker.later_run": "이후 가져오기",
   "importRollback.blocker.account_linked": "연결된 계정",
   "importRollback.reviewRun": "되돌릴 가져오기 기록 열기",
-  "importRollback.applyConsequence": "요청자가 확인한 내용 그대로 가져오기 전체를 되돌립니다. 이후 기록이 있으면 아무것도 되돌리지 않습니다.",
+  "importRollback.applyConsequence": "요청자가 확인한 내용대로 되돌립니다. 요청자와 본인의 행이 있으면 그대로 남고 다른 담당자가 처리합니다. 이후 기록이 있으면 아무것도 되돌리지 않습니다.",
 };

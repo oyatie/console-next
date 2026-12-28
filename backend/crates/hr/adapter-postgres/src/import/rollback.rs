@@ -184,7 +184,9 @@ impl HrService {
                     .preview;
                 if preview.mode == "SETUP" {
                     let org = *principal.org_id.as_uuid();
-                    preview.removes = super::setup_removals::setup_removals(tx, org, run).await?;
+                    let going: Vec<Uuid> = preview.rows.iter().map(|r| r.employee_id).collect();
+                    preview.removes =
+                        super::setup_removals::setup_removals(tx, org, run, &going).await?;
                 }
                 Ok(preview)
             })

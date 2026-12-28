@@ -24507,7 +24507,7 @@ export interface components {
                 record: string;
                 since: string;
             }[];
-            /** @description During setup, the legal entities, workplaces and departments the run created that still stand. The rollback removes them with its people; one someone else is placed in stays. */
+            /** @description During setup, the legal entities, workplaces and departments the run created that the rollback removes with its people. One somebody who stays is placed in stays and is not named. */
             removes?: {
                 legal_entities: components["schemas"]["EmployeeImportRollbackRemoval"][];
                 workplaces: components["schemas"]["EmployeeImportRollbackRemoval"][];
@@ -24585,6 +24585,11 @@ export interface components {
                         message: string;
                     } | null;
                 } | null;
+                /** @description The people whose own line stayed when the run was rolled back, because they asked for it or decided it. Somebody else changes these; absent where there are none. */
+                left?: {
+                    id: components["schemas"]["Uuid"];
+                    name: string | null;
+                }[];
                 refusal_code: string | null;
                 /** @enum {string} */
                 mode: "SETUP" | "GOVERNED";

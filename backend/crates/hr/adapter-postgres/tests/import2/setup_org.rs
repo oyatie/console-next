@@ -16,11 +16,12 @@ use uuid::Uuid;
 
 use crate::harness::synthetic_identity::synthetic_rrn;
 use crate::harness::{Importer, importer, table};
+use crate::setup_org_undo::removed;
 
-const FIRST: &str = "Synthetic One Co.";
-const SECOND: &str = "Synthetic Two Co.";
-const SITE: &str = "Head office";
-const TEAM: &str = "Sales 1";
+pub(crate) const FIRST: &str = "Synthetic One Co.";
+pub(crate) const SECOND: &str = "Synthetic Two Co.";
+pub(crate) const SITE: &str = "Head office";
+pub(crate) const TEAM: &str = "Sales 1";
 
 /// Four people: three in the sales team (two of the first legal entity), one with no team.
 pub(crate) fn roster(first_number: usize) -> Vec<Vec<String>> {
@@ -179,19 +180,10 @@ async fn the_rollback_removes_what_the_apply_created(pool: PgPool) {
     let (run, plan) = dry(&i, "two-entities.xlsx", &roster(1)).await;
     i.apply(run, &plan.dry_run_digest).await.unwrap();
     // The preview names what goes with the people.
-    let preview = (i.f.hr)
-        .preview_import_rollback(i.f.principal.clone(), run)
-        .await
-        .unwrap();
-    let removes = preview
-        .removes
-        .expect("a setup rollback lists what it removes");
-    let names = |list: &[console_hr_adapter_postgres::import::rollback::Named]| {
-        list.iter().map(|n| n.name.clone()).collect::<Vec<_>>()
-    };
-    assert_eq!(names(&removes.legal_entities), [FIRST, SECOND]);
-    assert_eq!(names(&removes.workplaces), [SITE, SITE]);
-    assert_eq!(names(&removes.departments), [TEAM, TEAM]);
+    let [entities, workplaces, departments] = removed(&i, run).await;
+    assert_eq!(entities, [FIRST, SECOND]);
+    assert_eq!(workplaces, [SITE, SITE]);
+    assert_eq!(departments, [TEAM, TEAM]);
     roll_back(&i, run).await;
     assert_eq!(
         (
@@ -236,6 +228,7 @@ async fn the_rollback_keeps_what_a_later_run_placed_people_in(pool: PgPool) {
     i.apply(run, &plan.dry_run_digest).await.unwrap();
     let (later, more) = dry(&i, "two-entities-more.xlsx", &roster(11)).await;
     i.apply(later, &more.dry_run_digest).await.unwrap();
+    assert!(removed(&i, run).await.concat().is_empty());
     roll_back(&i, run).await;
     let kept = (
         count(&i, ENTITIES).await,

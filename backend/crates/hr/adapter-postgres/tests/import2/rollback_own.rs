@@ -155,6 +155,10 @@ async fn whoever_decides_an_undo_leaves_their_own_line_beside_the_one_of_who_ask
         .decide_change_request(decider, asked.request_id.unwrap(), decision, holders)
         .await
         .unwrap();
+    // Everybody who opens the run reads whose lines are still to be changed.
+    let record_of_run = i.f.hr.import_run(i.f.principal.clone(), run).await.unwrap();
+    let left: Vec<Uuid> = record_of_run.rollback.left.iter().map(|p| p.id).collect();
+    assert_eq!(left, [ids[0], ids[1]]);
     let mut positions = Vec::new();
     for id in ids {
         positions.push(record(&i, id).await["position"].clone());
@@ -202,6 +206,8 @@ async fn a_sole_administrator_undoes_their_own_line_flagged(pool: PgPool) {
         .unwrap();
     assert_eq!(record(&i, ids[0]).await["position"], "Assistant");
     assert_eq!(i.count(FLAGGED).await, 1);
+    let of_run = format!("{FLAGGED} AND after_snap->>'import_run_id' = '{run}'");
+    assert_eq!(i.count(&of_run).await, 1);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
