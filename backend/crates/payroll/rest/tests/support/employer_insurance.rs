@@ -3,6 +3,8 @@ use super::*;
 
 #[path = "assessment_uploads.rs"]
 mod assessment_uploads;
+#[path = "pension_wish.rs"]
+mod pension_wish;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn employer_premiums_bind_the_establishment_month_and_preserve_employee_net(pool: PgPool) {

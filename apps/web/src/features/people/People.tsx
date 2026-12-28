@@ -49,8 +49,9 @@ export type PeopleSearch = {
   review?: string;
   inProbation?: boolean;
   addressMissing?: boolean;
+  hiredFrom?: string;
+  hiredTo?: string;
   bulk?: "paste";
-  export?: "register";
 };
 
 const route = getRouteApi("/app/people");

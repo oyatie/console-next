@@ -13,7 +13,7 @@
 // policy-long spans, 22-6 without the + off a night plan. Until hours entry is released the hours are refused as before.
 // A draft is checked here so the typist sees the refusal at once; the server's answer is the one that counts.
 import entryWords from "../../../../../../backend/crates/attendance/domain/data/entry-words.json" with { type: "json" };
-import type { Window } from "./minutes";
+import { normalise, type Window } from "./minutes";
 
 type Entry =
   | { kind: "TIMES"; spans: Window[] }
@@ -91,10 +91,6 @@ function codeOf(v: string): Entry | ParseCode | undefined {
   if (/^([DEN]|S\d{1,2})$/i.test(v)) return { kind: "SHIFT", code: v.toUpperCase() };
   return Object.hasOwn(ASCII_CODES, v) ? ASCII_CODES[v] : CODES.get(v);
 }
-
-const DASH = /[~\u{2010}-\u{2015}\u{2053}\u{2212}\u{223c}\u{301c}\u{3030}\u{fe58}\u{fe63}\u{ff0d}\u{ff5e}]/gu;
-/** NFKC (full-width 18：00, decomposed Hangul), every dash as `-`, inner spaces collapsed. */
-const normalise = (raw: string) => raw.normalize("NFKC").replace(DASH, "-").replace(/\s+/g, " ").trim();
 
 const MERIDIEM = new RegExp(`^(${[...WORDS.am, ...WORDS.pm, "am", "pm"].join("|")})\\s*`, "iu");
 const MERIDIEM_AFTER = /\s*(am|pm)$/i;

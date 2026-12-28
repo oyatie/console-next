@@ -87,3 +87,68 @@ pub async fn delete_self_passkey_tx(
         None,
     ))
 }
+
+/// Ends the sessions of an account but the one named in `keep`, the open code for a further phone and the computer
+/// sign-ins it approved but which have not collected their session; the passkeys stay. The caller holds the Account lock and commits the audit. Its action differs from an administrator's reset,
+/// which answers a reported phone: whoever holds that phone must not close the report.
+pub async fn end_own_sessions_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+    keep: Option<Uuid>,
+    now: OffsetDateTime,
+) -> Result<AuditEvent, AuthError> {
+    let now = authentication_time_tx(tx, now).await?;
+    let ended = sqlx::query(
+        "UPDATE auth_refresh_token_families SET revoked_at = $3, revoked_reason = 'logout_everywhere' \
+          WHERE user_id = $1 AND org_id = $2 AND revoked_at IS NULL AND id IS DISTINCT FROM $4",
+    )
+    .bind(user)
+    .bind(*org.as_uuid())
+    .bind(now)
+    .bind(keep)
+    .execute(tx.as_mut())
+    .await?
+    .rows_affected();
+    sqlx::query(
+        "UPDATE auth_refresh_tokens SET revoked_at = $3 \
+          WHERE user_id = $1 AND org_id = $2 AND revoked_at IS NULL AND family_id IS DISTINCT FROM $4",
+    )
+    .bind(user)
+    .bind(*org.as_uuid())
+    .bind(now)
+    .bind(keep)
+    .execute(tx.as_mut())
+    .await?;
+    sqlx::query(
+        "UPDATE auth_bootstrap_credentials SET revoked_at = $3, revoked_reason = 'logout_everywhere' \
+          WHERE user_id = $1 AND org_id = $2 AND consumed_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(user)
+    .bind(*org.as_uuid())
+    .bind(now)
+    .execute(tx.as_mut())
+    .await?;
+    sqlx::query(
+        "UPDATE auth_device_login_handoffs SET consumed_at = $3 \
+          WHERE approved_user_id = $1 AND approved_org_id = $2 AND consumed_at IS NULL",
+    )
+    .bind(user)
+    .bind(*org.as_uuid())
+    .bind(now)
+    .execute(tx.as_mut())
+    .await?;
+    Ok(AuditEvent::new(
+        Some(UserId::from_uuid(user)),
+        AuditAction::new("auth.logout.everywhere")?,
+        "user",
+        user.to_string(),
+        TraceContext::generate(),
+        now,
+    )
+    .with_org(org)
+    .with_snapshots(
+        None,
+        Some(serde_json::json!({ "revoked_family_count": ended, "kept_this_session": keep.is_some() })),
+    ))
+}

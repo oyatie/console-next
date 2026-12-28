@@ -137,3 +137,32 @@ test("a server that does not send the names yet leaves the record waiting for th
   await element(place).toContainText(WORKPLACE);
   await element(page.locator("#s2").getByRole("link", { name: COMPANY })).toBeVisible();
 }, 60_000);
+
+test("the lists that only fill held places are asked for once the record is drawn, not beside the reads it waits for", async () => {
+  await mockRoute(page, "get", "/api/v1/employees/{id}", { status: 200, json: named });
+  await mockRoute(page, "get", "/api/v1/employment-assignments", { status: 200, json: { items: [placed] } });
+  const held = Promise.withResolvers<void>();
+  release = held.resolve;
+  const waited = /\/api\/v1\/employees\/[^/]+\/contracts/;
+  const later = [LATE["legal-entities"], LATE["org-units"], LATE["lifecycle-cases"]];
+  const asked: string[] = [];
+  const note = (request: { url(): string }) => { asked.push(new URL(request.url()).pathname); };
+  await page.route(waited, async route => { await held.promise; await route.fallback(); });
+  page.on("request", note);
+  try {
+    const reached = page.waitForRequest(waited);
+    await openBrowserTestPage(page, card.url("console"), page.getByRole("heading", { level: 1, name: t("empCard.denied.crumb") }).or(page.locator("main")).first());
+    await reached;
+    await page.evaluate(() => new Promise<void>(done => { let n = 6; const tick = () => (--n ? requestAnimationFrame(tick) : done()); tick(); }));
+    expect(asked.filter(path => later.some(read => read.test(path)))).toEqual([]);
+    // The history beside the record counts and names its entries from these two: they stay with the first reads.
+    expect([RECORDS, TITLES].map(read => asked.some(path => read.test(path)))).toEqual([true, true]);
+    held.resolve();
+    await element(page.getByRole("heading", { level: 1, name: person.employee.name })).toBeVisible();
+    await element.poll(() => later.map(read => asked.some(path => read.test(path)))).toEqual(later.map(() => true));
+  } finally {
+    page.off("request", note);
+    held.resolve();
+    await page.unroute(waited);
+  }
+}, 60_000);

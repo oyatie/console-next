@@ -81,6 +81,15 @@ pub struct PayrollLineDeduction {
     pub label_ko: String,
     pub amount_won: i64,
     pub source_url: String,
+    /// The reason the dates on file give for taking nothing, such as `NEXT_MONTH`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub none_because: Option<String>,
+    /// The wish by which a pension nobody owes is taken: `FIRST_MONTH` or `AFTER_60`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_wish: Option<String>,
+    /// The pension if somebody over 60 goes on, while nobody has said whether they do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues_won: Option<i64>,
 }
 
 /// One employee's readiness/staging row for a run, plus optional calculation

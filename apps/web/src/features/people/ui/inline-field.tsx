@@ -12,13 +12,15 @@ import s from "./card.module.css";
  * A quick edit field (Class I): F2 or the mark opens the editor in place; Enter saves, Esc puts the value back.
  * While the save is out the typed value shows with a quiet tick (no layout shift); `sending` is that value.
  */
-export function InlineField({ label, children, raw, sub, sending, onSave, placeholder, wide, manage, conflict, editor, display = (value) => value || "—" }: {
+export function InlineField({ label, children, raw, sub, sending, onSave, placeholder, wide, manage, conflict, at, editor, display = (value) => value || "—" }: {
   label: string;
   children: ReactNode;
   raw: string;
   sub?: ReactNode;
   sending?: string;
-  onSave: (next: string) => void;
+  /** The version of the read that `raw` comes from; the save goes at the one the editor opened on. */
+  at: string;
+  onSave: (next: string, at: string) => void;
   placeholder?: string;
   wide?: boolean;
   manage: boolean;
@@ -28,6 +30,7 @@ export function InlineField({ label, children, raw, sub, sending, onSave, placeh
   display?: (value: string) => ReactNode;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [opened, setOpened] = useState({ raw, at });
   const editing = draft !== null;
   const mark = useRef<HTMLButtonElement>(null);
   const [restoreFocus, setRestoreFocus] = useState(false);
@@ -35,7 +38,8 @@ export function InlineField({ label, children, raw, sub, sending, onSave, placeh
   useLayoutEffect(() => {
     if (!editing && restoreFocus) mark.current?.focus();
   }, [editing, restoreFocus]);
-  const save = (next: string) => { done(); if (next !== raw) onSave(next); };
+  // Left as it opened, or typed as it reads by now: there is nothing to save, and nothing to write over.
+  const save = (next: string) => { done(); if (next !== opened.raw && next !== raw) onSave(next, opened.at); };
   const value = editing ? (
     <div ref={el => focusOnce(el?.querySelector("input") ?? null)}
       onKeyDownCapture={e => {
@@ -64,12 +68,12 @@ export function InlineField({ label, children, raw, sub, sending, onSave, placeh
       edit={editing}
       wide={wide}
       sub={editing && !editor ? <span className={s.keys}><Kbd k="Enter" /> {t("empCard.inline.save")} <Kbd k="Esc" /> {t("empCard.inline.cancel")}</span> : sub}
-      mark={manage && !editing && <FieldMark ref={mark} kind="inline" field={label} onPress={() => { setRestoreFocus(false); setDraft(raw); }} />}
+      mark={manage && !editing && <FieldMark ref={mark} kind="inline" field={label} onPress={() => { setRestoreFocus(false); setOpened({ raw, at }); setDraft(raw); }} />}
     >
       {value}
     </FieldRow>
     {/* Under the row, across the section: the choice this field's lost race needs (E12-conflict). */}
-    {conflict && <InlineConflict field={label} now={raw} c={conflict} />}
+    {conflict && <InlineConflict key={`${conflict.head} ${raw}`} field={label} now={raw} c={conflict} />}
     </>
   );
 }

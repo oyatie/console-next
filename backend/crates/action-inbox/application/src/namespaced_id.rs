@@ -52,6 +52,7 @@ pub(super) fn source_of(value: &str) -> Option<S> {
         "hr_branch" => S::HrBranch,
         "hr_unplaced" => S::HrUnplaced,
         "hr_contract" => S::HrContract,
+        "hr_residence" => S::HrResidence,
         "period_unlock" => S::PeriodUnlock,
         "todo_assigned" => S::TodoAssigned,
         "todo_requested" => S::TodoRequested,

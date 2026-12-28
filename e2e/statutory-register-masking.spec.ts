@@ -6,10 +6,8 @@ import { staffedTenant } from "./setup-flows";
 test("the worker register never returns a clear personal phone by default", { tag: "@hr" }, async ({ browser }) => {
   const { admin } = await staffedTenant(browser, "register-masking", "명부확인회사");
   await registerEmployee(admin, { name: "김명부", number: "MASK-1", hired: kstDate(-1) });
-  await go(admin, "/statutory?tab=register");
-  await admin.getByRole("main").getByRole("button", { name: /사업장/ }).click();
   const read = admin.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/statutory/worker-register");
-  await admin.getByRole("option", { name: /본사/ }).click();
+  await go(admin, "/statutory?tab=register");
   const response = await read;
   expect(response.ok()).toBe(true);
   const page = await response.json();

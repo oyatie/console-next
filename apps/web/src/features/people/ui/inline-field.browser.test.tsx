@@ -24,7 +24,7 @@ beforeAll(async () => {
         function Fixture(){
           const [sending,setSending]=React.useState();
           return React.createElement(React.Fragment,null,
-            React.createElement(InlineField,{label:t('empCard.f.nameAlt'),raw:'Taylor',manage:true,sending,
+            React.createElement(InlineField,{label:t('empCard.f.nameAlt'),raw:'Taylor',at:'v1',manage:true,sending,
               onSave:next=>{window.saved.push(next);setSending(next);}},'Taylor'),
             React.createElement('button',null,t('common.cancel')));
         }

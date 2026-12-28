@@ -12,7 +12,7 @@ import { Composer } from "../../../ui/composer/composer";
 import { Field, TextInput } from "../../../ui/field/field";
 import { EmptyState } from "../../../ui/empty-state";
 
-export function SavedViews({ list, filters, onApply, onClose }: { list: UseQueryResult<Awaited<ReturnType<typeof employeeViewsQuery.queryFn>>>; filters: EmployeeViewFilters; onApply: (filters: EmployeeViewFilters) => void; onClose: () => void }) {
+export function SavedViews({ list, filters, hired, onApply, onClose }: { list: UseQueryResult<Awaited<ReturnType<typeof employeeViewsQuery.queryFn>>>; filters: EmployeeViewFilters; hired: boolean; onApply: (filters: EmployeeViewFilters) => void; onClose: () => void }) {
   const [name, setName] = useState("");
   const [missing, setMissing] = useState(false);
   const save = useCommand<Omit<EmployeeView, "id">, EmployeeView>({
@@ -32,7 +32,7 @@ export function SavedViews({ list, filters, onApply, onClose }: { list: UseQuery
     }}>
     <QueryState q={list} inline>{data => data && <>
       {data.items.length ? <div className="form">{data.items.map(view => <Button key={view.id} onClick={() => onApply(view.filters)}>{view.name}</Button>)}</div> : <EmptyState title={t("directoryViews.empty")} reason={t("directoryViews.hint")} />}
-      <Field label={t("directoryViews.name")} required error={missing ? t("directoryViews.required") : undefined}>
+      <Field label={t(hired ? "directoryViews.nameNoHired" : "directoryViews.name")} required error={missing ? t("directoryViews.required") : undefined}>
         {control => <TextInput {...control} value={name} onChange={event => { setName(event.target.value); setMissing(false); }} />}
       </Field>
     </>}</QueryState>

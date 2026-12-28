@@ -17,6 +17,7 @@ import { IDLE_EXPIRED } from "./idle";
 import { autofillPaused, rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
 import { chunk } from "../lib/chunk-guard";
+import { shutOut } from "./session-recovery";
 
 const RecoveryLoginBody = lazy(() => chunk(import("./LoginRecovery")).then((m) => ({ default: m.RecoveryLoginBody })));
 
@@ -103,23 +104,34 @@ export function Login() {
   const { enrolled, cancelled, code } = loginRoute.useSearch();
   const codeInput = useRef<HTMLInputElement>(null);
   useEffect(() => { if (code) codeInput.current?.focus(); }, [code]);
-  const [initialHashOtp] = useState(() => readHashOtp());
-  const [otp, setOtp] = useState(() => initialHashOtp ?? "");
-  const codeFromHash = Boolean(initialHashOtp);
-  useEffect(() => {
-    if (!initialHashOtp || typeof window === "undefined") return;
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-    codeInput.current?.focus();
-  }, [initialHashOtp]);
+  const [hashOtp, setHashOtp] = useState(() => readHashOtp());
+  const [otp, setOtp] = useState(() => hashOtp ?? "");
+  const codeFromHash = Boolean(hashOtp);
   const [id, setId] = useState("");
   const [idError, setIdError] = useState<string | null>(null);
   const [pick, setPick] = useState<{ login: string; domains: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    // The link of a slip opened over this page changes the address only, and nothing loads anew.
+    const read = () => {
+      const found = readHashOtp();
+      if (!found) return;
+      setHashOtp(found);
+      setOtp(found);
+      setError(null);
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      codeInput.current?.focus();
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [recovery, setRecovery] = useState<Recovery>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
-  // A reload (or a new tab) after the server ended the session for inactivity lands here: say why.
-  const idle = useSyncExternalStore(session.subscribe, () => session.ended === IDLE_EXPIRED);
+  // A session that ended for inactivity, or because the account or its company was shut, lands here: say why.
+  const ended = useSyncExternalStore(session.subscribe, () => session.ended);
+  const why = ended === IDLE_EXPIRED ? "auth.login.idle" : shutOut(ended);
 
   const signedIn = async () => {
     // A code redeemed by someone who already has a passkey, for example: this session can go nowhere.
@@ -183,7 +195,7 @@ export function Login() {
       {!error && recovery === "passkey" && <Banner live="polite">{t("auth.login.noPasskey")}</Banner>}
       {/* A next step, not an error: the passkey is registered and only the automatic sign-in after enrollment
           failed, or the server ended the last session for inactivity. */}
-      {!error && (enrolled || idle || cancelled) && <Banner live="polite">{cancelled ? bootstrapCodeExpiresAt() ? t("auth.login.cancelled", { at: fmtDateTime(bootstrapCodeExpiresAt()) }) : t("auth.login.cancelledUnknown") : t(enrolled ? "auth.login.enrolled" : "auth.login.idle")}</Banner>}
+      {!error && (enrolled || why || cancelled) && <Banner live="polite">{cancelled ? bootstrapCodeExpiresAt() ? t("auth.login.cancelled", { at: fmtDateTime(bootstrapCodeExpiresAt()) }) : t("auth.login.cancelledUnknown") : t(enrolled || !why ? "auth.login.enrolled" : why)}</Banner>}
     </>
   );
   const body = (

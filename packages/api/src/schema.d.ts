@@ -3019,6 +3019,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/logout-everywhere": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End every session of the caller
+         * @description Ends every session of the caller on every device, this one too, and an open code for a further device. The passkeys stay, so the caller signs in again with one.
+         */
+        post: operations["logoutEverywhere"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/otp/redeem": {
         parameters: {
             query?: never;
@@ -3404,7 +3424,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke one of the authenticated user's own passkey credentials
-         * @description Deletes a credential owned by the caller through the auth namespace. A credential that is not the caller's own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's passkey, the call returns 401 and nothing is deleted. This is the only passkey-removal route.
+         * @description Deletes a credential owned by the caller through the auth namespace. A credential that is not the caller's own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's passkey, the call returns 401 and nothing is deleted. Every other session of the caller ends with it, because a lost device stays signed in. This is the only passkey-removal route.
          */
         delete: operations["deleteAuthPasskey"];
         options?: never;
@@ -4854,7 +4874,7 @@ export interface paths {
         };
         /**
          * The live entries of one personnel card section across the tenant (sheet export)
-         * @description One row per live entry with the bound employee of the lowest employee number, its entry id and version, in entry id order. The rows go back into the import sheet with entry_id and expected_version to correct or void entries in bulk. Takes org-wide employee_directory_manage and, as a download, org-wide excel_download. A restricted section (discipline, disability, veteran) is refused with 409 record_restricted_export_unavailable until the per-export approval tier exists. Each page is a download, so export_purpose is required and the page is logged (excel_export_logs and an employee.export access log event naming its employees and the row count); a refusal is logged as employee.export_refused, naming the section.
+         * @description One row per live entry with the bound employee of the lowest employee number, its entry id and version, in entry id order. The rows go back into the import sheet with entry_id and expected_version to correct or void entries in bulk. Takes org-wide employee_directory_manage and, as a download, org-wide excel_download. A restricted section (discipline, disability, veteran) is refused with 409 record_restricted_export_unavailable until the per-export approval tier exists. Each page is a download, so export_purpose is required and the page is logged (excel_export_logs and an employee.record.export access log event naming its employees and the row count); a refusal is logged as employee.record.export_refused, naming the section.
          */
         get: operations["listEmployeeRecordSheet"];
         put?: never;
@@ -5095,7 +5115,7 @@ export interface paths {
         };
         /**
          * Export standardized employee directory CSV
-         * @description Exports canonical employee fields only. Raw import ledger values, payroll data, account numbers, resident identifiers, and import provenance are not included. Takes the GET /api/v1/employees filters and every matching row (no cap), streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required; the download is logged (excel_export_logs and an employee.export access log event with the row count) before the first byte, and a refusal is logged as employee.export_refused.
+         * @description Exports canonical employee fields only. Raw import ledger values, payroll data, account numbers, resident identifiers, and import provenance are not included. Takes the GET /api/v1/employees filters and every matching row (no cap), headed and worded as the Korean import form (name, employee number, legal entity, workplace, department, job, title, employment type, hire date, employment status, exit date, leave left), so the file can be loaded again; streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required; the download is logged (excel_export_logs and an employee.export access log event with the row count) before the first byte, and a refusal is logged as employee.export_refused.
          */
         get: operations["exportEmployeesCsv"];
         put?: never;
@@ -5115,7 +5135,7 @@ export interface paths {
         };
         /**
          * Roster chip counts for the employee list filters
-         * @description Counts over the same rows GET /api/v1/employees would list. status is counted without the status filter; review without the review and contract filters (one count per flag); total and employment_type with every filter.
+         * @description Counts over the same rows GET /api/v1/employees would list. status is counted without the status filter; review without the review and contract filters (one count per flag); legal_entity, workplace and departments without the place filters (legal_entity_id, workplace_id, org_unit_id); total and employment_type with every filter.
          */
         get: operations["getEmployeeFacets"];
         put?: never;
@@ -5715,7 +5735,7 @@ export interface paths {
         head?: never;
         /**
          * Correct employee master data
-         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile gets one from its first `employment_type`; other profile fields without it are 409 `employee_profile_missing`, except `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
+         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile gets one from its first `employment_type`; other profile fields without it are 409 `employee_profile_missing`, except `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `residence_end_date`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
          */
         patch: operations["correctEmployee"];
         trace?: never;
@@ -12897,7 +12917,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the signed-in employee's own payroll draft-line readiness rows (Cedar employee_self_read; no tenant pay grant) */
+        /** List the time on the signed-in employee's own issued payslips, never a run before its payslip is issued (Cedar employee_self_read; no tenant pay grant) */
         get: operations["listMyPayrollLines"];
         put?: never;
         post?: never;
@@ -13192,6 +13212,26 @@ export interface paths {
         get: operations["getPayrollPayslipDelivery"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/pension-wish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record whether people pay a pension they do not owe, and calculate the run with it
+         * @description Hired after the 1st, or hired on it and gone before the last day, somebody owes no pension for the month, and from the month after their 60th birthday none at all, unless they ask to pay it. In the month they start in that is the usual half, after 60 the whole premium. The run keeps the answer through every new calculation; the one after 60 also holds in later runs until another one is recorded or the person is hired again, and a yes no longer than the month of the 65th birthday, after which the run asks once more. Where the pension is owed anyway the answer changes nothing. One answer holds for everybody named, or for nobody if one of them is not on the run.
+         */
+        post: operations["recordPayrollPensionWish"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20870,7 +20910,7 @@ export interface components {
         BulkSelection: {
             /** @description Copy roster_stamp from GET /api/v1/employees with the same filters and with_roster_stamp=true before confirmation. Required at run time; a missing stamp or a membership change, even at the same count, returns 409 bulk_selection_changed before anything is recorded. */
             expected_roster_stamp?: string;
-            /** @description The GET /api/v1/employees filters as JSON (company, search, org_unit_id, legal_entity_id, workplace_id, status, employee_number, home_branch_review_required, identity_review_required, department_missing, contract_ending_before, lifecycle_apply_failed), each written as in the query string (status "ACTIVE,ON_LEAVE"); paging fields are ignored. */
+            /** @description The GET /api/v1/employees filters as JSON (company, search, org_unit_id, include_sub_units, hired_from, hired_to, legal_entity_id, workplace_id, status, employee_number, home_branch_review_required, identity_review_required, department_missing, contract_ending_before, lifecycle_apply_failed), each written as in the query string (status "ACTIVE,ON_LEAVE"); paging fields are ignored. */
             query: {
                 [key: string]: unknown;
             };
@@ -21827,6 +21867,11 @@ export interface components {
                 group_service_start_date?: string | null;
                 /** @description Residence status code (E-9). A roster form such as e9, E-7-1 or a label with the code in brackets is read as its top-level code; checked against the official catalog on the server date (422 residence_status_unknown). Needs a recorded foreign nationality (422 residence_status_nationality_required, residence_status_not_applicable). Null clears it. */
                 residence_status?: string | null;
+                /**
+                 * Format: date
+                 * @description The last day of the recorded stay. From 60 days before it, the person's record managers have a task until a later day is recorded.
+                 */
+                residence_end_date?: string | null;
                 /**
                  * Format: date
                  * @description First hire date, on or before the hire date. Informational; it never starts continuous service.
@@ -23839,10 +23884,22 @@ export interface components {
             status: components["schemas"]["EmployeeFacetCount"][];
             /** @description value null counts rows with no employment profile. */
             employment_type: components["schemas"]["EmployeeFacetCount"][];
-            /** @description Counts per legal_entity_id (value is the id; null counts rows with no assignment), with every filter except legal_entity_id. */
+            /** @description Counts per legal_entity_id (value is the id; null counts rows with no assignment), with every filter except the place filters, so a count is what choosing that place lists. */
             legal_entity: components["schemas"]["EmployeeFacetCount"][];
-            /** @description Counts per workplace_id (value is the id; null counts rows with no workplace), with every filter except workplace_id. */
+            /** @description Counts per workplace_id (value is the id; null counts rows with no workplace), with every filter except the place filters. */
             workplace: components["schemas"]["EmployeeFacetCount"][];
+            /** @description With with_departments, each department in the reader's range that has people, counted with the units under it and with every filter except the place filters. */
+            departments?: {
+                id: components["schemas"]["Uuid"];
+                name: string;
+                /** @description The nearest department above it in this list; null directly under a workplace. */
+                parent_id: components["schemas"]["Uuid"] | null;
+                legal_entity_id: components["schemas"]["Uuid"] | null;
+                /** @description The workplace it sits at today. */
+                workplace_id: components["schemas"]["Uuid"] | null;
+                /** Format: int64 */
+                count: number;
+            }[];
             review: {
                 /**
                  * Format: int64
@@ -24905,6 +24962,11 @@ export interface components {
             }[];
             /** @description Residence status code of the official catalog; null when not entered. */
             residence_status?: string | null;
+            /**
+             * Format: date
+             * @description The last day of the recorded stay; null when not entered or without an end.
+             */
+            residence_end_date?: string | null;
             /** @description Residence statuses in force in the official catalog, for the editor. */
             residence_statuses?: {
                 code: string;
@@ -28716,6 +28778,11 @@ export interface components {
         };
         /** @description A salary bank account as shown without a reveal. The number itself is never in this object. */
         MaskedBankAccount: {
+            /**
+             * @description The bank's name and code do not fit together, or the code is on no list. Absent when they fit; optional for older servers. Nothing is changed by it.
+             * @enum {string}
+             */
+            doubt?: "NAME_DIFFERS" | "UNKNOWN_CODE";
             bank_code: string;
             bank_name: string;
             account_last4: string;
@@ -30793,6 +30860,12 @@ export interface components {
             bank_name?: string;
             /** @description The receiving account's last four digits; the number itself is only in the CSV file. */
             account_last4?: string;
+            bank_code?: string;
+            /**
+             * @description The bank's name and code do not fit together, or the code is on no list; the file pays the code. Absent when they fit; optional for older servers.
+             * @enum {string}
+             */
+            doubt?: "NAME_DIFFERS" | "UNKNOWN_CODE";
             /** Format: int64 */
             net_pay_won: number;
             payment_memo: string;
@@ -30816,6 +30889,15 @@ export interface components {
             /** Format: int64 */
             amount_won: number;
             source_url: string;
+            /** @description The reason the dates on file give for taking nothing. The month's pension, health and long-term care premiums are owed by who employed the person on the 1st, so NEXT_MONTH, hired after it; OTHER_EMPLOYER, moved within the group after it; LEFT, left in an earlier month. On NATIONAL_PENSION alone UNDER_A_MONTH, hired on the 1st and left before the last day, and OVER_60, 60 in an earlier month. */
+            none_because?: string;
+            /** @description On NATIONAL_PENSION, that it is not owed and taken because the person asked to pay it. AFTER_60 is the whole premium, which nobody shares. */
+            by_wish?: string;
+            /**
+             * Format: int64
+             * @description On NATIONAL_PENSION, what somebody over 60 pays if they go on, while nobody has said whether they do and their pay states a pension base or they went on until 65. The run asks then, and nothing is taken.
+             */
+            continues_won?: number;
         };
         PayrollClosePreflight: {
             checks: components["schemas"]["PayrollPreflightCheck"][];
@@ -31012,6 +31094,17 @@ export interface components {
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
                 }[];
+                /** @description On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why, or continues_won asks: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension), FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused with 422 pension_under_60 where the birth date on file says the month of the 60th birthday is not over, and holds while there is none, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won) and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then. */
+                pension_not_insured?: boolean;
+                /**
+                 * Format: int64
+                 * @description Beside pension_not_insured, what somebody over 60 pays if they go on, where their pay states a pension base or they went on until 65. It asks whether they do, which only POST /api/v1/payroll/runs/{id}/pension-wish answers.
+                 */
+                continues_won?: number | null;
+                /** @description Beside continues_won, that the month of the 65th birthday, up to which one can apply for it, is over. */
+                over_65?: boolean;
+                /** @description Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a reason keeps it. */
+                last_reason?: string | null;
             } & {
                 [key: string]: unknown;
             };
@@ -31887,7 +31980,10 @@ export interface components {
                 meal_allowance_won?: number | null;
                 /** Format: int64 */
                 taxable_won?: number | null;
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description The base the national pension is taken on, raised or lowered to the legal limits. 0 says that the person is not insured, so nothing is taken. Left out, it is the pay.
+                 */
                 pension_standard_monthly_income_won?: number | null;
                 /** @description Optional final register controls including retroactive adjustments. An upload whose employee differs is refused, naming the employee. A later calculation that differs blocks that employee's line only. Supply integer won only. */
                 expected_register?: {
@@ -32100,7 +32196,7 @@ export interface components {
                 /** @description Dated rows, soonest first and at most 100 of each window, then the undated ones. */
                 rows: {
                     step: string;
-                    /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`. */
+                    /** @description A drilldown category, or `employment_type_missing`, `contract_wage_missing`, `bank_account_check` (the account's bank name and code do not fit together) or `contract_ending`. */
                     field: string;
                     /**
                      * Format: date
@@ -33939,6 +34035,14 @@ export interface components {
             code: string;
             label: string;
             parent_label?: string | null;
+            /** @description Other names it is known by, those it was renamed from included. Sent by the bank list; optional for older servers. */
+            aliases?: string[];
+            /** @description Names of the institutions merged into it; offered, never taken for it. Sent by the bank list. */
+            former?: string[];
+            /** @description Codes given to it or to those merged into it that are no bank of the list; offered, never taken for it. Sent by the bank list. */
+            other_codes?: string[];
+            /** @description The code of every institution whose own name ends so, such as each savings bank. Sent by the bank list. */
+            ends_with?: string[];
             /** Format: uri */
             citation_url?: string | null;
             abstract_workplace?: boolean | null;
@@ -33994,6 +34098,8 @@ export interface components {
             birth_date: string | null;
             nationality?: string | null;
             residence_status?: string | null;
+            /** Format: date */
+            residence_end_date?: string | null;
             /** Format: date */
             first_hire_date?: string | null;
             /** Format: date */
@@ -34478,7 +34584,7 @@ export interface components {
         ResolvePayrollExceptionRequest: {
             /** @enum {string} */
             action: "CONFIRM" | "HOLD";
-            /** @description Required for HOLD (a blank reason is rejected with 422). */
+            /** @description Required for HOLD (a blank reason is rejected with 422). With detail.pension_not_insured, one of the reasons listed there. */
             reason?: string;
             /** @description The decision_version of the exceptions the reader saw. A missing one, or one of a run that was calculated again since, is refused with 409 stale_version. */
             expected_version?: string;
@@ -34727,6 +34833,11 @@ export interface components {
             source: string;
             /** @description The employee confirmed it, or entered it themselves. */
             confirmed: boolean;
+            /**
+             * @description The bank's name and code do not fit together, or the code is on no list. Absent when they fit; optional for older servers.
+             * @enum {string}
+             */
+            doubt?: "NAME_DIFFERS" | "UNKNOWN_CODE";
             /**
              * Format: date-time
              * @description The account's version; a confirmation, report or replacement names it as expected_recorded_at.
@@ -44157,6 +44268,25 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    logoutEverywhere: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every session has ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     startMobilePasskeyStepUp: {
         parameters: {
             query?: never;
@@ -47505,9 +47635,12 @@ export interface operations {
                 after?: components["schemas"]["Uuid"];
                 limit?: number;
                 /** @description The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required. */
-                export_purpose?: "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
+                export_purpose?: "AUTHORITY_SUBMISSION" | "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
             };
-            header?: never;
+            header?: {
+                /** @description A MobilePasskeyStepUpEnvelope as JSON for the family section (401 step_up_required without it, 401 passkey_step_up_failed for a wrong or used one). The first page uses it up; the pages after it carry the same one, for ten minutes. Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three lines: employee-records, family and the export_purpose. The access log event records that it was given. */
+                "X-Passkey-Assertion"?: string;
+            };
             path: {
                 section: components["schemas"]["PersonRecordSectionSegment"];
             };
@@ -47528,6 +47661,15 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
+            /** @description export_busy; as many downloads as may run at once are running. Ask again in a few seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     applyEmployeeRecordImport: {
@@ -47630,8 +47772,14 @@ export interface operations {
                 in_probation?: boolean;
                 /** @description True selects employees without a recorded statutory register address; false selects those with an address. */
                 address_missing?: boolean;
-                /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
+                /** @description Only employees bound to this OrgUnit (direct members, unless include_sub_units is true). */
                 org_unit_id?: components["schemas"]["Uuid"];
+                /** @description true also takes the people of every unit under org_unit_id. */
+                include_sub_units?: boolean;
+                /** @description Only employees hired on this day or later. */
+                hired_from?: string;
+                /** @description Only employees hired on this day or earlier. */
+                hired_to?: string;
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
                 legal_entity_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment names this workplace. */
@@ -47994,8 +48142,14 @@ export interface operations {
                 home_branch_review_required?: boolean;
                 /** @description Filter to employees whose import identity resolution needs review (true) or not (false). */
                 identity_review_required?: boolean;
-                /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
+                /** @description Only employees bound to this OrgUnit (direct members, unless include_sub_units is true). */
                 org_unit_id?: components["schemas"]["Uuid"];
+                /** @description true also takes the people of every unit under org_unit_id. */
+                include_sub_units?: boolean;
+                /** @description Only employees hired on this day or later. */
+                hired_from?: string;
+                /** @description Only employees hired on this day or earlier. */
+                hired_to?: string;
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
                 legal_entity_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment names this workplace. */
@@ -48009,11 +48163,22 @@ export interface operations {
                 /** @description true lists only employees with a failed_event (a scheduled action that could not apply on its date and was not redone); false only those without. `total` counts the filtered set. */
                 lifecycle_apply_failed?: boolean;
                 /** @description The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required. */
-                export_purpose: "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
-                /** @description register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일 (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일 (last working day + 1), 퇴직(해고) 사유, 이력, 그 밖에 필요한 사항. Items not held yet (sex, address, history, other, exit reason) are empty cells. Labels only: no codes or internal ids. The workplace column is the assigned workplace's current name (else the imported worksite text); pass workplace_id for one workplace's register (§41①, for each workplace). register needs employee_directory_manage (it carries the date of birth and the personal phone); a reader gets 403. */
+                export_purpose: "AUTHORITY_SUBMISSION" | "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
+                /** @description The file's order, as the list's. Without it, by company and name. */
+                sort?: "name" | "-name" | "employee_number" | "-employee_number" | "hire_date" | "-hire_date" | "org_unit" | "-org_unit";
+                /** @description The standard layout's columns, comma-separated and in this order, each once: name, employee_number, company, workplace, org_unit (the department's path below its workplace), position, position_kind, grade, employment_type, hire_date, employment_status, exit_date, job, contract_end_date, leave_remaining, birth_date, sex, phone, address, or rf:<id> for a field the company added. The header row then holds these keys and states are codes, for the client to word. birth_date, sex, phone and address need employee_directory_manage (403 without it) and are masked for people the caller does not edit. The access log event names the columns. Without this parameter the columns are the import form's. */
+                columns?: string;
+                /** @description With columns, the name of the file the client makes of the rows, for the download's record. */
+                file_name?: string;
+                /** @description Comma-separated employee ids (at most 500) to leave out of the people the filters match. */
+                exclude_ids?: string;
+                /** @description register is kept for clients released before GET /api/v1/statutory/worker-register/export, which writes the same register for one workplace on any date; the web client no longer asks for it. register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일 (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일 (last working day + 1), 퇴직(해고) 사유, 이력, 그 밖에 필요한 사항. Items not held yet (sex, address, history, other, exit reason) are empty cells. Labels only: no codes or internal ids. The workplace column is the assigned workplace's current name (else the imported worksite text); pass workplace_id for one workplace's register (§41①, for each workplace). register needs employee_directory_manage (it carries the date of birth and the personal phone); a reader gets 403. */
                 layout?: "standard" | "register";
             };
-            header?: never;
+            header?: {
+                /** @description A MobilePasskeyStepUpEnvelope as JSON, once per file, for a file with birth_date, sex, phone or address or the register layout (401 step_up_required without it, 401 passkey_step_up_failed for a wrong or used one). Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three lines: employees/export, the columns as sent (or register), and the export_purpose. The access log event records that it was given. */
+                "X-Passkey-Assertion"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -48033,6 +48198,15 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             /** @description Validation error (`validation`, `export_purpose_required`, or `hr.export.register_as_of_unsupported` when `layout=register` is combined with `as_of`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description export_busy; as many downloads as may run at once are running. Ask again in a few seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -48067,8 +48241,16 @@ export interface operations {
                 in_probation?: boolean;
                 /** @description true selects employees without a recorded statutory register address; false selects all other records. Review counts ignore this filter, while total and the other facet groups apply it. */
                 address_missing?: boolean;
-                /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
+                /** @description Only employees bound to this OrgUnit (direct members, unless include_sub_units is true). */
                 org_unit_id?: components["schemas"]["Uuid"];
+                /** @description true also takes the people of every unit under org_unit_id. */
+                include_sub_units?: boolean;
+                /** @description Only employees hired on this day or later. */
+                hired_from?: string;
+                /** @description Only employees hired on this day or earlier. */
+                hired_to?: string;
+                /** @description true also answers departments. */
+                with_departments?: boolean;
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
                 legal_entity_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment names this workplace. */
@@ -66092,7 +66274,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Page of the caller's own payroll draft-line rows, newest run period first. */
+            /** @description Page of the caller's own payroll lines with an issued payslip, newest run period first. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -66754,6 +66936,40 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    recordPayrollPensionWish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    employee_ids: components["schemas"]["Uuid"][];
+                    wished: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The run detail after the calculation, including the latest calculation summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     readProfessionalPayrollValidation: {
@@ -69693,7 +69909,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description At most 50 codes, in list order. */
+            /** @description At most 50 codes, in list order; the bank list is answered whole. */
             200: {
                 headers: {
                     [name: string]: unknown;

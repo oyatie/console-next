@@ -24,6 +24,8 @@ pub enum ActionInboxSource {
     HrBranch,
     HrUnplaced,
     HrContract,
+    /// A stay whose last day is near or past.
+    HrResidence,
     PeriodUnlock,
     Setup,
     GrantNotice,
@@ -41,7 +43,7 @@ pub enum ActionInboxSource {
 }
 
 impl ActionInboxSource {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Workflow,
         Self::Dispatch,
         Self::Support,
@@ -59,6 +61,7 @@ impl ActionInboxSource {
         Self::HrIdentity,
         Self::HrUnplaced,
         Self::HrContract,
+        Self::HrResidence,
         Self::PeriodUnlock,
         Self::Setup,
         Self::GrantNotice,

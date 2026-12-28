@@ -6358,6 +6358,22 @@ paths:
           description: Refresh-token family revoked.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/auth/logout-everywhere:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - auth
+      operationId: logoutEverywhere
+      summary: End every session of the caller
+      description: Ends every session of the caller on every device, this one too, and an open code for a further device.
+        The passkeys stay, so the caller signs in again with one.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Every session has ended.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/auth/otp/redeem:
     post:
       tags:
@@ -6640,7 +6656,8 @@ paths:
         own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This
         route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of
         the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's
-        passkey, the call returns 401 and nothing is deleted. This is the only passkey-removal route.
+        passkey, the call returns 401 and nothing is deleted. Every other session of the caller ends with it, because a lost
+        device stays signed in. This is the only passkey-removal route.
       security:
       - bearerAuth: []
       parameters:
@@ -9752,8 +9769,8 @@ paths:
         excel_download. A restricted section (discipline,
         disability, veteran) is refused with 409 record_restricted_export_unavailable until the per-export
         approval tier exists. Each page is a download, so export_purpose is required and the page is logged
-        (excel_export_logs and an employee.export access log event naming its employees and the row count);
-        a refusal is logged as employee.export_refused, naming the section.
+        (excel_export_logs and an employee.record.export access log event naming its employees and the row count);
+        a refusal is logged as employee.record.export_refused, naming the section.
       security:
       - bearerAuth: []
       parameters:
@@ -9774,14 +9791,24 @@ paths:
           type: integer
           format: int64
           minimum: 1
-          maximum: 1000
+          maximum: 10000
       - name: export_purpose
         in: query
         required: false
         schema:
           type: string
-          enum: [AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
+          enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
         description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
+      - name: X-Passkey-Assertion
+        in: header
+        required: false
+        schema:
+          type: string
+        description: >-
+          A MobilePasskeyStepUpEnvelope as JSON for the family section (401 step_up_required without it, 401
+          passkey_step_up_failed for a wrong or used one). The first page uses it up; the pages after it carry the same one, for
+          ten minutes. Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three lines: employee-records, family and
+          the export_purpose. The access log event records that it was given.
       responses:
         '200':
           description: One page of the sheet.
@@ -9795,6 +9822,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          description: export_busy; as many downloads as may run at once are running. Ask again in a few seconds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
   /api/v1/employee-records/{section}/import/apply:
@@ -9979,7 +10012,27 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Uuid'
-        description: Only employees bound to this OrgUnit (direct members; child units are not included).
+        description: Only employees bound to this OrgUnit (direct members, unless include_sub_units is true).
+      - name: include_sub_units
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true also takes the people of every unit under org_unit_id.
+      - name: hired_from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or later.
+      - name: hired_to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or earlier.
       - name: legal_entity_id
         in: query
         required: false
@@ -10520,7 +10573,9 @@ paths:
       summary: Export standardized employee directory CSV
       description: Exports canonical employee fields only. Raw import ledger values, payroll data, account numbers, resident
         identifiers, and import provenance are not included. Takes the GET /api/v1/employees filters and every matching
-        row (no cap), streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required;
+        row (no cap), headed and worded as the Korean import form (name, employee number, legal entity, workplace, department,
+        job, title, employment type, hire date, employment status, exit date, leave left), so the file can be loaded again;
+        streamed as UTF-8 with a BOM and Cache-Control no-store. export_purpose (the download purpose) is required;
         the download is logged (excel_export_logs and an employee.export access log event with the row count) before the
         first byte, and a refusal is logged as employee.export_refused.
       security:
@@ -10575,7 +10630,27 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Uuid'
-        description: Only employees bound to this OrgUnit (direct members; child units are not included).
+        description: Only employees bound to this OrgUnit (direct members, unless include_sub_units is true).
+      - name: include_sub_units
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true also takes the people of every unit under org_unit_id.
+      - name: hired_from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or later.
+      - name: hired_to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or earlier.
       - name: legal_entity_id
         in: query
         required: false
@@ -10633,8 +10708,58 @@ paths:
         required: true
         schema:
           type: string
-          enum: [AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
+          enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
         description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - name
+          - -name
+          - employee_number
+          - -employee_number
+          - hire_date
+          - -hire_date
+          - org_unit
+          - -org_unit
+        description: The file's order, as the list's. Without it, by company and name.
+      - name: columns
+        in: query
+        required: false
+        schema:
+          type: string
+        description: >-
+          The standard layout's columns, comma-separated and in this order, each once: name, employee_number, company, workplace,
+          org_unit (the department's path below its workplace), position, position_kind, grade, employment_type, hire_date,
+          employment_status, exit_date, job, contract_end_date, leave_remaining, birth_date, sex, phone, address, or rf:<id> for a
+          field the company added. The header row then holds these keys and states are codes, for the client to word. birth_date,
+          sex, phone and address need employee_directory_manage (403 without it) and are masked for people the caller does not
+          edit. The access log event names the columns. Without this parameter the columns are the import form's.
+      - name: file_name
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+        description: With columns, the name of the file the client makes of the rows, for the download's record.
+      - name: exclude_ids
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma-separated employee ids (at most 500) to leave out of the people the filters match.
+      - name: X-Passkey-Assertion
+        in: header
+        required: false
+        schema:
+          type: string
+        description: >-
+          A MobilePasskeyStepUpEnvelope as JSON, once per file, for a file with birth_date, sex, phone or address or the register
+          layout (401 step_up_required without it, 401 passkey_step_up_failed for a wrong or used one). Its binding is
+          PII_REVEAL on the nil UUID with the SHA-256 of three lines: employees/export, the columns as sent (or register), and
+          the export_purpose. The access log event records that it was given.
       - name: layout
         in: query
         required: false
@@ -10643,6 +10768,8 @@ paths:
           enum: [standard, register]
           default: standard
         description: >-
+          register is kept for clients released before GET /api/v1/statutory/worker-register/export, which writes the same
+          register for one workplace on any date; the web client no longer asks for it.
           register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as
           employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일
           (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일
@@ -10666,6 +10793,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          description: export_busy; as many downloads as may run at once are running. Ask again in a few seconds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '422':
           description: Validation error (`validation`, `export_purpose_required`, or `hr.export.register_as_of_unsupported` when `layout=register` is combined with `as_of`).
           content:
@@ -10679,7 +10812,8 @@ paths:
       operationId: getEmployeeFacets
       summary: Roster chip counts for the employee list filters
       description: Counts over the same rows GET /api/v1/employees would list. status is counted without the status filter;
-        review without the review and contract filters (one count per flag); total and employment_type with every filter.
+        review without the review and contract filters (one count per flag); legal_entity, workplace and departments without
+        the place filters (legal_entity_id, workplace_id, org_unit_id); total and employment_type with every filter.
       security:
       - bearerAuth: []
       parameters:
@@ -10753,7 +10887,33 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Uuid'
-        description: Only employees bound to this OrgUnit (direct members; child units are not included).
+        description: Only employees bound to this OrgUnit (direct members, unless include_sub_units is true).
+      - name: include_sub_units
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true also takes the people of every unit under org_unit_id.
+      - name: hired_from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or later.
+      - name: hired_to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or earlier.
+      - name: with_departments
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true also answers departments.
       - name: legal_entity_id
         in: query
         required: false
@@ -12568,6 +12728,7 @@ paths:
         never after the hire date (422). `photo` is the id of a confirmed upload of
         this employee (409 `photo_upload_unconfirmed`, 404
         `photo_upload_not_found`). Roster facts `residence_status`,
+        `residence_end_date`,
         `first_hire_date`, `leave_base_date`, `leave_settlement_basis`,
         `work_arrangement`, `qualifications` and `severance_interim_date` apply at
         once and may be cleared. Read them with GET
@@ -29728,7 +29889,7 @@ paths:
       tags:
       - payroll
       operationId: listMyPayrollLines
-      summary: List the signed-in employee's own payroll draft-line readiness rows (Cedar employee_self_read; no tenant pay grant)
+      summary: List the time on the signed-in employee's own issued payslips, never a run before its payslip is issued (Cedar employee_self_read; no tenant pay grant)
       security:
       - bearerAuth: []
       parameters:
@@ -29749,7 +29910,7 @@ paths:
           minimum: 0
       responses:
         '200':
-          description: Page of the caller's own payroll draft-line rows, newest run period first.
+          description: Page of the caller's own payroll lines with an issued payslip, newest run period first.
           content:
             application/json:
               schema:
@@ -30558,6 +30719,56 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/payroll/runs/{id}/pension-wish:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: recordPayrollPensionWish
+      summary: Record whether people pay a pension they do not owe, and calculate the run with it
+      description: Hired after the 1st, or hired on it and gone before the last day, somebody owes no pension for the month, and from the month after their 60th birthday none at all, unless they ask to pay it. In the month they start in that is the usual half, after 60 the whole premium. The run keeps the answer through every new calculation; the one after 60 also holds in later runs until another one is recorded or the person is hired again, and a yes no longer than the month of the 65th birthday, after which the run asks once more. Where the pension is owed anyway the answer changes nothing. One answer holds for everybody named, or for nobody if one of them is not on the run.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [employee_ids, wished]
+              properties:
+                employee_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    $ref: '#/components/schemas/Uuid'
+                wished: { type: boolean }
+      responses:
+        '200':
+          description: The run detail after the calculation, including the latest calculation summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollRunDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/payroll/runs/{id}/professional-validation:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -33611,7 +33822,7 @@ paths:
           format: date
       responses:
         '200':
-          description: At most 50 codes, in list order.
+          description: At most 50 codes, in list order; the bank list is answered whole.
           content:
             application/json:
               schema:
@@ -35144,6 +35355,7 @@ paths:
     get:
       operationId: readWorkerRegister
       tags: [HR]
+      description: One workplace's worker register on a date, by employee number; after is the last row's employee_id.
       parameters:
       - in: query
         name: workplace_id
@@ -42482,6 +42694,7 @@ components:
           - home_branch_review
           - unplaced
           - contract_renewal
+          - residence_ending
           - period_unlock
           - grant_notice
           - account_security
@@ -46621,7 +46834,7 @@ components:
             before anything is recorded.
         query:
           type: object
-          description: The GET /api/v1/employees filters as JSON (company, search, org_unit_id, legal_entity_id, workplace_id, status, employee_number,
+          description: The GET /api/v1/employees filters as JSON (company, search, org_unit_id, include_sub_units, hired_from, hired_to, legal_entity_id, workplace_id, status, employee_number,
             home_branch_review_required, identity_review_required, department_missing, contract_ending_before, lifecycle_apply_failed),
             each written as in the query string (status "ACTIVE,ON_LEAVE"); paging fields are ignored.
           additionalProperties: true
@@ -48309,6 +48522,10 @@ components:
               description: 'Residence status code (E-9). A roster form such as e9, E-7-1 or a label with the code in brackets is read as its top-level code; checked against the official catalog on the server date (422 residence_status_unknown). Needs a recorded foreign nationality (422 residence_status_nationality_required, residence_status_not_applicable). Null clears it.'
               type: [string, 'null']
               maxLength: 100
+            residence_end_date:
+              description: The last day of the recorded stay. From 60 days before it, the person's record managers have a task until a later day is recorded.
+              type: [string, 'null']
+              format: date
             first_hire_date:
               description: First hire date, on or before the hire date. Informational; it never starts continuous service.
               type: [string, 'null']
@@ -52389,15 +52606,44 @@ components:
         legal_entity:
           type: array
           description: Counts per legal_entity_id (value is the id; null counts rows with no assignment), with every
-            filter except legal_entity_id.
+            filter except the place filters, so a count is what choosing that place lists.
           items:
             $ref: '#/components/schemas/EmployeeFacetCount'
         workplace:
           type: array
           description: Counts per workplace_id (value is the id; null counts rows with no workplace), with every filter
-            except workplace_id.
+            except the place filters.
           items:
             $ref: '#/components/schemas/EmployeeFacetCount'
+        departments:
+          type: array
+          description: With with_departments, each department in the reader's range that has people, counted with the units
+            under it and with every filter except the place filters.
+          items:
+            type: object
+            required: [id, name, parent_id, legal_entity_id, workplace_id, count]
+            properties:
+              id:
+                $ref: '#/components/schemas/Uuid'
+              name:
+                type: string
+              parent_id:
+                description: The nearest department above it in this list; null directly under a workplace.
+                oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+              legal_entity_id:
+                oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+              workplace_id:
+                description: The workplace it sits at today.
+                oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+              count:
+                type: integer
+                format: int64
         review:
           type: object
           required: [register_review_required, identity_review_required, home_branch_review_required, lifecycle_apply_failed, contract_ended,
@@ -54707,6 +54953,10 @@ components:
           type: [string, 'null']
           pattern: '^[A-Z]-[1-9][0-9]*$'
           description: Residence status code of the official catalog; null when not entered.
+        residence_end_date:
+          type: [string, 'null']
+          format: date
+          description: The last day of the recorded stay; null when not entered or without an end.
         residence_statuses:
           type: array
           description: Residence statuses in force in the official catalog, for the editor.
@@ -61910,6 +62160,12 @@ components:
       description: A salary bank account as shown without a reveal. The number itself is never in this object.
       required: [bank_code, bank_name, account_last4, holder_name, source, recorded_at]
       properties:
+        doubt:
+          type: string
+          enum: [NAME_DIFFERS, UNKNOWN_CODE]
+          description: >-
+            The bank's name and code do not fit together, or the code is on no list. Absent when they fit; optional for older
+            servers. Nothing is changed by it.
         bank_code:
           type: string
           pattern: '^[0-9]{3}$'
@@ -66349,6 +66605,15 @@ components:
         account_last4:
           type: string
           description: The receiving account's last four digits; the number itself is only in the CSV file.
+        bank_code:
+          type: string
+          pattern: '^[0-9]{3}$'
+        doubt:
+          type: string
+          enum: [NAME_DIFFERS, UNKNOWN_CODE]
+          description: >-
+            The bank's name and code do not fit together, or the code is on no list; the file pays the code. Absent when they
+            fit; optional for older servers.
         net_pay_won:
           type: integer
           format: int64
@@ -66404,6 +66669,23 @@ components:
           format: int64
         source_url:
           type: string
+        none_because:
+          type: string
+          x-extensible-enum: [NEXT_MONTH, OTHER_EMPLOYER, LEFT, UNDER_A_MONTH, OVER_60]
+          description: The reason the dates on file give for taking nothing. The month's pension, health and long-term care
+            premiums are owed by who employed the person on the 1st, so NEXT_MONTH, hired after it; OTHER_EMPLOYER, moved
+            within the group after it; LEFT, left in an earlier month. On NATIONAL_PENSION alone UNDER_A_MONTH, hired on the
+            1st and left before the last day, and OVER_60, 60 in an earlier month.
+        by_wish:
+          type: string
+          x-extensible-enum: [FIRST_MONTH, AFTER_60]
+          description: On NATIONAL_PENSION, that it is not owed and taken because the person asked to pay it. AFTER_60 is the
+            whole premium, which nobody shares.
+        continues_won:
+          type: integer
+          format: int64
+          description: On NATIONAL_PENSION, what somebody over 60 pays if they go on, while nobody has said whether they do and
+            their pay states a pension base or they went on until 65. The run asks then, and nothing is taken.
     PayrollClosePreflight:
       type: object
       required:
@@ -66719,6 +67001,30 @@ components:
                   to: { type: string, format: date }
                   scheduled_minutes: { type: integer, minimum: 1, description: "The minutes planned on these days, shifts on public holidays included." }
                   counted_in: { type: string, pattern: "^\\d{4}-\\d{2}$", description: The payroll month of the earlier run that counted them as zero; absent for this run. }
+            pension_not_insured:
+              type: boolean
+              description: "On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why,
+                or continues_won asks: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the
+                next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension),
+                FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused
+                with 422 pension_under_60 where the birth date on file says the month of the 60th birthday is not over,
+                and holds while there is none, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise
+                asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won)
+                and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the
+                hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then."
+            continues_won:
+              type: [integer, 'null']
+              format: int64
+              description: Beside pension_not_insured, what somebody over 60 pays if they go on, where their pay states a pension
+                base or they went on until 65. It asks whether they do, which only POST
+                /api/v1/payroll/runs/{id}/pension-wish answers.
+            over_65:
+              type: boolean
+              description: Beside continues_won, that the month of the 65th birthday, up to which one can apply for it, is over.
+            last_reason:
+              type: [string, 'null']
+              description: Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a
+                reason keeps it.
         linked_refs:
           type: array
           description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the
@@ -68276,7 +68582,12 @@ components:
             overtime_pay_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             meal_allowance_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
-            pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+            pension_standard_monthly_income_won:
+              type: [integer, 'null']
+              format: int64
+              minimum: 0
+              description: The base the national pension is taken on, raised or lowered to the legal limits. 0 says that the
+                person is not insured, so nothing is taken. Left out, it is the pay.
             expected_register:
               description: Optional final register controls including retroactive adjustments. An upload whose employee differs is refused, naming the employee. A later calculation that differs blocks that employee's line only. Supply integer won only.
               type: object
@@ -68611,7 +68922,7 @@ components:
                     x-extensible-enum: [ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD]
                   field:
                     type: string
-                    description: A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`.
+                    description: A drilldown category, or `employment_type_missing`, `contract_wage_missing`, `bank_account_check` (the account's bank name and code do not fit together) or `contract_ending`.
                   due_on:
                     type: string
                     format: date
@@ -72637,6 +72948,22 @@ components:
           type:
           - string
           - 'null'
+        aliases:
+          type: array
+          description: Other names it is known by, those it was renamed from included. Sent by the bank list; optional for older servers.
+          items: { type: string }
+        former:
+          type: array
+          description: Names of the institutions merged into it; offered, never taken for it. Sent by the bank list.
+          items: { type: string }
+        other_codes:
+          type: array
+          description: Codes given to it or to those merged into it that are no bank of the list; offered, never taken for it. Sent by the bank list.
+          items: { type: string }
+        ends_with:
+          type: array
+          description: The code of every institution whose own name ends so, such as each savings bank. Sent by the bank list.
+          items: { type: string }
         citation_url:
           type:
           - string
@@ -72775,6 +73102,9 @@ components:
           type: [string, 'null']
         residence_status:
           type: [string, 'null']
+        residence_end_date:
+          type: [string, 'null']
+          format: date
         first_hire_date:
           type: [string, 'null']
           format: date
@@ -73893,7 +74223,8 @@ components:
           enum: [CONFIRM, HOLD]
         reason:
           type: string
-          description: Required for HOLD (a blank reason is rejected with 422).
+          description: Required for HOLD (a blank reason is rejected with 422). With detail.pension_not_insured, one of
+            the reasons listed there.
         expected_version:
           type: string
           description: The decision_version of the exceptions the reader saw. A missing one, or one of a run that was
@@ -74466,6 +74797,12 @@ components:
         confirmed:
           type: boolean
           description: The employee confirmed it, or entered it themselves.
+        doubt:
+          type: string
+          enum: [NAME_DIFFERS, UNKNOWN_CODE]
+          description: >-
+            The bank's name and code do not fit together, or the code is on no list. Absent when they fit; optional for older
+            servers.
         recorded_at:
           type: string
           format: date-time
@@ -79904,6 +80241,7 @@ components:
         as_of: { type: string, format: date }
         workplace_id: { type: string, format: uuid }
         workplace_name: { type: string }
+        departments: { type: array, items: { type: string }, description: The departments the caller's range ends at within this workplace; absent when it covers the whole workplace }
         headers: { type: array, items: { type: string } }
         total: { type: integer, format: int64 }
         next: { type: string, format: uuid, nullable: true }
