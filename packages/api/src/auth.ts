@@ -134,10 +134,14 @@ async function clearStoredRefresh() {
 
 export async function logout() {
   const debt = platform().owedSignOut;
-  // Before the request: the window may close on it, or the line be down.
-  debt?.set(true);
-  // Native: the server revokes the refresh family only when the token is in the body (web: the cookie).
-  await (debt ? finishSignOut() : authPost("/api/v1/auth/logout", { refresh_token: await storedRefresh() }).catch(() => undefined));
+  if (debt) {
+    // Before the request, and nobody waits for its answer: the window may close on it, or the line hang.
+    debt.set(true);
+    void finishSignOut();
+  } else {
+    // Native: the server revokes the refresh family only when the token is in the body (web: the cookie).
+    await authPost("/api/v1/auth/logout", { refresh_token: await storedRefresh() }).catch(() => undefined);
+  }
   await forgetSession();
 }
 

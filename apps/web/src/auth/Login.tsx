@@ -172,7 +172,7 @@ export function Login() {
   const notices = (
     <>
       {down ? <Suspense fallback={failed}><UnansweredSignIn>{failed}</UnansweredSignIn></Suspense> : failed}
-      {notice && <Banner live="polite" tone={signOut.owed || obstacle ? "warn" : "info"} actions={signOut.owed ? <Button size="sm" disabled={signOut.busy} onClick={() => void signOut.again()}>{t("auth.login.signOut.retry")}</Button>
+      {notice && <Banner live="polite" tone={signOut.owed || obstacle ? "warn" : "info"} actions={signOut.owed ? <Button size="sm" disabled={busy || signOut.busy} onClick={() => void signOut.again()}>{t("auth.login.signOut.retry")}</Button>
         : obstacle && obstacle !== "lock" && <OtherBrowser address={address} />}>{notice}</Banner>}
     </>
   );

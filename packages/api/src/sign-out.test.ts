@@ -46,9 +46,21 @@ test("a sign-out is owed before it is sent, and no longer once the server answer
   let before = false;
   answers[LOGOUT] = () => { before = owed; return gone(); };
   await logout();
+  expect(await finishSignOut()).toBe(true);
   expect(before).toBe(true);
   expect(paths).toEqual([LOGOUT]);
   expect(owed).toBe(false);
+});
+
+test("the page forgets the person at once, while the sign-out hangs", async () => {
+  let release = () => {};
+  answers[LOGOUT] = () => new Promise((answer) => { release = () => answer(new Response(null, { status: 204 })); });
+  void logout();
+  await vi.waitFor(() => expect(session.token).toBeNull());
+  expect(owed).toBe(true);
+  release();
+  expect(await finishSignOut()).toBe(true);
+  expect(paths).toEqual([LOGOUT]);
 });
 
 test.each([["the network is cut", cut], ["the server fails", down]])("when %s, the page forgets the person and the sign-out stays owed until a retry goes through", async (_, answer) => {
@@ -57,18 +69,20 @@ test.each([["the network is cut", cut], ["the server fails", down]])("when %s, t
   expect(session.token).toBeNull();
   expect(owed).toBe(true);
   expect(await finishSignOut()).toBe(false);
+  expect(owed).toBe(true);
 
   answers[LOGOUT] = gone;
   expect(await finishSignOut()).toBe(true);
   expect(owed).toBe(false);
-  expect(paths).toEqual([LOGOUT, LOGOUT, LOGOUT]);
+  const sent = paths.length;
   expect(await finishSignOut()).toBe(true);
-  expect(paths).toHaveLength(3);
+  expect(paths).toHaveLength(sent);
 });
 
 test("a server that no longer knows the session has signed it out", async () => {
   answers[LOGOUT] = refused;
   await logout();
+  expect(await finishSignOut()).toBe(true);
   expect(owed).toBe(false);
 });
 
@@ -95,10 +109,12 @@ test("another window of the same browser ends as after any sign-out", async () =
   expect(session.ended).toBe("session_signed_out_elsewhere");
 });
 
-test("a renewal under way in another window does not write off the sign-out", async () => {
+test("a renewal that was under way at the sign-out neither writes it off nor signs anybody in again", async () => {
+  answers[LOGOUT] = down;
   answers[RENEW] = () => { owed = true; return Response.json(pair); };
-  await refresh();
+  expect(await refresh()).toBe(false);
   expect(owed).toBe(true);
+  expect(session.token).toBeNull();
 });
 
 test.each([

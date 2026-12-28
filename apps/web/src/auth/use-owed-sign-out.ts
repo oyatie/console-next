@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useState } from "react";
-import { finishSignOut } from "@console/api";
+import { finishSignOut, signOutOwed } from "@console/api";
 
 /** A sign-out this browser still owes the server: sent again as the page opens, and by `again` while it does not get through. */
 export function useOwedSignOut() {
@@ -12,5 +12,6 @@ export function useOwedSignOut() {
     setOwed(!(await finishSignOut()));
     setBusy(false);
   };
-  return { owed, busy, again };
+  // A sign-in sends it too.
+  return { owed: owed && signOutOwed(), busy, again };
 }

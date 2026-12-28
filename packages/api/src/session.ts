@@ -341,27 +341,21 @@ export async function authPost<T>(path: string, body?: unknown, bearer = false):
   return data;
 }
 
+export const signOutOwed = () => platform().owedSignOut?.get() ?? false;
 let finishing: Promise<boolean> | null = null;
 /**
  * Sends the sign-out this browser still owes, if any: the cookie outlives a request that was cut off and would sign the
  * same person in again. False while the server has not answered it; a 401 says that the session is over already.
  */
 export function finishSignOut(): Promise<boolean> {
-  const debt = platform().owedSignOut;
-  if (!debt?.get()) return Promise.resolve(true);
+  if (!signOutOwed()) return Promise.resolve(true);
   return (finishing ??= authPost("/api/v1/auth/logout")
     .then(() => true, (e: unknown) => e instanceof ApiError && e.status === 401)
-    .then((done) => {
-      if (done) debt.set(false);
-      return done;
-    })
+    .then((done) => (done && platform().owedSignOut?.set(false), done))
     .finally(() => (finishing = null)));
 }
 /** A sign-in's answer: its cookie took the place of the old one, so nothing is owed here any more. */
-export function signedInWith(pair: TokenPair) {
-  platform().owedSignOut?.set(false);
-  session.set(pair);
-}
+export const signedInWith = (pair: TokenPair) => { platform().owedSignOut?.set(false); session.set(pair); };
 
 let inflight: Promise<boolean> | null = null;
 /**
@@ -374,16 +368,20 @@ export function refresh({ resumed = false } = {}): Promise<boolean> {
   if (lost && !resumed) return Promise.resolve(false);
   inflight ??= (async () => {
     const p = platform();
+    const signedOut = async () => {
+      if (!signOutOwed()) return false;
+      await finishSignOut();
+      if (session.principal) session.expire("session_signed_out_elsewhere");
+      return true;
+    };
     const rotate = async () => {
       const t = p.refresh;
-      if (p.owedSignOut?.get()) {
-        await finishSignOut();
-        if (session.principal) session.expire("session_signed_out_elsewhere");
-        return false;
-      }
+      if (await signedOut()) return false;
       const refresh_token = t.kind === "body" ? await t.load() : undefined;
       if (t.kind === "body" && !refresh_token) return false;
-      session.set(await authPost<TokenPair>("/api/v1/auth/token/refresh", { refresh_token }));
+      const pair = await authPost<TokenPair>("/api/v1/auth/token/refresh", { refresh_token });
+      if (await signedOut()) return false; // pressed while the renewal was under way
+      session.set(pair);
       return true;
     };
     return p.withRefreshLock ? p.withRefreshLock(rotate) : rotate();

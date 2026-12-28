@@ -251,3 +251,13 @@ test("a sign-out that did not reach the server says so, with one button that sen
   await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
   expect(await page.evaluate("[window.owed, window.signOuts]")).toEqual([false, 3]);
 });
+
+test("a sign-in that sends the owed sign-out takes its line away, also when it goes no further", async () => {
+  const page = await mount({ before: "window.owed = window.logoutDown = window.noPasskey = true;" });
+  const line = page.getByRole("status").filter({ hasText: "Sign-out did not finish" });
+  await expect(line).toBeVisible();
+  await page.evaluate("window.logoutDown = false");
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "no passkey you can use on this device" })).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
