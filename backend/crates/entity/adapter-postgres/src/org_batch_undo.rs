@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use console_entity_application::{Actor, OrgSetupReceipt};
 use console_entity_domain::Refusal;
+use console_entity_domain::head_appointments::HeadTargetKind;
 use console_kernel_core::{AuditEvent, WriteClass};
 use console_platform_db::with_audits;
 use serde_json::json;
@@ -27,6 +28,11 @@ use crate::org_tree;
 use crate::org_units::OrgUnitSetupWritePort;
 use crate::undo_order::ensure_last;
 use crate::{PgEntityError, PgEntityStore, Tx, admit, today_kst};
+
+fn day(value: &serde_json::Value) -> Option<time::Date> {
+    let format = &time::format_description::well_known::Iso8601::DATE;
+    time::Date::parse(value.as_str()?, format).ok()
+}
 
 /// A replayed command's receipt, re-read from its batch row.
 pub(crate) async fn replay(
@@ -129,11 +135,12 @@ pub async fn undo_org_setup_batch_in_tx(
     let ids: Vec<Uuid> = units.iter().map(|u| u.0).chain(parents).collect();
     org_tree::lock_units(tx, &ids).await?;
     ensure_last(tx, actor, batch, "undo_unit_in_use").await?;
+    let today = today_kst(tx).await?;
     let mut run = Run {
         actor,
         port,
         admitted,
-        today: today_kst(tx).await?,
+        today,
         batch: Uuid::new_v4(),
         legacy: false,
         refs: HashMap::new(),
@@ -156,18 +163,18 @@ pub async fn undo_org_setup_batch_in_tx(
         };
         // The revert takes the day of the change it takes back, so a dated batch
         // leaves no trace in its own past and can be entered again on that day.
-        if let Some(day) = head.attributes["effective_from"].as_str().and_then(|d| {
-            time::Date::parse(d, &time::format_description::well_known::Iso8601::DATE).ok()
-        }) {
+        if let Some(day) = day(&head.attributes["effective_from"]) {
             run.today = day;
         }
-        // The chart reads heads from their appointments: the revert's head goes there too.
+        // The chart reads heads from their appointments: the revert's head goes there too, from
+        // the day it was in office.
         let named = |a: &serde_json::Value| {
             a["head_employee_id"]
                 .as_str()
                 .and_then(|h| Uuid::parse_str(h).ok())
         };
         let (was, restored) = (named(&head.attributes), named(&attributes));
+        let since = day(&attributes["head_since"]).unwrap_or(run.today);
         let dissolved = attributes["status"] == "dissolved";
         // A dissolution ended its heads: the unit it brings back has to name them again.
         let revived = head.attributes["status"] == "dissolved";
@@ -183,7 +190,10 @@ pub async fn undo_org_setup_batch_in_tx(
         if dissolved {
             crate::head_timeline::end_unit_heads_in_tx(tx, id, run.today).await?;
         } else if restored != was || revived {
-            crate::org_details::record_head(tx, &run, id, restored).await?;
+            if let Some(was) = was.filter(|_| !revived) {
+                crate::head_setup::undo(tx, HeadTargetKind::OrgUnit, id, was, today).await?;
+            }
+            crate::org_details::record_head(tx, &run, id, restored, since).await?;
         }
     }
     let undo = run.batch;

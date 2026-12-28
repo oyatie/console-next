@@ -44,17 +44,26 @@ pub(crate) async fn stands(
         .as_str()
         .and_then(|id| Uuid::parse_str(id).ok());
     if let Some(parent) = parent {
-        let first: Option<String> = sqlx::query_scalar(
-            "SELECT min(attributes->>'effective_from') FROM org_unit_revisions WHERE org_unit_id = $1",
-        )
-        .bind(parent)
-        .fetch_one(tx.as_mut())
-        .await?;
-        if first.is_some_and(|first| first > on)
+        if first_day(tx, parent)
+            .await?
+            .is_some_and(|first| first > run.today)
             && !crate::site_unit::start_at_opening(tx, run, parent).await?
         {
             return Err(Refusal::field("effective_date", "org_setup_date_before_parent").into());
         }
     }
     Ok(())
+}
+
+/// The day the unit's first record starts.
+pub(crate) async fn first_day(
+    tx: &mut Tx<'_>,
+    unit: Uuid,
+) -> Result<Option<time::Date>, PgEntityError> {
+    Ok(sqlx::query_scalar(
+        "SELECT min(entity_try_iso_date(attributes->>'effective_from')) FROM org_unit_revisions WHERE org_unit_id = $1",
+    )
+    .bind(unit)
+    .fetch_one(tx.as_mut())
+    .await?)
 }
