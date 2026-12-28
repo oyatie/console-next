@@ -144,7 +144,7 @@ pub struct PlannedLoosening {
 /// The loosenings not started yet that somebody other than `reader` planned, the soonest first: looser
 /// than the value in force now or than the one in force when they start, as the change was judged. The
 /// stored direction compares with the latter only, which another planned value may have hidden or which
-/// may have been taken back since.
+/// may have been taken back since. A place closed since has nobody left whom the change would reach.
 ///
 /// # Errors
 /// Internal on a query failure.
@@ -180,6 +180,7 @@ pub async fn planned_loosenings_in_tx(
                 SELECT ARRAY(SELECT c.scope_id FROM setting_scope_chain($1, o.scope_entity_id) c
                               ORDER BY c.seq) AS ids) chain
           WHERE o.org_id = $1 AND o.effective_from > now() AND o.set_by <> $2
+            AND (o.scope_entity_id IS NULL OR chain.ids <> '{}')
           ORDER BY o.effective_from, o.id",
     )
     .bind(org.as_uuid())

@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
 -- migration-class: contract — Register the taking back of a planned change in the existing realtime topic map; nothing the release before uses is removed.
 -- A change of a setting that has not started yet can be taken back; one that has started stays as it was written.
+-- The erasure of a person may remove the values set for them, started or not.
 -- The release before does not take changes back and reads the table as before.
 SET LOCAL lock_timeout = '2s';
 
@@ -9,6 +10,7 @@ RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'DELETE'
        AND (OLD.effective_from > clock_timestamp()
+            OR console_person_erasing()
             OR current_setting('app.platform_force_remove_org', true) = 'on') THEN
         RETURN OLD;
     END IF;
