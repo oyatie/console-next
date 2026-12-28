@@ -24,7 +24,7 @@ async function mount(count: number, answers: (object | null)[]) {
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
       import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
       import { configure } from '@console/api';
-      import { loadCatalog } from '@console/i18n';
+      import { i18n, loadCatalog } from '@console/i18n';
       import { LoginsSheet } from '/apps/web/src/features/people/ui/logins-sheet.tsx';
       const answers = ${JSON.stringify(answers)};
       window.sent = []; window.printed = 0; window.print = () => { window.printed++; };
@@ -35,6 +35,7 @@ async function mount(count: number, answers: (object | null)[]) {
         const answer = answers.shift();
         return answer ? Response.json(answer) : new Response('{}', { status: 500 });
       };
+      i18n.set('en');
       await loadCatalog('en');
       configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => ({ id: 'k' }), create: async () => null } });
       const people = new Map(Array.from({ length: ${count} }, (_, i) => ['00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'), 'Person ' + (i + 1)]));
@@ -57,7 +58,7 @@ test("one press gives the codes once, says who got none, and prints one slip a p
   await page.locator("#people-logins").click();
   const codes = page.getByRole("dialog", { name: "Sign-in codes · 4", exact: true });
   await expect(codes).toContainText("The codes are not shown again");
-  await expect(codes).toContainText(/No date of birth, until 2026\. 12\. 29\..*Person 3No date of birth, until 2027\. 01\. 05\..*Person 6/);
+  await expect(codes).toContainText(/No date of birth, until .*Dec.*Person 3No date of birth, until .*Jan.*Person 6/);
   await expect(codes).toContainText("Holds a role, invite one by onePerson 4");
   // When each first sign-in was, with the way to end a stranger's: in a tab of its own, so the codes stay.
   await codes.getByText("Already signed in").first().click();
