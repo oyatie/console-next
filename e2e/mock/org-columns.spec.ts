@@ -145,7 +145,8 @@ for (const view of VIEWS) test(`org ${view}: one toolbar carries the date, the f
   await page.keyboard.press("/");
   await expect(page.getByRole("dialog", { name: t("shell.jumpLabel"), exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(place).toBeFocused();
+  // The list gives it back to the row, not to the box in it.
+  await expect(view === "list" ? grid(page).locator(`[data-row-id="${workplace.id}"]:focus-within`) : place.and(page.locator(":focus"))).toHaveCount(1);
 
   // + 추가 with nothing selected opens the inline editor under the first workplace: no dialog.
   await bar.getByRole("button", { name: t("structure.tools.addDept"), exact: true }).click();
