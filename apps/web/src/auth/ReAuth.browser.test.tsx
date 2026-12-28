@@ -53,6 +53,7 @@ test.each([["session_deactivated", "idle.reauth.deactivated"], ["tenant_inactive
   await page.goto(`${served.url}?view=login&ended=${reason}`);
   // The app boots after the load event; wait for the text itself so a slow runner cannot outlast the poll.
   await page.getByText(t(says)).waitFor();
+  expect(await page.getByText(t(says)).isVisible()).toBe(true);
 });
 
 test("code sign-in focuses the single code field", async () => {
