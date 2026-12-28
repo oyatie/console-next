@@ -28,6 +28,7 @@ export const enAccessGrants = {
   "accessGrants.start.missing": "Choose when it starts.",
   "accessGrants.start.date.missing": "Choose a start date (today or later).",
   "accessGrants.consequence.from": "{name} gets {grants} from {date}.",
+  "accessGrants.needs": "Also needs {domain} · {level}.",
   "accessGrants.scoped.note": "An HR grant narrower than the whole tenant sees and works the people inside its scope only · roster import, number rules and appointing many at once need a whole-tenant grant.",
   "accessGrants.ready.now": "In effect {count, number} (from setup)",
   "accessGrants.ready.golive": "Applies at go-live {count, number}",

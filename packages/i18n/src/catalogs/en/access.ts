@@ -76,7 +76,6 @@ export const enAccess = {
   "access.preview.can": "Can",
   "access.preview.line": "{domain} of employees in scope: can {verbs}.",
   "access.preview.line.tenant": "{domain} ({help}): can {verbs}.",
-  "access.preview.needs": "Also needs {domain} · {level}.",
   "access.preview.nothing": "No permission selected yet.",
   "access.preview.cannot": "Cannot",
   "access.preview.noExport": "Export (download or print) {domains}",

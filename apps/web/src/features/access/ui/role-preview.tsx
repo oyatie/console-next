@@ -23,7 +23,7 @@ export function RolePreview({ cat, grid, routed }: { cat: AccessCatalog; grid: C
   const noExport = can.filter((d) => liveLevels(d, routed).includes("export") && !effective(grid[d.domain]!).includes("export"));
   const inDepartments = cat.scope_kinds.some((k) => k.kind === "DEPARTMENT" && k.enforceable);
   // The attendance pages open to whoever reads the staff, so attendance alone opens none of them.
-  const needsStaff = !grid.hr_basic?.length && t("access.preview.needs", { domain: domainText("hr_basic"), level: levelText("view") });
+  const needsStaff = !grid.hr_basic?.length && t("accessGrants.needs", { domain: domainText("hr_basic"), level: levelText("view") });
   return (
     <>
       <h3>{t("access.preview.can")}</h3>
