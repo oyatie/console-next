@@ -19,6 +19,7 @@ import { useInviteWithRolesSlot } from "../../../reference/authz/ui/use-invite-r
 import { createAccount, employeeQuery } from "../api";
 import { useFocusInvalid } from "./use-focus-invalid";
 import { useIssueCode, type Issued } from "./use-issue-code";
+import { linkedAccountQuery } from "./use-linked-account";
 import { inviteBlock, LOGIN_MAX, loginProblem, normalizeLogin, suggestLogin } from "../domain/sign-in-id";
 import { personOption } from "../../../reference/person/ui/person-option";
 import { PersonLabel } from "../../../reference/person/ui/person-label";
@@ -57,11 +58,7 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
     enabled: !nonEmployee && text.trim() !== "" && text !== who?.name,
   });
   const options = [...(found.data?.items ?? []), ...(who && !found.data?.items.some((e) => e.id === who.id) ? [who] : [])];
-  // The directory searches the linked employee's number, so an existing account for this person is one read away.
-  const linked = useQuery({
-    ...get("/api/v1/directory/people", { params: { query: { search: who?.employee_number ?? who?.name ?? "", include_inactive: true, limit: 20 } } }),
-    enabled: who != null,
-  });
+  const linked = useQuery({ ...linkedAccountQuery(who?.id ?? ""), enabled: who != null });
   const existing = who ? linked.data?.items.find((p) => p.employee_id === who.id) : undefined;
   const displayName = nonEmployee ? name.trim() : (who?.name ?? "");
   // The sign-in ID (decisions #33): suggested from the name (else the employee number) until the admin types one;

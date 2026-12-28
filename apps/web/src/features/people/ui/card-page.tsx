@@ -13,7 +13,7 @@ import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { authzApplies, authzQuery, granted } from "../../../reference/authz/api";
 import { useBankReadable } from "./use-bank-readable";
-import { directorySearch } from "./use-linked-account";
+import { linkedAccountQuery } from "./use-linked-account";
 import { CardConsole } from "./card-console";
 
 const route = getRouteApi("/app/people/$id");
@@ -48,9 +48,8 @@ export function EmployeeCard() {
   const bank = freshOnOpen(useQuery({ ...bankAccountQuery(id), enabled: bankRead.readable, retry: false, refetchOnMount: "always" }));
   const contracts = freshOnOpen(useQuery({ ...contractsQuery(id), enabled: manage, refetchOnMount: "always" }));
   const ends = freshOnOpen(useQuery({ ...endOptionsQuery(id), enabled: manage, refetchOnMount: "always" }));
-  // The key becomes known after the employee read; a cached key must fetch even when this observer was already mounted.
   // It adds the invite button alone, whose place the head holds: the record does not wait for it.
-  useQuery({ ...directorySearch(detail.data?.employee.employee_number || detail.data?.employee.name || "", true), enabled: users && !!detail.data, staleTime: 0, refetchOnMount: "always" });
+  useQuery({ ...linkedAccountQuery(id), enabled: users, staleTime: 0, refetchOnMount: "always" });
   // The exit block's first answer changes section 4's height, so it settles before the controls appear too.
   const exits = freshOnOpen(useQuery({ ...exitCasesQuery({ employeeId: id }), refetchOnMount: "always" }));
   // Open binding evidence adds the identity review chip and button to the name row (wrapping it): it lands with the head.

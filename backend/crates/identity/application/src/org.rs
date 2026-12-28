@@ -262,6 +262,12 @@ pub const MAX_DIRECTORY_PAGE_LIMIT: i64 = 200;
 pub struct DirectoryListQuery {
     /// Lowercase, trimmed search term; `None` means no name search filter.
     pub search: Option<String>,
+    /// Only the accounts linked to this employee.
+    #[serde(default)]
+    pub employee_id: Option<uuid::Uuid>,
+    /// Only employees' accounts that never held a role.
+    #[serde(default)]
+    pub without_role: bool,
     /// Optional exact team affiliation.
     pub team: Option<Team>,
     /// Optional branch filter, intersected with the caller's effective scope.

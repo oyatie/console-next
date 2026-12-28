@@ -47152,6 +47152,10 @@ export interface operations {
             query?: {
                 /** @description Case-insensitive search after trimming and lowercase normalization; matches the display name or the employee number of the account's linked employee record. */
                 search?: string;
+                /** @description Only the accounts linked to this employee, closed ones included when `include_inactive` is set. */
+                employee_id?: components["schemas"]["Uuid"];
+                /** @description Only accounts of employees who never held a role; refused without account management for the whole company. */
+                without_role?: boolean;
                 team?: components["schemas"]["Team"];
                 /** @description Exact branch filter, intersected with the caller's effective directory scope. */
                 branch_id?: components["schemas"]["Uuid"];
