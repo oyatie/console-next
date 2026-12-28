@@ -4,7 +4,6 @@ import { api, lastReported, lastTouch, refresh, session, touch } from "@console/
 import { foreignEntry, ownDocument, recoveryDraftText, stampEntry, syncDraftPrincipal } from "../lib/react/draft-owner";
 import { clearRecentDestinations } from "../shell/recent-destinations";
 import { opened } from "../lib/chunk-guard";
-import { mayCopy, shutOut } from "./session-recovery";
 
 export const IDLE_KEY = "auth.idle_timeout_minutes";
 /** The server remains authoritative for expiry. */
@@ -120,6 +119,11 @@ async function ask(): Promise<boolean> {
   }
 }
 
+/** Only a closed company lets its people take along what they typed: a blocked person must not leave with colleagues' data. */
+export const mayCopy = (reason: string | null) => reason === "tenant_inactive";
+/** Nobody signs in here again. The words for it load with the sign-in page (session-recovery.ts), not with every first page. */
+export const isShutOut = (reason: string | null) => reason === "session_deactivated" || mayCopy(reason);
+
 /** Keep the same user's drafts after expiry; reload after another user signs in so cached data and recent destinations cannot cross accounts. */
 export function watchSession(qc: QueryClient, signedOut: () => void, empty: (elsewhere: boolean) => void = () => undefined) {
   const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("console.session") : null;
@@ -171,7 +175,7 @@ export function watchSession(qc: QueryClient, signedOut: () => void, empty: (els
   });
   session.subscribe(() => {
     // Shut out for good: nothing of the screen stays, except where typed text can still be copied (auth/ReAuth.tsx).
-    if (session.lost && shutOut(session.ended) && !(mayCopy(session.ended) && recoveryDraftText())) return session.leave();
+    if (session.lost && isShutOut(session.ended) && !(mayCopy(session.ended) && recoveryDraftText())) return session.leave();
     if (session.lost) {
       open = false;
       if (!wasLost && session.principal) channel?.postMessage({ lost: session.principal, reason: session.ended });
