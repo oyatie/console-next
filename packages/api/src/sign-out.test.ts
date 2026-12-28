@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { configure, finishSignOut, loginWithPasskey, logout, redeemOtp, refresh, session, type Platform } from "./index";
 import { redeemRecoveryCode } from "./recovery";
 import { webPlatform } from "./web";
@@ -129,6 +129,45 @@ test.each([
   expect(paths.slice(0, 2)).toEqual([LOGOUT, first]);
   expect(owed).toBe(false);
   expect(session.token).toBe(pair.access_token);
+});
+
+describe("a renewal answered only after the sign-out was", () => {
+  const next = { ...pair, access_token: `h.${btoa(JSON.stringify({ sub: "next", org: "tenant" }))}.s` };
+  /** The renewal is on its way; the call lets its answer in. */
+  async function underWay(answer: Answer, options?: Parameters<typeof refresh>[0]) {
+    let arrive = () => {};
+    answers[RENEW] = () => new Promise((resolve) => { arrive = () => resolve(answer()); });
+    const renewal = refresh(options);
+    await vi.waitFor(() => expect(paths).toEqual([RENEW]));
+    return () => (arrive(), renewal);
+  }
+  const signedOut = async () => { await logout(); expect(await finishSignOut()).toBe(true); };
+  const renewed: Answer = () => Response.json(pair);
+
+  test("signs nobody in again", async () => {
+    const arrives = await underWay(renewed);
+    await signedOut();
+    expect(await arrives()).toBe(false);
+    expect(session.token).toBeNull();
+  });
+
+  test("signs nobody in again who signed out on the locked screen", async () => {
+    session.expire("session_idle_expired");
+    const arrives = await underWay(renewed, { resumed: true });
+    await signedOut();
+    expect(await arrives()).toBe(false);
+    expect(session.token).toBeNull();
+  });
+
+  test.each([["renewed", renewed], ["refused", refused]])("leaves the next person signed in when it was %s", async (_, answer) => {
+    answers["/api/v1/auth/passkey/login/finish"] = () => Response.json(next);
+    const arrives = await underWay(answer);
+    await signedOut();
+    await loginWithPasskey();
+    expect(await arrives()).toBe(false);
+    expect(session.token).toBe(next.access_token);
+    expect(session.lost).toBe(false);
+  });
 });
 
 test("the browser keeps the debt over a reload, and in memory where it keeps nothing", () => {

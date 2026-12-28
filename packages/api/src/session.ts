@@ -366,6 +366,9 @@ let inflight: Promise<boolean> | null = null;
  */
 export function refresh({ resumed = false } = {}): Promise<boolean> {
   if (lost && !resumed) return Promise.resolve(false);
+  const token = accessToken, person = claims;
+  // Somebody signed out or in meanwhile: a late answer is about a session that this page has left.
+  const left = () => accessToken !== token || claims !== person;
   inflight ??= (async () => {
     const p = platform();
     const signedOut = async () => {
@@ -380,7 +383,7 @@ export function refresh({ resumed = false } = {}): Promise<boolean> {
       const refresh_token = t.kind === "body" ? await t.load() : undefined;
       if (t.kind === "body" && !refresh_token) return false;
       const pair = await authPost<TokenPair>("/api/v1/auth/token/refresh", { refresh_token });
-      if (await signedOut()) return false; // pressed while the renewal was under way
+      if (await signedOut() || left()) return false; // pressed while the renewal was under way
       session.set(pair);
       return true;
     };
@@ -388,7 +391,7 @@ export function refresh({ resumed = false } = {}): Promise<boolean> {
   })()
     .catch((e: unknown) => {
       if (!(e instanceof ApiError && (e.status === 401 || e.code === "tenant_inactive"))) throw e;
-      session.expire(e.code);
+      if (!left()) session.expire(e.code);
       return false;
     })
     .finally(() => (inflight = null));
