@@ -42,7 +42,7 @@ test("the ticked people are chosen beforehand, the whole list stays one choice a
   expect(render({}, ALL_MATCHING)).toContain(t("roster.export.ticked", { count: 2054 }));
 });
 test("more ticked people than one download names leave the whole list, with the reason", () => {
-  const html = render({}, { kind: "ids", ids: new Set(Array.from({ length: 201 }, String)) });
+  const html = render({}, { kind: "ids", ids: new Set(Array.from({ length: 201 }, (_, n) => String(n))) });
   expect(html).toContain(t("roster.export.mostNamed", { count: 200 }));
   expect(html).toContain(`>${t("roster.export.commit", { count: 2054 })}<`);
 });
