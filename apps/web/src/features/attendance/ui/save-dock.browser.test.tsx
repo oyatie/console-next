@@ -116,3 +116,22 @@ test("hours typed while a save is on its way stay as drafts, in a new day and in
   await expect(page.locator("#done")).toHaveText("saved");
   await expect(page.locator("#drafts")).toHaveText("10-06 7h, 10-07 9h");
 });
+
+test("hours typed over a day after its saved value was preferred are sent, not dropped", async () => {
+  const sent = await serve(() => 0);
+  const saved = { id: "00000000-0000-4000-8000-00000000e001", kind: "WORKED", segments: [], declared: { plain: 420 }, evidence_kind: "WORK_OUTPUT", created_by_name: "Lee", created_at: "2026-10-06T09:00:00Z" };
+  await page.route(/\/api\/v1\/attendance\/entries$/, (route) => sent.length ? route.fallback() : (sent.push(route.request().postDataJSON()), route.fulfill({ status: 409, json: { error: {
+    code: "entry_conflict", message: "conflict", details: { conflicts: [{ employee_id: PERSON, work_date: "2026-10-06", current: saved, mine: "8h+2" }] },
+  } } })));
+  await openBrowserTestPage(page, url, evidence());
+  await evidence().click();
+  await commit().click();
+  await page.getByRole("radio", { name: t("uiConflict.useTheirs"), exact: true }).locator("xpath=ancestor::label[1]").click();
+  await expect(page.getByRole("button", { name: t("attendanceRecords.save.commit", { count: 0 }), exact: true })).toHaveAttribute("aria-disabled", "true");
+  await page.evaluate(() => (window as unknown as { type: (date: string, value: string) => void }).type("2026-10-06", "9h"));
+  await expect(page.getByRole("radio", { name: t("uiConflict.keepMine"), exact: true })).toBeChecked();
+  await commit().click();
+  await expect(page.locator("#done")).toHaveText("saved");
+  expect(sent[1]?.cells).toMatchObject([{ value: "9h", base_entry_id: saved.id }]);
+  await expect(page.locator("#drafts")).toBeEmpty();
+});

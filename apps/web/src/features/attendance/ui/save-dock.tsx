@@ -54,9 +54,11 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   const declaredHours = useDeclaredHours();
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [evidence, setEvidence] = useState(EMPTY_EVIDENCE);
-  const [choices, setChoices] = useState<Record<string, ConflictChoice | undefined>>({});
+  const [chosen, setChosen] = useState<Record<string, { choice: ConflictChoice; value?: string }>>({});
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const names = useMemo(() => new Map(rows.map((r) => [r.employee_id, r.name])), [rows]);
+  // The saved value was preferred to the draft of that moment: a value typed after that is the person's own again.
+  const choices: Record<string, ConflictChoice | undefined> = Object.fromEntries(Object.entries(chosen).map(([k, c]) => [k, c.value === drafts[k]?.value ? c.choice : "mine"]));
   const entries = Object.entries(drafts);
   const local = entries.filter(([k, d]) => !draftState(d, kindOf(k), declaredHours).ok);
   const sendable = entries.filter(([k, d]) => draftState(d, kindOf(k), declaredHours).ok);
@@ -149,13 +151,13 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
               label: who(k),
               base: c.base_entry_id ? t("attendanceRecords.conflict.baseSaved") : t("attendanceRecords.conflict.baseEmpty"),
               current: c.current ? t("attendanceRecords.conflict.current", { value: entryText(c.current.kind, c.current.segments, c.current.declared), evidence: enumLabel(ATTENDANCE_EVIDENCE, c.current.evidence_kind) }) : t("attendanceRecords.conflict.baseEmpty"),
-              mine: c.mine,
+              mine: drafts[k]?.value ?? c.mine,
               actor: c.current?.created_by_name,
               at: c.current ? fmtDateTime(c.current.created_at) : "",
             };
           })}
           choices={choices}
-          onChoose={(field, choice) => setChoices({ ...choices, [field]: choice })}
+          onChoose={(field, choice) => setChosen({ ...chosen, [field]: { choice, value: drafts[field]?.value } })}
         />
       )}
       {longSpans.length > 0 && <Checks label={t("attendanceRecords.longSpan.title")}
