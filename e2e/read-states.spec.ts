@@ -245,7 +245,7 @@ test.describe("one state contract across console routes", () => {
     await expect(page.getByRole("heading", { name: "직급·직위·직책" })).toBeVisible();
     await admin.context().setOffline(true);
     try {
-      await expect(page.getByRole("main").getByText(/오프라인/).first()).toBeVisible();
+      await expect(page.getByText(/오프라인/).first()).toBeVisible();
       await expect(page.getByRole("heading", { name: "직급·직위·직책" })).toBeVisible();
       await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible();
     } finally { await admin.context().setOffline(false); await page.close(); }

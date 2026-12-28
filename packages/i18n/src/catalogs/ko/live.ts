@@ -4,7 +4,8 @@
 import type { enLive } from "../en/live";
 export const koLive: Record<keyof typeof enLive, string> = {
   // Connection (shell) and freshness (per screen)
-  "live.status.offline": "오프라인 · 화면이 자동으로 갱신되지 않음",
+  "live.status.opening": "오프라인입니다 · 연결되면 누른 화면을 엽니다",
+  "live.status.missing": "화면 일부를 불러오지 못했습니다",
   "live.status.stale": "최신 정보가 아닐 수 있습니다",
   "live.status.staleAt": "최신 정보가 아닐 수 있습니다 · 마지막 갱신 {time}",
   "live.retry": "다시 시도",

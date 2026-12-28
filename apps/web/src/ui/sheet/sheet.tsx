@@ -7,6 +7,7 @@ import { useLiveHold } from "../../lib/live/hold";
 import { useCurrentSheetDraft } from "./sheet-draft";
 import { useSheetDismiss } from "./sheet-dismiss";
 import { SheetReadContext } from "./read-context";
+import { LineStripContext } from "../../lib/react/line-strip-context";
 import { QueryState } from "../../lib/react/query-state";
 import { readGroup } from "../../lib/react/query-view";
 import s from "./sheet.module.css";
@@ -54,7 +55,8 @@ function OpenSheet(p: Props) {
   const reads = useContext(SheetReadContext);
   const { ref, dirty, armed, requestClose, edits, onBackdrop } = useSheetDismiss<HTMLDivElement>({ ...p, dirty: draft?.dirty ?? p.dirty });
   return (
-    <SheetReadContext value={[]}><ModalOverlay className={s.overlay} isOpen onOpenChange={(open) => !open && requestClose()}
+    // The page's own strip lies behind the sheet, so what is read in here says itself that the line is gone.
+    <LineStripContext value={false}><SheetReadContext value={[]}><ModalOverlay className={s.overlay} isOpen onOpenChange={(open) => !open && requestClose()}
       isDismissable={false} isKeyboardDismissDisabled={Boolean(p.pending || (dirty && !armed))}
       onPointerDown={(event) => event.target === event.currentTarget && onBackdrop()}>
       <Modal ref={ref} className={s.sheet} data-size={p.size ?? "md"} data-sheet-layer>
@@ -78,6 +80,6 @@ function OpenSheet(p: Props) {
           </div>
         </Dialog>
       </Modal>
-    </ModalOverlay></SheetReadContext>
+    </ModalOverlay></SheetReadContext></LineStripContext>
   );
 }

@@ -3,16 +3,25 @@
 // runs when the entry chunk itself (or one of its static imports) is gone, and it owns the one decision for the
 // whole app (src/lib/chunk-guard.ts calls it for lazy chunks): reload once per build, then show an error screen.
 // The reload is a navigation to a fresh URL (`_r`), so the browser fetches index.html instead of revalidating it.
+// A chunk also fails when the line is gone. A reload would then lose the page and bring none, so it waits for the line.
+// Nor does it take away a page somebody works in: the window says that a part is missing (ui/live/staleness-bar.tsx), and
+// their press, or the next page they open, loads the new files.
 (function () {
   var PREFIX = "console.chunk-reload:";
   var STATE = PREFIX + "state";
   var BUST = /([?&])_r=\d+$/;
   var DEFAULT_STATUS_ORIGIN = "https://status.cosskorea.com";
   var reloading = false;
+  var recovering = false;
   var gaveUp = false;
   var started = false;
   var leaving = false;
   var waiting = false;
+  // The page in view is on its way or has just come: nobody has done anything in it yet.
+  var fresh = true;
+  // The window has a place that says when a part is missing.
+  var tells = false;
+  var missing = false;
   var statusOrigin = DEFAULT_STATUS_ORIGIN;
   function isLoopbackHost(hostname) {
     return hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "localhost";
@@ -90,6 +99,10 @@
   // Firefox aborts imports before pagehide; recovery must not cancel the navigation that aborted them.
   window.addEventListener("beforeunload", function () { leaving = true; });
   window.addEventListener("pageshow", function () { leaving = false; });
+  // Whoever presses or types works in this page, and has stayed on it when asked whether to leave.
+  ["pointerdown", "keydown", "input"].forEach(function (type) {
+    window.addEventListener(type, function () { fresh = leaving = false; }, true);
+  });
   // The busting parameter is only for the request: drop it before the router reads the URL.
   if (BUST.test(location.search)) history.replaceState(heldState(), "", location.pathname + location.search.replace(BUST, "") + location.hash);
 
@@ -117,33 +130,94 @@
     var q = location.search.replace(BUST, "");
     location.replace(location.pathname + q + (q ? "&" : "?") + "_r=" + Date.now() + location.hash);
   }
+  // Whether the server answers at all. navigator.onLine cannot say: it is true on a network that leads nowhere.
+  var away = false;
+  var asking = null;
+  var ask = null;
+  function setAway(on) {
+    if (away === on) return;
+    away = on;
+    // The entry never came, so no bundled strip can say it.
+    if (on && !started) fail();
+    window.dispatchEvent(new Event("console:line"));
+  }
+  // Settles once the server answers: at once on a working line, else when it is back.
+  function line() {
+    if (asking) return asking;
+    asking = new Promise(function (there) {
+      var latest;
+      var timer;
+      ask = function () {
+        clearTimeout(timer);
+        if (latest) latest.abort();
+        var mine = (latest = new AbortController());
+        timer = setTimeout(function () { mine.abort(); }, 10000);
+        fetch("/", { method: "HEAD", cache: "no-store", credentials: "omit", signal: mine.signal }).then(function (answer) {
+          if (answer.status >= 500) throw answer;
+          if (mine !== latest) return;
+          clearTimeout(timer);
+          ask = asking = null;
+          setAway(false);
+          there();
+        }).catch(function () {
+          if (mine !== latest) return;
+          clearTimeout(timer);
+          if (!leaving) setAway(true);
+          timer = setTimeout(ask, 5000);
+        });
+      };
+      ask();
+    });
+    return asking;
+  }
+  window.addEventListener("online", function () { if (ask) ask(); });
   // A page hidden behind its lock holds what somebody typed: what failed to load there waits until it is shown again.
   function hidden() {
     var state = document.documentElement && document.documentElement.dataset;
     return Boolean(state && ("locked" in state || "asking" in state));
   }
-  // True: a reload is under way, or waits for the lock to open. False: this build already reloaded once (or storage is unavailable): show an error.
+  // Somebody works in the page in view: the window says that a part is missing.
+  function kept() {
+    if (!tells || fresh) return false;
+    line().then(function () {
+      missing = true;
+      window.dispatchEvent(new Event("console:line"));
+    });
+    return true;
+  }
+  // True: a reload is under way, or comes once the server answers and the page is shown, or the window says that a part
+  // is missing. False: this build already reloaded once (or storage is unavailable): show an error.
   function recover() {
     if (leaving) return true;
-    if (reloading) return true;
+    if (reloading || recovering) return true;
+    if (kept()) return true;
     if (hidden()) {
       waiting = true;
       return true;
     }
+    var key = PREFIX + version();
     try {
-      var key = PREFIX + version();
       if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, "1");
       else gaveUp = true;
     } catch {
       gaveUp = true;
     }
     if (gaveUp) return false;
-    reload();
+    recovering = true;
+    line().then(function () {
+      recovering = false;
+      if (leaving) return;
+      if (kept()) return sessionStorage.removeItem(key);
+      if (!hidden()) return reload();
+      // The lock came down while the line was gone: the reload is still to come, so it does not count yet.
+      waiting = true;
+      sessionStorage.removeItem(key);
+    });
     return true;
   }
   // The page booted, routed and has its screen catalog: forget the reloads, so a later deploy may reload again.
   function loaded() {
-    if (reloading || gaveUp) return;
+    if (reloading || recovering || gaveUp) return;
     try {
       for (var i = sessionStorage.length - 1; i >= 0; i--) {
         var k = sessionStorage.key(i);
@@ -249,6 +323,17 @@
     handled: function (error) {
       var event = preloadErrors.get(error);
       if (event) event.preventDefault();
+    },
+    away: function () { return away; },
+    line: line,
+    missing: function () { return missing; },
+    tells: function (on) { tells = on; },
+    moving: function (on) {
+      fresh = on;
+      if (!on || !missing) return;
+      // A reload asked for before this move was called off.
+      reloading = false;
+      if (!recover()) fail();
     },
     recover: recover,
     opened: function () {
