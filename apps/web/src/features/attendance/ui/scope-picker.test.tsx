@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useLocation: () => "entry",
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", date: "2026-10-06" }), useNavigate: () => vi.fn() }),
   Link: (props: { children: ReactNode }) => <>{props.children}</>,
 }));
