@@ -140,6 +140,32 @@ async fn a_change_that_has_started_cannot_be_taken_back(pool: PgPool) {
     assert_eq!(error.code().as_deref(), Some("55000"));
 }
 
+/// Every later migration that replaces the table's guard has to carry this on, or a person with a setting of their
+/// own can no longer be erased.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_erasure_of_a_person_removes_a_value_that_has_started(pool: PgPool) {
+    let (actor, store) = tenant(&pool).await;
+    let started = save(&store, actor, change(json!(20), None)).await.id;
+    // rls-arming: ok the erasure runs as the owner of its function, as this fixture does
+    let removed = async |erasing: &str| {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.pii_destruction', $1, true)")
+            .bind(erasing)
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM tenant_setting_overrides WHERE id = $1")
+            .bind(started)
+            .execute(tx.as_mut())
+            .await
+            .map(|done| done.rows_affected())
+    };
+    let refused = removed("off").await.unwrap_err();
+    let refused = refused.as_database_error().and_then(|error| error.code());
+    assert_eq!(refused.as_deref(), Some("55000"));
+    assert_eq!(removed("on").await.unwrap(), 1);
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_tightening_ends_the_looser_value_planned_for_its_place(pool: PgPool) {
     let (actor, store, id) = with_a_planned_loosening(&pool).await;
