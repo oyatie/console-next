@@ -159,18 +159,15 @@ pub(super) fn mount_benefit(router: Router, deps: &TenantDeps<'_>) -> Router {
 /// Payroll draft-run visibility (admin org-wide + self payslips).
 #[cfg(feature = "payroll")]
 pub(super) fn mount_payroll(router: Router, deps: &TenantDeps<'_>) -> Router {
-    router.merge(
-        console_payroll_rest::router(
-            console_payroll_rest::PayrollRestState::new(
-                console_payroll_adapter_postgres::PgPayrollStore::new(deps.pool.clone()),
-                deps.state.jwt_verifier.clone(),
-            )
-            .with_passkey_step_up(deps.state.policy_step_up.clone())
-            .with_release_toggles(deps.state.config.release_toggles.clone())
-            .with_account_vault(crate::rrn_vault_tenant::from_env_logged_for_pool(
-                deps.pool.clone(),
-            )),
+    router.merge(console_payroll_rest::router(
+        console_payroll_rest::PayrollRestState::new(
+            console_payroll_adapter_postgres::PgPayrollStore::new(deps.pool.clone()),
+            deps.state.jwt_verifier.clone(),
         )
-        .layer(axum::Extension(crate::requests::PAY_READER)),
-    )
+        .with_passkey_step_up(deps.state.policy_step_up.clone())
+        .with_release_toggles(deps.state.config.release_toggles.clone())
+        .with_account_vault(crate::rrn_vault_tenant::from_env_logged_for_pool(
+            deps.pool.clone(),
+        )),
+    ))
 }
