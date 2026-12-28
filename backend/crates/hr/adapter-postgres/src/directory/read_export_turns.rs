@@ -5,20 +5,28 @@ use std::time::Duration;
 
 use futures::SinkExt;
 use futures::channel::mpsc;
+use http::StatusCode;
 use tokio::sync::{Semaphore, SemaphorePermit};
 
 use crate::HrError;
+use crate::rrn::govern::refused;
 
 /// A download keeps a database connection until its reader has taken the last row, so only a few
-/// run at once and the next one waits for its turn.
+/// run at once; the next one is told so and asks again.
 static DOWNLOADS: Semaphore = Semaphore::const_new(3);
 /// A reader that takes nothing for this long loses its place.
 const PATIENCE: Duration = Duration::from_secs(60);
 
 type Pieces = mpsc::Sender<Result<String, HrError>>;
 
-pub(super) async fn own_turn() -> Result<SemaphorePermit<'static>, HrError> {
-    (DOWNLOADS.acquire().await).map_err(|_| HrError::internal("downloads are closed"))
+pub(super) fn own_turn() -> Result<SemaphorePermit<'static>, HrError> {
+    DOWNLOADS.try_acquire().map_err(|_| {
+        refused(
+            StatusCode::TOO_MANY_REQUESTS,
+            "export_busy",
+            "other downloads are running; try again in a few seconds",
+        )
+    })
 }
 
 /// Whether the reader is still there; an error, which breaks the file off, when it stopped taking.

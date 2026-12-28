@@ -175,6 +175,10 @@ impl ExportColumns {
             .collect()
     }
 
+    pub(crate) fn personal(&self) -> bool {
+        self.edit.is_some()
+    }
+
     pub(crate) async fn load(
         &mut self,
         tx: &mut Transaction<'_, Postgres>,
@@ -184,7 +188,8 @@ impl ExportColumns {
             *edit = visibility(tx, principal, Feature::EmployeeDirectoryManage).await?;
         }
         if (self.chosen.iter()).any(|c| matches!(c, Chosen::Known(c) if c.key == ORG_UNIT)) {
-            self.paths = unit_paths(tx).await?;
+            let reads = visibility(tx, principal, Feature::EmployeeDirectoryRead).await?;
+            self.paths = unit_paths(tx, reads.as_ref()).await?;
         }
         Ok(())
     }
@@ -256,8 +261,12 @@ impl ExportColumns {
 /// How far up a department's parents are read: deeper than any org tree the console draws.
 const DEPTH: usize = 32;
 
-/// Every department's path as the import reads one back; empty for a workplace's own unit.
-async fn unit_paths(tx: &mut Transaction<'_, Postgres>) -> Result<BTreeMap<Uuid, String>, HrError> {
+/// Every department's path as the import reads one back, from the first department the reader
+/// sees; empty for a workplace's own unit.
+async fn unit_paths(
+    tx: &mut Transaction<'_, Postgres>,
+    reads: Option<&EmployeeVisibility>,
+) -> Result<BTreeMap<Uuid, String>, HrError> {
     let units: Vec<(Uuid, String, Option<Uuid>, bool)> = sqlx::query_as(
         "SELECT u.id, latest.attributes->>'name', NULLIF(latest.attributes->>'parent_id', '')::uuid, \
                 latest.attributes->>'kind' IN ('department', 'team') FROM org_units u \
@@ -278,7 +287,7 @@ async fn unit_paths(tx: &mut Transaction<'_, Postgres>) -> Result<BTreeMap<Uuid,
                 break;
             }
             chain.insert(0, name);
-            at = parent;
+            at = parent.filter(|id| reads.is_none_or(|r| r.permits_department(*id)));
         }
         chain.join(" > ")
     };

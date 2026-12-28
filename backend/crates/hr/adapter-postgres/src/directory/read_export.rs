@@ -23,12 +23,14 @@ use crate::clock::today_kst;
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::directory::read_as_of;
 use crate::directory::read_export_columns::ExportColumns;
+use crate::directory::read_export_record::{filter_words, is_file_name};
 use crate::directory::read_export_register::ExportLayout;
 use crate::directory::read_export_turns::{hand_over, own_turn};
 use crate::directory::read_filters::{
     EmployeeListFilters, EmployeeListQuery, counted_employees, push_filtered_from,
 };
 use crate::directory::read_sort::RosterPaging;
+use crate::file_passkey::FilePasskey;
 use crate::{HrError, HrService};
 
 pub const EMPLOYEE_EXPORT_FILE_NAME: &str = "employees-standard.csv";
@@ -75,13 +77,20 @@ pub(crate) const EXPORT_SELECT: &str = concat!(
 /// Rows are sent in chunks of about this many bytes.
 const CHUNK_BYTES: usize = 64 * 1024;
 
-#[derive(Debug, Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct ExportPurposeQuery {
     pub export_purpose: Option<String>,
     /// `standard` (default) or `register` (worker register columns).
     pub layout: Option<String>,
     /// The standard layout's columns by key, in this order; without them, the import form's.
     pub columns: Option<String>,
+    /// The file the client makes of the chosen columns, for the download's record.
+    pub file_name: Option<String>,
+    /// People ticked off an otherwise whole selection, as `ids`.
+    pub exclude_ids: Option<String>,
+    /// For the columns only an editor reads.
+    #[serde(skip)]
+    pub passkey: FilePasskey,
 }
 
 /// The CSV body, in order; an `Err` ends the download early.
@@ -227,8 +236,9 @@ impl HrService {
         // export level carries its view, so that reach is readable too).
         hr_reach_in(&principal, Feature::EmployeeDirectoryRead, Tier::Branch)?;
         let reach = hr_reach_in(&principal, Feature::ExcelDownload, Tier::Branch)?;
-        let mut filters =
-            EmployeeListFilters::from_query(&query, &principal.branch_scope)?.with_reach(reach);
+        let mut filters = EmployeeListFilters::from_query(&query, &principal.branch_scope)?
+            .with_reach(reach)
+            .without(purpose.exclude_ids.as_deref())?;
         let layout = ExportLayout::parse(purpose.layout.as_deref())?;
         read_as_of::validate_export_as_of(layout, filters.as_of)?;
         let mut columns = ExportColumns::parse(purpose.columns.as_deref(), &principal)?;
@@ -237,7 +247,14 @@ impl HrService {
                 "columns are chosen for the standard layout only",
             ));
         }
-        let chosen = columns.as_ref().map(ExportColumns::keys);
+        let chosen = columns.as_ref().map(|c| c.keys().join(","));
+        let personal = layout == ExportLayout::Register
+            || columns.as_ref().is_some_and(ExportColumns::personal);
+        let file_name = match purpose.file_name.filter(|_| chosen.is_some()) {
+            Some(name) if is_file_name(&name) => name,
+            Some(_) => return Err(HrError::validation("file_name must be a plain file name")),
+            None => layout.file_name().to_owned(),
+        };
         let sort = RosterPaging::from_query(query.sort.as_deref(), None, None)?;
         // The register carries date of birth and the personal phone, which a
         // read-only reader never sees (`redact_for_reader`): its rows are the
@@ -247,11 +264,12 @@ impl HrService {
             filters = filters.within_edit(edit);
         }
         let org = principal.org_id;
+        let passkey = purpose.passkey;
         let given = purpose.export_purpose.as_deref();
         let view = json!({ "view": "employee_directory" });
         let purpose = admitted_purpose(&self.pool, &principal, given, view).await?;
 
-        let turn = own_turn().await?;
+        let turn = own_turn()?;
         let (sender, mut receiver) = mpsc::channel(4);
         let logged = filters.clone();
         let snapshot_principal = principal.clone();
@@ -304,19 +322,27 @@ impl HrService {
         };
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
+                let file = chosen.as_deref().unwrap_or("register");
+                if personal {
+                    passkey.verify(tx, &principal, &["employees/export", file, purpose]).await?;
+                }
                 let rows = subjects.len();
                 let scope = scope_key(&logged.reach);
                 let log_id = log_export(
-                    tx, &principal, "employee_directory", &scope, layout.file_name(), rows, purpose,
+                    tx, &principal, "employee_directory", &scope, &file_name, rows, purpose,
                 )
                 .await?;
                 let me = actor_employee_id(tx, &principal).await?;
-                let mut details = json!({ "export_purpose": purpose, "row_count": rows, "export_log_id": log_id });
+                let mut details = json!({ "export_purpose": purpose, "row_count": rows, "export_log_id": log_id, "file_name": file_name });
+                details["filter"] = filter_words(tx, &principal, &query, logged.excluded.len()).await?;
+                if personal {
+                    details["passkey_verified"] = json!(true);
+                }
                 if let Some(as_of) = logged.as_of {
                     details["as_of"] = json!(as_of.to_string());
                 }
                 if let Some(chosen) = chosen {
-                    details["columns"] = json!(chosen);
+                    details["columns"] = json!(chosen.split(',').collect::<Vec<_>>());
                 }
                 let event = access_event(&principal, DirectoryAccess::Download, &subjects, me, details)?;
                 Ok(((), vec![event]))

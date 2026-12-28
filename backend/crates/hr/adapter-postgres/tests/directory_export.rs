@@ -13,14 +13,14 @@ use futures::StreamExt;
 use serde_json::json;
 use sqlx::PgPool;
 use std::time::Duration;
+use support::passkey::file_passkey;
 use support::{access_rows, employee, no_filters, principal, query, tenant, user};
 use uuid::Uuid;
 
 fn purpose(value: Option<&str>) -> ExportPurposeQuery {
     ExportPurposeQuery {
         export_purpose: value.map(str::to_owned),
-        layout: None,
-        columns: None,
+        ..Default::default()
     }
 }
 
@@ -135,7 +135,7 @@ async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPo
 /// The service has four connections: three downloads nobody reads yet hold one each, the log of
 /// each needs the fourth for a moment.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn three_downloads_run_at_once_and_the_next_one_waits(pool: PgPool) {
+async fn three_downloads_run_at_once_and_the_next_one_is_told_to_wait(pool: PgPool) {
     let t = tenant(&pool).await;
     // Far more than the pieces that wait for a reader.
     ten_thousand_and_one(&pool, t.org, &"n".repeat(90)).await;
@@ -150,16 +150,22 @@ async fn three_downloads_run_at_once_and_the_next_one_waits(pool: PgPool) {
     let (a, b, c) = tokio::join!(download(), download(), download());
     let mut open = vec![a.unwrap().1, b.unwrap().1, c.unwrap().1];
 
-    let mut next = std::pin::pin!(download());
-    let early = tokio::time::timeout(Duration::from_millis(1500), next.as_mut()).await;
-    assert!(early.is_err(), "a fourth download did not wait");
+    let busy = download().await.err().expect("a fourth download ran");
+    assert_eq!((busy.status.as_u16(), busy.code), (429, "export_busy"));
     // Everybody else is still answered meanwhile.
     let listed = t.hr.list_employees(principal(t.org, hr_user), no_filters());
     assert_eq!(listed.await.unwrap().total, 10_001);
 
     // Somebody closes the page: the place is free again.
     drop(open.pop());
-    open.push(next.await.unwrap().1);
+    let next = loop {
+        match download().await {
+            Ok((_, chunks)) => break chunks,
+            Err(busy) => assert_eq!(busy.code, "export_busy"),
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    open.push(next);
     let read = futures::future::join_all(open.into_iter().map(|chunks| async move {
         let sizes = chunks.map(|chunk| {
             let chunk = chunk.unwrap();
@@ -181,6 +187,8 @@ async fn both_export_layouts_record_exact_filtered_subjects_from_the_stream_snap
     let excluded = employee(&pool, t.org, "Excluded", "OUT-1", "EXITED").await;
     let reader = user(&pool, t.org, None).await;
     for layout in [None, Some("register")] {
+        let file = ["employees/export", "register", "INTERNAL_REVIEW"];
+        let passkey = file_passkey(&pool, t.org, reader, &file).await;
         sqlx::query("UPDATE employees SET name='Included',employment_status='ACTIVE' WHERE id=$1")
             .bind(included)
             .execute(&pool)
@@ -198,7 +206,8 @@ async fn both_export_layouts_record_exact_filtered_subjects_from_the_stream_snap
                 ExportPurposeQuery {
                     export_purpose: Some("INTERNAL_REVIEW".into()),
                     layout: layout.map(str::to_owned),
-                    columns: None,
+                    passkey,
+                    ..Default::default()
                 },
             )
             .await
@@ -227,6 +236,78 @@ async fn both_export_layouts_record_exact_filtered_subjects_from_the_stream_snap
         assert_eq!(after["subject_count"], 1);
         assert_eq!(after["export_purpose"], "INTERNAL_REVIEW");
     }
+}
+
+/// The people ticked, or everybody but those ticked off; the record says which list it was and
+/// what the file is called.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_ticked_people_leave_and_the_record_names_the_file_and_the_filter(pool: PgPool) {
+    let t = tenant(&pool).await;
+    let kim = employee(&pool, t.org, "Kim", "A-1", "ACTIVE").await;
+    let lee = employee(&pool, t.org, "Lee", "A-2", "ACTIVE").await;
+    employee(&pool, t.org, "Choi", "A-3", "ACTIVE").await;
+    employee(&pool, t.org, "Gone", "A-4", "EXITED").await;
+    let hr_user = user(&pool, t.org, None).await;
+    let taken = |filter: serde_json::Value, excluded: Option<String>, name: &str| {
+        let wanted = ExportPurposeQuery {
+            columns: Some("employee_number".into()),
+            exclude_ids: excluded,
+            file_name: Some(name.to_owned()),
+            ..purpose(Some("INTERNAL_REVIEW"))
+        };
+        let filter = query(filter);
+        let hr = &t.hr;
+        async move {
+            let (_, chunks) = (hr
+                .export_employees_csv(principal(t.org, hr_user), filter, wanted)
+                .await)
+                .map_err(|e| e.status.as_u16())?;
+            let body = chunks
+                .map(Result::unwrap)
+                .collect::<Vec<_>>()
+                .await
+                .concat();
+            let mut rows: Vec<_> = (body.trim_end().split("\r\n").skip(1))
+                .map(str::to_owned)
+                .collect();
+            rows.sort();
+            Ok::<_, u16>(rows)
+        }
+    };
+    let ticked = json!({ "ids": format!("{kim},{lee}") });
+    assert_eq!(
+        taken(ticked, None, "Staff.xlsx").await.unwrap(),
+        ["A-1", "A-2"]
+    );
+    let working = json!({ "status": "ACTIVE", "search": "A-" });
+    let but_lee = taken(working.clone(), Some(lee.to_string()), "Staff.xlsx").await;
+    assert_eq!(but_lee.unwrap(), ["A-1", "A-3"]);
+    assert_eq!(taken(working, None, "../Staff.xlsx").await, Err(422));
+
+    let rows = access_rows(&pool, t.org).await;
+    assert_eq!(rows.len(), 2);
+    let said = |n: usize| {
+        (
+            &rows[n].2["filter"],
+            &rows[n].2["row_count"],
+            &rows[n].2["file_name"],
+        )
+    };
+    let (two, name) = (json!(2), json!("Staff.xlsx"));
+    assert_eq!(said(0), (&json!({ "ids": 2 }), &two, &name));
+    let filter = json!({ "status": "ACTIVE", "search": true, "excluded": 1 });
+    assert_eq!(said(1), (&filter, &two, &name));
+    assert!(
+        rows[1].2.get("passkey_verified").is_none(),
+        "nothing personal in it"
+    );
+    let logged: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT file_name FROM excel_export_logs WHERE org_id = $1")
+            .bind(t.org)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(logged, ["Staff.xlsx"]);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

@@ -14,8 +14,7 @@ use crate::setup_org::{dry, roster};
 async fn downloaded(i: &Importer, query: Value) -> Vec<Vec<String>> {
     let purpose = ExportPurposeQuery {
         export_purpose: Some("INTERNAL_REVIEW".into()),
-        layout: None,
-        columns: None,
+        ..Default::default()
     };
     let query = serde_json::from_value(query).unwrap();
     let (_, chunks) = (i.f.hr)

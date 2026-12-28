@@ -95,8 +95,7 @@ async fn a_branch_admin_lists_counts_and_exports_only_its_branch(pool: PgPool) {
             no_filters(),
             ExportPurposeQuery {
                 export_purpose: Some("OTHER".to_owned()),
-                layout: None,
-                columns: None,
+                ..Default::default()
             },
         )
         .await

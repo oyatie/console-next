@@ -29,6 +29,7 @@ async fn taken_out(
         export_purpose: Some("INTERNAL_REVIEW".into()),
         layout: layout.map(Into::into),
         columns: Some(columns.into()),
+        ..Default::default()
     };
     let query = serde_json::from_value(query).unwrap();
     let (_, chunks) = (i.f.hr)

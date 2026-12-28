@@ -213,6 +213,12 @@ pub struct HrState {
 }
 
 // --- lane: PEOPLE-B --- the hr-rest directory handlers take the HrService.
+impl axum::extract::FromRef<HrState> for Option<PasskeyService> {
+    fn from_ref(state: &HrState) -> Self {
+        state.passkey_step_up.clone()
+    }
+}
+
 impl axum::extract::FromRef<HrState> for HrService {
     fn from_ref(state: &HrState) -> Self {
         state.hr.clone()

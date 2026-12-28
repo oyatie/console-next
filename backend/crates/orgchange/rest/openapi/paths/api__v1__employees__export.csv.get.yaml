@@ -148,6 +148,29 @@ parameters:
     field the company added. The header row then holds these keys and states are codes, for the client to word. birth_date,
     sex, phone and address need employee_directory_manage (403 without it) and are masked for people the caller does not
     edit. The access log event names the columns. Without this parameter the columns are the import form's.
+- name: file_name
+  in: query
+  required: false
+  schema:
+    type: string
+    maxLength: 200
+  description: With columns, the name of the file the client makes of the rows, for the download's record.
+- name: exclude_ids
+  in: query
+  required: false
+  schema:
+    type: string
+  description: Comma-separated employee ids (at most 500) to leave out of the people the filters match.
+- name: X-Passkey-Assertion
+  in: header
+  required: false
+  schema:
+    type: string
+  description: >-
+    A MobilePasskeyStepUpEnvelope as JSON, once per file, for a file with birth_date, sex, phone or address or the register
+    layout (401 step_up_required without it, 401 passkey_step_up_failed for a wrong or used one). Its binding is
+    PII_REVEAL on the nil UUID with the SHA-256 of three lines: employees/export, the columns as sent (or register), and
+    the export_purpose. The access log event records that it was given.
 - name: layout
   in: query
   required: false
@@ -181,6 +204,12 @@ responses:
     $ref: '#/components/responses/Unauthorized'
   '403':
     $ref: '#/components/responses/Forbidden'
+  '429':
+    description: export_busy; as many downloads as may run at once are running. Ask again in a few seconds.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
   '422':
     description: Validation error (`validation`, `export_purpose_required`, or `hr.export.register_as_of_unsupported` when `layout=register` is combined with `as_of`).
     content:

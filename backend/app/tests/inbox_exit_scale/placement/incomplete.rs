@@ -146,8 +146,7 @@ async fn incomplete_placements_keep_list_point_count_facets_and_export_visible(p
                 EmployeeListQuery::default(),
                 ExportPurposeQuery {
                     export_purpose: Some("INTERNAL_REVIEW".into()),
-                    layout: None,
-                    columns: None,
+                    ..Default::default()
                 },
             )
             .await

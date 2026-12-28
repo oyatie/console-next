@@ -7,6 +7,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::fixtures::fixture;
+use crate::support::passkey::file_passkey;
 use crate::support::{employee, principal, query, tenant, user};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -63,6 +64,7 @@ async fn register_layout_writes_the_form_16_columns_and_derives_the_retirement_d
     .await;
     employee(&pool, t.org, "Lee", "E-2", "ACTIVE").await;
 
+    let file = ["employees/export", "register", "AUDIT_RESPONSE"];
     let (file_name, chunks) =
         t.hr.export_employees_csv(
             principal(t.org, hr_user),
@@ -70,7 +72,8 @@ async fn register_layout_writes_the_form_16_columns_and_derives_the_retirement_d
             ExportPurposeQuery {
                 export_purpose: Some("AUDIT_RESPONSE".to_owned()),
                 layout: Some("register".to_owned()),
-                columns: None,
+                passkey: file_passkey(&pool, t.org, hr_user, &file).await,
+                ..Default::default()
             },
         )
         .await
@@ -119,7 +122,7 @@ async fn register_layout_is_refused_to_a_reader_without_manage(pool: PgPool) {
     let export = |layout: &str| ExportPurposeQuery {
         export_purpose: Some("AUDIT_RESPONSE".to_owned()),
         layout: Some(layout.to_owned()),
-        columns: None,
+        ..Default::default()
     };
 
     let Err(err) =
