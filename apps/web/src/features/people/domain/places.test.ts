@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { pathTo, placesNamed, placeTree, type Place } from "./places";
+import { keepPlaces, pathTo, placesNamed, placeTree, type Place } from "./places";
 
 type Entity = components["schemas"]["LegalEntity"];
 const entity = (id: string, name: string, sites: [string, string][]) =>
@@ -38,21 +38,24 @@ test("without the departments (an older server) the tree is entities and workpla
 
 test("a filter changes the numbers and not the rows: a place it empties stays at 0", () => {
   const filtered = { legal_entity: [{ value: "a", count: 2 }], workplace: [{ value: "a2", count: 2 }], departments: [dept("d3", "Sales", null, "a2", 2), dept("d7", "Leavers", null, "a2", 1)] };
-  expect(lines(placeTree(entities, filtered, facets))).toEqual([
+  const tree = placeTree(entities, filtered, keepPlaces(facets, filtered));
+  expect(lines(tree)).toEqual([
     "Alpha 2", "-Seoul 0", "--Sales 0", "---Sales 1 0", "-Busan 2", "--Sales 2", "--Leavers 1",
     "Beta 0", "-Works 0", "-Lent 0",
     "Elsewhere 0",
   ]);
+  // The filter dropped again: the same places in the same order, with one more.
+  expect(pathTo(placeTree(entities, facets, keepPlaces(keepPlaces(facets, filtered), facets)), "d2").map(p => `${p.name} ${p.count}`)).toEqual(["Alpha 9", "Seoul 7", "Sales 6", "Sales 1 4"]);
   // Until the filter's counts are read no number is claimed.
   expect(lines(placeTree(entities, undefined, facets)).slice(0, 4)).toEqual(["Alpha", "-Seoul", "--Sales", "---Sales 1"]);
   // A place the whole list has nobody of may be outside the reader's range: no number is claimed for it.
-  expect(lines(placeTree(entities, filtered, { legal_entity: [{ value: "a", count: 9 }], workplace: [] }))).toContain("Beta");
+  expect(lines(placeTree(entities, filtered, keepPlaces({ legal_entity: [{ value: "a", count: 9 }], workplace: [] }, filtered)))).toContain("Beta");
 });
 
 test("the chosen team stays under its department when a filter empties both", () => {
   // The server keeps the chosen place at 0 and leaves the empty one above it out, so it answers the team without a parent.
   const filtered = { legal_entity: [{ value: "a", count: 2 }], workplace: [{ value: "a2", count: 2 }], departments: [dept("d2", "Sales 1", null, "a1", 0), dept("d3", "Sales", null, "a2", 2)] };
-  const tree = placeTree(entities, filtered, facets);
+  const tree = placeTree(entities, filtered, keepPlaces(facets, filtered));
   expect(pathTo(tree, "d2").map(p => `${p.name} ${p.count}`)).toEqual(["Alpha 2", "Seoul 0", "Sales 0", "Sales 1 0"]);
   expect(lines(tree).filter(line => line.endsWith("Sales 1 0"))).toHaveLength(1);
 });

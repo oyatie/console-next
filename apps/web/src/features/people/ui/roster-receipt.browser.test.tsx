@@ -177,7 +177,7 @@ test("a filter that finds nobody leaves every place where it was, at 0, and the 
   for (const place of ["Alpha", "Seoul", "Sales"]) await dom(page.locator("main label", { has: page.getByRole("checkbox", { name: place }) })).toHaveText(`${place}0`);
 }, 45_000);
 
-test("coming back to the list after a change elsewhere, the sections below the tree are drawn once, in their place", async () => {
+test("coming back to the list after a change elsewhere, the sections below the tree and the chosen place's chip are drawn once, in their place", async () => {
   placed = false;
   await openRoster();
   await page.evaluate(() => (window as unknown as { change: () => Promise<void> }).change());
@@ -186,6 +186,7 @@ test("coming back to the list after a change elsewhere, the sections below the t
     const seen = new Set<string>();
     const look = () => {
       for (const heading of document.querySelectorAll("main section > div:first-child")) seen.add(`${heading.textContent} ${heading.getBoundingClientRect().y}`);
+      for (const chip of document.querySelectorAll("main li:has(> button[aria-label])")) if (chip.checkVisibility({ visibilityProperty: true })) seen.add(`${chip.textContent} ${chip.getBoundingClientRect().right}`);
       requestAnimationFrame(look);
     };
     look();
@@ -194,5 +195,5 @@ test("coming back to the list after a change elsewhere, the sections below the t
   });
   await dom(page.getByRole("checkbox", { name: "Sales" })).toBeVisible();
   const seen = await page.evaluate(() => (window as unknown as { seen: () => string[] }).seen());
-  expect(seen.map(at => at.replace(/ [\d.]+$/, ""))).toEqual([t("people.rail.org"), t("people.rail.empType"), t("people.rail.missing"), t("people.rail.upcoming")]);
+  expect(seen.map(at => at.replace(/ [\d.]+$/, "")).sort()).toEqual([t("people.rail.org"), t("people.rail.empType"), t("people.rail.missing"), t("people.rail.upcoming"), "Sales"].sort());
 }, 45_000);

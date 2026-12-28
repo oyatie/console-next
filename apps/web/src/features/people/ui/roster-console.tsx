@@ -136,7 +136,7 @@ export function RosterConsole({
   // An empty roster waits for that read in the page's loading shape: drawing the console (its rail and stats) and then
   // the first-run panel would pull the page out from under the reader.
   if (emptyFirst && jobsUnread) return <ReadSkeleton layout="list" />;
-  const places = placeTree(entities, r.places, r.whole);
+  const places = placeTree(entities, r.places, r.placesSeen), placesUnread = entitiesQ.isPending || r.placesUnread;
   const openPlace = (id: string) => { find("", false); setFilter({ unit: id }); };
   const chips = narrowings({ ...screen, places, hired });
   const registerMissingCount = r.review.totals.register ?? 0;
@@ -187,11 +187,11 @@ export function RosterConsole({
         ),
         primary: manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined,
       }}
-      find={<div ref={findInputRef} className={s.consoleFind} data-list-find=""><WorklistSearchField label={t("roster.find")} value={q} onChange={text => find(text, false)} onKeyDown={e => { if (e.key === "Enter" && !isImeKey(e)) find(e.currentTarget.value); }} /><RosterNarrowed offers={q ? placesNamed(placeTree(entities, r.everywhere), q) : []} onPlace={openPlace} chips={chips} /></div>}
+      find={<div ref={findInputRef} className={s.consoleFind} data-list-find=""><WorklistSearchField label={t("roster.find")} value={q} onChange={text => find(text, false)} onKeyDown={e => { if (e.key === "Enter" && !isImeKey(e)) find(e.currentTarget.value); }} /><RosterNarrowed unread={Boolean(unit) && placesUnread} offers={q ? placesNamed(placeTree(entities, r.everywhere), q) : []} onPlace={openPlace} chips={chips} /></div>}
       // A phone moves the sort and saved views together to the filter bar, which comes with the read list, so the head keeps one row.
       tools={!isPhone || (Boolean(r.list.error) && !r.list.data) ? <div className={s.consoleDesktopTools}>{!isPhone ? asOfControl : null}{!isPhone ? sortControl : null}{savedViews}</div> : undefined}
       stats={!firstRun ? <StatRow phoneCols={3} label={t("people.stat.label")} items={buildStatItems({ status, review, statusTotals: r.status.totals, registerMissingCount, setFilter })} /> : undefined}
-      rail={!firstRun ? <RosterConsoleRail places={entitiesQ.isPending || r.placesUnread ? undefined : places} facets={r.facets} unit={unit} idsActive={ids.length > 0} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} inProbation={inProbation} addressMissing={addressMissing} registerMissingCount={registerMissingCount} addressMissingCount={addressMissingCount} probationCount={probationCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={chips.length} q={q} status={status} setFilter={setFilter} resetAll={reset} phoneTools={isPhone ? <>{asOfControl}{sortControl}<HiredFilter {...hired} labelled onChange={next => setFilter({ hired: next })} />{savedViews}</> : undefined} /> : undefined}
+      rail={!firstRun ? <RosterConsoleRail places={placesUnread ? undefined : places} facets={r.facets} unit={unit} idsActive={ids.length > 0} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} inProbation={inProbation} addressMissing={addressMissing} registerMissingCount={registerMissingCount} addressMissingCount={addressMissingCount} probationCount={probationCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={chips.length} q={q} status={status} setFilter={setFilter} resetAll={reset} phoneTools={isPhone ? <>{asOfControl}{sortControl}<HiredFilter {...hired} labelled onChange={next => setFilter({ hired: next })} />{savedViews}</> : undefined} /> : undefined}
       indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={q ? [] : CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexTotal key={r.filterKey} total={rangeTotal} shown={displayedRows.length > 0} />} /> : undefined}
       notes={
         <>

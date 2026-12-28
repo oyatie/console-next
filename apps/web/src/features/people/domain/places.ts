@@ -10,14 +10,20 @@ type Department = NonNullable<Facets["departments"]>[number];
 /** `same`: the address of a place this one stands for as well. */
 export type Place = { id: string; same?: string; name: string; count?: number; children: Place[] };
 
-/** `whole`: the counts of the list that at most a place narrows. A place it holds stays when a filter leaves nobody there, at 0, so the rows below hold still. */
-export function placeTree(entities: readonly Entity[], facets: Facets | undefined, whole: Facets | undefined = facets): Place[] {
-  const now = new Map(facets?.departments?.map(d => [d.id, d])), rows = new Map(whole?.departments?.map(d => [d.id, d]));
-  // An emptied department is answered without the one above it, which is empty too: its row in the whole list knows where it belongs.
-  for (const d of now.values()) if (d.count > 0 || !rows.has(d.id)) rows.set(d.id, d);
-  const departments = [...rows.values()];
+/** `now`'s places and those only `before` had: what empties a place, a filter or a change, takes its number and not its row, so the rows below hold still. */
+export function keepPlaces(before: Facets | undefined, now: Facets): Facets {
+  const rows = new Map(before?.departments?.map(d => [d.id, d]));
+  // An emptied department is answered without the one above it, which is empty too: its earlier row knows where it belongs.
+  for (const d of now.departments ?? []) if (d.count > 0 || !rows.has(d.id)) rows.set(d.id, d);
+  const kept = (group: "legal_entity" | "workplace") => [...now[group], ...(before?.[group] ?? []).filter(b => !now[group].some(n => n.value === b.value))];
+  return { legal_entity: kept("legal_entity"), workplace: kept("workplace"), departments: [...rows.values()] };
+}
+
+/** `seen`: every place to draw (keepPlaces); one that `facets` has nobody of stands at 0. */
+export function placeTree(entities: readonly Entity[], facets: Facets | undefined, seen: Facets | undefined = facets): Place[] {
+  const now = new Map(facets?.departments?.map(d => [d.id, d])), departments = seen?.departments ?? [];
   const at = (rows: Facets["workplace"] | undefined, id: string) => rows?.find(r => r.value === id)?.count;
-  const count = (group: "legal_entity" | "workplace", id: string) => at(facets?.[group], id) ?? (facets && at(whole?.[group], id) !== undefined ? 0 : undefined);
+  const count = (group: "legal_entity" | "workplace", id: string) => at(facets?.[group], id) ?? (facets && at(seen?.[group], id) !== undefined ? 0 : undefined);
   const drawn = new Set<string>();
   const place = (d: Department): Place => ({ id: d.id, name: d.name, count: facets && (now.get(d.id)?.count ?? 0), children: departments.filter(x => x.parent_id === d.id).map(place) });
   const tops = (at: (d: Department) => boolean) =>

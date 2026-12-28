@@ -5,6 +5,7 @@ import { cursorPages, get, read } from "../../../lib/query";
 import { allMatchingEmployees } from "../api/matching";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { todayKst } from "../../../lib/pure/today";
+import { keepPlaces } from "../domain/places";
 import { facetQueries, railReviewCounts, reviewCounts, reviewTotals, statusCounts, statusTotals } from "../domain/roster";
 import { orderedQuery, type OrderedRoster } from "../domain/roster-order";
 
@@ -63,14 +64,18 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   // redraw the filter chips under the pointer when the new ones land.
   const probeRead = get("/api/v1/employees/facets", { params: { query: facets.list } });
   const reviewRead = get("/api/v1/employees/facets", { params: { query: facets.review } });
-  // The answer of the list that at most a place narrows, where this visit has read it (never asked for on its own): the
-  // tree's rows. A chosen place leaves the counts of the places as they are.
-  const whole = useQuery({ ...get("/api/v1/employees/facets", { params: { query: facetQueries({ status: "current", review: [], unit: f.unit, asOf: f.asOf }, today).list as FacetQuery } }), enabled: false, placeholderData: keepPreviousData }).data;
   const probe = useFreshOnArrival(useQuery({ ...probeRead, enabled: windowSettled }), probeRead);
   const review = useFreshOnArrival(useQuery({ ...reviewRead, enabled: windowSettled }), reviewRead);
   // The tree keeps its places while a new filter's counts load: rows leaving and coming back would move it under the pointer.
   const [places, setPlaces] = useState(probe.data);
-  if (probe.data && places !== probe.data) setPlaces(probe.data);
+  // Every place a visit has drawn for the day it looks at, the emptied ones included (keepPlaces).
+  const [seen, setSeen] = useState<{ asOf: typeof f.asOf; places: Parameters<typeof keepPlaces>[0] }>({ asOf: f.asOf, places: probe.data });
+  if (probe.data && places !== probe.data) {
+    setPlaces(probe.data);
+    setSeen({ asOf: f.asOf, places: keepPlaces(seen.asOf === f.asOf ? seen.places : undefined, probe.data) });
+  }
+  const [placesRead, setPlacesRead] = useState(false);
+  if (!placesRead && (probe.data || probe.isError)) setPlacesRead(true);
   // A typed name narrows every count, so the places it names are counted without it: what the list held before it was typed.
   const unnamed = get("/api/v1/employees/facets", { params: { query: facetQueries({ ...f, q: undefined, sort: undefined }, today, soonDays).list as FacetQuery } });
   const everywhere = useQuery({ ...unnamed, enabled: windowSettled && Boolean(f.q) }).data;
@@ -97,9 +102,9 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
     railCounts: windowSettled ? railReviewCounts(review.data?.review) : { inProbation: undefined, addressMissing: undefined },
     facets: windowSettled ? probe.data : undefined,
     places,
-    whole,
+    placesSeen: seen.places,
     /** The counts have not answered on this visit: a tree drawn before them would grow by the departments they bring. */
-    placesUnread: !places && !probe.isError,
+    placesUnread: !placesRead,
     everywhere: f.q ? everywhere : undefined,
     reviewFacets: windowSettled ? review.data : undefined,
     query,
