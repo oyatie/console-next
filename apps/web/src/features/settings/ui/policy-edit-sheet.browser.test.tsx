@@ -193,13 +193,15 @@ test("a day that has become too early since the effect was shown is refused wher
   const { sheet, sent } = await serve("", { late: true });
   await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("60");
   await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
-  await sheet.getByRole("textbox", { name: t("settingsHub.policy.effectiveFrom") }).fill("2026-12-29");
+  const day = sheet.getByRole("textbox", { name: t("settingsHub.policy.effectiveFrom") });
+  await day.fill("2026-12-29");
   await sheet.getByRole("button", { name: t("settingsHub.policy.dryRun") }).click();
   await expect(sheet.getByText(t("settingsHub.policy.startsAt", { date: fmtDateTime(TOMORROW) }))).toBeVisible();
   await sheet.locator('button[type="submit"]').click();
   const tooSoon = sheet.getByText(t("settingsHub.error.setting_loosening_too_soon", { earliest: fmtDateTime(LATER) }));
   await expect(tooSoon).toBeVisible();
-  await sheet.getByRole("textbox", { name: t("settingsHub.policy.effectiveFrom") }).fill("2026-12-30");
+  await day.fill("2026-12-30");
+  await day.blur();
   await expect(tooSoon, "the corrected day is not refused").toHaveCount(0);
   expect(sent.changes).toHaveLength(1);
 }, 30_000);
