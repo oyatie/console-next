@@ -75,9 +75,9 @@ const getPhoneSnapshot = () =>
 const getPhoneServerSnapshot = () => false;
 
 export function RosterConsole({
-  manage, notice, actions, tabs, screen,
+  manage, notice, actions, tickedActions, tabs, screen,
 }: {
-  manage: boolean; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
+  manage: boolean; notice?: ReactNode; actions?: ReactNode; tickedActions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
 }) {
   const {
     contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate = today, status, review, inProbation = false, addressMissing = false, unit, ids, hired = {} as Hired,
@@ -237,7 +237,7 @@ export function RosterConsole({
               {...(manage && {
                 selection: sel, onSelectionChange: setSel,
                 countUnit: "person" as const,
-                selectionActions: <RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} setup={access.data?.phase === "SETUP"} />,
+                selectionActions: <><RosterBulk sel={sel} rows={displayedRows} total={total} query={r.query} onClear={setSel} setup={access.data?.phase === "SETUP"} />{tickedActions}</>,
               })}
             />
           </div>

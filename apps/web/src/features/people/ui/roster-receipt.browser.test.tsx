@@ -3,8 +3,8 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect as dom, type Browser, type Page, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, test } from "vitest";
-import { loadCatalog } from "@console/i18n";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
@@ -92,3 +92,47 @@ test("somebody already typing elsewhere keeps the focus when the list comes late
   await page.keyboard.type("d");
   await dom(find).toHaveValue("word");
 });
+
+test("nothing outside the list and its bar moves while people are ticked, and the bar downloads the ticked ones", async () => {
+  const people = Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE" }));
+  const answers: Record<string, unknown> = {
+    "/api/v1/me/authz": { capabilities: [{ feature: "excel_download", permission: "allow", branch_scope: { kind: "all" }, org_wide: true, scoped: false }] },
+    "/api/v1/employees": { total: 12, next_cursor: null, items: people },
+    "/api/v1/employees/facets": { total: 12, status: [{ value: "ACTIVE", count: 12 }], employment_type: [], review: {} },
+  };
+  await page.route("**/api/v1/**", route => {
+    const json = answers[new URL(route.request().url()).pathname];
+    return json ? route.fulfill({ json }) : route.fallback();
+  });
+  await page.goto(address());
+  const download = page.getByRole("button", { name: t("roster.export"), exact: true }), bar = page.locator("[data-selection-bar]");
+  await dom(download).toBeEnabled();
+  const tick = (row: RegExp) => page.getByRole("grid").getByRole("row", { name: row }).locator("label", { has: page.getByRole("checkbox") }).click();
+  /** Each control outside the list and its bar, with where it stands and how wide it is. */
+  const controls = () => page.locator("main").evaluate(main => [...main.querySelectorAll("a, button, input")]
+    .filter(el => el.checkVisibility() && !el.closest("[role=grid], [data-selection-bar]"))
+    .map(el => { const { x, y, width } = el.getBoundingClientRect(); return `${el.getAttribute("aria-label") ?? el.textContent} ${x} ${y} ${width}`; }));
+  const before = await controls();
+  expect(before.some(control => control.startsWith(t("roster.export")))).toBe(true);
+  for (const name of ["Person 3", "Person 4"]) {
+    await tick(new RegExp(name));
+    await dom(bar).toBeVisible();
+    expect(await controls(), `${name} ticked`).toEqual(before);
+  }
+  // Ten more: the count grows a digit.
+  for (const { name } of people.filter((_, i) => i !== 3 && i !== 4)) await tick(new RegExp(`${name}\\b`));
+  expect(await controls(), "everybody ticked").toEqual(before);
+  await bar.getByRole("button", { name: t("uiLongTable.selection.clear") }).click();
+  expect(await controls(), "nobody ticked").toEqual(before);
+
+  await tick(/Person 5/);
+  const dialog = page.getByRole("dialog", { name: t("roster.export.title") });
+  await bar.getByRole("button", { name: t("roster.export"), exact: true }).click();
+  await dom(dialog.getByRole("button", { name: t("roster.export.ticked", { count: 1 }), exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dom(dialog).toBeHidden();
+  // The head's own download stands for the list as filtered, whoever is ticked.
+  await download.first().click();
+  await dom(dialog.getByRole("button", { name: t("roster.export.commit", { count: 12 }), exact: true })).toBeVisible();
+  await dom(dialog.getByText(t("roster.export.whom"))).toHaveCount(0);
+}, 30_000);

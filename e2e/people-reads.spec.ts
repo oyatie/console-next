@@ -105,7 +105,7 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   // The next download starts from the last purpose and takes the ticked person alone; a phone number in it takes the passkey.
   await filtered.getByRole("row", { name: /RD-0002/ }).locator("label", { has: admin.getByRole("checkbox") }).click();
   const takeOne = ko["roster.export.ticked"].replace("{count, number}", "1");
-  await admin.getByRole("button", { name: takeOne, exact: true }).click();
+  await admin.locator("[data-selection-bar]").getByRole("button", { name: ko["roster.export"], exact: true }).click();
   await expect(purpose).toHaveValue("INTERNAL_REVIEW");
   await dialog.getByText(ko["roster.columns.title"], { exact: true }).click();
   await dialog.getByText(ko["import.target.phone"], { exact: true }).click();
