@@ -172,7 +172,7 @@ test("OperatorConsolePanel uses secondary revoke trigger and TenantConsolePanel 
 
   const tenantHtml = render(
     <TenantConsolePanel
-      org={org}
+      org={{ ...org, audit_rows_late_days: 5, audit_rows_days_left: 2 }}
       health={{
         id: org.id,
         slug: org.slug,
@@ -196,6 +196,7 @@ test("OperatorConsolePanel uses secondary revoke trigger and TenantConsolePanel 
     />,
   );
   expect(tenantHtml).toContain(t("tenants.section.code"));
+  expect(tenantHtml).toContain(t("tenants.auditRows.waits", { days: 5, left: 2 }));
   expect(tenantHtml).toContain(t("opsRecovery.title"));
   expect(tenantHtml).toContain(t("tenants.panel.healthWorkOrders"));
   expect(tenantHtml).toContain(t("tenants.status.suspend", { org: org.name }));
