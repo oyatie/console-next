@@ -6,7 +6,7 @@ import { AccountLinkContent as AccountLinkCard } from "./account-link-content";
 
 const state = vi.hoisted(() => ({
   hasLinked: true,
-  linked: { id: "account", display_name: "김하나", roles: [] },
+  linked: { id: "account", display_name: "김하나", is_active: true, roles: [] },
   waiting: [] as object[],
   error: undefined as unknown,
   run: undefined as undefined | ((input: { id: string; employeeId: string | null; requestId?: string }) => Promise<unknown>),
