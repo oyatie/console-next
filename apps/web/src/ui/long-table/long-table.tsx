@@ -180,6 +180,13 @@ export function LongTable<R>(p: {
   const selected = sel ? shownKeys(sel, loaded) : NONE;
   // The last tick was taken off in the rows, where the next press may follow at once.
   const [emptied, setEmptied] = useState(false);
+  // The bar that comes with the first tick may lie over the row it was put on: a phone, a list with no line under it.
+  const ticks = sel?.kind === "ids" ? sel.ids.size : undefined;
+  const ticksBefore = useRef(ticks);
+  useLayoutEffect(() => {
+    if (ticksBefore.current === 0 && ticks === 1) grid.current?.querySelector("[data-row-id][data-selected]")?.scrollIntoView({ block: "nearest" });
+    ticksBefore.current = ticks;
+  }, [ticks]);
   const toggleLabel = t("uiLongTable.selection.toggleAll", { count: loaded.length, unit: p.countUnit ?? "item" });
   const titleId = (r: R) => `${captionId}-${encodeURIComponent(p.rowId(r))}-title`;
   // Action cells delegate focus to their controls, including when collapsed into a card.

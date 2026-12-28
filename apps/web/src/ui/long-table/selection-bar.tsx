@@ -33,7 +33,7 @@ export function SelectionBar({
   if (count === 0 && !stays) return null;
   const offerAll = sel.kind === "ids" && hasMore && total !== undefined && sel.ids.size === loaded && total > loaded;
   return (
-    <div className={css.selection}>
+    <div className={css.selection} data-selection-bar="">
       <span role="status">
         {sel.kind === "all"
           ? t("uiLongTable.selection.all", { count, excluded: sel.excluded.size, unit })

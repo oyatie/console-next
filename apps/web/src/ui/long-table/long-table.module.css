@@ -20,6 +20,11 @@
   div:has(> .selection) { padding-bottom: calc(var(--control-h) + var(--space-2) * 2); }
   :global(html):has(.selection) { scroll-padding-bottom: calc(var(--phone-nav-clear) + var(--control-h) + var(--space-2) * 2); }
 }
+/* As high as a list's summary foot, whose place it takes (ListSummaryFooter). */
+@media (min-width: 1024px) {
+  .selection { min-height: calc(var(--control-h) + var(--space-1) * 2); padding-block: var(--space-1); }
+  :global(:is(html, #main)):has(.selection) { scroll-padding-bottom: calc(var(--control-h) + var(--space-1) * 2); }
+}
 .table { max-height: min(70dvh, calc(var(--row-h) * 16)); overflow: auto; scroll-padding-top: var(--row-h); outline: none; border-top: 1px solid var(--border); }
 .head { background: var(--surface-2); pointer-events: auto; }
 .head .th { background: var(--surface-2); }
