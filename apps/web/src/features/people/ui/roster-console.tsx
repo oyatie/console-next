@@ -12,6 +12,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { isImeKey } from "../../../lib/pure/ime";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { unitPath } from "../../../reference/org/present";
@@ -105,6 +106,7 @@ export function RosterConsole({
   const [followedCancel, setFollowedCancel] = useState(false);
   if (cancelling && !followedCancel) setFollowedCancel(true);
   const { peopleAccess } = route.useRouteContext();
+  const handsOutLogins = useCan()("user_manage", "tenant");
   const canUnplaced = Boolean(access.data && accessRefusal(access.data, peopleAccess.unplaced) === null);
   const entitiesQ = useQuery(entitiesRef);
   const unitsQ = useQuery(unitsQuery);
@@ -281,7 +283,7 @@ export function RosterConsole({
         <>
           <PeopleJump />
           {manage && search.bulk === "paste" ? <Suspense fallback={null}><BulkSheet source={{ paste: "" }} onClose={closePaste} onDone={bulkDone} /></Suspense> : null}
-          {manage && search.bulk === "logins" ? <Suspense fallback={null}><LoginsOfList query={r.query} total={total} onClose={closePaste} /></Suspense> : null}
+          {handsOutLogins && search.bulk === "logins" ? <Suspense fallback={null}><LoginsOfList query={r.query} total={total} onClose={closePaste} /></Suspense> : null}
           <Dialog open={colsOpen} title={t("roster.columns.title")} size="sm" onClose={() => setColsOpen(false)}>
             <ConsoleColumnsBody shown={view.shown} onChange={view.set} onClose={() => setColsOpen(false)} />
           </Dialog>
