@@ -4,7 +4,7 @@ operationId: listEmployeeContracts
 summary: Contract history of an employee (EMP-MODEL G1)
 description: Every recorded contract row, newest start first, including rows a later correction superseded
   (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). This takes
-  employee_directory_manage over the person; the wage and its unit are null (pay_withheld) without the payroll right.
+  employee_directory_manage over the person; the wage and its unit are left out (pay_withheld) without the payroll right.
   Each read leaves an access log row.
 security:
 - bearerAuth: []
@@ -23,12 +23,17 @@ responses:
           type: object
           required: [items]
           properties:
+            pay_editable:
+              type: boolean
+              description: >-
+                Whether the reader may state a pay here: none is recorded yet, or they hold the payroll right over
+                this person.
             items:
               type: array
               items:
                 type: object
-                required: [id, kind, start_date, end_date, wage_won, pay_unit, weekly_minutes, supersedes_id,
-                  superseded_by, in_force, created_at]
+                required: [id, kind, start_date, end_date, weekly_minutes, supersedes_id, superseded_by,
+                  in_force, created_at]
                 properties:
                   id:
                     $ref: '#/components/schemas/Uuid'
@@ -42,16 +47,22 @@ responses:
                     type: [string, 'null']
                     format: date
                   wage_won:
-                    type: [integer, 'null']
+                    type: integer
                     format: int64
                   pay_unit:
-                    type: [string, 'null']
-                    enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                    type: string
+                    enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
                   pay_withheld:
                     type: boolean
                     description: >-
                       A pay is recorded and the reader does not hold the payroll right over this person, nor is it
                       their own record; the amount and its unit are left out. Absent otherwise.
+                  pay_undetermined:
+                    type: boolean
+                    description: >-
+                      A labour contract recorded without a wage, because none carries over from the contract before it
+                      and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll
+                      right corrects it. Absent otherwise.
                   weekly_minutes:
                     type: [integer, 'null']
                   daily_minutes:

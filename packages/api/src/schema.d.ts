@@ -5773,7 +5773,7 @@ export interface paths {
         };
         /**
          * Contract history of an employee (EMP-MODEL G1)
-         * @description Every recorded contract row, newest start first, including rows a later correction superseded (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). This takes employee_directory_manage over the person; the wage and its unit are null (pay_withheld) without the payroll right. Each read leaves an access log row.
+         * @description Every recorded contract row, newest start first, including rows a later correction superseded (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). This takes employee_directory_manage over the person; the wage and its unit are left out (pay_withheld) without the payroll right. Each read leaves an access log row.
          */
         get: operations["listEmployeeContracts"];
         put?: never;
@@ -18209,7 +18209,7 @@ export interface components {
             /** @description Command refusal code when can_decide is false; absent when allowed. */
             cannot_reason?: string;
         };
-        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, dispatch_offer, and people_review (id: unplaced or register, the people a counted row stands for). Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
+        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, dispatch_offer, payroll_employee (a person's pay page), and people_review (id: unplaced or register, the people a counted row stands for). Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
         ActionInboxLink: {
             /** @description Canonical source-object kind. Registered values include approval_run, work_order, support_ticket, dispatch_offer, and people_review; other strings are forward-compatible but inert. */
             kind: string;
@@ -49528,6 +49528,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Whether the reader may state a pay here: none is recorded yet, or they hold the payroll right over this person. */
+                        pay_editable?: boolean;
                         items: {
                             id: components["schemas"]["Uuid"];
                             /** @enum {string} */
@@ -49537,11 +49539,13 @@ export interface operations {
                             /** Format: date */
                             end_date: string | null;
                             /** Format: int64 */
-                            wage_won: number | null;
-                            /** @enum {string|null} */
-                            pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            wage_won?: number;
+                            /** @enum {string} */
+                            pay_unit?: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                             /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
                             pay_withheld?: boolean;
+                            /** @description A labour contract recorded without a wage, because none carries over from the contract before it and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll right corrects it. Absent otherwise. */
+                            pay_undetermined?: boolean;
                             weekly_minutes: number | null;
                             daily_minutes?: number | null;
                             scheduled_days_per_week?: number | null;
@@ -49584,7 +49588,7 @@ export interface operations {
                     end_date?: string | null;
                     /**
                      * Format: int64
-                     * @description Stated together with pay_unit, or both omitted. Omitted, the recorded pay stays - that of the corrected row, of the contract running before the new one, or of the profile while there is no contract. A first pay may be stated by whoever keeps the record; once one is recorded, stating it needs the payroll right over the person (403 pay_right_required, whatever the amount).
+                     * @description Stated together with pay_unit, or both omitted. Omitted, the recorded pay stays - that of the corrected row, of the contract in force up to the day before the new one starts if hours and kind stay the same, or of the profile while there is no contract. If none of them applies, a contract by somebody without the payroll right is recorded without a wage (pay_undetermined). A first pay may be stated by whoever keeps the record; once one is recorded, stating another needs the payroll right over the person (403 pay_right_required, whatever the amount).
                      */
                     wage_won?: number;
                     /** @enum {string} */
@@ -49616,11 +49620,13 @@ export interface operations {
                         /** Format: date */
                         end_date: string | null;
                         /** Format: int64 */
-                        wage_won: number | null;
-                        /** @enum {string|null} */
-                        pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                        wage_won?: number;
+                        /** @enum {string} */
+                        pay_unit?: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                         /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
                         pay_withheld?: boolean;
+                        /** @description A labour contract recorded without a wage, because none carries over from the contract before it and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll right corrects it. Absent otherwise. */
+                        pay_undetermined?: boolean;
                         weekly_minutes: number | null;
                         daily_minutes?: number | null;
                         scheduled_days_per_week?: number | null;
@@ -49650,11 +49656,13 @@ export interface operations {
                         /** Format: date */
                         end_date: string | null;
                         /** Format: int64 */
-                        wage_won: number | null;
-                        /** @enum {string|null} */
-                        pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                        wage_won?: number;
+                        /** @enum {string} */
+                        pay_unit?: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                         /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
                         pay_withheld?: boolean;
+                        /** @description A labour contract recorded without a wage, because none carries over from the contract before it and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll right corrects it. Absent otherwise. */
+                        pay_undetermined?: boolean;
                         weekly_minutes: number | null;
                         daily_minutes?: number | null;
                         scheduled_days_per_week?: number | null;

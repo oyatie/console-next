@@ -60,6 +60,7 @@ properties:
     - home_branch_review
     - unplaced
     - contract_renewal
+    - contract_pay
     - period_unlock
     - grant_notice
     - account_security
