@@ -1,11 +1,9 @@
 import { type KeyboardEvent, lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
-import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, passkeyAutofill, redeemOtp, session } from "@console/api";
+import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, OTP_LENGTH, passkeyAutofill, redeemOtp, session } from "@console/api";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
-import { OTP_LENGTH, OTP_GROUP_LENGTH } from "@console/api";
-export { OTP_LENGTH } from "@console/api";
+import { fmtDateTime } from "@console/i18n/format";
 import { signInError } from "../lib/refusal";
 import { Banner } from "../ui/banner/banner";
 import { Button, Form } from "../ui/button/button";
@@ -17,6 +15,7 @@ import { IDLE_EXPIRED } from "./idle";
 import { autofillPaused, rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
 import { chunk } from "../lib/chunk-guard";
+import { codeRecovery, datedCode, normalizeOtp, passkeyRecovery, type Recovery } from "./otp";
 import { shutOut } from "./session-recovery";
 
 const RecoveryLoginBody = lazy(() => chunk(import("./LoginRecovery")).then((m) => ({ default: m.RecoveryLoginBody })));
@@ -24,28 +23,6 @@ const RecoveryLoginBody = lazy(() => chunk(import("./LoginRecovery")).then((m) =
 export { SetupPasskey } from "./SetupPasskey";
 
 const loginRoute = getRouteApi("/login");
-
-/** Canonicalize 10-char Crockford OTPs (which hold no O, I or L: read as the digits they look like); keep case-sensitive `cop_` operator tokens and legacy short codes intact. */
-export const normalizeOtp = (text: string) => {
-  const raw = text.replace(/\s/g, "");
-  if (raw.startsWith("cop_")) return raw;
-  const symbols = raw.replaceAll("-", "");
-  if (symbols.length < OTP_LENGTH) return raw;
-  const folded = symbols.toUpperCase().slice(0, OTP_LENGTH).replaceAll("O", "0").replace(/[IL]/g, "1");
-  return `${folded.slice(0, OTP_GROUP_LENGTH)}-${folded.slice(OTP_GROUP_LENGTH)}`;
-};
-
-/** Where to turn after a failed sign-in: a rejected code, or no passkey on this device. */
-type Recovery = "code" | "passkey" | null;
-const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 && !datedCode(e) ? "code" : null);
-/** The right code on the wrong day: used before, so that whoever holds the slip notices somebody else's sign-in, or its first day is still ahead. */
-const datedCode = (e: unknown) => {
-  if (!(e instanceof ApiError)) return null;
-  const { used_at: used, starts_at: starts } = e.details;
-  if (e.code === "code_used" && typeof used === "string") return t("auth.login.codeUsed", { at: fmtDateTime(used) });
-  return e.code === "code_not_started" && typeof starts === "string" ? t("auth.login.codeNotStarted", { at: fmtDate(starts) }) : null;
-};
-const passkeyRecovery = (e: unknown): Recovery => (signInError(e) === null ? "passkey" : null);
 
 /**
  * The browser's passkey autofill on the sign-in ID field (LS-C38, decisions #33): one conditional request from mount,
