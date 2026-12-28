@@ -229,7 +229,7 @@ function TenantsConsolePage({
         </>
       }
       list={
-        <div ref={tableRef} id="tenants-list" className={s.tableWrap}>
+        <div ref={tableRef} id="tenants-list" className={`${s.tableWrap} ${s.customers}`}>
           {empty ? (
             <EmptyState
               title={t("tenants.empty.title")}

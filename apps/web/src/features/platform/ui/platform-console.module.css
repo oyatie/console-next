@@ -72,9 +72,9 @@
   }
 }
 
-/* Beside an open record, which shows both dates itself, the dates make room for the customers' names. */
+/* Beside an open record, which shows both dates itself, the last two columns make room for the customers' names. */
 @container list-table (480px < width < 720px) {
-  .tableWrap :global(.wide-only) {
+  .customers :is(th, td):is(:nth-child(5), :nth-child(6)) {
     display: none;
   }
 }
