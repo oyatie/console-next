@@ -747,6 +747,24 @@ test("no test outside the exclusive group signs in with the password of console_
   assert.deepEqual(files.filter(file => !group.includes(`binary(${file.match(/\/tests\/([^/.]+)\.rs$/)?.[1]})`)), []);
 });
 
+test("no test changes a role of the server outside the exclusive group, also in a run by hand", () => {
+  // Nextest looks for its settings beside the workspace; without them there is no group, and no word about it.
+  const config = readFileSync(new URL("../backend/.config/nextest.toml", import.meta.url), "utf8");
+  assert.equal(config, readFileSync(new URL("../.config/nextest.toml", import.meta.url), "utf8"));
+  const group = config.split("[[profile.default.overrides]]")[1].split("[profile.ci]")[0];
+  // Whoever migrates as console_app changes that role too; the job queue's own setup does not. A role with a name of its own is nobody else's.
+  const changes = source => /\b(?:ALTER|DROP) ROLE (?:console_|%I)|\b(?:GRANT|REVOKE) console_\w+ (?:TO|FROM)\b/.test(source)
+    || (source.includes("SET SESSION AUTHORIZATION console_app") && /migrator|sqlx::migrate/i.test(source));
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const files = spawnSync("git", ["ls-files", "-z", "backend/*.rs"], { cwd: root, encoding: "utf8" }).stdout.split("\0").filter(Boolean)
+    .map(file => [file, readFileSync(path.join(root, file), "utf8")]).filter(([, source]) => source.includes("sqlx") && changes(source));
+  assert.ok(files.length >= 10, "the search no longer finds the tests it is for");
+  // shortcut: one test named in the group covers its file, look at each function once a file has a second such test.
+  const outside = files.filter(([file, source]) => !group.includes(`binary(${file.match(/\/tests\/([^/.]+)/)?.[1]})`)
+    && ![...source.matchAll(/\bfn (\w+)/g)].some(([, name]) => group.includes(name)));
+  assert.deepEqual(outside.map(([file]) => file), []);
+});
+
 test("PostgreSQL provisioning exports matching random fixture credentials and refuses initialization failures", () => {
   const job = yaml.load(readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8")).jobs["db-tests"];
   const init = job.steps.find(step => step.name === "Provision PostgreSQL test roles");
