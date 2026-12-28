@@ -7,7 +7,7 @@
 //! already leaves that amount out, so the rest of the line is paid. Holds no
 //! account number: the transfer file opens the sealed accounts at generation.
 
-use console_refdata::bank::{Doubt, check};
+use console_refdata_domain::bank::{Doubt, check};
 use serde::Serialize;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;

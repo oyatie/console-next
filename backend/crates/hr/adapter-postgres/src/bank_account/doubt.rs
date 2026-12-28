@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Which stored accounts name one bank and carry the code of another, or a code on no list. They
 //! stay as they are: whoever may edit the account is told, and decides.
-use console_refdata::bank::check;
+use console_refdata_domain::bank::check;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 

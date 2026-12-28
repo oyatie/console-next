@@ -9,7 +9,7 @@
     },
     {
       "name": "official-bank-codes",
-      "path": "backend/crates/refdata/lists/data/bank-2026-12-28.json",
+      "path": "backend/crates/refdata/domain/data/bank-2026-12-28.json",
       "pattern": "\"[^\"\\r\\n]*\"",
       "reason": "Published Korean names of banks with their everyday and former names, and examples of how people write them; this dated reference list is Korean-language data.",
       "source": "https://www.data.go.kr/data/15163980/fileData.do"

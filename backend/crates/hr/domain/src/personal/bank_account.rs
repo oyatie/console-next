@@ -4,7 +4,7 @@
 //! shown only as its bank and last four digits unless revealed. `Debug` is redacted.
 //!
 //! A code is checked for its shape only, since a new bank is not on the bundled list yet
-//! (`console_refdata::bank`), and a number for digits and a length any bank issues.
+//! (`console_refdata_domain::bank`), and a number for digits and a length any bank issues.
 // shortcut: no per-bank length rule, as no sourced table exists here; add one when a bank publishes it.
 
 use console_kernel_core::KernelError;

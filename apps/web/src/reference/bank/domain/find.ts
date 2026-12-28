@@ -11,7 +11,7 @@ const key = (text: string) => text.normalize("NFC").toLowerCase().replace(/[^\p{
 /**
  * Every bank `text` may mean: none when it is not known, more than one when the person has to choose. The name
  * of a bank that was merged away finds none, as its accounts may have moved. The same answers as
- * the server's `bank::find` (backend/crates/refdata/lists/src/bank.rs), on the list already read.
+ * the server's `bank::find` (backend/crates/refdata/domain/src/bank.rs), on the list already read.
  */
 export function findBanks<B extends BankCode>(list: readonly B[], text: string): B[] {
   const wanted = key(text);

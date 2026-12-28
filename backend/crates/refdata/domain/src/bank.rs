@@ -30,7 +30,7 @@ struct Entry<'a> {
 /// The web's `findBanks` runs the file's examples too, so both answer alike.
 const FILE: &str = include_str!("../data/bank-2026-12-28.json");
 
-pub(crate) static CODES: LazyLock<Vec<Code>> = LazyLock::new(|| {
+pub static CODES: LazyLock<Vec<Code>> = LazyLock::new(|| {
     // Bundled with the program: the tests count its entries, so an unreadable file never ships.
     serde_json::from_str::<File>(FILE)
         .map(|file| file.codes)

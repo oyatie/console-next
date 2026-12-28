@@ -3,7 +3,7 @@
 //! and updates the sealed row in place; the readiness flag payroll reads follows the account.
 use console_hr_domain::personal::bank_account::SealedAccount;
 use console_kernel_core::KernelError;
-use console_refdata::bank::check;
+use console_refdata_domain::bank::check;
 use sqlx::{Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
