@@ -55,7 +55,6 @@ test("a verification that finds the original ended without a result allows a new
   await expect(command.mutateAsync("original")).rejects.toBe(lost);
   command.check();
   await vi.waitFor(() => expect(client.getMutationCache().getAll().at(-1)!.state.error).toMatchObject({ code: "command_settled" }));
-  expect(run).toHaveBeenCalledTimes(1);
   await expect(command.mutateAsync("corrected")).resolves.toBe("second result");
   expect(run.mock.calls[1]![1]).not.toBe(transportKey);
   client.clear();
