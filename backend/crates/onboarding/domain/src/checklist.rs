@@ -315,3 +315,7 @@ pub fn checklist(f: &SetupFacts) -> Checklist {
 #[cfg(test)]
 #[path = "checklist_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "checklist_logins_tests.rs"]
+mod logins_tests;
