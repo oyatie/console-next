@@ -116,6 +116,31 @@ async fn undoing_a_colleagues_import_leaves_ones_own_line_as_imported(pool: PgPo
     assert_eq!(i.count(FLAGGED).await, 0);
 }
 
+/// A new name on the person, before it is copied onto their employment record.
+async fn rename(i: &Importer, employee: Uuid, name: &str) {
+    let mut tx = i.owner.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let written = sqlx::query(
+        "INSERT INTO person_revisions (org_id, person_id, version, command_id, actor_id, payload_digest, attributes, receipt) \
+         SELECT b.org_id, b.person_id, COALESCE(max(r.version), 0) + 1, gen_random_uuid(), $3, \
+                decode(repeat('00', 32), 'hex'), jsonb_build_object('legal_name', $4::text), '{}' \
+         FROM employee_person_bindings b LEFT JOIN person_revisions r USING (org_id, person_id) \
+         WHERE b.org_id = $1 AND b.employee_id = $2 GROUP BY b.org_id, b.person_id",
+    )
+    .bind(i.org())
+    .bind(employee)
+    .bind(i.f.principal.user_id.as_uuid())
+    .bind(name)
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    assert_eq!(written.rows_affected(), 1);
+    tx.commit().await.unwrap();
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn whoever_decides_an_undo_leaves_their_own_line_beside_the_one_of_who_asked(pool: PgPool) {
     let i = importer(pool).await;
@@ -155,10 +180,17 @@ async fn whoever_decides_an_undo_leaves_their_own_line_beside_the_one_of_who_ask
         .decide_change_request(decider, asked.request_id.unwrap(), decision, holders)
         .await
         .unwrap();
-    // Everybody who opens the run reads whose lines are still to be changed.
+    // Everybody who opens the run reads whose lines are still to be changed, by the name they go by now.
+    rename(&i, ids[0], "Present Person").await;
     let record_of_run = i.f.hr.import_run(i.f.principal.clone(), run).await.unwrap();
-    let left: Vec<Uuid> = record_of_run.rollback.left.iter().map(|p| p.id).collect();
-    assert_eq!(left, [ids[0], ids[1]]);
+    let left = (record_of_run.rollback.left.iter()).map(|p| (p.id, p.name.as_deref()));
+    assert_eq!(
+        left.collect::<Vec<_>>(),
+        [
+            (ids[1], Some("Deciding Person")),
+            (ids[0], Some("Present Person"))
+        ]
+    );
     let mut positions = Vec::new();
     for id in ids {
         positions.push(record(&i, id).await["position"].clone());
