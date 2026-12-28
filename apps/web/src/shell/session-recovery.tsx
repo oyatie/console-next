@@ -6,7 +6,6 @@ import { refresh, session } from "@console/api";
 import { t } from "@console/i18n";
 import { read } from "../lib/query";
 import { QueryState } from "../lib/react/query-state";
-import { heldSession } from "../lib/react/session";
 import { streamReady } from "../lib/live/session-stream";
 
 /** No protected region mounts before restoration and the current principal's stream. */
@@ -19,7 +18,7 @@ export function SessionRecovery({ children }: { children: ReactNode }) {
     ...read("/api/v1/auth/token/refresh", async () => {
       if (!(await refresh())) {
         const { href } = router.state.location;
-        await router.navigate({ to: "/login", search: heldSession() || href === "/" ? {} : { next: href } });
+        await router.navigate({ to: "/login", search: session.held || href === "/" ? {} : { next: href } });
         return false;
       }
       await streamReady();

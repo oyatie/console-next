@@ -127,6 +127,7 @@ export const languageHeader = () => acceptLanguage;
 let passkeySetupRequired = false;
 let privacyConsentAccepted = false;
 let handoverOf: string | null = null;
+let held = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -228,6 +229,10 @@ export const session = {
   get claims() {
     return claims;
   },
+  /** This page has held a session: without one now somebody signed out, and its address is not for whoever signs in next. */
+  get held() {
+    return held;
+  },
   /**
    * Where this session belongs, from the token's own authority and the server's passkey state.
    * "enroll": a one-time-code session that still has to register a passkey. "app": a passkey session.
@@ -247,6 +252,7 @@ export const session = {
   },
   set(pair: TokenPair | null) {
     accessToken = pair?.access_token ?? null;
+    held ||= pair !== null;
     claims = decode(accessToken);
     passkeySetupRequired = pair?.requires_passkey_setup ?? false;
     privacyConsentAccepted = pair?.privacy_consent_accepted === true;
