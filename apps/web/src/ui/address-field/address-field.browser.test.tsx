@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { AxeBuilder } from "@axe-core/playwright";
-import { chromium, expect as dom, type Browser, type Page } from "@playwright/test";
+import { expect as dom, type Browser, type Page } from "@playwright/test";
 import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { browserEngine } from "../../lib/browser-test";
 import { pickerTestServer } from "../server-picker/browser-test";
 
 const ROAD = "12 Hanbit-ro, Pyeongtaek-si, Gyeonggi-do", TYPED = "Gyeonggi-do Pyeongtaek-si Hanbit-ro 12";
@@ -34,7 +35,7 @@ beforeAll(async () => {
     }
     createRoot(document.getElementById('root')).render(h(Form));
   `);
-  browser = await chromium.launch();
+  browser = await browserEngine().launch();
   page = await (await browser.newContext()).newPage();
   page.setDefaultTimeout(8_000);
 }, 60_000);

@@ -164,7 +164,7 @@ export function DayConsoleView() {
               value={asked}
               onChange={nextDate => go({ date: nextDate, month: undefined })}
               // What cannot be read as a date changes nothing: left, the field shows the day again.
-              field={<DateInput label={t("uiDate.calendar.label")} value={asked} displayFormat="weekday" showErrors={false} onChange={next => next && go({ date: next, month: undefined })} />}
+              field={<DateInput label={t("uiDate.calendar.label")} value={asked} displayFormat="weekday" showErrors={false} onChange={(next, entered) => next && entered && go({ date: next, month: undefined })} />}
             />
             <ScopePicker
               compact
