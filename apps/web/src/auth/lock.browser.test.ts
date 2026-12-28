@@ -12,7 +12,7 @@ let windows: Page[];
 beforeAll(async () => {
   served = await serveReAuth("lock-test");
   page = served.page;
-  windows = await Promise.all(Array.from({ length: 6 }, () => page.context().newPage()));
+  windows = await Promise.all(Array.from({ length: 8 }, () => page.context().newPage()));
 }, 60_000);
 afterAll(() => served?.close());
 
