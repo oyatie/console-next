@@ -184,7 +184,11 @@ async fn start_is_concurrent_idempotent_frozen_and_tenant_isolated(pool: PgPool)
     );
     console_platform_test_support::grant_console_rt(
         &pool,
-        &["GRANT UPDATE, DELETE ON audit_events TO console_rt"],
+        // The guard names the function that empties a row; without the second grant that alone refuses the update.
+        &[
+            "GRANT UPDATE, DELETE ON audit_events TO console_rt",
+            "GRANT EXECUTE ON FUNCTION audit_row_emptied(audit_events, TIMESTAMPTZ) TO console_rt",
+        ],
     )
     .await;
     let mut tx = arm(&rt, org).await;
