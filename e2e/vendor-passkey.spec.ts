@@ -21,7 +21,7 @@ test("a use that dies with its page leaves a passkey the server still takes", { 
     await signOut(vendor);
     await expect(vendor).toHaveURL(/\/login/);
     await passkeyLogin(vendor);
-    await vendor.close();
+    await vendor.context().close();
   })).rejects.toThrow(/closed/);
   await expectSignedIn(await vendorPage(browser));
 });
