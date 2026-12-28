@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { ALL_MATCHING, NO_SELECTION, type Selection } from "../../../ui/long-table/selection";
+import { RosterExport } from "./roster-export";
 import { RosterExportDialog } from "./roster-export-dialog";
 
 const state = vi.hoisted(() => ({ cursor: 0, layout: "directory", last: null as string | null, submit: undefined as undefined | (() => void), navigate: vi.fn(), mutate: vi.fn(), manage: true }));
@@ -44,6 +45,11 @@ test("more ticked people than one download names leave the whole list, with the 
   const html = render({}, { kind: "ids", ids: new Set(Array.from({ length: 501 }, String)) });
   expect(html).toContain("한 번에 500명까지");
   expect(html).toContain(">2,054명 내려받기<");
+});
+test("nothing is offered for download before the list is counted", () => {
+  const button = (total?: number) => renderToStaticMarkup(<RosterExport query={{}} total={total} sel={NO_SELECTION} shown={[]} exited={false} />);
+  expect(button()).toContain("disabled");
+  expect(button(2)).not.toContain("disabled");
 });
 test("the purpose given last is taken again without a question", () => {
   state.last = "AUDIT_RESPONSE";
