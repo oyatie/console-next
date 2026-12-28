@@ -1,11 +1,14 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! A dated change of a workplace's social insurance keeps what its rows leave out, as the runtime
 //! role `console_rt` (FORCE RLS).
 
 mod common;
 
+use std::collections::BTreeMap;
+
 use common::*;
-use console_entity_adapter_postgres::PgEntityStore;
+use console_entity_adapter_postgres::{PgEntityStore, insured_at_in_tx};
 use console_entity_application::Actor;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -17,6 +20,9 @@ struct World {
     owner: PgPool,
     store: PgEntityStore,
     actor: Actor,
+    entity: Uuid,
+    /// The head office and the site, each with its own unit.
+    places: [(Uuid, Uuid); 2],
     workplace: Uuid,
 }
 
@@ -68,11 +74,14 @@ fn with(base: &Value, over: Value) -> Value {
 /// A site insured under the head office, each insurer with everything its row can hold.
 async fn joint_site(owner: PgPool) -> (World, Uuid) {
     let (store, actor) = tenant(&owner, ORG, "A").await;
-    let (_, [(main, _), (workplace, _)]) = two_workplaces(&store, &actor).await;
+    let (entity, places) = two_workplaces(&store, &actor).await;
+    let [(main, _), (workplace, _)] = places;
     let world = World {
         owner,
         store,
         actor,
+        entity,
+        places,
         workplace,
     };
     let joint = |insurer: &str, more: Value| {
@@ -213,5 +222,31 @@ async fn insurance_started_again_takes_nothing_over_from_the_one_that_ended(owne
             named => again.get(named).cloned().unwrap_or_default(),
         };
         assert_eq!(*value, due, "{field}");
+    }
+}
+
+/// The rate of the employment insurance follows how many people its unit has.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_corrected_number_moves_nobody_to_another_employment_insurance_unit(owner: PgPool) {
+    let (w, main) = joint_site(owner).await;
+    let mut people = Vec::new();
+    for (key, (place, unit)) in ["office", "site"].into_iter().zip(w.places) {
+        let at = (w.entity, place, unit);
+        people.push(person(&w.owner, &w.store, &w.actor, at, key).await);
+    }
+    let number = json!([{ "insurer": "EI", "status": "ESTABLISHED", "mgmt_no": "12345678909",
+                          "established_on": "2020-03-02" }]);
+    for change in [None, Some(number)] {
+        if let Some(rows) = change {
+            w.change("2026-02-02", rows).await.unwrap();
+        }
+        let mut tx = w.owner.begin().await.unwrap();
+        let on = time::macros::date!(2026 - 03 - 02);
+        let covers = insured_at_in_tx(&mut tx, &people, on).await.unwrap();
+        let mut units = BTreeMap::new();
+        for cover in covers.iter().filter(|c| c.insurer == "EI") {
+            *units.entry(cover.insured_workplace_id).or_insert(0) += 1;
+        }
+        assert_eq!(units, BTreeMap::from([(Some(main), 2)]));
     }
 }
