@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: LicenseRef-Proprietary */
-/* As high as the status bar it lies over (shell.module.css). */
+/* As high as the room the shell gives it over the status bar (shell.module.css). */
 .stalenessBar {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  block-size: var(--statusbar-h);
+  block-size: 100%;
   padding: 0 var(--space-4);
   background: var(--warn-bg);
   color: var(--ink);
