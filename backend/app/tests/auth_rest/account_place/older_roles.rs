@@ -47,6 +47,17 @@ async fn a_login_with_an_older_role_waits_for_who_manages_every_account(pool: Pg
         logins.push((login, role));
     }
 
+    // Managing every login is not reading payroll: who has only the first may not take over the second.
+    for (route, _) in &ROUTES[..2] {
+        let before = f.held(logins[0].0).await;
+        let (status, body) = f.call(&mut company_wide, route, logins[0].0).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{route} {body}");
+        assert_eq!(body["error"]["code"], "credential_reset_authority_required");
+        assert_eq!(f.held(logins[0].0).await, before, "{route}: untouched");
+    }
+    f.give(*company_wide.id.as_uuid(), "pay", &["view"], None)
+        .await;
+
     for (route, _) in &ROUTES[..2] {
         for (login, _) in &logins {
             let before = f.held(*login).await;
@@ -73,6 +84,16 @@ async fn a_login_with_an_older_role_waits_for_who_manages_every_account(pool: Pg
     )
     .await;
     let (status, body) = f.call(&mut local, ROUTES[0].0, login).await;
+    assert!(status.is_success(), "{status} {body}");
+
+    // The ops account holds everything.
+    let mut ops = f.manager(None).await;
+    f.run(
+        "UPDATE users SET is_tenant_ops = true WHERE org_id = $1 AND id = $2",
+        &[*ops.id.as_uuid()],
+    )
+    .await;
+    let (status, body) = f.call(&mut ops, ROUTES[1].0, logins[1].0).await;
     assert!(status.is_success(), "{status} {body}");
 }
 

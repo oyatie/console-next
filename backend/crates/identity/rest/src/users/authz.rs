@@ -212,7 +212,8 @@ mod authorize_user_write_tests {
             BranchScope::All,
         )
         .with_effective_feature_grants(grants.to_vec());
-        let write = |to| authorize_user_write(&principal, &BTreeSet::new(), &[here], to);
+        let write =
+            |to: &[BranchId]| authorize_user_write(&principal, &BTreeSet::new(), &[here], to);
         assert!(write(&[here]).is_ok());
         assert_eq!(write(&[there]).unwrap_err().status, StatusCode::FORBIDDEN);
     }
