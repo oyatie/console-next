@@ -85,7 +85,7 @@ async fn platform_command_preserves_correlated_events_after_release_and_removal(
         .bind(target).bind(actor).fetch_one(&mut *tx).await.unwrap();
     assert_eq!(outcome, "removed");
     tx.commit().await.unwrap();
-    let events = sqlx::query("SELECT action, actor, trace_id, span_id, occurred_at::text AS occurred_at, after_snap FROM audit_events WHERE org_id IS NULL AND erased_org_id = $1 AND action LIKE 'audit.legal_hold.%' ORDER BY action")
+    let events = sqlx::query("SELECT action, actor, trace_id, span_id, occurred_at::text AS occurred_at, after_snap FROM audit_events WHERE org_id = $1 AND action LIKE 'audit.legal_hold.%' ORDER BY action")
         .bind(target).fetch_all(&pool).await.unwrap();
     assert_eq!(events.len(), 2);
     for (event, action, trace, span, hour) in [

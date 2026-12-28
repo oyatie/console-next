@@ -98,6 +98,7 @@
 .sectionHead {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-2);
   min-height: var(--row-h);
@@ -115,6 +116,7 @@
 
 .sectionAction {
   flex: none;
+  max-width: 100%;
 }
 
 .sectionBody {

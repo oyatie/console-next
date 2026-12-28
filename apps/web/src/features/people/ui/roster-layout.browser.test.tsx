@@ -257,8 +257,8 @@ test("the roster's counts and its foot stay where they are while its people leav
     await settled(1029);
     await settleFonts(page);
     const before = await starts(), box = await foot.boundingBox();
-    // Five statuses above the list, four counts in the rail, one over the list, five at its foot, one in the strip.
-    expect(before.filter(line => line.includes("#"))).toHaveLength(16);
+    // Six tiles above the list, four counts in the rail, one over the list, five at its foot, one in the strip.
+    expect(before.filter(line => line.includes("#"))).toHaveLength(17);
     for (const left of [969, 69, 9]) {
       listed = counted = left;
       await page.evaluate(() => (window as unknown as { rereadRoster: () => void }).rereadRoster());

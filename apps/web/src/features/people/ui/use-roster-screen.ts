@@ -17,8 +17,10 @@ import { parseOrder, type RosterOrder } from "../domain/roster-order";
 import { useRoster } from "./use-roster";
 import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
+import type { Hired } from "./roster-hired-filter";
 import type { EmpType } from "./roster-console-data";
 import { bulkReceipt, signedInAccount, type BulkBatch } from "../api/bulk-receipt";
+import { bulkSelection } from "./use-bulk-selection";
 
 const route = getRouteApi("/app/people");
 
@@ -34,6 +36,8 @@ const listened = new WeakSet<HTMLElement>();
 // A write with no entry (made while the router's location is already another page's) keeps the entry it had.
 const remember = (key: string, q: string, patch: Partial<NonNullable<typeof memory>>) => void (memory = { ...(memory?.key === key ? memory : { key, q, top: 0, row: null }), ...patch, entry: patch.entry ?? memory?.entry });
 
+const own = (sel: Selection) => (sel.kind === "ids" && sel.ids.size > 0 ? { by: signedInAccount(), picked: sel } : undefined);
+
 /** URL, reads, commands and restoration shared by the roster screen. */
 export function useRosterScreen() {
   const contractWindow = useQuery(rosterWindowQuery);
@@ -45,14 +49,14 @@ export function useRosterScreen() {
   const review = parseReview(search.review);
   const inProbation = Boolean(search.inProbation);
   const addressMissing = Boolean(search.addressMissing);
-  const { unit } = search;
+  const { unit, hiredFrom, hiredTo } = search;
   const ids = parseIds(search.ids);
   const { sel: open, sel2: openUnit, select, selectRelated, full, expand, restore } = columnSelection(search, navigate);
   const unitTrigger = useRef<HTMLButtonElement | null>(null);
   const unitItems = useQuery({ ...unitsQuery, enabled: Boolean(openUnit) }).data?.items ?? [];
   const selectedUnit = openUnit ? unitItems.find((u) => u.id === openUnit) : undefined;
   const sort = parseOrder(search.sort);
-  const key = JSON.stringify([status, review, inProbation, addressMissing, unit ?? null, ids, sort]);
+  const key = JSON.stringify([status, review, inProbation, addressMissing, unit ?? null, ids, hiredFrom, hiredTo, sort]);
   // The router moves its location to a page being opened before the roster leaves the screen: only the roster's own
   // location names its history entry.
   const path = route.useMatch({ select: (m) => m.pathname });
@@ -65,9 +69,12 @@ export function useRosterScreen() {
   const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
   // The people picked by hand come back with the filters, for the same account, unless a bulk command has just
   // recorded them. A select-all is not kept: the letter, types and date it was taken under are not in the key.
-  const [sel, setPicked] = useState<Selection>(() => (back?.sel && back.sel.by === signedInAccount() && !bulkReceipt.peek() ? back.sel.picked : NO_SELECTION));
+  // Those a workspace was opened on come back from it (bulkSelection.ticks), a select-all as the people it was then.
+  const href = useLocation({ select: (l) => l.href });
+  const [sel, setPicked] = useState<Selection>(() => (bulkReceipt.peek() ? NO_SELECTION : bulkSelection.ticks(href, back?.sel && back.sel.by === signedInAccount() ? back.sel.picked : NO_SELECTION)));
   const setSel = (next: Selection) => {
-    remember(key, q, { entry, sel: next.kind === "ids" && next.ids.size > 0 ? { by: signedInAccount(), picked: next } : undefined });
+    bulkSelection.release();
+    remember(key, q, { entry, sel: own(next) });
     setPicked(next);
   };
   // Taken once the roster has mounted: a render thrown away before then must still find it.
@@ -97,14 +104,17 @@ export function useRosterScreen() {
       sort,
       employmentTypes,
       chosung: activeChosung ?? undefined,
+      hiredFrom,
+      hiredTo,
       asOf,
     },
     soonDays,
     !contractWindow.isPending,
   );
   const view = useRosterColumns();
-  // The memory always describes the current filters (a new filter starts at the top).
-  useEffect(() => remember(key, q, { entry, q }), [key, q, entry]);
+  // The memory always describes the current filters (a new filter starts at the top) and the people ticked in this visit,
+  // not in an earlier one to the same address.
+  useEffect(() => remember(key, q, { entry, q, sel: own(sel) }), [key, q, entry, sel]);
 
   const setEmpTypes = (next: SetStateAction<Set<EmpType>>) => {
     if (sel.kind === "all") setSel(NO_SELECTION);
@@ -129,6 +139,7 @@ export function useRosterScreen() {
     addressMissing?: boolean;
     unit?: string | null;
     ids?: string | null;
+    hired?: Hired;
     sort?: RosterOrder;
   }) => {
     // A select-all selection is a saved query: a new filter would silently mean other people.
@@ -145,6 +156,7 @@ export function useRosterScreen() {
         ...(f.addressMissing !== undefined && { addressMissing: f.addressMissing ? true : undefined }),
         ...(f.unit !== undefined && { unit: f.unit ?? undefined }),
         ...(f.ids !== undefined && { ids: f.ids ?? undefined }),
+        ...(f.hired && { hiredFrom: f.hired.from, hiredTo: f.hired.to }),
         ...(f.sort && { sort: f.sort === "name" ? undefined : f.sort }),
       }),
       replace: true,
@@ -155,6 +167,8 @@ export function useRosterScreen() {
   const find = (text: string, go = true) => {
     const v = text.trim();
     if (sel.kind === "all" && v !== q) setSel(NO_SELECTION);
+    // The letters are not drawn while a name is typed, so none may still be narrowing the list.
+    if (v) setActiveChosungState(null);
     setQ(v);
     setJump(go ? v || null : null);
     remember(key, q, { entry, q: v, top: 0 });
@@ -166,7 +180,7 @@ export function useRosterScreen() {
     setActiveChosungState(null);
     setAsOfState(undefined);
     find("");
-    setFilter({ status: "current", review: [], inProbation: false, addressMissing: false, unit: null, ids: null });
+    setFilter({ status: "current", review: [], inProbation: false, addressMissing: false, unit: null, ids: null, hired: {} });
     focusSoon("people-title");
   };
   // A saved view holds the URL filters; applying one starts over from them, as a reset does.
@@ -183,6 +197,7 @@ export function useRosterScreen() {
       addressMissing: false,
       unit: filters.unit ?? null,
       ids: null,
+      hired: {},
       sort: parseOrder(filters.sort),
     });
     focusSoon("people-title");
@@ -259,13 +274,13 @@ export function useRosterScreen() {
 
   const onRowFocus = (id: string) => remember(key, q, { entry, row: id });
 
-  const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
-  const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
+  const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || inProbation || addressMissing || hiredFrom || hiredTo || empTypes.size > 0 || activeChosung || asOf);
+  const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || inProbation || addressMissing || hiredFrom || hiredTo || empTypes.size > 0 || activeChosung || asOf);
   // People who share a name keep it as written: said once, and told apart by number, placement and dates.
   const sameName = q && r.rows.length > 1 && r.rows.every((e) => e.name === r.rows[0]!.name) ? r.rows.length : 0;
   return {
     contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate: asOf ?? today,
-    status, review, inProbation, addressMissing, unit, ids,
+    status, review, inProbation, addressMissing, unit, ids, hired: { from: hiredFrom, to: hiredTo },
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated, full, expand, restore, unitTrigger, unitItems, selectedUnit,
     sort, q, exitView, setExitView, findSlot, setFindSlot, sel, setSel,

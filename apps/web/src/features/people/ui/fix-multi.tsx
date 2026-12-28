@@ -7,7 +7,9 @@ import { ChipChoice } from "../../../ui/choice/chip-choice";
 import { Chip } from "../../../ui/chip";
 import { Composer } from "../../../ui/composer/composer";
 import { correctEmployee, type Correction, type CorrectionChanges } from "../api";
-import { FIX_REASONS, routeOf, type FixField } from "../domain/fix";
+import { FIX_REASONS, correctionField, routeOf, type FixField } from "../domain/fix";
+import { ClashChoice } from "./clash-choice";
+import { useClash } from "./use-clash";
 import { currentOf, draftText, toChange, type Draft } from "./use-fix-draft";
 import { FixValue } from "./fix-value";
 import type { Card } from "./use-card";
@@ -27,18 +29,28 @@ export function FixMulti({ c, onClose, onDone, onAct }: { c: Card; onClose: () =
   const [v, setV] = useState<Partial<Record<FixField, Draft>>>({});
   const [why, setWhy] = useState<string | null>(null);
   const changes = FIELDS.map((f) => [f, toChange(f, v[f] ?? null, c)] as const).filter(([, x]) => x);
-  const merged = Object.assign({}, ...changes.map(([, x]) => x)) as CorrectionChanges;
   // In setup a correction applies at once (owner): no second person.
   const route = (f: FixField) => (c.setup && routeOf(f) === "second" ? "now" : routeOf(f));
   const counts = { now: changes.filter(([f]) => route(f) === "now").length, second: changes.filter(([f]) => route(f) === "second").length };
+  const [opened, setOpened] = useState(c.at);
   const run = useCommand({
-    run: () => correctEmployee(c.e.id, c.e.updated_at, merged, why ?? undefined),
+    run: (x: { changes: CorrectionChanges; at: string }) => correctEmployee(c.e.id, x.at, x.changes, why ?? undefined),
     invalidates: ["/api/v1/employees", "/api/v1/change-requests"],
     settle: true,
     onSuccess: onDone,
   });
-  const missing = !changes.length ? "multi-fields" : !why && !c.setup ? "multi-why" : null;
-  const press = () => (missing ? document.getElementById(missing)?.querySelector<HTMLElement>("input")?.focus() : run.mutate(undefined));
+  const clash = useClash(run, changes.map(([f]) => ({ key: correctionField(f), label: t(`empFix.field.${f}`), mine: draftText(f, v[f] ?? null, c), now: currentOf(c, f).text })));
+  const missing = !changes.length ? "multi-fields" : !why && !c.setup ? "multi-why" : clash.open ? "multi-clash" : null;
+  const press = () => {
+    if (missing) return void document.getElementById(missing)?.querySelector<HTMLElement>("input")?.focus();
+    const mine = changes.filter(([f]) => !clash.dropped.includes(correctionField(f)));
+    if (!mine.length) return onClose();
+    // The choice was made between the values on screen, so it goes over those.
+    const at = clash.rows.length ? c.at : opened;
+    setOpened(at);
+    setV({ ...v, ...Object.fromEntries(changes.filter((x) => !mine.includes(x)).map(([f]) => [f, null])) });
+    run.mutate({ at, changes: Object.assign({}, ...mine.map(([, x]) => x)) as CorrectionChanges });
+  };
   return (
     <Composer
       open
@@ -46,7 +58,7 @@ export function FixMulti({ c, onClose, onDone, onAct }: { c: Card; onClose: () =
       title={t("empFix.multi.title", { count: changes.length })}
       onClose={onClose}
       pending={run.isPending}
-      notice={run.isError && <CommandError error={run.error} />}
+      notice={clash.rows.length ? <ClashChoice id="multi-clash" error={run.error} clash={clash} /> : run.isError && <CommandError error={run.error} />}
       consequence={
         <>
           <span><b>{t("empFix.multi.cons", counts)}</b></span>

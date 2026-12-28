@@ -706,7 +706,7 @@ async fn refresh_waiting_for_family_lock_cannot_cross_absolute_deadline(owner: P
         tokio::spawn(async move { fixture::rotate(&runtime, &token, now, deadline).await });
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
-            let blocked: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE usename='console_rt' AND wait_event_type='Lock' AND query LIKE '%FOR UPDATE OF t, f%')")
+            let blocked: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND usename='console_rt' AND wait_event_type='Lock' AND query LIKE '%FOR UPDATE OF t, f%')")
                 .fetch_one(&f.owner).await.unwrap();
             if blocked { break; }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;

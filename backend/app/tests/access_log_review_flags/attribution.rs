@@ -54,7 +54,7 @@ async fn patterns_only_flag_contributing_rows_and_have_separate_actor_day_summar
                 user,
                 "employee.export_refused",
                 "2026-09-01T02:00:00Z",
-                json!({"denied":true}),
+                json!({"denied":true,"export_purpose":"AUDIT"}),
             )
             .await,
         );

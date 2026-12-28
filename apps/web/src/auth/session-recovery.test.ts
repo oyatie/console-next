@@ -8,6 +8,7 @@ test.each([
   ["session_revoked", "idle.reauth.admin", true],
   ["session_passkey_reset", "idle.reauth.reset", false],
   ["session_deactivated", "idle.reauth.deactivated", false],
+  ["tenant_inactive", "idle.reauth.blocked", false],
   ["session_signed_out_elsewhere", "idle.reauth.elsewhere", true],
   [null, "idle.reauth.body", true],
 ])("%s names its reason and offers only usable sign-in actions", (reason, message, passkey) => {

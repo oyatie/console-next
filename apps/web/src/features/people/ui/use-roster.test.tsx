@@ -115,7 +115,8 @@ test("a failed window read preserves the other server filters and enables the ro
   const query = http.get.mock.calls.at(-1)![1].params.query;
   expect(query).toMatchObject({ status: ["ON_LEAVE"], identity_review_required: true, org_unit_id: "department", sort: "-hire_date" });
   expect(query.contract_ending_before).toBeUndefined();
-  expect(vi.mocked(useQuery).mock.calls.every(([read]) => read!.enabled === true)).toBe(true);
+  // The third read counts the places without a typed name, and none is typed.
+  expect(vi.mocked(useQuery).mock.calls.slice(-3).map(([read]) => read!.enabled)).toEqual([true, true, false]);
 });
 
 test("the roster reads ahead in idle moments up to about 2,000 rows (lib/react/idle-prefetch), then as the reader nears the end", () => {

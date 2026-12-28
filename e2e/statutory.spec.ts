@@ -14,8 +14,9 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expect(admin.getByText(t("statutory.emptyReason"), { exact: true })).toBeVisible();
   await expect(admin.getByRole("link", { name: t("statutory.openPeople"), exact: true })).toHaveAttribute("href", "/people");
   await statutorySection(admin, "register").click();
-  await expect(admin.getByText("사업장을 선택하거나 조직 구조에서 사업장을 등록하십시오.", { exact: true })).toBeVisible();
-  await expect(admin.getByRole("link", { name: "조직 구조 열기" })).toHaveAttribute("href", "/org");
+  // The company's only workplace is the register's without asking; nobody works there yet.
+  await expect(admin.getByText(t("statutory.noWorkers"), { exact: true })).toBeVisible();
+  await expect(admin.getByRole("link", { name: t("statutory.openPeople"), exact: true })).toHaveAttribute("href", "/people");
   await expect(admin.getByRole("main")).not.toContainText("사업장별 근로자 명부를 조회합니다");
   await expectAccessible(admin, "statutory empty states with next actions");
   await registerEmployee(admin, { name: "김이전", number: "S-HISTORY", hired: kstDate(-90) });
@@ -102,30 +103,13 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expectToDo(row);
   await peer.close();
   await go(admin, "/people");
-  await go(admin, "/people?export=register", true);
-  await expect(admin.getByRole("heading", { name: "근로자 명부 내보내기" })).toBeVisible();
-  await admin.getByRole("radiogroup", { name: /사업장/ }).getByText(/본사/).click();
-  await admin.getByRole("radiogroup", { name: /왜 내보냅니까/ }).getByText("감사 대응", { exact: true }).click();
-  const legacyDownload = admin.getByRole("button", { name: "명부 내려받기", exact: true });
-  await expect(legacyDownload).toHaveAttribute("aria-disabled", "true");
-  await expect(admin.getByText(/사업장·용도·개인 정보 방식.*내려받습니다/)).toBeVisible();
-  await expect(admin.getByRole("radiogroup", { name: "개인 정보 필수", exact: true })).toBeVisible();
-  await expect(admin.getByRole("radio", { name: /^주소·생년월일 가리기/ })).toBeDisabled();
-  await expect(admin.getByText("근로자 2명 (재직·휴직) + 퇴직 0명", { exact: true })).toBeVisible();
-  await expect(admin.getByRole("table", { name: "명부 미리 보기" })).toContainText("김신고");
-  await expect(admin.getByRole("table", { name: "명부 미리 보기" })).toContainText("김이전");
-  const legacyRequests: string[] = [];
-  admin.on("request", (request) => { if (new URL(request.url()).pathname.endsWith("/employees/export.csv")) legacyRequests.push(request.url()); });
-  await legacyDownload.click({ force: true });
-  await expect(admin.getByRole("radiogroup", { name: "개인 정보 필수", exact: true }).getByRole("radio").first()).toBeFocused();
-  expect(legacyRequests, "a missing privacy choice must not dispatch an export").toEqual([]);
-  await expect(legacyDownload).toHaveAttribute("aria-disabled", "true");
-  await admin.getByRole("radiogroup", { name: "개인 정보 필수", exact: true }).getByText("명부 항목 전체 포함", { exact: true }).click();
-  const csv = admin.waitForEvent("download");
-  await legacyDownload.click();
-  expect((await csv).suggestedFilename()).toMatch(/\.csv$/);
-  await admin.getByRole("button", { name: "닫고 직원 목록으로", exact: true }).click();
-  await expect(admin).toHaveURL(/\/people$/);
+  // The staff page keeps no register of its own: its choice opens the one under filings.
+  await admin.getByRole("button", { name: t("roster.export"), exact: true }).click();
+  const exports = admin.getByRole("dialog", { name: t("roster.export.title"), exact: true });
+  await exports.getByText(t("roster.head.register"), { exact: true }).click();
+  await exports.getByRole("button", { name: t("roster.export.continue"), exact: true }).click();
+  await expect(admin).toHaveURL(/\/statutory\?tab=register/);
+  await expect(admin.getByRole("grid", { name: t("statutory.register"), exact: true })).toContainText("김이전");
   await go(admin, "/");
   // The Console home's worklist is one grid, named 할 일 by its caption.
   const queue = admin.getByRole("grid", { name: t("home.inbox.title"), exact: true });
@@ -150,8 +134,6 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await filings.first().getByRole("link", { name: open, exact: true }).click();
   await statutorySection(admin, "register").click();
   await admin.getByRole("textbox", { name: /^기준일/ }).waitFor({ state: "visible" });
-  await admin.getByRole("button", { name: `${t("statutory.pickWorkplace")} ${t("statutory.workplace")}`, exact: true }).click();
-  await admin.getByRole("option", { name: /본사/ }).click();
   // The Console register is a grid. A row's gaps are one chip in its last column, past the legal columns, and the chip
   // opens the person's fix for the first gap (성별 here). The reader scrolls the register sideways to reach it.
   const register = admin.getByRole("grid", { name: "근로자 명부", exact: true });
@@ -169,7 +151,7 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await admin.getByRole("button", { name: "xlsx 내보내기" }).click();
   await expect(admin.getByText("용도를 선택하십시오", { exact: false })).toBeVisible();
   await admin.getByRole("button", { name: /내보내기 용도/ }).click();
-  await admin.getByRole("option").filter({ hasText: "감사" }).click();
+  await admin.getByRole("option", { name: t("roster.export.purpose.AUTHORITY_SUBMISSION"), exact: true }).click();
   const downloaded = admin.waitForEvent("download");
   await admin.getByRole("button", { name: "xlsx 내보내기" }).click();
   expect((await downloaded).suggestedFilename()).toMatch(/\.xlsx$/);

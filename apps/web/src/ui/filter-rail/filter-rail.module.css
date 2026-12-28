@@ -54,7 +54,7 @@
 }
 
 .children {
-  padding-inline-start: var(--space-5);
+  padding-inline-start: var(--space-3);
   margin-top: var(--space-half);
 }
 
@@ -79,13 +79,13 @@
   padding: 0;
 }
 
+/* As wide as the arrow's button, so the boxes of one level stand under each other. */
 .chevSpacer {
   flex: none;
-  width: var(--space-4);
+  width: var(--target);
 }
 
 .checkWrap,
-.childRow,
 .groupItem {
   flex: 1 1 auto;
   min-width: 0;

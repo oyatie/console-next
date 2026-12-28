@@ -3,6 +3,8 @@
 //! `console_rt` (RLS armed, column grants as in production).
 
 mod support;
+#[path = "employee_corrections/version.rs"]
+mod version;
 
 use console_hr_adapter_postgres::corrections::SecondPersonContext;
 use console_hr_adapter_postgres::corrections::identity::ResolveIdentityRequest;

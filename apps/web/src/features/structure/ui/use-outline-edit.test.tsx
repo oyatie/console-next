@@ -21,7 +21,7 @@ test.each([false, true])("outline/list honor the existing draft decision: %s", (
     const gestures = useStructureGesturesBare({ phase: "OPERATING", readOnly: false } as Structure, { propose, apply, readOnly: false } as unknown as Commands);
     expect(gestures.canEdit).toBe(allowed);
     gestures.create(node, "child", values, () => {});
-    gestures.rename(node, "renamed", values);
+    gestures.rename(node, "renamed", values, 1);
     return null;
   }
   function Gate() {

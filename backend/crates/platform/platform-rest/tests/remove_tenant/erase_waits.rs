@@ -156,54 +156,6 @@ async fn an_attempt_whose_session_died_waits_an_hour_too(owner: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn more_audit_rows_than_the_log_volume_holds_wait_for_a_person(owner: PgPool) {
-    let h = Harness::new(&owner).await;
-    let admin = seed_platform_admin(&owner).await;
-    let org = due_company(&owner, &h, admin, "audited").await;
-    // A hold stops the erasure itself, so only the check before it is under test.
-    let hold: Uuid = sqlx::query_scalar("SELECT audit_legal_hold_place($1,'CASE','order','Court order 8',$2,repeat('a',32)::char(32),repeat('b',16)::char(16),now())")
-        .bind(org).bind(admin.as_uuid()).fetch_one(&owner).await.unwrap();
-    let request: Uuid =
-        sqlx::query_scalar("SELECT id FROM tenant_erase_requests WHERE target_org_id = $1")
-            .bind(org)
-            .fetch_one(&owner)
-            .await
-            .unwrap();
-    for (rows, refusal) in [
-        (100_000_i64, "blocked_legal_hold"),
-        (100_001, "storage_check"),
-    ] {
-        let mut tx = owner.begin().await.unwrap();
-        sqlx::query("SET LOCAL session_replication_role = replica")
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-        sqlx::query(
-            "INSERT INTO audit_events (org_id, action, target_type, target_id, trace_id, span_id, occurred_at)
-             SELECT $1, 'test.many', 'employee', n::text, repeat('a', 32), repeat('b', 16), now()
-               FROM generate_series(1, $2 - (SELECT count(*) FROM audit_events WHERE org_id = $1)) n",
-        )
-        .bind(org)
-        .bind(rows)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-        tx.commit().await.unwrap();
-        sqlx::query("SELECT platform_run_tenant_erase($1)")
-            .bind(request)
-            .execute(&h.force_pool)
-            .await
-            .unwrap();
-        assert_eq!(failure(&h, org).await.as_deref(), Some(refusal), "{rows}");
-    }
-    sqlx::query("SELECT audit_legal_hold_release($1,'closed',$2,repeat('c',32)::char(32),repeat('d',16)::char(16),now())")
-        .bind(hold).bind(admin.as_uuid()).execute(&owner).await.unwrap();
-    assert_eq!(run_due(&h).await, 0);
-    assert_eq!(overdue(&h).await, [org], "our staff are told");
-    assert!(org_exists(&owner, org).await);
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_large_company_may_take_longer_than_the_command_role_allows(owner: PgPool) {
     let h = Harness::new(&owner).await;
     let admin = seed_platform_admin(&owner).await;

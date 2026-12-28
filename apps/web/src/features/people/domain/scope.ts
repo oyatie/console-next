@@ -6,11 +6,11 @@ type Entity = { id: string; name: string; workplaces: { id: string; name: string
 type Count = { value: string | null; count: number };
 
 /** The list filter a scope asks the server for. */
-export function scopeQuery(unit: string | undefined): { legal_entity_id?: string; workplace_id?: string; org_unit_id?: string } {
+export function scopeQuery(unit: string | undefined): { legal_entity_id?: string; workplace_id?: string; org_unit_id?: string; include_sub_units?: true } {
   if (!unit) return {};
   if (unit.startsWith("le:")) return { legal_entity_id: unit.slice(3) };
   if (unit.startsWith("wp:")) return { workplace_id: unit.slice(3) };
-  return { org_unit_id: unit };
+  return { org_unit_id: unit, include_sub_units: true };
 }
 
 export type ScopeRow = { value: string; name: string; depth: 0 | 1 | 2 | 3; count?: number; meta?: { sites?: number; units?: number } };

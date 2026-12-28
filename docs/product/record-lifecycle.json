@@ -33,7 +33,7 @@
     },
     "update": {
      "st": "by-design",
-     "why": "trg_audit_events_no_update (0003:47); REVOKE UPDATE,DELETE FROM PUBLIC (0003:34); console_rt INSERT,SELECT only (0031:85). Tenant removal re-homes rows to sentinel org via definer GUC app.audit_rehome (0228:159-164), never deletes."
+     "why": "trg_audit_events_no_update (0003:47); REVOKE UPDATE,DELETE FROM PUBLIC (0003:34); console_rt INSERT,SELECT only (0031:85). Tenant removal leaves the rows as they are, under the id of the removed company. Past their retention a daily job clears names, addresses and devices once (trg_audit_events_no_update, 20261224060900000) and keeps the act."
     },
     "lifecycle": {
      "st": "by-design",
@@ -8039,6 +8039,7 @@
      "be": [
       "POST /api/v1/payroll/runs/{id}/close-attendance",
       "POST /api/v1/payroll/runs/{id}/calculate",
+      "POST /api/v1/payroll/runs/{id}/pension-wish",
       "POST /api/v1/payroll/runs/{id}/submit"
      ]
     },

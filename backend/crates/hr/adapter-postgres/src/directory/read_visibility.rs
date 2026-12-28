@@ -46,15 +46,17 @@ pub(crate) enum FacetGroup {
     Status,
     LegalEntity,
     Workplace,
+    OrgUnit,
     /// Needs-review flags and the contract window.
     Review,
 }
 
 impl FacetGroup {
-    pub(crate) const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Status,
         Self::LegalEntity,
         Self::Workplace,
+        Self::OrgUnit,
         Self::Review,
     ];
 }

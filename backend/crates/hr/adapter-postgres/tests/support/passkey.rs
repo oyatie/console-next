@@ -1,12 +1,13 @@
 //! A real soft passkey for step-up tests: enroll a user, then sign a
 //! step-up for one binding (moved from `sole_holder_step_up.rs`).
 
-use console_kernel_core::OrgId;
+use console_hr_adapter_postgres::file_passkey::{FilePasskey, file_binding};
+use console_kernel_core::{OrgId, UserId};
 use console_platform_auth::{
     MobilePasskeyStepUpAssertion, MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope,
     PasskeyRegistrationStart,
 };
-use console_platform_test_support::soft_passkey::passkey_service;
+use console_platform_test_support::soft_passkey::{SoftKey, passkey_service};
 use serde_json::json;
 use sqlx::PgPool;
 use url::Url;
@@ -54,6 +55,16 @@ pub async fn enroll(pool: &PgPool, w: &World, user: Uuid) -> Key {
         user,
         credential_id: stored.credential_id,
         authenticator,
+    }
+}
+
+/// What a client sends with the download of `file`.
+pub async fn file_passkey(pool: &PgPool, org: Uuid, user: UserId, file: &[&str]) -> FilePasskey {
+    let mut key = SoftKey::enroll(pool, OrgId::from_uuid(org), user).await;
+    let proof = key.step_up_for(pool, user, file_binding(file)).await;
+    FilePasskey {
+        proof: Some(serde_json::from_value(proof).unwrap()),
+        passkeys: Some(passkey_service()),
     }
 }
 

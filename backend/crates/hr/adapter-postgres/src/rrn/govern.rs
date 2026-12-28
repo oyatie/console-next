@@ -186,6 +186,14 @@ pub(super) async fn authorize(
 }
 
 // Storage failures stop the transaction; invalid or stale assertions become Cedar facts.
+pub(crate) fn not_authorized() -> HrError {
+    refused(
+        http::StatusCode::UNAUTHORIZED,
+        "passkey_step_up_failed",
+        "the passkey assertion does not authorize this reveal",
+    )
+}
+
 pub(crate) async fn verify_binding(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -208,11 +216,7 @@ pub(crate) async fn verify_binding(
             ) {
                 return HrError::internal("passkey verification storage failed");
             }
-            refused(
-                http::StatusCode::UNAUTHORIZED,
-                "passkey_step_up_failed",
-                "the passkey assertion does not authorize this reveal",
-            )
+            not_authorized()
         })?;
     if !fresh {
         return Err(refused(

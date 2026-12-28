@@ -13,6 +13,8 @@ mod inbox_pool;
 mod period_support;
 #[path = "inbox_journey/place_followups.rs"]
 mod place_followups;
+#[path = "inbox_journey/residence.rs"]
+mod residence;
 
 use ::http::StatusCode;
 use serde_json::{Value, json};

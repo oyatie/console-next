@@ -69,6 +69,7 @@ export const koDataHealth: Record<keyof typeof enDataHealth, string> = {
   "dataHealth.field.emergency_contact_pending": "비상연락처 확인",
   "dataHealth.field.residence_missing": "체류자격",
   "dataHealth.field.employment_type_missing": "고용형태",
+  "dataHealth.field.bank_account_check": "급여 계좌의 은행",
   "dataHealth.field.contract_wage_missing": "계약 임금",
   "dataHealth.field.contract_ending": "계약 갱신",
   "dataHealth.pane.label": "빈 칸 채우기",

@@ -1,13 +1,15 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
-import { api, interactionHeaders, lastTouch, session } from "@console/api";
-import { ACTIVITY_REPORT_MS, idleCutoff, lastActive, watchSession } from "./idle";
+import { api, configure, interactionHeaders, lastTouch, session } from "@console/api";
+import { ACTIVITY_REPORT_MS, idleCutoff, lastActive, noAnswer, watchSession } from "./idle";
+import { registerDraft } from "../lib/react/draft-owner";
 import { draftKey, readDraft, syncDraftPrincipal } from "../lib/react/use-draft";
 import { readRecentDestinations, recordRecentDestination } from "../shell/recent-destinations";
 
 const MIN = 60_000;
 const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub, org: "o1", roles: ["HR_ADMIN"], platform: false, read_only: false })).replace(/=+$/, "")}.s`;
 const pair = (sub: string) => ({ access_token: jwt(sub), token_type: "Bearer" as const, refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false });
+configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null, autofill: async () => false } });
 afterEach(() => vi.unstubAllGlobals());
 
 test("the warning shows from the lead before the server's cut-off, and only with a known input and timeout", () => {
@@ -34,7 +36,8 @@ test("input counts only when trusted, is shared with other tabs, and a lost sess
   vi.stubGlobal("location", { assign });
   const qc = { clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) };
   const signedOut = vi.fn();
-  watchSession(qc as unknown as QueryClient, signedOut);
+  const empty = vi.fn(() => expect(qc.clear).not.toHaveBeenCalled());
+  watchSession(qc as unknown as QueryClient, signedOut, empty);
 
   handlers.keydown!({ isTrusted: false } as Event); // a widget's synthetic key
   expect(lastTouch()).toBeNull();
@@ -58,7 +61,11 @@ test("input counts only when trusted, is shared with other tabs, and a lost sess
   expect(qc.clear).toHaveBeenCalledTimes(1);
 
   session.expire();
-  session.set(pair("u2")); // someone else signs in over it: a reload, so no draft of u1 survives
+  qc.clear.mockClear();
+  expect(empty).not.toHaveBeenCalled();
+  session.set(pair("u2")); // someone else signs in over it: the screen is empty first, then a reload, so no draft of u1 survives
+  expect(empty).toHaveBeenCalledExactlyOnceWith(false);
+  empty.mockImplementation(() => undefined);
   expect(assign).toHaveBeenCalledWith("/");
   assign.mockClear();
   session.set(pair("u3")); // a changed refresh-cookie account also drops the mounted screen
@@ -67,6 +74,28 @@ test("input counts only when trusted, is shared with other tabs, and a lost sess
   session.set(null); // a sign-out
   expect(signedOut).toHaveBeenCalledTimes(1);
   expect(session.lost).toBe(false);
+});
+
+test.each(["session_deactivated", "tenant_inactive"])("%s leaves the screens at once; a closed company keeps them while something typed can still be copied", (reason) => {
+  vi.stubGlobal("document", { addEventListener: vi.fn() });
+  session.set(null);
+  const qc = { clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) };
+  const signedOut = vi.fn();
+  watchSession(qc as unknown as QueryClient, signedOut);
+  session.set(pair("u-gone"));
+  const typed = registerDraft("typed", { principal: session.principal!, text: () => "half a report" });
+  session.expire(reason);
+  expect(session.lost).toBe(reason === "tenant_inactive");
+  expect(signedOut).toHaveBeenCalledTimes(reason === "tenant_inactive" ? 0 : 1);
+  typed();
+
+  session.set(pair("u-gone"));
+  qc.clear.mockClear();
+  signedOut.mockClear();
+  session.expire(reason);
+  expect(signedOut).toHaveBeenCalledTimes(1);
+  expect(qc.clear).toHaveBeenCalledTimes(1);
+  expect([session.lost, session.principal, session.ended]).toEqual([false, null, reason]);
 });
 
 test("anonymous expiry keeps public screens, and sign-out is one principal transition", () => {
@@ -107,6 +136,103 @@ test("recent destinations belong to one account: a sign-out or another account i
   recordRecentDestination("/payroll", "Payroll");
   session.set(pair("recent-2")); // another account in the same tab
   expect(readRecentDestinations()).toEqual([]);
+});
+
+test("the windows of one person end and come back together, and another person empties them", async () => {
+  const sent: unknown[] = [];
+  let hear: (data: unknown) => void = () => undefined;
+  vi.stubGlobal("document", { addEventListener: vi.fn() });
+  vi.stubGlobal("window", { addEventListener: vi.fn() });
+  vi.stubGlobal("BroadcastChannel", class {
+    addEventListener(_: string, fn: (e: { data: unknown }) => void) { hear = (data) => fn({ data }); }
+    postMessage(data: unknown) { sent.push(data); }
+  });
+  const fetch = vi.fn(async () => new Response(JSON.stringify(pair("w1")), { headers: { "content-type": "application/json" } }));
+  vi.stubGlobal("fetch", fetch);
+  session.set(null);
+  const empty = vi.fn();
+  watchSession({ clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) } as unknown as QueryClient, vi.fn(), empty);
+  session.set(pair("w1"));
+  const mine = session.principal;
+
+  hear({ lost: JSON.stringify(["o1", "somebody"]), reason: "session_idle_expired" });
+  hear({ lost: null, reason: "session_idle_expired" });
+  expect(session.lost).toBe(false);
+  sent.length = 0;
+  hear({ lost: mine, reason: "session_idle_expired" });
+  expect([session.lost, session.ended]).toEqual([true, "session_idle_expired"]);
+  expect(sent).toEqual([{ lost: mine, reason: "session_idle_expired" }]);
+  hear({ lost: mine, reason: "session_expired" }); // the answer of the other window
+  expect(session.ended).toBe("session_idle_expired");
+  expect(sent).toHaveLength(1);
+  session.set(pair("w1"));
+  expect(sent.at(-1)).toEqual({ resumed: mine });
+  hear({ resumed: mine });
+  expect(fetch).not.toHaveBeenCalled(); // nothing to bring back here
+
+  // Signed out in the other window, then in again: this one comes back with it.
+  hear({ previous: mine, principal: null, reason: null });
+  expect([session.lost, session.ended]).toEqual([true, "session_signed_out_elsewhere"]);
+  hear({ previous: null, principal: mine, reason: null });
+  hear({ resumed: mine });
+  await vi.waitFor(() => expect(session.lost).toBe(false));
+  expect(fetch).toHaveBeenCalledOnce();
+
+  // A sign-in with a code may only register a passkey: it opens nothing until the passkey has signed in.
+  session.expire("session_passkey_reset");
+  sent.length = 0;
+  session.set({ ...pair("w1"), access_token: `h.${btoa(JSON.stringify({ sub: "w1", org: "o1", enrollment: true }))}.s`, requires_passkey_setup: true });
+  expect(sent).toEqual([]);
+  session.set(pair("w1"));
+  expect(sent).toEqual([{ resumed: mine }]);
+
+  // Another person in the other window: this one is empty before anything else, and says why.
+  expect(empty).not.toHaveBeenCalled();
+  hear({ previous: null, principal: JSON.stringify(["o1", "w2"]), reason: null });
+  expect(empty).toHaveBeenCalledExactlyOnceWith(true);
+  expect(session.principal).toBeNull();
+});
+
+test("a page kept for Back is hidden as it leaves, and shows again only once the server has named its person", async () => {
+  const on: Record<string, (e: { persisted: boolean }) => void> = {};
+  const dataset: Record<string, string> = {};
+  const reload = vi.fn();
+  vi.stubGlobal("BroadcastChannel", undefined);
+  vi.stubGlobal("document", { addEventListener: vi.fn(), documentElement: { dataset }, body: { children: [] } });
+  vi.stubGlobal("window", { addEventListener: (type: string, fn: (e: { persisted: boolean }) => void) => void (on[type] = fn), removeEventListener: vi.fn() });
+  vi.stubGlobal("location", { reload, assign: vi.fn() });
+  vi.stubGlobal("requestAnimationFrame", (fn: () => void) => fn());
+  let answer: () => Response | Promise<Response> = () => new Response(JSON.stringify(pair("b1")), { headers: { "content-type": "application/json" } });
+  vi.stubGlobal("fetch", vi.fn(async () => answer()));
+  session.set(null);
+  const empty = vi.fn();
+  watchSession({ clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) } as unknown as QueryClient, vi.fn(), empty);
+  on.pagehide!({ persisted: true });
+  expect(dataset).toEqual({}); // nobody is signed in: nothing to hide
+  session.set(pair("b1"));
+  const back = () => { on.pagehide!({ persisted: true }); expect(dataset).toEqual({ asking: "" }); on.pageshow!({ persisted: true }); expect(dataset).toEqual({ asking: "" }); };
+
+  back();
+  await vi.waitFor(() => expect(dataset).toEqual({}));
+  expect(session.lost).toBe(false);
+
+  // Out of reach: shut, never shown, and nobody is signed out. The connection brings the question back.
+  answer = () => { throw new TypeError("Failed to fetch"); };
+  back();
+  await vi.waitFor(() => expect(noAnswer.get()).toBe(true));
+  expect([session.lost, dataset]).toEqual([false, { asking: "" }]);
+  answer = () => new Response(JSON.stringify(pair("b1")), { headers: { "content-type": "application/json" } });
+  on.online!({ persisted: false });
+  await vi.waitFor(() => expect(dataset).toEqual({}));
+  expect([session.lost, noAnswer.get()]).toEqual([false, false]);
+
+  answer = () => new Response(JSON.stringify(pair("b2")), { headers: { "content-type": "application/json" } });
+  back();
+  await vi.waitFor(() => expect(empty).toHaveBeenCalledExactlyOnceWith(false));
+  expect(reload).not.toHaveBeenCalled();
+  on.pageshow!({ persisted: true }); // an emptied one has nothing to show at all
+  expect(reload).toHaveBeenCalledOnce();
+  session.set(null);
 });
 
 test.each(["draft-user", "another-user"])("an expired cold reload keeps drafts until %s is identified", (nextUser) => {

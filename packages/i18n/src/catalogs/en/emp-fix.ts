@@ -17,7 +17,6 @@ export const enEmpFix = {
   "empFix.newAddress": "new address",
   "empFix.registerItem": "Register item {no}",
   "empFix.review": "Subject to review",
-  "empFix.conflict.title": "Someone changed this person after the sheet opened · {field}",
   "empFix.conflict.kept": "Nothing was saved. What you typed is kept.",
   "empFix.conflict.table": "Three values",
   "empFix.conflict.value": "Value",
