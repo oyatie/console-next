@@ -49,6 +49,7 @@ export const koWorkplace: Record<keyof typeof enWorkplace, string> = {
   "workplace.field.mgmtNo": "사업장관리번호",
   "workplace.field.establishedOn": "성립일",
   "workplace.edit.saved": "{name} 변경을 저장했습니다",
+  "workplace.edit.insuranceFrom": "{date}부터 {insurer}",
   "workplace.edit.insuranceNotKept": "이 서버는 아직 4대보험 성립·관리번호 변경을 기록하지 않습니다. 번호는 반영되지 않았고, 다른 항목은 따로 저장할 수 있습니다.",
   "workplace.reason.RENAME": "이름 변경",
   "workplace.reason.CONTACT_CHANGE": "연락처 변경",

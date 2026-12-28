@@ -191,6 +191,7 @@ export const koOrgBulk: Record<keyof typeof enOrgBulk, string> = {
   "orgBulk.edit.before.MIXED": "보험마다 다름",
   "orgBulk.edit.before.EMPTY": "기록 없음",
   "orgBulk.edit.after.same": "그대로 · 일부 이미 성립",
+  "orgBulk.edit.after.planned": "그대로 · 예약된 변경 있음",
   "orgBulk.edit.after.sameNone": "그대로 · 이미 그 상태",
   "orgBulk.edit.after.to": "{status} · {date}",
   "orgBulk.edit.after.pending": "선택하면 여기에 보입니다",

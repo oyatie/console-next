@@ -6,7 +6,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { browserTestOptimizeDeps } from "../../../lib/browser-test";
-import { INSURER, label } from "../../../lib/labels";
+import { INSURANCE_STATUS, INSURER, label } from "../../../lib/labels";
 import { INFO_LABEL } from "../present";
 
 let server: ViteDevServer;
@@ -101,15 +101,18 @@ beforeAll(async () => {
             email: 'place@example.com',
             address: mode === 'draft' ? null : { source: 'MANUAL_UNVERIFIED', road_addr_part1: '서울특별시 종로구 세종대로 209' },
           };
+          const insured = (insurer) => ({
+            insurer, version: 1, effective_from: '2026-01-01', before_first_record: false, status: insurer === 'IACI' ? 'ENDED' : 'ESTABLISHED',
+            mgmt_no: { value: '12345678901', display: '12345678901' }, established_on: '2020-03-02', unit_mode: 'PART_OF', main_workplace_id: 'wp-0',
+          });
           const w = {
             id: 'wp-1',
             registration_id: null,
             not_registered_reason: null,
             is_abstract: false,
-            insurance: mode !== 'insurance' ? [] : ['NPS', 'EI', 'IACI'].map((insurer) => ({
-              insurer, version: 1, effective_from: '2026-01-01', before_first_record: false, status: insurer === 'IACI' ? 'ENDED' : 'ESTABLISHED',
-              mgmt_no: { value: '12345678901', display: '12345678901' }, established_on: '2020-03-02', unit_mode: 'PART_OF', main_workplace_id: 'wp-0',
-            })),
+            insurance: mode !== 'insurance' ? [] : ['NPS', 'EI', 'IACI'].map(insured),
+            insurance_scheduled: mode !== 'insurance' ? [] : [{ ...insured('EI'), version: 4, effective_from: '2027-01-01', mgmt_no: { value: '12345678902', display: '123-45-67890-2' } }],
+            insurance_version: mode !== 'insurance' ? 0 : 5,
             opened_on_basis: mode === 'unentered' ? 'NOT_ENTERED' : 'ENTERED',
             current,
             scheduled: mode === 'scheduled' ? [{ ...current, version: 3, effective_from: '2026-04-01', name: 'Seoul HQ' }] : [],
@@ -302,19 +305,21 @@ test("a change dated on a scheduled one builds on it and names the newest versio
   });
 });
 
-// The server keeps what a row leaves out, and an insurer nobody touched (here one that ended) no longer holds the save back.
-test("a corrected insurance number sends that insurer's row alone", async () => {
+// The server keeps what a row leaves out, and an insurer nobody touched (one that ended, one without a record) holds no save back.
+test("a corrected insurance number goes alone, on the newest change, beside what is planned", async () => {
   const dialog = await openSheet("insurance&setup=0");
+  await dialog.getByText(`${t("workplace.edit.insuranceFrom", { date: "2027-01-01", insurer: label(INSURER, "EI") })} · ${label(INSURANCE_STATUS, "ESTABLISHED")} · 123-45-67890-2`, { exact: true }).waitFor();
   const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
   await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
   await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).getByText(t("workplace.reason.INSURANCE_NUMBER"), { exact: true }).click();
   expect(await saveButton.getAttribute("aria-disabled")).toBe("true");
   const row = (insurer: string) => dialog.getByRole("group", { name: label(INSURER, insurer), exact: true });
+  await row("NHIS").waitFor();
   await row("EI").getByRole("textbox", { name: new RegExp(`^${t("workplace.field.mgmtNo")}`) }).fill("12345678909");
   await saveButton.click();
   await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
   expect(await page.evaluate(() => (window as unknown as { savedInsurance?: unknown }).savedInsurance)).toEqual({
-    effective_from: "2026-04-01", reason_code: "INSURANCE_NUMBER", expected_version: 1,
-    insurers: [{ insurer: "EI", status: "ESTABLISHED", mgmt_no: "12345678909", established_on: "2020-03-02" }],
+    effective_from: "2026-04-01", reason_code: "INSURANCE_NUMBER", expected_version: 5,
+    insurers: [{ insurer: "EI", status: "ESTABLISHED", mgmt_no: "12345678909" }],
   });
 });

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { LegalEntity, Workplace } from "@console/api/pending";
 import { t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
+import { INSURANCE_STATUS, INSURER, label } from "../../../lib/labels";
 import { phoneE164, toDomestic, validEmail } from "../../../lib/pure/formats";
 import { lacksDistrict } from "../../../reference/entity/domain/address";
 import { todayKst } from "../../../lib/pure/today";
@@ -20,6 +22,19 @@ import { PathNote } from "../../../ui/record-actions/record-actions";
 import { changedRows, insuranceProblems, insurerChange, recordedRows, type WorkplaceDraft } from "../domain/workplace";
 import { editedState } from "../domain/workplace-change";
 import { InsuranceFields } from "./insurance-fields";
+
+/** The insurance changes already planned: the fields below stand for today, and a change dated later builds on these. */
+function ScheduledInsurance({ w }: { w: Workplace }) {
+  const planned = [...w.insurance.filter((r) => r.before_first_record), ...(w.insurance_scheduled ?? [])];
+  if (!planned.length) return null;
+  return (
+    <div className="notice">
+      {planned.map((r) => (
+        <p key={`${r.insurer}${r.effective_from}`}>{[t("workplace.edit.insuranceFrom", { date: fmtDate(r.effective_from), insurer: label(INSURER, r.insurer) }), label(INSURANCE_STATUS, r.status), r.mgmt_no?.display].filter(Boolean).join(" · ")}</p>
+      ))}
+    </div>
+  );
+}
 
 const REASONS = ["RENAME", "CONTACT_CHANGE", "INSURANCE_ESTABLISHED", "INSURANCE_NUMBER", "ENTRY_CORRECTION"] as const;
 
@@ -85,7 +100,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
       };
       // Insurance first: when it cannot be recorded, nothing else is half-saved.
       if (insured)
-        await reviseInsurance(stepKey(key, 1), w.id, { ...dated, expected_version: Math.max(0, ...w.insurance.map((r) => r.version)), insurers: changed.map(insurerChange) }).catch((x: unknown) => {
+        await reviseInsurance(stepKey(key, 1), w.id, { ...dated, expected_version: w.insurance_version ?? 0, insurers: changed.map((r) => insurerChange(before, r)) }).catch((x: unknown) => {
           if (unserved(x)) setInsuranceUnserved(true);
           throw x;
         });
@@ -109,7 +124,10 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
         ) : insuranceUnserved ? (
           <p className="alert" role="status">{t("workplace.edit.insuranceNotKept")}</p>
         ) : (
-          <InsuranceFields d={ins} set={(k, v) => setIns((x) => ({ ...x, [k]: v }))} problem={(k) => problems[k]} today={today} />
+          <>
+            <ScheduledInsurance w={w} />
+            <InsuranceFields d={ins} set={(k, v) => setIns((x) => ({ ...x, [k]: v }))} problem={(k) => problems[k]} today={today} />
+          </>
         )}
         {!asEntered && (
           <div className="grid-3">

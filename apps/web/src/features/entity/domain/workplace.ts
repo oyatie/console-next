@@ -132,22 +132,29 @@ export const recordedRows = (insurance: readonly InsuranceRelation[]): Insurance
     return { insurer, status: r?.status ?? null, mgmtNo: r?.mgmt_no?.value ?? "", establishedOn: r?.established_on ?? "" };
   });
 
-/** An edit's row as the server takes it: what a row leaves out stays on record, so only what the form asks is named. */
-export const insurerChange = (r: InsuranceRow): InsurerInput => ({
-  insurer: r.insurer,
+/** What the form asks of a row, as the server names it. */
+const asked = (r: InsuranceRow): Partial<InsurerInput> => ({
   status: r.status ?? undefined,
   ...(r.status === "ESTABLISHED" ? { mgmt_no: r.mgmtNo, established_on: r.establishedOn } : {}),
   ...rowCode(r),
 });
+const stood = (before: readonly InsuranceRow[], r: InsuranceRow) => asked(before.find((b) => b.insurer === r.insurer)!);
 
 /** The rows an edit changed. "All established, numbers later" leaves alone an insurer that has its number. */
 export const changedRows = (before: readonly InsuranceRow[], d: Pick<WorkplaceDraft, "insurance" | "rows">): InsuranceRow[] =>
-  rowsFor(d).filter((r, i) => {
-    const was = before[i];
-    if (!was) return true;
-    if (d.insurance === "ALL_ESTABLISHED_NUMBERS_LATER" && was.status === "ESTABLISHED") return false;
-    return JSON.stringify(insurerChange(r)) !== JSON.stringify(insurerChange(was));
+  rowsFor(d).filter((r) => {
+    const was = stood(before, r);
+    return JSON.stringify(asked(r)) !== JSON.stringify(was) && !(d.insurance === "ALL_ESTABLISHED_NUMBERS_LATER" && was.status === "ESTABLISHED");
   });
+
+/**
+ * A changed row as the server takes it: its status and what the edit changed. The rest stays as it stands on the day the
+ * change starts, so a planned number is never set back to today's.
+ */
+export function insurerChange(before: readonly InsuranceRow[], r: InsuranceRow): InsurerInput {
+  const was = new Map(Object.entries(stood(before, r)));
+  return { insurer: r.insurer, ...Object.fromEntries(Object.entries(asked(r)).filter(([k, v]) => k === "status" || v !== was.get(k))) };
+}
 
 const rowCode = (r: InsuranceRow): Partial<InsurerInput> => (r.code && r.insurer === "NHIS" ? { nhis_branch_office_code: r.code.code } : {});
 

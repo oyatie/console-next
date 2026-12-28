@@ -153,10 +153,10 @@ test("a typed address names its district (Hangul or romanized) or is refused in 
 
 test("changedRows: an edit names the insurers it changed, and an established one is not set back to numbers later", () => {
   const before = emptyWorkplace().rows.map((r) => (r.insurer === "NPS" ? { ...r, status: "ESTABLISHED" as const, mgmtNo: "12345678901", establishedOn: "2020-03-02" } : { ...r, status: "NOT_ESTABLISHED" as const }));
-  const sent = (rows: InsuranceRow[], insurance: WorkplaceDraft["insurance"] = "PER_INSURER") => changedRows(before, { insurance, rows }).map(insurerChange);
+  const sent = (rows: InsuranceRow[], insurance: WorkplaceDraft["insurance"] = "PER_INSURER") => changedRows(before, { insurance, rows }).map((r) => insurerChange(before, r));
   expect(sent(before)).toEqual([]);
   const number = before.map((r) => (r.insurer === "NPS" ? { ...r, mgmtNo: "12345678909" } : r));
-  expect(sent(number)).toEqual([{ insurer: "NPS", status: "ESTABLISHED", mgmt_no: "12345678909", established_on: "2020-03-02" }]);
+  expect(sent(number)).toEqual([{ insurer: "NPS", status: "ESTABLISHED", mgmt_no: "12345678909" }]);
   // A number typed and then left behind by another status is no change.
   expect(sent(before.map((r) => (r.insurer === "EI" ? { ...r, mgmtNo: "12345678909" } : r)))).toEqual([]);
   expect(sent(before, "ALL_ESTABLISHED_NUMBERS_LATER").map((r) => r.insurer)).toEqual(["NHIS", "EI", "IACI"]);
