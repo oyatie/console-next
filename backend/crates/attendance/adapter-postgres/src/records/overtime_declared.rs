@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::BoardAccessFuture;
 use super::day::evaluate_day;
-use super::decisions::DayRecords;
+use super::decisions::{DayRecords, refused_days};
 use super::overtime::person;
 use super::roster::{Member, load_members, own_employee};
 use crate::PgAttendanceStore;
@@ -88,7 +88,8 @@ pub(crate) async fn approve_declared(
 
 /// The typist and the person-days among `days` whose typed overtime a save approves in the
 /// typist's name: the typist is an employee, not the person, and may decide overtime for the
-/// person on the day. The preview tells this before the save, by the same rule.
+/// person on the day, and none of the day was refused in advance. The preview tells this before
+/// the save, by the same rule.
 pub(crate) async fn approvable<F>(
     tx: &mut Transaction<'_, Postgres>,
     caller: &CallerScope,
@@ -127,8 +128,12 @@ where
         .into_iter()
         .map(|m| (m.id, m))
         .collect();
+    let refused = refused_days(tx, caller.org_id, &people, (first, last)).await?;
     let mut out = vec![];
     for (employee, date) in days {
+        if refused.contains(&(employee, date)) {
+            continue;
+        }
         let Some(p) = members.get(&employee).and_then(|m| m.on(date)) else {
             continue;
         };

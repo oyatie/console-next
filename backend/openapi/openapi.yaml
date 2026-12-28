@@ -45140,7 +45140,7 @@ components:
             properties:
               employee_id: { type: string, format: uuid }
               work_date: { type: string, format: date }
-              reason: { type: string, x-extensible-enum: [OWN, NOT_ALLOWED, MONTH_CLOSED, NOT_OVER, CHANGED] }
+              reason: { type: string, x-extensible-enum: [OWN, NOT_ALLOWED, MONTH_CLOSED, NOT_OVER, REFUSED, CORRECTED, CHANGED] }
     AttendanceOvertimeDecision:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

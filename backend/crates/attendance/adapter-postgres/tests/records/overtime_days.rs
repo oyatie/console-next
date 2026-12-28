@@ -16,14 +16,14 @@ use super::declared::{THU, TUE, WED, allow, day, only};
 use super::save::{cell, save, scheduled};
 use super::support::{TestReads, World, key, rows, today};
 
-async fn world(owner: PgPool) -> World {
+pub async fn world(owner: PgPool) -> World {
     let mut w = scheduled(owner).await;
     w.store = w.store.clone().with_declared_hours(true);
     w
 }
 
 /// Makes the caller the second person, so the first and the third are theirs to decide.
-async fn is_the_second_person(w: &World) {
+pub async fn is_the_second_person(w: &World) {
     // rls-arming: ok owner links the account to the second person's employee record.
     sqlx::query("UPDATE users SET employee_id=$1 WHERE org_id=$2 AND id=$3")
         .bind(w.people[1])
@@ -34,7 +34,7 @@ async fn is_the_second_person(w: &World) {
         .unwrap();
 }
 
-async fn type_in(w: &World, cells: &[(usize, Date, &str)]) {
+pub async fn type_in(w: &World, cells: &[(usize, Date, &str)]) {
     let cells = cells.iter().map(|(who, d, v)| cell(w, *who, *d, v));
     w.store
         .save_entries(&w.hr(), &key(), save(cells.collect()))
@@ -44,7 +44,7 @@ async fn type_in(w: &World, cells: &[(usize, Date, &str)]) {
 }
 
 /// The days as a reader of the month table sees them now, with their open minutes.
-async fn seen(w: &World, days: &[(usize, Date)]) -> Vec<OvertimeDay> {
+pub async fn seen(w: &World, days: &[(usize, Date)]) -> Vec<OvertimeDay> {
     let mut out = Vec::new();
     for (who, date) in days {
         let (minutes, _, _, entry_id) = day(w, *who, *date).await;
@@ -66,7 +66,7 @@ fn press(undo: bool, days: &[OvertimeDay]) -> OvertimeDaysInput {
     }
 }
 
-async fn decide(
+pub async fn decide(
     w: &World,
     undo: bool,
     days: &[OvertimeDay],
@@ -76,7 +76,7 @@ async fn decide(
         .await
 }
 
-fn left_out(w: &World, who: usize, work_date: Date, reason: DayLeftOut) -> OvertimeDayLeftOut {
+pub fn left_out(w: &World, who: usize, work_date: Date, reason: DayLeftOut) -> OvertimeDayLeftOut {
     OvertimeDayLeftOut {
         employee_id: w.people[who],
         work_date,
@@ -84,7 +84,7 @@ fn left_out(w: &World, who: usize, work_date: Date, reason: DayLeftOut) -> Overt
     }
 }
 
-fn receipt(days: u32, minutes: u32) -> OvertimeDaysReceipt {
+pub fn receipt(days: u32, minutes: u32) -> OvertimeDaysReceipt {
     OvertimeDaysReceipt {
         days,
         minutes,
@@ -183,7 +183,7 @@ async fn a_day_that_is_not_decided_is_named_and_the_rest_is_decided(owner: PgPoo
             days: 1,
             minutes: 120,
             left_out: vec![
-                left_out(&w, 0, WED, DayLeftOut::Changed),
+                left_out(&w, 0, WED, DayLeftOut::Corrected),
                 left_out(&w, 0, THU, DayLeftOut::Changed),
                 left_out(&w, 1, TUE, DayLeftOut::Own),
                 left_out(&w, 2, TUE, DayLeftOut::NotAllowed),
