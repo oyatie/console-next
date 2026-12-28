@@ -14,6 +14,8 @@ mod first_code;
 mod go_live;
 #[path = "exit_access/jobs_and_owners.rs"]
 mod jobs_and_owners;
+#[path = "exit_access/older_receipt.rs"]
+mod older_receipt;
 #[path = "exit_access/taken_back.rs"]
 mod taken_back;
 
