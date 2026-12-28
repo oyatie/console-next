@@ -723,6 +723,15 @@ test("cluster-wide role mutators and console_app migrations share exclusive exec
   assert.match(config, /\[test-groups\.cluster-global\]\s+max-threads = 1/);
 });
 
+test("no test outside the exclusive group signs in with the password of console_app", () => {
+  // The suites in the group change that password for the whole server; whoever signs in with it beside them is refused by chance.
+  const found = spawnSync("git", ["grep", "-l", "CONSOLE_APALIS_OWNER_DATABASE_URL", "--", "backend/*.rs"], { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf8" });
+  const config = readFileSync(new URL("../.config/nextest.toml", import.meta.url), "utf8");
+  const files = found.stdout.split("\n").filter(Boolean);
+  assert.ok(files.length, "the search no longer finds the suites it is for");
+  assert.deepEqual(files.filter(file => !config.includes(`binary(${file.match(/\/tests\/([^/.]+)\.rs$/)?.[1]})`)), []);
+});
+
 test("PostgreSQL provisioning exports matching random fixture credentials and refuses initialization failures", () => {
   const job = yaml.load(readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8")).jobs["db-tests"];
   const init = job.steps.find(step => step.name === "Provision PostgreSQL test roles");
