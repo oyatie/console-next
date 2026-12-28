@@ -1611,6 +1611,11 @@
   "scale-out.spec.ts": {
    "yunPGjvm5c8g": 7.1
   },
+  "schedules.spec.ts": {
+   "3RyYpIbKHat8": 19.5,
+   "OWtk9_Oes5Rh": 8.6,
+   "YhJUSHrEhkdn": 2.9
+  },
   "security-headers.spec.ts": {
    "B3gupia8nPWa": 0.1,
    "FExkWD9DhRzn": 0,
@@ -3425,6 +3430,11 @@
   },
   "scale-out.spec.ts": {
    "yunPGjvm5c8g": 7.8
+  },
+  "schedules.spec.ts": {
+   "3RyYpIbKHat8": 30.3,
+   "OWtk9_Oes5Rh": 8.3,
+   "YhJUSHrEhkdn": 2.5
   },
   "security-headers.spec.ts": {
    "B3gupia8nPWa": 0.1,
