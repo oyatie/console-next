@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! A phone reported lost from the sign-in page, for whoever hands out logins to check with the person and reset.
+//! A phone reported lost from the sign-in page, for whoever may reset that login after checking with the person.
 use console_action_inbox_application::{
     ActionInboxLink, ActionInboxSourceItem, ActionInboxSourcePage, ActionInboxSourceQuery,
     page_source_items,
 };
 use console_kernel_core::KernelError;
-use console_platform_authz::{Action, Feature, Principal, authorize_capability};
+use console_platform_authz::{
+    Principal, account_scope, authorize_account_management, manages_account_tx,
+};
 use console_platform_db::DbError;
 use console_platform_provisioning::open_lost_phone_reports_tx;
 
@@ -14,12 +16,24 @@ pub(crate) async fn page(
     principal: &Principal,
     query: ActionInboxSourceQuery,
 ) -> Result<ActionInboxSourcePage, KernelError> {
-    if authorize_capability(principal, Action::new(Feature::UserManage)).is_err() {
+    if authorize_account_management(principal).is_err() {
         return Ok(super::super::empty_source_page());
     }
     let (org, caller, now) = (principal.org_id, *principal.user_id.as_uuid(), query.now);
+    let scope = account_scope(principal);
     let open = console_platform_db::with_org_conn::<_, _, DbError>(pool, org, move |tx| {
-        Box::pin(async move { Ok(open_lost_phone_reports_tx(tx, org, now).await?) })
+        Box::pin(async move {
+            let mut open = Vec::new();
+            for report in open_lost_phone_reports_tx(tx, org, now).await? {
+                if manages_account_tx(tx, org, &scope, report.user_id)
+                    .await
+                    .map_err(|e| DbError::Sqlx(sqlx::Error::Protocol(e.message)))?
+                {
+                    open.push(report);
+                }
+            }
+            Ok(open)
+        })
     })
     .await
     .map_err(|error| super::super::source_failure("lost_phone", error))?;
