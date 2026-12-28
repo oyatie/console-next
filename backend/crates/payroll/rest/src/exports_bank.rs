@@ -220,10 +220,7 @@ pub(crate) async fn bank_transfer_export(
                 .await
                 .map_err(RestError::from_lifecycle)?;
             if !file && !bank_level_in_tx(tx, org, actor, Level::View).await? {
-                for item in &mut batch.items {
-                    (item.bank_name, item.account_last4) = (None, None);
-                    (item.bank_code, item.doubt) = (None, None);
-                }
+                batch.hide_accounts();
             }
             let layout = transfer_layout(tx, org).await?;
             let payload = if file {

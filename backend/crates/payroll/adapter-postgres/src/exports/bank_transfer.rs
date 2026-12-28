@@ -66,6 +66,16 @@ pub struct BankTransferBatch {
     pub excluded: Vec<BankTransferExclusion>,
 }
 
+impl BankTransferBatch {
+    /// Leaves out the accounts, for a reader who may not see them.
+    pub fn hide_accounts(&mut self) {
+        for item in &mut self.items {
+            (item.bank_name, item.account_last4) = (None, None);
+            (item.bank_code, item.doubt) = (None, None);
+        }
+    }
+}
+
 /// What the run's bank transfer file pays and what it leaves unpaid, for the run detail.
 #[derive(Debug, Clone, Serialize)]
 pub struct BankTransferSummary {

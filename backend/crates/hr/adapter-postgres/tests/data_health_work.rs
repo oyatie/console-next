@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! What each missing detail blocks and by when: every date is read from the filing register, the
 //! payroll or the contract, and without one of those there is no date.
+#[path = "data_health_work/accounts.rs"]
+mod accounts;
 #[path = "data_health_work/figures.rs"]
 mod figures;
 mod support;
@@ -291,50 +293,6 @@ async fn a_wage_is_due_at_the_attendance_cutoff_and_an_account_at_the_payday(poo
         due(&work, "contract_wage_missing"),
         [(Step::Payday, on(32))]
     );
-}
-
-/// Money goes where the code says, not the name: a pair that does not fit waits for whoever may edit it.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_account_whose_bank_and_code_disagree_is_due_at_the_payday_and_stays_as_it_is(
-    pool: PgPool,
-) {
-    let w = managed(&pool).await;
-    let (org, person, on) = (w.tenant.org, w.employee, today_kst() + Duration::days(9));
-    let payday = NextPayday {
-        employee_id: person,
-        pay_group: "Office".into(),
-        month: today_kst().replace_day(1).unwrap(),
-        cutoff_on: None,
-        pay_on: on,
-        has_wage: true,
-    };
-    let hr = w
-        .tenant
-        .hr
-        .clone()
-        .with_next_paydays(Arc::new(Paydays(vec![payday])));
-    seed_bank_account(&pool, org, person, *w.user.as_uuid(), true).await;
-    for (bank, waits) in [
-        ("'088', 'Synthetic Bank'", true),
-        ("'088', 'IBK'", true),
-        ("'301', 'IBK'", true),
-        ("'003', 'ibk'", false),
-        // Two banks carry this name; the code says which.
-        ("'011', 'NH'", false),
-    ] {
-        let set = format!(
-            "UPDATE employee_bank_accounts SET (bank_code, bank_name) = ({bank}) WHERE org_id = $1 AND employee_id = $2"
-        );
-        sql(&pool, &set, org, person).await;
-        let work = read(&w, &hr, serde_json::json!({})).await;
-        let expected = waits.then(|| (Step::Payday, Some(on.to_string())));
-        assert_eq!(
-            due(&work, "bank_account_check"),
-            Vec::from_iter(expected),
-            "{bank}"
-        );
-        assert_eq!(due(&work, "bank_account_missing"), []);
-    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
