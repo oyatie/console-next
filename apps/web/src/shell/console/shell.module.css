@@ -202,8 +202,18 @@
 }
 
 .noticesArea {
+  display: contents;
+}
+
+.noticesArea > * {
   grid-area: notices;
   min-width: 0;
+}
+
+/* Over the status bar, in the room it always has: a line goes while somebody types, and nothing under their hands moves. */
+.noticesArea > .lineArea {
+  grid-area: status;
+  z-index: var(--z-bar);
 }
 
 .statusArea {
@@ -257,10 +267,6 @@
   }
 
   /* The page scrolls: a strip that stayed at its top would answer a press down the list where nobody sees it. */
-  .noticesArea {
-    display: contents;
-  }
-
   .lineArea {
     position: sticky;
     inset-block-start: var(--phone-top-h);
