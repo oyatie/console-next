@@ -60,6 +60,12 @@ async fn a_waiting_request_stays_closed_to_everybody_else(pool: PgPool) {
     let (_, body) = request_unlink(&h, actor, target, None).await;
     let id = body["account_link"]["request_id"].as_str().unwrap();
 
+    // Also when they manage logins themselves.
+    sqlx::query("UPDATE users SET roles = '{SUPER_ADMIN}' WHERE id = $1")
+        .bind(target.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
     let own = h.token(target, &["SUPER_ADMIN"], vec![]).await;
     assert_eq!(cancel(&h, &own, id).await, StatusCode::FORBIDDEN);
 
@@ -85,7 +91,7 @@ async fn a_closed_login_carries_the_moment_it_was_closed(pool: PgPool) {
     let (h, actor, target, _) = fixture(&pool).await;
     let token = h.token(actor, &["SUPER_ADMIN"], vec![]).await;
     let row = async || {
-        let uri = "/api/v1/directory/people?include_inactive=true&search=Linked";
+        let uri = "/api/v1/directory/people?include_inactive=true&search=K1-001";
         let (status, body) = send(&h, "GET", uri, &token, None).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let items = body["items"].as_array().unwrap().clone();

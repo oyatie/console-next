@@ -119,6 +119,12 @@ async fn a_saved_address_gets_one_mail_and_only_the_holders(owner: PgPool) {
             .unwrap();
     };
 
+    // A company is never without a holder.
+    sqlx::query("INSERT INTO users (display_name, roles, org_id, is_active, is_tenant_ops) VALUES ('Second Holder', '{}', $1, true, true)")
+        .bind(rig.org.as_uuid())
+        .execute(&rig.owner)
+        .await
+        .unwrap();
     holder(false).await;
     assert_eq!(save("stranger@example.com").await, StatusCode::FORBIDDEN);
     assert!(mailed().is_empty(), "nobody else sends mail from here");

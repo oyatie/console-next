@@ -68,6 +68,21 @@ impl World {
             .unwrap()
     }
 
+    /// Writes what the guards let nobody write, such as a role that starts later than it was given.
+    pub(crate) async fn set_up(&self, sql: &'static str, account: Uuid) {
+        let mut tx = self.owner.begin().await.unwrap();
+        sqlx::query("SET LOCAL session_replication_role = replica")
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        sqlx::query(sql)
+            .bind(account)
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
     async fn run(&self, sql: &'static str, account: Uuid) {
         sqlx::query(sql)
             .bind(account)
@@ -108,7 +123,7 @@ async fn a_closed_login_opens_again_with_its_roles(pool: PgPool) {
     let today = kst_today();
     for last_day in [today.previous_day().unwrap(), today] {
         let (employee, account) = w.hr_worker().await;
-        w.run(
+        w.set_up(
             "UPDATE access_grants SET valid_from = now() + interval '3 days' \
               WHERE id = (SELECT min(id::text)::uuid FROM access_grants WHERE account_id = $1)",
             account,

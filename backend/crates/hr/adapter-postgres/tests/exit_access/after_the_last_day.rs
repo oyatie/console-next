@@ -125,13 +125,11 @@ async fn an_open_last_shift_holds_the_login_for_twelve_hours(pool: PgPool) {
 async fn a_role_not_begun_and_an_open_code_end_without_a_name(pool: PgPool) {
     let w = world(pool).await;
     let (_, account) = w.left_in_january().await;
-    sqlx::query(
+    w.set_up(
         "UPDATE access_grants SET valid_from = now() + interval '3 days' WHERE account_id = $1",
+        account,
     )
-    .bind(account)
-    .execute(&w.owner)
-    .await
-    .unwrap();
+    .await;
     sqlx::query(
         "INSERT INTO auth_bootstrap_credentials (id, user_id, token_hash, issued_at, expires_at, org_id, single_use) \
          VALUES (gen_random_uuid(), $1, decode(repeat('ab', 32), 'hex'), now(), now() + interval '7 days', $2, true)",

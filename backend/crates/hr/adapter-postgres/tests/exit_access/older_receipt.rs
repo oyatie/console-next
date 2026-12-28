@@ -42,12 +42,12 @@ async fn an_owner_with_an_older_planned_exit_works_until_the_last_day(pool: PgPo
     for another_owner in [true, false] {
         let (employee, account) = w.hr_worker().await;
         w.exit(employee, last_day).await.unwrap();
-        w.ops_holds(another_owner).await;
         sqlx::query("UPDATE users SET is_tenant_ops = true WHERE id = $1")
             .bind(account)
             .execute(&w.owner)
             .await
             .unwrap();
+        w.ops_holds(another_owner).await;
         w.receipt_of_the_release_before(employee, account, after)
             .await;
 
