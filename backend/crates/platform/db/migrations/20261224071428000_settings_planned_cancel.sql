@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: expand
+-- migration-class: contract — Register the taking back of a planned change in the existing realtime topic map; nothing the release before uses is removed.
 -- A change of a setting that has not started yet can be taken back; one that has started stays as it was written.
 -- The release before does not take changes back and reads the table as before.
 SET LOCAL lock_timeout = '2s';

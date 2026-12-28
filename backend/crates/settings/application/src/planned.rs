@@ -60,10 +60,10 @@ impl Audit {
 /// # Errors
 /// - `setting_unknown_key` (422) for a key the roster does not have;
 /// - `setting_planned_gone` (409) once it started or was cancelled;
-/// - whatever `authorize` refuses with, and store errors as they come.
+/// - whatever `authorize_change` refuses with, and store errors as they come.
 pub async fn cancel_planned<S, A>(
     store: &mut S,
-    mut authorize: A,
+    mut authorize_change: A,
     actor: Actor,
     (key, id): (&str, Uuid),
     (trace, request): (TraceContext, AuditRequestContext),
@@ -76,7 +76,7 @@ where
     let facts = store.facts().await?;
     let row = store.planned(key, id).await?;
     let scope = row.and_then(|row| row.scope_entity_id);
-    authorize(&ChangeFacts {
+    authorize_change(&ChangeFacts {
         resource_entities: store.rows(key, scope).await?.chain,
         key,
         direction: Direction::Neutral,
