@@ -54,6 +54,14 @@ export const exitOpens = (levels: readonly string[], kind?: Scope["kind"]) => {
   ].join(" · ");
 };
 
+/** What managing access opens at this kind of place, and what stays with a wider one. */
+export const managingOpens = (kind: Scope["kind"]) =>
+  [
+    t("accessGrants.manage.grants"),
+    ...(kind === "DEPARTMENT" ? [t("accessCodes.caveat.accounts_from_workplace")] : [t("accessGrants.manage.logins")]),
+    t(kind === "TENANT" ? "accessGrants.manage.roles" : "accessCodes.caveat.tenant_wide_roles"),
+  ].join(" · ");
+
 /** What editing the HR record also shows of an exit: the statutory register states the reason. */
 export const recordsOpen = () => [t("accessGrants.records.reason"), t("accessGrants.exit.notice")].join(" · ");
 

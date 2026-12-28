@@ -4,7 +4,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadCatalog, t } from "@console/i18n";
 import type { AccessGrant, AccessRole, Account } from "../api";
-import { exitOpens, recordsOpen } from "../present";
+import { exitOpens, managingOpens, recordsOpen } from "../present";
 import { GrantSheet } from "./grant-sheet";
 
 const state = vi.hoisted(() => ({ saved: undefined as ((out: { items: AccessGrant[]; operation_id: string }) => void) | undefined }));
@@ -37,13 +37,22 @@ test.each(["", "   "])("a grant for blank name %j uses the shared fallback in it
   }
 });
 
-test.each([["exit", ["view"], "exitOpens"], ["appointment", ["view", "edit"], "appointment"], ["hr_basic", ["view", "edit"], "records"], ["hr_basic", ["view"], null], ["pay", ["view"], null]] as const)("a role with the %s line says before it is given what comes with it", (domain, levels, said) => {
+test.each([["exit", ["view"], "exitOpens"], ["appointment", ["view", "edit"], "appointment"], ["hr_basic", ["view", "edit"], "records"], ["access", ["view", "edit"], "manages"], ["access", ["view"], null], ["hr_basic", ["view"], null], ["pay", ["view"], null]] as const)("a role with the %s line says before it is given what comes with it", (domain, levels, said) => {
   const account = { id: "a", display_name: "A", has_passkey: true } as Account;
   const role = { id: "r", name_ko: "R", lines: [{ domain, levels: [...levels] }] } as AccessRole;
   const html = renderToStaticMarkup(<GrantSheet account={account} me="actor" ops="ops" cat={{ domains: [], levels: [], scope_kinds: [], reason_domain: "role_change" }} roles={[role]} setup={false} onClose={() => {}} onGranted={() => {}} />);
   expect(html.includes(t("accessGrants.exit", { role: "R", opens: exitOpens(["view"], "TENANT") }))).toBe(said === "exitOpens");
   expect(html.includes(t("accessGrants.appointment"))).toBe(said === "appointment");
   expect(html.includes(t("accessGrants.records", { role: "R", opens: recordsOpen() }))).toBe(said === "records");
+  expect(html.includes(t("accessGrants.manage", { role: "R", opens: managingOpens("TENANT") }))).toBe(said === "manages");
+});
+
+test("managing access names what it opens at a place, and what stays with a wider one", () => {
+  const [grants, logins, roles] = (["grants", "logins", "roles"] as const).map((part) => t(`accessGrants.manage.${part}`));
+  const [wide, above] = (["tenant_wide_roles", "accounts_from_workplace"] as const).map((code) => t(`accessCodes.caveat.${code}`));
+  expect(managingOpens("TENANT")).toBe([grants, logins, roles].join(" · "));
+  for (const kind of ["LEGAL_ENTITY", "WORKPLACE"] as const) expect(managingOpens(kind)).toBe([grants, logins, wide].join(" · "));
+  expect(managingOpens("DEPARTMENT")).toBe([grants, above, wide].join(" · "));
 });
 
 test("an exit line names what each level opens, and the amounts only from a workplace upwards", () => {
