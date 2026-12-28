@@ -15,6 +15,7 @@ const WRITERS: Record<string, Kept> = {
   "apps/web/src/auth/sign-in-id.ts": { device: ["console.signIn.domains"] },
   "apps/web/src/experience/dom.ts": { device: ["console.experience", "console.experience.source"] },
   "apps/web/src/features/attendance/ui/use-drafts.ts": { tab: (p) => [draftKey(p, "attendance", "2026-10", "grid")] },
+  "apps/web/src/features/attendance/ui/use-shown-period.ts": { tab: () => ["console.attendanceMonth"] },
   "apps/web/src/features/entity/ui/use-entity-draft.ts": { tab: () => ["console.entityDraft:k1"] },
   "apps/web/src/features/import/domain/job.ts": { browser: () => ["console.import.applyJob"] },
   "apps/web/src/features/import/ui/use-sheet-draft.ts": { tab: (p) => [draftKey(p, "/people/import", "roster", "sheet")] },
