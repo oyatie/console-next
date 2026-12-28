@@ -27,7 +27,7 @@ const labels = () => [t("import.again"), t("import.viewEmployees")];
 /** The applied run's page markup, and the result card inside it. */
 async function applied(component: () => ReactNode, rights?: Awaited<ReturnType<typeof authzQuery.queryFn>>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, staleTime: Infinity } } });
-  if (rights) client.setQueryData(authzQuery.queryKey, rights);
+  if (rights) await client.prefetchQuery({ ...authzQuery, queryFn: async () => rights });
   await client.prefetchQuery({ ...runQuery(appliedRun.id), queryFn: async () => appliedRun });
   const root = createRootRoute({ component: Outlet });
   const app = createRoute({ getParentRoute: () => root, id: "app", component: Outlet });
