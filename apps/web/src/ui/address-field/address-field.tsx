@@ -5,7 +5,7 @@ import { t } from "@console/i18n";
 import { district } from "../../lib/pure/address";
 import { isImeKey, leaveImeKey } from "../../lib/pure/ime";
 import { focusOnce } from "../../lib/react/focus-once";
-import { Field, Marker, TextInput } from "../field/field";
+import { Field, FieldSet, Marker, TextInput } from "../field/field";
 import { useNonModalSurroundings } from "../use-non-modal-surroundings";
 import fieldCss from "../field/field.module.css";
 import css from "../server-picker/server-picker.module.css";
@@ -63,9 +63,7 @@ export function AddressField({ label, required, value, onChange, query, onQueryC
           <button type="button" className="btn btn--ghost" onClick={() => { onQueryChange(value.road); setWay("search"); }}>{t("uiAddressField.change")}</button>
         </div>
         {compare}
-        <Field label={t("uiAddressField.detail")} required={false} example={t("uiAddressField.detailExample")} error={error}>
-          {(p) => <TextInput {...p} maxLength={100} value={value.detail} onChange={(e) => onChange({ ...value, detail: e.target.value })} />}
-        </Field>
+        <Unit value={value.detail} onChange={(detail) => onChange({ ...value, detail })} error={error} />
       </div>
     );
   if (unavailable || way === "type" || (value && !value.verified && way === null))
@@ -84,6 +82,20 @@ export function AddressField({ label, required, value, onChange, query, onQueryC
       onManual={() => setWay("type")}
     />
   );
+}
+
+/** The unit inside the building: floor and room. */
+function Unit({ value, onChange, error }: { value: string; onChange: (detail: string) => void; error?: ReactNode }) {
+  return (
+    <Field label={t("uiAddressField.detail")} required={false} example={t("uiAddressField.detailExample")} error={error}>
+      {(p) => <TextInput {...p} maxLength={100} value={value} onChange={(e) => onChange(e.target.value)} />}
+    </Field>
+  );
+}
+
+/** The link to the other way of giving the address, and that one typed by hand is still to be verified. */
+function OtherWay({ value, children }: { value: AddressValue | null; children: ReactNode }) {
+  return <span className={s.row}>{children}{value && !value.verified && <span className={s.unverified}>{t("uiAddressField.unverified")}</span>}</span>;
 }
 
 function AddressSearch({ label, required, value, onChange, query, onQueryChange, hits, loading, problem, error, compare, focus, onFocused, onPick, onManual }: Omit<ComponentProps<typeof AddressField>, "printed" | "children"> & {
@@ -147,10 +159,7 @@ function AddressSearch({ label, required, value, onChange, query, onQueryChange,
       <span className={s.sub}>{problem === "narrow" ? t("uiAddressField.narrow") : t("uiAddressField.hint")}</span>
       {compare}
       {error != null && <p className={s.error}>{error}</p>}
-      <span className={s.row}>
-        <button type="button" className={`link ${s.link}`} onClick={onManual}>{t("uiAddressField.manual")}</button>
-        {value && !value.verified && <span className={s.unverified}>{t("uiAddressField.unverified")}</span>}
-      </span>
+      <OtherWay value={value}><button type="button" className={`link ${s.link}`} onClick={onManual}>{t("uiAddressField.manual")}</button></OtherWay>
     </div>
   );
 }
@@ -180,8 +189,7 @@ function Manual({ label, required, value, onChange, query, error, compare, unava
   };
   const settle = () => { if (!value && kept.road.trim()) take(kept); };
   return (
-    <div className={s.wrap} role="group" aria-label={label} data-form-value={shown.road} onFocus={onUse} onBlur={settle} onKeyDownCapture={(e) => { if (e.key === "Enter" && !isImeKey(e)) settle(); }}>
-      <span className={fieldCss.label}>{label}<Marker required={required} /></span>
+    <FieldSet className={s.wrap} label={label} aria-label={label} required={required} data-form-value={shown.road} onFocus={onUse} onBlur={settle} onKeyDownCapture={(e) => { if (e.key === "Enter" && !isImeKey(e)) settle(); }}>
       {unavailable && <p className={s.note} role="status">{t("uiAddressField.unavailable")}</p>}
       <Field label={t("uiAddressField.road")} required={required} example={t("uiAddressField.roadExample")} error={error}>
         {(p) => <TextInput {...p} ref={asked ? focusOnce : undefined} maxLength={200} value={shown.road} onChange={(e) => change({ road: e.target.value })} />}
@@ -189,15 +197,10 @@ function Manual({ label, required, value, onChange, query, error, compare, unava
       <Field label={t("uiAddressField.zipLabel")} required={false}>
         {(p) => <TextInput {...p} className="code" inputMode="numeric" maxLength={5} value={shown.zip} onChange={(e) => change({ zip: e.target.value.replace(/\D/g, "") })} />}
       </Field>
-      <Field label={t("uiAddressField.detail")} required={false} example={t("uiAddressField.detailExample")}>
-        {(p) => <TextInput {...p} maxLength={100} value={shown.detail} onChange={(e) => change({ detail: e.target.value })} />}
-      </Field>
+      <Unit value={shown.detail} onChange={(detail) => change({ detail })} />
       {compare}
-      <span className={s.row}>
-        {onSearch && <button type="button" className={`link ${s.link}`} onClick={() => onSearch(shown.road.trim())}>{t("uiAddressField.backToSearch")}</button>}
-        {value && !value.verified && <span className={s.unverified}>{t("uiAddressField.unverified")}</span>}
-      </span>
+      <OtherWay value={value}>{onSearch && <button type="button" className={`link ${s.link}`} onClick={() => onSearch(shown.road.trim())}>{t("uiAddressField.backToSearch")}</button>}</OtherWay>
       {value && !value.verified && children}
-    </div>
+    </FieldSet>
   );
 }
