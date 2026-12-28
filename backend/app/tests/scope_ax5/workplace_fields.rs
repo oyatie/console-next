@@ -122,7 +122,9 @@ async fn an_editor_of_one_workplace_keeps_its_contacts_and_sees_no_neighbours(po
             offered[n] = body["can_manage"] == true;
             paths.push(path);
             let history = get(c, &format!("/api/v1/workplaces/{id}/revisions")).await;
-            let seen = held(n).map(|text| history.to_string().contains(&text));
+            // The history shows the mobile number as it is stored.
+            let stored = held(n).map(|text| text.replace("010-1234-", "+82101234"));
+            let seen = stored.map(|text| history.to_string().contains(&text));
             if seen != [offered[n]; 3] {
                 wrong.push(format!("{who}, history of workplace {n}: {seen:?}"));
             }
