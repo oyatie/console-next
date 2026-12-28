@@ -10,7 +10,7 @@ SET LOCAL lock_timeout = '2s';
 CREATE TABLE audit_setting_sets (
     digest BYTEA PRIMARY KEY,
     versions JSONB NOT NULL,
-    first_used_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    stored_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     CONSTRAINT audit_setting_sets_own_checksum CHECK (digest = sha256(convert_to(versions::text, 'UTF8'))),
     CONSTRAINT audit_setting_sets_versions_only CHECK (jsonb_typeof(versions) = 'object'
         AND NOT jsonb_path_exists(versions, '$.* ? (@.type() != "string")')
@@ -19,7 +19,7 @@ CREATE TABLE audit_setting_sets (
 );
 COMMENT ON COLUMN audit_setting_sets.digest IS 'pd:none — checksum of the set';
 COMMENT ON COLUMN audit_setting_sets.versions IS 'pd:none — setting keys and checksums of their defaults, never values';
-COMMENT ON COLUMN audit_setting_sets.first_used_at IS 'pd:none — time of the first audit row under these defaults';
+COMMENT ON COLUMN audit_setting_sets.stored_at IS 'pd:none — time the set was stored';
 REVOKE ALL ON audit_setting_sets FROM PUBLIC, console_rt;
 
 -- A row may name any set for as long as it is kept, so none is ever changed. None is deleted either: a release that
