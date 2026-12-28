@@ -137,7 +137,7 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
         ) : undefined
       }
       notes={<>
-        {done && <Banner live="polite">{done}{operationId && <p><Link to="/requests/$id" params={{ id: operationId }}>{t("requestOutcome.open")}</Link></p>}</Banner>}
+        {done && <Banner live="polite" actions={operationId && <OutcomeLink id={operationId} />}>{done}</Banner>}
         {e?.former_job && <FormerJob accountId={accountId} job={e.former_job} onKept={(m) => (setDone(m), setOperationId(undefined))} />}
       </>}
       sections={

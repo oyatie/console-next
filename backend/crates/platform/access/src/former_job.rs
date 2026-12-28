@@ -36,7 +36,7 @@ const OPEN: &str = "WITH held AS (
      GROUP BY account_id)
  SELECT u.id AS account, u.display_name AS name, (array_agg(job.company ORDER BY job.exit_on DESC, job.id))[1] AS company,
         max(job.exit_on) AS last_day, max(ended.at) AS since, array_agg(job.id) AS jobs
-   FROM held JOIN users u ON u.org_id = $1 AND u.id = held.account_id AND u.is_active
+   FROM held JOIN person_accounts_current u ON u.org_id = $1 AND u.id = held.account_id AND u.is_active
   CROSS JOIN LATERAL person_jobs(u.org_id, u.employee_id) mine
    JOIN employees job ON job.org_id = u.org_id AND job.id = mine.job AND job.employment_status = 'EXITED'
   CROSS JOIN LATERAL (SELECT (job.exit_on + 1)::timestamp AT TIME ZONE 'Asia/Seoul' AS at) ended
