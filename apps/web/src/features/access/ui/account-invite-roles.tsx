@@ -178,7 +178,7 @@ export function InviteWithRolesSheet({
       onClose={onClose}
       pending={atomicInvite.isPending}
       error={nonPreviewError}
-      consequence={<><span>{consequence}</span>{cat.data && <GrantReach lines={lines} roles={roles} cat={cat.data} />}</>}
+      consequence={<>{consequence}{cat.data && <GrantReach lines={lines} roles={roles} cat={cat.data} />}</>}
       blocked={
         accountBlockedWhy
           ? { reason: accountBlockedWhy, press: () => { setTried(true); onTriedAccount(); onFocusInvalid(); } }
