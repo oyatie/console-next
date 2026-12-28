@@ -2,13 +2,13 @@
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { session } from "@console/api";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, INSURER, LIFECYCLE_EVENT, codeText, label } from "../../../lib/labels";
 import { reasonLabel } from "../../../lib/reason-codes";
 import { refusedText } from "../../../reference/org/domain/found";
 import { domainText, periodText } from "../../../reference/periods/present";
+import { isOwnAccount } from "../../../lib/react/handover";
 import { OutcomeLink } from "../../../lib/react/outcome-link";
 import { buttonClass } from "../../../ui/button/button-class";
 import { DeadlineChip } from "../../../ui/deadline-chip/deadline-chip";
@@ -227,7 +227,7 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     case "account": return <>{inline}<Link to="/account" className={buttonClass("ghost")}>{t(textId ?? "shell.account")}</Link></>;
     case "access_move": return inline;
     // Only a holder can name the next one; whoever administers access here takes the roles off whom they want named.
-    case "ops_holders": return link.id === session.claims?.sub
+    case "ops_holders": return isOwnAccount(link.id)
       ? <Link to="/account" hash="account-ops-security" className={className}>{text}</Link>
       : <Link to="/access" className={className}>{t("home.inbox.open")}</Link>;
     case "access": return <GrantNotice id={link.id} role={item.title} entries={item.context?.grants ?? []} />;

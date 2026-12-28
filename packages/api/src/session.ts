@@ -123,7 +123,7 @@ export const setAcceptLanguage = (tag: string) => void (acceptLanguage = tag);
 export const languageHeader = () => acceptLanguage;
 let passkeySetupRequired = false;
 let privacyConsentAccepted = false;
-let handoverOnly = false;
+let handoverOf: string | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -232,11 +232,10 @@ export const session = {
   },
   /** The server admits this session to naming the next holder of the ops account and to nothing else. */
   get handover() {
-    return handoverOnly;
+    return handoverOf !== null && handoverOf === session.principal;
   },
   setHandover() {
-    if (handoverOnly) return;
-    handoverOnly = true;
+    handoverOf = session.principal;
     emit();
   },
   /** Tenant and account together own drafts and interrupted writes. */
@@ -268,10 +267,8 @@ export const session = {
     return enrolling !== passkeySetupRequired ? "stale" : enrolling ? "enroll" : "app";
   },
   set(pair: TokenPair | null) {
-    const before = session.principal;
     accessToken = pair?.access_token ?? null;
     claims = decode(accessToken);
-    if (session.principal !== before) handoverOnly = false;
     passkeySetupRequired = pair?.requires_passkey_setup ?? false;
     privacyConsentAccepted = pair?.privacy_consent_accepted === true;
     lost = false;

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { CatchBoundary, useLocation, useMatches, useRouterState } from "@tanstack/react-router";
-import { session } from "@console/api";
 import { screen } from "../lib/fonts";
 import { CrashScreen } from "../lib/react/crash-screen";
+import { useHandover } from "../lib/react/handover";
 import { RouteFrame } from "../lib/react/route-ready";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
 import { ConsoleShellLazy } from "../experience/pack";
@@ -16,7 +16,7 @@ export function RootShell({ children }: { children: ReactNode }): ReactNode {
   const href = useLocation({ select: location => location.href });
   const loading = useRouterState({ select: state => state.isLoading });
   const pending = useMatches({ select: matches => matches.some(match => match.status === "pending") }) && loading;
-  const handover = useSyncExternalStore(session.subscribe, () => session.handover);
+  const handover = useHandover();
   return <RouteFrame>{inApp ? <CatchBoundary getResetKey={() => href} errorComponent={CrashScreen}>
     <Suspense fallback={<ReadSkeleton />}>{handover ? <HandoverShell /> : <ConsoleShellLazy pending={pending}>{children}</ConsoleShellLazy>}</Suspense>
   </CatchBoundary> : children}</RouteFrame>;
