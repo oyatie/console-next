@@ -27,9 +27,9 @@ import { useCaseActions, useOwnRecord } from "./use-case-actions";
 import s from "./exit.module.css";
 import { Muted } from "../../../ui/muted/muted";
 
-const StepForm = lazy(() => chunk(import("./person-act")).then(m => ({ default: m.StepForm })));
-const CloseForm = lazy(() => chunk(import("./person-act")).then(m => ({ default: m.CloseForm })));
-const ReportForm = lazy(() => chunk(import("./person-act")).then(m => ({ default: m.ReportForm })));
+const StepForm = lazy(() => chunk(import("./exit-axis")).then(m => ({ default: m.StepForm })));
+const CloseForm = lazy(() => chunk(import("./exit-close")).then(m => ({ default: m.CloseForm })));
+const ReportForm = lazy(() => chunk(import("./exit-report")).then(m => ({ default: m.ReportForm })));
 
 type Case = components["schemas"]["EmployeeExitCase"];
 /** Who the block is about: the whole record, or name, number and place for a reader of the exit line alone. */

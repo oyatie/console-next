@@ -23,7 +23,6 @@ beforeAll(async () => {
     "./exit-axis": "export const StepForm=()=>null;",
     "./exit-close": "export const CloseForm=()=>null;",
   };
-  mocks["./person-act"] = ["./exit-report", "./exit-axis", "./exit-close"].map(name => mocks[name]).join("\n");
   server = await createServer({ configFile: false, cacheDir: ".cache/exit-receipt-test", logLevel: "error",
     optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
