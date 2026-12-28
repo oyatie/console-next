@@ -10,6 +10,7 @@ mod replay;
 pub use replay::record as record_legacy_replay;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
+use uuid::Uuid;
 
 pub const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
 pub const IDEMPOTENCY_KEY_REQUIRED: &str = "Idempotency-Key header is required";
@@ -17,11 +18,12 @@ pub const IDEMPOTENCY_KEY_LENGTH: &str = "Idempotency-Key must be 16..200 charac
 pub const IDEMPOTENCY_KEY_REUSED: &str = "idempotency key was reused with a different request";
 
 /// The trimmed key, or the message of the 422 to return. Characters, not bytes:
-/// the DB CHECK is `char_length`.
+/// the DB CHECK is `char_length`. A UUID is one key however it is spelled (capitals, braces, no
+/// hyphens, `urn:uuid:`), as for every reader that parses it.
 pub fn validate_idempotency_key(raw: Option<&str>) -> Result<String, &'static str> {
     let key = raw.map(str::trim).ok_or(IDEMPOTENCY_KEY_REQUIRED)?;
     if (16..=200).contains(&key.chars().count()) {
-        Ok(key.to_owned())
+        Ok(Uuid::parse_str(key).map_or_else(|_| key.to_owned(), |id| id.to_string()))
     } else {
         Err(IDEMPOTENCY_KEY_LENGTH)
     }

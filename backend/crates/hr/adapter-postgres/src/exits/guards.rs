@@ -113,7 +113,10 @@ pub(super) fn termination_date(exit_date: &str) -> Result<Date, HrError> {
         .checked_add(Duration::days(1))
         .ok_or_else(|| HrError::validation("effective_exit_date is out of range"))
 }
-/// Report checks protection early; written evidence gates confirmation and effect.
+/// Report checks protection early; written evidence gates confirmation. On its date an exit is judged
+/// by what was recorded and may have changed since: a protected period, and the days of a recorded
+/// notice. The way of delivery and its evidence were judged when it was confirmed, and a later release
+/// may record more ways or leave them open: refusing those here would keep somebody employed who left.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn check_exit_guards(
     conn: &mut PgConnection,
@@ -138,13 +141,13 @@ pub(super) async fn check_exit_guards(
     let periods = load_protected_periods(conn, *org.as_uuid(), employee, date).await?;
     let facts = TerminationFacts {
         involuntary: class.involuntary,
-        notice_required: class.notice_required && stage != "report",
+        notice_required: class.notice_required && stage == "confirm",
         notice: notice.map(DismissalNotice::facts),
         protected_periods: &periods,
         termination_date: date,
     };
     let Err(error) = terminate_may_apply(Some(&facts)) else {
-        if class.notice_required && stage != "report" {
+        if class.notice_required && stage != "report" && notice.is_some() {
             let pay = super::notice_pay::notice_pay(
                 conn,
                 *org.as_uuid(),
@@ -174,6 +177,25 @@ pub(super) async fn check_exit_guards(
     };
     record_refusal(org, employee, stage, error.code);
     Err(error)
+}
+/// An exit whose reason a later release left open takes effect on its date, unless a protected period
+/// covers it: there a dismissal would be refused, so the reason has to be known first.
+pub(super) async fn open_reason_may_apply(
+    conn: &mut PgConnection,
+    org: OrgId,
+    employee: Uuid,
+    exit_date: &str,
+) -> Result<(), HrError> {
+    let date = termination_date(exit_date)?;
+    let periods = load_protected_periods(conn, *org.as_uuid(), employee, date).await?;
+    if !periods.iter().any(|period| period.blocks(date)) {
+        return Ok(());
+    }
+    record_refusal(org, employee, "apply", "exit_reason_required");
+    Err(coded(
+        KernelError::validation("an exit reason is required during a protected leave period")
+            .with_code("exit_reason_required"),
+    ))
 }
 pub(super) fn record_refusal(org: OrgId, employee: Uuid, stage: &'static str, code: &'static str) {
     metrics::counter!("hr_exit_guard_refusals_total", "code" => code, "stage" => stage)

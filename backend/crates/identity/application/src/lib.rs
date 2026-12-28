@@ -10,6 +10,8 @@ mod access_revocation;
 mod employee_view;
 pub use employee_view::{EmployeeView, EmployeeViewFilters};
 pub mod holders;
+mod login_state;
+pub use login_state::{ActivateUserCommand, DeactivateUserCommand};
 mod me_access_log;
 pub use me_access_log::{MyAccessLogEvent, MyAccessLogPage, MyAccessLogQuery};
 mod org;
@@ -18,16 +20,15 @@ pub use tenant_facts::{CurrentUser, TenantFactsRead, UserTenant};
 
 pub use access_revocation::{RevokeMode, access_end};
 pub use org::{
-    AccountStatus, ActivateUserCommand, BranchSummary, CreateBranchCommand,
-    CreatePolicyAssignmentPreviewReceiptCommand, CreatePolicyRoleCommand, CreateRegionCommand,
-    CreateUserCommand, DeactivateBranchCommand, DeactivateRegionCommand, DeactivateUserCommand,
-    DirectoryListQuery, DirectoryPage, DirectoryPerson, EmployeeLinkStatus,
-    MAX_DIRECTORY_PAGE_LIMIT, PolicyAssignmentPreviewReceiptSummary, PolicyAuditEventSummary,
-    PolicyRoleAssignmentSummary, PolicyRoleCondition, PolicyRolePermission, PolicyRoleSummary,
-    PolicyVersionSummary, RegionSummary, ReplacePolicyRoleAssignmentsCommand, UpdateBranchCommand,
-    UpdatePolicyRoleCommand, UpdatePolicyRoleStatusCommand, UpdateRegionCommand,
-    UpdateSelfProfileCommand, UpdateUserCommand, UserListQuery, UserPage, UserSummary,
-    account_status_for, branch_audit_event, policy_account_audit_event,
-    policy_role_assignment_audit_event, policy_role_audit_event, region_audit_event,
-    user_audit_event,
+    AccountStatus, BranchSummary, CreateBranchCommand, CreatePolicyAssignmentPreviewReceiptCommand,
+    CreatePolicyRoleCommand, CreateRegionCommand, CreateUserCommand, DeactivateBranchCommand,
+    DeactivateRegionCommand, DirectoryListQuery, DirectoryPage, DirectoryPerson,
+    EmployeeLinkStatus, MAX_DIRECTORY_PAGE_LIMIT, PolicyAssignmentPreviewReceiptSummary,
+    PolicyAuditEventSummary, PolicyRoleAssignmentSummary, PolicyRoleCondition,
+    PolicyRolePermission, PolicyRoleSummary, PolicyVersionSummary, RegionSummary,
+    ReplacePolicyRoleAssignmentsCommand, UpdateBranchCommand, UpdatePolicyRoleCommand,
+    UpdatePolicyRoleStatusCommand, UpdateRegionCommand, UpdateSelfProfileCommand,
+    UpdateUserCommand, UserListQuery, UserPage, UserSummary, account_status_for,
+    branch_audit_event, policy_account_audit_event, policy_role_assignment_audit_event,
+    policy_role_audit_event, region_audit_event, user_audit_event,
 };

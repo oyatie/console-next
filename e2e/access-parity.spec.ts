@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { ko } from "../packages/i18n/src/catalogs/ko";
 import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
 import { registerAt } from "./helpers/entity";
@@ -33,7 +34,7 @@ async function person(browser: Browser, admin: Page, name: string, entity: strin
   const sheet = admin.getByRole("dialog", { name: "계정 초대" });
   // No role and no 지점 (governance-01): the account holds nothing until a grant.
   await expect(sheet.getByRole("radio")).toHaveCount(0);
-  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const code = await takeCode(admin);
   if (signIn) await firstSignIn(browser, code);
   return id;
@@ -227,9 +228,13 @@ test("roles parity capture: M1–M6 from an empty database", { tag: "@parity" },
   await expectAccessible(admin, "person access");
   await shot(admin, "M6-person-access");
   await admin.getByRole("navigation", { name: "권한 화면" }).getByRole("link", { name: "운영 시작 준비" }).click();
-  await expect(admin.getByText("한서연님은 계정이 있지만 부여가 없습니다")).toBeVisible();
+  const roleless = admin.getByRole("link", { name: ko["access.facts.employees_without_role"].split(" {")[0]! });
+  await expect(roleless).toBeVisible();
   await expectAccessible(admin, "readiness");
   await shot(admin, "M6-readiness");
+  // The number opens the accounts it counts: whoever never held a role, without the holder of one.
+  await roleless.click();
+  await expect(admin.getByRole("row").filter({ hasText: /한서연|김인사/ })).toHaveText([/한서연/]);
   test.info().annotations.push({ type: "clicks", description: `§9.4 (1) ${path1} ≤ 9 · (2) ${path2} + P ≤ 12 + P` });
   writeFileSync(`${DIR}/clicks.json`, JSON.stringify({ createRole: path1, createRoleSpec: 9, grantUntilDate: path2, grantUntilDateSpec: 12 }));
 });

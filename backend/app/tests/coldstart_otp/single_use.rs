@@ -118,9 +118,14 @@ async fn coldstart_redeems_once_across_router_instances(pool: PgPool) {
     assert_eq!(session["otp_reusable"], false);
     let (status, wrong) = redeem(other, &Uuid::new_v4().to_string()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    assert_eq!(replay["error"]["code"], "unauthorized");
-    assert_eq!(replay["error"]["code"], wrong["error"]["code"]);
-    assert_eq!(replay["error"]["message"], wrong["error"]["message"]);
+    // Whoever holds the right code learns that it was used and when; a guess learns nothing.
+    assert_eq!(wrong["error"]["code"], "unauthorized");
+    assert_eq!(replay["error"]["code"], "code_used");
+    let used_at = replay["error"]["details"]["used_at"].as_str().unwrap();
+    assert!(
+        OffsetDateTime::parse(used_at, &time::format_description::well_known::Rfc3339).unwrap()
+            <= OffsetDateTime::now_utc()
+    );
     let families: i64 = sqlx::query_scalar("SELECT count(*) FROM auth_legacy_otp_family_sources")
         .fetch_one(&pool)
         .await

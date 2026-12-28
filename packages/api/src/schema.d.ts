@@ -721,7 +721,7 @@ export interface paths {
          *
          *     - `delete_data=true` — FORCE removal, audited as `platform.tenant.force_remove`. The DESTRUCTIVE path: erases the org AND all of its data. Fail-closed by a status rail — REFUSED with 409 (`code` = `tenant_active`) unless the tenant is ARCHIVED, so an active tenant can never be force-wiped by a single call; archive it (reversible) first.
          *
-         *     Both paths delete in one transaction and preserve the tenant's immutable audit trail (re-homed to the platform sentinel). The force path also requires an enrolled passkey (403 passkey_required) and a fresh `step_up` assertion of it in the body (401 without one or when it fails).
+         *     Both paths delete in one transaction and preserve the tenant's immutable audit trail (kept under the id of the removed tenant). The force path also requires an enrolled passkey (403 passkey_required) and a fresh `step_up` assertion of it in the body (401 without one or when it fails).
          */
         delete: operations["removePlatformOrg"];
         options?: never;
@@ -1391,6 +1391,26 @@ export interface paths {
          * @description Creates the account, applies all initial role/scope grants, and issues the first sign-in one-time code in one atomic database transaction under a single passkey step-up assertion. Any refusal rolls back every write.
          */
         post: operations["createAccessInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/invites/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make first sign-in codes for many employees at once
+         * @description Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. For somebody who starts within the next 7 days the code opens nothing before the first working day (`starts_at`) and its life counts from then. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
+         */
+        post: operations["createEmployeeLogins"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2863,7 +2883,7 @@ export interface paths {
         put?: never;
         /**
          * Issue a one-time sign-in code (admin)
-         * @description Issues a single-use, high-entropy 8-character one-time code for a pre-provisioned zero-credential user so they can perform their first sign-in. Authz-gated to ADMIN / SUPER_ADMIN within branch scope. The code is returned once; only its hash is stored. `ttl_seconds` is optional and defaults to 24 hours. Requires an enrolled passkey; an OTP-only session (`requires_passkey_setup` true) is refused with 403 and error code `passkey_required`. Each caller may issue 10 codes per minute (429 too_many_requests). The caller also sends a fresh `step_up` assertion of one of their own passkeys; without one, or when it fails, it returns 401 and no code is minted.
+         * @description Issues a single-use, high-entropy 8-character one-time code for a pre-provisioned zero-credential user so they can perform their first sign-in. Authz-gated to ADMIN / SUPER_ADMIN within branch scope. The code is returned once; only its hash is stored. `ttl_seconds` is optional and defaults to 24 hours. Requires an enrolled passkey; an OTP-only session (`requires_passkey_setup` true) is refused with 403 and error code `passkey_required`. Each caller may issue 10 codes per minute (429 too_many_requests). The caller also sends a fresh `step_up` assertion of one of their own passkeys; without one, or when it fails, it returns 401 and no code is minted. A code never outlives the person's last working day; after that day it is refused with 409 `employment_ended`.
          */
         post: {
             parameters: {
@@ -3050,7 +3070,7 @@ export interface paths {
         put?: never;
         /**
          * First sign-in by redeeming a one-time code
-         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong or expired code returns a single generic 401. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
+         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong or expired code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one reads like a wrong code, and the third uses the code up. The right code after its use answers 401 `code_used` with `details.used_at`. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
          */
         post: {
             parameters: {
@@ -3077,6 +3097,15 @@ export interface paths {
                 401: components["responses"]["Unauthorized"];
                 /** @description tenant_inactive — the account's tenant is SUSPENDED or ARCHIVED (the platform tier excepted); no session is issued. Checked after the credential is proven, so sign-in start never tells the states apart. */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description birth_date_required — the code is good but opens only together with the birth date. code_not_started — the person's first working day is still ahead; `details.starts_at` says when it begins. */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4007,7 +4036,7 @@ export interface paths {
         put?: never;
         /**
          * Apply, decline or withdraw a change request
-         * @description BW-17. APPLY and DECLINE are decided by Cedar change_request_decide: the HR tier's and never the requester's (422 change_request_self_decision); a named assignee is the only second person. WITHDRAW is the requester's alone. A closed request is 409 change_request_closed. Applying a PROFILE_CORRECTION writes the correction in the same transaction. The named assignee of an ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE, a note required) even outside the HR tier.
+         * @description BW-17. APPLY and DECLINE are decided by Cedar change_request_decide: the HR tier's and never the requester's (422 change_request_self_decision); a named assignee is the only second person. WITHDRAW is the requester's alone. A closed request is 409 change_request_closed. Applying a PROFILE_CORRECTION writes the correction in the same transaction. The named assignee of an ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE, a note required) even outside the HR tier. A correction of base_pay or pay_unit is applied or declined only with the payroll right over the person as well (403 pay_right_required).
          */
         post: operations["decideChangeRequest"];
         delete?: never;
@@ -5077,7 +5106,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a bulk correction of scalar employee fields (MR-27)
-         * @description Grid or "all n people matching the filter". Send either selection + changes (one set of values for every employee the server selection matches; status absent selects everyone but EXITED) or rows (each employee with its own values and optional expected_updated_at pin). No employee field is written and no row is locked; the rows show each person's stored values, so one employee.list_read access log row names the people whose record was read and the fields, never the values. Every selected employee is returned in id order with outcome CHANGE, PENDING (a high-risk field goes to a second person), UNCHANGED (every value already recorded) or REFUSED with the failed precondition (stale_record, exit_date_needs_exit, employee_number_in_use, employee_merged, employee_correction_sole_holder_refused, a field's validation, ...), and the exact counts. preview_digest binds the commit; preview_id is the job id and the sole holder's step-up object. Needs employee_directory_manage org-wide.
+         * @description Grid or "all n people matching the filter". Send either selection + changes (one set of values for every employee the server selection matches; status absent selects everyone but EXITED) or rows (each employee with its own values and optional expected_updated_at pin). No employee field is written and no row is locked; the rows show each person's stored values, so one employee.list_read access log row names the people whose record was read and the fields, never the values. Every selected employee is returned in id order with outcome CHANGE, PENDING (a high-risk field goes to a second person), UNCHANGED (every value already recorded) or REFUSED with the failed precondition (stale_record, exit_date_needs_exit, employee_number_in_use, employee_merged, employee_correction_sole_holder_refused, a field's validation, ...), and the exact counts. A recorded base_pay or pay_unit is REFUSED with pay_right_required, whatever the value, without the payroll right over the person. preview_digest binds the commit; preview_id is the job id and the sole holder's step-up object. Needs employee_directory_manage org-wide.
          */
         post: operations["previewBulkEmployeeCorrection"];
         delete?: never;
@@ -5524,6 +5553,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people an exit, salary account or appointment line is about
+         * @description The name, the number and the place of the people at the scope of those lines, and nothing else of their record, for a holder who may not read the employee directory. People who have left are named to the exit and the salary account lines only. Each read leaves an access record.
+         */
+        get: operations["listEmployeeNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/register-facts/bulk": {
         parameters: {
             query?: never;
@@ -5735,7 +5784,7 @@ export interface paths {
         head?: never;
         /**
          * Correct employee master data
-         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile gets one from its first `employment_type`; other profile fields without it are 409 `employee_profile_missing`, except `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `residence_end_date`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
+         * @description BW-18, MR-8: the one correction path for every scalar employee field. Org-wide employee_directory_manage only; a branch-scoped caller files a PROFILE_CORRECTION change request instead. Each changed field is recorded as a correction in the ledger (old and new value, reason). `name`, `phone`, `job`, `work_email`, `id_type` and typed catalog ids (`grade_id`, `job_title_id`, `position_kind_id`, `job_id`, `job_family_id`) apply at once. Catalog ids must name an active entry of their kind in the caller's tenant (422 `job_title_unknown`); corrections preserve before/after ids in the ledger and create no lifecycle event. `hire_date`, `exit_date`, `birth_date`, `employee_number`, `employment_type`, `base_pay` (whole won), `pay_unit` and `probation_end_date` go to a second person through a BW-17 change request (202 with `pending_request`) when another eligible holder exists; a sole holder applies them with `review_required` after an EXCEPTION_DECIDE passkey step-up bound to this employee id with payload_hash = SHA-256 hex of `changes` serialized with sorted keys and no whitespace (401 step_up_required without, step_up_failed when it does not verify), unless `authz.sole_holder.mode` is `refuse` (403). Cedar change_request_decide decides the sole holder's self-decision. A field that holds no value yet is a first recording and applies at once. A recorded `base_pay` or `pay_unit` also needs the payroll right over the person (403 `pay_right_required`, whatever the value). Only `job`, `work_email` and `probation_end_date` may be cleared (null). `position_id` (a promotion or transfer) and the placement text twins `company`, `worksite_name`, `worksite_address` and `org_unit` (the employment assignment: a re-bind or a TRANSFER) are refused with 409 `employee_correction_unavailable`. `exit_date` is corrected only on an EXITED record (409 `exit_date_needs_exit`) that has no live exit case (409 `exit_case_owns_exit_date`), on or after the hire date. A taken `employee_number` is 409 `employee_number_in_use`; `pay_unit` on a record without one needs `base_pay` in the same change (422). A record without an employment profile gets one from its first `employment_type`; other profile fields without it are 409 `employee_profile_missing`, except `phone`, which is then kept on the person (read back as the detail's `phone_e164`); a merged record is 409 `employee_merged`. Worker register items (MR-23; Labor Standards Act §41, Enforcement Decree §20 items 2, 4, 5, 8 and 9): `sex`, `address`, `careers` and `register_note` apply at once and may be cleared (null = not entered; `careers: []` = "no prior experience"); `exit_reason` (exit reason, an exit_reason catalog code, never cleared) applies at once when none is recorded and otherwise takes the high-risk path. It is recorded only on an EXITED record (409 `employee_not_exited`) whose exit no live exit case owns (409 `exit_case_owns_exit_reason`). Read them with GET /employees/{id}/register-facts. Personal details extras (MR-34): `name_hanja`, `name_en`, `nationality`, `personal_email`, `emergency_contacts` and `photo` apply at once and may be cleared (null = not entered); `group_service_start_date` (group hire date, the service start date) applies at once when none is recorded and otherwise takes the high-risk path, and is never after the hire date (422). `photo` is the id of a confirmed upload of this employee (409 `photo_upload_unconfirmed`, 404 `photo_upload_not_found`). Roster facts `residence_status`, `residence_end_date`, `first_hire_date`, `leave_base_date`, `leave_settlement_basis`, `work_arrangement`, `qualifications` and `severance_interim_date` apply at once and may be cleared. Read them with GET /employees/{id}/personal-facts.
          */
         patch: operations["correctEmployee"];
         trace?: never;
@@ -5793,7 +5842,7 @@ export interface paths {
         };
         /**
          * Contract history of an employee (EMP-MODEL G1)
-         * @description Every recorded contract row, newest start first, including rows a later correction superseded (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). Wages are compensation, so this takes org-wide employee_directory_manage; each read leaves an access log row.
+         * @description Every recorded contract row, newest start first, including rows a later correction superseded (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). This takes employee_directory_manage over the person; the wage and its unit are left out (pay_withheld) without the payroll right. Each read leaves an access log row.
          */
         get: operations["listEmployeeContracts"];
         put?: never;
@@ -5881,7 +5930,7 @@ export interface paths {
         head?: never;
         /**
          * Edit the facts with JSON Patch (concurrent-editing ME-6)
-         * @description A JSON Patch where every write is preceded by a `test` of its base value. It records facts that hold no value yet; each write goes through the MR-8 correction path and is ledgered (reason FIRST_RECORD). Writable paths are /birth_date, /work_email, /id_type, /employment/base_pay_won with /employment/pay_unit (together; the pay counts as recorded once its unit is), and /employment/probation_end_date. A value already recorded is changed only by a correction (PATCH /api/v1/employees/{id}), 409 correction_required. 422 precondition_missing for a write without its test; 409 field_conflict (error.refusals lists pointer, current, at) when a tested value changed, unless the record already holds the written value. Tests are checked against the record as read, so /birth_date is tested against its mask; any write to a recorded /birth_date is 409 correction_required whatever its value. Audited as employee.facts.update with field names only. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person); nothing is written. Another holder in scope, or the ops account as the sole holder (audited authz.own_record.break_glass with review_required), records it (people-self-33).
+         * @description A JSON Patch where every write is preceded by a `test` of its base value. It records facts that hold no value yet; each write goes through the MR-8 correction path and is ledgered (reason FIRST_RECORD). Writable paths are /birth_date, /work_email, /id_type, /employment/base_pay_won with /employment/pay_unit (together; the pay counts as recorded once its unit is), and /employment/probation_end_date. A value already recorded is changed only by a correction (PATCH /api/v1/employees/{id}), 409 correction_required. 422 precondition_missing for a write without its test; 409 field_conflict (error.refusals lists pointer, current, at) when a tested value changed, unless the record already holds the written value. Tests are checked against the record as read, so /birth_date is tested against its mask; any write to a recorded /birth_date is 409 correction_required whatever its value. A write to a recorded pay is 403 pay_right_required, whatever its value, without the payroll right over the person. Audited as employee.facts.update with field names only. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person); nothing is written. Another holder in scope, or the ops account as the sole holder (audited authz.own_record.break_glass with review_required), records it (people-self-33).
          */
         patch: operations["patchEmploymentFacts"];
         trace?: never;
@@ -8702,7 +8751,7 @@ export interface paths {
         put?: never;
         /**
          * issueCertificate
-         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. Errors include a support trace_id.
+         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. A certificate with the item wage is issued only with the payroll right over the person (403 pay_right_required). Errors include a support trace_id.
          */
         post: operations["issueCertificate"];
         delete?: never;
@@ -8740,7 +8789,7 @@ export interface paths {
         };
         /**
          * getCertificate
-         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. Errors include a support trace_id.
+         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable; the snapshot leaves out wage for a reader without the payroll right over the person. Errors include a support trace_id.
          */
         get: operations["getCertificate"];
         put?: never;
@@ -8762,7 +8811,7 @@ export interface paths {
         put?: never;
         /**
          * reissueCertificate
-         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. Errors include a support trace_id.
+         * @description Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction. Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are immutable. A certificate with the item wage is issued only with the payroll right over the person (403 pay_right_required). Errors include a support trace_id.
          */
         post: operations["reissueCertificate"];
         delete?: never;
@@ -8798,7 +8847,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List employee exit cases in the caller's branch scope */
+        /**
+         * List employee exit cases in the caller's scope
+         * @description A reader of the directory gets the cases inside its branches. The holder of an exit line who may not read the directory gets the cases of the people at the scope of that line.
+         */
         get: operations["listEmployeeExitCases"];
         put?: never;
         /**
@@ -8858,7 +8910,7 @@ export interface paths {
         };
         /**
          * Read one employee exit case
-         * @description A case outside the caller's branch scope is 404, like an absent one.
+         * @description A case outside the caller's scope (as in the list) is 404, like an absent one.
          */
         get: operations["getEmployeeExitCase"];
         put?: never;
@@ -8920,7 +8972,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm an employee exit case for HR/HQ review
-         * @description HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces the reported reason. Involuntary reasons are refused with 409 exit_protected_period when the statutory exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation). Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code. HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a different actor than the HR confirmer (403). With a complete settlement_input an HQ-confirmed case becomes SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
+         * @description HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces the reported reason, except for a caller that reason is withheld from (409 exit_reason_reported). Involuntary reasons are refused with 409 exit_protected_period when the statutory exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation). Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code. HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a different actor than the HR confirmer (403). With a complete settlement_input an HQ-confirmed case becomes SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
          */
         post: operations["confirmEmployeeExitCase"];
         delete?: never;
@@ -11720,7 +11772,7 @@ export interface paths {
         put?: never;
         /**
          * Go-live (one-way)
-         * @description SUPER_ADMIN, a fresh passkey step-up and the confirmed digest; the Rust backstop and the Cedar tenant_go_live bundle must both allow.
+         * @description tenant:approve over the whole tenant, a fresh passkey step-up and the confirmed digest; the Rust backstop and the Cedar tenant_go_live bundle must both allow.
          */
         post: operations["goLive"];
         delete?: never;
@@ -17637,6 +17689,11 @@ export interface components {
                 operation: string;
                 level: components["schemas"]["AccessLevel"];
             }[];
+            /** @description The levels that open something for this customer now, each with the scope kinds it works at. A role editor and a grant form offer exactly these. A level left out is stored and has no effect. Absent from a server that does not send it yet. */
+            enforced?: {
+                level: components["schemas"]["AccessLevel"];
+                scope_kinds: components["schemas"]["AccessScopeKind"][];
+            }[];
         };
         AccessCatalogScopeKind: {
             kind: components["schemas"]["AccessScopeKind"];
@@ -17670,7 +17727,7 @@ export interface components {
             entries: components["schemas"]["AccessEffectiveEntry"][];
         };
         AccessEffectiveEntry: {
-            /** @description What this line does NOT reach over a scope narrower than the tenant (AX-5) — scope_people, scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch. Empty over the tenant. */
+            /** @description What this line does NOT reach over a scope narrower than the tenant (AX-5) — scope_people, scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch, tenant_wide_access_log, tenant_wide_reason_codes, tenant_wide_period_locks, tenant_wide_transfer_file, tenant_wide_roles, accounts_from_workplace. Also no_effect_at_scope, at any scope, when no door asks for the line there. */
             caveats: string[];
             domain: components["schemas"]["AccessDomain"];
             level: components["schemas"]["AccessLevel"];
@@ -17830,6 +17887,11 @@ export interface components {
             actor_name: string;
             /** @description The account that acted belonged to a company that has been erased. */
             actor_erased?: boolean;
+            /**
+             * Format: date-time
+             * @description When the names, address and device were removed because the retention of the act had passed.
+             */
+            emptied_at?: string | null;
             principal_type: string;
             action: string;
             target_type: string;
@@ -18252,7 +18314,7 @@ export interface components {
             /** @description Command refusal code when can_decide is false; absent when allowed. */
             cannot_reason?: string;
         };
-        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, dispatch_offer, and people_review (id: unplaced or register, the people a counted row stands for). Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
+        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, dispatch_offer, payroll_employee (a person's pay page), access_grants (where a right is given; id: the person it is missing for), and people_review (id: unplaced or register, the people a counted row stands for). Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
         ActionInboxLink: {
             /** @description Canonical source-object kind. Registered values include approval_run, work_order, support_ticket, dispatch_offer, and people_review; other strings are forward-compatible but inert. */
             kind: string;
@@ -18385,7 +18447,7 @@ export interface components {
             branch_id?: components["schemas"]["Uuid"];
             /**
              * Format: int64
-             * @description Optional code lifetime in seconds; defaults to 86400 (24 hours).
+             * @description Optional code lifetime in seconds, at most a day. Without it a plain employee login with a birth date on file gets seven days (and asks the birth date), one without a birth date gets a day, any other account four hours.
              */
             ttl_seconds?: number;
             /** @description The caller's fresh assertion of one of their own passkeys; without it, or when it fails, 401 and no code is minted. */
@@ -18395,6 +18457,8 @@ export interface components {
             user_id: components["schemas"]["Uuid"];
             otp: string;
             expires_at: components["schemas"]["Timestamp"];
+            /** @description The person types their birth date (YYMMDD) beside this code. */
+            asks_birth_date?: boolean;
         };
         AdminWorkflowRunListResponse: {
             items: components["schemas"]["WorkflowRunListItem"][];
@@ -21111,7 +21175,7 @@ export interface components {
             subject_id: components["schemas"]["Uuid"];
             subject_name?: string | null;
             subject_number?: string | null;
-            /** @description The request's details. In `changes`, a birth date, address, phone or personal email is the reveal mask, never the value; only POST /api/v1/employees/{id}/reveal returns a recorded one. */
+            /** @description The request's details. In `changes`, a birth date, address, phone or personal email is the reveal mask, never the value; only POST /api/v1/employees/{id}/reveal returns a recorded one. `base_pay` and `pay_unit` are null for a reader who neither filed the request nor holds the payroll right over the person. */
             payload: {
                 [key: string]: unknown;
             };
@@ -22186,6 +22250,55 @@ export interface components {
             /** @description Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as given. */
             signoffs?: components["schemas"]["EmployeeLifecycleSignoffs"];
         };
+        CreateEmployeeLoginsRequest: {
+            employees: {
+                employee_id: components["schemas"]["Uuid"];
+                /** @description Suggestion for a new account; a taken one gets a number behind it. Without one the employee number is taken. */
+                sign_in_id?: string | null;
+            }[];
+            /**
+             * @description Which codes nobody used yet end with a new one; none when left out. UNANSWERED means those of the last minutes, whose answer never came.
+             * @enum {string}
+             */
+            renew?: "ALL" | "UNANSWERED";
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+        };
+        CreateEmployeeLoginsResponse: {
+            /** @description In the order the slips are handed out, by workplace, team and name. */
+            issued: {
+                employee_id: components["schemas"]["Uuid"];
+                account_id: components["schemas"]["Uuid"];
+                name: string;
+                employee_number?: string | null;
+                workplace?: string | null;
+                org_unit?: string | null;
+                sign_in_id: string | null;
+                otp: string;
+                /**
+                 * Format: date-time
+                 * @description The first working day of somebody who has not started; the code opens nothing before.
+                 */
+                starts_at: string | null;
+                expires_at: components["schemas"]["Timestamp"];
+                /** @description The person types their birth date (YYMMDD) beside this code. */
+                asks_birth_date: boolean;
+                /** @description An earlier code nobody used has ended with this one. */
+                replaced: boolean;
+            }[];
+            left_out: {
+                employee_id: components["schemas"]["Uuid"];
+                name?: string | null;
+                employee_number?: string | null;
+                account_id?: components["schemas"]["Uuid"] | null;
+                /**
+                 * Format: date-time
+                 * @description When the account's first passkey was registered; asked of the person when they say they never signed in.
+                 */
+                signed_in_at?: string | null;
+                /** @description HAS_ACCESS means the account holds a role; its code is made one person at a time. HAS_CODE means a code nobody used yet is still valid. */
+                reason: string;
+            }[];
+        };
         CreateEmployeeRequest: {
             /** @description Optional. Omitted or blank, the server assigns the tenant's next number, E- and a zero-padded sequence (E-000001, E-000002, …), continuing past any manual number of that shape. A manual number already in use is 409 conflict. */
             employee_number?: string;
@@ -23172,6 +23285,8 @@ export interface components {
         };
         DirectoryPage: {
             items: components["schemas"]["DirectoryPerson"][];
+            /** @description Only with `employee_id`. The person works where the caller manages accounts and also where they do not, so whoever manages accounts in the whole company invites them. */
+            works_elsewhere?: boolean;
             /** Format: int64 */
             limit: number;
             /** Format: int64 */
@@ -23420,7 +23535,7 @@ export interface components {
                 event_type: "TRANSFER" | "PROMOTE" | "LEAVE_OF_ABSENCE" | "RETURN_FROM_LEAVE" | "CONTRACT_RENEWAL" | "TERMINATE";
                 /** Format: date */
                 effective_date: string;
-                /** @description The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). */
+                /** @description The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). For an exit always exit_not_applied, because what refuses it tells the reason; the history names it to whoever reads the reason. */
                 failure_code: string;
             } | null;
             /** @description Active tenant-defined custom roster field values keyed by field key; omitted when empty. */
@@ -23637,6 +23752,8 @@ export interface components {
             pending_employment?: components["schemas"]["EmployeePendingEmploymentDetail"];
             /** @description With no employment profile (an import without an employment type), the reveal mask of the phone kept on the person; only POST /api/v1/employees/{id}/reveal returns the number. Absent when employment or pending_employment carries the phone, when none is recorded, and for callers without employee_directory_manage. */
             phone_e164?: string;
+            /** @description Whether the caller may state a pay for this person, none being recorded yet or with payroll_run_manage over them. False means that any pay sent for them is refused (pay_right_required). Absent for callers without employee_directory_manage. */
+            pay_editable?: boolean;
             /** @description Lifecycle events the server accepts for this employee right now, computed by the same state rules POST /api/v1/employees/{id}/lifecycle-events enforces (empty once EXITED, and empty for callers without employee_directory_manage, and empty on the caller's own record, people-self-33). Exits are not listed; they go through /api/v1/hr/exit-cases. */
             allowed_events: components["schemas"]["AllowedLifecycleEvent"][];
             /** @description Lifecycle events schedulable for an effective_date after schedule_after, computed by the same rules against the employee as they will stand after their last SCHEDULED event (e.g. RETURN_FROM_LEAVE after a scheduled LEAVE_OF_ABSENCE). Empty when nothing is scheduled (allowed_events then covers every date), once an exit is scheduled, for callers without employee_directory_manage, and on the caller's own record. */
@@ -23675,8 +23792,10 @@ export interface components {
             employment_type: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN";
             /** @description The reveal mask (the prefix and last four digits) for employee_directory_manage; only POST /api/v1/employees/{id}/reveal returns the number. Omitted for callers without employee_directory_manage (read-only directory access); null when not recorded (a profile an import created). */
             phone_e164?: string | null;
-            /** @description Omitted for callers without employee_directory_manage (read-only directory access); null when not recorded (a profile an import created, MR-7). */
+            /** @description Omitted for callers without employee_directory_manage (read-only directory access), and without the payroll right over this person unless it is their own record; null when not recorded. */
             base_pay?: string | null;
+            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+            pay_withheld?: boolean;
             /** @enum {string} */
             currency: "KRW";
             /**
@@ -23734,6 +23853,7 @@ export interface components {
             status: components["schemas"]["EmployeeExitCaseStatus"];
             /** @description YYYY-MM-DD */
             effective_exit_date: string;
+            /** @description Empty for a reader who does not report, confirm, approve or settle exits; closed_reason is then omitted. */
             site_manager_note: string;
             /** @description BE-EMP-UI. The case's exit reason (BW-07 exit_reason code); omitted when none was given. */
             exit_reason_code?: string;
@@ -23745,8 +23865,8 @@ export interface components {
                 reason_text: string;
                 /** Format: date */
                 served_on: string;
-                /** @enum {string} */
-                method: "IN_PERSON_SIGNED" | "CERTIFIED_MAIL" | "ELECTRONIC";
+                method: string;
+                /** @description Empty when none was recorded. */
                 evidence_ref: string;
             } | null;
             /** @description The recorded pay-in-lieu or statutory exception disposition. REGISTER_EXCEPTION requires a registered ground_code and a nonblank evidence_ref, checked by the server. */
@@ -23780,6 +23900,10 @@ export interface components {
             closed_at?: components["schemas"]["Timestamp"];
             /** @description Present on REJECTED/CANCELLED cases. */
             closed_reason?: string;
+            /** @description Present and true when the reader neither keeps the person's HR record nor reports, confirms, approves or settles exits, and always on the reader's own exit. The case then tells the person, the last working day and the stage. site_manager_note is empty, exit_reason_code and closed_reason are omitted, the `*_name` fields, dismissal_notice, notice_disposition and notice_pay are null, protected_periods is empty, and involuntary and notice_required read false whatever the reason is. */
+            reason_withheld?: boolean;
+            /** @description Present and true with reason_withheld when nobody has recorded a reason yet, so an HR confirmation has to bring one. */
+            reason_missing?: boolean;
             settlement_package?: components["schemas"]["EmployeeExitSettlementPackage"];
             /** @description The TERMINATE lifecycle event the HR confirmation recorded; null before HR confirmation (or when the employee was already EXITED by import). For a case a group transfer opened (exit_reason_code GROUP_TRANSFER), the GROUP_TRANSFER event; such a case starts HR_CONFIRMED, offers no cancel_exit or reject_exit (409 exit_case_follows_group_transfer), and is cancelled with the group transfer when it is withdrawn, replaced or rescinded. */
             exit_lifecycle_event_id: components["schemas"]["Uuid"] | null;
@@ -23871,7 +23995,7 @@ export interface components {
             generated_by_name?: string;
             submitted_by?: components["schemas"]["Uuid"];
             submitted_at?: components["schemas"]["Timestamp"];
-            /** @description True when the reader lacks exit_settlement_manage over the case's branch (BW-26); every pay figure is then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false. */
+            /** @description True when the reader does not settle exits of the person's workplace, legal entity or company; every pay figure and service_days are then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false. */
             figures_withheld?: boolean;
         };
         EmployeeFacetCount: {
@@ -24825,7 +24949,10 @@ export interface components {
             acquisition_refile?: boolean;
             /** @description System-authored comment catalog code; absent on legacy or user-written notes. */
             comment_code?: string | null;
+            /** @description Empty on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody who does not report, confirm, approve or settle exits. */
             comment: string;
+            /** @description Present and true on an exit whose reason the reader may not read, their own included. reason_code, comment_code, failure_code and failure_reason are then omitted. */
+            reason_withheld?: boolean;
             signoffs: components["schemas"]["EmployeeLifecycleSignoffs"];
             created_by: components["schemas"]["Uuid"];
             /** @description The recorder's display name, resolved server-side within the tenant; null when unknown. */
@@ -24848,6 +24975,24 @@ export interface components {
             payroll_cutoff_ack: boolean;
             /** @description Confirms severance/retirement settlement impact was reviewed. */
             retirement_settlement_ack: boolean;
+        };
+        /** @description Who a person is and where they work; no other field of the record. */
+        EmployeeName: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            employee_number: string | null;
+            company: string;
+            worksite_name: string | null;
+            org_unit: string | null;
+        };
+        EmployeeNamePage: {
+            items: components["schemas"]["EmployeeName"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            offset: number;
         };
         EmployeeNextEvent: {
             id: components["schemas"]["Uuid"];
@@ -24920,8 +25065,10 @@ export interface components {
             employment_type: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | null;
             /** @description Omitted for callers without employee_directory_manage (read-only directory access); null when not recorded (a profile an import created, MR-7). */
             phone_e164?: string | null;
-            /** @description Omitted for callers without employee_directory_manage (read-only directory access); null when not recorded (a profile an import created, MR-7). */
+            /** @description Omitted for callers without employee_directory_manage (read-only directory access), and without the payroll right over this person unless it is their own record; null when not recorded. */
             base_pay?: string | null;
+            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+            pay_withheld?: boolean;
             /** @enum {string} */
             currency: "KRW";
             /**
@@ -25016,6 +25163,8 @@ export interface components {
             careers: components["schemas"]["EmployeeCareer"][] | null;
             exit_reason_code: string | null;
             exit_reason_label: string | null;
+            /** @description A reason is on record and withheld, because the reader is the person it is about. */
+            exit_reason_withheld?: boolean;
             register_note: string | null;
         };
         EmployeeRenumberApplyRequest: {
@@ -26251,6 +26400,8 @@ export interface components {
         ExitCaseNextAction: {
             /** @enum {string} */
             key: "confirm_exit" | "confirm_exit_hq" | "prepare_settlement" | "cancel_exit" | "reject_exit";
+            /** @description Whether the reader of the case may take the step, by their rights over the person and the rule on one's own record. Absent in an answer kept from an earlier release. */
+            may?: boolean;
         };
         ExitGuards: {
             protected_periods: components["schemas"]["ProtectedExitPeriod"][];
@@ -26718,10 +26869,42 @@ export interface components {
                 id: string;
                 name: string;
             }[];
+            /** @description The accounts that can accept the service terms. Absent from a server that does not send it yet. */
+            owner_accounts?: {
+                id: string;
+                name: string;
+            }[];
+            /**
+             * @deprecated
+             * @description Every account without a grant, employees included; account_facts tells them apart.
+             */
             hr_accounts_with_no_grant: {
                 id: string;
                 name: string;
             }[];
+            /** @description Accounts by what they lack, without the ops accounts. */
+            account_facts?: {
+                /** @description No passkey yet; the account may stand in another list too. */
+                before_sign_in: {
+                    id: string;
+                    name: string;
+                }[];
+                /** @description Held a role and holds none now, because it ran out, was taken away or was deleted. */
+                grants_ended: {
+                    id: string;
+                    name: string;
+                }[];
+                /** @description Never held a role, and the account belongs to nobody on the employee list. */
+                no_grant: {
+                    id: string;
+                    name: string;
+                }[];
+                /**
+                 * Format: int64
+                 * @description Employees who never held a role and use their own pages only.
+                 */
+                employees_without_role: number;
+            };
             line_digests: {
                 [key: string]: string;
             };
@@ -28337,6 +28520,7 @@ export interface components {
             cancellation_reason: string | null;
             /** Format: int64 */
             version: number;
+            /** @description The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and nobody reads them of their own exit. cancellation_reason is null for whoever does not handle exits. */
             items: components["schemas"]["LifecycleCaseItem"][];
         };
         LifecycleCaseItem: {
@@ -29042,6 +29226,11 @@ export interface components {
             actor_name: string;
             /** @description The account that acted belonged to a company that has been erased. */
             actor_erased?: boolean;
+            /**
+             * Format: date-time
+             * @description When the names, address and device were removed because the retention of the act had passed.
+             */
+            emptied_at?: string | null;
             actor_team: string | null;
             action: string;
             field: string | null;
@@ -29198,7 +29387,10 @@ export interface components {
             gap_days: number | null;
             rule: components["schemas"]["LegalRule"];
             minimum_service_rule: components["schemas"]["LegalRule"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Null with unavailable_reason figures_withheld for a reader who does not settle exits of the workplace, the legal entity or the company.
+             */
             amount_won: number | null;
             unavailable_reason: string | null;
         };
@@ -30415,6 +30607,8 @@ export interface components {
         OtpRedeemRequest: {
             /** @description Canonical newly issued code (case insensitive). Legacy codes are also accepted by exact stored hash until expiry. */
             otp: string;
+            /** @description Birth date (YYMMDD), for a code that also asks it. */
+            birth_date?: string | null;
         };
         OtpRedeemResponse: {
             /** @description Current required document acceptance for this session, checked on issuance and refresh. Absent means consent is required. */
@@ -30424,6 +30618,8 @@ export interface components {
             refresh_token?: string | null;
             token_type: string;
             refresh_expires_at: components["schemas"]["Timestamp"];
+            /** @description The company the code belongs to, for the page that follows; only a good code answers it. */
+            company_name?: string;
             /** @description True when the signed-in user has no passkey yet and should enroll one in initial settings. */
             requires_passkey_setup: boolean;
             otp_expires_at?: components["schemas"]["Timestamp"];
@@ -34095,6 +34291,8 @@ export interface components {
             careers: components["schemas"]["EmployeeCareer"][] | null;
             exit_reason_code: string | null;
             exit_reason_label: string | null;
+            /** @description A reason is on record and withheld, because the reader is the person it is about. */
+            exit_reason_withheld?: boolean;
             register_note: string | null;
             birth_date: string | null;
             nationality?: string | null;
@@ -38131,6 +38329,11 @@ export interface operations {
                             actor_display?: string | null;
                             /** @description The account that acted belonged to a company that has been erased. */
                             actor_erased?: boolean;
+                            /**
+                             * Format: date-time
+                             * @description When the names, address and device were removed because the retention of the act had passed.
+                             */
+                            emptied_at?: string | null;
                             actor_employer?: string | null;
                             /** Format: int32 */
                             row_hash_version?: number;
@@ -41257,6 +41460,37 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    createEmployeeLogins: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEmployeeLoginsRequest"];
+            };
+        };
+        responses: {
+            /** @description The codes, in the order they are handed out (by team, then name), and who was left out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateEmployeeLoginsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             428: components["responses"]["PreconditionRequired"];
@@ -47309,6 +47543,10 @@ export interface operations {
             query?: {
                 /** @description Case-insensitive search after trimming and lowercase normalization; matches the display name or the employee number of the account's linked employee record. */
                 search?: string;
+                /** @description Only the accounts linked to this employee, closed ones included when `include_inactive` is set. */
+                employee_id?: components["schemas"]["Uuid"];
+                /** @description Only accounts of employees who never held a role; refused without account management for the whole company. */
+                without_role?: boolean;
                 team?: components["schemas"]["Team"];
                 /** @description Exact branch filter, intersected with the caller's effective directory scope. */
                 branch_id?: components["schemas"]["Uuid"];
@@ -49103,6 +49341,35 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    listEmployeeNames: {
+        parameters: {
+            query?: {
+                /** @description One person; outside the scope the list is empty. */
+                employee_id?: components["schemas"]["Uuid"];
+                /** @description Part of the name or the employee number (case-insensitive). */
+                search?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people, by company and name. `total` counts the people at the scope that match. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeNamePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     bulkCorrectRegisterFacts: {
         parameters: {
             query?: never;
@@ -49733,6 +50000,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Whether the reader may state a pay here: none is recorded yet, or they hold the payroll right over this person. */
+                        pay_editable?: boolean;
                         items: {
                             id: components["schemas"]["Uuid"];
                             /** @enum {string} */
@@ -49742,9 +50011,13 @@ export interface operations {
                             /** Format: date */
                             end_date: string | null;
                             /** Format: int64 */
-                            wage_won: number;
+                            wage_won?: number;
                             /** @enum {string} */
-                            pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                            pay_unit?: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
+                            /** @description A labour contract recorded without a wage, because none carries over from the contract before it and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll right corrects it. Absent otherwise. */
+                            pay_undetermined?: boolean;
                             weekly_minutes: number | null;
                             daily_minutes?: number | null;
                             scheduled_days_per_week?: number | null;
@@ -49785,10 +50058,13 @@ export interface operations {
                     start_date: string;
                     /** Format: date */
                     end_date?: string | null;
-                    /** Format: int64 */
-                    wage_won: number;
+                    /**
+                     * Format: int64
+                     * @description Stated together with pay_unit, or both omitted. Omitted, the recorded pay stays - that of the corrected row, of the contract in force up to the day before the new one starts if hours and kind stay the same, or of the profile while there is no contract. If none of them applies, a contract by somebody without the payroll right is recorded without a wage (pay_undetermined). A first pay may be stated by whoever keeps the record; once one is recorded, stating another needs the payroll right over the person (403 pay_right_required, whatever the amount).
+                     */
+                    wage_won?: number;
                     /** @enum {string} */
-                    pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                    pay_unit?: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
                     weekly_minutes?: number | null;
                     /** @description Contractual working minutes in a day. The working day (daily_minutes, scheduled_days_per_week, weekly_paid_minutes) is recorded all together, with weekly_minutes, or not at all (422 contract_schedule_incomplete). It must fit its week, daily_minutes at most weekly_minutes at most daily_minutes times scheduled_days_per_week, and weekly_paid_minutes at most weekly_minutes (422 contract_schedule_invalid). A correction that omits all three keeps the corrected row's working day. The settlement derives the ordinary daily wage from it. */
                     daily_minutes?: number | null;
@@ -49816,9 +50092,13 @@ export interface operations {
                         /** Format: date */
                         end_date: string | null;
                         /** Format: int64 */
-                        wage_won: number;
+                        wage_won?: number;
                         /** @enum {string} */
-                        pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                        pay_unit?: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                        /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                        pay_withheld?: boolean;
+                        /** @description A labour contract recorded without a wage, because none carries over from the contract before it and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll right corrects it. Absent otherwise. */
+                        pay_undetermined?: boolean;
                         weekly_minutes: number | null;
                         daily_minutes?: number | null;
                         scheduled_days_per_week?: number | null;
@@ -49848,9 +50128,13 @@ export interface operations {
                         /** Format: date */
                         end_date: string | null;
                         /** Format: int64 */
-                        wage_won: number;
+                        wage_won?: number;
                         /** @enum {string} */
-                        pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                        pay_unit?: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL";
+                        /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                        pay_withheld?: boolean;
+                        /** @description A labour contract recorded without a wage, because none carries over from the contract before it and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll right corrects it. Absent otherwise. */
+                        pay_undetermined?: boolean;
                         weekly_minutes: number | null;
                         daily_minutes?: number | null;
                         scheduled_days_per_week?: number | null;
@@ -50006,6 +50290,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -50023,6 +50309,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -50084,6 +50372,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -50101,6 +50391,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -50815,6 +51107,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -50832,6 +51126,8 @@ export interface operations {
                             base_pay_won: number | null;
                             /** @enum {string|null} */
                             pay_unit: "MONTHLY" | "HOURLY" | "DAILY" | "ANNUAL" | null;
+                            /** @description A pay is recorded and the reader does not hold the payroll right over this person, nor is it their own record; the amount and its unit are left out. Absent otherwise. */
+                            pay_withheld?: boolean;
                             /** Format: date */
                             probation_end_date: string | null;
                             /** Format: date-time */
@@ -56713,7 +57009,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Exit-case status counts in the caller's branch scope. */
+            /** @description Exit-case status counts in the caller's scope, as in the list. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -56841,7 +57137,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Invalid transition, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events. */
+            /** @description Invalid transition, exit_protected_period naming protected periods, exit_reason_reported, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -63304,7 +63600,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                key: "entity" | "workplace" | "org" | "approval" | "people" | "passkey" | "employees" | "roles" | "overtime" | "golive";
+                key: "entity" | "workplace" | "org" | "approval" | "people" | "passkey" | "employees" | "logins" | "roles" | "overtime" | "golive";
             };
             cookie?: never;
         };

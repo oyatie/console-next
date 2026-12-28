@@ -87,3 +87,17 @@ POST /api/v1/leave/refusal-notices added the new required request property `trac
 # it back; released clients ask only for the fields they know. backend/app/tests/bank_account_vault.rs
 # covers the new field. Remove when no supported released baseline declares the closed list.
 POST /api/v1/me/profile/reveal added the new `BANK_ACCOUNT` enum value to the `field` response property for the response status `200`
+
+# Reviewed response change: a contract row leaves out the wage and its unit and says `pay_withheld`,
+# for a reader without the payroll right over the person, or `pay_undetermined` while none is set; until
+# now it handed them the amount. A page opened before the release prints "NaN" in that place until it is
+# loaded again, never an amount, and its correction form refuses to send a wage it was not given, so
+# nothing is overwritten. Who reads the amount is covered
+# by backend/app/tests/scope_ax5/pay_closed.rs. Remove when no supported released baseline declares the
+# two as always present.
+GET /api/v1/employees/{id}/contracts the response property `items/items/pay_unit` became optional for the status `200`
+GET /api/v1/employees/{id}/contracts the response property `items/items/wage_won` became optional for the status `200`
+POST /api/v1/employees/{id}/contracts the response property `pay_unit` became optional for the status `200`
+POST /api/v1/employees/{id}/contracts the response property `pay_unit` became optional for the status `201`
+POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `200`
+POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `201`

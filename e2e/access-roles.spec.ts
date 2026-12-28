@@ -22,7 +22,7 @@ test("pilot roles: no presets, a role made in setup, granted for go-live, enforc
   await admin.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "권한" }).click();
   await expect(admin).toHaveURL(/\/access\/roles$/);
   await expect(admin.getByRole("heading", { name: "역할이 없습니다" })).toBeVisible();
-  await expect(admin.getByText("설정 단계 · 부여는 운영 시작과 함께 적용됩니다")).toBeVisible();
+  await expect(admin.getByRole("main").getByText("설정 단계", { exact: true })).toBeVisible();
   await expectAccessible(admin, "roles (empty)");
 
   // A role from the grid: view on HR records and the organization. Nothing is preselected.
@@ -103,7 +103,8 @@ test("pilot roles: no presets, a role made in setup, granted for go-live, enforc
   // The readiness list: the grant waits for 운영 시작; the executive colleague would sign in to nothing.
   await go(admin, "/access/ready");
   await expect(admin.getByText("운영 계정(ops)은 언제나 모든 권한을 가집니다")).toBeVisible();
-  await expect(admin.getByText("이임원님은 계정이 있지만 부여가 없습니다")).toBeVisible();
+  await admin.locator("summary").filter({ hasText: t("access.facts.no_grant", { count: 1 }) }).click();
+  await expect(admin.getByRole("link", { name: /^이임원/ })).toHaveAttribute("href", /\/access\/people\/.*grant=true/);
   // governance-31: the title adds up to the list (none in force yet, one at go-live).
   await expect(admin.getByRole("heading", { name: "적용 중 0건 (설정 단계부터) · 운영 시작과 함께 적용 1건" })).toBeVisible();
   await expectAccessible(admin, "go-live readiness");

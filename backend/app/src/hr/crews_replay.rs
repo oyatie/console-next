@@ -22,6 +22,7 @@ pub(crate) fn with_request_context(
 ) -> Router {
     console_platform_request_context::with_request_context(router, verifier, pool)
         .layer(axum::Extension(Reader(read_outcome)))
+        .layer(axum::Extension(crate::requests::PAY_READER))
 }
 
 /// The saved crews answer is readable while the caller may still read that run's

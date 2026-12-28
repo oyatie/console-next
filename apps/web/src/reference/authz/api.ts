@@ -55,6 +55,17 @@ export const granted = (caps: readonly Capability[] | undefined, failed = false)
       (scope !== "branch" || c.permission === "allow"),
   );
 
+type Reach = components["schemas"]["BranchScope"];
+const covers = (scope: Reach, other: Reach) =>
+  scope.kind === "all" || (other.kind === "branches" && !!other.branches?.length && other.branches.every((b) => scope.branches?.includes(b)));
+
+/**
+ * Whether the caller may invite an account without a role, as the server decides it: access management must reach
+ * everything the caller's own grants reach. An invite with roles takes the whole company, `granted(…)("user_manage", "tenant")`.
+ */
+export const invites = (me: components["schemas"]["MeAuthzResponse"] | undefined, failed = false) =>
+  failed || !!me?.capabilities?.some((c) => c.feature === "user_manage" && covers(c.branch_scope, me.branch_scope));
+
 /** Platform tokens are refused by /me/authz; the vendor menu is fixed. */
 export const authzApplies = () => !session.claims?.platform;
 export const servedAuthzApplies = () => !!session.token && authzApplies();

@@ -5,6 +5,7 @@ use console_action_inbox_application::{
     page_source_items,
 };
 use console_hr_adapter_postgres::authz::{HrCaseFacts, exit_hq_second_person};
+use console_hr_adapter_postgres::exits::settling::below_workplace;
 use console_hr_adapter_postgres::own_record::{OwnRecord, own_record_decision};
 use console_hr_adapter_postgres::{HrError, exits::settlement_deadlines};
 use console_kernel_core::KernelError;
@@ -77,6 +78,8 @@ pub(crate) async fn page(
                 }
                 let ids: Vec<_> = candidates.iter().map(|c| c.employee_id).collect();
                 let resources = HrCaseFacts::load(tx, *reader.user_id.as_uuid(), &ids).await?;
+                let settles = Feature::ExitSettlementManage;
+                let below = below_workplace(tx, &reader, settles, &ids).await?;
                 let facts = authorization
                     .get_in(tx, org, *reader.user_id.as_uuid())
                     .await
@@ -90,7 +93,7 @@ pub(crate) async fn page(
                     let (feature, kind) = match row.status.as_str() {
                         "REPORTED" => (Feature::ExitCaseHrConfirm, "hr_exit_confirm"),
                         "HR_CONFIRMED" => (Feature::ExitCaseHqConfirm, "hr_exit_confirm_hq"),
-                        _ => (Feature::ExitSettlementManage, "hr_exit_settle"),
+                        _ => (settles, "hr_exit_settle"),
                     };
                     if !resources.readable(&facts, org, row.employee_id)? {
                         continue;
@@ -105,6 +108,9 @@ pub(crate) async fn page(
                         Ok(()) => {}
                         Err(error) if matches!(error.status.as_u16(), 403 | 404) => continue,
                         Err(error) => return Err(error),
+                    }
+                    if feature == settles && below.contains(&row.employee_id) {
+                        continue;
                     }
                     if kind == "hr_exit_confirm_hq"
                         && exit_hq_second_person(

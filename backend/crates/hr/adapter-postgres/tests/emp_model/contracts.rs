@@ -31,7 +31,7 @@ async fn contract_history_is_idempotent_append_only_and_non_overlapping(pool: Pg
     assert!(!created);
     assert_eq!(replay.id, row.id);
     let mut other = first.clone();
-    other.wage_won += 1;
+    other.wage_won = other.wage_won.map(|won| won + 1);
     assert_eq!(
         f.hr.record_contract(p(), f.employee, key, other)
             .await
@@ -130,7 +130,7 @@ async fn a_working_schedule_round_trips_and_a_correction_keeps_or_restates_it(po
     assert_eq!(schedule(&row), (Some(1920), Some(480), Some(4), Some(384)));
     // A correction that states no schedule keeps the recorded one.
     let (kept, _) = record(RecordContractRequest {
-        wage_won: 2_700_000,
+        wage_won: Some(2_700_000),
         daily_minutes: None,
         scheduled_days_per_week: None,
         weekly_paid_minutes: None,

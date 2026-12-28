@@ -264,12 +264,11 @@ test("account security retains inline second-passkey registration and account na
 });
 
 test.each([
-  ["org_change_draft", "org_change", "/org/changes/record"],
-  ["org_change_rejected", "org_change", "/org/changes/record"],
-  ["org_change_settle", "org_change", "/org/changes/record"],
-  ["org_change_waiting", "org_change", "/org/changes/record"],
-  ["org_change_scheduled", "org_change", "/org/changes/record"],
+  ...(["draft", "rejected", "settle", "waiting", "scheduled"] as const).map((state) => [`org_change_${state}`, "org_change", "/org/changes/record"] as const),
   ["contract_renewal", "employee", "/people/record?act=CONTRACT_RENEWAL"],
+  ["contract_pay", "employee", "/people/record#s3"],
+  ["contract_pay", "payroll_employee", "/payroll/employees/record"],
+  ["contract_pay", "access_grants", "/access/grants"],
   ["residence_ending", "employee", "/people/record#s1"],
   ["hr_request", "change_request", "/people/requests?sel=record"],
   ["hr_exit_confirm", "exit_case", "/people/exits/record?act=confirm_exit"],

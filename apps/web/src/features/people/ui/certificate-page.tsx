@@ -57,7 +57,7 @@ export function CertificatePage() {
             {c.replaces_id && <Link className={buttonClass("secondary", { size: "sm" })} to="/people/certificates/$certificateId" params={{ certificateId: c.replaces_id }}>{t("empDoc.certificate.original")}</Link>}
             <Button size="sm" onClick={() => setAct("reissue")}>{t("empDoc.certificate.reissue")}</Button>
             {!c.voided_at && <Button size="sm" onClick={() => setAct("void")}>{t("empDoc.certificate.void")}</Button>}
-            {!c.voided_at && <Button size="sm" variant="primary" onClick={() => window.print()}>{t("notice.print")}</Button>}
+            {!c.voided_at && !(c.items.includes("wage") && !c.snapshot.wage) && <Button size="sm" variant="primary" onClick={() => window.print()}>{t("notice.print")}</Button>}
           </>
         ) : undefined,
       }}

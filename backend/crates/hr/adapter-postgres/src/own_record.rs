@@ -3,6 +3,8 @@
 //! on one employee calls [`own_record_guard`] once, after its own door and
 //! before it writes anything. Cedar decides; nothing here permits.
 
+use std::collections::BTreeSet;
+
 use console_identity_adapter_postgres::second_person::{HolderCapability, PgHolderResolver};
 use console_identity_application::holders::HolderResolver;
 use console_kernel_core::{
@@ -210,7 +212,8 @@ async fn decide_own_record(
         return Ok(OwnRecord::NotOwn);
     }
     let other_eligible_holders = if actor_is_ops {
-        other_holders(tx, org, actor, employee, feature).await?
+        let holders = other_holders(tx, org, actor, employee, feature).await?;
+        i64::try_from(holders.len()).unwrap_or(i64::MAX)
     } else {
         0
     };
@@ -264,13 +267,13 @@ async fn break_glass(
 /// employee's home workplace (a branchless employee needs a tenant-wide grant).
 // loads each grant holder's subject (only on the ops-on-self path);
 // one SQL over the grant projection when AX-5 puts Cedar at each door.
-async fn other_holders(
+pub(crate) async fn other_holders(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     actor: UserId,
     employee: Uuid,
     feature: Feature,
-) -> Result<i64, HrError> {
+) -> Result<BTreeSet<Uuid>, HrError> {
     let org_uuid = *org.as_uuid();
     let branch: Option<Uuid> =
         sqlx::query_scalar("SELECT home_branch_id FROM employees WHERE org_id = $1 AND id = $2")
@@ -279,7 +282,7 @@ async fn other_holders(
             .fetch_optional(tx.as_mut())
             .await?
             .flatten();
-    let holders = PgHolderResolver {
+    PgHolderResolver {
         tx,
         org,
         capability: HolderCapability::Feature {
@@ -293,6 +296,5 @@ async fn other_holders(
     }
     .resolve()
     .await
-    .map_err(HrError::from_kernel)?;
-    Ok(i64::try_from(holders.len()).unwrap_or(i64::MAX))
+    .map_err(HrError::from_kernel)
 }

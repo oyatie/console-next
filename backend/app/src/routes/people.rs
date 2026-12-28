@@ -51,7 +51,8 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
                 console_platform_request_context::record_access::outcome::Reader(
                     crate::requests::read_certificate_outcome,
                 ),
-            )),
+            ))
+            .layer(axum::Extension(crate::requests::PAY_READER)),
         )
         // A sole operator's own record, created and bound in one command (HR and identity).
         .merge(crate::own_record::router(

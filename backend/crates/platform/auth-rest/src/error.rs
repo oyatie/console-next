@@ -92,6 +92,15 @@ impl RestError {
         }
     }
 
+    pub(crate) fn older_role_kind() -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            code: "older_role_kind",
+            message: "whoever manages every account does this for an account with an older role"
+                .to_owned(),
+        }
+    }
+
     /// 403 `passkey_required`: the caller's user has no enrolled passkey (an
     /// OTP-only first-login session, `requires_passkey_setup == true`).
     pub(crate) fn passkey_required() -> Self {
@@ -192,11 +201,21 @@ impl RestError {
 
     pub(crate) fn from_provisioning(error: ProvisioningError) -> Self {
         match error {
-            // Generic, non-revealing message for any OTP-redeem rejection so the
-            // client cannot distinguish unknown vs expired vs already-used.
-            ProvisioningError::InvalidBootstrapCredential => {
+            // Generic, non-revealing message for an OTP-redeem rejection so the
+            // client cannot distinguish unknown vs expired vs revoked.
+            // A wrong birth date beside a good code reads the same. The redeem route
+            // says of a used code when it was used, and of an early one when it starts.
+            ProvisioningError::InvalidBootstrapCredential
+            | ProvisioningError::UsedBootstrapCredential(_)
+            | ProvisioningError::CodeNotStarted(_)
+            | ProvisioningError::WrongBirthDate => {
                 Self::unauthorized("invalid or expired one-time code")
             }
+            ProvisioningError::BirthDateRequired => Self {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "birth_date_required",
+                message: "this one-time code also needs the birth date (YYMMDD)".to_owned(),
+            },
             ProvisioningError::UserAlreadyHasPasskey
             | ProvisioningError::ActiveBootstrapCredentialExists => {
                 Self::conflict(error.to_string())
@@ -219,6 +238,11 @@ impl RestError {
                     message: "register a recovery contact first".to_owned(),
                 }
             }
+            ProvisioningError::Conflict(ref code) if code == "employment_ended" => Self {
+                status: StatusCode::CONFLICT,
+                code: "employment_ended",
+                message: "the last working day of this person is over".to_owned(),
+            },
             ProvisioningError::Conflict(_) | ProvisioningError::SlugTaken => {
                 Self::conflict(error.to_string())
             }

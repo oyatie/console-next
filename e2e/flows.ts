@@ -91,20 +91,25 @@ export async function acceptConsent(page: Page) {
 
 /** Reveal the first-time code form before entering a code on /login. */
 export async function openCodeSignIn(page: Page) {
-  await page.locator("summary").filter({ hasText: "처음이면 일회용 코드" }).click();
-  await expect(page.getByLabel("일회용 코드")).toBeVisible();
+  await page.locator("summary").filter({ hasText: "처음이면 로그인 코드" }).click();
+  await expect(page.getByLabel("로그인 코드", { exact: true })).toBeVisible();
 }
 
-/** One-time code → passkey enrollment, as a first-time user does it. */
-export async function firstSignIn(browser: Browser, code: string, keep?: string, audit = false, contextOptions: Pick<BrowserContextOptions, "locale"> = {}): Promise<Page> {
+/** One-time code → passkey enrollment, as a first-time user does it. `birth` (ISO date): an employee's own code also asks for it. */
+export async function firstSignIn(browser: Browser, code: string, keep?: string, audit = false, { birth, ...contextOptions }: Pick<BrowserContextOptions, "locale"> & { birth?: string } = {}): Promise<Page> {
   // Own context (not browser.newPage()): axe opens a helper page in the same context.
   const page = await (await newContext(browser, contextOptions)).newPage();
   const authn = await virtualAuthenticator(page);
   await page.goto("/login");
   await openCodeSignIn(page);
   if (audit) await expectAccessible(page, "login");
-  await page.getByLabel("일회용 코드").fill(code);
+  await page.getByLabel("로그인 코드", { exact: true }).fill(code);
   await page.getByRole("button", { name: "코드로 로그인" }).click();
+  if (birth) {
+    const field = page.getByRole("textbox", { name: bootKo["auth.login.birth"], exact: true });
+    await field.fill(birth.slice(2).replaceAll("-", ""));
+    await field.press("Enter");
+  }
   await acceptConsent(page);
   const enroll = page.getByRole("button", { name: /동의하고 패스키 등록|패스키 등록/, disabled: false });
   await expect(enroll).toBeVisible();

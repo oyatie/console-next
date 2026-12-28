@@ -32,6 +32,12 @@ mod departments;
 mod entity_reads;
 #[path = "scope_ax5/entity_writes.rs"]
 mod entity_writes;
+#[path = "scope_ax5/exit_doors.rs"]
+mod exit_doors;
+#[path = "scope_ax5/exit_reason.rs"]
+mod exit_reason;
+#[path = "scope_ax5/exit_settling.rs"]
+mod exit_settling;
 #[path = "scope_ax5/exits.rs"]
 mod exits;
 #[path = "scope_ax5/export.rs"]
@@ -40,6 +46,8 @@ mod export;
 mod go_live;
 #[path = "scope_ax5/grant_reach.rs"]
 mod grant_reach;
+#[path = "scope_ax5/names.rs"]
+mod names;
 #[path = "scope_ax5/org_change_apply.rs"]
 mod org_change_apply;
 #[path = "scope_ax5/org_change_home.rs"]
@@ -48,6 +56,8 @@ mod org_change_home;
 mod org_change_nodes;
 #[path = "scope_ax5/org_units.rs"]
 mod org_units;
+#[path = "scope_ax5/pay_closed.rs"]
+mod pay_closed;
 #[path = "scope_ax5/place_names.rs"]
 mod place_names;
 #[path = "support/places.rs"]

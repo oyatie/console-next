@@ -16,13 +16,13 @@ import { Muted } from "../../../ui/muted/muted";
 const QrCode = lazy(() => chunk(import("../../../ui/qr-code/qr-code")));
 
 /**
- * A one-time code, shown once: Esc and outside clicks do nothing, only the explicit acknowledgement closes it.
+ * A sign-in code, shown once: Esc and outside clicks do nothing, only the explicit acknowledgement closes it.
  * Peer ops-holder resets deliver the code to the target's registered recovery contact and never render the secret on screen.
  */
 export function IssuedCode({ issued, onDone }: { issued: Issued | null; onDone: () => void }) {
   const peerDelivered = Boolean(issued?.delivered_to_recovery_contact);
   const replayed = Boolean(issued && !issued.otp && !peerDelivered);
-  const inviteUrl = issued && !peerDelivered && issued.otp && typeof window !== "undefined" ? buildInviteUrl(window.location.origin, issued.otp) : null;
+  const inviteUrl = issued && !peerDelivered && issued.otp && typeof window !== "undefined" ? buildInviteUrl(window.location.origin, issued.otp, issued.asks_birth_date) : null;
   const copy = () => issued && !peerDelivered && void navigator.clipboard.writeText(issued.otp).then(() => announce(t("common.codeCopied")), () => announce(t("common.copyFailed")));
   const copyLink = () => inviteUrl && void navigator.clipboard.writeText(inviteUrl).then(() => announce(t("common.inviteLinkCopied")), () => announce(t("common.copyFailed")));
   const intro = issued
@@ -38,10 +38,13 @@ export function IssuedCode({ issued, onDone }: { issued: Issued | null; onDone: 
       {issued && (
         <>
           <Muted>{intro}</Muted>
-          {/* The sign-in ID goes with the code: the person signs in with both (decisions #33). */}
-          {issued.signInId && <KeyValue items={[{ key: "signInId", label: t("accounts.issued.signInId"), value: <code className="code">{issued.signInId}</code> }]} />}
           {!peerDelivered && !replayed && <div className="secret" aria-label={t("common.oneTimeCode")}>{issued.otp}</div>}
-          {!replayed && <Muted>{t("common.expiresAt", { at: fmtDateTime(issued.expires_at) })}</Muted>}
+          {/* The sign-in ID goes with the code: the person signs in with both. */}
+          <KeyValue items={[
+            ...(issued.signInId ? [{ key: "signInId", label: t("accounts.issued.signInId"), value: <code className="code">{issued.signInId}</code> }] : []),
+            ...(replayed ? [] : [{ key: "expires", label: t("accounts.logins.expires"), value: t("accounts.logins.until", { at: fmtDateTime(issued.expires_at) }) }]),
+          ]} />
+          {issued.asks_birth_date && <Muted>{t("accounts.issued.birth")}</Muted>}
           {inviteUrl && (
             <div className="qr-group" role="group" aria-label={t("common.inviteLink")}>
               <code className="code">{inviteUrl}</code>

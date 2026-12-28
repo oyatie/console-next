@@ -1,6 +1,7 @@
 use crate::PgOrgError;
 use crate::users::rows::fetch_user_branch_uuid_ids_tx;
 use console_kernel_core::{BranchId, BranchScope, KernelError, UserId};
+use console_platform_authz::{AccountReach, account_reach_tx};
 use console_platform_db::with_org_conn;
 use console_platform_request_context::current_org;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -51,7 +52,7 @@ fn ensure_branch_rewrite_in_scope(
     current_branch_ids: &[uuid::Uuid],
     requested_branch_ids: &[uuid::Uuid],
 ) -> Result<(), PgOrgError> {
-    if matches!(actor_scope, BranchScope::All) {
+    if actor_scope.is_all() {
         return Ok(());
     }
     let mut touched = BTreeSet::new();
@@ -105,39 +106,26 @@ pub(crate) async fn user_in_scope(
     scope: &BranchScope,
 ) -> Result<bool, PgOrgError> {
     let org = current_org().map_err(KernelError::from)?;
-    match scope {
-        BranchScope::All => {
-            let exists: Option<uuid::Uuid> =
-                with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
-                    Box::pin(async move {
-                        Ok(sqlx::query_scalar("SELECT id FROM users WHERE id = $1")
-                            .bind(*user_id.as_uuid())
-                            .fetch_optional(tx.as_mut())
-                            .await?)
-                    })
-                })
-                .await?;
-            Ok(exists.is_some())
-        }
-        BranchScope::Branches(branches) if branches.is_empty() => Ok(false),
-        BranchScope::Branches(branches) => {
-            let branch_ids: Vec<uuid::Uuid> = branches.iter().map(|b| *b.as_uuid()).collect();
-            let found: Option<uuid::Uuid> =
-                with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
-                    Box::pin(async move {
-                        Ok(sqlx::query_scalar(
-                            "SELECT user_id FROM user_branches WHERE user_id = $1 AND branch_id = ANY($2) LIMIT 1",
-                        )
-                        .bind(*user_id.as_uuid())
-                        .bind(&branch_ids)
-                        .fetch_optional(tx.as_mut())
-                        .await?)
-                    })
-                })
-                .await?;
-            Ok(found.is_some())
-        }
+    if scope.is_all() {
+        let exists: Option<uuid::Uuid> = with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
+            Box::pin(async move {
+                Ok(sqlx::query_scalar("SELECT id FROM users WHERE id = $1")
+                    .bind(*user_id.as_uuid())
+                    .fetch_optional(tx.as_mut())
+                    .await?)
+            })
+        })
+        .await?;
+        return Ok(exists.is_some());
     }
+    let scope = scope.clone();
+    with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
+        Box::pin(async move {
+            Ok(account_reach_tx(tx, org, &scope, *user_id.as_uuid()).await?
+                != AccountReach::Outside)
+        })
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -48,7 +48,10 @@ impl HrService {
                 .await?;
                 crate::employee_state::require_editable(tx.as_mut(), org_uuid, employee_id).await?;
                 // The record as served: an expected birth date is checked, and refused, against its mask.
-                let current = load_facts(tx, org_uuid, employee_id, true).await?.masked();
+                let current = load_facts(tx, org_uuid, employee_id, true)
+                    .await?
+                    .served(tx, &principal)
+                    .await?;
                 let doc = current.document()?;
                 check_expected(
                     &request.expected,
@@ -81,7 +84,10 @@ impl HrService {
                 .execute(tx.as_mut())
                 .await?;
                 touch_employees(tx, org_uuid, &[employee_id]).await?;
-                let after = load_facts(tx, org_uuid, employee_id, false).await?.masked();
+                let after = load_facts(tx, org_uuid, employee_id, false)
+                    .await?
+                    .served(tx, &principal)
+                    .await?;
                 let audit = AuditEvent::new(
                     Some(actor),
                     AuditAction::new("employee.probation.confirm").map_err(HrError::from_kernel)?,

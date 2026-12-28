@@ -25,7 +25,6 @@
   "unused-export:apps/web/src/features/access/domain/readiness.ts:ReadyAccount": 1,
   "unused-export:apps/web/src/features/access/domain/readiness.ts:ReadyGrant": 1,
   "unused-export:apps/web/src/features/access/domain/scope.ts:Row": 1,
-  "unused-export:apps/web/src/features/access/domain/scope.ts:ScopeKind": 1,
   "unused-export:apps/web/src/features/access/domain/scope.ts:SEARCH_FROM": 1,
   "unused-export:apps/web/src/features/attendance/api.ts:HolidayPreview": 1,
   "unused-export:apps/web/src/features/attendance/api.ts:HolidayYear": 1,

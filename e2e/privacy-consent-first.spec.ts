@@ -28,7 +28,7 @@ test("on /setup-passkey no personal-data input exists until notice acknowledged 
 
   // Enter one-time code to reach enrollment screen
   await openCodeSignIn(page);
-  await page.getByLabel("일회용 코드").fill(code);
+  await page.getByLabel("로그인 코드", { exact: true }).fill(code);
   const documentResponse = page.waitForResponse((response) => response.url().endsWith("/api/v1/onboarding/terms") && response.request().method() === "GET");
   await page.getByRole("button", { name: "코드로 로그인" }).click();
   const documents = await (await documentResponse).json();

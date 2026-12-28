@@ -6,6 +6,10 @@ import { Blockers, Warnings } from "./go-live-items";
 
 // The legal entity names that tell same-named records apart are not this file's subject: none are read.
 vi.mock("@tanstack/react-query", async (original) => ({ ...(await original<typeof import("@tanstack/react-query")>()), useQuery: () => ({ data: undefined }) }));
+vi.mock("./terms", () => ({ AcceptTerms: () => "accept the terms here" }));
+
+const signedIn = vi.hoisted(() => ({ id: "colleague" }));
+vi.mock("../api", async (original) => ({ ...(await original<typeof import("../api")>()), signedInId: () => signedIn.id }));
 
 beforeAll(() => loadCatalog("ko"));
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
@@ -44,4 +48,16 @@ test.each(["blocker", "warning"])("a %s that counts people keeps their names beh
   expect(names).toContain("Person 1");
   expect(names).toContain("Person 2");
   expect(html.replace(names, "")).not.toContain("Person 1");
+});
+
+test("the open service terms name the owner account to a colleague, and offer the act only to that owner", () => {
+  const terms = { code: "terms_not_accepted", count: 0, remedy: "accept_terms", records: [] };
+  const row = (owners?: { id: string; name: string }[]) =>
+    renderToStaticMarkup(<RouterContextProvider router={router}><Blockers items={[terms]} owners={owners} /></RouterContextProvider>);
+  const colleague = row([{ id: "owner", name: "Owner account" }]);
+  expect(colleague).toContain("Owner account");
+  expect(colleague).toContain(t("setup.terms.ownerOnly"));
+  expect(colleague).not.toContain("accept the terms here");
+  signedIn.id = "owner";
+  expect(row([{ id: "owner", name: "Owner account" }])).toContain("accept the terms here");
 });

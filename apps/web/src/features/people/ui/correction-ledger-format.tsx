@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { PAY_UNIT, label } from "../../../lib/labels";
 import { FIELDS, type Field } from "../domain/corrections";
 import { valueText } from "../present";
 import { WORK_ARRANGEMENTS } from "../domain/roster-facts";
@@ -21,6 +22,7 @@ const CORRECTION_FIELD_KEYS: Record<string, string> = {
   register_note: "empCard.f.registerNote",
   employment_type: "empCard.f.type",
   base_pay: "people.field.basePay",
+  pay_unit: "facts.payUnit",
   employee_number: "people.col.number",
   job: "empCard.f.job",
   position: "empCard.f.position",
@@ -46,6 +48,12 @@ const CORRECTION_FIELD_KEYS: Record<string, string> = {
 export function correctionFieldLabel(field: string): string {
   const key = CORRECTION_FIELD_KEYS[field];
   return key && isMessageId(key) ? t(key as MessageId) : field;
+}
+
+/** What a ledger row changed, from old to new; a pay whose amounts the server kept back says which right shows them. */
+export function correctionChange(x: { field: string; before?: unknown; after?: unknown }, title?: (id: string | null | undefined) => string | undefined): string {
+  if ((x.field === "base_pay" || x.field === "pay_unit") && x.before == null && x.after == null) return t("facts.pay.withheld");
+  return t("empCard.spine.arrow", { from: correctionValueText(x.field, x.before, title), to: correctionValueText(x.field, x.after, title) });
 }
 
 /** Human-readable value for a before/after snapshot in the employee corrections ledger. */
@@ -80,6 +88,7 @@ export function correctionValueText(
   ) {
     return fmtDate(raw);
   }
+  if (field === "pay_unit") return label(PAY_UNIT, raw);
   if (field === "sex" && (raw === "MALE" || raw === "FEMALE")) return t(`empCard.sex.${raw}`);
   if (field === "leave_settlement_basis" && (raw === "HIRE_DATE" || raw === "FISCAL_YEAR")) return t(`rosterFacts.leaveBasis.${raw}`);
   if (field === "work_arrangement" && (WORK_ARRANGEMENTS as readonly string[]).includes(raw)) return t(`attendancePatterns.kind.${raw as (typeof WORK_ARRANGEMENTS)[number]}`);
