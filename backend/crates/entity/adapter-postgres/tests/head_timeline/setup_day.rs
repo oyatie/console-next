@@ -6,6 +6,9 @@ fn d(y: i32, m: u8, day: u8) -> Date {
     Date::from_calendar_date(y, time::Month::try_from(m).unwrap(), day).unwrap()
 }
 
+/// Who, from which day, until which.
+type Term = (Uuid, Date, Option<Date>);
+
 impl Unit {
     /// A person who started on `hired`.
     async fn hired(&self, key: &str, hired: Date) -> Uuid {
@@ -57,16 +60,28 @@ impl Unit {
             .batch_id
     }
 
-    /// Every PRIMARY term that takes effect, by its first day, and the day the record itself names.
-    async fn terms(&self) -> (Vec<(Uuid, Date, Option<Date>)>, Option<String>) {
-        let terms = sqlx::query_as(
-            "SELECT employee_id, valid_from, valid_to FROM org_unit_head_appointments \
-             WHERE target_id = $1 AND superseded_by IS DISTINCT FROM id ORDER BY valid_from",
-        )
-        .bind(self.unit)
-        .fetch_all(&self.owner)
-        .await
-        .unwrap();
+    async fn set_workplace_head(&self, head: Uuid) {
+        let set = SetWorkplaceHead {
+            head_employee_id: Some(head),
+        };
+        self.store
+            .set_workplace_head(&cmd(&self.actor), self.workplace, set)
+            .await
+            .unwrap();
+    }
+
+    /// The day the workplace itself names, and its PRIMARY terms.
+    async fn workplace_terms(&self) -> (Option<Date>, Vec<Term>) {
+        let since = sqlx::query_scalar("SELECT head_since FROM workplaces WHERE id = $1")
+            .bind(self.workplace)
+            .fetch_one(&self.owner)
+            .await
+            .unwrap();
+        (since, self.terms_of(self.workplace).await)
+    }
+
+    /// The department's PRIMARY terms and the day the record itself names.
+    async fn terms(&self) -> (Vec<Term>, Option<String>) {
         let since = sqlx::query_scalar(
             "SELECT attributes->>'head_since' FROM org_unit_revisions \
              WHERE org_unit_id = $1 ORDER BY version DESC LIMIT 1",
@@ -75,7 +90,19 @@ impl Unit {
         .fetch_one(&self.owner)
         .await
         .unwrap();
-        (terms, since)
+        (self.terms_of(self.unit).await, since)
+    }
+
+    /// Every PRIMARY term of the target that takes effect, by its first day.
+    async fn terms_of(&self, target: Uuid) -> Vec<Term> {
+        sqlx::query_as(
+            "SELECT employee_id, valid_from, valid_to FROM org_unit_head_appointments \
+             WHERE target_id = $1 AND superseded_by IS DISTINCT FROM id ORDER BY valid_from",
+        )
+        .bind(target)
+        .fetch_all(&self.owner)
+        .await
+        .unwrap()
     }
 }
 
@@ -202,6 +229,24 @@ async fn a_head_recorded_with_their_own_date_is_followed_not_taken_back(owner: P
     }
 }
 
+/// A workplace's head is put back by naming them again, which is what undoing an import does.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_workplace_head_put_back_has_the_term_they_had(owner: PgPool) {
+    let u = unit(&owner, "heads-put-back").await;
+    let dated = d(2023, 1, 2);
+    let a = u.hired("a", d(2012, 1, 2)).await;
+    let b = u.hired("b", d(2012, 1, 2)).await;
+    let kind = HeadTargetKind::Workplace;
+    u.primary(kind, u.workplace, a, dated).await;
+    for head in [b, a] {
+        u.set_workplace_head(head).await;
+    }
+    assert_eq!(
+        u.workplace_terms().await,
+        (Some(dated), vec![(a, dated, None)])
+    );
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_workplace_head_entered_during_setup_took_office_with_the_later_start(owner: PgPool) {
     let u = unit(&owner, "heads-setup-place").await;
@@ -213,23 +258,11 @@ async fn a_workplace_head_entered_during_setup_took_office_with_the_later_start(
     let old = u.hired("old", d(2001, 1, 2)).await;
     let new = u.hired("new", d(2026, 5, 7)).await;
     for (head, on) in [(old, opens), (new, d(2026, 5, 7))] {
-        let set = SetWorkplaceHead {
-            head_employee_id: Some(head),
-        };
-        u.store
-            .set_workplace_head(&cmd(&u.actor), u.workplace, set)
-            .await
-            .unwrap();
-        let (column, terms): (Option<Date>, Vec<Date>) = sqlx::query_as(
-            "SELECT w.head_since, array(SELECT valid_from FROM org_unit_head_appointments a \
-               WHERE a.target_id = w.id AND a.superseded_by IS DISTINCT FROM a.id) \
-             FROM workplaces w WHERE w.id = $1",
-        )
-        .bind(u.workplace)
-        .fetch_one(&owner)
-        .await
-        .unwrap();
-        assert_eq!((column, terms), (Some(on), vec![on]));
+        u.set_workplace_head(head).await;
+        assert_eq!(
+            u.workplace_terms().await,
+            (Some(on), vec![(head, on, None)])
+        );
         assert_eq!(u.chart_heads().await.1, Some(head));
     }
 }

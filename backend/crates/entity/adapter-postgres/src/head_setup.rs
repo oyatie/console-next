@@ -46,9 +46,29 @@ async fn in_office(
     .await?)
 }
 
+/// The first day of the term with its own dates that `by` cut short, when it was `head`'s and would last `today`.
+async fn cut_short(
+    tx: &mut Tx<'_>,
+    by: Uuid,
+    head: Option<Uuid>,
+    today: Date,
+) -> Result<Option<Date>, PgEntityError> {
+    Ok(sqlx::query_scalar(
+        "SELECT valid_from FROM org_unit_head_appointments \
+         WHERE superseded_by = $1 AND id <> $1 AND employee_id = $2 AND NOT start_derived \
+           AND (prior_valid_to IS NULL OR prior_valid_to >= $3)",
+    )
+    .bind(by)
+    .bind(head)
+    .bind(today)
+    .fetch_optional(tx.as_mut())
+    .await?)
+}
+
 /// Take back the head in office `today` when `head` is another (`None`: nobody), and give the first
 /// day of `head` at a place that opens on `opens`: after every term that was given its own dates,
-/// and never after `today`. One of those still in office is followed from `today`.
+/// and never after `today`. One of those still in office is followed from `today`. No batch undoes a
+/// workplace's head: naming the one before again gives them the term they had.
 pub(crate) async fn change(
     tx: &mut Tx<'_>,
     kind: HeadTargetKind,
@@ -63,7 +83,15 @@ pub(crate) async fn change(
         match in_office(tx, kind, target, today).await? {
             Some((_, holder, from, _)) if Some(holder) == head => return Ok(derived(from)),
             Some((_, _, _, false)) => return Ok(derived(today)),
-            Some((_, _, from, true)) => end_from(tx, kind, target, from, false, false).await?,
+            Some((id, _, from, true)) => {
+                if kind == HeadTargetKind::Workplace
+                    && let Some(own) = cut_short(tx, id, head, today).await?
+                {
+                    withdraw(tx, kind, target, id).await?;
+                    return Ok(Start::entered(own));
+                }
+                end_from(tx, kind, target, from, false, false).await?;
+            }
             None => {}
         }
     }
