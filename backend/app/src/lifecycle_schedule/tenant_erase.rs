@@ -41,3 +41,19 @@ pub(super) async fn run_tenant_erase_tick(
         tracing::warn!(%error, "tenant erasure witness log emission failed");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::should_erase;
+
+    #[test]
+    fn a_release_api_never_erases_and_a_single_process_build_needs_the_connection() {
+        for connected in [false, true] {
+            for single_process in [false, true] {
+                assert!(should_erase(true, single_process, connected));
+            }
+            assert!(!should_erase(false, false, connected));
+            assert_eq!(should_erase(false, true, connected), connected);
+        }
+    }
+}
