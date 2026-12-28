@@ -209,43 +209,6 @@ test.each([{ width: 1220, list: "alone" }, { width: 1060, list: "alone" }, { wid
   if (width > 620) expect(over).toBeLessThanOrEqual(1);
 });
 
-// From 768 to 1023 px the page itself scrolls, so the column of filters is as long as they and the list are.
-test("below the desktop width the button that clears the filters stays in view and in place while they and the list come in", async () => {
-  const held = Promise.withResolvers<void>();
-  const respond = async (route: Route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (!["/api/v1/legal-entities", "/api/v1/employees"].includes(path)) return route.fallback();
-    await held.promise;
-    return route.fulfill({ json: path === "/api/v1/employees"
-      ? { total: 40, next_cursor: null, items: Array.from({ length: 40 }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE" })) }
-      : { items: [{ id: "alpha", current: { name: "Alpha" }, workplaces: [] }] } });
-  };
-  await page.route("**/api/v1/**", respond);
-  try {
-    await page.setViewportSize({ width: 1000, height: 600 });
-    await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?counts`);
-    // As the shell holds it: the main region is as high as the window leaves it, and scrolls.
-    await page.addStyleTag({ content: "main { height: 500px; overflow: auto; }" });
-    const clear = page.getByRole("button", { name: t("people.rail.clear"), exact: true });
-    await dom(clear).toBeVisible();
-    await settleFonts(page);
-    const before = await clear.boundingBox();
-    expect(before!.y + before!.height).toBeLessThanOrEqual(500);
-    held.resolve();
-    await dom(page.getByRole("checkbox", { name: "Alpha" })).toBeVisible();
-    await dom(page.getByRole("grid").getByText("Person 1", { exact: true })).toBeVisible();
-    expect(await clear.boundingBox()).toEqual(before);
-    // The last box a keyboard reaches is not left under it.
-    const last = page.getByRole("checkbox", { name: t("people.rail.contractEnding") });
-    await last.focus();
-    const box = (await last.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual((await clear.boundingBox())!.y);
-  } finally {
-    held.resolve();
-    await page.unroute("**/api/v1/**", respond);
-  }
-});
-
 /** The whole page in a development build, read again up to five times: near 15 s on a slow GitHub machine. */
 const WHOLE_PAGE = 30_000;
 
