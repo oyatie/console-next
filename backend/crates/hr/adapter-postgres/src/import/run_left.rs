@@ -15,7 +15,7 @@ pub(super) async fn name(
     let left: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT e.id, e.name FROM audit_events a \
            CROSS JOIN LATERAL jsonb_array_elements_text(a.after_snap->'left_own') AS own(id) \
-           JOIN employees e ON e.org_id = a.org_id AND e.id = own.id::uuid \
+           JOIN person_employees_current e ON e.org_id = a.org_id AND e.id = own.id::uuid \
          WHERE a.org_id = $1 AND a.action = 'data_import.rollback' \
            AND a.target_type = 'data_import_run' AND a.target_id = $2 ORDER BY e.name, e.id",
     )
