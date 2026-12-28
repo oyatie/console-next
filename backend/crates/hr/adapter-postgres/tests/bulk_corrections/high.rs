@@ -170,8 +170,9 @@ async fn a_pay_counts_only_the_second_persons_who_may_decide_it(pool: PgPool) {
     owner(
         &pool,
         "WITH hired AS (UPDATE employees SET hire_date = '2024-01-01' WHERE id = $1) \
-         INSERT INTO employee_employment_profiles (org_id, employee_id, base_pay, base_pay_won, pay_unit) \
-         SELECT org_id, id, 3000000, 3000000, 'MONTHLY' FROM employees WHERE id = $1 \
+         INSERT INTO employee_employment_profiles \
+                (org_id, employee_id, base_pay, base_pay_won, pay_unit, idempotency_key, request_hash, created_by) \
+         SELECT org_id, id, 3000000, 3000000, 'MONTHLY', id::text, repeat('a', 64), id FROM employees WHERE id = $1 \
          ON CONFLICT (employee_id) DO UPDATE SET base_pay = 3000000, base_pay_won = 3000000, pay_unit = 'MONTHLY'",
         w.in_a,
     )
