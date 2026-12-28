@@ -149,7 +149,7 @@ window also passes it as `minReason` or `maxReason`, so a refused date still nam
 | Key | Where | What it does |
 |---|---|---|
 | Tab, Shift+Tab | The family | Each quick pick, the input and the calendar button are tab stops, in that order. Leaving the input reads what was typed. |
-| Typing | Input | Changes the text only. After a Tab into the input it replaces the date that is there, in both display formats. Nothing is read and `onChange` is not called. `onDraftChange`, when given, is called with the text. |
+| Typing | Input | Changes the text only. Nothing is read and `onChange` is not called. `onDraftChange`, when given, is called with the text. |
 | Enter | Input | Reads what was typed, as leaving the input does. It never submits the form: the default is prevented. Then the caller's `onKeyDown` runs. |
 | Enter while the Korean input method is composing | Input | Left to the input method. Nothing is read, the key does not reach handlers further up, and the caller's `onKeyDown` is not called. |
 | Any other key | Input | Passed to the caller's `onKeyDown`. |

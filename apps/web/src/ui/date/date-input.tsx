@@ -63,8 +63,6 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
   const dirty = useRef(false);
   const previousValue = useRef(value);
   const emittedValue = useRef<string | undefined>(undefined);
-  const pressed = useRef(false);
-  const reselect = useRef<HTMLInputElement | null>(null);
   const blocked = new Set(disabledDates.filter(isDate));
   const minimum = min && isDate(min) ? min : undefined;
   const maximum = max && isDate(max) ? max : undefined;
@@ -81,11 +79,6 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
     onUnsaved?.(unsaved);
     return () => onUnsaved?.(false);
   }, [onUnsaved, unsaved]);
-  // The focus writes the date without its weekday, which drops the marking a Tab makes: typing ran on behind the old date.
-  useLayoutEffect(() => {
-    reselect.current?.select();
-    reselect.current = null;
-  }, [editing]);
   const described = [describedBy, problem && errorId].filter(Boolean).join(" ") || undefined;
   const initial = minimum && today < minimum ? minimum : maximum && today > maximum ? maximum : today;
   const selected = isDate(value) && inBounds(value, minimum, maximum) && !blocked.has(value) ? value : undefined;
@@ -184,17 +177,14 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onUns
         aria-invalid={ariaInvalid || problem ? true : undefined}
         placeholder={t("uiDate.placeholder")}
         value={shownText}
-        onPointerDown={(e) => { pressed.current = e.currentTarget !== document.activeElement; }}
-        onFocus={(e) => {
+        onFocus={() => {
           if (displayFormat === "short-weekday") {
-            if (!pressed.current) reselect.current = e.currentTarget;
             setEditing(true);
             if (isDate(value)) setText(fmtDateInput(value));
           }
         }}
         onChange={(e) => type(e.target.value)}
         onBlur={(e) => {
-          pressed.current = false;
           commit(true);
           onBlur?.(e);
         }}
