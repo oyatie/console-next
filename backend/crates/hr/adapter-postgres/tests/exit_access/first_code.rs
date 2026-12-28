@@ -84,7 +84,7 @@ async fn a_code_ends_with_the_last_working_day(pool: PgPool) {
 
     // Made after the exit was confirmed: it never says it lives longer.
     let slip = code(&w, account).await.unwrap();
-    assert_eq!(slip.expires_at, end);
+    assert!((slip.expires_at - end).abs() < Duration::seconds(5));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

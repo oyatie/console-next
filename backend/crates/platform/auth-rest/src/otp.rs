@@ -75,7 +75,15 @@ pub(crate) async fn redeem_otp(
                 return Err(RestError::from_provisioning(err));
             }
             tx.rollback().await.map_err(DbError::Sqlx)?;
-            // A good code that still lacks its birth date is no failed attempt.
+            // A good code before its day, or still without its birth date, is no failed attempt.
+            if let ProvisioningError::CodeNotStarted(at) = err {
+                return dated_code(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "code_not_started",
+                    "this one-time code opens on the first working day",
+                    ("starts_at", at),
+                );
+            }
             if matches!(err, ProvisioningError::BirthDateRequired) {
                 return Err(RestError::from_provisioning(err));
             }
@@ -96,7 +104,12 @@ pub(crate) async fn redeem_otp(
             .await
             .ok();
             if let ProvisioningError::UsedBootstrapCredential(at) = err {
-                return used_code(at);
+                return dated_code(
+                    StatusCode::UNAUTHORIZED,
+                    "code_used",
+                    "this one-time code was already used",
+                    ("used_at", at),
+                );
             }
             return Err(RestError::from_provisioning(err));
         }
@@ -183,15 +196,19 @@ pub(crate) async fn redeem_otp(
     }
 }
 
-/// The right code, used before: when, so that whoever holds the slip notices somebody else's sign-in.
-fn used_code(at: OffsetDateTime) -> Result<Response, RestError> {
-    let used_at = console_kernel_core::rfc3339(at).map_err(RestError::from_kernel)?;
+/// The right code at the wrong time: used before, so that whoever holds the slip notices somebody else's sign-in, or
+/// handed out ahead of the first working day.
+fn dated_code(
+    status: StatusCode,
+    code: &str,
+    message: &str,
+    (key, at): (&str, OffsetDateTime),
+) -> Result<Response, RestError> {
+    let at = console_kernel_core::rfc3339(at).map_err(RestError::from_kernel)?;
     let body = serde_json::json!({ "error": {
-        "code": "code_used",
-        "message": "this one-time code was already used",
-        "details": { "used_at": used_at },
+        "code": code, "message": message, "details": { key: at },
     }});
-    Ok((StatusCode::UNAUTHORIZED, Json(body)).into_response())
+    Ok((status, Json(body)).into_response())
 }
 
 /// Issue a one-time sign-in OTP for a pre-provisioned zero-credential user.

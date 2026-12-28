@@ -3788,7 +3788,7 @@ paths:
       - access
       operationId: createEmployeeLogins
       summary: Make first sign-in codes for many employees at once
-      description: Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
+      description: Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. For somebody who starts within the next 7 days the code opens nothing before the first working day (`starts_at`) and its life counts from then. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
       security:
       - bearerAuth: []
       parameters:
@@ -6431,7 +6431,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
-          description: birth_date_required — the code is good but opens only together with the birth date.
+          description: birth_date_required — the code is good but opens only together with the birth date. code_not_started —
+            the person's first working day is still ahead; `details.starts_at` says when it begins.
           content:
             application/json:
               schema:
@@ -49083,6 +49084,7 @@ components:
             - name
             - sign_in_id
             - otp
+            - starts_at
             - expires_at
             - asks_birth_date
             - replaced
@@ -49111,6 +49113,12 @@ components:
                 - 'null'
               otp:
                 type: string
+              starts_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: The first working day of somebody who has not started; the code opens nothing before.
               expires_at:
                 $ref: '#/components/schemas/Timestamp'
               asks_birth_date:

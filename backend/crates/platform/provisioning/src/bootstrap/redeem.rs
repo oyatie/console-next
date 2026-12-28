@@ -152,7 +152,7 @@ impl BootstrapCredentialStore {
             None
         };
         let source = sqlx::query(
-            "SELECT single_use, birth_date_tries, expires_at, issuance_version, issued_generation, issuance_purpose, source_operation_id FROM auth_bootstrap_credentials WHERE id=$1 AND user_id=$2 AND org_id=$3 AND token_hash=$4 AND consumed_at IS NULL AND revoked_at IS NULL FOR UPDATE")
+            "SELECT single_use, birth_date_tries, starts_at, expires_at, issuance_version, issued_generation, issuance_purpose, source_operation_id FROM auth_bootstrap_credentials WHERE id=$1 AND user_id=$2 AND org_id=$3 AND token_hash=$4 AND consumed_at IS NULL AND revoked_at IS NULL FOR UPDATE")
             .bind(credential_id).bind(user_id).bind(org_uuid).bind(&token_hash)
             .fetch_optional(tx.as_mut()).await?;
         let Some(source) = source else {
@@ -162,6 +162,11 @@ impl BootstrapCredentialStore {
         let expires: OffsetDateTime = source.try_get("expires_at")?;
         if expires <= now {
             return Err(refused_tx(tx, credential_id, issuance_version).await?);
+        }
+        if let Some(start) = source.try_get::<Option<OffsetDateTime>, _>("starts_at")?
+            && start > now
+        {
+            return Err(ProvisioningError::CodeNotStarted(start));
         }
         // Issued before the exit was known, or while a login still waits to be closed.
         if issuance_version == 0
@@ -330,7 +335,7 @@ async fn require_birth_date_tx(
 ) -> Result<(), ProvisioningError> {
     let (right, ended): (Option<bool>, bool) = sqlx::query_as(
         "SELECT to_char(e.birth_date, 'YYMMDD') = $2, \
-                c.issued_at + $4::interval <= $3 AND (cardinality(u.roles) > 0 OR EXISTS ( \
+                COALESCE(c.starts_at, c.issued_at) + $4::interval <= $3 AND (cardinality(u.roles) > 0 OR EXISTS ( \
                     SELECT 1 FROM access_grants g WHERE g.org_id = u.org_id AND g.account_id = u.id \
                        AND g.status <> 'REVOKED' AND (g.valid_to IS NULL OR g.valid_to > $3))) \
            FROM auth_bootstrap_credentials c \

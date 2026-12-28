@@ -15,6 +15,7 @@ properties:
       - name
       - sign_in_id
       - otp
+      - starts_at
       - expires_at
       - asks_birth_date
       - replaced
@@ -43,6 +44,12 @@ properties:
           - 'null'
         otp:
           type: string
+        starts_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: The first working day of somebody who has not started; the code opens nothing before.
         expires_at:
           $ref: '#/components/schemas/Timestamp'
         asks_birth_date:

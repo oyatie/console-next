@@ -6,6 +6,7 @@ mod redeem;
 mod reset;
 mod token;
 
+pub use issue::FirstCodeLife;
 pub(crate) use issue::{ONE_DAY, work_ends_at_tx};
 pub(crate) use issue_tx::*;
 pub(crate) use token::*;
@@ -54,6 +55,8 @@ pub struct BootstrapCredentialIssue {
     pub expires_at: OffsetDateTime,
     /// The person types their birth date beside this code.
     pub asks_birth_date: bool,
+    /// The code opens nothing before.
+    pub starts_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone)]

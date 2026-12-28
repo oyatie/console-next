@@ -1,6 +1,6 @@
 use crate::{
     BootstrapCredentialIssue, BootstrapCredentialStore, IssueMode, ProvisioningError,
-    issue_bootstrap_if_needed_tx,
+    hash_conditional_otp, issue_bootstrap_if_needed_tx,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
 use console_platform_db::with_audits;
@@ -13,6 +13,24 @@ pub(crate) const ONE_DAY: Duration = Duration::days(1);
 const PLAIN_LOGIN_TTL: Duration = Duration::days(7);
 /// Few, because the slip lies about for a week and opens pay slips; people know their own birth date.
 const BIRTH_DATE_TRIES: i16 = 3;
+
+/// What the caller says about a first sign-in code; the account says the rest ([`code_rule_tx`]).
+#[derive(Debug, Clone, Copy)]
+pub struct FirstCodeLife {
+    /// How long a code lives for an account that is no plain employee login.
+    pub otherwise: Duration,
+    /// The person's first working day: the code opens nothing before, and its life counts from then.
+    pub starts_at: Option<OffsetDateTime>,
+}
+
+impl From<Duration> for FirstCodeLife {
+    fn from(otherwise: Duration) -> Self {
+        Self {
+            otherwise,
+            starts_at: None,
+        }
+    }
+}
 
 impl BootstrapCredentialStore {
     /// `actor` is the issuing admin, recorded on the `auth.bootstrap.issue`
@@ -83,23 +101,31 @@ impl BootstrapCredentialStore {
         user_id: Uuid,
         org: OrgId,
         now: OffsetDateTime,
-        otherwise: Duration,
+        life: impl Into<FirstCodeLife> + Send,
     ) -> Result<(BootstrapCredentialIssue, Vec<AuditEvent>), ProvisioningError> {
+        let life = life.into();
         // The issue below takes the same lock: no role can arrive between the look and the code.
         crate::require_active_account_tx(tx, org, user_id).await?;
-        let (ttl, asks_birth_date) = code_rule_tx(tx, user_id, org, now, otherwise).await?;
+        let starts_at = life.starts_at.filter(|start| *start > now);
+        let from = starts_at.unwrap_or(now);
+        let (ttl, asks_birth_date) = code_rule_tx(tx, user_id, org, from, life.otherwise).await?;
         let (mut issue, events) = self
-            .issue_for_zero_credential_user_tx(tx, actor, user_id, org, now, ttl)
+            .issue_for_zero_credential_user_tx(tx, actor, user_id, org, now, ttl + (from - now))
             .await?;
-        if asks_birth_date {
+        if asks_birth_date || starts_at.is_some() {
+            let token_hash = hash_conditional_otp(&self.resolve_hmac_key()?, issue.token.as_str());
             sqlx::query(
-                "UPDATE auth_bootstrap_credentials SET birth_date_tries = $2 WHERE id = $1",
+                "UPDATE auth_bootstrap_credentials \
+                    SET token_hash = $2, birth_date_tries = $3, starts_at = $4 WHERE id = $1",
             )
             .bind(issue.credential_id)
-            .bind(BIRTH_DATE_TRIES)
+            .bind(token_hash)
+            .bind(asks_birth_date.then_some(BIRTH_DATE_TRIES))
+            .bind(starts_at)
             .execute(tx.as_mut())
             .await?;
-            issue.asks_birth_date = true;
+            issue.asks_birth_date = asks_birth_date;
+            issue.starts_at = starts_at;
         }
         Ok((issue, events))
     }

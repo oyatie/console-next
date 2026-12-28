@@ -460,3 +460,87 @@ async fn a_thousand_people_fit_one_request(pool: PgPool) {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(out["issued"].as_array().unwrap().len(), 1000);
 }
+
+/// The code is found only by a release that asks the birth date: one from before finds no such code.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_code_that_asks_more_is_not_kept_under_the_plain_hash(pool: PgPool) {
+    let mut w = world(pool).await;
+    let person = employee(&w, "Kim One", Some("1990-03-07")).await;
+    let unborn = employee(&w, "No Birth Date", None).await;
+    let list = json!([{ "employee_id": person }, { "employee_id": unborn }]);
+    let (_, out) = send(&mut w, list, "logins-hashed-0001-key").await;
+    for (id, plain) in [(person, 0_i64), (unborn, 1)] {
+        let code = of(&out["issued"], id)["otp"].as_str().unwrap();
+        let hash = BootstrapCredentialStore::default()
+            .hash_otp_for_test(code)
+            .unwrap();
+        let found: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM auth_bootstrap_credentials WHERE token_hash = $1",
+        )
+        .bind(hash)
+        .fetch_one(&w.owner)
+        .await
+        .unwrap();
+        assert_eq!(found, plain, "{id}");
+    }
+}
+
+/// A slip for somebody who starts soon can be handed out ahead: it says from when, and opens nothing before.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_slip_for_the_next_week_begins_on_the_first_working_day(pool: PgPool) {
+    let mut w = world(pool).await;
+    let soon = employee(&w, "Starts Soon", Some("1990-03-07")).await;
+    let unborn = employee(&w, "Soon, No Birth Date", None).await;
+    let later = employee(&w, "Starts Later", Some("1990-03-07")).await;
+    for (id, days) in [(soon, 7), (unborn, 1), (later, 8)] {
+        sqlx::query(
+            "UPDATE employees SET employment_status = 'PRE_HIRE', hire_date = (entity_today() + $2)::text WHERE id = $1",
+        )
+        .bind(id)
+        .bind(days)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    }
+    let list =
+        json!([{ "employee_id": soon }, { "employee_id": unborn }, { "employee_id": later }]);
+    let (st, out) = send(&mut w, list, "logins-ahead-0001-key").await;
+    assert_eq!(st, StatusCode::OK, "{out}");
+    assert_eq!(of(&out["left_out"], later)["reason"], "NOT_STARTED");
+
+    let today: OffsetDateTime =
+        sqlx::query_scalar("SELECT entity_today()::timestamp AT TIME ZONE 'Asia/Seoul'")
+            .fetch_one(&w.owner)
+            .await
+            .unwrap();
+    let at = |row: &Value, key: &str| {
+        OffsetDateTime::parse(
+            row[key].as_str().unwrap(),
+            &time::format_description::well_known::Rfc3339,
+        )
+        .unwrap()
+    };
+    for (id, first, lives) in [(soon, 7, 7), (unborn, 1, 1)] {
+        let row = of(&out["issued"], id);
+        let first = today + Duration::days(first);
+        assert_eq!(at(row, "starts_at"), first, "{row}");
+        let end = first + Duration::days(lives);
+        assert!(
+            (at(row, "expires_at") - end).abs() < Duration::seconds(5),
+            "{row}"
+        );
+    }
+
+    let row = of(&out["issued"], soon);
+    let code = row["otp"].as_str().unwrap();
+    let starts = today + Duration::days(7) - OffsetDateTime::now_utc();
+    for born in [None, Some("900307"), Some("900308")] {
+        let early = redeem_at(&w, code, born, starts - Duration::minutes(1)).await;
+        assert!(
+            matches!(early, Err(ProvisioningError::CodeNotStarted(_))),
+            "{born:?}"
+        );
+    }
+    let opened = redeem_at(&w, code, Some("900307"), starts + Duration::minutes(1)).await;
+    assert_eq!(json!(opened.unwrap()), row["account_id"]);
+}

@@ -45,6 +45,10 @@ pub enum ProvisioningError {
     #[error("used bootstrap credential")]
     UsedBootstrapCredential(time::OffsetDateTime),
 
+    /// The code is good, but it opens nothing before the person's first working day.
+    #[error("the code opens nothing before the first working day")]
+    CodeNotStarted(time::OffsetDateTime),
+
     /// The code is good, but it opens only with the person's birth date and none came.
     #[error("the code also needs the birth date")]
     BirthDateRequired,

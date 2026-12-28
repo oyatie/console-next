@@ -30,7 +30,8 @@ responses:
         schema:
           $ref: '#/components/schemas/ErrorBody'
   '422':
-    description: birth_date_required — the code is good but opens only together with the birth date.
+    description: birth_date_required — the code is good but opens only together with the birth date. code_not_started —
+      the person's first working day is still ahead; `details.starts_at` says when it begins.
     content:
       application/json:
         schema:

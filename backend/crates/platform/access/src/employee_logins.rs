@@ -11,7 +11,7 @@ use console_identity_application::CreateUserCommand;
 use console_kernel_core::TraceContext;
 use console_platform_authz::Principal;
 use console_platform_db::with_audits;
-use console_platform_provisioning::ProvisioningError;
+use console_platform_provisioning::{FirstCodeLife, ProvisioningError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
@@ -30,6 +30,8 @@ pub const MAX_EMPLOYEES: usize = 1000;
 const LOGIN_MAX: usize = 32;
 /// How far back a lost answer can lie when the same person presses again.
 const UNANSWERED: Duration = Duration::minutes(10);
+/// How long before the first working day a slip may be handed out.
+const AHEAD_DAYS: i32 = 7;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +69,8 @@ struct Person {
     workplace: Option<String>,
     org_unit: Option<String>,
     employment_status: Option<String>,
+    /// The first working day of somebody who starts within the next [`AHEAD_DAYS`].
+    starts_at: Option<OffsetDateTime>,
     account: Option<Uuid>,
     active: bool,
     has_access: bool,
@@ -85,7 +89,7 @@ impl Person {
         match self.employment_status.as_deref() {
             None => Some("NOT_FOUND"),
             Some("EXITED") => Some("LEFT"),
-            Some("PRE_HIRE") => Some("NOT_STARTED"),
+            Some("PRE_HIRE") if self.starts_at.is_none() => Some("NOT_STARTED"),
             _ if self.signed_in_at.is_some() => Some("SIGNED_IN"),
             _ if !self.active => Some("STOPPED"),
             _ if self.has_access => Some("HAS_ACCESS"),
@@ -185,7 +189,10 @@ pub async fn create(
                         account,
                         org,
                         now,
-                        Duration::hours(INVITE_OTP_TTL_HOURS),
+                        FirstCodeLife {
+                            otherwise: Duration::hours(INVITE_OTP_TTL_HOURS),
+                            starts_at: person.starts_at,
+                        },
                     )
                     .await
                 {
@@ -217,6 +224,7 @@ pub async fn create(
                     "sign_in_id": sign_in_id(tx, org_id, account).await?,
                     "otp": code.token.as_str(),
                     "expires_at": console_kernel_core::rfc3339(code.expires_at)?,
+                    "starts_at": code.starts_at.map(console_kernel_core::rfc3339).transpose()?,
                     "asks_birth_date": code.asks_birth_date,
                     "replaced": person.code_issued_at.is_some(),
                 }));
@@ -242,6 +250,8 @@ async fn people(
                      ORDER BY r.effective_from > entity_today(), abs(r.effective_from - entity_today()), r.version DESC \
                      LIMIT 1), e.worksite_name) AS workplace, \
                 entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AS employment_status, \
+                CASE WHEN e.hire_on > entity_today() AND e.hire_on <= entity_today() + $4 \
+                     THEN e.hire_on::timestamp AT TIME ZONE 'Asia/Seoul' END AS starts_at, \
                 u.id AS account, \
                 COALESCE(u.is_active, true) AS active, \
                 COALESCE(u.is_tenant_ops OR cardinality(u.roles) > 0, false) OR EXISTS ( \
@@ -261,6 +271,7 @@ async fn people(
     .bind(org)
     .bind(ids)
     .bind(now)
+    .bind(AHEAD_DAYS)
     .fetch_all(tx.as_mut())
     .await?)
 }
