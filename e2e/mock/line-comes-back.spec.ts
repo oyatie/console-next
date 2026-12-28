@@ -109,7 +109,7 @@ test("a page behind its lock stays when the line is back, and loads the new file
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockEntityCreate(page);
   const documents = reloads(page);
-  await page.route(url => /\/assets\/bell-drawer-[^/]+\.js$/.test(url.pathname), route => documents.length > 1 ? route.fallback() : route.fulfill({ status: 404, body: "" }));
+  await page.route(url => /\/assets\/jump-palette-[^/]+\.js$/.test(url.pathname), route => documents.length > 1 ? route.fallback() : route.fulfill({ status: 404, body: "" }));
   await page.goto("/org/entities/new?kind=CORPORATION");
   await routeReady(page);
   const name = page.getByRole("main").getByRole("textbox").first();
@@ -119,7 +119,7 @@ test("a page behind its lock stays when the line is back, and loads the new file
   const claims = JSON.parse(Buffer.from(token().access_token.split(".")[1]!, "base64url").toString()) as { org: string; sub: string };
   const elsewhere = (what: "lost" | "resumed") => page.evaluate(message => new BroadcastChannel("console.session").postMessage(message), { [what]: JSON.stringify([claims.org, claims.sub]) });
   await context.setOffline(true);
-  await page.getByRole("button", { name: t("notificationCenter.bellLabel"), exact: true }).click();
+  await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByText(t("common.read.offline"), { exact: true })).toHaveCount(1);
   await elsewhere("lost");
   const lock = page.getByRole("dialog", { name: t("idle.reauth.title") });
