@@ -16,7 +16,7 @@ const EMPTIED: [&str; 5] = [
     "auth.login",
     "auth.logout",
     "auth.otp.signin",
-    "user_directory.search",
+    "directory.list_read",
 ];
 
 /// Everything through the program's own writers, then made four years old.
