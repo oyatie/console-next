@@ -325,7 +325,8 @@ async fn end_account_access(
                 "suspended": suspended,
                 "former_until": former_until,
                 "ops_holding_ended": due && is_ops && !last_holder,
-                "ops_handover_required": due && last_holder,
+                // A name of its own: the releases before wrote ops_handover_required for every holder, planned exits too.
+                "only_hands_over": due && last_holder,
             })),
         ),
     );
