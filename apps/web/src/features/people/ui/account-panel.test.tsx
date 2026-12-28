@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ApiError } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { AccountPanel } from "./account-panel";
 import { chromium, type Browser, type Page } from "../../../lib/browser-test";
@@ -55,7 +54,8 @@ beforeEach(() => {
   state.patch.mockReset().mockResolvedValue({});
 });
 
-test("a code refused for somebody who also works elsewhere says who manages the account", () => {
+test("a code refused for somebody who also works elsewhere says who manages the account", async () => {
+  const { ApiError } = await vi.importActual<typeof import("@console/api")>("@console/api");
   state.issueError = new ApiError(403, "works_elsewhere_too", "server text");
   const html = renderToStaticMarkup(<AccountPanel id="account" row={{ ...row, has_passkey: false }} admin onClose={() => {}} onIssued={() => {}} onRecorded={state.recorded} />);
   state.issueError = undefined;
