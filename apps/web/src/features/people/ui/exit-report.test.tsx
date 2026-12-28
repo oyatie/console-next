@@ -53,7 +53,7 @@ test("the history is asked for only by a reader of the record", () => {
   render();
   expect(asked()).toBe(true);
   scenario.reader = false; scenario.queries = []; scenario.fields = true;
-  // Without it the form says what confirming the exit does to changes it can't show.
+  // Without it the form says that changes it can't show have to be withdrawn first.
   expect(render()).toContain(t("exit.report.reserved"));
   expect(asked()).toBe(false);
   scenario.reader = true;

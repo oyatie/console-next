@@ -54,7 +54,7 @@ export const enExit = {
   "exit.list.noMatch.reason": "Select another status, or reset the filter to see every exit case.",
   "exit.report": "Report exit",
   "exit.report.title": "Report {name}’s exit",
-  "exit.report.reserved": "Scheduled changes can’t be shown here · confirming the exit withdraws them",
+  "exit.report.reserved": "Changes scheduled after the last working day must be withdrawn first · this account can’t see them",
   "exit.report.consequence": "Reports {name}’s exit. HR must confirm before the exit is recorded; until then their status doesn’t change.",
   "exit.reported": "Reported {name}’s exit",
   "exit.field.date": "Last working day",

@@ -62,7 +62,8 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
   const problems = { date: !date, note: !note.trim() };
   const missing = Object.values(problems).filter(Boolean).length;
   const when = date ? fmtDate(date) : "";
-  // The history is the directory's; without it nothing is named here, and confirming the exit withdraws what is reserved.
+  // The history is the directory's: without it nothing is named here, and the exit can't be confirmed before what is
+  // reserved after the last working day is withdrawn.
   const access = useQuery(myAccessQuery).data;
   const history = access !== undefined && accessRefusal(access, { domain: "hr_basic", level: "view" }) === null;
   const later = (useQuery({ ...eventsQuery(employee.id), enabled: history }).data?.items ?? []).filter((x) => x.state === "SCHEDULED" && (!date || x.effective_date > date));

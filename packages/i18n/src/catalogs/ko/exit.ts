@@ -63,7 +63,7 @@ export const koExit: Record<keyof typeof enExit, string> = {
   "exit.list.noMatch.reason": "다른 상태를 선택하거나 필터를 초기화하면 다른 퇴직 건을 볼 수 있습니다.",
   "exit.report": "퇴직 보고",
   "exit.report.title": "{name} 퇴직 보고",
-  "exit.report.reserved": "예정된 발령은 표시할 수 없습니다 · 퇴직이 확인되면 취소됩니다",
+  "exit.report.reserved": "마지막 근무일 뒤에 예약된 변경을 먼저 취소해야 합니다 · 예약된 변경은 이 계정으로 볼 수 없습니다",
   "exit.report.consequence": "{name}님의 퇴직을 보고합니다. 인사 담당자가 확인해야 퇴직 처리되며, 그 전까지 재직 상태는 바뀌지 않습니다.",
   "exit.report.consequence.dated": "{name}님의 퇴직({date})을 보고합니다. 인사 담당자가 확인해야 퇴직 처리되며, 그 전까지 재직 상태는 바뀌지 않습니다.",
   "exit.reported": "{name}의 퇴직을 보고했습니다",
