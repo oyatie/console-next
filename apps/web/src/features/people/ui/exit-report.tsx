@@ -122,7 +122,7 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
         {/* The one exit reason list (BW-07 exit_reason; the case's code is the register's reason). Optional: unknown now, it is
             recorded on the card after the exit. */}
         {/* Drawn once the list has landed, with the field under it: twenty chips arriving late pushed it down. */}
-        {reasonsRead && <ReasonCodeField domain="exit_reason" look="chips" groupExit required={false} label={t("exit.field.reason")} value={reason} onChange={(nextReason) => draft.set({ ...draft.value, reason: nextReason })} hint={t("exit.field.reason.hint")} />}
+        {reasonsRead && <ReasonCodeField domain="exit_reason" look="chips" required={false} label={t("exit.field.reason")} value={reason} onChange={(nextReason) => draft.set({ ...draft.value, reason: nextReason })} hint={t("exit.field.reason.hint")} />}
         {reasonsRead && <Field
           label={t("exit.field.circumstances")}
           hint={t("exit.field.count", { count: note.length, max: NOTE_MAX })}

@@ -30,7 +30,7 @@ const coded = (x: LifecycleEvent, comment: string) => {
   return x.reason_code ? [reasonLabel(domain, x.reason_code), comment === x.reason_code ? "" : comment].filter(Boolean).join(" · ") : comment;
 };
 
-/** A detail line without the parts that say nothing: a note nobody wrote, a reason the reader may not see. */
+/** A detail line without the parts that say nothing: a note nobody wrote. */
 const joined = (line: string) => line.split(" · ").filter((part) => part.trim()).join(" · ");
 
 /** A transfer that moves the person to another workplace of their legal entity is a relocation, told as one. */
@@ -55,7 +55,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
     fromCompany: x.from_company ?? "—",
     toCompany: x.to_company ?? "—",
   };
-  const comment = coded(x, commentText(x.comment, x.comment_code));
+  const comment = x.reason_withheld ? t("exit.reason.withheld") : coded(x, commentText(x.comment, x.comment_code));
   const date = fmtDate(x.event_type === "TERMINATE" || x.event_type === "OFFBOARD" ? retirementDate(x.effective_date) : x.effective_date);
   if (x.event_type === "RESCIND") {
     const voided = x.voids_event_id ? byId(x.voids_event_id) : undefined;
@@ -99,6 +99,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
  * catalog copy for the known codes.
  */
 const failureReason = (x: LifecycleEvent) => {
+  if (x.reason_withheld) return t("exit.reason.withheld");
   if (x.failure_reason) return x.failure_reason;
   const known = ["invalid_transition", "lifecycle_noop", "conflict", "validation"] as const;
   const code = known.find((k) => k === x.failure_code);

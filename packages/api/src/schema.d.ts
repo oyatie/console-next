@@ -8923,7 +8923,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm an employee exit case for HR/HQ review
-         * @description HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces the reported reason. Involuntary reasons are refused with 409 exit_protected_period when the statutory exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation). Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code. HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a different actor than the HR confirmer (403). With a complete settlement_input an HQ-confirmed case becomes SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
+         * @description HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces the reported reason, except for a caller that reason is withheld from (409 exit_reason_reported). Involuntary reasons are refused with 409 exit_protected_period when the statutory exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation). Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code. HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a different actor than the HR confirmer (403). With a complete settlement_input an HQ-confirmed case becomes SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
          */
         post: operations["confirmEmployeeExitCase"];
         delete?: never;
@@ -23400,7 +23400,7 @@ export interface components {
                 event_type: "TRANSFER" | "PROMOTE" | "LEAVE_OF_ABSENCE" | "RETURN_FROM_LEAVE" | "CONTRACT_RENEWAL" | "TERMINATE";
                 /** Format: date */
                 effective_date: string;
-                /** @description The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). */
+                /** @description The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). For an exit always exit_not_applied, because what refuses it tells the reason; the history names it to whoever reads the reason. */
                 failure_code: string;
             } | null;
             /** @description Active tenant-defined custom roster field values keyed by field key; omitted when empty. */
@@ -23725,8 +23725,8 @@ export interface components {
                 reason_text: string;
                 /** Format: date */
                 served_on: string;
-                /** @enum {string} */
-                method: "IN_PERSON_SIGNED" | "CERTIFIED_MAIL" | "ELECTRONIC";
+                method: string;
+                /** @description Empty when none was recorded. */
                 evidence_ref: string;
             } | null;
             /** @description The recorded pay-in-lieu or statutory exception disposition. REGISTER_EXCEPTION requires a registered ground_code and a nonblank evidence_ref, checked by the server. */
@@ -23762,6 +23762,8 @@ export interface components {
             closed_reason?: string;
             /** @description Present and true when the reader has no part in the exit (keeps neither the person's HR record nor reports, confirms or settles exits). site_manager_note is then empty, exit_reason_code and closed_reason are omitted, dismissal_notice is null, and involuntary and notice_required read false whatever the reason is. */
             reason_withheld?: boolean;
+            /** @description Present and true with reason_withheld when nobody has recorded a reason yet, so an HR confirmation has to bring one. */
+            reason_missing?: boolean;
             settlement_package?: components["schemas"]["EmployeeExitSettlementPackage"];
             /** @description The TERMINATE lifecycle event the HR confirmation recorded; null before HR confirmation (or when the employee was already EXITED by import). For a case a group transfer opened (exit_reason_code GROUP_TRANSFER), the GROUP_TRANSFER event; such a case starts HR_CONFIRMED, offers no cancel_exit or reject_exit (409 exit_case_follows_group_transfer), and is cancelled with the group transfer when it is withdrawn, replaced or rescinded. */
             exit_lifecycle_event_id: components["schemas"]["Uuid"] | null;
@@ -56717,7 +56719,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Invalid transition, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events. */
+            /** @description Invalid transition, exit_protected_period naming protected periods, exit_reason_reported, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events. */
             409: {
                 headers: {
                     [name: string]: unknown;

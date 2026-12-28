@@ -138,6 +138,7 @@ impl EmployeeExitCaseResponse {
             self.closed_reason = None;
         }
         if !to.part.reason {
+            self.reason_missing = self.exit_reason_code.is_none();
             self.exit_reason_code = None;
             self.involuntary = false;
             self.notice_required = false;

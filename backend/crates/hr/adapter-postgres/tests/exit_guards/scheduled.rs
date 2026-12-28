@@ -52,6 +52,41 @@ async fn scheduled_exit_rechecks_new_work_injury_and_fails_closed_without_a_case
     assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM audit_events WHERE org_id=$1 AND action='employee.lifecycle.apply_failed'").bind(w.org).fetch_one(&pool).await.unwrap(),2);
 }
 
+/// The company retires its own reason, or asks for a note with it, after the exit was confirmed with it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_reason_retired_after_confirming_still_takes_effect_on_the_date(pool: PgPool) {
+    let w = live(&pool).await;
+    let on = (time::OffsetDateTime::now_utc() + Duration::hours(9)).date() + Duration::days(20);
+    let own = format!("T_{:X}", Uuid::new_v4().simple());
+    sqlx::query("INSERT INTO reason_codes (org_id,domain,code,label_ko,requires_note,created_by) VALUES ($1,'exit_reason',$2,'moved away',false,$3)")
+        .bind(w.org)
+        .bind(&own)
+        .bind(w.hr_one)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let c = report(&w, w.in_a, Some(&own), &on.to_string())
+        .await
+        .unwrap();
+    let c = confirm(&w, &c, json!({})).await.unwrap();
+    assert_eq!(c["exit_event_state"], "SCHEDULED");
+    sqlx::query(
+        "UPDATE reason_codes SET active=false,requires_note=true WHERE org_id=$1 AND code=$2",
+    )
+    .bind(w.org)
+    .bind(&own)
+    .execute(&pool)
+    .await
+    .unwrap();
+    w.hr.apply_due(on.next_day().unwrap()).await.unwrap();
+    let left: String = sqlx::query_scalar("SELECT employment_status FROM employees WHERE id=$1")
+        .bind(w.in_a)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, "EXITED");
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn scheduled_exit_ignores_a_rescinded_leave_but_rechecks_a_replacement(pool: PgPool) {
     let w = live(&pool).await;

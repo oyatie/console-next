@@ -17,11 +17,11 @@ test("applied exit history states the derived retirement date", () => {
   expect(described.detail).toContain("2026. 11. 01.");
 });
 
-test("an exit whose reason the reader may not see says its date and nothing after it", () => {
-  for (const state of ["APPLIED", "SCHEDULED"] as const) {
+test("an exit whose reason the reader may not see says so, whatever became of it", () => {
+  for (const state of ["APPLIED", "SCHEDULED", "APPLY_FAILED"] as const) {
     const { detail } = describeEvent(event({ event_type: "TERMINATE", state, comment: "", reason_withheld: true }), "Synthetic employee");
     expect(detail).toContain("2026. 10. 16.");
-    expect(detail).not.toContain("·");
+    expect(detail).toContain(t("exit.reason.withheld"));
   }
 });
 
