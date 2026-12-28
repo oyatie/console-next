@@ -22,6 +22,8 @@ struct Entry<'a> {
     #[serde(borrow, default)]
     former: Vec<&'a str>,
     #[serde(borrow, default)]
+    other_codes: Vec<&'a str>,
+    #[serde(borrow, default)]
     ends_with: Vec<&'a str>,
 }
 
@@ -39,6 +41,7 @@ pub(crate) static CODES: LazyLock<Vec<Code>> = LazyLock::new(|| {
             label: entry.label,
             aliases: Some(entry.aliases),
             former: Some(entry.former),
+            other_codes: Some(entry.other_codes),
             ends_with: Some(entry.ends_with),
             ..Code::default()
         })
@@ -160,6 +163,10 @@ mod tests {
             }
         }
         assert_eq!(codes.len(), 81);
+        // A code given to one bank and offered for another would send money to the wrong one.
+        for other in CODES.iter().flat_map(|c| c.other_codes.iter().flatten()) {
+            assert!(codes.insert(other), "{other} is taken");
+        }
         let shared: BTreeSet<Vec<&str>> = names
             .into_values()
             .filter(|codes| codes.len() > 1)

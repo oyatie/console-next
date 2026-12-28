@@ -61,6 +61,9 @@ pub struct Code {
     /// Names of the institutions merged into it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub former: Option<Vec<&'static str>>,
+    /// Codes that were given to it or to those merged into it, and are no bank of the list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_codes: Option<Vec<&'static str>>,
     /// The code of every institution whose own name ends so, such as each savings bank.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ends_with: Option<Vec<&'static str>>,
