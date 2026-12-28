@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use super::*;
 use console_kernel_core::{AccessScope, AccessScopeLevel, OrgId, ScopeNodeId, UserId};
-use console_platform_authz::{EffectiveFeatureGrant, Role};
+use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel, Role};
 use console_platform_test_support::{
     runtime_role_pool, seed_active_user, seed_org_and_super_admin,
 };

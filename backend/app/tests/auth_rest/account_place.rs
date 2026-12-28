@@ -144,8 +144,22 @@ impl Fixture {
         )
     }
 
-    async fn count(&self, sql: &'static str, login: Uuid) -> i64 {
-        sqlx::query_scalar(sql)
+    async fn open(&self, by: &Manager, login: Uuid) -> StatusCode {
+        let request = Request::builder()
+            .uri(format!("/api/v1/users/{login}"))
+            .header(header::AUTHORIZATION, format!("Bearer {}", by.token))
+            .body(Body::empty())
+            .unwrap();
+        self.service
+            .clone()
+            .oneshot(request)
+            .await
+            .unwrap()
+            .status()
+    }
+
+    async fn held(&self, login: Uuid) -> (i64, i64, bool) {
+        sqlx::query_as(HELD)
             .bind(login)
             .fetch_one(&self.pool)
             .await
@@ -153,8 +167,9 @@ impl Fixture {
     }
 }
 
-const CODES: &str = "SELECT count(*) FROM auth_bootstrap_credentials WHERE user_id = $1";
-const OPEN: &str = "SELECT count(*) FROM users WHERE id = $1 AND is_active";
+/// What a refusal must leave as it was: codes, passkeys, and whether the login is open.
+const HELD: &str = "SELECT (SELECT count(*) FROM auth_bootstrap_credentials WHERE user_id = u.id), \
+     (SELECT count(*) FROM auth_webauthn_credentials WHERE user_id = u.id), u.is_active FROM users u WHERE u.id = $1";
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_login_is_managed_only_where_its_person_works(pool: PgPool) {
@@ -170,6 +185,9 @@ async fn a_login_is_managed_only_where_its_person_works(pool: PgPool) {
     let both = f.login(Some(first)).await;
     f.second_job(first, &there).await;
     let own = of(Some(&here)).await;
+    // Somebody who signs in already: the passkey must survive a refused reset.
+    passkey_session_with_key(&f.service, &f.pool, UserId::from_uuid(both)).await;
+    assert_eq!(f.held(both).await.1, 1);
     // Old memberships say the opposite; the place of work decides.
     for (login, place) in [(elsewhere, &here), (own, &there)] {
         f.run(
@@ -184,17 +202,24 @@ async fn a_login_is_managed_only_where_its_person_works(pool: PgPool) {
     f.second_job(ended, &here).await;
     f.run("UPDATE employees SET employment_status = 'EXITED', exit_on = '2026-01-31' WHERE org_id = $1 AND id = $2", &[ended]).await;
 
+    for login in [elsewhere, unplaced, nobody, both] {
+        assert_eq!(f.open(&local, login).await, StatusCode::NOT_FOUND);
+        assert_eq!(f.open(&company_wide, login).await, StatusCode::OK);
+    }
+    for login in [own, moved] {
+        assert_eq!(f.open(&local, login).await, StatusCode::OK);
+    }
+
     for (route, attempt) in ROUTES {
         let unknown = f.call(&mut local, route, Uuid::new_v4()).await;
         assert!(unknown.0.is_client_error(), "{unknown:?}");
         for login in [elsewhere, unplaced, nobody, both] {
-            let open = f.count(OPEN, login).await;
+            let before = f.held(login).await;
             let answer = f.call(&mut local, route, login).await;
             assert_eq!(answer.0, unknown.0, "{route} {answer:?}");
             assert_eq!(answer.1["error"]["code"], unknown.1["error"]["code"]);
             assert_eq!(answer.1["error"]["message"], unknown.1["error"]["message"]);
-            assert_eq!(f.count(CODES, login).await, 0, "{route}: no code");
-            assert_eq!(f.count(OPEN, login).await, open, "{route}: untouched");
+            assert_eq!(f.held(login).await, before, "{route}: untouched");
             let written: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM audit_events WHERE action = 'user.login.refused' AND actor = $1 \
                     AND target_id = $2::text AND after_snap ->> 'attempt' = $3",
@@ -265,5 +290,5 @@ async fn a_login_that_moves_meanwhile_is_refused(pool: PgPool) {
     .await
     .expect("the code waits for whoever changes the account");
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert_eq!(f.count(CODES, login).await, 0);
+    assert_eq!(f.held(login).await, (0, 0, true));
 }
