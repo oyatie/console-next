@@ -120,11 +120,16 @@ async fn a_manager_of_two_companies_by_two_grants_invites_in_both(pool: PgPool) 
         assert_eq!(status, expected, "{number}: {body}");
     }
 
-    // A grant that lets them see a third company without managing its accounts: what they see is more than they manage.
+    // Seeing the staff of a third company gives no logins there, and takes none away where they manage them.
     grant_at(&pool, manager, third, &[("hr_basic", "edit")], founder).await;
-    let employee = employee_homed_in(&pool, Some(first_branch), "TWO-4").await;
-    let (status, body) = invite(&h, &token, "Invited", employee).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    for (branch, number, expected) in [
+        (first_branch, "TWO-4", StatusCode::CREATED),
+        (third_branch, "TWO-5", StatusCode::FORBIDDEN),
+    ] {
+        let employee = employee_homed_in(&pool, Some(branch), number).await;
+        let (status, body) = invite(&h, &token, "Invited", employee).await;
+        assert_eq!(status, expected, "{number}: {body}");
+    }
 }
 
 /// One login opens everything of its person: a manager of one of their companies sees it and hears why it is not theirs
