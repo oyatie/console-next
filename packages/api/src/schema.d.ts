@@ -721,7 +721,7 @@ export interface paths {
          *
          *     - `delete_data=true` — FORCE removal, audited as `platform.tenant.force_remove`. The DESTRUCTIVE path: erases the org AND all of its data. Fail-closed by a status rail — REFUSED with 409 (`code` = `tenant_active`) unless the tenant is ARCHIVED, so an active tenant can never be force-wiped by a single call; archive it (reversible) first.
          *
-         *     Both paths delete in one transaction and preserve the tenant's immutable audit trail (re-homed to the platform sentinel). The force path also requires an enrolled passkey (403 passkey_required) and a fresh `step_up` assertion of it in the body (401 without one or when it fails).
+         *     Both paths delete in one transaction and preserve the tenant's immutable audit trail (kept under the id of the removed tenant). The force path also requires an enrolled passkey (403 passkey_required) and a fresh `step_up` assertion of it in the body (401 without one or when it fails).
          */
         delete: operations["removePlatformOrg"];
         options?: never;
@@ -17830,6 +17830,11 @@ export interface components {
             actor_name: string;
             /** @description The account that acted belonged to a company that has been erased. */
             actor_erased?: boolean;
+            /**
+             * Format: date-time
+             * @description When the names, address and device were removed because the retention of the act had passed.
+             */
+            emptied_at?: string | null;
             principal_type: string;
             action: string;
             target_type: string;
@@ -29042,6 +29047,11 @@ export interface components {
             actor_name: string;
             /** @description The account that acted belonged to a company that has been erased. */
             actor_erased?: boolean;
+            /**
+             * Format: date-time
+             * @description When the names, address and device were removed because the retention of the act had passed.
+             */
+            emptied_at?: string | null;
             actor_team: string | null;
             action: string;
             field: string | null;
@@ -38131,6 +38141,11 @@ export interface operations {
                             actor_display?: string | null;
                             /** @description The account that acted belonged to a company that has been erased. */
                             actor_erased?: boolean;
+                            /**
+                             * Format: date-time
+                             * @description When the names, address and device were removed because the retention of the act had passed.
+                             */
+                            emptied_at?: string | null;
                             actor_employer?: string | null;
                             /** Format: int32 */
                             row_hash_version?: number;
