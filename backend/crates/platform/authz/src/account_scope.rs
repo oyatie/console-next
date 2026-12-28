@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Who may manage whose login: one rule for opening, linking, resetting and blocking it.
 
+use std::collections::BTreeSet;
+
 use console_kernel_core::{BranchId, BranchScope, KernelError, OrgId};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
@@ -37,21 +39,14 @@ pub fn account_scope(principal: &Principal) -> BranchScope {
         })
 }
 
-/// Whether the person behind `employee` works only where the caller manages logins. A login opens everything of its
-/// person, so with two jobs both places count; an ended job counts only when none goes on. Without a place the person
-/// belongs to those who manage the whole company. Holds the records until the transaction ends, so a transfer waits.
-///
-/// # Errors
-/// A query failure.
-pub async fn manages_employee_tx(
+/// The home branch of every job the person behind `employee` has, `None` for a job without a live one. A login opens
+/// everything of its person, so with two jobs both places count; an ended job counts only when none goes on. Holds the
+/// records until the transaction ends, so a transfer waits.
+async fn homes_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
-    scope: &BranchScope,
     employee: Uuid,
-) -> Result<bool, KernelError> {
-    let BranchScope::Branches(branches) = scope else {
-        return Ok(true);
-    };
+) -> Result<Vec<Option<Uuid>>, KernelError> {
     let jobs: Vec<(bool, Option<Uuid>)> = sqlx::query_as(
         "SELECT e.employment_status = 'EXITED', b.id
            FROM employees e LEFT JOIN branches b ON b.org_id = e.org_id AND b.id = e.home_branch_id AND b.deactivated_at IS NULL
@@ -68,17 +63,42 @@ pub async fn manages_employee_tx(
     .await
     .map_err(db)?;
     let works = jobs.iter().any(|(ended, _)| !ended);
-    let mut places = jobs
-        .iter()
+    Ok(jobs
+        .into_iter()
         .filter(|(ended, _)| !(works && *ended))
-        .map(|(_, place)| *place)
-        .peekable();
-    Ok(places.peek().is_some()
-        && places.all(|place| place.is_some_and(|id| branches.contains(&BranchId::from_uuid(id)))))
+        .map(|(_, home)| home)
+        .collect())
 }
 
-/// Whether the caller manages the login `account`: where its person works, and every branch it is a member of. A login
-/// that belongs to nobody and to no branch needs the whole company.
+/// Every place is known and inside; no place at all is outside.
+fn inside(branches: &BTreeSet<BranchId>, places: &[Option<Uuid>]) -> bool {
+    !places.is_empty()
+        && places
+            .iter()
+            .all(|place| place.is_some_and(|id| branches.contains(&BranchId::from_uuid(id))))
+}
+
+/// Whether the person behind `employee` works only where the caller manages logins. Without a place the person belongs
+/// to those who manage the whole company.
+///
+/// # Errors
+/// A query failure.
+pub async fn manages_employee_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    scope: &BranchScope,
+    employee: Uuid,
+) -> Result<bool, KernelError> {
+    match scope {
+        BranchScope::All => Ok(true),
+        BranchScope::Branches(branches) => {
+            Ok(inside(branches, &homes_tx(tx, org, employee).await?))
+        }
+    }
+}
+
+/// Whether the caller manages the login `account`: where its person works decides. The branches it is a member of count
+/// only for a login without such a place, and one without either needs the whole company.
 ///
 /// # Errors
 /// A query failure.
@@ -91,7 +111,7 @@ pub async fn manages_account_tx(
     let BranchScope::Branches(branches) = scope else {
         return Ok(true);
     };
-    let row: Option<(Option<Uuid>, Vec<Uuid>)> = sqlx::query_as(
+    let row: Option<(Option<Uuid>, Vec<Option<Uuid>>)> = sqlx::query_as(
         "SELECT u.employee_id, ARRAY(SELECT m.branch_id FROM user_branches m WHERE m.org_id = u.org_id AND m.user_id = u.id)
            FROM users u WHERE u.org_id = $1 AND u.id = $2",
     )
@@ -103,11 +123,11 @@ pub async fn manages_account_tx(
     let Some((employee, member_of)) = row else {
         return Ok(false);
     };
-    let members = member_of
-        .iter()
-        .all(|id| branches.contains(&BranchId::from_uuid(*id)));
-    match employee {
-        Some(employee) => Ok(members && manages_employee_tx(tx, org, scope, employee).await?),
-        None => Ok(members && !member_of.is_empty()),
+    if let Some(employee) = employee {
+        let homes = homes_tx(tx, org, employee).await?;
+        if homes.iter().any(Option::is_some) {
+            return Ok(inside(branches, &homes));
+        }
     }
+    Ok(inside(branches, &member_of))
 }
