@@ -150,7 +150,7 @@ impl HrService {
         let limit = limit.unwrap_or(MAX_LIMIT).clamp(1, SHEET_LIMIT);
         let org = principal.org_id;
         let by = principal.clone();
-        let view = json!({ "view": "employee_records", "section": section.as_str(), "export_purpose": purpose });
+        let refused = json!({ "view": "employee_records", "section": section.as_str(), "export_purpose": purpose });
         let sheet = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let org_uuid = *org.as_uuid();
@@ -223,7 +223,7 @@ impl HrService {
             })
         })
         .await;
-        or_logged(sheet, &self.pool, &by, view).await
+        or_logged(sheet, &self.pool, &by, refused).await
     }
 }
 

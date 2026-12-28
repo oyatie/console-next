@@ -143,10 +143,11 @@ async fn a_place_counts_what_choosing_it_lists(pool: PgPool) {
                 .extend(other.as_object().unwrap().clone());
             let counts = facets(&t, &me, &now).await;
             assert_eq!(counts.total, listed(&t, &me, &now).await, "{now}");
+            let departments = counts.departments.unwrap();
             let places = (counts.legal_entity.iter().map(|c| ("legal_entity_id", c)))
                 .chain(counts.workplace.iter().map(|c| ("workplace_id", c)))
                 .filter_map(|(key, c)| Some((json!({ key: c.value.as_ref()? }), c.count)))
-                .chain(counts.departments.unwrap().iter().map(|d| {
+                .chain(departments.iter().map(|d| {
                     let place = json!({ "org_unit_id": d.id, "include_sub_units": true });
                     (place, d.count)
                 }));

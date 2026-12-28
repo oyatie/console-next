@@ -41,7 +41,7 @@ import { RosterAsOfControl } from "./roster-as-of";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { RosterEmpty } from "./roster-empty";
 import { RosterFirstRun } from "./roster-first-run";
-import { HiredFilter } from "./roster-hired-filter";
+import { HiredFilter, type Hired } from "./roster-hired-filter";
 import { RosterIndexTotal } from "./roster-index-range";
 import { narrowings } from "./narrowings";
 import { RosterNarrowed } from "./roster-narrowed";
@@ -80,7 +80,7 @@ export function RosterConsole({
   manage: boolean; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
 }) {
   const {
-    contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate = today, status, review, inProbation = false, addressMissing = false, unit, ids, hired = {},
+    contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate = today, status, review, inProbation = false, addressMissing = false, unit, ids, hired = {} as Hired,
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated,
     full, expand, restore, unitTrigger, unitItems, selectedUnit, sort, q, exitView, setExitView, sel, setSel,
