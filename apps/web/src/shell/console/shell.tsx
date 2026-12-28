@@ -18,7 +18,7 @@ import { openWorkspaceTab, resolveAppHref } from "../../ui/workspace-tabs/open-t
 import { WorkspaceTabs } from "../../ui/workspace-tabs/workspace-tabs";
 import { ShellFrame, type ShellLayoutProps } from "../frame/shell-frame";
 import { activeLink, PLATFORM_NAV, TENANT_NAV, type NavLink } from "../nav";
-import { recordRecentDestination } from "../recent-destinations";
+import { recordRecentDestination } from "../record-destination";
 import { ConsoleLiveNotices } from "./console-live-notices";
 import { ConsoleStatusBar } from "./console-status-bar";
 import { ConsoleTopBar } from "./console-top-bar";
