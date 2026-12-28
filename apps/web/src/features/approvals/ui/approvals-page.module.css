@@ -40,7 +40,7 @@
 .consoleTable > [data-sticky] { order: 1; box-sizing: border-box; min-height: var(--bar-h); }
 .consoleTable:has(> [data-sticky]) [data-id], .consoleTable:has(> [data-sticky]) [data-id] :is(a, input) { scroll-margin-block-end: calc(var(--bar-h) + var(--space-3)); }
 /* Its place under the last row is kept while it is away: a list at its end stays where it is. */
-@media (min-width: 768px) { .consoleTable[data-selectable]:not(:has(> [data-sticky])) { padding-block-end: var(--bar-h); } }
+@media (min-width: 768px) { .consoleTable[data-selectable]:not(:has(> [data-sticky]))::after { content: ""; flex: none; block-size: var(--bar-h); } }
 .consoleTitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .consoleRoute { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .consolePhoneMeta { display: none; }
