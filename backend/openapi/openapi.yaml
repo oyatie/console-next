@@ -3522,6 +3522,44 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/access/accounts/{accountId}/keep-roles:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - access
+      operationId: keepAccountRoles
+      summary: Keep the roles somebody had before they left one of their jobs
+      description: >-
+        Somebody who leaves one job here and works on in another keeps every role. This records that they were looked at and
+        stay; a role that should end is revoked like any other. Needs access management edit over the whole tenant, or ops,
+        and never one's own account (`self_grant_forbidden`). Given twice, or without an open question, it changes nothing.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The roles stay.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account_id, as_of]
+                properties:
+                  account_id:
+                    $ref: '#/components/schemas/Uuid'
+                  as_of:
+                    $ref: '#/components/schemas/Timestamp'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/access/catalog:
     get:
       tags:
@@ -6405,6 +6443,22 @@ paths:
           description: Refresh-token family revoked.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/auth/logout-everywhere:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - auth
+      operationId: logoutEverywhere
+      summary: End every session of the caller
+      description: Ends every session of the caller on every device, this one too, and an open code for a further device.
+        The passkeys stay, so the caller signs in again with one.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Every session has ended.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/auth/lost-phone:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -6723,7 +6777,8 @@ paths:
         own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This
         route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of
         the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's
-        passkey, the call returns 401 and nothing is deleted. This is the only passkey-removal route.
+        passkey, the call returns 401 and nothing is deleted. Every other session of the caller ends with it, because a lost
+        device stays signed in. This is the only passkey-removal route.
       security:
       - bearerAuth: []
       parameters:
@@ -6899,7 +6954,7 @@ paths:
       - auth
       operationId: upsertRecoveryContact
       summary: Register or update the ops holder recovery contact
-      description: Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled.
+      description: Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled. Every save sends one mail to the address.
       security:
       - bearerAuth: []
       requestBody:
@@ -6923,6 +6978,8 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/auth/recovery/redeem:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -37212,6 +37269,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/users/account-link-requests:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: listAccountLinkRequests
+      summary: Employee-link requests that wait for a second person
+      description: Requests about logins inside the caller's login management scope, oldest first. A request whose starting point has changed since is left out.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The waiting requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WaitingAccountLink'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/users/account-link-requests/{id}/cancel:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: cancelAccountLinkRequest
+      summary: Take back a waiting employee-link request
+      description: Anybody with login management over the login may take the request back, except the person it is about. The link stays as it is; who took the request back is audited, and the requester and the account are told.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: Taken back.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/users/employee-link-attestations/{id}/review:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -41728,6 +41837,18 @@ components:
           - OPERATING
         as_of:
           $ref: '#/components/schemas/Timestamp'
+        former_job:
+          type: object
+          description: >-
+            The person left this job and works on in another, and nobody has looked at the roles from before. Only for a caller
+            who administers access in the whole company; `keepAccountRoles` answers it.
+          required: [company, last_day]
+          properties:
+            company:
+              type: string
+            last_day:
+              type: string
+              format: date
         entries:
           type: array
           description: One row per grant × domain × level, Cedar-checked; ENFORCED rows are what counts now.
@@ -42950,6 +43071,7 @@ components:
           - grant_notice
           - account_security
           - ops_handover
+          - former_job_roles
           - account_binding_review
           - lost_phone
           - login_code_failed
@@ -51702,6 +51824,10 @@ components:
             $ref: '#/components/schemas/Uuid'
         is_active:
           type: boolean
+        former_until:
+          $ref: '#/components/schemas/Timestamp'
+          description: On a login that is off, until when it still opens the leaver's own pay slips and certificates.
+            Absent when it opens nothing.
         is_tenant_ops:
           type: boolean
           description: The tenant's one ops account (break-glass, logged; never a role). It cannot be deactivated or
@@ -51712,6 +51838,10 @@ components:
             then the account is pending setup.
         account_status:
           $ref: '#/components/schemas/AccountStatus'
+        login_closed_at:
+          type: string
+          format: date-time
+          description: When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
         created_at:
           $ref: '#/components/schemas/Timestamp'
     DispatchCandidatePage:
@@ -52848,6 +52978,11 @@ components:
           description: That event's state. SCHEDULED while an exit confirmed ahead of its effective_exit_date waits for the
             date (exit scheduled); APPLIED once the employee is EXITED; APPLY_FAILED when it could not apply on the date (see the
             lifecycle event's failure_code); CANCELLED when the case was rejected or cancelled before the date.
+        ops_holding_ended:
+          type: boolean
+          description: Present and true when this exit took the ops account from the person and nobody has named them its
+            holder again. Rejecting the case gives back the login and the roles, not this. Only in the read of one case, for
+            a reader who may reject it.
         next_actions:
           type: array
           items:
@@ -62349,6 +62484,7 @@ components:
     LogoutRequest:
       $ref: '#/components/schemas/RefreshTokenRequest'
     LostPhoneRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required:
@@ -66421,7 +66557,8 @@ components:
           description: The company the code belongs to, for the page that follows; only a good code answers it.
         requires_passkey_setup:
           type: boolean
-          description: True when the signed-in user has no passkey yet and should enroll one in initial settings.
+          description: True when the caller should enroll a passkey in initial settings, because there is none yet or because
+            the code came from the caller's own signed-in device for a further one.
         otp_expires_at:
           $ref: '#/components/schemas/Timestamp'
         otp_reusable:
@@ -79752,6 +79889,10 @@ components:
             $ref: '#/components/schemas/Uuid'
         is_active:
           type: boolean
+        former_until:
+          $ref: '#/components/schemas/Timestamp'
+          description: On a login that is off, until when it still opens the leaver's own pay slips and certificates.
+            Absent when it opens nothing.
         is_tenant_ops:
           type: boolean
           description: The tenant's one ops account (break-glass, logged; never a role). It cannot be deactivated or
@@ -79762,6 +79903,10 @@ components:
             then the account is pending setup.
         account_status:
           $ref: '#/components/schemas/AccountStatus'
+        login_closed_at:
+          type: string
+          format: date-time
+          description: When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
         created_at:
           $ref: '#/components/schemas/Timestamp'
     UserTenant:
@@ -80001,6 +80146,34 @@ components:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
           $ref: '#/components/schemas/Timestamp'
+    WaitingAccountLink:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: A requested change of the employee record a login belongs to, waiting for a second person.
+      required: [request_id, user_id, user_name, previous_employee_id, employee_id, employee_name, requested_by, requester_name, requested_at]
+      properties:
+        request_id:
+          $ref: '#/components/schemas/Uuid'
+        user_id:
+          $ref: '#/components/schemas/Uuid'
+        user_name:
+          type: string
+        previous_employee_id:
+          type: [string, "null"]
+          format: uuid
+        employee_id:
+          type: [string, "null"]
+          format: uuid
+          description: The record to link; null takes the link away.
+        employee_name:
+          type: [string, "null"]
+        requested_by:
+          $ref: '#/components/schemas/Uuid'
+        requester_name:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
     WithdrawRecruitOfferRequest:
       type: object
       required:
