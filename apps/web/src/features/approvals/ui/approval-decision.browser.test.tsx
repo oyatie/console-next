@@ -327,6 +327,8 @@ test("a ticked document that changes, before the press or as it is pressed, lose
   await element(changedLine()).toBeVisible();
   await press();
   await expect.poll(() => sent).toEqual([[{ id: "approval-2", revision: 1, decision: "APPROVE" }]]);
+  // Its name goes with the answer, like every tick that stood at the press.
+  await element(changedLine()).toHaveCount(0);
   // Ticked again after a look, it is approved as it now stands.
   await tick(served.title).click();
   await element(changedLine()).toHaveCount(0);
@@ -338,6 +340,29 @@ test("a ticked document that changes, before the press or as it is pressed, lose
   await press();
   await element(changedLine()).toBeVisible();
   await element(page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true })).toHaveCount(0);
+});
+
+test("a document ticked while a bulk approval is on its way stays ticked, and is approved with the next press", async () => {
+  await open({ host: "console", others: true });
+  const sent: string[][] = [];
+  const answer = Promise.withResolvers<void>();
+  await page.route(url => url.pathname === "/api/v1/approvals/bulk-decision", async route => {
+    const ids = (route.request().postDataJSON() as { items: { id: string }[] }).items.map(({ id }) => id);
+    if (sent.push(ids) === 1) await answer.promise;
+    await route.fulfill({ json: { results: ids.map(id => ({ id, status: "DECIDED" })) } });
+  });
+  const tick = (title: string) => page.getByRole("checkbox", { name: t("approvals.select.row", { title }), exact: true });
+  const press = page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true });
+  await tick(other.title).click();
+  await press.click();
+  await expect.poll(() => sent).toEqual([["approval-2"]]);
+  await tick(served.title).click();
+  answer.resolve();
+  await element(page.getByText(t("approvals.bulk.receipt", { decided: 1, refused: 0 }), { exact: true })).toBeVisible();
+  await element(tick(other.title)).not.toBeChecked();
+  await element(tick(served.title)).toBeChecked();
+  await press.click({ timeout: 5_000 });
+  await expect.poll(() => sent[1]).toEqual(["approval-1"]);
 });
 
 test("a document that waits for this person's next step after a bulk approval is not named as changed", async () => {
