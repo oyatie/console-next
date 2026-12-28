@@ -323,13 +323,13 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp SET plan_cache_mode = forc
      WHERE n.nth <= 2 ORDER BY n.created_at, n.id LIMIT p_limit
 $$;
 
--- p_ids asks about these rows alone; without p_marked it looks behind the mark, too.
-CREATE FUNCTION audit_rows_due(p_rule TEXT, p_limit INTEGER, p_ids UUID[] DEFAULT NULL, p_marked BOOLEAN DEFAULT true)
+-- p_ids asks about these rows alone.
+CREATE FUNCTION audit_rows_due(p_rule TEXT, p_limit INTEGER, p_ids UUID[] DEFAULT NULL)
 RETURNS TABLE (id UUID, years INTEGER, kept_since TIMESTAMPTZ)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT past.id, c.years, past.kept_since
       FROM organizations o CROSS JOIN LATERAL (SELECT company_retention_years(o.id, p_rule) AS years) c
-     CROSS JOIN LATERAL audit_rows_past(o.id, true, p_rule, now() - make_interval(years => c.years), p_limit, p_ids, p_marked) past
+     CROSS JOIN LATERAL audit_rows_past(o.id, true, p_rule, now() - make_interval(years => c.years), p_limit, p_ids) past
      WHERE o.id = NULLIF(current_setting('app.current_org', true), '')::uuid
        AND NOT EXISTS (SELECT 1 FROM docs_evidence_legal_holds h WHERE h.org_id = o.id AND h.status = 'ACTIVE')
 $$;
@@ -414,7 +414,7 @@ END $$;
 -- For how many whole days the oldest row of a company has been waiting, or without one of all removed companies:
 -- 0 or 1 as long as the job runs. Read from the rows and not from the marks, so that a wrong mark shows.
 CREATE FUNCTION audit_rows_overdue_days(p_company UUID) RETURNS INTEGER
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp SET app.current_org = '' AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     waiting INTERVAL;
 BEGIN
@@ -424,17 +424,18 @@ BEGIN
               ('audit.permission_change.retention', permission_change_years)) r(rule, years)
          CROSS JOIN LATERAL audit_rows_past(company_id, false, r.rule, now() - make_interval(years => r.years), 1, NULL, false) d;
     ELSE
-        PERFORM set_config('app.current_org', p_company::text, true);
-        SELECT max(now() - (d.kept_since + make_interval(years => d.years))) INTO waiting
+        SELECT max(now() - (d.kept_since + make_interval(years => c.years))) INTO waiting
           FROM (VALUES ('audit.access_log.retention'), ('audit.permission_change.retention')) r(rule)
-         CROSS JOIN LATERAL audit_rows_due(r.rule, 1, NULL, false) d;
+         CROSS JOIN LATERAL (SELECT company_retention_years(p_company, r.rule) AS years) c
+         CROSS JOIN LATERAL audit_rows_past(p_company, true, r.rule, now() - make_interval(years => c.years), 1, NULL, false) d
+         WHERE NOT EXISTS (SELECT 1 FROM docs_evidence_legal_holds h WHERE h.org_id = p_company AND h.status = 'ACTIVE');
     END IF;
     RETURN COALESCE(extract(day FROM waiting), 0);
 END $$;
 
 REVOKE ALL ON FUNCTION audit_without_text(JSONB), audit_row_emptied(audit_events, TIMESTAMPTZ),
     audit_rows_past(UUID, BOOLEAN, TEXT, TIMESTAMPTZ, INTEGER, UUID[], BOOLEAN), audit_move_mark(UUID, BOOLEAN, TEXT, TIMESTAMPTZ),
-    audit_empty_these(UUID[]), audit_rows_due(TEXT, INTEGER, UUID[], BOOLEAN), audit_pass_emptied(TEXT),
+    audit_empty_these(UUID[]), audit_rows_due(TEXT, INTEGER, UUID[]), audit_pass_emptied(TEXT),
     audit_empty_rows(TEXT, UUID[]), audit_empty_erased_rows(INTEGER), audit_rows_overdue_days(UUID) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION audit_rows_due(TEXT, INTEGER, UUID[], BOOLEAN), audit_pass_emptied(TEXT),
+GRANT EXECUTE ON FUNCTION audit_rows_due(TEXT, INTEGER, UUID[]), audit_pass_emptied(TEXT),
     audit_empty_rows(TEXT, UUID[]), audit_empty_erased_rows(INTEGER), audit_rows_overdue_days(UUID) TO console_rt;

@@ -28,6 +28,7 @@ async fn a_row_that_someone_still_needs_stays_whole(owner: PgPool) {
     ] {
         sqlx::query(needed).bind(c.id).bind(id).execute(&c.owner).await.unwrap();
         assert_eq!(c.empty().await, 0, "{needed}");
+        assert_eq!(overdue_days(&c.rt).await.unwrap(), 0, "{needed}");
         assert!(c.whole(id).await);
         owner_tamper_uuid(&c.owner, settled, id).await;
     }
