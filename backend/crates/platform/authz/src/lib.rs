@@ -367,6 +367,45 @@ mod tests {
         assert!(authorize_capability(&org_wide, Action::new(Feature::CompletionReview)).is_ok());
     }
 
+    /// Account doors reach only where access management does, so grants for two companies add up there and only there.
+    #[test]
+    fn account_management_adds_up_grants_that_no_other_capability_adds_up() {
+        let (seoul, busan) = (BranchId::new(), BranchId::new());
+        let holder = |grants: &[(Feature, PermissionLevel, BranchId)]| {
+            principal_with(
+                [Role::Member],
+                BranchScope::Branches(std::collections::BTreeSet::from([seoul, busan])),
+            )
+            .with_effective_feature_grants(
+                grants
+                    .iter()
+                    .map(|(feature, level, branch)| {
+                        EffectiveFeatureGrant::new(*feature, *level, BranchScope::single(*branch))
+                    })
+                    .collect(),
+            )
+        };
+        let (users, allow) = (Feature::UserManage, PermissionLevel::Allow);
+        let both = holder(&[(users, allow, seoul), (users, allow, busan)]);
+        assert!(authorize_account_management(&both).is_ok());
+        assert!(authorize_capability(&both, Action::new(users)).is_err());
+
+        for short in [
+            holder(&[(users, allow, seoul)]),
+            holder(&[
+                (users, allow, seoul),
+                (users, PermissionLevel::Limited, busan),
+            ]),
+            holder(&[
+                (users, allow, seoul),
+                (Feature::CompletionReview, allow, busan),
+            ]),
+            principal_with([Role::Member], BranchScope::none()),
+        ] {
+            assert!(authorize_account_management(&short).is_err());
+        }
+    }
+
     /// A principal with zero memberships is denied whatever it holds — matching
     /// every helper this primitive replaced.
     #[test]

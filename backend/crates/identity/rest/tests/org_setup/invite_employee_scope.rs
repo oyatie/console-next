@@ -219,3 +219,31 @@ async fn a_manager_of_one_company_sees_which_of_its_people_have_a_login(pool: Pg
         assert_eq!(page["total"], 2, "{list}: the count follows the same rule");
     }
 }
+
+/// Two grants for two companies reach as far as one grant for both.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_manager_of_two_companies_by_two_grants_invites_in_both(pool: PgPool) {
+    let h = Harness::new(pool.clone()).await;
+    let founder = seed_user(&pool, "Founder", &["SUPER_ADMIN"], None).await;
+    let (first, first_branch) = workplace(&pool, founder).await;
+    let (second, second_branch) = workplace(&pool, founder).await;
+    let (third, third_branch) = workplace(&pool, founder).await;
+    let manager = access_editor(&pool, "Manager of two companies", Some(first), founder).await;
+    grant_at(&pool, manager, second, &[("access", "edit")], founder).await;
+    let token = h.token(manager, &[], vec![]).await;
+    for (branch, number, expected) in [
+        (first_branch, "TWO-1", StatusCode::CREATED),
+        (second_branch, "TWO-2", StatusCode::CREATED),
+        (third_branch, "TWO-3", StatusCode::FORBIDDEN),
+    ] {
+        let employee = employee_homed_in(&pool, Some(branch), number).await;
+        let (status, body) = invite(&h, &token, "Invited", employee).await;
+        assert_eq!(status, expected, "{number}: {body}");
+    }
+
+    // A grant that lets them see a third company without managing its accounts: what they see is more than they manage.
+    grant_at(&pool, manager, third, &[("hr_basic", "edit")], founder).await;
+    let employee = employee_homed_in(&pool, Some(first_branch), "TWO-4").await;
+    let (status, body) = invite(&h, &token, "Invited", employee).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+}

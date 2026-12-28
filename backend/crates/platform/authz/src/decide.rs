@@ -1,5 +1,6 @@
+use crate::access::union_branches;
 use crate::{Action, Feature, PermissionLevel, Principal, ResourceBranch, Role, ServicePrincipal};
-use console_kernel_core::{BranchAudience, BranchId, KernelError, Timestamp};
+use console_kernel_core::{BranchAudience, BranchId, BranchScope, KernelError, Timestamp};
 
 impl Principal {
     /// Tenant and token membership ceiling resolved when authenticating the request.
@@ -134,6 +135,36 @@ pub fn authorize_org_wide(principal: &Principal, action: Action) -> Result<(), K
 /// recorded in `docs/decisions/notes/DN-0004-adr-0028-branchless-capability-authorization.md`.
 pub fn authorize_capability(principal: &Principal, action: Action) -> Result<(), KernelError> {
     authorize_inner(principal, action, None, None)
+}
+
+/// [`authorize_capability`] for accounts (`UserManage`), where grants for several companies add up. An account door
+/// reaches only where access management does, so nothing outside those grants opens; every other door asks one grant
+/// for the caller's whole scope.
+///
+/// # Errors
+/// [`console_kernel_core::ErrorKind::Forbidden`] when the caller sees more than it manages accounts in.
+pub fn authorize_account_management(principal: &Principal) -> Result<(), KernelError> {
+    let action = Action::new(Feature::UserManage);
+    authorize_capability(principal, action).or_else(|refused| {
+        let managed = principal
+            .effective_feature_grants
+            .iter()
+            .filter(|grant| {
+                grant.feature == action.feature()
+                    && grant.permission.satisfies(action.required_permission())
+            })
+            .fold(BranchScope::none(), |sum, grant| {
+                union_branches(&sum, &grant.branch_scope)
+            });
+        if principal.support.is_none()
+            && has_branch_scope(principal)
+            && managed.covers(&principal.branch_scope)
+        {
+            Ok(())
+        } else {
+            Err(refused)
+        }
+    })
 }
 
 /// [`authorize_capability`] at a decision instant — the branch-LESS half of the
