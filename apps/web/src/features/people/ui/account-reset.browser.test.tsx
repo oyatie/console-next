@@ -87,6 +87,21 @@ test("a lost phone is one step on the person's page: who to make sure of, the ne
   await expect(page.getByRole("button", { name: "Confirm with passkey and issue sign-in code" })).toBeVisible();
 });
 
+test("another holder of the ops account whose code was lost: asked first, then a new one goes to the recovery contact and is not shown", async () => {
+  const page = await mount({ is_tenant_ops: true, has_passkey: false }, [{ user_id: login.id, otp: "", expires_at: code.expires_at, delivered_to_recovery_contact: true, masked_contact: "c***@bakery.example" }]);
+  // Its page may not know yet that a passkey was registered with the first code, and this ends it.
+  await expect(page.locator("main")).not.toContainText("pass it on");
+  await page.getByRole("button", { name: "New phone · sign-in code", exact: true }).click();
+  const ask = page.getByRole("dialog", { name: "New phone · sign-in code", exact: true });
+  await expect(ask).toContainText("passkeys and open sessions end for good, and a new sign-in code goes to the registered recovery contact");
+  expect(await sent()).toHaveLength(0);
+  await ask.getByRole("button", { name: "Confirm with passkey and issue sign-in code" }).click();
+  const done = page.getByRole("dialog", { name: "New sign-in code", exact: true });
+  await expect(done).toContainText("Sent the sign-in code to the registered recovery contact (c***@bakery.example)");
+  await expect(done.getByRole("button", { name: "Copy" })).toHaveCount(0);
+  expect((await sent()).map((r) => r.path)).toEqual(["/api/v1/auth/admin/credential-reset"]);
+});
+
 test("a stolen phone: the login is blocked after one question, says since when, and comes back only with a new code", async () => {
   const page = await mount({}, []);
   await page.getByRole("button", { name: "Block login", exact: true }).click();

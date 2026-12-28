@@ -65,6 +65,12 @@ test("a code refused for somebody who also works elsewhere says who manages the 
   expect(html).toContain(t("accounts.code.works_elsewhere_too"));
   expect(html).not.toContain("server text");
 });
+test("another ops account without a passkey offers its reset, which asks first, and no code to hand over", () => {
+  const html = renderToStaticMarkup(<AccountPanel id="account" row={{ ...row, has_passkey: false, is_tenant_ops: true }} admin onClose={() => {}} onIssued={() => {}} onRecorded={state.recorded} />);
+  expect(html).toContain(t("accounts.reset"));
+  expect(html).not.toContain(t("accounts.issueCode"));
+  expect(html).not.toContain(t("accounts.signIn.none"));
+});
 test("taking the link away stands behind the menu, never as a press of its own", () => {
   expect(panel()).toContain(`aria-label="${t("people.account.more")}"`);
   expect(panel()).not.toContain(t("people.account.unlink"));

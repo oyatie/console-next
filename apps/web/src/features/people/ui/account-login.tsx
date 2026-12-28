@@ -25,10 +25,11 @@ export function LoginActs({ u, left, onRecorded }: { u: User; left: boolean; onR
   if (u.id === mySub()) return null;
   return (
     <>
-      {u.is_active && !u.has_passkey && <IssueCode u={u} onIssued={setIssued} />}
+      {/* No code to hand over for an ops account: only its reset sends one, to the recovery contact. */}
+      {u.is_active && !u.has_passkey && !u.is_tenant_ops && <IssueCode u={u} onIssued={setIssued} />}
       {/* No undo after an exit: a login for somebody who left follows the rehire. */}
       {(u.is_active || !left) && <div className="row">
-        {u.is_active && u.has_passkey && <ResetSignIn u={u} onIssued={setIssued} />}
+        {u.is_active && (u.has_passkey || u.is_tenant_ops) && <ResetSignIn u={u} onIssued={setIssued} />}
         <BlockLogin u={u} onRecorded={onRecorded} />
       </div>}
       {u.former_until && <OwnPapers u={u} until={u.former_until} onRecorded={onRecorded} />}

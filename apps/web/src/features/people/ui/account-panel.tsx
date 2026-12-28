@@ -120,7 +120,7 @@ function Sections({ u, admin, onIssued, onRecorded }: { u: User; admin: boolean;
       <Section title={t("accounts.section.signIn")}>
         <SignInId u={u} admin={admin} onRecorded={onRecorded} />
         <span>{t("accounts.signIn.passkey", { state: t(u.has_passkey ? "accounts.passkey.yes" : "accounts.passkey.no") })}</span>
-        {admin && !u.has_passkey && u.is_active && <IssueCode u={u} onIssued={onIssued} />}
+        {admin && !u.has_passkey && !u.is_tenant_ops && u.is_active && <IssueCode u={u} onIssued={onIssued} />}
       </Section>
       {admin && <Danger u={u} onIssued={onIssued} onRecorded={onRecorded} />}
     </>
@@ -204,7 +204,7 @@ function Danger({ u, onIssued, onRecorded }: { u: User; onIssued: (r: Issued) =>
   return (
     <Section title={t("accounts.section.danger")}>
       <div className="row">
-        {u.is_active && u.has_passkey && <ResetSignIn u={u} onIssued={onIssued} onRecorded={onRecorded} />}
+        {u.is_active && (u.has_passkey || u.is_tenant_ops) && <ResetSignIn u={u} onIssued={onIssued} onRecorded={onRecorded} />}
         <BlockLogin u={u} onRecorded={onRecorded} />
       </div>
     </Section>

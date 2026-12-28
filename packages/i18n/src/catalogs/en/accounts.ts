@@ -151,6 +151,7 @@ export const enAccounts = {
   "accounts.invite.doneWithRoles": "Created the account for {name}, applied {count, plural, one {# role grant} other {# role grants}}, and issued a sign-in code",
   "accounts.issued.replayed": "The invite for {name} was saved. If you did not receive the sign-in code, issue a new one from the account.",
   "accounts.issued.granted": "Initial access applied ({count, plural, one {# grant} other {# grants}}). It takes effect after first sign-in.",
+  "accounts.reset.peerConsequence": "{name}’s passkeys and open sessions end for good, and a new sign-in code goes to the registered recovery contact. First make sure the request really comes from {name}: in person, or on a number you already know. {name} can see who reset it and when.",
   "accounts.reset.peerDelivered": "Sent the sign-in code to the registered recovery contact ({masked}) for {name}. The sign-in code of an operating account is never shown on screen.",
   "accounts.reset.peerOpsOnly": "Only another active ops account holder can reset an ops account holder.",
   "accounts.code.ops_holder_only": "Only an active ops account holder can perform this action.",

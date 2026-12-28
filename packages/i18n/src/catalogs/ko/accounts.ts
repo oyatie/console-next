@@ -159,6 +159,7 @@ export const koAccounts: Record<keyof typeof enAccounts, string> = {
   "accounts.invite.doneWithRoles": "{name}님의 계정을 생성하고 초기 권한 부여 {count, number}건과 로그인 코드를 발급했습니다",
   "accounts.issued.replayed": "{name}님의 초대를 저장했습니다. 로그인 코드를 받지 못했다면 계정에서 새 코드를 발급하십시오.",
   "accounts.issued.granted": "초기 권한 부여 {count, number}건을 함께 저장했습니다. 첫 로그인 뒤부터 사용할 수 있습니다.",
+  "accounts.reset.peerConsequence": "{name}님의 패스키와 로그인된 세션을 모두 끝내며 되돌릴 수 없습니다. 새 로그인 코드는 등록된 복구 연락처로 발송합니다. 본인의 요청이 맞는지 직접 만나거나 이미 아는 번호로 먼저 확인하십시오. 누가 언제 초기화했는지 {name}님도 볼 수 있습니다.",
   "accounts.reset.peerDelivered": "{name}님의 등록된 복구 연락처({masked})로 로그인 코드를 발송했습니다. 운영 계정의 로그인 코드는 화면에 표시하지 않습니다.",
   "accounts.reset.peerOpsOnly": "다른 운영 계정 보유자만 초기화할 수 있습니다.",
   "accounts.code.ops_holder_only": "활성 운영 계정 보유자만 이 작업을 수행할 수 있습니다.",
