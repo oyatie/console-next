@@ -186,6 +186,7 @@
       "src/features/people/ui/exit-page.tsx",
       "src/features/people/ui/facts-form.tsx",
       "src/features/people/ui/fix-empno.tsx",
+      "src/features/people/ui/fix-host.tsx",
       "src/features/people/ui/lifecycle-trail-attest.tsx",
       "src/features/people/ui/notice-page.tsx",
       "src/features/people/ui/person-act.tsx",
