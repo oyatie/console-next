@@ -9,6 +9,7 @@ mod cedar_schema;
 mod dept;
 pub mod enforced;
 pub mod exit;
+mod exit_readers;
 mod former;
 mod give_back;
 pub mod leaver;

@@ -49,7 +49,7 @@ pub enum ActionInboxSource {
 }
 
 impl ActionInboxSource {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Workflow,
         Self::Dispatch,
         Self::Support,
