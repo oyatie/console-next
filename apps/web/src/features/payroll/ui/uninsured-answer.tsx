@@ -22,7 +22,7 @@ export function UninsuredAnswer({ count, last, onPick, blocked, onAnswer }: {
       <SelectField label={t("payrollRun.exceptions.pensionReason")} hideLabel placeholder={t("payrollRun.exceptions.pensionReason")}
         options={PENSION_REASONS.map((id) => ({ id, label: pensionReason(id)! }))} value={reason} onChange={(next) => (setReason(next), onPick?.(next))} />
       <Button size="sm" variant="primary" disabled={blocked || !reason} onClick={() => reason && onAnswer(reason)}>
-        {count ? t("payrollRun.exceptions.confirmSelected", { count }) : t("payrollRun.exceptions.confirm")}
+        {count !== undefined ? t("payrollRun.exceptions.confirmSelected", { count }) : t("payrollRun.exceptions.confirm")}
       </Button>
     </>
   );

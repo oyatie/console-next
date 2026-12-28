@@ -32,22 +32,21 @@ export function PensionWish({ run, employee, after60, wished }: { run: string; e
 
 /**
  * Whether somebody over 60 goes on, for one person with what it costs or for several. `listed`: the answer for several
- * stands above and says what it depends on.
+ * stands above and says what it depends on. For several it is drawn before anybody is ticked: the questions under it
+ * would move away from the next press.
  */
 export function PensionQuestion({ run, employees, won, listed, blocked }: { run: string; employees: readonly string[]; won?: number; listed?: boolean; blocked: boolean }) {
   const wish = useWish(run, employees);
-  const off = blocked || wish.isPending, count = employees.length;
+  const count = employees.length, off = blocked || wish.isPending || !count;
   return (
     <>
       {!listed && <PensionApplied />}
-      {count > 0 && <>
-        <Button size="sm" disabled={off} onClick={() => wish.mutate(true)}>
-          {won == null ? t("payrollRun.pension.continueSelected", { count }) : t("payrollRun.pension.continue", { amount: fmtNumber(won) })}
-        </Button>
-        <Button size="sm" disabled={off} onClick={() => wish.mutate(false)}>
-          {won == null ? t("payrollRun.pension.stopSelected", { count }) : t("payrollRun.pension.stop")}
-        </Button>
-      </>}
+      <Button size="sm" disabled={off} onClick={() => wish.mutate(true)}>
+        {won == null ? t("payrollRun.pension.continueSelected", { count }) : t("payrollRun.pension.continue", { amount: fmtNumber(won) })}
+      </Button>
+      <Button size="sm" disabled={off} onClick={() => wish.mutate(false)}>
+        {won == null ? t("payrollRun.pension.stopSelected", { count }) : t("payrollRun.pension.stop")}
+      </Button>
       <CommandError error={wish.error} own={payrollLifecycleError} />
     </>
   );
