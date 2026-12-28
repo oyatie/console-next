@@ -39,7 +39,7 @@ impl World {
     }
 
     /// The same person starts a second job here; the login stays linked to the first.
-    async fn second_job(&self, first: Uuid) -> Uuid {
+    pub(crate) async fn second_job(&self, first: Uuid) -> Uuid {
         let job: Uuid = sqlx::query_scalar(
             "INSERT INTO employees (org_id, company, name, position, job, source_filename, source_sheet, \
                  source_row, source_key, hire_date) \
