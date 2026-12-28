@@ -21,6 +21,7 @@ pub(crate) async fn page(
         return Ok(super::super::empty_source_page());
     }
     let (org, caller, now) = (principal.org_id, *principal.user_id.as_uuid(), query.now);
+    let is_holder = principal.is_tenant_ops;
     let scope = account_scope(principal);
     let (open, full) = console_platform_db::with_org_conn::<_, _, DbError>(pool, org, move |tx| {
         Box::pin(async move {
@@ -29,10 +30,11 @@ pub(crate) async fn page(
             let full = (reports.len() >= MOST_OPEN).then(|| reports.last().map(|r| r.reported_at));
             let failed = |e: KernelError| DbError::Sqlx(sqlx::Error::Protocol(e.message));
             for report in reports {
-                // The same two questions as the reset itself: only who may act on a report is told of it.
-                if manages_account_tx(tx, org, &scope, report.user_id)
-                    .await
-                    .map_err(failed)?
+                // The same questions as the reset itself: only who may act on a report is told of it.
+                if (is_holder || !report.ops_holder)
+                    && manages_account_tx(tx, org, &scope, report.user_id)
+                        .await
+                        .map_err(failed)?
                     && (scope.is_all()
                         || custom_role_features_tx(tx, org, report.user_id)
                             .await

@@ -19,10 +19,13 @@ pub struct LostPhoneReport {
     pub user_id: Uuid,
     pub display_name: String,
     pub employee_id: Option<Uuid>,
+    /// Only another holder of the ops account may reset this login.
+    pub ops_holder: bool,
     pub reported_at: OffsetDateTime,
 }
 
-/// The reports still waiting: of the last week, on an active login, and older than no reset of it.
+/// The reports still waiting: of the last week, on a login that still opens something, and older than no
+/// reset or end of it.
 /// The caller's transaction is armed to `org`.
 // shortcut: reads a week of the company's audit rows by time, a partial index on this action once an inbox feels it.
 pub async fn open_lost_phone_reports_tx(
@@ -30,12 +33,13 @@ pub async fn open_lost_phone_reports_tx(
     org: OrgId,
     now: OffsetDateTime,
 ) -> Result<Vec<LostPhoneReport>, sqlx::Error> {
-    let rows: Vec<(Uuid, String, Option<Uuid>, OffsetDateTime)> = sqlx::query_as(
-        "SELECT u.id, u.display_name, u.employee_id, r.reported_at \
+    let rows: Vec<(Uuid, String, Option<Uuid>, bool, OffsetDateTime)> = sqlx::query_as(
+        "SELECT u.id, u.display_name, u.employee_id, login.is_tenant_ops, r.reported_at \
            FROM (SELECT target_id, max(occurred_at) AS reported_at FROM audit_events \
                   WHERE org_id = $1 AND action = 'auth.lost_phone.report' AND occurred_at > $2 \
                   GROUP BY target_id) r \
-           JOIN person_accounts_current u ON u.org_id = $1 AND u.id = r.target_id::uuid AND u.is_active \
+           JOIN person_accounts_current u ON u.org_id = $1 AND u.id = r.target_id::uuid \
+           JOIN users login ON login.org_id = u.org_id AND login.id = u.id AND (login.is_active OR login.former_until > $3) \
           WHERE NOT EXISTS (SELECT 1 FROM audit_events e \
                   WHERE e.org_id = $1 AND e.action = 'auth.refresh.revoke_all' \
                     AND e.target_type = 'user' AND e.target_id = r.target_id AND e.occurred_at > r.reported_at) \
@@ -43,15 +47,17 @@ pub async fn open_lost_phone_reports_tx(
     )
     .bind(org.as_uuid())
     .bind(now - OPEN_FOR)
+    .bind(now)
     .fetch_all(tx.as_mut())
     .await?;
     Ok(rows
         .into_iter()
         .map(
-            |(user_id, display_name, employee_id, reported_at)| LostPhoneReport {
+            |(user_id, display_name, employee_id, ops_holder, reported_at)| LostPhoneReport {
                 user_id,
                 display_name,
                 employee_id,
+                ops_holder,
                 reported_at,
             },
         )

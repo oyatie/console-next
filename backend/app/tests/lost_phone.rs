@@ -223,6 +223,63 @@ async fn a_full_list_says_that_there_may_be_more(owner: PgPool) {
     assert!(listed > MOST_OPEN, "{listed}");
 }
 
+/// Somebody who has left may still open their own papers with the lost phone: HR learns of it once and ends that.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_report_of_somebody_who_has_left_waits_until_the_papers_are_closed(owner: PgPool) {
+    let (service, issuer) = router(&owner).await;
+    let boss = admin(&owner, &passkey_service(), &issuer, "Office Lead").await;
+    let mut key = SoftKey::enroll(&owner, OrgId::one(), UserId::from_uuid(boss.id)).await;
+    let cook = person(&owner, "Cook One", None).await;
+    sqlx::query("UPDATE users SET is_active = false, former_until = now() + interval '30 days' WHERE id = $1")
+        .bind(cook.id)
+        .execute(&owner)
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            report(&service, &cook.sign_in_id).await.0,
+            StatusCode::NO_CONTENT
+        );
+    }
+    assert_eq!(count(&owner, REPORTS, cook.id).await, 1);
+    let items = waiting(&service, &boss.token).await;
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["links"][0]["kind"], "employee");
+
+    let (status, ended) = send(
+        &service,
+        &format!("/api/v1/users/{}/deactivate", cook.id),
+        &boss.token,
+        None,
+        json!({ "step_up": key.step_up(&owner).await }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert_eq!(waiting(&service, &boss.token).await, Vec::<Value>::new());
+}
+
+/// Only another holder can reset a holder of the ops account, so only a holder is told.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_report_of_an_ops_holder_reaches_the_other_holder_alone(owner: PgPool) {
+    let (service, issuer) = router(&owner).await;
+    let boss = admin(&owner, &passkey_service(), &issuer, "Office Lead").await;
+    let holder = person(&owner, "First Holder", None).await;
+    let names = async |id: Uuid| {
+        sqlx::query("UPDATE users SET is_tenant_ops = true WHERE id = $1")
+            .bind(id)
+            .execute(&owner)
+            .await
+            .unwrap();
+    };
+    names(holder.id).await;
+    report(&service, &holder.sign_in_id).await;
+    assert_eq!(count(&owner, REPORTS, holder.id).await, 1);
+    assert_eq!(waiting(&service, &boss.token).await, Vec::<Value>::new());
+
+    names(boss.id).await;
+    assert_eq!(waiting(&service, &boss.token).await.len(), 1);
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_reset_follows_the_first_codes_rule_and_the_person_reads_who_did_it(owner: PgPool) {
     let (service, issuer) = router(&owner).await;
