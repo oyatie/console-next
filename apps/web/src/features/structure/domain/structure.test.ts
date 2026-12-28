@@ -68,6 +68,13 @@ describe("where the reader may change it", () => {
     expect(v.get("d2")).toEqual({ ok: true });
     expect(v.get("wx0")).toEqual({ ok: false, reason: "outOfReach" });
   });
+  test("a department whose changes are only proposed stays open, and takes no direct one", () => {
+    const s = tree();
+    const mark = (x: OrgStructureNode): OrgStructureNode => ({ ...x, can_manage: false, can_propose: ["d1", "d11"].includes(x.id), children: x.children.map(mark) });
+    const built = buildStructure({ ...s, phase: "OPERATING", can_manage: false, entities: s.entities.map(mark) });
+    expect([...built.byId.values()].filter(movable).map((x) => [x.id, x.byProposal])).toEqual([["d1", true], ["d11", true]]);
+    expect(built.byId.get("w1")).toMatchObject({ locked: true, byProposal: false });
+  });
   test("the order of departments takes the whole chart, that of workplaces their legal entity", () => {
     const one = told("OPERATING", ["w1", "d1", "d11", "d2"]);
     expect(orderStep(one, one.byId.get("d2")!, -1)).toBeUndefined();

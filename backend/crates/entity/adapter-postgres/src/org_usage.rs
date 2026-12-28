@@ -139,9 +139,21 @@ pub(crate) fn dissolve_refusal(u: &Usage, operating: bool, routed: bool) -> Opti
 
 /// An active department (a workplace's own unit ends with the workplace).
 pub(crate) async fn department(tx: &mut Tx<'_>, id: Uuid) -> Result<Head, PgEntityError> {
+    let head = department_or_dissolved(tx, id).await?;
+    if head.active() {
+        return Ok(head);
+    }
+    Err(Refusal::not_found("org_unit_not_found").into())
+}
+
+/// [`department`], or one that was dissolved.
+pub(crate) async fn department_or_dissolved(
+    tx: &mut Tx<'_>,
+    id: Uuid,
+) -> Result<Head, PgEntityError> {
     let head = org_tree::head(tx, id)
         .await?
-        .filter(Head::active)
+        .filter(|head| head.active() || head.kind() != "site")
         .ok_or_else(|| Refusal::not_found("org_unit_not_found"))?;
     if head.kind() == "site" {
         return Err(

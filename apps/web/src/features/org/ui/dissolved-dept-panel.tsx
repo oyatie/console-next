@@ -41,9 +41,9 @@ export function DissolvedDeptPanel({
   onClose: () => void;
   readOnly?: boolean;
 }) {
-  // Its end options say by its own place whether the reader may change it.
+  // Its end options say by its own place whether the reader may open it again; nothing is offered before they do.
   const end = useQuery(unitEndQuery(unit.id)).data;
-  const canEdit = useUnitEdit(setup, readOnly || end?.can_manage === false);
+  const canEdit = useUnitEdit(setup, readOnly || !end?.can_manage);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const detail = useQuery(get("/api/v1/org-units/{id}", { params: { path: { id: unit.id } } }));
   const revisions = detail.data?.revisions ?? [];

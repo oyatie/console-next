@@ -34,6 +34,7 @@ impl Tree {
             scheduled_by: None,
             changed_after: false,
             can_manage: false,
+            can_propose: false,
             // One department kind (decisions #18); a pre-0262 `team` reads as a department.
             kind: if unit.kind == "site" {
                 "SITE"

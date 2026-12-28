@@ -70,6 +70,13 @@ test.each([true, false])("a department outside the reader's right offers no chan
   expect(html).toContain("부서장 없음");
 });
 
+test("a right that names one department keeps every change that is proposed, and offers no direct one", () => {
+  const html = renderToStaticMarkup(<UnitEdit.Provider value><DeptPanel place={{ ...place, whole: false, node: { ...node, can_manage: false, can_propose: true } }} setup={false} onClose={() => undefined} /></UnitEdit.Provider>);
+  expect((html.match(/id="act-dept-[a-z-]+"/g) ?? []).sort()).toEqual(["add", "delete", "merge", "move-row", "rename"].map((act) => `id="act-dept-${act}"`));
+  expect(html).toContain(t("orgUnit.act.dissolve"));
+  expect(html).not.toContain('aria-disabled="true"');
+});
+
 test("department order is offered with a right over the whole chart only", () => {
   const more: Node = { ...child, id: "second", name: "생산팀" };
   const at = (whole?: boolean) => renderToStaticMarkup(<UnitEdit.Provider value><DeptPanel place={{ ...place, whole, node: { ...node, can_manage: true, children: [child, more] } }} setup={false} onClose={() => undefined} /></UnitEdit.Provider>);

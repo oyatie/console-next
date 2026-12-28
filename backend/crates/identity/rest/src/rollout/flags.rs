@@ -14,7 +14,7 @@ use axum::response::IntoResponse;
 use console_kernel_core::AuditAction;
 use console_kernel_core::AuditEvent;
 use console_kernel_core::TraceContext;
-use console_platform_authz::{Feature, Principal, permit_organization};
+use console_platform_authz::{Feature, Principal, permit_company_wide};
 use console_platform_db::DbError;
 use console_platform_db::with_audits;
 use console_platform_request_context::current_org;
@@ -29,7 +29,7 @@ pub(crate) async fn update_console_rollout_org_flag(
 ) -> Result<impl IntoResponse, RestError> {
     let principal = resolve_request_principal(&state, principal, &headers).await?;
     // The switch is one for everybody in the company, so a right over a part of it is not enough.
-    permit_organization(&principal, Feature::RoleManage).map_err(RestError::from_kernel)?;
+    permit_company_wide(&principal, Feature::RoleManage).map_err(RestError::from_kernel)?;
     let org = current_org()?;
     let actor = principal.user_id;
     let enabled = body.enabled;

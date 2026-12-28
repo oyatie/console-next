@@ -16,6 +16,11 @@ export type Place = {
 };
 export type Located = (Place & { kind: "entity" | "workplace" | "dept" }) | undefined;
 
+/** Whether the reader may change `n` at all, directly or by proposing it; yes where the server does not say. */
+export const changeable = (n: Node) => n.can_manage !== false || n.can_propose === true;
+/** The reader may propose its changes only: its code, its head and its deletion are direct changes. */
+export const byProposal = (n: Node) => n.can_manage === false && n.can_propose === true;
+
 /** Every node by id, with its place. A workplace is also found by its own org unit's id (the old chart's SITE). */
 export function placesOf(s: Structure): Map<string, Place> {
   const out = new Map<string, Place>();

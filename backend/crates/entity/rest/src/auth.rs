@@ -367,4 +367,4 @@ pub(crate) use placement::placement_writer;
 
 #[path = "auth_units.rs"]
 mod units;
-pub(crate) use units::{mark_chart, unit_manager};
+pub(crate) use units::{mark_chart, mark_proposals, unit_manager};

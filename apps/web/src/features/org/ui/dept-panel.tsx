@@ -15,7 +15,7 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { UnitHistory } from "./unit-history";
 import { historyLines } from "../domain/tree";
 import { unitsQuery } from "../../../reference/org/api";
-import { depts, direct, type Place } from "../../../reference/org/domain/structure";
+import { changeable, depts, direct, type Place } from "../../../reference/org/domain/structure";
 import { DeptActionSection } from "./dept-actions";
 import { DeptDetails } from "./dept-details";
 import { OrderButtons } from "../../../reference/org/ui/order-buttons";
@@ -38,7 +38,7 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
   const orgChrome = useReleaseToggle("org-chrome");
   const n = place.node;
   // The server says by the department's own place whether its reader may change it.
-  const locked = readOnly || n.can_manage === false;
+  const locked = readOnly || !changeable(n);
   const canEdit = useUnitEdit(setup, locked);
   const detail = useQuery(get("/api/v1/org-units/{id}", { params: { path: { id: n.id } } }));
   const units = useQuery(unitsQuery);
@@ -93,7 +93,7 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
             { label: t("orgUnit.fact.place"), value: <>{place.entity.name} · {place.workplace?.name} <Muted>{t("orgUnit.fact.derived")}</Muted></> },
             {
               label: t("orgUnit.fact.head"),
-              value: h ? <>{h.name}{h.concurrent && ` ${t("orgUnit.head.concurrent")}`}{h.since && <Muted> · {t("orgUnit.head.since", { date: fmtDate(h.since) })}</Muted>}</> : <><Chip tone="warn">{t("structure.head.missing")}</Chip>{!locked && <Button variant="ghost" id="act-dept-head" onClick={() => void navigate({ search: s => ({ ...s, sel: n.id, act: "dept-head" }) })}>{t("structure.head.appoint")}</Button>}</>,
+              value: h ? <>{h.name}{h.concurrent && ` ${t("orgUnit.head.concurrent")}`}{h.since && <Muted> · {t("orgUnit.head.since", { date: fmtDate(h.since) })}</Muted>}</> : <><Chip tone="warn">{t("structure.head.missing")}</Chip>{!locked && n.can_manage !== false && <Button variant="ghost" id="act-dept-head" onClick={() => void navigate({ search: s => ({ ...s, sel: n.id, act: "dept-head" }) })}>{t("structure.head.appoint")}</Button>}</>,
             },
             { label: t("orgUnit.fact.code"), value: n.code ? <bdi className="num">{n.code}</bdi> : <Muted>{t("orgUnit.code.none")}</Muted> },
             { label: t("orgUnit.fact.since"), value: <><bdi className="num">{since ? fmtDate(since) : "—"}</bdi>{!readOnly && <> <Muted>{t("orgStructure.corOnly")}</Muted></>}</> },

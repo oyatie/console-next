@@ -4,6 +4,7 @@ import { entityNames } from "../../../reference/entity/domain/names";
 // Only what the server serves is carried (CS-BE: a department's dated head and code, the server's sibling order, a
 // workplace's kind, a legal entity's unplaced count); a workplace's manager is not served (spec §3 C), so nothing here invents it.
 import type { LegalEntity, OrgStructure, OrgStructureNode } from "@console/api/pending";
+import { byProposal, changeable } from "../../../reference/org/domain/structure";
 import { todayKst } from "../../../lib/pure/today";
 
 export type Kind = "tenant" | "entity" | "site" | "dept";
@@ -48,6 +49,8 @@ export type ChartNode = {
   changedAfter?: boolean;
   /** The reader may not change it (the server says so by the record's own place), so no view offers to. */
   locked?: boolean;
+  /** They may propose its changes only, so nothing offers a direct one. */
+  byProposal?: boolean;
   diffMarks?: readonly ("new" | "moved" | "renamed" | "gone")[];
 };
 
@@ -101,7 +104,8 @@ export function buildStructure(s: OrgStructure, entities: readonly LegalEntity[]
       version: src.version,
       scheduledBy: src.scheduled_by ?? undefined,
       changedAfter: src.changed_after ?? false,
-      locked: src.can_manage === false || (batches && kind === "dept"),
+      locked: !changeable(src) || (batches && kind === "dept"),
+      byProposal: byProposal(src),
       unitId: kind === "dept" ? src.id : (src.org_unit_id ?? undefined),
       entityId: kind === "entity" ? src.id : parent.entityId,
       siteId: kind === "site" ? src.id : parent.siteId,

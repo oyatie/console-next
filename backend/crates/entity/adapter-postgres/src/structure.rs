@@ -130,6 +130,7 @@ async fn build(
                 scheduled_by: None,
                 changed_after: false,
                 can_manage: false,
+                can_propose: false,
                 kind: "WORKPLACE",
                 id: w.id,
                 name: w
@@ -173,6 +174,7 @@ async fn build(
             scheduled_by: None,
             changed_after: false,
             can_manage: false,
+            can_propose: false,
             kind: "LEGAL_ENTITY",
             id: e.id,
             name,

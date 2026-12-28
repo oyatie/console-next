@@ -11,6 +11,9 @@ pub struct OrgStructureNode {
     pub changed_after: bool,
     /// Whether the reader may change this record itself: its place, seen from their own right.
     pub can_manage: bool,
+    /// Whether the reader may propose a change of this record: where they may change it themself, and at or under a
+    /// department their right names, which opens no direct change.
+    pub can_propose: bool,
     pub kind: &'static str,
     pub id: Uuid,
     pub name: String,

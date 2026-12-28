@@ -6,7 +6,7 @@ import { t } from "@console/i18n";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { focusSoon } from "../../../lib/react/announce";
 import { Button } from "../../../ui/button/button";
-import type { Place } from "../../../reference/org/domain/structure";
+import { byProposal, changeable, type Place } from "../../../reference/org/domain/structure";
 import { SetupDelete, useUnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { DeptNameInline } from "../../../reference/org/ui/dept-name-inline";
 import { Actions, Sec } from "../../../reference/org/ui/panel-shell";
@@ -19,9 +19,9 @@ const route = getRouteApi("/app/org");
 /** The actions of a department with its details (`children`): all where its reader may change it, else only the registration, if theirs. */
 export function DeptActionSection({ place, setup, children }: { place: Place; setup: boolean; children: ReactNode }) {
   const registers = useCan()("employee_directory_manage", "all");
-  const mine = place.node.can_manage !== false;
+  const mine = changeable(place.node);
   if (!mine && !registers) return null;
-  return <Sec id="dept-actions" title={t("orgStructure.tab.actions")}><DeptActions place={place} setup={setup} registers={registers} />{mine && children}</Sec>;
+  return <Sec id="dept-actions" title={t("orgStructure.tab.actions")}><DeptActions place={place} setup={setup} registers={registers} />{place.node.can_manage !== false && children}</Sec>;
 }
 
 /**
@@ -31,7 +31,8 @@ export function DeptActionSection({ place, setup, children }: { place: Place; se
  */
 export function DeptActions({ place, setup, registers }: { place: Place; setup: boolean; registers: boolean }) {
   // What the server says of the department's own place; in setup moving and merging are batches, for a company-wide right.
-  const mine = place.node.can_manage !== false;
+  const mine = changeable(place.node);
+  const proposes = byProposal(place.node);
   const canEdit = useUnitEdit(setup, !mine);
   const moves = mine && (!setup || canEdit);
   const navigate = route.useNavigate();
@@ -40,14 +41,14 @@ export function DeptActions({ place, setup, registers }: { place: Place; setup: 
   const go = (act: "dept-add" | "dept-rename" | "dept-delete" | "dept-dissolve" | "dept-merge") => navigate({ search: (s) => ({ ...s, act }) });
   const ending = useQuery(unitEndQuery(n.id));
   const end = ending.data;
-  const endLabel = !end ? "crud.unit.end" : end.delete.allowed ? "orgUnit.act.delete" : "orgUnit.act.dissolve";
+  const endLabel = proposes ? "orgUnit.act.dissolve" : !end ? "crud.unit.end" : end.delete.allowed ? "orgUnit.act.delete" : "orgUnit.act.dissolve";
   // org-06: after go-live a used department closes through the one dissolution sheet (members, sub-department, grants, head), not two.
   // org-02: a unit held by an open change links to it, where it can be finished, moved or cancelled. The change is looked up
   // after go-live whatever the end read says first (its members' refusal outranks the open change there).
   const open = useQuery({ ...changesByStatusQuery(OPEN_CHANGE_STATUSES, { limit: 200 }), enabled: !setup });
   const blocking = end?.held_by ?? open.data?.items.find((c) => c.target.kind === "ORG_UNIT" && c.target.ref === n.id);
   const locked = Boolean(blocking) || end?.dissolve.refusal === "org_unit_change_open" || end?.delete.refusal === "org_unit_change_open";
-  const governedEnd = !setup && !!end && !end.delete.allowed && !locked;
+  const governedEnd = !setup && (proposes || (!!end && !end.delete.allowed)) && !locked;
   // In setup the structure page decides from fresh end options: at once with an undo, or this department's end sheet.
   const erase = useContext(SetupDelete);
   const onEnd = setup && erase ? () => erase(n.id) : () => go(governedEnd ? "dept-dissolve" : "dept-delete");
@@ -65,7 +66,7 @@ export function DeptActions({ place, setup, registers }: { place: Place; setup: 
       <div><Button variant="ghost" id="act-dept-move-row" className={css.actBtn} onClick={() => navigate({ to: "/org/move", search: { ids: n.id } })}><CornerDownRight size={16} aria-hidden />{t("orgUnit.act.move")}</Button></div>
       <div><Button variant="ghost" id="act-dept-merge" className={css.actBtn} onClick={() => go("dept-merge")}><GitMerge size={16} aria-hidden />{t("orgUnit.act.merge")}</Button></div>
       </>}
-      {mine && !locked && <div>{end || ending.isError ? (
+      {mine && !locked && <div>{proposes || end || ending.isError ? (
         <Button variant="ghost" id="act-dept-delete" className={`${css.actBtn} ${css.danger}`} onClick={onEnd}>
           <Trash2 size={16} aria-hidden />{t(endLabel)}
         </Button>

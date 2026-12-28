@@ -91,7 +91,7 @@ export function RegistryView({ s, cmd, sel, onSelect, onVisibleRows, find: q = "
       cell: (n) =>
         n.kind === "entity" ? (n.reps ? t("structure.node.reps", { name: n.reps.first, more: n.reps.more }) : none)
         : n.kind === "site" ? <WorkplaceHeadCell n={n} readOnly={s.readOnly || n.locked} quiet={compact} />
-        : n.kind === "dept" ? <HeadCell n={n} readOnly={s.readOnly || n.locked} quiet={compact} />
+        : n.kind === "dept" ? <HeadCell n={n} readOnly={s.readOnly || n.locked || n.byProposal} quiet={compact} />
         : none,
     },
     { id: "people", card: "fact", width: 142, header: t("structure.list.people"), cell: (n) => <span className="num">{unitCounts(n)}</span> },

@@ -12,7 +12,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { applySetup, STRUCTURE_READS } from "../../../reference/org/api";
 import { bulkPlan, type Resolution } from "../domain/bulk-move";
-import { collapse, descendants, targetsFor, unitIdOf, type Node } from "../../../reference/org/domain/structure";
+import { changeable, collapse, descendants, targetsFor, unitIdOf, type Node } from "../../../reference/org/domain/structure";
 import { BulkMoveTable } from "./bulk-move-table";
 import { useEiUnit } from "../../../reference/entity/ui/use-ei-unit";
 import { GovernFields } from "./govern-fields";
@@ -87,7 +87,7 @@ export function BulkMovePage() {
       entity={entity}
       show={showTarget}
       selectable={canDraft}
-      why={(n) => excluded.has(n.id) ? t("bulkMove.addTaken") : here(n) ? t("orgUnit.target.here") : n.can_manage === false ? t("structure.drop.outOfReach") : undefined}
+      why={(n) => excluded.has(n.id) ? t("bulkMove.addTaken") : here(n) ? t("orgUnit.target.here") : !changeable(n) ? t("structure.drop.outOfReach") : undefined}
       right={(n) => (n.kind === "WORKPLACE" ? t("orgUnit.target.depts", { count: descendants(n).length }) : "")}
       workplaces
       value={to}

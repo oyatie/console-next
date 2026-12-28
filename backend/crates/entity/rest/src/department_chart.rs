@@ -39,12 +39,13 @@ pub(crate) async fn read(
         let options = crate::asof::validated(state, &actor, query.parse()).await?;
         let mut tree = state.store.org_structure_at(&actor, options).await?;
         auth::mark_chart(&gate, &mut tree);
+        auth::mark_proposals(state, &gate.principal, &mut tree).await?;
         return Ok((gate.principal, tree));
     }
     let actor = auth::actor_of(&principal);
     let options = crate::asof::validated(state, &actor, query.parse()).await?;
     let (org, user) = (principal.org_id, *principal.user_id.as_uuid());
-    let chart = with_org_snapshot::<_, _, PgEntityError>(state.store.pool(), org, move |tx| {
+    let mut chart = with_org_snapshot::<_, _, PgEntityError>(state.store.pool(), org, move |tx| {
         Box::pin(async move {
             let pairs = load_facts(tx, org, user)
                 .await?
@@ -57,5 +58,6 @@ pub(crate) async fn read(
         })
     })
     .await?;
+    auth::mark_proposals(state, &principal, &mut chart).await?;
     Ok((principal, chart))
 }

@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Who may change a department directly: `org_unit_manage`, and where it counts.
 
+use std::collections::HashSet;
+
 use axum::http::HeaderMap;
+use console_entity_adapter_postgres::PgEntityError;
 use console_entity_application::{Actor, EntityScope, OrgStructure, OrgStructureNode};
-use console_kernel_core::KernelError;
+use console_kernel_core::{KernelError, TenantPhase};
+use console_platform_authz::access::NodeKind;
 use console_platform_authz::cedar_pbac::actions::org_unit_manage;
+use console_platform_authz::cedar_pbac::visible::load_facts;
 use console_platform_authz::{AuthorizationResource, Feature, Principal};
+use console_platform_db::with_org_conn;
 use uuid::Uuid;
 
 use super::{Gate, Result, actor_of, principal, with_key};
@@ -67,4 +73,43 @@ pub(crate) fn mark_chart(gate: &Gate, chart: &mut OrgStructure) {
         }
     }
     mark_units(&mut chart.unplaced, units_at(&[]));
+}
+
+/// Marks the records of `chart` whose change `principal` may propose. A right that names a department opens no direct
+/// change, only proposals there and under it: the same live grants the proposal itself is admitted by.
+pub(crate) async fn mark_proposals(
+    s: &EntityRestState,
+    principal: &Principal,
+    chart: &mut OrgStructure,
+) -> Result<()> {
+    // Before go-live a department changes directly or not at all.
+    if chart.read.read_only || chart.phase != TenantPhase::Operating.as_str() {
+        return Ok(());
+    }
+    let feature = Feature::OrgChangeDraft;
+    let mut proposes = HashSet::new();
+    if principal.support.is_none()
+        && (principal.scopes_for(feature)).any(|held| held.kind == NodeKind::Department)
+    {
+        let (org, user) = (principal.org_id, *principal.user_id.as_uuid());
+        let units = with_org_conn::<_, _, PgEntityError>(s.store.pool(), org, move |tx| {
+            Box::pin(async move {
+                Ok(load_facts(tx, org, user)
+                    .await?
+                    .permitted_department_placements(feature.as_str())
+                    .map_err(|_| KernelError::unavailable("chart authorization unavailable"))?)
+            })
+        })
+        .await?;
+        proposes.extend(units.into_iter().map(|(unit, _)| unit));
+    }
+    fn mark(nodes: &mut [OrgStructureNode], proposes: &HashSet<Uuid>) {
+        for node in nodes {
+            node.can_propose = node.can_manage || proposes.contains(&node.id);
+            mark(&mut node.children, proposes);
+        }
+    }
+    mark(&mut chart.entities, &proposes);
+    mark(&mut chart.unplaced, &proposes);
+    Ok(())
 }

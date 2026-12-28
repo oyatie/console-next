@@ -16,6 +16,8 @@ mod kept_documents;
 mod rows;
 #[path = "support/http.rs"]
 mod support;
+#[path = "rights_that_work/what_the_page_is_told.rs"]
+mod what_the_page_is_told;
 #[path = "rights_that_work/where_a_move_ends.rs"]
 mod where_a_move_ends;
 #[path = "rights_that_work/where_a_unit_lies.rs"]

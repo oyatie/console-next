@@ -14,7 +14,9 @@ use crate::command::{Outcome, claim, finish};
 use crate::org_batch::BatchMode;
 use crate::org_tree;
 use crate::org_units::OrgUnitSetupWritePort;
-use crate::org_usage::{department, dissolve_refusal, erase_refusal, refuse, usage};
+use crate::org_usage::{
+    department, department_or_dissolved, dissolve_refusal, erase_refusal, refuse, usage,
+};
 use crate::{Admitted, PgEntityError, PgEntityStore, audit, read_phase};
 
 /// One way to end the unit: offered, or refused with a stable code.
@@ -93,7 +95,8 @@ impl PgEntityStore {
     }
 
     /// Which way the department `id` ends (deletion or abolition), and why the
-    /// other is not offered.
+    /// other is not offered. One that was dissolved ends no more; its answer still
+    /// says who may open it again.
     ///
     /// # Errors
     /// `org_unit_not_found`, `site_is_a_workplace`, or database faults.
@@ -118,7 +121,9 @@ impl PgEntityStore {
                     .await?;
                 }
                 let phase = read_phase(tx, false).await?;
-                let head = department(tx, id).await?;
+                let head = department_or_dissolved(tx, id).await?;
+                // What both ends answer for one that has ended already.
+                let ended = (!head.active()).then_some("org_unit_not_found");
                 let u = usage(tx, id).await?;
                 let operating = phase == TenantPhase::Operating;
                 let routed = operating
@@ -131,8 +136,10 @@ impl PgEntityStore {
                     name: head.name().to_owned(),
                     version: head.version,
                     phase: phase.as_str(),
-                    delete: EndOffer::from(erase_refusal(&u)),
-                    dissolve: EndOffer::from(dissolve_refusal(&u, operating, routed)),
+                    delete: EndOffer::from(ended.or_else(|| erase_refusal(&u))),
+                    dissolve: EndOffer::from(
+                        ended.or_else(|| dissolve_refusal(&u, operating, routed)),
+                    ),
                     members: u.members,
                     people_ever: u.people_ever,
                     units: i64::try_from(u.units.len()).unwrap_or(i64::MAX),

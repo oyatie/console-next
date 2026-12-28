@@ -8,7 +8,7 @@ use console_platform_authz::Principal;
 use console_platform_authz::Role;
 use console_platform_authz::account_scope;
 use console_platform_authz::authorize;
-use console_platform_authz::permit_organization;
+use console_platform_authz::permit_company_wide;
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
@@ -33,7 +33,7 @@ pub(crate) fn authorize_user_write(
 
     if !elevated_role_changes.is_empty() {
         // These roles reach the whole company, and so must the right to take them away.
-        return permit_organization(principal, Feature::ElevatedRoleGrant)
+        return permit_company_wide(principal, Feature::ElevatedRoleGrant)
             .map_err(|_| RestError::forbidden("not allowed to change elevated roles"));
     }
 
