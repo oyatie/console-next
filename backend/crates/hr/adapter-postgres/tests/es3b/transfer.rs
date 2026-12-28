@@ -33,6 +33,31 @@ async fn leave_and_transfers_are_setup_records_in_setup(pool: PgPool) {
     );
 }
 
+/// A name the legal entity was given ahead of its day reaches its people with the run of that day.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_name_dated_ahead_reaches_the_people_on_its_day(pool: PgPool) {
+    let f = fixture(pool, true).await;
+    let (entity, w) = f.entity(1).await;
+    f.place(entity, w[0]).await;
+    for (version, from, name) in [(1, HIRE, "Co"), (2, day(0).as_str(), "New Co")] {
+        seed(&f.owner, f.org, format!(
+            "INSERT INTO legal_entity_revisions (org_id,legal_entity_id,version,command_id,effective_from,name,change_mode,reason_code,payload_digest,settings_snapshot) \
+             VALUES ('{}','{entity}',{version},gen_random_uuid(),'{from}','{name}','MIGRATION','TEST',sha256('x'::bytea),'{{}}')",
+            f.org
+        )).await;
+    }
+    let company = async || -> String {
+        sqlx::query_scalar("SELECT company FROM employees WHERE id = $1")
+            .bind(f.employee)
+            .fetch_one(&f.owner)
+            .await
+            .unwrap()
+    };
+    assert_eq!(company().await, "Co");
+    f.hr.apply_due(today()).await.unwrap();
+    assert_eq!(company().await, "New Co");
+}
+
 /// A transfer recorded while nobody had decided the legal entity, undone after it was: the person
 /// keeps the name of where they work and never goes back to "undecided".
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -57,14 +82,14 @@ async fn an_undone_transfer_never_makes_the_legal_entity_undecided_again(pool: P
         ))
         .await
         .unwrap();
-    company("주식회사 한빛").await;
+    company("Hanbit Co").await;
     f.rescind(&moved).await;
     let kept: String = sqlx::query_scalar("SELECT company FROM employees WHERE id = $1")
         .bind(f.employee)
         .fetch_one(&f.owner)
         .await
         .unwrap();
-    assert_eq!(kept, "주식회사 한빛");
+    assert_eq!(kept, "Hanbit Co");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

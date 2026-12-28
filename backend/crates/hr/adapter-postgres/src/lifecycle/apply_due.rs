@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use super::audit::scheduled_lifecycle_audit;
 use super::classification::resolve_kept_status;
+use super::company_names::refresh_company_names;
 use super::hooks::LIFECYCLE_HOOKS;
 use super::prepare::resolve_lifecycle_target;
 use super::record::{apply_lifecycle_head, promote_from_title};
@@ -72,6 +73,9 @@ impl HrService {
                 Err(error) => {
                     tracing::warn!(org = %org, error = %error.message, "placement routing repair failed; retrying next run")
                 }
+            }
+            if let Err(error) = refresh_company_names(pool, org).await {
+                tracing::warn!(org = %org, error = %error.message, "company names not refreshed; retrying next run");
             }
             let today = today.clone();
             let due: Vec<(Uuid, Uuid, String, String)> =
