@@ -42479,6 +42479,7 @@ components:
           - period_unlock
           - grant_notice
           - account_security
+          - ops_handover
           - account_binding_review
           - payroll_sole_holder_review
           - bank_account_sole_holder_review
@@ -63776,6 +63777,24 @@ components:
           maxItems: 2
           items:
             $ref: '#/components/schemas/OpsHolderSummary'
+        candidates:
+          type: array
+          description: Who the only holder can name as the second one. Absent for anybody else and when there are two.
+          items:
+            type: object
+            required:
+            - account_id
+            - display_name
+            - sign_in_id
+            properties:
+              account_id:
+                $ref: '#/components/schemas/Uuid'
+              display_name:
+                type: string
+              sign_in_id:
+                type:
+                - string
+                - 'null'
     OpsEquipmentStatus:
       type: object
       required:
@@ -69694,6 +69713,9 @@ components:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
           $ref: '#/components/schemas/Timestamp'
+        ops_handover_due:
+          type: boolean
+          description: The last holder of the company's ops account leaves and nobody else is named yet.
         removable:
           type: boolean
           description: The guarded removal predicate, identical to the command.
@@ -74509,6 +74531,7 @@ components:
                 - account_link.refuse.review_stale
                 - account_link.refuse.review_ineligible
                 - account_link.refuse.identity_unbound
+                - account_link.refuse.employee_left
                 - passkey_step_up_required
                 - not_found
                 - unauthorized

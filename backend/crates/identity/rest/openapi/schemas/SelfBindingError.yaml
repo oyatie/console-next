@@ -18,6 +18,7 @@ properties:
           - account_link.refuse.review_stale
           - account_link.refuse.review_ineligible
           - account_link.refuse.identity_unbound
+          - account_link.refuse.employee_left
           - passkey_step_up_required
           - not_found
           - unauthorized

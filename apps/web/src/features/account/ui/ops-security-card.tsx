@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
-import { isMessageId, t } from "@console/i18n";
+import { t } from "@console/i18n";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { PasskeyError } from "../../../lib/react/passkey-error";
@@ -15,24 +15,16 @@ import { Dialog } from "../../../ui/dialog";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { SelectField } from "../../../ui/select/select-field";
 import {
-  activeGrantsQuery,
-  candidateUsersQuery,
-  designateOpsHolder,
   opsHoldersQuery,
   recoveryStatusQuery,
   regenerateMyRecoveryCodes,
   releaseSelfOpsHolder,
   saveMyRecoveryContact,
 } from "../api";
+import { OpsDesignate, ownCode } from "./ops-designate";
 import { useOpsGroupInvitesItem } from "./ops-group-invites";
 import s from "./account.module.css";
-
-const ownCode = (code: string | undefined) => {
-  const key = code ? `account.opsSecurity.code.${code}` : "";
-  return key && isMessageId(key) ? t(key) : undefined;
-};
 
 export function OpsSecurityBody({ myId }: { myId: string }) {
   const consentId = useId();
@@ -42,11 +34,8 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
   const [modal, setModal] = useState<"contact" | "designate" | "release" | null>(null);
   const [contactVal, setContactVal] = useState("");
   const [consent, setConsent] = useState<string[]>([]);
-  const [candidateId, setCandidateId] = useState<string | null>(null);
   const [releaseReason, setReleaseReason] = useState("");
   const [issuedCodes, setIssuedCodes] = useState<string[] | null>(null);
-  const usersQ = useQuery({ ...candidateUsersQuery, enabled: modal === "designate" });
-  const grantsQ = useQuery({ ...activeGrantsQuery, enabled: modal === "designate" });
 
   const saveContact = useCommand({
     run: () => saveMyRecoveryContact(contactVal.trim()),
@@ -67,25 +56,6 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
   });
 
   const holders = opsQ.data?.holders ?? [];
-  const holderIds = new Set(holders.map((h) => h.account_id));
-  const grantRows = Array.isArray(grantsQ.data) ? grantsQ.data : [];
-  const grantedIds = new Set(grantRows.map((g) => g.account_id));
-  const candidates = (usersQ.data?.items ?? []).filter(
-    (u) => u.is_active && !u.is_tenant_ops && !holderIds.has(u.id) && u.has_passkey && !grantedIds.has(u.id),
-  );
-  const selectedCandidate = candidates.find((c) => c.id === candidateId);
-
-  const designate = useCommand({
-    run: () => designateOpsHolder(candidateId!),
-    invalidates: ["/api/v1/access/ops", "/api/v1/auth/recovery/status", "/api/v1/directory", "/api/v1/users"],
-    onSuccess: () => {
-      const targetName = personName(selectedCandidate?.display_name);
-      setModal(null);
-      setCandidateId(null);
-      announce(t("account.opsSecurity.designated", { name: targetName }));
-    },
-  });
-
   const release = useCommand({
     run: () => releaseSelfOpsHolder(releaseReason),
     invalidates: ["/api/v1/access/ops", "/api/v1/auth/recovery/status", "/api/v1/users/me", "/api/v1/access/me"],
@@ -214,33 +184,15 @@ export function OpsSecurityBody({ myId }: { myId: string }) {
       )}
 
       {modal === "designate" && (
-        <Dialog open title={t("account.opsSecurity.designateTitle")} onClose={() => setModal(null)} dismissable={!designate.isPending}>
-          <div className="form">
-            {candidates.length === 0 ? (
-              <p className="muted">{t("account.opsSecurity.designateNone")}</p>
-            ) : (
-              <SelectField
-                label={t("account.opsSecurity.designatePick")}
-                placeholder={t("account.opsSecurity.designatePick")}
-                options={candidates.map((c) => ({
-                  id: c.id,
-                  label: c.sign_in_id ? `${personName(c.display_name)} (${c.sign_in_id})` : personName(c.display_name),
-                }))}
-                value={candidateId}
-                onChange={(v) => setCandidateId(v || null)}
-              />
-            )}
-            {selectedCandidate && (
-              <p className="muted">{t("account.opsSecurity.designateConsequence", { name: personName(selectedCandidate.display_name) })}</p>
-            )}
-            <PasskeyError error={designate.error} own={ownCode} />
-            <div className="form__actions">
-              <Button onClick={() => setModal(null)} disabled={designate.isPending}>{t("common.back")}</Button>
-              <Button variant="primary" disabled={designate.isPending || !candidateId} onClick={() => designate.mutate(undefined)}>
-                <KeyRound size={16} aria-hidden /> {t("account.opsSecurity.designateCommit")}
-              </Button>
-            </div>
-          </div>
+        <Dialog open title={t("account.opsSecurity.designateTitle")} onClose={() => setModal(null)}>
+          <OpsDesignate
+            candidates={opsQ.data?.candidates ?? []}
+            onBack={() => setModal(null)}
+            onDone={(name) => {
+              setModal(null);
+              announce(t("account.opsSecurity.designated", { name }));
+            }}
+          />
         </Dialog>
       )}
 

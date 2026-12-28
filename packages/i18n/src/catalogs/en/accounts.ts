@@ -96,7 +96,9 @@ export const enAccounts = {
   "accounts.reset.own": "You cannot reset your own passkeys · register a new passkey on another device first",
   "accounts.reset.ownFix": "Register a passkey under My account",
   "accounts.code.last_sign_in_path": "You cannot reset your own passkeys: the passkey you are signed in with would be gone. Register a new passkey on another device first (My account → Passkeys), then delete the lost device’s passkey there.",
-  "accounts.ops.exitNote": "This person uses the ops account · the ops account stays after the exit · change the employee it is linked to under People → Accounts → Ops account → Link employee",
+  "accounts.ops.exitNote": "Holds the ops account · that ends with the last working day · if nobody else holds it, the login stays until the next holder is named",
+  "accounts.ops.handover": "Your last working day is over. Once you name the next holder, this login closes.",
+  "accounts.ops.handover.done": "{name} is the new ops account holder. This login closes shortly.",
   // AUTH-ID (decisions #33)
   "accounts.signInId": "Sign-in ID",
   "accounts.signInId.copy": "Copy sign-in ID",

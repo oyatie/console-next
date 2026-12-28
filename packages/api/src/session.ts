@@ -93,6 +93,7 @@ export class ApiError extends Error {
     const e = (body as { error?: ErrorBody } | null)?.error;
     const request = requests.get(res);
     if (res.status === 403 && e?.code === "privacy_consent_required" && (!request || request.principal === session.principal)) session.setConsentAccepted(false);
+    if (res.status === 403 && e?.code === "owner_handover_only" && (!request || request.principal === session.principal)) session.setHandover();
     return new ApiError(res.status, e?.code ?? `http_${res.status}`, e?.message ?? res.statusText, e?.reasons, e?.operation_id ?? res.headers.get("operation-id") ?? undefined, Boolean(e?.message), e?.refusals, {
       traceId: e?.trace_id,
       supportRef: e?.support_ref,
@@ -122,6 +123,7 @@ export const setAcceptLanguage = (tag: string) => void (acceptLanguage = tag);
 export const languageHeader = () => acceptLanguage;
 let passkeySetupRequired = false;
 let privacyConsentAccepted = false;
+let handoverOnly = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -228,6 +230,15 @@ export const session = {
     privacyConsentAccepted = accepted;
     emit();
   },
+  /** The server admits this session to naming the next holder of the ops account and to nothing else. */
+  get handover() {
+    return handoverOnly;
+  },
+  setHandover() {
+    if (handoverOnly) return;
+    handoverOnly = true;
+    emit();
+  },
   /** Tenant and account together own drafts and interrupted writes. */
   get principal() {
     return claims ? JSON.stringify([claims.org, claims.sub]) : null;
@@ -257,8 +268,10 @@ export const session = {
     return enrolling !== passkeySetupRequired ? "stale" : enrolling ? "enroll" : "app";
   },
   set(pair: TokenPair | null) {
+    const before = session.principal;
     accessToken = pair?.access_token ?? null;
     claims = decode(accessToken);
+    if (session.principal !== before) handoverOnly = false;
     passkeySetupRequired = pair?.requires_passkey_setup ?? false;
     privacyConsentAccepted = pair?.privacy_consent_accepted === true;
     lost = false;

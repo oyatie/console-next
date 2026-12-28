@@ -91,7 +91,7 @@ session.subscribe(() => {
   if ((signedIn && !session.token) || session.ended === IDLE_EXPIRED) pauseAutofill();
   signedIn = Boolean(session.token);
   const next = session.token ? (session.claims?.sub ?? null) : null;
-  const streams = next && session.stage === "app" && session.consentAccepted ? next : null;
+  const streams = next && session.stage === "app" && session.consentAccepted && !session.handover ? next : null;
   if (streams === streaming) return;
   streaming = streams;
   if (streams) {

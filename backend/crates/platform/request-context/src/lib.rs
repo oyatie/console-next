@@ -36,6 +36,8 @@ mod refusals;
 pub use refusals::record_refusal;
 pub mod error_i18n;
 mod error_response;
+mod handover;
+pub use handover::OWNER_HANDOVER_ROUTES;
 mod idle;
 mod principal;
 pub mod privacy;

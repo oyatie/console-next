@@ -23,12 +23,15 @@ pub(super) fn error_response_for(err: &RequestContextError) -> Response {
     let status = match err {
         RequestContextError::AccessScope(error)
             if error.kind == ErrorKind::Forbidden
-                && error.code == Some("privacy_consent_required") =>
+                && matches!(
+                    error.code,
+                    Some("privacy_consent_required" | "owner_handover_only")
+                ) =>
         {
             return (
                 StatusCode::FORBIDDEN,
                 Json(serde_json::json!({"error": {
-                    "code": "privacy_consent_required",
+                    "code": error.code,
                     "message": error.message,
                 }})),
             )

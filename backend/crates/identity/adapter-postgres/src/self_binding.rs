@@ -138,6 +138,7 @@ pub async fn bind_in_tx(
                 .into(),
         );
     }
+    crate::users::leaver::refuse_leaver_tx(tx, org, employee).await?;
     let record =
         crate::self_binding_prepare::record_in_tx(tx, org, actor, employee, confirmed_name).await?;
     let key = SettingKey::ReviewSoleHolderExceptionDue;

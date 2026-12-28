@@ -29525,6 +29525,12 @@ export interface components {
             display_name: string;
             max_holders: number;
             holders: components["schemas"]["OpsHolderSummary"][];
+            /** @description Who the only holder can name as the second one. Absent for anybody else and when there are two. */
+            candidates?: {
+                account_id: components["schemas"]["Uuid"];
+                display_name: string;
+                sign_in_id: string | null;
+            }[];
         };
         OpsEquipmentStatus: {
             /** Format: int32 */
@@ -32628,6 +32634,8 @@ export interface components {
             group_name: string | null;
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
+            /** @description The last holder of the company's ops account leaves and nobody else is named yet. */
+            ops_handover_due?: boolean;
             /** @description The guarded removal predicate, identical to the command. */
             removable?: boolean;
             /** @enum {string|null} */
@@ -34741,7 +34749,7 @@ export interface components {
         SelfBindingError: {
             error: {
                 /** @enum {string} */
-                code: "step_up_required" | "step_up_failed" | "account_link.refuse.solo_ineligible" | "account_link.refuse.employee_taken" | "account_link.refuse.not_own_record" | "account_link.refuse.withdraw_ineligible" | "account_link.refuse.review_stale" | "account_link.refuse.review_ineligible" | "account_link.refuse.identity_unbound" | "passkey_step_up_required" | "not_found" | "unauthorized" | "unavailable" | "internal";
+                code: "step_up_required" | "step_up_failed" | "account_link.refuse.solo_ineligible" | "account_link.refuse.employee_taken" | "account_link.refuse.not_own_record" | "account_link.refuse.withdraw_ineligible" | "account_link.refuse.review_stale" | "account_link.refuse.review_ineligible" | "account_link.refuse.identity_unbound" | "account_link.refuse.employee_left" | "passkey_step_up_required" | "not_found" | "unauthorized" | "unavailable" | "internal";
                 message: string;
             };
         };

@@ -328,4 +328,25 @@ async fn tenant_list_reports_credential_facts_instead_of_active_flags(pool: PgPo
         .unwrap();
     assert_eq!(row["removable"], false);
     assert_eq!(row["removal_refusal"], "tenant_has_data");
+    assert_eq!(row["ops_handover_due"], false);
+
+    // The only holder of its ops account leaves: we see it before nobody can sign in there any more.
+    sqlx::query(
+        "WITH job AS (INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, \
+              source_key, employment_status, exit_date, exit_on) \
+              VALUES ($1, 'Co', 'Holder', 'f', 's', 1, 'holder', 'EXITED', '2099-12-31', '2099-12-31') RETURNING id) \
+         UPDATE users SET employee_id = (SELECT id FROM job) WHERE org_id = $1 AND is_tenant_ops",
+    )
+    .bind(tenant.organization.id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, body) = get(&h.service(), "/api/platform/orgs", &token).await;
+    let row = body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == tenant.organization.id.to_string())
+        .unwrap();
+    assert_eq!(row["ops_handover_due"], true);
 }

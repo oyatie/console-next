@@ -92,6 +92,7 @@ export const enHome = {
   "home.inbox.reason.contract_renewal": "A contract is approaching its end date",
   "home.inbox.reason.period_unlock": "An unlock request is awaiting review",
   "home.inbox.reason.unplaced": "No workplace",
+  "home.inbox.reason.ops_handover": "The last holder is leaving",
   "home.inbox.open": "Open",
   "home.inbox.place": "Place",
   "home.inbox.foldCount": "{kind} · {count, number} items",

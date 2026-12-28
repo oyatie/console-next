@@ -10,6 +10,8 @@
 mod after_the_last_day;
 #[path = "support/go_live.rs"]
 mod go_live;
+#[path = "exit_access/jobs_and_owners.rs"]
+mod jobs_and_owners;
 
 use std::collections::BTreeSet;
 

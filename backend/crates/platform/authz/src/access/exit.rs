@@ -6,9 +6,11 @@
 use console_kernel_core::{
     AuditAction, AuditEvent, KernelError, OrgId, Timestamp, TraceContext, UserId,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
+
+use super::leaver::{end_holding_tx, other_holder_stays_tx, work_day};
 
 fn db(err: sqlx::Error) -> KernelError {
     KernelError::internal(format!("access revocation failed: {err}"))
@@ -42,7 +44,9 @@ pub struct CredentialSweep {
 }
 
 /// Delete every passkey of `user` and revoke every refresh-token family and
-/// token. Idempotent. `reason` is recorded on both events; no `actor` is the daily run.
+/// token, and the sign-in code nobody used yet: an account opened again later
+/// must not revive a code from before. Idempotent. `reason` is recorded on
+/// both events; no `actor` is the daily run.
 ///
 /// # Errors
 /// A query failure; the caller rolls back.
@@ -62,6 +66,16 @@ pub async fn sweep_credentials_tx(
             .await
             .map_err(db)?
             .rows_affected();
+    sqlx::query(
+        "UPDATE auth_bootstrap_credentials SET revoked_at = $2, revoked_reason = $3
+          WHERE user_id = $1 AND consumed_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(*user.as_uuid())
+    .bind(at)
+    .bind(reason)
+    .execute(tx.as_mut())
+    .await
+    .map_err(db)?;
     let revoked_families = sqlx::query(
         "UPDATE auth_refresh_token_families SET revoked_at = $2, revoked_reason = $3
           WHERE user_id = $1 AND revoked_at IS NULL",
@@ -122,22 +136,48 @@ async fn bump_session_generation(
     Ok(())
 }
 
+/// End every grant of `account` at `ends_at`; one that would only start later ends as it begins and never counts.
+/// None is revoked: that is final, and an exit can be taken back. Each is returned with both its ends for the receipt.
+async fn end_grants(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    account: Uuid,
+    ends_at: Timestamp,
+) -> Result<Vec<Value>, KernelError> {
+    sqlx::query_scalar(
+        "WITH before AS (SELECT id, valid_to, GREATEST($3, valid_from + interval '1 microsecond') AS ends
+              FROM access_grants WHERE org_id = $1 AND account_id = $2 AND status IN ('ACTIVE', 'PENDING') FOR UPDATE)
+         UPDATE access_grants g SET valid_to = before.ends FROM before
+          WHERE g.org_id = $1 AND g.id = before.id AND (g.valid_to IS NULL OR g.valid_to > before.ends)
+          RETURNING jsonb_build_object('id', g.id, 'valid_to_before', before.valid_to, 'valid_to', g.valid_to)",
+    )
+    .bind(org.as_uuid())
+    .bind(account)
+    .bind(ends_at)
+    .fetch_all(tx.as_mut())
+    .await
+    .map_err(db)
+}
+
 /// What an exit did to the leaver's account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExitRevocation {
     /// The account linked to the employee, if any.
     pub account: Option<Uuid>,
-    /// Grants whose end moved to `ends_at` (or that were revoked, not yet begun).
-    pub grants_ended: u64,
+    /// Grants whose end moved.
+    pub grants_ended: usize,
     /// The account is suspended now (its end has passed).
     pub suspended: bool,
+    /// Nobody can sign in as the leaver any more.
+    pub over: bool,
 }
 
 /// End the access of the account linked to `employee` at `ends_at`: every
-/// active or pending grant ends by then (one that would only start later is revoked), and
+/// active or pending grant ends by then, and
 /// when `ends_at` is not in the future the account is suspended with its
-/// passkeys and sessions. The tenant's ops account is never suspended (lockout
-/// invariant): its sessions end and a vendor handover is needed.
+/// passkeys and sessions. A holder of the tenant's ops account loses that too,
+/// unless no other holder stays (lockout invariant): then only the sessions
+/// end, and the account opens nothing but naming the next holder.
 ///
 /// # Errors
 /// A query failure; the caller rolls the exit back.
@@ -163,43 +203,31 @@ pub async fn revoke_privileged_access(
             account: None,
             grants_ended: 0,
             suspended: false,
+            over: true,
         };
         return Ok((none, Vec::new()));
     };
+    let last_holder = is_ops
+        && is_active
+        && !other_holder_stays_tx(tx, *org.as_uuid(), account, work_day(now)).await?;
     let user = UserId::from_uuid(account);
-    let not_begun = sqlx::query(
-        // The table wants a name; when the daily run ends it, the audit event says so.
-        "UPDATE access_grants SET status = 'REVOKED', revoked_by = COALESCE($3, granted_by), revoked_at = $5
-          WHERE org_id = $1 AND account_id = $2 AND status IN ('ACTIVE', 'PENDING') AND valid_from >= $4",
-    )
-    .bind(org.as_uuid())
-    .bind(account)
-    .bind(actor.map(|actor| *actor.as_uuid()))
-    .bind(ends_at)
-    .bind(now)
-    .execute(tx.as_mut())
-    .await
-    .map_err(db)?
-    .rows_affected();
-    let shortened = sqlx::query(
-        "UPDATE access_grants SET valid_to = $3
-          WHERE org_id = $1 AND account_id = $2 AND status IN ('ACTIVE', 'PENDING')
-            AND (valid_to IS NULL OR valid_to > $3)",
-    )
-    .bind(org.as_uuid())
-    .bind(account)
-    .bind(ends_at)
-    .execute(tx.as_mut())
-    .await
-    .map_err(db)?
-    .rows_affected();
+    let grants = end_grants(tx, org, account, ends_at).await?;
 
     let trace = TraceContext::generate();
     let mut events = Vec::new();
     let due = ends_at <= now;
-    let suspended = due && is_active && !is_ops;
+    let suspended = due && is_active && !last_holder;
     if due {
-        if !is_ops && is_active {
+        if is_ops && !last_holder {
+            end_holding_tx(tx, org, account, true, "EXIT", now).await?;
+            events.push(
+                user_event("ops_holder.release", actor, user, &trace, now, org)?.with_snapshots(
+                    None,
+                    Some(json!({ "released_user_id": account, "release_reason": "EXIT" })),
+                ),
+            );
+        }
+        if suspended {
             sqlx::query("UPDATE users SET is_active = false WHERE org_id = $1 AND id = $2")
                 .bind(org.as_uuid())
                 .bind(account)
@@ -207,9 +235,7 @@ pub async fn revoke_privileged_access(
                 .await
                 .map_err(db)?;
         }
-        // The ops holder keeps the account (lockout invariant) and its
-        // passkeys; its sessions end until the vendor handover.
-        if is_ops {
+        if last_holder {
             sqlx::query(
                 "UPDATE auth_refresh_token_families SET revoked_at = $2, revoked_reason = 'ops_holder_exit'
                   WHERE user_id = $1 AND revoked_at IS NULL",
@@ -227,23 +253,25 @@ pub async fn revoke_privileged_access(
         }
         bump_session_generation(tx, org, account, now).await?;
     }
-    let grants_ended = not_begun + shortened;
     events.push(
         user_event("user.access.end_on_exit", actor, user, &trace, now, org)?.with_snapshots(
             Some(json!({ "is_active": is_active })),
             Some(json!({
                 "employee_id": employee,
                 "ends_at": ends_at,
-                "grants_ended": grants_ended,
+                "grants_ended": grants.len(),
+                "grants": &grants,
                 "suspended": suspended,
-                "ops_handover_required": is_ops,
+                "ops_holding_ended": due && is_ops && !last_holder,
+                "ops_handover_required": last_holder,
             })),
         ),
     );
     let done = ExitRevocation {
         account: Some(account),
-        grants_ended,
+        grants_ended: grants.len(),
         suspended,
+        over: !is_active || suspended,
     };
     Ok((done, events))
 }

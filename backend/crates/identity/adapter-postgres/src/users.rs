@@ -3,6 +3,7 @@ mod activate;
 pub mod create;
 mod deactivate;
 mod directory;
+pub(crate) mod leaver;
 pub(crate) mod read;
 pub(crate) mod rows;
 pub(crate) mod rows_batch;

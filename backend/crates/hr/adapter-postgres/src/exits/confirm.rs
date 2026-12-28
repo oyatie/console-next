@@ -6,7 +6,9 @@ use console_hr_domain::text::normalize_optional_limited_text;
 use console_identity_application::{RevokeMode, access_end};
 use console_kernel_core::{AuditEvent, KernelError, OrgId, Resolved, UserId};
 use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind, PasskeyService};
-use console_platform_authz::access::revoke_privileged_access;
+use console_platform_authz::access::{
+    last_shift_open_tx, other_job_tx, revoke_privileged_access, work_day,
+};
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
 use console_settings_adapter_postgres::{approval_routes_in_tx, resolve_in_tx};
@@ -17,6 +19,7 @@ use time::{Date, OffsetDateTime, macros::format_description};
 use uuid::Uuid;
 
 use crate::authz::{HqSecondPerson, authorize_hr_case, exit_hq_second_person};
+use crate::cases::observe;
 use crate::corrections::refusal;
 use crate::digest::sha256_hex;
 use crate::exits::audit::exit_case_audit_event;
@@ -203,9 +206,6 @@ impl HrService {
             };
             upsert_exit_settlement_package(tx, org_uuid, case_id, body.settlement_input.clone())
                 .await?;
-            if !body.hq_confirmation {
-                crate::cases::observe::access(tx, org, actor, case_id, &mut events).await?;
-            }
             let exit_case = load_exit_case_by_id(tx, org_uuid, case_id).await?;
             let event = exit_case_audit_event(
                 actor,
@@ -241,7 +241,7 @@ impl HrService {
     }
 }
 
-/// End access at the instant configured for the validated reason class.
+/// End access at the instant configured for the validated reason class, and tick the step only when it has ended.
 async fn end_leaver_access(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -250,6 +250,21 @@ async fn end_leaver_access(
     involuntary: bool,
 ) -> Result<Vec<AuditEvent>, HrError> {
     let now = OffsetDateTime::now_utc();
+    let (org_id, employee) = (*org.as_uuid(), context.employee_id);
+    let exit_date = Date::parse(
+        &context.effective_exit_date,
+        format_description!("[year]-[month]-[day]"),
+    )
+    .map_err(|_| HrError::from_kernel(KernelError::internal("exit date is not a date")))?;
+    let today = work_day(now);
+    let after = exit_date.next_day().unwrap_or(exit_date).max(today);
+    if other_job_tx(tx, org_id, employee, after)
+        .await
+        .map_err(HrError::from_kernel)?
+    {
+        observe::access_stays(tx, org_id, context.id).await?;
+        return Ok(Vec::new());
+    }
     let key = if involuntary {
         SettingKey::ExitAccessRevokeModeInvoluntary
     } else {
@@ -265,15 +280,24 @@ async fn end_leaver_access(
         })) => RevokeMode::from_code(code),
         _ => RevokeMode::OnConfirm,
     };
-    let exit_date = Date::parse(
-        &context.effective_exit_date,
-        format_description!("[year]-[month]-[day]"),
-    )
-    .map_err(|_| HrError::from_kernel(KernelError::internal("exit date is not a date")))?;
-    let ends_at = access_end(mode, exit_date, now);
-    let (_, events) =
-        revoke_privileged_access(tx, org, context.employee_id, ends_at, Some(actor), now)
+    // The last night is still worked: the daily run ends the login after it.
+    if mode == RevokeMode::EndOfExitDate
+        && last_shift_open_tx(tx, org_id, employee)
             .await
-            .map_err(HrError::from_kernel)?;
+            .map_err(HrError::from_kernel)?
+        && exit_date < today
+    {
+        return Ok(Vec::new());
+    }
+    let ends_at = access_end(mode, exit_date, now);
+    let (done, mut events) = revoke_privileged_access(tx, org, employee, ends_at, Some(actor), now)
+        .await
+        .map_err(HrError::from_kernel)?;
+    if done.account.is_none() {
+        events.push(observe::access_checked(org, actor, context.id)?);
+    }
+    if let Some(event) = events.last().filter(|_| done.over) {
+        observe::access_ended(tx, org_id, employee, *event.id.as_uuid()).await?;
+    }
     Ok(events)
 }

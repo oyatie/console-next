@@ -53,6 +53,13 @@ pub(crate) async fn with_request_line<F: Future>(line: RequestLine, fut: F) -> F
         .await
 }
 
+/// Method and path of the in-flight request, if it came in through the ingress.
+pub(crate) fn request_line() -> Option<(String, String)> {
+    REQUEST_LINE
+        .try_with(|line| (line.method.clone(), line.path.clone()))
+        .ok()
+}
+
 /// Reuse only the same account's read snapshot; writes keep their live loaders.
 pub fn current_access_snapshot(org: OrgId, actor: Uuid) -> Option<Arc<AccessSnapshot>> {
     if !REQUEST_LINE

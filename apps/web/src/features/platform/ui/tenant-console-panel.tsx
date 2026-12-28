@@ -8,6 +8,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { useOnline } from "../../../lib/react/use-online";
 import { Button } from "../../../ui/button/button";
+import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { EnumValue } from "../../../ui/enum-value";
 import { KeyValue, type KeyValueItem } from "../../../ui/key-value/key-value";
@@ -117,6 +118,7 @@ export function TenantConsolePanel({
           <>
             <EnumValue e={TENANT_STATUS} value={org.status} />
             {org.lifecycle ? <EnumValue e={TENANT_LIFECYCLE} value={org.lifecycle} /> : null}
+            {org.ops_handover_due ? <Chip tone="warn">{t("tenants.panel.handoverDue")}</Chip> : null}
           </>
         }
         actions={
