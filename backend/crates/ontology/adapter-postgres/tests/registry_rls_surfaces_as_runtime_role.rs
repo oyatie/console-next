@@ -110,7 +110,7 @@ async fn release_advisory_gate(mut conn: PoolConnection<Postgres>, key: i64) {
 }
 
 async fn advisory_waiter_count(owner_pool: &PgPool) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+    sqlx::query_scalar("SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")
         .fetch_one(owner_pool)
         .await
         .unwrap()

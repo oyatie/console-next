@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { checkRouteBudgets as checkRoutes, checkSignInBudget, checkInitialBudget, INITIAL_BUDGET_KB, DEFAULT_BUDGET_FILE } from "./check-bundle.mjs";
+import { checkRouteBudgets as checkRoutes, checkSignInBudget, checkInitialBudget, checkLockedPageHidden, INITIAL_BUDGET_KB, DEFAULT_BUDGET_FILE } from "./check-bundle.mjs";
 
 describe("check-bundle budgets (JRN-FIRSTPAINT / J-HP-4)", () => {
   const lists = ["src/routes/org-tabs.tsx", "src/features/org/ui/org-changes.tsx", "src/features/org-bulk/ui/history-page.tsx"];
@@ -66,6 +66,20 @@ describe("check-bundle budgets (JRN-FIRSTPAINT / J-HP-4)", () => {
       }
       const result = checkRouteBudgets(mock.dist, { list: { budget_kb: 1, routes: [route, roster, consoleRoster] } });
       assert.deepEqual(result.failures.map(failure => failure.route), [route, consoleRoster]);
+    } finally { mock.cleanup(); }
+  });
+
+  it("refuses a build whose guard lost the rule that hides a locked page", () => {
+    const mock = createMockDist();
+    try {
+      mock.dynamic("src/auth/IdleGuard.tsx", "idle.js");
+      assert.throws(() => checkLockedPageHidden(mock.dist), /behind its lock/);
+      mock.manifest["src/auth/IdleGuard.tsx"].css = ["assets/idle.css"];
+      mock.dynamic("src/auth/Login.tsx", "login.js");
+      writeFileSync(path.join(mock.assets, "idle.css"), "._offline{position:fixed}");
+      assert.throws(() => checkLockedPageHidden(mock.dist), /behind its lock/);
+      writeFileSync(path.join(mock.assets, "idle.css"), "html:is([data-locked],[data-asking]) body{opacity:0}");
+      checkLockedPageHidden(mock.dist);
     } finally { mock.cleanup(); }
   });
 

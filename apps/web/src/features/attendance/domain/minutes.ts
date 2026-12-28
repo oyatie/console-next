@@ -5,6 +5,10 @@
 export type Window = { start: number; end: number };
 export type Shift = Window & { breaks: Window[] };
 
+const DASH = /[~\u{2010}-\u{2015}\u{2053}\u{2212}\u{223c}\u{301c}\u{3030}\u{fe58}\u{fe63}\u{ff0d}\u{ff5e}]/gu;
+/** NFKC (full-width 18：00, decomposed Hangul), every dash as `-`, inner spaces collapsed. */
+export const normalise = (raw: string) => raw.normalize("NFKC").replace(DASH, "-").replace(/\s+/g, " ").trim();
+
 /**
  * "9", "09", "9:30", "0930", "18:00", "24:00" → minutes of the day, or null. Never guesses past 24:00: a night
  * shift's end is read by `endOf`, which rolls a time not after the start into the next day.

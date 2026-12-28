@@ -2,10 +2,10 @@
 import { modulesQuery } from "../../../reference/onboarding/api";
 import { moduleReady, PERSONAL_LOCATION_MODULE } from "../../../reference/onboarding/domain/modules";
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
-import { Banknote, CalendarDays, ChevronRight, Clock, FileText, LayoutDashboard, LogOut, ShieldCheck } from "lucide-react";
+import { Banknote, CalendarDays, ChevronRight, Clock, FileText, LayoutDashboard, ShieldCheck } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
 import type { ReadState } from "../../../lib/react/query-view";
@@ -23,7 +23,6 @@ import {
   myAccessLogQuery,
   myLeaveSummaryQuery,
   myPayslipDocsQuery,
-  signOutHere,
   tenantRecoveryQuery,
   type InboxDocSummary,
   type Me,
@@ -40,6 +39,7 @@ import { MeCertificatesSheet } from "./me-certificates-sheet";
 import { HubIdentity } from "./me-identity";
 import { MePayslipSheet } from "./me-payslip-sheet";
 import { SelfEditableBody } from "./me-self-edit";
+import { SignOut } from "./sign-out";
 import s from "./account.module.css";
 
 function formatPayslipMeta(doc: InboxDocSummary): string {
@@ -62,7 +62,6 @@ export function MeConsole({
   locale: ReactNode;
   singleKeys: ReactNode;
 }) {
-  const nav = useNavigate();
   const c = claims();
   const vendor = Boolean(c?.platform);
   const u = me.data;
@@ -183,11 +182,7 @@ export function MeConsole({
     {
       key: "profile",
       title: t("account.profile"),
-      action: (
-        <Button size="sm" variant="secondary" className={s.actionBtn} onClick={async () => (await signOutHere(), nav({ to: "/login" }))}>
-          <LogOut size={16} aria-hidden /> {t("account.logout.here")}
-        </Button>
-      ),
+      action: <SignOut />,
       children: <div className={s.pad}><KeyValue items={accountItems} /></div>,
     },
     { key: "passkeys", title: t("account.passkeys"), titleId: "acct-passkeys", action: passkeysUI.addButton, children: passkeysUI.body },

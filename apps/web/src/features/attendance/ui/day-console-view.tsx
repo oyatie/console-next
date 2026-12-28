@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useLocation } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
+import { Ahead } from "../../../lib/react/part";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
 import { modHint } from "../../../lib/mod-hint";
 import { todayKst } from "../../../lib/pure/today";
@@ -20,6 +21,7 @@ import { dayBoardQuery, treeQuery } from "../api";
 import { dateText, refusalText, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
+import { parts } from "./attendance-parts";
 import { addDays, isDate, nextMonday, parseTyped } from "../../../ui/date/days";
 import { typedProblem } from "../../../ui/date/date-text";
 import { DayConsoleBody } from "./day-console-body";
@@ -233,8 +235,9 @@ export function DayConsoleView() {
           </div>
         ) : undefined,
       }}
-      overlays={
-        assign ? (
+      overlays={<>
+        <Ahead of={parts} />
+        {assign ? (
           <Suspense fallback={null}>
             <PersonScheduleSheet
               target={assign}
@@ -253,8 +256,8 @@ export function DayConsoleView() {
               onImported={r => setNote(t("attendance.punchImport.appliedReceipt", { saved: r.imported_cells }))}
             />
           </Suspense>
-        ) : undefined
-      }
+        ) : null}
+      </>}
       statusSegments={
         board.data
           ? [

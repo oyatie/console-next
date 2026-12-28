@@ -62,6 +62,7 @@ use crate::recovery::redeem_recovery;
 use crate::recovery::start_recovery_challenge;
 use crate::recovery::upsert_contact;
 use crate::token::logout::logout;
+use crate::token::logout::logout_everywhere;
 use crate::token::refresh::refresh_token;
 use axum::Router;
 use axum::routing::delete;
@@ -89,6 +90,7 @@ pub const PRIVACY_CONSENT_STATUS_PATH: &str = "/api/v1/auth/privacy-consent/stat
 pub const PRIVACY_CONSENT_ACCEPT_PATH: &str = "/api/v1/auth/privacy-consent/accept";
 pub const TOKEN_REFRESH_PATH: &str = "/api/v1/auth/token/refresh";
 pub const LOGOUT_PATH: &str = "/api/v1/auth/logout";
+pub const LOGOUT_EVERYWHERE_PATH: &str = "/api/v1/auth/logout-everywhere";
 pub const RECOVERY_STATUS_PATH: &str = "/api/v1/auth/recovery/status";
 pub const RECOVERY_CONTACT_PATH: &str = "/api/v1/auth/recovery/contact";
 pub const RECOVERY_CODES_GENERATE_PATH: &str = "/api/v1/auth/recovery/codes/generate";
@@ -122,6 +124,7 @@ pub const AUTH_ROUTE_PATHS: &[&str] = &[
     PRIVACY_CONSENT_ACCEPT_PATH,
     TOKEN_REFRESH_PATH,
     LOGOUT_PATH,
+    LOGOUT_EVERYWHERE_PATH,
     RECOVERY_STATUS_PATH,
     RECOVERY_CONTACT_PATH,
     RECOVERY_CODES_GENERATE_PATH,
@@ -182,6 +185,7 @@ pub fn router(state: AuthRestState) -> Router {
         .route(PRIVACY_CONSENT_ACCEPT_PATH, post(accept_privacy_consent))
         .route(TOKEN_REFRESH_PATH, post(refresh_token))
         .route(LOGOUT_PATH, post(logout))
+        .route(LOGOUT_EVERYWHERE_PATH, post(logout_everywhere))
         .route(RECOVERY_STATUS_PATH, get(recovery_status))
         .route(RECOVERY_CONTACT_PATH, put(upsert_contact))
         .route(RECOVERY_CODES_GENERATE_PATH, post(generate_codes))

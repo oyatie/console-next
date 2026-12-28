@@ -125,12 +125,9 @@ export const numberMatchQuery = (number: string) => get("/api/v1/employees/by-nu
 export const changeEmployeeNumber = (id: string, body: components["schemas"]["EmployeeNumberChangeRequest"]) =>
   pinned(employeeRecord(id), body.expected_updated_at, ["employee_number"], (at) =>
     unwrap(api.POST("/api/v1/employees/{id}/employee-number", { params: { path: { id } }, body: { ...body, expected_updated_at: at } })));
-/** One workplace's people by status (the register's counts), optionally evaluated as of a date. */
-export const workplaceCountsQuery = (workplaceId?: string, status?: ("ACTIVE" | "ON_LEAVE" | "EXITED")[], asOf?: string) =>
-  get("/api/v1/employees/facets", { params: { query: { ...(workplaceId && { workplace_id: workplaceId }), ...(status && { status }), ...(asOf && { as_of: asOf }) } } });
-/** The first lines of one workplace's register, for its preview (the file itself is the server's). */
-export const registerPreviewQuery = (workplaceId: string, asOf?: string) =>
-  get("/api/v1/employees", { params: { query: { workplace_id: workplaceId, status: ["ACTIVE", "ON_LEAVE"], ...(asOf && { as_of: asOf }), limit: 10 } } });
+/** Every workplace's people of these statuses, counted. */
+export const workplaceCountsQuery = (status: ("ACTIVE" | "ON_LEAVE" | "EXITED")[]) =>
+  get("/api/v1/employees/facets", { params: { query: { status } } });
 
 type PhotoType = components["schemas"]["EmployeePhotoUpload"]["content_type"];
 /**

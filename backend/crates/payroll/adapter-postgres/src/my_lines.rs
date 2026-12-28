@@ -9,7 +9,16 @@ pub struct MyPayrollLinePage {
     pub offset: i64,
 }
 
-/// Read own readiness after the caller's Cedar decision in this transaction.
+/// The lines of `$1` whose payslip was issued. Nobody sees a run they are on before that, not even that it exists.
+macro_rules! issued_lines {
+    () => {
+        "FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id = l.run_id \
+         WHERE l.employee_id = $1 AND EXISTS (SELECT 1 FROM payroll_payslip_deliveries d \
+           WHERE (d.org_id, d.run_id, d.line_id) = (l.org_id, l.run_id, l.id))"
+    };
+}
+
+/// Read the time of the caller's own issued payslips, after their Cedar decision in this transaction.
 pub async fn list_my_lines_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     employee_id: Uuid,
@@ -18,14 +27,13 @@ pub async fn list_my_lines_in_tx(
 ) -> Result<MyPayrollLinePage, PgPayrollError> {
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = offset.unwrap_or(0).max(0);
-    let total: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM payroll_draft_lines WHERE employee_id = $1")
-            .bind(employee_id)
-            .fetch_one(tx.as_mut())
-            .await?;
+    let total: i64 = sqlx::query_scalar(concat!("SELECT COUNT(*) ", issued_lines!()))
+        .bind(employee_id)
+        .fetch_one(tx.as_mut())
+        .await?;
 
-    // Readiness projection: hours + *_source_present. Never SELECT *_won.
-    let rows = sqlx::query(
+    // Hours + *_source_present. Never SELECT *_won.
+    let rows = sqlx::query(concat!(
         r#"
             SELECT r.id AS run_id, r.period_start, r.period_end, r.status AS run_status,
                    l.calculation_status,
@@ -38,13 +46,10 @@ pub async fn list_my_lines_in_tx(
                    COALESCE(l.leave_used_exact, l.leave_used)::float8 AS leave_used,
                    COALESCE(l.leave_remaining_exact, l.leave_remaining)::float8 AS leave_remaining,
                    l.gross_pay_source_present, l.net_pay_source_present
-            FROM payroll_draft_lines l
-            JOIN payroll_draft_runs r ON r.id = l.run_id
-            WHERE l.employee_id = $1
-            ORDER BY r.period_start DESC, r.period_end DESC, l.id DESC
-            LIMIT $2 OFFSET $3
             "#,
-    )
+        issued_lines!(),
+        " ORDER BY r.period_start DESC, r.period_end DESC, l.id DESC LIMIT $2 OFFSET $3",
+    ))
     .bind(employee_id)
     .bind(limit)
     .bind(offset)
