@@ -2,7 +2,7 @@
 //! K1 ACCOUNT-LINK-GUARD: the frozen employee-binding request, its independent approval and notices.
 
 use crate::policy::versions::bump_subject_version_tx;
-use crate::users::leaver::refuse_leaver_tx;
+use crate::users::leaver::{refuse_former_login_tx, refuse_leaver_tx};
 use crate::users::rows::fetch_user_tx;
 use crate::{PgOrgError, PgOrgStore};
 use console_identity_application::{UpdateUserCommand, UserSummary, user_audit_event};
@@ -80,6 +80,7 @@ impl PgOrgStore {
                 return Ok((AccountLinkOutcome { user: before, account_link: None }, vec![]));
             }
             if let Some(employee) = desired {
+                refuse_former_login_tx(tx, target).await?;
                 let exists: Option<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM employees WHERE org_id = $1 AND id = $2 FOR SHARE")
                     .bind(org.as_uuid()).bind(employee).fetch_optional(tx.as_mut()).await?;
                 if exists.is_none() { return Err(KernelError::validation("직원 기록을 찾을 수 없습니다").into()); }
