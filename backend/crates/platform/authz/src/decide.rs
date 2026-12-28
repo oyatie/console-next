@@ -137,6 +137,26 @@ pub fn authorize_capability(principal: &Principal, action: Action) -> Result<(),
     authorize_inner(principal, action, None, None)
 }
 
+/// Where the caller manages accounts (`UserManage`): a role over the caller's scope and every grant over its own.
+#[must_use]
+pub fn account_scope(principal: &Principal) -> BranchScope {
+    let manages = |level: PermissionLevel| level == PermissionLevel::Allow;
+    let by_role = principal
+        .roles
+        .iter()
+        .any(|role| manages(permission_for(*role, Feature::UserManage)));
+    let own = if by_role {
+        principal.branch_scope.clone()
+    } else {
+        BranchScope::none()
+    };
+    principal
+        .effective_feature_grants
+        .iter()
+        .filter(|grant| grant.feature == Feature::UserManage && manages(grant.permission))
+        .fold(own, |sum, grant| union_branches(&sum, &grant.branch_scope))
+}
+
 /// [`authorize_capability`] for accounts (`UserManage`), where grants for several companies add up. An account door
 /// reaches only where access management does, so nothing outside those grants opens; every other door asks one grant
 /// for the caller's whole scope.
@@ -144,21 +164,10 @@ pub fn authorize_capability(principal: &Principal, action: Action) -> Result<(),
 /// # Errors
 /// [`console_kernel_core::ErrorKind::Forbidden`] when the caller sees more than it manages accounts in.
 pub fn authorize_account_management(principal: &Principal) -> Result<(), KernelError> {
-    let action = Action::new(Feature::UserManage);
-    authorize_capability(principal, action).or_else(|refused| {
-        let managed = principal
-            .effective_feature_grants
-            .iter()
-            .filter(|grant| {
-                grant.feature == action.feature()
-                    && grant.permission.satisfies(action.required_permission())
-            })
-            .fold(BranchScope::none(), |sum, grant| {
-                union_branches(&sum, &grant.branch_scope)
-            });
+    authorize_capability(principal, Action::new(Feature::UserManage)).or_else(|refused| {
         if principal.support.is_none()
             && has_branch_scope(principal)
-            && managed.covers(&principal.branch_scope)
+            && account_scope(principal).covers(&principal.branch_scope)
         {
             Ok(())
         } else {
