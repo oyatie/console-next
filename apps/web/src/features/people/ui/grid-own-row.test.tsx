@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { refusedText } from "../present";
 import { GridDone } from "./grid-done";
 import { GridPreview } from "./grid-preview";
 
@@ -24,7 +25,7 @@ test("the check names the editor's own row as held for somebody else, not as an 
   const shown = check(HELD, STALE);
   expect(shown).toContain(`>${t("importChanges.ownRecord")}<`);
   expect(shown).toContain(t("bulkGrid.preview.rowsFilter.refused", { n: 1 }));
-  expect(shown).toContain(t("common.failed.code.stale_record"));
+  expect(shown).toContain(`${t("bulkGrid.wholeRow")} · ${refusedText("stale_record")}`);
 });
 
 test("the receipt says that the own row is still to be done by somebody else", () => {
