@@ -16,7 +16,11 @@ function restoreMain(key: string, top: number) {
     window.clearTimeout(timer);
     resize.disconnect();
     mutation.disconnect();
-    if (main) for (const event of events) main.removeEventListener(event, stop);
+    for (const event of events) document.removeEventListener(event, turned, true);
+  }
+  // From the start, not only once the page is complete: the reader may turn it before its last read lands.
+  function turned({ target }: Event) {
+    if (target instanceof Element && target.closest("#main")) stop();
   }
   function observe() {
     resize.disconnect();
@@ -30,7 +34,6 @@ function restoreMain(key: string, top: number) {
     main = next;
     mutation.disconnect();
     mutation.observe(main, { attributes: true, childList: true });
-    for (const event of events) main.addEventListener(event, stop);
     observe();
   }
   function apply() {
@@ -40,6 +43,7 @@ function restoreMain(key: string, top: number) {
     if (main.scrollTop === top) stop();
   }
   stopMainRestore = stop;
+  for (const event of events) document.addEventListener(event, turned, { capture: true, passive: true });
   mutation.observe(document.body, { attributes: true, attributeFilter: ["data-route-key", "data-route-ready"], childList: true, subtree: true });
   apply();
 }
@@ -53,8 +57,10 @@ export function useMainScrollRestoration(router: ReturnType<typeof useRouter>) {
     });
     const rendered = router.subscribe("onRendered", ({ fromLocation, toLocation }) => {
       if (!fromLocation || fromLocation.pathname === toLocation.pathname) return;
-      const key = toLocation.state["__TSR_key"];
-      if (key) restoreMain(key, mainPositions.get(key) ?? 0);
+      const key = toLocation.state["__TSR_key"], top = key && mainPositions.get(key);
+      if (key && top) return restoreMain(key, top);
+      stopMainRestore();
+      document.getElementById("main")?.scrollTo(0, 0);
     });
     return () => { beforeLoad(); rendered(); };
   }, [router]);
