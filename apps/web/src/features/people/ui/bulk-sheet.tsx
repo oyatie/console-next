@@ -118,9 +118,10 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
     code: codes && asks && (!d.code || (demotion && d.code !== DEMOTION_REASON)) ? t(demotion ? "lifecycle.promote.demotionMissing" : "reason.field.missing") : undefined,
     comment: asks && !d.comment.trim() ? t("bulk.reason.missing") : undefined,
   };
-  const missingCount = Object.values(missing).filter(Boolean).length;
+  const named = { targets: t("bulk.paste.label"), kind: t("bulk.kind"), unit: t("bulk.unit"), position: t("bulk.position"), date: t("bulk.date"), catalog: t("bulk.position"), code: t("lifecycle.reasonCode"), comment: t("bulk.reason") };
+  const waits = (Object.keys(named) as (keyof typeof named)[]).filter((k) => missing[k]).map((k) => named[k]);
   const hasTargets = paste ? resolved.lines.length > 0 : source.picked.size > 0;
-  const block = bulkBlock({ missingCount, errorLines, count, checking: (hasTargets && !resolved.ready) || !titlesQ.isSuccess, failed: resolved.failed, progress: resolved.progress });
+  const block = bulkBlock({ missing: waits, errorLines, count, checking: (hasTargets && !resolved.ready) || !titlesQ.isSuccess, failed: resolved.failed, progress: resolved.progress });
   const blockedWhy = block ? t(block.id, block.params) : null;
   const shown = (m: string | undefined) => (tried ? m : undefined);
 

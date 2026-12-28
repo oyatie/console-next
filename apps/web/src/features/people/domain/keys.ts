@@ -9,7 +9,6 @@ export const KEY_GROUPS: { id: string; keys: KeyEntry[] }[] = [
     keys: [
       { id: "move", keys: ["J", "K"] },
       { id: "select", keys: ["Space"] },
-      { id: "find", keys: ["/"] },
       { id: "peek", keys: ["Enter"] },
       { id: "open", keys: ["O"] },
     ],

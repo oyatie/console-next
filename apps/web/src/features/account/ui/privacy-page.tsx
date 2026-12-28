@@ -5,6 +5,7 @@ import { getRouteApi, Link, useParams } from "@tanstack/react-router";
 import type { PrivacyRightsReceipt } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
+import { jumpTo } from "../../../lib/react/announce";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { Button } from "../../../ui/button/button-base";
@@ -164,7 +165,7 @@ export function PrivacyRequests() {
                 if (search.view === "intake") {
                   void navigate({ search: { view: undefined }, replace: true, resetScroll: false });
                 }
-                document.getElementById(view.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                jumpTo(view.id);
               }}
             >
               {t(view.labelKey)}

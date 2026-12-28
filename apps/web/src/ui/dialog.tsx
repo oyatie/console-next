@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ModalOverlay, Dialog as AriaDialog, Heading, Modal } from "react-aria-components";
 import { useLiveHold } from "../lib/live/hold";
+import { FocusBack } from "./sheet/focus-back";
 
 /**
  * Confirmation, blocking errors and urgent notices only. Use SidePanel for a peek and Sheet for a command.
@@ -22,6 +23,7 @@ export function Dialog({ open, title, onClose, children, dismissable = true, rea
   return (
     <ModalOverlay className="overlay" isOpen={open} onOpenChange={(o) => !o && onClose()} isDismissable={dismissable} isKeyboardDismissDisabled={!dismissable}>
       <Modal className="dialog card" data-size={size}>
+        <FocusBack />
         <AriaDialog className={`dialog__body${read ? " dialog__body--read" : ""}`}>
           <Heading slot="title" className="panel__title">{title}</Heading>
           {children}

@@ -5,6 +5,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
+import { jumpTo } from "../../../lib/react/announce";
 import type { ReadState } from "../../../lib/react/query-view";
 import { Button, Form } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -289,7 +290,7 @@ export function EmployeePayConsole() {
             current={activeSection}
             onJump={(id) => {
               setActiveSection(id);
-              document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+              jumpTo(id);
             }}
           />
         ) : undefined

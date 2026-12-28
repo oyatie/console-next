@@ -6,6 +6,7 @@ import { Skeleton } from "../skeleton/skeleton";
 import { useLiveHold } from "../../lib/live/hold";
 import { useCurrentSheetDraft } from "./sheet-draft";
 import { useSheetDismiss } from "./sheet-dismiss";
+import { FocusBack } from "./focus-back";
 import { SheetReadContext } from "./read-context";
 import { LineStripContext } from "../../lib/react/line-strip-context";
 import { QueryState } from "../../lib/react/query-state";
@@ -60,6 +61,7 @@ function OpenSheet(p: Props) {
       isDismissable={false} isKeyboardDismissDisabled={Boolean(p.pending || (dirty && !armed))}
       onPointerDown={(event) => event.target === event.currentTarget && onBackdrop()}>
       <Modal ref={ref} className={s.sheet} data-size={p.size ?? "md"} data-sheet-layer>
+        <FocusBack />
         <Dialog className={s.dialog}>
           <div className={s.head}>
             <div className={s.titles}>

@@ -119,7 +119,7 @@ export const koExit: Record<keyof typeof enExit, string> = {
   "exit.follow": "지금 단계 보기",
   "exit.changed": "이 퇴직 건이 바뀌었을 수 있습니다 · 최신 내용 보기",
   "exit.draft": "작성하던 메모 · 복사할 수 있습니다",
-  "exit.acks": "확인 사항 · 모두 확인해야 기록됩니다",
+  "exit.acks": "확인 사항",
   "exit.hq.consequence": "{name}의 {date}자 퇴직을 본사에서 확인합니다. 인사 확인 뒤에는 퇴직 보고를 취소할 수 없고 사유를 남겨 반려할 수 있으며, 퇴직 정산 결재를 준비할 수 있습니다. 감사 기록에 남습니다.",
   "exit.hq.sameActor": "인사 확인자는 본사 확인을 할 수 없습니다. 다른 본사 확인 권한자가 확인합니다",
   "exit.hrConfirmed": "{name|을를} 퇴직 처리했습니다",

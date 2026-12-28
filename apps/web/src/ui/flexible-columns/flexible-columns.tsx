@@ -96,10 +96,10 @@ function ColumnPane({ kind, pane, paneRef, listRef, onCloseRequest, full, onFull
 }
 
 /** Shared list + record + optional related-record columns with URL-driven depth, J/K list-follow, splitter resize, and phone Back. */
-export function FlexibleColumns({ list, record, related, onSelect, onOpen, onFind, full, onFull }: {
+export function FlexibleColumns({ list, record, related, onSelect, onOpen, full, onFull }: {
   full?: boolean; onFull?: (on: boolean) => void;
   list: ReactNode; record?: FlexibleColumnPane | false | "" | null; related?: FlexibleColumnPane | false | "" | null;
-  onSelect?: (id: string) => void; onOpen?: (id: string) => void; onFind?: () => void;
+  onSelect?: (id: string) => void; onOpen?: (id: string) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -169,7 +169,6 @@ export function FlexibleColumns({ list, record, related, onSelect, onOpen, onFin
       if (!(target instanceof Node) || !root.contains(target)) return;
       if (e.key !== "Escape") disarm();
       if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key === "/" && onFind && !editable(target)) return void (e.preventDefault(), e.stopPropagation(), onFind());
       if (e.key !== "Escape" || (!openRelated && !openRecord) || editable(target)) return;
       if (target instanceof Element && (target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-sheet-layer], [data-escape-scope]') || popupOpen(target))) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"], dialog[open]')) return;
@@ -192,7 +191,7 @@ export function FlexibleColumns({ list, record, related, onSelect, onOpen, onFin
       document.removeEventListener("keydown", onKeyDown, true);
       root.removeEventListener("click", onClick, true);
     };
-  }, [closePane, onFind, openRecord, openRelated, full, onFull, closingKey, armedFor]);
+  }, [closePane, openRecord, openRelated, full, onFull, closingKey, armedFor]);
 
   return (
     <div ref={rootRef} className={s.columns} onChangeCapture={() => setArmedFor(null)} data-flexible-columns data-depth={depth} data-full={full && depth > 0 || undefined}>

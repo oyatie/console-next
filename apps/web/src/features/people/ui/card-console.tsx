@@ -5,7 +5,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
-import { focusSoon } from "../../../lib/react/announce";
+import { jumpTo as jumpToSection } from "../../../lib/react/announce";
 import { usePageActive } from "../../../lib/react/page-active";
 import type { ReadState } from "../../../lib/react/query-view";
 import { myAccessQuery } from "../../../reference/authz/api";
@@ -130,7 +130,7 @@ function ConsoleCardShell({
     void navigate({ to: "/people/$id", params: { id: other }, search: { tab: tab === "card" ? undefined : tab } });
   const jumpTo = (secId: string) => {
     setCurrent(secId);
-    focusSoon(secId);
+    jumpToSection(secId);
   };
 
   if (!d) {

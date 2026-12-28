@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { CornerDownRight, History } from "lucide-react";
 import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
-import { focusSoon } from "../../../lib/react/announce";
 import { OrgCanvas, type CanvasHandle } from "../../../ui/org-canvas/org-canvas";
 import { unzoomOf } from "../../../ui/org-canvas/use-view";
 import { Receipt } from "../../../ui/receipt/receipt";
@@ -137,7 +136,7 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
   }).slice(0, 1);
   const gestures: Gestures = { add: g.add, rename: g.rename, move: (n) => g.move(pickMoving(n)), remove: (n) => g.remove(n.kind === "site" ? [n] : pickMoving(n)), focusOn: g.focusOn, merge: g.merge, order: g.order, open: (n) => open(n) };
   const pickMoving = (n: ChartNode) => (c.sel.has(n.id) ? collapseSelection(s, c.sel).top : [n]).filter(movable);
-  const keys = useChartKeys(c, { ...gestures, open, menu: (n) => (setHover(n.id), setMenu(n.id)), find: () => focusSoon("structure-find") });
+  const keys = useChartKeys(c, { ...gestures, open, menu: (n) => (setHover(n.id), setMenu(n.id)) });
 
   // An org change made from the chart after go-live leaves its receipt in the same gutter (org-19).
   const note = useChangeNote();

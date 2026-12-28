@@ -141,6 +141,7 @@ export function MonthTab() {
     const { employee_id, work_date } = splitKey(key);
     setRange(at(employee_id, work_date));
   };
+  const monthGrid = () => document.querySelector<HTMLElement>('[role="grid"][aria-multiselectable="true"]');
   const saving = dock?.kind === "save" && drafts.length > 0 && !held;
   const saveWhy = !online ? t("attendanceRecords.save.offline") : null;
   const empty = grid.isSuccess && firstPage !== undefined && total === 0;
@@ -243,7 +244,9 @@ export function MonthTab() {
         title: t("attendanceRecords.save.title", { count: drafts.length }),
         meta: monthText(shown),
         onClose: closeDock,
-        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />,
+        takesFocus: true,
+        returnFocus: monthGrid,
+        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={(key) => (focusCell(key), monthGrid()?.focus({ preventScroll: true }))} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />,
       }
     : dock?.kind === "day"
       ? {
