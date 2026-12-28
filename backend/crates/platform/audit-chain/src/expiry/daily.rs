@@ -14,7 +14,8 @@ use super::{BATCH, empty_expired_rows};
 use crate::{AuditChainError, SealSigner};
 
 /// Rows a day, for all companies together, because each goes to the write-ahead log and from there to the
-/// paid backup. Measured with the backup's compression: 1.4 KB a row, so this stays below 200 MB a day.
+/// paid backup: at most 200 MB a day. Measured with the backup's compression: 0.4 KB for a row that stays on
+/// its page, and 13 KB for one that loses a name in `after_snap`, which counts as ten.
 /// shortcut: a restart begins the day's count anew; keep it in the database once restarts are frequent.
 pub const ROWS_A_DAY: usize = 100_000;
 
@@ -43,23 +44,26 @@ impl Daily {
         let waited = !self.waiting.is_empty();
         empty_next(pool, signer, &mut self.waiting, &mut self.left).await;
         if new_day || (waited && self.waiting.is_empty()) {
-            show_overdue(pool).await;
+            show_overdue(pool, &everyone(pool).await.unwrap_or_default()).await;
         }
     }
 }
 
 /// For how many days the oldest row has been waiting: more than two say that the job fails or falls behind.
-async fn show_overdue(pool: &PgPool) {
-    let days = sqlx::query_scalar::<_, i32>("SELECT audit_rows_overdue_days()")
-        // rls-arming: ok SECURITY DEFINER, one number over all companies
-        .fetch_one(pool)
-        .await;
-    match days {
-        Ok(days) => {
-            metrics::gauge!("console_platform_audit_rows_overdue_days").set(f64::from(days))
+async fn show_overdue(pool: &PgPool, companies: &[Option<OrgId>]) {
+    let mut oldest = 0;
+    for org in companies {
+        let days = sqlx::query_scalar::<_, i32>("SELECT audit_rows_overdue_days($1)")
+            .bind(org.map(|org| *org.as_uuid()))
+            // rls-arming: ok SECURITY DEFINER, one number of the company it is asked about
+            .fetch_one(pool)
+            .await;
+        match days {
+            Ok(days) => oldest = oldest.max(days),
+            Err(error) => tracing::error!(?org, %error, "overdue audit rows could not be read"),
         }
-        Err(error) => tracing::error!(%error, "overdue audit rows could not be read"),
     }
+    metrics::gauge!("console_platform_audit_rows_overdue_days").set(f64::from(oldest));
 }
 
 /// Every company, and `None` for the rows that removed companies left: what a new day has to go through.
@@ -95,9 +99,9 @@ pub async fn empty_next(
             .await;
         match emptied {
             Ok(Ok(0)) => {}
-            Ok(Ok(rows)) => {
-                tracing::info!(?org, rows, "audit rows past their retention emptied");
-                *left = left.saturating_sub(rows);
+            Ok(Ok(counted)) => {
+                tracing::info!(?org, counted, "audit rows past their retention emptied");
+                *left = left.saturating_sub(counted);
                 waiting.push(org);
             }
             Ok(Err(error)) => {
@@ -114,12 +118,12 @@ async fn empty_one(
     signer: Option<&Arc<dyn SealSigner>>,
 ) -> Result<usize, AuditChainError> {
     let Some(org) = org else {
-        let rows: i64 = sqlx::query_scalar("SELECT audit_empty_erased_rows($1)")
+        let counted: i32 = sqlx::query_scalar("SELECT audit_empty_erased_rows($1)")
             .bind(BATCH)
             // rls-arming: ok SECURITY DEFINER over rows that belong to no company any more
             .fetch_one(pool)
             .await?;
-        return Ok(rows as usize);
+        return Ok(counted as usize);
     };
     empty_expired_rows(pool, org, signer).await
 }

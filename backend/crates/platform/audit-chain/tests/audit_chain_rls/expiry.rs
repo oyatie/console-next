@@ -169,7 +169,8 @@ async fn rows_past_their_retention_lose_their_names_and_the_chain_still_verifies
     c.seal().await;
     assert_eq!(c.verdict().await, ChainReportKind::Ok);
 
-    assert_eq!(c.empty().await, 3);
+    // Two stay on their page; the look loses a name in its values and counts as ten.
+    assert_eq!(c.empty().await, 12);
 
     for id in [looked, signed_in, granted] {
         assert!(!c.whole(id).await);
@@ -238,7 +239,7 @@ async fn an_emptied_row_that_was_changed_since_is_found(owner: PgPool) {
         ),
         (
             "UPDATE audit_events SET emptied_at = NULL WHERE id = $1",
-            "UPDATE audit_events SET emptied_at = now() WHERE id = $1",
+            "UPDATE audit_events SET emptied_at = (SELECT emptied_at FROM audit_expiries) WHERE id = $1",
         ),
     ] {
         owner_tamper_uuid(&c.owner, change, id).await;
@@ -259,6 +260,8 @@ async fn an_emptied_row_that_was_changed_since_is_found(owner: PgPool) {
     assert_eq!(c.verdict().await, ChainReportKind::BatchHashMismatch);
 }
 
+#[path = "expiry_acts.rs"]
+mod acts;
 #[path = "expiry_day.rs"]
 mod day;
 #[path = "expiry_left.rs"]

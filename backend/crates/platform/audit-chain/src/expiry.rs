@@ -159,7 +159,8 @@ async fn read(
 }
 
 /// Empty the next rows of one company whose retention has passed and that no open review, finding,
-/// evidence or legal hold still needs. Returns how many; nothing is left once it is none.
+/// evidence or legal hold still needs. Returns what they count against [`ROWS_A_DAY`]; nothing is left once
+/// it is 0.
 ///
 /// # Errors
 /// Database failure, or a sealed chain without a signer: a row is never emptied unproven.
@@ -200,11 +201,12 @@ async fn empty_batch(
             };
             let ids: Vec<Uuid> = due.into_iter().map(|(id, _)| id).collect();
             let before = read(tx, &ids).await?;
-            let emptied_at: OffsetDateTime = sqlx::query_scalar("SELECT audit_empty_rows($1, $2)")
-                .bind(rule)
-                .bind(&ids)
-                .fetch_one(tx.as_mut())
-                .await?;
+            let (emptied_at, counted): (OffsetDateTime, i32) =
+                sqlx::query_as("SELECT emptied_at, counted FROM audit_empty_rows($1, $2)")
+                    .bind(rule)
+                    .bind(&ids)
+                    .fetch_one(tx.as_mut())
+                    .await?;
             let after = read(tx, &ids).await?;
             let mut rows = Vec::with_capacity(ids.len());
             for (before, after) in before.iter().zip(&after) {
@@ -233,7 +235,7 @@ async fn empty_batch(
                 None,
                 Some(serde_json::json!({"rule": rule, "years": years, "rows": ids.len()})),
             );
-            Ok((ids.len(), vec![event]))
+            Ok((counted as usize, vec![event]))
         })
     })
     .await

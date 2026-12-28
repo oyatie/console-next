@@ -85,11 +85,11 @@ Run 40331122022 failed before database reconciliation: its `platform` condition 
 
 ### Old audit rows and the log they write
 
-Once a day the worker empties the personal fields of audit rows whose retention has passed: at most 500 rows of each company every 30 seconds, and at most 100,000 rows a day for all companies and removed companies together (`ROWS_A_DAY`). What is over waits for the next day; `console_platform_audit_rows_overdue_days` says for how many days the oldest row has been waiting. One million rows take ten days.
+Once a day the worker empties the personal fields of audit rows whose retention has passed: at most 500 rows of each company every 30 seconds, and at most 100,000 rows a day for all companies and removed companies together (`ROWS_A_DAY`). What is over waits for the next day; `console_platform_audit_rows_overdue_days` says for how many days the oldest row has been waiting. One million rows take ten days, or up to a hundred if every one of them names people in its values.
 
-The limit is there for the backups: what the worker empties goes through the write-ahead log into every repository. Measured with realistic rows, full page images and a checkpoint every ten batches, one row comes to 3.9 KB in the log and 1.4 KB compressed (zstd level 1), so a full day stays below 200 MB.
+The limit is there for the backups: what the worker empties goes through the write-ahead log into every repository. Measured with full page images, a checkpoint every ten batches and zstd level 1, a row that stays on its own page comes to 0.4 KB. A row that loses a name in `after_snap` comes to 13 KB, because indexes of the table name that column and it is written into all of them; such a row counts as ten. Pages written before this release have no free room, so some of their rows move as well. Either way a full day stays below 200 MB.
 
-A row costs this little only while it stays on its own page. Before adding an index to `audit_events`, check that it names neither `emptied_at` nor a column that emptying clears; with such an index a row cost 20 KB compressed.
+Before adding an index to `audit_events`, check that it names neither `emptied_at` nor a column that emptying clears: with an index on `emptied_at` every row cost 20 KB.
 
 ## Local and verifier checks
 

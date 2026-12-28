@@ -29,6 +29,31 @@ async fn left(c: &Company) -> i64 {
         .unwrap()
 }
 
+/// One batch: what it counts against the day, how many rows it changed, and how many of those stayed on their page.
+async fn batch(c: &Company) -> (i64, i64, i64) {
+    let mut tx = c.owner.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org', $1, true)")
+        .bind(c.id.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let counted: i32 = sqlx::query_scalar(
+        "SELECT counted FROM audit_empty_rows('audit.access_log.retention',
+             ARRAY(SELECT id FROM audit_rows_due('audit.access_log.retention', 500)))",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let (all, stayed) = sqlx::query_as(
+        "SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_xact_user_tables WHERE relname = 'audit_events'",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    (i64::from(counted), all, stayed)
+}
+
 /// The write-ahead log of every customer lies in the paid backup: an emptied row stays on its page, so that
 /// no index gets a page image for it, and what the row keeps outside its page is not written again.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -38,35 +63,28 @@ async fn an_emptied_row_writes_neither_indexes_nor_its_large_values(owner: PgPoo
     copies(&c, first, 600).await;
     let toast = "SELECT pg_relation_size((SELECT reltoastrelid FROM pg_class WHERE oid = 'audit_events'::regclass))";
     let before: i64 = sqlx::query_scalar(toast).fetch_one(&c.owner).await.unwrap();
-    // One connection, whose own count of moved rows needs no wait for the statistics.
-    let mut conn = c.owner.acquire().await.unwrap();
-    let mut moved = (0_i64, 0_i64);
+    let mut rows = 0;
     for _ in 0..3 {
-        sqlx::query("BEGIN").execute(&mut *conn).await.unwrap();
-        sqlx::query("SELECT set_config('app.current_org', $1, true)")
-            .bind(c.id.to_string())
-            .execute(&mut *conn)
-            .await
-            .unwrap();
-        sqlx::query("SELECT audit_empty_rows('audit.access_log.retention', ARRAY(SELECT id FROM audit_rows_due('audit.access_log.retention', 500)))")
-            .execute(&mut *conn)
-            .await
-            .unwrap();
-        let (all, stayed): (i64, i64) = sqlx::query_as(
-            "SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_xact_user_tables WHERE relname = 'audit_events'",
-        )
-        .fetch_one(&mut *conn)
-        .await
-        .unwrap();
-        moved = (moved.0 + all, moved.1 + stayed);
-        sqlx::query("COMMIT").execute(&mut *conn).await.unwrap();
+        let (counted, all, stayed) = batch(&c).await;
+        assert_eq!((counted, stayed), (all, all), "a row left its page");
+        rows += all;
     }
-    drop(conn);
-    assert!(moved.0 >= 300, "{moved:?}");
-    assert_eq!(moved.0, moved.1, "a row left its page");
+    assert!(rows >= 300, "{rows}");
     let after: i64 = sqlx::query_scalar(toast).fetch_one(&c.owner).await.unwrap();
     // Three batches; the versions of one row alone are larger than a page.
     assert!(after - before < 100 * 8192, "{before} {after}");
+}
+
+/// Indexes name `after_snap`, so such a row cannot stay on its page: the day's limit has to know.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_row_that_loses_a_name_in_its_values_counts_as_ten(owner: PgPool) {
+    let c = Company::new(owner).await;
+    let named = json!({"self_read": false, "note": "for Morgan Lee"});
+    let first = c.row("employee.read", named, TWO_YEARS).await;
+    copies(&c, first, 20).await;
+    let (counted, all, stayed) = batch(&c).await;
+    assert!(all > 0);
+    assert_eq!((counted, stayed), (all * 10, 0));
 }
 
 /// A month under review holds its rows back; who holds one is read once, not once for each of them.
@@ -173,15 +191,33 @@ async fn a_panic_in_one_company_stops_no_other(owner: PgPool) {
 async fn the_gauge_counts_the_days_the_oldest_row_waits(owner: PgPool) {
     let c = Company::new(owner).await;
     let overdue = async || -> i32 {
-        sqlx::query_scalar("SELECT audit_rows_overdue_days()")
-            .fetch_one(&c.rt)
-            .await
-            .unwrap()
+        let mut oldest = 0;
+        for org in everyone(&c.rt).await.unwrap() {
+            let days: i32 = sqlx::query_scalar("SELECT audit_rows_overdue_days($1)")
+                .bind(org.map(|org| *org.as_uuid()))
+                .fetch_one(&c.rt)
+                .await
+                .unwrap();
+            oldest = oldest.max(days);
+        }
+        oldest
     };
     c.looked(700).await;
     assert_eq!(overdue().await, 0);
     let waiting = c.looked(TWO_YEARS).await;
     assert!((9..=11).contains(&overdue().await));
+    // A mark that passed over the row does not hide it.
+    sqlx::query("INSERT INTO audit_expiry_marks VALUES ($1, 'audit.access_log.retention', now())")
+        .bind(c.id)
+        .execute(&c.owner)
+        .await
+        .unwrap();
+    assert_eq!(c.empty().await, 0);
+    assert!((9..=11).contains(&overdue().await));
+    sqlx::query("DELETE FROM audit_expiry_marks")
+        .execute(&c.owner)
+        .await
+        .unwrap();
     c.empty().await;
     assert_eq!(overdue().await, 0);
     // The same row, left by a company that is gone.

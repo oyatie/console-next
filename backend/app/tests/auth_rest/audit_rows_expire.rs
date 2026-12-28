@@ -11,10 +11,12 @@ use console_platform_test_support::{governed_erase, runtime_role_pool, seed_org_
 use sqlx::{ConnectOptions, postgres::PgPoolOptions};
 use std::sync::Arc;
 
-const EMPTIED: [&str; 7] = [
+const EMPTIED: [&str; 9] = [
     "access.grants.apply",
     "auth.login",
     "auth.logout",
+    "auth.otp.consume",
+    "auth.otp.redeem",
     "auth.otp.signin",
     "auth.refresh",
     "auth.refresh.issue",
@@ -139,6 +141,14 @@ async fn a_customer_keeps_every_act_but_not_who_signed_in_from_where(owner: PgPo
     run_the_day(&rt, &signer).await;
 
     assert_eq!(emptied(&owner).await, EMPTIED);
+    // The most frequent act of all keeps its values, so that it stays on its page.
+    let renewed: Vec<bool> = sqlx::query_scalar(
+        "SELECT num_nulls(after_snap -> 'family_id', NULLIF(after_snap -> 'expires_at', 'null')) = 0 FROM audit_events WHERE action = 'auth.refresh'",
+    )
+    .fetch_all(&owner)
+    .await
+    .unwrap();
+    assert_eq!(renewed, [true]);
     let report = verify_org_chain(&rt, OrgId::one(), &signer, now, &config).await;
     assert_eq!(report.unwrap().kind, ChainReportKind::Ok);
 }
@@ -146,6 +156,10 @@ async fn a_customer_keeps_every_act_but_not_who_signed_in_from_where(owner: PgPo
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_removed_companys_acts_all_lose_their_names(owner: PgPool) {
     four_years_ago(&owner).await;
+    let rt = runtime_role_pool(&owner).await;
+    let signer: Arc<dyn SealSigner> = Arc::new(InMemoryEd25519Signer::generate().unwrap());
+    // The years as a customer: what has no retention then stays, and gets one with the removal.
+    run_the_day(&rt, &signer).await;
     let approver = seed_org_and_super_admin(&owner, *OrgId::platform().as_uuid(), "Approver").await;
     sqlx::query("UPDATE organizations SET status = 'ARCHIVED' WHERE id = $1")
         .bind(OrgId::one().as_uuid())
@@ -173,8 +187,6 @@ async fn a_removed_companys_acts_all_lose_their_names(owner: PgPool) {
             .unwrap();
     assert_eq!(erased, 1);
 
-    let rt = runtime_role_pool(&owner).await;
-    let signer: Arc<dyn SealSigner> = Arc::new(InMemoryEd25519Signer::generate().unwrap());
     run_the_day(&rt, &signer).await;
 
     let whole: i64 = sqlx::query_scalar(
@@ -189,6 +201,7 @@ async fn a_removed_companys_acts_all_lose_their_names(owner: PgPool) {
     assert!(
         EMPTIED
             .iter()
+            .chain(&["auth.passkey.register"])
             .all(|act| emptied.contains(&(*act).to_owned())),
         "{emptied:?}"
     );

@@ -73,6 +73,8 @@ BEGIN
     INSERT INTO removed_companies (company_id, access_log_years, permission_change_years)
     VALUES (p_id, company_retention_years(p_id, 'audit.access_log.retention'),
         company_retention_years(p_id, 'audit.permission_change.retention'));
+    -- As a customer's, the marks passed over the acts without a rule; now every act has one.
+    DELETE FROM audit_expiry_marks WHERE company_id = p_id;
     EXECUTE 'WITH ' || deletes
         || $sql$, emptied AS (UPDATE users SET org_id = '00000000-0000-0000-0000-00000000face', display_name = '-',
                  phone = NULL, roles = '{}', team = NULL, is_active = false, is_org_lead = false, is_tenant_ops = false,
@@ -188,10 +190,16 @@ CREATE TRIGGER trg_audit_expiries_no_truncate BEFORE TRUNCATE ON audit_expiries
 
 -- The two kinds of row a company sets a retention for: who signed in or looked at personal data, and who
 -- changed rights. Every other act has none and is never emptied while the company is a customer.
+-- Whoever gives another act a rule deletes audit_expiry_marks with it: they passed over its older rows.
 CREATE FUNCTION audit_row_rule(p_action TEXT, p_after JSONB) RETURNS TEXT
 LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
     SELECT CASE
-        WHEN p_after ? 'self_read' OR p_action ~ '^auth[.](login|logout|logout[.]everywhere|(otp|recovery_code)[.]signin|device_login[.]consume|session[.]idle_timeout|refresh([.](issue|grace_replay|absolute_ttl_revoked|reuse_detected))?)$'
+        WHEN p_after ? 'self_read' OR p_action IN ('auth.login', 'auth.logout', 'auth.logout.everywhere',
+                'auth.first_enrollment.admit', 'auth.otp.consume', 'auth.otp.redeem', 'auth.otp.redeem_failed', 'auth.otp.signin',
+                'auth.recovery_code.redeem', 'auth.recovery_code.redeem_failed', 'auth.recovery_code.signin',
+                'auth.device_login.start', 'auth.device_login.approve', 'auth.device_login.approve_session', 'auth.device_login.consume',
+                'auth.refresh', 'auth.refresh.issue', 'auth.refresh.grace_replay', 'auth.refresh.reuse_detected',
+                'auth.refresh.absolute_ttl_revoked', 'auth.session.idle_timeout')
             THEN 'audit.access_log.retention'
         WHEN p_action ~ '^(access[.](grant|grants|role|invites|request)|access_review|policy[.](role|role_assignment|account)|users?|account_link)[.]'
             THEN 'audit.permission_change.retention'
@@ -280,7 +288,7 @@ $$;
 -- Who still needs a row is read once for all of them: a finding or a piece of evidence names it, or its month
 -- is under review. A removed company's rows are held by nobody, and all of them expire.
 CREATE FUNCTION audit_rows_past(p_company UUID, p_living BOOLEAN, p_rule TEXT, p_until TIMESTAMPTZ, p_limit INTEGER,
-    p_ids UUID[] DEFAULT NULL)
+    p_ids UUID[] DEFAULT NULL, p_marked BOOLEAN DEFAULT true)
 RETURNS TABLE (id UUID, kept_since TIMESTAMPTZ)
 LANGUAGE sql STABLE SET search_path = public, pg_temp SET plan_cache_mode = force_custom_plan AS $$
     WITH named AS MATERIALIZED (
@@ -301,7 +309,7 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp SET plan_cache_mode = forc
           FROM audit_events a
          WHERE a.org_id = p_company AND a.emptied_at IS NULL
            AND a.created_at >= COALESCE((SELECT m.done_until FROM audit_expiry_marks m
-               WHERE m.company_id = p_company AND m.rule = p_rule), '-infinity')
+               WHERE p_marked AND m.company_id = p_company AND m.rule = p_rule), '-infinity')
            AND a.created_at < p_until AND a.occurred_at < p_until
            AND COALESCE(audit_row_rule(a.action, a.after_snap),
                CASE WHEN NOT p_living THEN 'audit.permission_change.retention' END) = p_rule
@@ -314,13 +322,13 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp SET plan_cache_mode = forc
      WHERE n.nth <= 2 ORDER BY n.created_at, n.id LIMIT p_limit
 $$;
 
--- p_ids asks about these rows alone.
-CREATE FUNCTION audit_rows_due(p_rule TEXT, p_limit INTEGER, p_ids UUID[] DEFAULT NULL)
+-- p_ids asks about these rows alone; without p_marked it looks behind the mark, too.
+CREATE FUNCTION audit_rows_due(p_rule TEXT, p_limit INTEGER, p_ids UUID[] DEFAULT NULL, p_marked BOOLEAN DEFAULT true)
 RETURNS TABLE (id UUID, years INTEGER, kept_since TIMESTAMPTZ)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT past.id, c.years, past.kept_since
       FROM organizations o CROSS JOIN LATERAL (SELECT company_retention_years(o.id, p_rule) AS years) c
-     CROSS JOIN LATERAL audit_rows_past(o.id, true, p_rule, now() - make_interval(years => c.years), p_limit, p_ids) past
+     CROSS JOIN LATERAL audit_rows_past(o.id, true, p_rule, now() - make_interval(years => c.years), p_limit, p_ids, p_marked) past
      WHERE o.id = NULLIF(current_setting('app.current_org', true), '')::uuid
        AND NOT EXISTS (SELECT 1 FROM docs_evidence_legal_holds h WHERE h.org_id = o.id AND h.status = 'ACTIVE')
 $$;
@@ -339,15 +347,22 @@ LANGUAGE sql SET search_path = public, pg_temp SET plan_cache_mode = force_custo
         WHERE m.done_until < EXCLUDED.done_until
 $$;
 
-CREATE FUNCTION audit_empty_these(p_ids UUID[]) RETURNS VOID
+-- Says what the rows count against the day's limit. Indexes name after_snap, so a row that loses a name there
+-- is written into every index of the table: ten times the log of a row that stays on its page.
+CREATE FUNCTION audit_empty_these(p_ids UUID[]) RETURNS INTEGER
 LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+    counted INTEGER;
 BEGIN
     PERFORM set_config('app.audit_empty', 'on', true);
-    UPDATE audit_events a SET (ip, user_agent, device, actor_display, reason, before_snap, after_snap, emptied_at) =
-        (SELECT e.ip, e.user_agent, e.device, e.actor_display, e.reason, e.before_snap, e.after_snap, e.emptied_at
-           FROM audit_row_emptied(a, now()) e)
-     WHERE a.id = ANY(p_ids);
+    WITH done AS (
+        UPDATE audit_events a SET (ip, user_agent, device, actor_display, reason, before_snap, after_snap, emptied_at) =
+            (SELECT e.ip, e.user_agent, e.device, e.actor_display, e.reason, e.before_snap, e.after_snap, e.emptied_at
+               FROM audit_row_emptied(a, now()) e)
+         WHERE a.id = ANY(p_ids) RETURNING old.after_snap IS DISTINCT FROM new.after_snap AS moved)
+    SELECT sum(CASE WHEN moved THEN 10 ELSE 1 END) INTO counted FROM done;
     PERFORM set_config('app.audit_empty', 'off', true);
+    RETURN counted;
 END $$;
 
 -- What is done until now is passed over from here on, so a day reads the rows of a day.
@@ -357,22 +372,23 @@ LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
       FROM organizations o WHERE o.id = NULLIF(current_setting('app.current_org', true), '')::uuid
 $$;
 
-CREATE FUNCTION audit_empty_rows(p_rule TEXT, p_ids UUID[]) RETURNS TIMESTAMPTZ
+CREATE FUNCTION audit_empty_rows(p_rule TEXT, p_ids UUID[], OUT emptied_at TIMESTAMPTZ, OUT counted INTEGER)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
     IF (SELECT count(*) FROM audit_rows_due(p_rule, cardinality(p_ids), p_ids)) <> cardinality(p_ids) THEN
         RAISE EXCEPTION 'an audit row is not past its retention' USING ERRCODE = '55000';
     END IF;
-    PERFORM audit_empty_these(p_ids);
-    RETURN now();
+    counted := audit_empty_these(p_ids);
+    emptied_at := now();
 END $$;
 
 -- The rows of removed companies belong to no sealed chain any more; the platform's own record says how many.
-CREATE FUNCTION audit_empty_erased_rows(p_limit INTEGER) RETURNS BIGINT
+CREATE FUNCTION audit_empty_erased_rows(p_limit INTEGER) RETURNS INTEGER
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     past RECORD;
     ids UUID[];
+    counted INTEGER := 0;
 BEGIN
     FOR past IN
         SELECT company_id, rule, now() - make_interval(years => years) AS until FROM removed_companies
@@ -384,39 +400,40 @@ BEGIN
         EXIT WHEN ids <> '{}';
     END LOOP;
     IF ids <> '{}' THEN
-        PERFORM audit_empty_these(ids);
+        counted := audit_empty_these(ids);
         INSERT INTO audit_events (org_id, action, target_type, target_id, after_snap, trace_id, span_id,
                 occurred_at, principal_type, actor_kind, source, outcome)
         VALUES ('00000000-0000-0000-0000-00000000face', 'audit.rows.emptied', 'audit_events', 'erased_companies',
                 jsonb_build_object('rows', cardinality(ids)), replace(gen_random_uuid()::text, '-', ''),
                 left(replace(gen_random_uuid()::text, '-', ''), 16), now(), 'SYSTEM', 'SYSTEM', 'SYSTEM', 'ALLOWED');
     END IF;
-    RETURN COALESCE(cardinality(ids), 0);
+    RETURN counted;
 END $$;
 
--- For how many whole days the oldest row of any company has been waiting: 0 or 1 as long as the job runs.
-CREATE FUNCTION audit_rows_overdue_days() RETURNS INTEGER
+-- For how many whole days the oldest row of a company has been waiting, or without one of all removed companies:
+-- 0 or 1 as long as the job runs. Read from the rows and not from the marks, so that a wrong mark shows.
+CREATE FUNCTION audit_rows_overdue_days(p_company UUID) RETURNS INTEGER
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp SET app.current_org = '' AS $$
 DECLARE
-    past RECORD;
-    waiting INTERVAL := '0';
+    waiting INTERVAL;
 BEGIN
-    FOR past IN SELECT o.id, r.rule FROM organizations o
-        CROSS JOIN (VALUES ('audit.access_log.retention'), ('audit.permission_change.retention')) r(rule)
-    LOOP
-        PERFORM set_config('app.current_org', past.id::text, true);
-        waiting := GREATEST(waiting, (SELECT now() - (d.kept_since + make_interval(years => d.years))
-            FROM audit_rows_due(past.rule, 1) d));
-    END LOOP;
-    RETURN extract(day FROM GREATEST(waiting, (SELECT max(now() - (d.kept_since + make_interval(years => r.years)))
-        FROM removed_companies CROSS JOIN LATERAL (VALUES ('audit.access_log.retention', access_log_years),
-            ('audit.permission_change.retention', permission_change_years)) r(rule, years)
-       CROSS JOIN LATERAL audit_rows_past(company_id, false, r.rule, now() - make_interval(years => r.years), 1) d)));
+    IF p_company IS NULL THEN
+        SELECT max(now() - (d.kept_since + make_interval(years => r.years))) INTO waiting
+          FROM removed_companies CROSS JOIN LATERAL (VALUES ('audit.access_log.retention', access_log_years),
+              ('audit.permission_change.retention', permission_change_years)) r(rule, years)
+         CROSS JOIN LATERAL audit_rows_past(company_id, false, r.rule, now() - make_interval(years => r.years), 1, NULL, false) d;
+    ELSE
+        PERFORM set_config('app.current_org', p_company::text, true);
+        SELECT max(now() - (d.kept_since + make_interval(years => d.years))) INTO waiting
+          FROM (VALUES ('audit.access_log.retention'), ('audit.permission_change.retention')) r(rule)
+         CROSS JOIN LATERAL audit_rows_due(r.rule, 1, NULL, false) d;
+    END IF;
+    RETURN COALESCE(extract(day FROM waiting), 0);
 END $$;
 
 REVOKE ALL ON FUNCTION audit_without_text(JSONB), audit_row_emptied(audit_events, TIMESTAMPTZ),
-    audit_rows_past(UUID, BOOLEAN, TEXT, TIMESTAMPTZ, INTEGER, UUID[]), audit_move_mark(UUID, BOOLEAN, TEXT, TIMESTAMPTZ),
-    audit_empty_these(UUID[]), audit_rows_due(TEXT, INTEGER, UUID[]), audit_pass_emptied(TEXT),
-    audit_empty_rows(TEXT, UUID[]), audit_empty_erased_rows(INTEGER), audit_rows_overdue_days() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION audit_rows_due(TEXT, INTEGER, UUID[]), audit_pass_emptied(TEXT),
-    audit_empty_rows(TEXT, UUID[]), audit_empty_erased_rows(INTEGER), audit_rows_overdue_days() TO console_rt;
+    audit_rows_past(UUID, BOOLEAN, TEXT, TIMESTAMPTZ, INTEGER, UUID[], BOOLEAN), audit_move_mark(UUID, BOOLEAN, TEXT, TIMESTAMPTZ),
+    audit_empty_these(UUID[]), audit_rows_due(TEXT, INTEGER, UUID[], BOOLEAN), audit_pass_emptied(TEXT),
+    audit_empty_rows(TEXT, UUID[]), audit_empty_erased_rows(INTEGER), audit_rows_overdue_days(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION audit_rows_due(TEXT, INTEGER, UUID[], BOOLEAN), audit_pass_emptied(TEXT),
+    audit_empty_rows(TEXT, UUID[]), audit_empty_erased_rows(INTEGER), audit_rows_overdue_days(UUID) TO console_rt;
