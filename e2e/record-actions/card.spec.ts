@@ -261,7 +261,7 @@ test("after 운영 시작: the same 수정 is recorded as a correction and no ha
   await expect(rows.getByText(/^(자녀 이|부모 최|배우자 정)••/)).toHaveCount(3);
   expect(answers.splice(0), "refused at the old version, then written into the list as it is now").toEqual([409, 200]);
 
-  // The very contact being changed was changed meanwhile: refused, naming who did; theirs stands, what was typed stays.
+  // The very contact being changed was changed meanwhile: refused; theirs stands, what was typed stays.
   const editChild = async (at: Page) => {
     await at.getByRole("button", { name: "비상연락처 자녀 이•• 수정" }).click();
     const edit = at.getByRole("dialog", { name: "비상연락처 수정" });

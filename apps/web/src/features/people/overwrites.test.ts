@@ -182,3 +182,11 @@ test("a contact is changed in the list as it is now, and refused once a colleagu
   await expect(correctContact(person, facts(), { now: contact("Mine"), was: contact("Second"), at: shown.updated_at })).rejects.toMatchObject({ code: "stale_revision", lastChange: { fields: ["emergency_contacts"] } });
   expect(record.emergency_contacts).toEqual([contact("Second, corrected")]);
 });
+
+test("a contact is removed by the list on screen, so one a colleague added meanwhile refuses the removal and stays", async () => {
+  record.emergency_contacts = [contact("First"), contact("Second")];
+  const opened = at();
+  write({ emergency_contacts: [contact("First"), contact("Second"), contact("Theirs")] }, COLLEAGUE);
+  await expect(save(opened, { emergency_contacts: [contact("First")] })).rejects.toMatchObject({ code: "stale_revision", lastChange: { actor_name: COLLEAGUE, fields: ["emergency_contacts"] } });
+  expect(record.emergency_contacts).toEqual([contact("First"), contact("Second"), contact("Theirs")]);
+});
