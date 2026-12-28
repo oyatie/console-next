@@ -17818,7 +17818,7 @@ export interface components {
             };
             items: components["schemas"]["AccessLogEvent"][];
             next_cursor: string | null;
-            /** @description Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Action and target label keys resolve through the ko/en catalogs. */
+            /** @description Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Accounts of an erased customer are one choice with the all-zero ID and an empty label. Action and target label keys resolve through the ko/en catalogs. */
             filter_options: {
                 actors: {
                     /** Format: uuid */
@@ -36048,6 +36048,13 @@ export interface components {
             second_operator_available: boolean;
             archived: boolean;
             legal_hold: boolean;
+            /** @description What the active evidence hold says; null for a kept support record. */
+            hold_reason?: string | null;
+            /**
+             * Format: date
+             * @description Last day a support record is kept, when no hold without an end keeps it.
+             */
+            hold_until?: string | null;
             /** Format: int64 */
             cooling_hours: number;
         };
@@ -40652,7 +40659,7 @@ export interface operations {
     listAccessLog: {
         parameters: {
             query?: {
-                /** @description Exact actor ID from filter_options. All structured filters combine with AND and affect items and totals, preserving full-month flag classification. */
+                /** @description Exact actor ID from filter_options; the all-zero ID stands for every account of an erased customer. All structured filters combine with AND and affect items and totals, preserving full-month flag classification. */
                 actor?: string;
                 /** @description Exact action code from filter_options. */
                 action?: string;
