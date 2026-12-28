@@ -257,7 +257,7 @@ export function MonthTab() {
     <>
       <Ahead of={ahead} />
       {narrow && saving && (
-        <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
+        <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, settled) => (store.saved(settled), closeDock(), setReceipt(r))} />
       )}
       {undo && receipt && <UndoBatchSheet frame={<Frame variant="sheet" title={t("attendanceRecords.undo.title")} foot={t("attendanceRecords.undo.consequence", { count: receipt.saved, month: monthText(month) })} onClose={() => setUndo(false)} />} batchId={receipt.batch_id} saved={receipt.saved} month={month} onClose={() => setUndo(false)} onDone={(m) => (setUndo(false), setReceipt(null), setNote(m))} />}
       {assign && <Suspense fallback={null}><PersonScheduleSheet target={assign} onClose={() => setAssign(null)} onAssigned={(message) => (setAssign(null), setNote(message))} /></Suspense>}
@@ -274,7 +274,7 @@ export function MonthTab() {
         onClose: closeDock,
         takesFocus: true,
         returnFocus: () => table.current,
-        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={(key) => (focusCell(key), table.current?.focus({ preventScroll: true }))} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />,
+        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={(key) => (focusCell(key), table.current?.focus({ preventScroll: true }))} onSaved={(r, settled) => (store.saved(settled), closeDock(), setReceipt(r))} />,
       }
     : dock?.kind === "day"
       ? {

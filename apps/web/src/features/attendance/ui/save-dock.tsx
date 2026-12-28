@@ -39,7 +39,8 @@ type Props = {
   month: string;
   variant?: "dock" | "pane";
   onClose: () => void;
-  onSaved: (receipt: SaveReceipt, keys: string[]) => void;
+  /** `settled`: the drafts of the press that are saved, or given up for the value already there. */
+  onSaved: (receipt: SaveReceipt, settled: Drafts) => void;
   onFocusCell: (key: string) => void;
 };
 
@@ -87,11 +88,12 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   const ev = evidenceOf(evidence);
   const run = useCommand({
     // Each cell carries the approval its preview showed: the server refuses the save if it would approve another.
-    run: (_: void, key: string) => saveEntries({ cells: cells.map((c) => ({ ...c, approves_minutes: shownOf(c) || undefined })), source: cells.length > 1 ? "BULK" : "MANUAL", evidence: ev! }, key),
+    run: (_: Drafts, key: string) => saveEntries({ cells: cells.map((c) => ({ ...c, approves_minutes: shownOf(c) || undefined })), source: cells.length > 1 ? "BULK" : "MANUAL", evidence: ev! }, key),
     invalidates: ["/api/v1/attendance"],
     settle: true,
-    onSuccess: (r) => onSaved(r, cells.map((c) => `${c.employee_id}|${c.work_date}`).concat(entries.filter(([k]) => choices[k] === "theirs").map(([k]) => k))),
+    onSuccess: onSaved,
   });
+  const save = () => run.mutate(Object.fromEntries(entries.filter(([k]) => byKey.has(k) || choices[k] === "theirs")));
   // A 409 replaces the conflicts shown; they stay while the person chooses and saves again.
   const [seen, setSeen] = useState<unknown>(null);
   if (run.error !== seen) {
@@ -131,7 +133,7 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
       {why ? (
         <DisabledReason reason={why} control={(dp) => <Button {...dp} variant="primary">{run.isPending ? t("attendanceRecords.save.saving") : label}</Button>} />
       ) : (
-        <Button variant="primary" disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? t("attendanceRecords.save.saving") : label}</Button>
+        <Button variant="primary" disabled={run.isPending} onClick={save}>{run.isPending ? t("attendanceRecords.save.saving") : label}</Button>
       )}
     </>
   );
