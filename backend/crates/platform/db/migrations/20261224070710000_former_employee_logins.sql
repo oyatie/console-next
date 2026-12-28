@@ -19,6 +19,19 @@ CREATE TRIGGER trg_users_end_former_login
     WHEN (NEW.is_active AND NEW.former_until IS NOT NULL)
     EXECUTE FUNCTION users_end_former_login();
 
+-- The account that stays when its company is erased keeps no date either.
+DO $$
+DECLARE
+    installed TEXT := pg_get_functiondef('platform_delete_company_rows(uuid, name[], uuid[])'::regprocedure);
+    patched TEXT := replace(installed, 'principal_kind = ''VENDOR'', erased_at',
+        'principal_kind = ''VENDOR'', former_until = NULL, erased_at');
+BEGIN
+    IF patched = installed THEN
+        RAISE EXCEPTION 'the emptying of an account was not found';
+    END IF;
+    EXECUTE patched;
+END $$;
+
 -- Offers a former employee their own passkeys; the finish of a sign-in decides what the login opens.
 CREATE OR REPLACE FUNCTION platform_sign_in_options(p_identifier TEXT)
 RETURNS TABLE (user_id UUID, credential_ids TEXT[])

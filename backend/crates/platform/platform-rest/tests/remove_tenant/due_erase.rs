@@ -51,8 +51,6 @@ async fn an_erasure_due_before_the_update_waits_for_a_new_approval(owner: PgPool
     migrator.run_to(before, &owner).await.unwrap();
     let h = Harness::new(&owner).await;
     let admin = seed_platform_admin(&owner).await;
-    let token = h.token(admin, OrgId::platform(), true).await;
-    let service = h.service();
     let [forgotten, later] = [Uuid::new_v4(), Uuid::new_v4()];
     for (org, slug) in [(forgotten, "forgotten"), (later, "later")] {
         sqlx::query(
@@ -66,6 +64,8 @@ async fn an_erasure_due_before_the_update_waits_for_a_new_approval(owner: PgPool
     }
     erase::due(&owner, forgotten, *admin.as_uuid()).await;
     migrator.run(&owner).await.unwrap();
+    let token = h.token(admin, OrgId::platform(), true).await;
+    let service = h.service();
 
     assert_eq!(run_due(&h).await, 0);
     assert!(org_exists(&owner, forgotten).await);
