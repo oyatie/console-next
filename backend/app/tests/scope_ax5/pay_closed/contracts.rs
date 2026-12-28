@@ -109,6 +109,11 @@ async fn a_contract_without_a_wage_waits_for_the_payroll_holder(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_wage_of_ones_own_contract_waits_for_somebody_else(pool: PgPool) {
     let p = paid(pool).await;
+    // The sensitive group below is one of their company.
+    let place = json!({ "employee_id": p.w.a2, "legal_entity_id": p.w.le_a, "workplace_id": p.w.wp_a,
+                        "valid_from": "2026-01-02" });
+    p.w.ok("POST", "/api/v1/employment-assignments", place)
+        .await;
     let uri = format!("/api/v1/employees/{}/contracts", p.w.a2);
     let (status, out) =
         p.hr.call("POST", &uri, Some(next("2026-01-02", None, 1200)))
@@ -235,6 +240,7 @@ async fn the_first_contract_goes_with_the_pay_of_the_profile(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_pay_of_an_ended_employment_is_not_taken_up_again(pool: PgPool) {
     let p = paid(pool).await;
+    p.ends("2026-06-30").await;
     let day =
         (console_hr_adapter_postgres::clock::today_kst() + time::Duration::days(7)).to_string();
     for untyped in [false, true] {
