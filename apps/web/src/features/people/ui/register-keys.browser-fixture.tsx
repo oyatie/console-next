@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, useLocation } from "@tanstack/react-router";
@@ -36,12 +37,20 @@ if (params.has("signed")) signIn("user");
 const heard: string[] = [];
 bindAnnouncer(message => void heard.push(message));
 Object.assign(window, { signIn, heard });
-// ?last: somebody was registered before this form opens.
-if (params.has("last")) receipts.push({ id: "e0", name: "Person 0", number: "0", updatedAt: "2026-11-19T00:00:00Z", undoable: false });
 const noop = () => {};
 // What the form asked its route for, and where a link led, for the test to read.
 const says = (what: string) => (id = "") => { document.documentElement.dataset[what] = id; };
 function Sheet() {
+  const [open, setOpen] = useState(true);
+  // Closes the form and opens it again after somebody was registered.
+  Object.assign(window, { reopen: () => {
+    flushSync(() => setOpen(false));
+    receipts.push({ id: "e0", name: "Person 0", number: "0", updatedAt: "2026-11-19T00:00:00Z", undoable: false });
+    setOpen(true);
+  } });
+  return open && <OpenSheet />;
+}
+function OpenSheet() {
   return <RegisterSheet form={useRegisterForm({ onClose: says("closed"), onOpen: says("opened"), onRehire: says("rehired") })} />;
 }
 function Desk() {

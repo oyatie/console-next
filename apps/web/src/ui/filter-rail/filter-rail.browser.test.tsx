@@ -43,9 +43,13 @@ test("below the desktop width the button under the filters stays in view and in 
   await page.evaluate(() => (window as unknown as { land: () => void }).land());
   await element(page.getByText("rows", { exact: true })).toBeVisible();
   expect(await clear.boundingBox()).toEqual(before);
-  // The last filter a keyboard reaches does not end up under it.
-  const last = page.getByRole("checkbox", { name: "filter 29", exact: true });
-  await last.focus();
-  const box = (await last.boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual((await clear.boundingBox())!.y);
+  // No filter a keyboard goes through comes to rest under it.
+  await page.getByRole("checkbox", { name: "filter 0", exact: true }).focus();
+  for (let n = 1; n < 30; n += 1) {
+    await page.keyboard.press("Tab");
+    const filter = page.getByRole("checkbox", { name: `filter ${n}`, exact: true });
+    await element(filter).toBeFocused();
+    const box = (await filter.boundingBox())!;
+    expect(box.y + box.height, `filter ${n}`).toBeLessThanOrEqual((await clear.boundingBox())!.y);
+  }
 });
