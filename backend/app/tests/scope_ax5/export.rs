@@ -200,7 +200,7 @@ async fn the_file_names_no_department_above_the_readers_own(pool: PgPool) {
     sqlx::query(
         "UPDATE org_unit_revisions SET attributes = attributes || \
          jsonb_build_object('name', CASE org_unit_id WHEN $1::uuid THEN 'Team' ELSE 'Above' END, \
-         'parent_id', CASE org_unit_id WHEN $1::uuid THEN $2::text END) \
+         'parent_id', CASE org_unit_id WHEN $1::uuid THEN $2::text ELSE attributes->>'parent_id' END) \
          WHERE org_unit_id IN ($1::uuid, $2::uuid)",
     )
     .bind(&x)

@@ -42,7 +42,7 @@ describe("the catalog subset in a browser", () => {
 test("checks-wired: normal CI check and container web builds verify catalog fonts without Python", () => {
   const root = JSON.parse(readFileSync("package.json", "utf8"));
   const web = JSON.parse(readFileSync("apps/web/package.json", "utf8"));
-  expect(root.scripts.check).toContain("npm run build");
+  expect(root.scripts["check:static"]).toContain("npm run build");
   expect(root.scripts.build).toContain("npm run build -w @console/web");
   expect(web.scripts.prebuild).toBe("node ../../scripts/font-subsets.mjs --check");
   expect(readFileSync("deploy/images/console.Dockerfile", "utf8")).toContain("npm run build -w @console/web");

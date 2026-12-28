@@ -5,7 +5,7 @@ import { go, shownDate } from "../flows";
 import { reasonChip } from "../helpers/lifecycle";
 import { startOperations } from "../setup-flows";
 import { clearShifts } from "../stability";
-import { cardHeading, cutRecordUpdates, openByNumber, pick, restoreRecordUpdates, sheet } from "./steps";
+import { cardHeading, correctName, cutRecordUpdates, openByNumber, pick, restoreRecordUpdates, sheet } from "./steps";
 import { HERO, ROWS, saeonInSetup, staffSaeon } from "./universe";
 import { expectGovernedBirthReveal } from "../helpers/privacy";
 import { expectStat, rosterStat } from "../helpers/roster";
@@ -166,11 +166,10 @@ test("record card: a hire date corrected within budget, a taken number refused, 
   await expect(empno).toBeHidden();
   await expect(cardHeading(a).locator("..")).toContainText(HERO.no);
 
-  // E12-conflict-sheet (refusal): the person changed after the sheet opened; nothing is saved, the three values show,
-  // and dropping mine leaves the record as the other writer left it.
-  await a.getByRole("button", { name: "성별 수정" }).click();
-  await pick(sheet(a), /^성별/, "여").click();
-  await pick(sheet(a), /왜 정정합니까/, "입력 실수").click();
+  // E12-conflict-sheet (refusal): another field was saved after the sheet opened. Nothing is written, the three values
+  // show and what was typed stays; read again and kept, mine is saved beside theirs.
+  // Which field a colleague changed is told, and another one merged unasked, once hr-corrections is released.
+  const mine = await correctName(a, "윤하민");
   const other = await a.context().newPage();
   await other.goto(a.url().split("?")[0]!);
   await other.getByRole("button", { name: "업무 이메일 수정" }).click();
@@ -178,14 +177,35 @@ test("record card: a hire date corrected within budget, a taken number refused, 
   await other.getByRole("textbox", { name: "업무 이메일" }).press("Enter");
   await expect(other.getByRole("status").filter({ hasText: "저장했습니다" })).toBeVisible();
   await other.close();
-  await sheet(a).getByRole("button", { name: "인사 정보 1명 정정", exact: true }).click();
-  await expect(sheet(a).getByText(/시트를 연 뒤 다른 사람이/)).toBeVisible();
+  await mine.click();
+  const refused = sheet(a).getByRole("alert");
+  const values = async (opened: string, now: string, typed: string) => {
+    await expect(refused).toContainText("이 직원의 정보가 바뀌었습니다");
+    for (const [which, value] of [["처음 연 값", opened], ["지금 값", now], ["내가 쓴 값", typed]] as const)
+      await expect(refused.getByRole("row").filter({ hasText: which })).toContainText(value);
+    await expect(sheet(a).getByRole("textbox", { name: "성명", exact: true })).toHaveValue(typed);
+  };
+  await values(HERO.name, HERO.name, "윤하민");
   await expectAccessible(a, "E12 conflict in a sheet");
-  await sheet(a).getByText("내 값을 버리고 지금 값을 둡니다").click();
+  await refused.getByText("내 값을 지금 상태에 그대로 보냅니다").click();
+  await mine.click();
+  await expect(sheet(a)).toBeHidden();
+  await expect(cardHeading(a, "윤하민")).toBeVisible();
+  await expect(a.getByRole("region", { name: "인적사항" })).toContainText("hajun@saeon.example");
+
+  // The same field: dropping mine leaves the record as the other writer left it.
+  const again = await correctName(a, "윤하서");
+  const third = await a.context().newPage();
+  await third.goto(a.url().split("?")[0]!);
+  await (await correctName(third, "윤하진")).click();
+  await expect(cardHeading(third, "윤하진")).toBeVisible();
+  await third.close();
+  await again.click();
+  await values("윤하민", "윤하진", "윤하서");
+  await refused.getByText("내 값을 버리고 지금 값을 둡니다").click();
   await sheet(a).getByRole("button", { name: "닫기", exact: true }).last().click();
   await expect(sheet(a)).toBeHidden();
-  await expect(a.getByRole("region", { name: "인적사항" })).toContainText("hajun@saeon.example");
-  await expect(a.getByRole("region", { name: "인적사항" })).not.toContainText(/성별\s*여/);
+  await expect(cardHeading(a, "윤하진")).toBeVisible();
 
   // E12-conflict (refusal): a quick edit that lost a race saves nothing, shows the other value at the field, and the
   // save waits for a choice (none preselected); keeping mine then records it. The race is a change the event stream did
@@ -202,7 +222,7 @@ test("record card: a hire date corrected within budget, a taken number refused, 
   await a.getByRole("button", { name: "개인 이메일 수정" }).click();
   await a.getByRole("textbox", { name: "개인 이메일" }).fill("mine@mail.example");
   await a.getByRole("textbox", { name: "개인 이메일" }).press("Enter");
-  const clash = a.getByRole("group", { name: /먼저 변경했습니다/ });
+  const clash = a.getByRole("group", { name: /이 직원의 정보가 바뀌었습니다/ });
   // The other value shows as the server serves it, masked; only the reveal opens it.
   await expect(clash.getByText(/^그 값 사용 · •{4}$/)).toBeVisible({ timeout: 15_000 });
   await expect(clash.getByRole("radio", { checked: true })).toHaveCount(0);
