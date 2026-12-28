@@ -11,6 +11,10 @@ import { bankFor, findBanks, type Bank } from "../domain/find";
 
 const OTHER = "other";
 const EXTRA = "extra:";
+const openFirst = (el: HTMLElement | null) => {
+  focusFirst(el);
+  el?.querySelector("button")?.click();
+};
 
 /**
  * The bank of a salary account, chosen from the official list by any name it is known by; its code comes with it. A name that
@@ -31,14 +35,14 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
   dense?: boolean;
   /** The code of the account being corrected: that of a bank merged away offers the one to ask for. */
   stored?: string;
-  /** The first field of the form it opens with. */
-  focus?: boolean;
+  /** The first field of the form it opens with; "open": with its list, pressed for before it was there. */
+  focus?: boolean | "open";
 }) {
   const { data, isPending } = useQuery({ ...bankListQuery, retry: false });
   const banks = data?.items ?? [];
   const [asked, setAsked] = useState(false);
   const [unknown, setUnknown] = useState(false);
-  const first = focus ? focusFirst : undefined;
+  const first = focus === "open" ? openFirst : focus ? focusFirst : undefined;
   const listed = value === null ? banks.length > 0 : banks.some((bank) => bank.code === value.bank_code);
 
   if (asked || (!isPending && !listed && extra == null)) {

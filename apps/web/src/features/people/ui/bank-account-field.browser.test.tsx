@@ -50,12 +50,12 @@ test("the page reads the account without the bank search; the form stands at the
   await change().click();
   await dom(standIn()).toHaveValue("Harbour Bank");
   await dom(standIn()).toBeFocused();
-  const [box, below] = [await standIn().locator("..").boundingBox(), await number().boundingBox()];
+  const [box, below] = [await standIn().boundingBox(), await number().boundingBox()];
   letScriptIn();
   await dom(bank()).toHaveValue("Harbour Bank");
   await dom(bank()).toBeFocused();
   expect(await number().boundingBox()).toEqual(below);
-  expect((await bank().locator("..").boundingBox())!.height).toBe(box!.height);
+  expect(await bank().locator("..").boundingBox()).toEqual(box);
 
   await mounted.page.keyboard.press("Escape");
   await dom(sheet).toHaveCount(0);
@@ -71,4 +71,26 @@ test("somebody who went on to the number keeps typing there as the search comes"
   await dom(bank()).toBeVisible();
   await mounted.page.keyboard.type("222");
   await dom(number()).toHaveValue("110222");
+});
+
+test("a press on the box a second before the search comes opens its list then, unless the person has gone on", async () => {
+  const option = mounted.page.getByRole("option", { name: "Harbour Bank" });
+  await change().click();
+  await standIn().click();
+  setTimeout(letScriptIn, 1000);
+  await dom(option).toBeVisible();
+  await dom(bank()).toBeFocused();
+
+  await mounted.page.reload();
+  await mounted.page.unroute("**/bank-pick.tsx*");
+  let late = () => {};
+  const held = new Promise<void>((resolve) => { late = resolve; });
+  await mounted.page.route("**/bank-pick.tsx*", async (route) => { await held; return route.continue(); });
+  await change().click();
+  await standIn().click();
+  await number().click();
+  late();
+  await dom(bank()).toBeVisible();
+  await dom(number()).toBeFocused();
+  await dom(option).toHaveCount(0);
 });
