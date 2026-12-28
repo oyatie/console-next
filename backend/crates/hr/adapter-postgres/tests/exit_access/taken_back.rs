@@ -3,9 +3,9 @@
 use super::after_the_last_day::{ACTIVE, SESSIONS};
 use super::jobs_and_owners::HOLDS;
 use super::*;
-use console_hr_adapter_postgres::exits::queries::load_exit_case_by_id;
 use console_hr_adapter_postgres::exits::types::CloseEmployeeExitCaseRequest;
 use console_platform_authz::access::only_hands_over_tx;
+use console_platform_authz::{EffectiveFeatureGrant, Feature, PermissionLevel};
 
 pub(crate) const ENDS: &str = "SELECT array_agg(COALESCE(valid_to, 'infinity')::text ORDER BY id) FROM access_grants WHERE account_id = $1";
 const GIVEN_BACK: &str = "SELECT count(*) FROM audit_events WHERE target_id = $1::text AND \
@@ -20,12 +20,35 @@ impl World {
         .await
     }
 
-    /// What the case tells whoever is about to take it back.
+    /// What the page of the case tells whoever is about to take it back.
     async fn says_ownership_ended(&self, employee: Uuid) -> bool {
+        self.tells(&self.ops, employee).await
+    }
+
+    async fn tells(&self, reader: &Principal, employee: Uuid) -> bool {
         let case = self.exit_case(employee).await;
-        let mut tx = self.owner.begin().await.unwrap();
-        let read = load_exit_case_by_id(&mut tx, self.org, case).await.unwrap();
-        read.ops_holding_ended
+        let register = console_compliance_adapter_postgres::statutory::load_statutory_register(
+            &mut self.owner.acquire().await.unwrap(),
+        )
+        .await
+        .unwrap();
+        let read = self.hr.exit_case(reader.clone(), case, &register).await;
+        read.unwrap().ops_holding_ended
+    }
+
+    /// Reads the directory, and holds `more`.
+    fn reader(&self, more: &[Feature]) -> Principal {
+        let held = [&[Feature::EmployeeDirectoryRead], more].concat();
+        let grants = held.into_iter().map(|feature| {
+            EffectiveFeatureGrant::new(feature, PermissionLevel::Allow, BranchScope::All)
+        });
+        Principal::new(
+            self.ops.user_id,
+            self.ops.org_id,
+            BTreeSet::new(),
+            BranchScope::All,
+        )
+        .with_effective_feature_grants(grants.collect())
     }
 
     pub(crate) async fn take_back(&self, employee: Uuid) {
@@ -179,6 +202,11 @@ async fn an_owner_comes_back_without_the_ownership_and_the_case_says_so(pool: Pg
     }
     assert!(w.says_ownership_ended(employee).await);
     assert!(!w.says_ownership_ended(colleague).await, "held nothing");
+    // Either tier may reject the case; whoever only reads it is told the person, the last day and the stage.
+    for tier in [Feature::ExitCaseHrConfirm, Feature::ExitCaseHqConfirm] {
+        assert!(w.tells(&w.reader(&[tier]), employee).await);
+    }
+    assert!(!w.tells(&w.reader(&[]), employee).await);
 
     w.take_back(employee).await;
     assert!(w.scalar::<bool>(ACTIVE, account).await);

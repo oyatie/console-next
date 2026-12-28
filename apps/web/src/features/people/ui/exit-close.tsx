@@ -25,7 +25,8 @@ const REASON_MAX = 1000;
  * scheduled exit withdraws it.
  */
 export function CloseForm({ c: opened, reject, onClose, onDone }: { c: Case; reject: boolean; onClose: () => void; onDone: (message: string, reference?: string) => void }) {
-  const query = useQuery({ ...caseQuery(opened.id), initialData: () => isRetiredRead(opened) ? undefined : opened });
+  // The case from a list shows at once and is read again: only the read of one case says what the exit took from an owner.
+  const query = useQuery({ ...caseQuery(opened.id), initialData: () => isRetiredRead(opened) ? undefined : opened, initialDataUpdatedAt: 0 });
   const { data, refetch } = query;
   const c = data ?? opened;
   // Sheets hold list refreshes; this decision must still follow its case's SSE changes.
