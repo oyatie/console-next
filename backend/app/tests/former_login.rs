@@ -16,7 +16,7 @@ use console_platform_auth::{JwtSettings, JwtVerifier, lock_account_tx};
 use console_platform_request_context::former::former_login_routes;
 use console_platform_test_support::soft_passkey::passkey_service;
 use http::StatusCode;
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::PgPool;
 use support::call_json;
 use world::left;
