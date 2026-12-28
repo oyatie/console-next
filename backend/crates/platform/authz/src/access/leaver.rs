@@ -92,7 +92,7 @@ pub async fn only_hands_over_tx(
     }
     // The newest receipt speaks: an exit taken back and confirmed anew may let the last days be worked.
     let at_confirmation: Option<bool> = sqlx::query_scalar(
-        "SELECT (after_snap ->> 'ops_handover_required')::boolean FROM audit_events
+        "SELECT (after_snap ->> 'only_hands_over')::boolean FROM audit_events
           WHERE org_id = $1 AND target_type = 'user' AND target_id = $2::text AND action = 'user.access.end_on_exit'
           ORDER BY occurred_at DESC, id DESC LIMIT 1",
     )
