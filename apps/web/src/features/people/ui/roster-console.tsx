@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
@@ -95,7 +95,6 @@ export function RosterConsole({
   const isPhone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, getPhoneServerSnapshot);
   const asOfEnabled = useReleaseToggle("hr-as-of-roster");
   const [colsOpen, setColsOpen] = useState(false);
-  const findInputRef = useRef<HTMLDivElement>(null);
   const access = useQuery(myAccessQuery);
   const cancelOffered = useSetupCancel();
   // BulkJobStrip shares this read. Each committed batch invalidates it over the live stream.
@@ -187,7 +186,7 @@ export function RosterConsole({
         ),
         primary: manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined,
       }}
-      find={<div ref={findInputRef} className={s.consoleFind} data-list-find=""><WorklistSearchField label={t("roster.find")} value={q} onChange={text => find(text, false)} onKeyDown={e => { if (e.key === "Enter" && !isImeKey(e)) find(e.currentTarget.value); }} /><RosterNarrowed unread={Boolean(unit) && placesUnread} offers={q ? placesNamed(placeTree(entities, r.everywhere), q) : []} onPlace={openPlace} chips={chips} /></div>}
+      find={<div className={s.consoleFind} data-list-find=""><WorklistSearchField label={t("roster.find")} value={q} onChange={text => find(text, false)} onKeyDown={e => { if (e.key === "Enter" && !isImeKey(e)) find(e.currentTarget.value); }} /><RosterNarrowed unread={Boolean(unit) && placesUnread} offers={q ? placesNamed(placeTree(entities, r.everywhere), q) : []} onPlace={openPlace} chips={chips} /></div>}
       // A phone moves the sort and saved views together to the filter bar, which comes with the read list, so the head keeps one row.
       tools={!isPhone || (Boolean(r.list.error) && !r.list.data) ? <div className={s.consoleDesktopTools}>{!isPhone ? asOfControl : null}{!isPhone ? sortControl : null}{savedViews}</div> : undefined}
       stats={!firstRun ? <StatRow phoneCols={3} label={t("people.stat.label")} items={buildStatItems({ status, review, statusTotals: r.status.totals, registerMissingCount, setFilter })} /> : undefined}
@@ -251,7 +250,6 @@ export function RosterConsole({
       onFull={on => (on ? expand() : restore())}
       onSelect={select}
       onOpen={openRecord}
-      onFind={() => findInputRef.current?.querySelector("input")?.focus()}
       record={!voided && !firstRun && open ? { id: open, label: t("people.panel"), title: openPerson?.name ?? t("people.panel.cardTitle"), openInTab: openPerson ? { href: `/people/${open}`, label: openPerson.name } : undefined, closeLabel: t("roster.panel.close"), onClose: () => select(undefined), returnFocus: () => rowById(scroller.current, open), children: <Suspense fallback={<ReadSkeleton layout="record" />}><RosterConsolePanel id={open} today={today} unitTriggerRef={unitTrigger} onOpenUnit={selectRelated} /></Suspense> } : null}
       related={!voided && !firstRun && open && openUnit ? { id: openUnit, label: t("roster.panel.unit"), title: selectedUnit?.name ?? t("roster.panel.unit"), meta: selectedUnit ? unitPath(unitItems, selectedUnit) : undefined, actions: <Link className={buttonClass("secondary", { size: "sm" })} to="/org" search={{ sel: openUnit, focus: openUnit }}>{t("roster.panel.openOrg")}</Link>, onClose: () => selectRelated(undefined), returnFocus: () => unitTrigger.current, children: <Suspense fallback={<ReadSkeleton layout="record" />}><RosterUnitPanel unitId={openUnit} units={unitsQ.data?.items ?? unitItems} /></Suspense> } : null}
       foot={

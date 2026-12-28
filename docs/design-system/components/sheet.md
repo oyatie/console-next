@@ -222,7 +222,10 @@ Other keys pressed while composing are not treated specially. Like any key, and 
 withdraw the unsaved line.
 
 When the sheet closes, focus returns to the element that had it before the sheet opened.
-`apps/web/src/ui/dialog.browser.test.tsx` checks this for the sheet as well as the dialog.
+`apps/web/src/ui/dialog.browser.test.tsx` checks this for the sheet as well as the dialog, and
+`apps/web/src/ui/sheet/sheet-focus.browser.test.tsx` for a sheet that a save closes while the browser is busy.
+A dialog that takes the sheet's place in the same step, such as a receipt, returns it to what the sheet was opened from.
+A press with the mouse does not focus a plain button in Safari, so a sheet opened that way returns the focus to nothing.
 
 ## Accessibility contract
 

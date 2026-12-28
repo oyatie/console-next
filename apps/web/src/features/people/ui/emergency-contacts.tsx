@@ -163,7 +163,7 @@ export function ContactSheet({
         tag={<Muted>{t("empContact.basis.notice")}</Muted>}
         error={tried && !notified ? t("empContact.need.notice") : undefined}
       >
-        {() => <Check checked={notified} onChange={setNotified}>{t("empContact.notice.confirm")}</Check>}
+        {(p) => <Check {...p} checked={notified} onChange={setNotified}>{t("empContact.notice.confirm")}</Check>}
       </Field>
     </Composer>
   );

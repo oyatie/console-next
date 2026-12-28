@@ -28,7 +28,7 @@ test("J2 appointment: transfer and promotion from the server's allowed events; a
   await expect(dateBox(transfer)).toHaveValue("");
   await expect(transfer).toContainText("시행일을 선택하면 바로 반영할지 예약할지 정해집니다");
   await transfer.getByRole("button", { name: "전보 1명 예약", exact: true }).click(); // a check, not part of the journey
-  await expect(transfer).toContainText("4개 항목을 채워야 합니다");
+  await expect(transfer).toContainText(/남은 항목: 어디로, .*시행일/);
   await expect(transfer.getByRole("combobox", { name: "어디로" })).toBeFocused();
   await expectAccessible(admin, "J2: transfer sheet with what is missing");
   await transfer.getByRole("combobox", { name: "어디로" }).fill("채용");

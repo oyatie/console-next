@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { ATTENDANCE_EVIDENCE, label as enumLabel } from "../../../lib/labels";
@@ -70,6 +70,11 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   const p = preview.data ?? preview.stale;
   // The initial preview can insert a confirmation above the evidence choices.
   const loading = preview.pending && !p;
+  useEffect(() => {
+    // Opened by a key from the table: the next key answers the first question, once the preview has drawn it.
+    const title = document.activeElement;
+    if (!loading && title?.matches("[data-pane] h2")) title.closest("[data-pane]")!.querySelector<HTMLElement>("input:enabled")?.focus();
+  }, [loading]);
   const byKey = new Map(cells.map((cell) => [`${cell.employee_id}|${cell.work_date}`, cell]));
   const shownOf = (c: CellInput) => preview.data?.cells.find((x) => x.employee_id === c.employee_id && x.work_date === c.work_date)?.approves_minutes ?? 0;
   const longSpans = (p?.cells ?? []).flatMap((c) => {

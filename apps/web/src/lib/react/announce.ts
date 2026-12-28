@@ -52,7 +52,7 @@ const dialogOutside = (el: HTMLElement | null) =>
  * With no dialog this is two frames, as before. A target not in the page yet is waited for, up to MAX_FRAMES.
  * The user's next key or pointer action cancels a pending restore: it must not steal their new focus.
  */
-const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ids: readonly string[], options?: FocusOptions) => {
+const focusWhen = (allowed: () => boolean, ownsRestore: boolean, find: readonly string[] | (() => HTMLElement | null), { top = false, ...options }: FocusOptions & { top?: boolean } = {}) => {
   let quiet = 0;
   let frames = 0;
   let cancelled = false;
@@ -69,8 +69,9 @@ const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ids: readonly s
   if (ownsRestore) document.addEventListener("react-aria-focus-scope-restore", ownRestore, true);
   const tick = () => {
     if (cancelled) return;
-    const el = ids.map((id) => document.getElementById(id)).find((e) => e !== null) ?? null;
-    quiet = dialogOutside(el) ? 0 : quiet + 1;
+    const el = typeof find === "function" ? find() : find.map((id) => document.getElementById(id)).find((e) => e !== null) ?? null;
+    // The page behind a modal can stay inert for some frames after the modal has gone, and nothing inert takes the focus.
+    quiet = dialogOutside(el) || el?.closest("[inert], :disabled") ? 0 : quiet + 1;
     // Nothing to focus yet (the view that holds it is still rendering, e.g. a tab a navigation is opening): keep waiting.
     if (quiet >= 2 && el) {
       stop();
@@ -80,7 +81,8 @@ const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ids: readonly s
           const keyboard = source?.matches(":focus-visible") && !source.hasAttribute("data-focus-managed");
           el.toggleAttribute("data-focus-managed", !keyboard);
         }
-        el.focus(options);
+        el.focus(top ? { preventScroll: true } : options);
+        if (top) (el.closest("section") ?? el).scrollIntoView({ block: "start" });
       }
       return;
     }
@@ -96,6 +98,15 @@ export const focusSoon = (...ids: string[]) => {
   return focusWhen(() => !at?.isConnected, true, ids);
 };
 
+/** A jump button's move: the cursor goes to the section's heading and the section to the top of its view. */
+export const jumpTo = (id: string) => focusWhen(() => true, true, () => {
+  const section = document.getElementById(id);
+  if (!section || section.hasAttribute("tabindex")) return section;
+  const heading = section.querySelector<HTMLElement>(':is(h2, h3, h4)[tabindex="-1"]');
+  if (!heading) section.tabIndex = -1;
+  return heading ?? section;
+}, { top: true });
+
 /** What holds the focus without taking keys: a press on its empty part, or a move by the page, gave it the focus. */
 const TAKES_NO_KEYS = 'body, main, section, h1, h2, h3, h4, div[tabindex="-1"]:not([role]), ' +
   '[role="group"], [role="region"], [role="dialog"], [role="alertdialog"], :disabled, [inert], [inert] *';
@@ -105,6 +116,19 @@ export const unfocused = () => document.activeElement?.matches(TAKES_NO_KEYS) ??
 
 /** `focusSoon` for a move that comes later than the answer (a list read again, the next step drawn): only where nothing has the focus by then. */
 export const focusIfLost = (...ids: string[]) => focusWhen(unfocused, true, ids);
+
+/** What was pressed or typed in as a save is sent, if anything was. */
+export const pressedNow = () => (typeof document === "undefined" || unfocused() ? null : (document.activeElement as HTMLElement));
+
+const MARKED = ["input", "select", "textarea", "button"].flatMap((control) => [`${control}[aria-invalid="true"]`, `[data-invalid] ${control}`]).join(", ");
+
+/**
+ * A form takes no keys while it is sent, so a refusal finds the focus on nothing. It goes to the field the refusal marked,
+ * else back to what was pressed, once the form takes keys again. A notice that takes the focus itself keeps it. A refusal
+ * can also come before the browser has let go of the pressed button.
+ */
+export const focusRefused = (pressed: HTMLElement) => focusWhen(() => unfocused() || document.activeElement === pressed, false, () =>
+  (pressed.closest('[role="dialog"], [role="alertdialog"]') ?? (pressed as HTMLButtonElement).form)?.querySelector<HTMLElement>(MARKED) ?? pressed);
 
 /** The control that somebody went on to while a save was sent, for as long as that save's answer is handled. */
 let wentOnTo: Element | null = null;

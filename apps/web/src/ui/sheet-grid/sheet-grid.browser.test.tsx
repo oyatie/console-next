@@ -224,7 +224,6 @@ const syllables = [0, 1, 2].map((n) => String.fromCharCode(0xac00 + 588 * n));
 test("Korean typed beside a long option of a narrow column is kept as it was typed", async () => {
   const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
   const ime = page.context().browser()!.browserType().name() === "chromium" ? await page.context().newCDPSession(page) : null;
-  // Above the phone's width, where a column does not grow with what it shows.
   await page.setViewportSize({ width: 820, height: 800 });
   await show("unit", "team", "sex");
   const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[1]!.id), all))));
@@ -242,7 +241,7 @@ test("Korean typed beside a long option of a narrow column is kept as it was typ
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test("a long option ends with its cell: a press on the next cell saves what was typed and goes there, and the open cell passes under the head", async () => {
+test("beside a long option a press on the next cell saves what was typed and goes there, and the open cell passes under the head", async () => {
   const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
   await page.setViewportSize({ width: 820, height: 240 });
   await show("unit", "team", "sex");
@@ -286,16 +285,18 @@ test.each([1280, 720, 390])("the table keeps its width while somebody types besi
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test("on a phone a press on the next cell goes there although the saved text makes its column wider", async () => {
+test("on a phone a press on the next cell saves a long text and goes there, and the table stays as wide as it was", async () => {
   const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
   await page.setViewportSize({ width: 390, height: 800 });
   await show("unit", "team", "sex");
   const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[1]!.id), all)))), long = "Department ".repeat(6).trim();
+  const wide = () => page.getByRole("grid").evaluate((e) => e.scrollWidth), before = await wide();
   await cell(1, 1).click();
   await page.keyboard.insertText(long);
   await cell(1, 2).click();
   expect(await written()).toEqual([[id, long]]);
   await expect(cell(1, 2).locator("input")).toBeFocused();
+  expect(await wide()).toBe(before);
   await show("unit", "sex");
   await page.setViewportSize({ width: 1280, height: 800 });
 });
