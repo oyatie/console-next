@@ -14,7 +14,7 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
   return { isPending: false, isFetched: true, isSuccess: !error, error, data: error ? undefined : month ? read.calendar : { items: [] } };
 } }));
 vi.mock("./scope-tree", () => ({ ScopeTree: ({ tree }: { tree: ScheduleTree }) => <nav>{tree.nodes.map(n => n.name)}</nav> }));
-vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <span>{children}</span> }));
+vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({}), Link: ({ children }: { children: ReactNode }) => <span>{children}</span> }));
 beforeAll(() => loadCatalog("ko"));
 
 const tree = { date: "2026-12-27", nodes: [{ id: "shop", kind: "WORKPLACE", name: "Shop", people: 3, unscheduled: 0 }], people_total: 3, people_unscheduled: 0, holidays_loaded: true } as unknown as ScheduleTree;
