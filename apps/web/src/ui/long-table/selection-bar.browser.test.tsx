@@ -22,6 +22,7 @@ beforeAll(async () => {
       import { LongTable } from '/apps/web/src/ui/long-table/long-table.tsx';
       import roster from '/apps/web/src/features/people/ui/roster.module.css';
       import { ListSummaryFooter } from '/apps/web/src/ui/patterns/list-record-parts.tsx';
+      import frame from '/apps/web/src/ui/patterns/list-record.module.css';
       import { StatusDock } from '/apps/web/src/ui/status-dock/status-dock.tsx';
       import '/apps/web/src/app.css';
       await loadCatalog('ko');
@@ -34,8 +35,13 @@ beforeAll(async () => {
         window.release = () => setSelection({ kind: 'ids', ids: new Set() });
         const table = h(LongTable, { label: 'Rows', rows, columns, rowId: r => r.id, hasMore: false, onLoadMore: () => {}, empty: 'None', density: 'compact', mobileLayout: 'compact',
           selection, onSelectionChange: setSelection, countUnit: 'person', selectionActions: h(Button, null, 'Appoint') });
+        const [receipt, setReceipt] = useState(false);
+        window.receive = () => setReceipt(true);
         const pane = height => h('main', { className: roster.tableWrap, style: { height } }, table);
         if (location.hash === '#foot') return h('div', { 'data-pattern': 'list-record', style: { height: 500, display: 'flex', flexDirection: 'column' } }, pane('auto'), h(ListSummaryFooter, { start: 'Regular 60' }));
+        // The desktop's list frame between the shell's bars, which makes room for the dock under its rows.
+        if (location.hash === '#frame') return h('main', { id: 'main', ref: () => { for (const [side, size] of [['top', 40], ['bottom', 24], ['start', 0]]) document.documentElement.style.setProperty('--frame-' + side, size + 'px'); } }, h('div', { className: frame.frame, 'data-pattern': 'list-record' },
+          h('div', { style: { flex: '1 1 0%', minHeight: 0, overflow: 'auto' } }, table), h(ListSummaryFooter, { start: 'Regular 60' }), receipt && h(StatusDock, null, h('div', { style: { width: 360, height: 60 } }, 'Recorded'))));
         if (location.hash === '#receipt') return h('main', null, h('p', { style: { height: 400 } }, 'Above'), table, h(StatusDock, null, h('div', { style: { width: 360, height: 60 } }, 'Recorded')));
         return location.hash === '#page' ? h('main', null, h('p', { style: { height: 400 } }, 'Above'), table) : pane(500);
       }
@@ -85,6 +91,19 @@ test.each([1440, 768, 390])("at %i px a receipt still on the screen lies above t
   expect(at.receipt).toBeLessThanOrEqual(at.bar);
   // Not far above it either: what lies between are the people being chosen.
   expect(at.bar - at.receipt).toBeLessThanOrEqual(40);
+});
+
+test("on a desktop a receipt that comes while people are ticked stands where it stays", async () => {
+  await open(1440, 700, "frame");
+  await box("P3").click();
+  await dom(said(1)).toBeVisible();
+  const at = (selector: string) => mounted.page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  await mounted.page.evaluate(() => { (window as unknown as { receive: () => void }).receive(); });
+  await dom(mounted.page.locator("[data-status-dock]")).toBeVisible();
+  const came = [await at("[data-status-dock]"), await at("[data-selection-bar]")];
+  await mounted.page.evaluate(() => new Promise<void>((done) => { document.dispatchEvent(new Event("scroll")); requestAnimationFrame(() => requestAnimationFrame(() => done())); }));
+  expect([await at("[data-status-dock]"), await at("[data-selection-bar]")]).toEqual(came);
+  expect(came[1]! + 20).toBeLessThan(700);
 });
 
 test("at the end of the list a tick taken off again moves nobody either", async () => {

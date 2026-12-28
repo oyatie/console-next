@@ -33,7 +33,8 @@ export function mountDock(target: HTMLDivElement) {
     host.className = s.dock!;
     host.dataset.statusDock = "";
     document.body.append(host);
-    observer = new ResizeObserver(reserveSpace);
+    // Measured again once a list has made room for what came: its bar then stands above the dock and lifts nothing.
+    observer = new ResizeObserver(clearActions);
     observer.observe(host);
     window.addEventListener("resize", clearActions);
     document.addEventListener("scroll", clearActions, true);
