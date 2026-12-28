@@ -79,10 +79,7 @@
   window.addEventListener("pageshow", function () { leaving = false; });
   // Whoever presses or types works in this page, and has stayed on it when asked whether to leave.
   ["pointerdown", "keydown", "input"].forEach(function (type) {
-    window.addEventListener(type, function () {
-      fresh = leaving = false;
-      if (type === "input") failed = false;
-    }, true);
+    window.addEventListener(type, function () { fresh = leaving = false; if (type === "input") failed = false; }, true);
   });
   // The busting parameter is only for the request: drop it before the router reads the URL.
   if (BUST.test(location.search)) history.replaceState(heldState(), "", location.pathname + location.search.replace(BUST, "") + location.hash);
