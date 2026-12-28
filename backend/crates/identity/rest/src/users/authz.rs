@@ -8,7 +8,7 @@ use console_platform_authz::Principal;
 use console_platform_authz::Role;
 use console_platform_authz::account_scope;
 use console_platform_authz::authorize;
-use console_platform_authz::authorize_capability;
+use console_platform_authz::permit_organization;
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
@@ -32,8 +32,8 @@ pub(crate) fn authorize_user_write(
     authorize_org_manage(principal, Feature::UserManage)?;
 
     if !elevated_role_changes.is_empty() {
-        // Only SUPER_ADMIN holds ElevatedRoleGrant; checked org-globally.
-        return authorize_capability(principal, Action::new(Feature::ElevatedRoleGrant))
+        // These roles reach the whole company, and so must the right to take them away.
+        return permit_organization(principal, Feature::ElevatedRoleGrant)
             .map_err(|_| RestError::forbidden("not allowed to change elevated roles"));
     }
 
@@ -216,6 +216,30 @@ mod authorize_user_write_tests {
             |to: &[BranchId]| authorize_user_write(&principal, &BTreeSet::new(), &[here], to);
         assert!(write(&[here]).is_ok());
         assert_eq!(write(&[there]).unwrap_err().status, StatusCode::FORBIDDEN);
+    }
+
+    /// EXECUTIVE and SUPER_ADMIN hold everywhere: account management of one place takes them from nobody.
+    #[test]
+    fn a_role_over_the_whole_company_is_changed_by_a_right_over_the_whole_company() {
+        let here = BranchId::new();
+        let holder = |at: BranchScope| {
+            let grants = [Feature::UserManage, Feature::ElevatedRoleGrant].map(|feature| {
+                EffectiveFeatureGrant::new(feature, PermissionLevel::Allow, at.clone())
+            });
+            Principal::new(UserId::new(), OrgId::one(), BTreeSet::new(), at.clone())
+                .with_effective_feature_grants(grants.to_vec())
+        };
+        let write = |at| {
+            authorize_user_write(
+                &holder(at),
+                &BTreeSet::from([Role::Executive]),
+                &[here],
+                &[here],
+            )
+        };
+        assert!(write(BranchScope::All).is_ok());
+        let refused = write(BranchScope::single(here)).unwrap_err();
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
     }
 
     #[test]

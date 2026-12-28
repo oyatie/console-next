@@ -32,6 +32,11 @@ async fn the_words_beside_account_management_say_what_its_place_leaves_out(pool:
         let roles = opens("POST", "/api/v1/access/roles", Some(role.clone())).await;
         let reviews = opens("GET", "/api/v1/access/reviews", None).await;
         assert_eq!(roles, reviews, "{kind}");
+        // One switch and one history for the whole company.
+        let switch = Some(json!({ "enabled": true }));
+        let flag = opens("PUT", "/api/v1/console/rollout/org-flag", switch).await;
+        let history = opens("GET", "/api/v1/policy/audit-events", None).await;
+        assert_eq!((flag, history), (roles, roles), "{kind}");
 
         let mine = web.call("GET", "/api/v1/access/me", None).await.1;
         let entries = mine["entries"].as_array().unwrap();
