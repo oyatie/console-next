@@ -11,9 +11,9 @@ use sqlx::{Postgres, QueryBuilder, Row};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::exit_reason::exit_reason_code_sql;
+use super::exit_reason::{exit_reason_code_sql, keep_from_leaver};
 use super::ledger_value;
-use crate::authz::authorize_hr_org_wide;
+use crate::authz::{HrCaseFacts, authorize_hr_org_wide};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::{HrError, HrService};
 
@@ -44,6 +44,9 @@ pub struct RegisterFactsQueryItem {
     pub careers: Value,
     pub exit_reason_code: Option<String>,
     pub exit_reason_label: Option<String>,
+    /// A reason is on record and the reader is the person it is about.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exit_reason_withheld: bool,
     pub register_note: Option<String>,
     pub birth_date: Option<String>,
     /// The roster facts the bulk grid fills, as the personal-facts read gives them.
@@ -200,6 +203,7 @@ impl HrService {
                         careers: ledger_value("careers", careers.as_deref()),
                         exit_reason_code,
                         exit_reason_label,
+                        exit_reason_withheld: false,
                         register_note: row.try_get("register_note")?,
                         birth_date: birth_date
                             .map(|d| RevealField::BirthDate.masked(&d.to_string())),
@@ -224,6 +228,14 @@ impl HrService {
                     None
                 };
                 let subjects: Vec<Uuid> = items.iter().map(|item| item.employee_id).collect();
+                let people = HrCaseFacts::load(tx, *principal.user_id.as_uuid(), &subjects).await?;
+                for item in &mut items {
+                    item.exit_reason_withheld = keep_from_leaver(
+                        people.is_own(item.employee_id),
+                        &mut item.exit_reason_code,
+                        &mut item.exit_reason_label,
+                    );
+                }
                 let me = actor_employee_id(tx, &principal).await?;
                 let event = access_event(
                     &principal,

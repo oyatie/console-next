@@ -20,7 +20,7 @@ export function useCardRegister(c: Card) {
     job: e.job,
     hireDate: e.hire_date,
     exited: e.status === "EXITED",
-    exitReason: r?.exit_reason_code,
+    exitReason: r?.exit_reason_code ?? (r?.exit_reason_withheld ? t("exit.reason.withheld") : null),
   });
   const gaps = registerGaps(items);
   const value = (i: RegisterItem) => {
@@ -32,7 +32,7 @@ export function useCardRegister(c: Card) {
       case "history": return t("empCard.reg.history", { careers: careers?.length ?? 0, edu });
       case "job": return e.job ?? "";
       case "contract": return t("empCard.reg.contract", { date: fmtDate(e.hire_date), end: end ? `~ ${fmtDate(end)}` : t("empCard.reg.noEnd") });
-      case "exit": return e.status === "EXITED" ? r?.exit_reason_label ?? "" : t("empCard.reg.na");
+      case "exit": return e.status !== "EXITED" ? t("empCard.reg.na") : r?.exit_reason_withheld ? t("exit.reason.withheld") : r?.exit_reason_label ?? "";
       case "note": return r?.register_note ? t("empCard.reg.note") : t("empCard.reg.noNote");
     }
   };

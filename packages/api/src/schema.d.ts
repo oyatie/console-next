@@ -25003,6 +25003,8 @@ export interface components {
             careers: components["schemas"]["EmployeeCareer"][] | null;
             exit_reason_code: string | null;
             exit_reason_label: string | null;
+            /** @description A reason is on record and withheld, because the reader is the person it is about. */
+            exit_reason_withheld?: boolean;
             register_note: string | null;
         };
         EmployeeRenumberApplyRequest: {
@@ -34037,6 +34039,8 @@ export interface components {
             careers: components["schemas"]["EmployeeCareer"][] | null;
             exit_reason_code: string | null;
             exit_reason_label: string | null;
+            /** @description A reason is on record and withheld, because the reader is the person it is about. */
+            exit_reason_withheld?: boolean;
             register_note: string | null;
             birth_date: string | null;
             nationality?: string | null;

@@ -54902,6 +54902,9 @@ components:
           type: [string, 'null']
         exit_reason_label:
           type: [string, 'null']
+        exit_reason_withheld:
+          type: boolean
+          description: A reason is on record and withheld, because the reader is the person it is about.
         register_note:
           type: [string, 'null']
     EmployeeRenumberApplyRequest:
@@ -72879,6 +72882,9 @@ components:
           type: [string, 'null']
         exit_reason_label:
           type: [string, 'null']
+        exit_reason_withheld:
+          type: boolean
+          description: A reason is on record and withheld, because the reader is the person it is about.
         register_note:
           type: [string, 'null']
         birth_date:
