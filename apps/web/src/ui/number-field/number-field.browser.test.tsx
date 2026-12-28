@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import type { Page } from "@playwright/test";
-import { browserEngine, startHarness } from "../../lib/browser-test";
+import { browserEngine, startHarness, type Browser } from "../../lib/browser-test";
 
 let harness: Awaited<ReturnType<typeof startHarness>>;
-let phone: Awaited<ReturnType<ReturnType<typeof browserEngine>["launch"]>>;
+let touch: Browser;
+let phone: Page;
 beforeAll(async () => {
   harness = await startHarness("number-field", `
     import { createElement as h, useState } from "react"; import { createRoot } from "react-dom/client";
@@ -18,9 +19,10 @@ beforeAll(async () => {
     };
     createRoot(document.getElementById("root")).render(h(App));
   `);
-  phone = await browserEngine().launch();
+  touch = await browserEngine().launch();
+  phone = await (await touch.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } })).newPage();
 }, 120_000);
-afterAll(async () => { await phone?.close(); await harness?.close(); });
+afterAll(async () => { await touch?.close(); await harness?.close(); });
 beforeEach(() => harness.page.goto(harness.url));
 
 const amount = (page: Page) => page.getByLabel("Pay", { exact: true });
@@ -77,11 +79,8 @@ test("back from another window the amount is typed on", async () => {
 });
 
 test("a tap marks nothing, so no menu opens over the field", async () => {
-  const context = await phone.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  const page = await context.newPage();
-  await page.goto(harness.url);
-  await amount(page).tap();
-  expect(await amount(page).evaluate((input) => input === document.activeElement)).toBe(true);
-  expect(await selected(page)).toBe("");
-  await context.close();
+  await phone.goto(harness.url);
+  await amount(phone).tap();
+  expect(await amount(phone).evaluate((input) => input === document.activeElement)).toBe(true);
+  expect(await selected(phone)).toBe("");
 });
