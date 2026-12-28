@@ -74,3 +74,15 @@ async fn every_sign_in_act_has_its_retention(owner: PgPool) {
         "an access record belongs into audit_row_rule, a change into CHANGES"
     );
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_of_rights_has_the_retention_of_one(owner: PgPool) {
+    let without: Vec<String> = sqlx::query_scalar(
+        "SELECT act FROM unnest($1::text[]) act WHERE audit_row_rule(act, NULL) IS DISTINCT FROM 'audit.permission_change.retention'",
+    )
+    .bind(["access.grants.apply", "access.role.update", "account_link.approved", "ops_holder.designate", "ops_holder.release"].as_slice())
+    .fetch_all(&owner)
+    .await
+    .unwrap();
+    assert_eq!(without, [""; 0]);
+}

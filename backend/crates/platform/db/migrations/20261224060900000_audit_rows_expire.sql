@@ -194,13 +194,13 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
     SELECT CASE
         WHEN p_after ? 'self_read' OR p_action IN ('auth.login', 'auth.logout', 'auth.logout.everywhere',
                 'auth.first_enrollment.admit', 'auth.otp.consume', 'auth.otp.redeem', 'auth.otp.redeem_failed', 'auth.otp.signin',
-                'auth.otp.birth_date_failed',
+                'auth.otp.birth_date_failed', 'auth.lost_phone.report',
                 'auth.recovery_code.redeem', 'auth.recovery_code.redeem_failed', 'auth.recovery_code.signin',
                 'auth.device_login.start', 'auth.device_login.approve', 'auth.device_login.approve_session', 'auth.device_login.consume',
                 'auth.refresh', 'auth.refresh.issue', 'auth.refresh.grace_replay', 'auth.refresh.reuse_detected',
                 'auth.refresh.absolute_ttl_revoked', 'auth.session.idle_timeout')
             THEN 'audit.access_log.retention'
-        WHEN p_action ~ '^(access[.](grant|grants|role|invites|request)|access_review|policy[.](role|role_assignment|account)|users?|account_link)[.]'
+        WHEN p_action ~ '^(access[.](grant|grants|head_rule|role|invites|request)|access_review|ops_holder|policy[.](role|role_assignment|account)|users?|account_link)[.]'
             THEN 'audit.permission_change.retention'
     END
 $$;
