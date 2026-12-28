@@ -19,6 +19,8 @@
   var waiting = false;
   // The page in view is on its way or has just come: nobody has done anything in it yet.
   var fresh = true;
+  // A part is still missing after the reload: the page in view is the error screen, until another page opens or somebody types.
+  var failed = false;
   // The window has a place that says when a part is missing.
   var tells = false;
   var missing = false;
@@ -77,7 +79,10 @@
   window.addEventListener("pageshow", function () { leaving = false; });
   // Whoever presses or types works in this page, and has stayed on it when asked whether to leave.
   ["pointerdown", "keydown", "input"].forEach(function (type) {
-    window.addEventListener(type, function () { fresh = leaving = false; }, true);
+    window.addEventListener(type, function () {
+      fresh = leaving = false;
+      if (type === "input") failed = false;
+    }, true);
   });
   // The busting parameter is only for the request: drop it before the router reads the URL.
   if (BUST.test(location.search)) history.replaceState(heldState(), "", location.pathname + location.search.replace(BUST, "") + location.hash);
@@ -154,7 +159,7 @@
   }
   // Somebody works in the page in view: the window says that a part is missing.
   function kept() {
-    if (!tells || fresh) return false;
+    if (!tells || fresh || failed) return false;
     line().then(function () {
       missing = true;
       window.dispatchEvent(new Event("console:line"));
@@ -178,7 +183,10 @@
     } catch {
       gaveUp = true;
     }
-    if (gaveUp) return false;
+    if (gaveUp) {
+      failed = true;
+      return false;
+    }
     recovering = true;
     line().then(function () {
       recovering = false;
@@ -306,6 +314,7 @@
     tells: function (on) { tells = on; },
     moving: function (on) {
       fresh = on;
+      if (on) failed = false;
       if (!on || !missing) return;
       // A reload asked for before this move was called off.
       reloading = false;
