@@ -122,6 +122,8 @@ pub struct PensionIncomeThreshold {
     pub amount_won: i64,
     pub source_url: &'static str,
     pub retrieved_on: Date,
+    /// The minister's notice itself has not been read, only what the pension service says of it.
+    pub provisional: bool,
 }
 
 #[must_use]
@@ -132,6 +134,7 @@ pub fn national_pension_income_thresholds() -> Vec<PensionIncomeThreshold> {
         amount_won: 2_200_000,
         source_url: "https://nps.or.kr/pnsinfo/ntpsklg/getOHAF0016M0.do",
         retrieved_on: date!(2026 - 12 - 28),
+        provisional: true,
     }]
 }
 

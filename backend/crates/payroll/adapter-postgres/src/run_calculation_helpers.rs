@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use std::collections::HashMap;
+use time::Date;
 use uuid::Uuid;
 
 use super::super::{LifecycleError, LineCalculation, not_insured, overtime_holds};
@@ -132,10 +133,11 @@ pub(super) async fn record_overtime_exceptions_in_tx(
 pub(super) async fn raise_run_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
+    period_end: Date,
 ) -> Result<i64, LifecycleError> {
     let reviews = crate::roster::review_withdrawn_exits_in_tx(tx, run_id).await?
         + crate::roster::ask_about_unlisted_days_in_tx(tx, run_id).await?
-        + not_insured::ask_in_tx(tx, run_id).await?;
+        + not_insured::ask_in_tx(tx, run_id, period_end).await?;
     let carried = sqlx::query(concat!(
         r"WITH previous AS (
             SELECT p.id FROM payroll_draft_runs r JOIN payroll_draft_runs p

@@ -91,7 +91,7 @@ impl Desk {
             "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, \
                employee_display_name, employee_company, gross_pay_source_present, nts_tax_row_status, legal_entity_id, workplace_id) \
              SELECT org_id, $2, $3, $3::text, 'July', 'Acme', true, 'VERIFIED_SOURCE_ROW', legal_entity_id, workplace_id \
-             FROM payroll_draft_lines WHERE run_id = $1",
+             FROM payroll_draft_lines WHERE run_id = $1 LIMIT 1",
         )
         .bind(run)
         .bind(next)
@@ -184,16 +184,15 @@ impl Desk {
         run: Uuid,
         ids: Vec<Uuid>,
         action: &'static str,
-        reason: &'static str,
+        reason: impl Into<Option<&'static str>>,
     ) -> Result<(), String> {
-        let (org, actor) = (*self.org.as_uuid(), self.actor);
+        let (org, actor, reason) = (*self.org.as_uuid(), self.actor, reason.into());
         with_org_conn::<_, _, PgPayrollError>(&self.rt, self.org, move |tx| {
             Box::pin(async move {
                 let version = load_payroll_decision_version_in_tx(tx, org, run)
                     .await?
                     .unwrap();
-                resolve_exceptions_in_tx(tx, run, ids, actor, action, Some(reason), &version)
-                    .await?;
+                resolve_exceptions_in_tx(tx, run, ids, actor, action, reason, &version).await?;
                 Ok(())
             })
         })

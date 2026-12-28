@@ -3,9 +3,9 @@
 //! A pension base of 0 says that the person is not insured; any other base below the lower limit is raised to it.
 use console_payroll_domain::{
     DeductionCode, LineCalculationInput, VerifiedNtsTaxRow, build_line_calculation,
-    national_pension_income_threshold_on,
+    national_pension_income_threshold_on, national_pension_income_thresholds,
 };
-use time::macros::date;
+use time::{Duration, OffsetDateTime, macros::date};
 
 /// Worked out by hand for a pay of 2,800,000 won in November 2026: the base in the lower and upper limit
 /// (410,000 and 6,590,000) without its hundreds, times 9.5 percent, half of it, each without its last won.
@@ -52,4 +52,21 @@ fn short_hours_are_insured_from_an_amount_with_an_end() {
     assert_eq!(on(date!(2022 - 01 - 01)).unwrap(), 2_200_000);
     assert_eq!(on(date!(2028 - 06 - 30)).unwrap(), 2_200_000);
     assert!(on(date!(2028 - 07 - 01)).is_err());
+}
+
+/// The amount has no register row, so the statutory coverage watches cannot see it: its notice is to be read by the
+/// deadline of the 2027 figures, and the next amount 90 days before it applies.
+#[test]
+fn the_income_of_short_hours_is_read_again_in_time() {
+    let threshold = *national_pension_income_thresholds().last().unwrap();
+    let read_by = if threshold.provisional {
+        date!(2027 - 01 - 29)
+    } else {
+        threshold.period.to_exclusive.unwrap() - Duration::days(90)
+    };
+    assert!(
+        OffsetDateTime::now_utc().date() < read_by,
+        "EXPIRED: read the minister's notice of the income from which short hours are insured (search words in \
+         docs/ops/korean-payroll-source-review.md), then settle premium_bands.rs"
+    );
 }

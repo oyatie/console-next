@@ -66720,11 +66720,15 @@ components:
               description: "On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why:
                 nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the
                 next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension),
-                FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60,
-                PUBLIC_PENSION, FOREIGN and OPTED_OUT hold for later runs too, LEAVE while a leave on file covers the whole
-                month; the others are asked again. SHORT_HOURS is refused with 422 pension_income_insured where the income is
-                insured all the same (error.details.insured_from_won), and UNDER_A_MONTH with 422 pension_month_over the
-                second month running in one employment; error.details.names says whose. Nothing is stored then."
+                FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 holds for
+                good, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION
+                and FOREIGN are otherwise asked again in the first run of a year; the others in the next run. SHORT_HOURS is
+                refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won)
+                and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the
+                hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then."
+            last_reason:
+              type: [string, 'null']
+              description: Beside pension_not_insured, the reason of the year before; CONFIRM without a reason keeps it.
         linked_refs:
           type: array
           description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the

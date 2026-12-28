@@ -325,7 +325,8 @@ pub async fn resolve_exceptions_in_tx(
     not_insured::verify_answers(tx, run_id, &asked, action, reason).await?;
     sqlx::query(
         "WITH resolved AS (UPDATE payroll_run_exceptions \
-             SET status = $3, resolved_by = $4, resolved_at = now(), resolved_reason = $5, \
+             SET status = $3, resolved_by = $4, resolved_at = now(), \
+                 resolved_reason = COALESCE($5, detail->>'last_reason'), \
                  updated_at = now() \
              WHERE run_id = $1 AND id = ANY($2) RETURNING *) \
          SELECT * FROM resolved ORDER BY id",

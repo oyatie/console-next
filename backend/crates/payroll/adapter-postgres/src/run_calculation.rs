@@ -289,7 +289,7 @@ pub async fn calculate_run_with_options_in_tx(
     insert_calculations_in_tx(tx, version, &calculations).await?;
     helpers::write_line_results_in_tx(tx, &calculations, &held_back).await?;
     let mut exceptions_created = record_overtime_exceptions_in_tx(tx, run_id, &reviews).await?;
-    exceptions_created += raise_run_exceptions_in_tx(tx, run_id).await?;
+    exceptions_created += raise_run_exceptions_in_tx(tx, run_id, run.period_end).await?;
 
     sqlx::query(
         "UPDATE payroll_draft_runs SET status = 'CALCULATED', updated_at = now() WHERE id = $1",
