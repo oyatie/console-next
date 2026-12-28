@@ -123,6 +123,8 @@ pub struct PayrollLineSummary {
     pub blockers: Value,
     /// Source cells that could not be read: noted, never holding the line.
     pub notices: Value,
+    /// Somebody hired in the run's month asked to pay the pension from it on.
+    pub pension_first_month: bool,
     pub calculation_version: Option<i32>,
     pub wage_source_revision: Option<i32>,
     pub wage_source_ref: Option<String>,

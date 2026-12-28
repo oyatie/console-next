@@ -20,12 +20,29 @@ pub(crate) struct CalculateBody {
     wage_sources: Vec<lifecycle::wage_sources::WageSourceRow>,
 }
 
+/// Whether somebody pays the pension of the month they start in.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FirstMonthPension {
+    employee_id: Uuid,
+    wished: bool,
+}
+
 pub(crate) async fn calculate_run(
     State(state): State<PayrollRestState>,
     headers: HeaderMap,
     Path(run_id): Path<Uuid>,
 ) -> Result<Response, RestError> {
-    calculate(state, headers, run_id, None).await
+    calculate(state, headers, run_id, None, None).await
+}
+
+pub(crate) async fn first_month_pension(
+    State(state): State<PayrollRestState>,
+    headers: HeaderMap,
+    Path(run_id): Path<Uuid>,
+    Json(wish): Json<FirstMonthPension>,
+) -> Result<Response, RestError> {
+    calculate(state, headers, run_id, None, Some(wish)).await
 }
 
 pub(crate) async fn calculate_with_sources(
@@ -34,7 +51,7 @@ pub(crate) async fn calculate_with_sources(
     Path(run_id): Path<Uuid>,
     Json(body): Json<CalculateBody>,
 ) -> Result<Response, RestError> {
-    calculate(state, headers, run_id, Some(body)).await
+    calculate(state, headers, run_id, Some(body), None).await
 }
 
 async fn calculate(
@@ -42,6 +59,7 @@ async fn calculate(
     headers: HeaderMap,
     run_id: Uuid,
     body: Option<CalculateBody>,
+    wish: Option<FirstMonthPension>,
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let (org, actor) = (principal.org_id, principal.user_id);
@@ -74,6 +92,20 @@ async fn calculate(
             // A month reopened and locked again since the run read it gets its new snapshot
             // here, under the month locks and before the run's, as a close takes them.
             crate::closed_attendance::ensure_in_tx(tx, org, actor, run_id).await?;
+            let mut events = Vec::new();
+            if let Some(FirstMonthPension {
+                employee_id,
+                wished,
+            }) = wish
+            {
+                lifecycle::not_insured::wish_first_month_in_tx(tx, run_id, employee_id, wished)
+                    .await
+                    .map_err(RestError::from_lifecycle)?;
+                let noted = json!({ "employee_id": employee_id, "wished": wished });
+                let action = "payroll_run.first_month_pension";
+                let of = "payroll_draft_run";
+                events.push(audit_event(actor, org, action, of, run_id, Some(noted))?);
+            }
             let verified: Vec<Uuid> = if let Some(input) = &body {
                 lifecycle::wage_sources::record_wage_sources_in_tx(
                     tx,
@@ -115,7 +147,7 @@ async fn calculate(
                     .map_err(RestError::from_lifecycle)?;
             }
             let detail = run_detail_in_tx(tx, run_id).await?;
-            let event = audit_event(
+            events.push(audit_event(
                 actor,
                 org,
                 "payroll_run.calculate",
@@ -131,8 +163,8 @@ async fn calculate(
                     "restored_lines": outcome.attendance.restored,
                     "paid_elsewhere_lines": outcome.attendance.paid_elsewhere,
                 })),
-            )?;
-            Ok((detail, vec![event]))
+            )?);
+            Ok((detail, events))
         })
     })
     .await?;

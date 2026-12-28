@@ -14059,6 +14059,15 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/first-month-pension",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__first-month-pension.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/issue-payslips",
         operations: &[Operation {
             method: "post",

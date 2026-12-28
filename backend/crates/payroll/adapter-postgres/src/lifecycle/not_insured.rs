@@ -8,7 +8,7 @@ use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::LifecycleError;
+use super::{LifecycleError, run_head};
 use crate::retro::Unowed;
 
 /// Why somebody takes part in no pension.
@@ -50,9 +50,39 @@ macro_rules! said_by_the_dates {
 }
 pub(super) use said_by_the_dates;
 
-/// What a line read with [`said_by_the_dates`] owes nothing for. Over 60 a stated `base` insures, and somebody may ask
-/// to pay the pension of the month they start in (National Pension Act art. 17(1)).
-pub(super) fn unowed(row: &PgRow, base: Option<i64>, wished: bool) -> Result<Unowed, sqlx::Error> {
+/// Notes whether somebody asked to pay the pension of the month they start in, which they otherwise do not owe unless
+/// they start on the 1st (National Pension Act art. 17(1)). The next calculation follows it.
+pub async fn wish_first_month_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+    employee: Uuid,
+    wished: bool,
+) -> Result<(), LifecycleError> {
+    // The run before its lines, as a calculation locks them.
+    run_head(tx, run_id, true).await?;
+    let noted = sqlx::query(
+        "UPDATE payroll_draft_lines SET pension_first_month = $3, updated_at = now() \
+         WHERE run_id = $1 AND employee_id = $2 AND calculation_status <> 'VOID'",
+    )
+    .bind(run_id)
+    .bind(employee)
+    .bind(wished)
+    .execute(tx.as_mut())
+    .await?;
+    if noted.rows_affected() == 0 {
+        return Err(LifecycleError::NotFound);
+    }
+    Ok(())
+}
+
+/// What a line read with [`said_by_the_dates`] owes nothing for. Over 60 a stated `base` insures, and the first month's
+/// pension is paid where the line or its `register` says so.
+pub(super) fn unowed(
+    row: &PgRow,
+    base: Option<i64>,
+    register: bool,
+) -> Result<Unowed, sqlx::Error> {
+    let wished = register || row.try_get("pension_first_month")?;
     let said: Option<String> = row.try_get("unowed")?;
     let health = ["LEFT", "OTHER_EMPLOYER", "NEXT_MONTH"]
         .into_iter()
@@ -70,9 +100,10 @@ pub(super) fn unowed(row: &PgRow, base: Option<i64>, wished: bool) -> Result<Uno
 
 /// Asks about each line of the run calculated on a pension base of 0, unless a date on file says why or the answer of
 /// an earlier run still holds. An answer ends with a base, stated since then or before in this run. What a month can
-/// change ends with its month. 60 or over is said only while no birth date is on file. A leave covers the month it starts in and the one it ends in, unless it ends on the 1st
-/// (Enforcement Decree art. 61(6)). The wish of a minor ends when they turn 18. What may change unseen is asked again in
-/// the first run of a year, with the answer of the year before.
+/// change ends with its month. 60 or over is said only while no birth date is on file. A leave covers the month it
+/// starts in and the one it ends in, unless it ends on the 1st (Enforcement Decree art. 61(6)). The wish of a minor ends
+/// when they turn 18. What may change unseen is asked again in the first run of a year, with the answer of the year
+/// before.
 /// A base corrected to an amount takes the question back, and another 0 asks again; so does an income that is insured
 /// however short the hours, once it is stated after that answer.
 /// Returns how many questions it adds or brings back.
@@ -132,11 +163,8 @@ pub(super) async fn ask_in_tx(
                      AND i.pension_standard_monthly_income_won IS DISTINCT FROM 0 \
                      AND (b.id = r.id OR (b.status <> 'VOID' AND b.period_end > a.period_end AND b.period_end < r.period_start \
                        AND i.version = (SELECT max(v.version) FROM payroll_line_calculations v WHERE v.run_id = o.run_id))))) told \
-           CROSS JOIN LATERAL ",
-        said_by_the_dates!(),
-        " dated \
            WHERE r.id = $1 AND c.pension_standard_monthly_income_won = 0 AND told.holds IS NOT TRUE \
-             AND dated.unowed IS NULL AND NOT dated.short AND NOT dated.over_sixty), insured AS ( \
+             AND NOT jsonb_path_exists(c.deductions, '$[*] ? (@.code == \"NATIONAL_PENSION\" && exists(@.none_because))')), insured AS ( \
            UPDATE payroll_run_exceptions x SET detail = x.detail || '{\"pension_not_insured\": false}', updated_at = now() \
            WHERE x.run_id = $1 AND x.detail->'pension_not_insured' = 'true' \
              AND NOT EXISTS (SELECT 1 FROM uninsured u WHERE u.id = x.line_id)) \

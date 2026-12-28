@@ -19,6 +19,11 @@ fn operations(run: Uuid) -> Vec<(&'static str, String, Option<Value>)> {
         ("POST", format!("{root}/calculate"), None),
         (
             "POST",
+            format!("{root}/first-month-pension"),
+            Some(json!({"employee_id": Uuid::new_v4(), "wished": true})),
+        ),
+        (
+            "POST",
             format!("{root}/exceptions/{}/resolve", Uuid::new_v4()),
             Some(json!({"action":"ACKNOWLEDGE"})),
         ),

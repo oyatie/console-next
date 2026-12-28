@@ -61,6 +61,9 @@
     "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve": [
       "post"
     ],
+    "/api/v1/payroll/runs/{id}/first-month-pension": [
+      "post"
+    ],
     "/api/v1/payroll/runs/{id}/issue-payslips": [
       "post"
     ],

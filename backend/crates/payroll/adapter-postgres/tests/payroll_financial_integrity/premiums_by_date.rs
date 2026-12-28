@@ -7,7 +7,7 @@ use console_payroll_adapter_postgres::lifecycle::wage_sources::ExpectedRegister;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-const PAY: i64 = 3_200_000;
+pub const PAY: i64 = 3_200_000;
 
 /// Why the run takes no premium of this kind from the desk's person, if a date says so.
 async fn because(desk: &Desk, run: Uuid, code: &str) -> Option<String> {
@@ -66,7 +66,7 @@ async fn nobody_asks_what_a_date_on_file_says(pool: PgPool) {
 
 /// June's pension, health, long-term care and employment insurance on 3,200,000 won: 4.75, 3.595 percent, 13.14 percent
 /// of the health premium and 0.9 percent, each cut to 10 won.
-const OWED: [i64; 4] = [152_000, 115_040, 15_110, 28_800];
+pub const OWED: [i64; 4] = [152_000, 115_040, 15_110, 28_800];
 const CODES: [&str; 4] = [
     "NATIONAL_PENSION",
     "HEALTH_INSURANCE",
@@ -75,7 +75,7 @@ const CODES: [&str; 4] = [
 ];
 
 /// What the run takes from the desk's person of each premium, and why nothing of the pension and of the other two.
-async fn taken(desk: &Desk, run: Uuid) -> ([i64; 4], Option<String>, Option<String>) {
+pub async fn taken(desk: &Desk, run: Uuid) -> ([i64; 4], Option<String>, Option<String>) {
     let mut taken = [0; 4];
     for (won, code) in taken.iter_mut().zip(CODES) {
         *won = sqlx::query_scalar(
@@ -94,7 +94,7 @@ async fn taken(desk: &Desk, run: Uuid) -> ([i64; 4], Option<String>, Option<Stri
     (taken, because(desk, run, CODES[0]).await, care)
 }
 
-async fn left(desk: &Desk, last_day: Option<&str>) {
+pub async fn left(desk: &Desk, last_day: Option<&str>) {
     sqlx::query("UPDATE employees SET exit_on = $2::text::date WHERE id = $1")
         .bind(desk.employee)
         .bind(last_day)

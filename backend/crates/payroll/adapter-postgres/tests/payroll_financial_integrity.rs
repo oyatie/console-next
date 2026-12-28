@@ -7,6 +7,8 @@ mod approval_step_once;
 mod contract_employment;
 #[path = "payroll_financial_integrity/contract_fallback.rs"]
 mod contract_fallback;
+#[path = "payroll_financial_integrity/first_month.rs"]
+mod first_month;
 #[path = "payroll_financial_integrity/fixture.rs"]
 mod fixture;
 #[path = "payroll_financial_integrity/health_provenance.rs"]

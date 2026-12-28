@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+tags:
+- payroll
+operationId: recordPayrollFirstMonthPension
+summary: Record whether somebody asked to pay the pension of the month they start in, and calculate the run with it
+description: Hired after the 1st, or hired on it and gone before the last day, somebody owes no pension for the month unless they ask to pay it. The run keeps the answer through every new calculation. Without such a month the answer changes nothing.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [employee_id, wished]
+        properties:
+          employee_id:
+            $ref: '#/components/schemas/Uuid'
+          wished: { type: boolean }
+responses:
+  '200':
+    description: The run detail after the calculation, including the latest calculation summary.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PayrollRunDetail'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '409':
+    $ref: '#/components/responses/Conflict'
