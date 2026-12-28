@@ -28,7 +28,7 @@ pub use catalog::{
 };
 pub use cedar::{AccessEngineError, AccessSlice};
 pub use exit::{CredentialSweep, ExitRevocation, revoke_privileged_access, sweep_credentials_tx};
-pub use give_back::give_back_access;
+pub use give_back::{give_back_access, ops_holding_ended_tx};
 pub use leaver::{
     LeavingHolder, end_holding_tx, has_left_tx, last_shift_open_tx, leaving_last_holder_tx,
     only_hands_over_tx, other_holder_stays_tx, work_day,
