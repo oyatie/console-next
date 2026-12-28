@@ -163,6 +163,12 @@ test("confirmation leaves notice pay to its live preflight while the saved case 
   expect(renderToStaticMarkup(<CaseFacts c={c} />)).toContain(t("exit.noticePay.owed"));
 });
 
+test("an exit without its words and handlers names none of them", () => {
+  const c = { status: "HR_CONFIRMED", effective_exit_date: "2026-10-24", hr_confirmed_at: "2026-10-24T01:00:00Z", reported_by_name: null, hr_confirmed_by_name: null, site_manager_note: "", reason_withheld: true } as Parameters<typeof CaseFacts>[0]["c"];
+  const html = renderToStaticMarkup(<CaseFacts c={c} />);
+  for (const label of ["exit.field.reporter", "exit.field.note", "exit.field.hrConfirmer"] as const) expect(html).not.toContain(t(label));
+});
+
 test("an unprotected leave adds no empty placeholder", () => {
   expect(renderToStaticMarkup(<LeaveProtection unavailable={false} />)).toBe("");
   expect(renderToStaticMarkup(<LeaveProtection unavailable />)).toContain(t("format.notComputable"));

@@ -40,6 +40,24 @@ export const linesText = (lines: readonly AccessRoleLine[]) =>
 export const roleText = (lines: readonly AccessRoleLine[]) =>
   namesPeople(lines) ? t("accessGrants.names", { role: linesText(lines) }) : linesText(lines);
 
+/**
+ * What an exit line shows beside the person, for these levels at this kind of place. A role is made before its places
+ * are known, so the amounts name theirs.
+ */
+export const exitOpens = (levels: readonly string[], kind?: Scope["kind"]) => {
+  const edits = levels.includes("edit");
+  return [
+    t("accessGrants.exit.view"),
+    ...(edits || levels.includes("approve") ? [t("accessGrants.exit.reason")] : []),
+    ...(edits ? [t("accessGrants.exit.notice")] : []),
+    ...(edits && kind !== "DEPARTMENT" ? [t(kind ? "accessGrants.exit.amounts" : "accessGrants.exit.amounts.above")] : []),
+  ].join(" · ");
+};
+
+/** Recording an appointment opens the person's card, which these lines do not read. */
+export const appointmentAlone = (lines: readonly { domain: string; levels: readonly string[] }[]) =>
+  lines.some((l) => l.domain === "appointment" && l.levels.includes("edit")) && !lines.some((l) => l.domain === "hr_basic" && l.levels.length);
+
 /** "<entity> and below, n people" or "whole company, n people" for a scope being chosen (the count is today's headcount). */
 export function scopeLabel(roots: readonly OrgNode[], v: Scope) {
   const n = reach(roots, v) ?? 0;

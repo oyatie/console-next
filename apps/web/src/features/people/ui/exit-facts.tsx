@@ -30,13 +30,13 @@ export function CaseFacts({ c, full = false }: { c: Case; full?: boolean }) {
   return (
     <>
       <dl className="kv">
-        <dt>{t("exit.field.reporter")}</dt><dd>{actor(c.reported_by_name)}</dd>
+        {c.reported_by_name && <><dt>{t("exit.field.reporter")}</dt><dd>{actor(c.reported_by_name)}</dd></>}
         {full && <><dt>{t("exit.field.reportedAt")}</dt><dd className="num">{fmtDateTime(c.reported_at)}</dd></>}
         {full && <><dt>{t("exit.field.date")}</dt><dd className={`num ${s.noWrap}`}>{fmtDate(c.effective_exit_date)} <RelDay date={c.effective_exit_date} /></dd></>}
         {/* A report with its exit reason code (BE-EMP-UI) names it; the note is then the circumstances. */}
         {c.exit_reason_code && <><dt>{t("exit.field.reason")}</dt><dd>{reasonLabel("exit_reason", c.exit_reason_code)}</dd></>}
-        <dt>{t(c.exit_reason_code ? "exit.field.circumstances" : "exit.field.note")}</dt><dd><p className={s.quote}>{c.site_manager_note}</p></dd>
-        {c.hr_confirmed_at && <><dt>{t("exit.field.hrConfirmer")}</dt><dd>{actor(c.hr_confirmed_by_name)}</dd></>}
+        {c.site_manager_note && <><dt>{t(c.exit_reason_code ? "exit.field.circumstances" : "exit.field.note")}</dt><dd><p className={s.quote}>{c.site_manager_note}</p></dd></>}
+        {c.hr_confirmed_by_name && <><dt>{t("exit.field.hrConfirmer")}</dt><dd>{actor(c.hr_confirmed_by_name)}</dd></>}
       </dl>
       {!full && c.notice_pay && <NoticePayFact disposition={c.notice_disposition} pay={c.notice_pay} dailyWageBasis={c.settlement_package?.daily_wage_basis} />}
     </>
@@ -73,7 +73,7 @@ export function CasePanel({ c, trailUnavailable, consoleMode, children }: { chil
       {children}
       {trailUnavailable && <ExitDeadlines deadlines={c.settlement_deadlines} />}
       {/* While this user prepares the settlement, the step's form shows the figures beside its inputs: once is enough. */}
-      {c.settlement_package && forward !== "prepare_settlement" && <SettlementFigures pkg={c.settlement_package} />}
+      {c.settlement_package && !c.settlement_package.figures_withheld && forward !== "prepare_settlement" && <SettlementFigures pkg={c.settlement_package} />}
       {/* Last: the history loads after the case, and above the figures it pushed them down. */}
       {recent.length > 0 && (
         <>

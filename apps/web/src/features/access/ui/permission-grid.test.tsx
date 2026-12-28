@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { AccessCatalogDomain } from "../api";
+import type { Chosen } from "../domain/grid";
 import { PermissionGrid } from "./permission-grid";
 
 beforeAll(() => loadCatalog("ko"));
@@ -40,6 +41,17 @@ test("pay grants explain inactivity outside the narrow table cell until payroll 
     expect(html.match(/type="checkbox"/g)).toHaveLength(4);
     expect(html).not.toContain("aria-pressed");
   }
+});
+
+test("a role that enters appointments says that it also needs the records, until it reads them", () => {
+  const domains = ["hr_basic", "appointment", "exit"].map((domain) => ({ domain, grantable: true, levels: ["view", "edit"], operations: [{ operation: `${domain}::edit`, level: "edit" }] })) as AccessCatalogDomain[];
+  const grid = (value: Chosen) => renderToStaticMarkup(<PermissionGrid domains={domains} value={value} routed={undefined} onChange={() => {}} />);
+  const needs = t("accessGrants.appointment");
+  expect(grid({ appointment: ["edit"] })).toContain(needs);
+  expect(grid({ appointment: ["edit"], hr_basic: ["view"] })).not.toContain(needs);
+  expect(grid({ appointment: ["view"] })).not.toContain(needs);
+  expect(grid({ exit: ["edit"] })).toContain(t("accessGrants.exit.amounts.above"));
+  expect(grid({})).not.toContain(t("accessGrants.exit.view"));
 });
 
 test("support approval is a server-catalogued authority with approval wording", () => {

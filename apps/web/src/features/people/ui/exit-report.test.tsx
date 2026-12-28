@@ -52,9 +52,12 @@ test("the history is asked for only by a reader of the record", () => {
   const asked = () => scenario.queries.find((q) => q.fixture === "events")?.enabled;
   render();
   expect(asked()).toBe(true);
-  scenario.reader = false; scenario.queries = [];
-  render();
+  scenario.reader = false; scenario.queries = []; scenario.fields = true;
+  // Without it the form says what confirming the exit does to changes it can't show.
+  expect(render()).toContain(t("exit.report.reserved"));
   expect(asked()).toBe(false);
+  scenario.reader = true;
+  expect(render()).not.toContain(t("exit.report.reserved"));
 });
 
 test("reporting an exit previews its case paperwork through the composer sections", () => {

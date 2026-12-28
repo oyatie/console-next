@@ -104,6 +104,7 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
           error={tried && problems.date ? t("exit.error.date") : undefined}
         />
         {/* What to settle first sits under the date it depends on: drawn above it, it pushed the field being typed in down. */}
+        {access !== undefined && !history && <Banner tone="info" title={t("exit.report.reserved")} />}
         {later.length > 0 && (
           <Banner tone="warn" live="polite" title={t("exit.report.first", { n: later.length })}>
             <ul className={s.lines}>
