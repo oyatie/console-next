@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use super::*;
-use console_kernel_core::{AccessScope, AccessScopeLevel, OrgId, ScopeNodeId, UserId};
+use console_kernel_core::{AccessScope, AccessScopeLevel, BranchScope, OrgId, ScopeNodeId, UserId};
 use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel, Role};
 use console_platform_test_support::{
     runtime_role_pool, seed_active_user, seed_org_and_super_admin,
@@ -126,7 +126,8 @@ async fn account_feature_scope_is_independent_of_other_grants(pool: PgPool) {
     assert!(may_read(&f.rt, &tenant_access, "user", &unassigned.to_string(), None).await);
     let mut partial = scoped;
     partial.branch_scope = BranchScope::All;
-    assert!(!may_read(&f.rt, &partial, "user", &inside.to_string(), None).await);
+    assert!(may_read(&f.rt, &partial, "user", &inside.to_string(), None).await);
+    assert!(!may_read(&f.rt, &partial, "user", &outside.to_string(), None).await);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

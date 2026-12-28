@@ -12,6 +12,7 @@ mod config;
 mod consent;
 mod context;
 mod cookies;
+mod credential_authority;
 #[cfg(feature = "dev-auth")]
 mod dev_auth;
 mod device_login;
