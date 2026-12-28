@@ -2,7 +2,7 @@
 // per-account effective view and the ops holder, backed by generated OpenAPI contracts in @console/api.
 export { ApiError } from "@console/api";
 import { api, assertPasskey, unwrap, type components } from "@console/api";
-import { get, offsetRead, type PathPrefix } from "../../lib/query";
+import { get, offsetRead, read, type PathPrefix } from "../../lib/query";
 import { accountAccessQuery, myAccessQuery } from "../../reference/authz/api";
 import type { Level } from "./domain/grid";
 import type { KindRule, Scope } from "./domain/scope";
@@ -65,6 +65,8 @@ export const grantsQuery = (by?: { account_id: string } | { role_id: string }) =
     refetchOnMount: "always" as const,
   };
 };
+/** Every grant, those that ended or were taken away included. */
+export const everyGrantQuery = { ...get("/api/v1/access/grants", { params: { query: { include_ended: true } } }), refetchOnMount: "always" as const };
 export const effectiveQuery = accountAccessQuery;
 export const accountQuery = (id: string) => get("/api/v1/access/people/{id}", { params: { path: { id } } });
 
@@ -98,6 +100,15 @@ export const accountPagesQuery = (search = "", limit = 100) => {
 };
 
 export const accountsQuery = { ...get("/api/v1/users", { params: { query: { limit: MAX_DIRECTORY_PAGE_LIMIT } } }), refetchOnMount: "always" as const };
+/** Every account, page after page, for numbers over all of them. */
+export const everyAccountQuery = { ...read("/api/v1/users", async ({ signal } = {}) => {
+  const items: Account[] = [];
+  for (;;) {
+    const page = await unwrap(api.GET("/api/v1/users", { params: { query: directoryQueryParams("", MAX_DIRECTORY_PAGE_LIMIT, items.length) }, signal }));
+    items.push(...page.items);
+    if (!page.items.length || items.length >= page.total) return items;
+  }
+}, "every"), refetchOnMount: "always" as const };
 export const reasonCodesQuery = get("/api/v1/reason-codes", { params: { query: { domain: "role_change" } } });
 
 type RoleLineInput = components["schemas"]["AccessRoleLineInput"];

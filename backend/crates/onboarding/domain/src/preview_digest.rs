@@ -1,5 +1,5 @@
 //! Fingerprints allow a fresh refusal to name changed lines without storing personal preview data.
-use crate::Preview;
+use crate::{Preview, SetupFacts};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,6 +12,13 @@ fn hash(s: &str) -> String {
 
 pub(crate) fn lines(p: &Preview) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
+    // A new login or somebody's first sign-in changes nothing that operations start with, and with many employees one
+    // comes in at any minute: neither sends the person who starts operations back.
+    let facts = SetupFacts {
+        hr_accounts_invited: 0,
+        hr_accounts_enrolled: 0,
+        ..p.facts
+    };
     for (kind, items) in [("B", &p.blockers), ("W", &p.warnings)] {
         for i in items {
             out.insert(i.code.to_owned(), hash(&format!("{kind}|{i:?}")));
@@ -19,7 +26,7 @@ pub(crate) fn lines(p: &Preview) -> BTreeMap<String, String> {
     }
     for (key, value) in [
         ("phase", p.phase.to_owned()),
-        ("facts", format!("{:?}", p.facts)),
+        ("facts", format!("{facts:?}")),
         ("becomes_governed", format!("{:?}", p.becomes_governed)),
         ("breakdown", format!("{:?}", p.details.breakdown)),
         (
@@ -31,8 +38,11 @@ pub(crate) fn lines(p: &Preview) -> BTreeMap<String, String> {
             format!("{:?}", p.details.access_admin_holders),
         ),
         (
-            "hr_accounts_with_no_grant",
-            format!("{:?}", p.details.hr_accounts_with_no_grant),
+            "account_facts",
+            format!(
+                "{:?}{:?}",
+                p.details.account_facts.grants_ended, p.details.account_facts.no_grant
+            ),
         ),
         ("terms_version", format!("{:?}", p.details.terms_version)),
     ] {

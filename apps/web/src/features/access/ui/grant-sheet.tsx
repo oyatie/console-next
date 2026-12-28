@@ -20,7 +20,7 @@ import { accountLabel, enforcementText, grantDoneText, scheduledText, scopeLabel
 import { personLabel } from "../../../reference/person/present";
 import { PersonHead } from "./holder";
 import { GrantLine } from "./grant-line";
-import { CurrentGrants, GrantPreviewSummary, StartPick } from "./grant-sheet-parts";
+import { CurrentGrants, GrantPreviewSummary, NoRoles, StartPick } from "./grant-sheet-parts";
 import { ScopeSheet } from "./scope-picker";
 import { Refused, refusalsOf } from "./use-grant-batch";
 import { useReasons } from "./use-reasons";
@@ -143,9 +143,8 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
     >
       {preview ? <GrantPreviewSummary items={preview.items} named={named} /> : <>
         {blocked && <Banner tone="danger">{t(`access.grant.blocked.${blocked}`)} · {t(`access.grant.blocked.${blocked}.why`)}</Banner>}
-        {!roles.length && <Banner>{t("access.grant.noRoles")}</Banner>}
         <CurrentGrants accountId={account.id} />
-        <div className={s.lines} role="group" aria-labelledby="ac-lines">
+        {!roles.length ? <NoRoles /> : <div className={s.lines} role="group" aria-labelledby="ac-lines">
           <span id="ac-lines" className="field__label">{t("access.grant.lines")}</span>
           {lines.map((l, i) => (
             <GrantLine
@@ -162,7 +161,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
             />
           ))}
           <div><Button variant="ghost" onClick={() => setLines([...lines, blankLine(crypto.randomUUID())])}><Plus size={16} aria-hidden />{t("access.grant.addLine")}</Button></div>
-        </div>
+        </div>}
         {setup && (
           <div className={s.when}>
             <ChoiceField

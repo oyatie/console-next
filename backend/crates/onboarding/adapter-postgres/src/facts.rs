@@ -258,6 +258,9 @@ async fn load(
     };
     let (access, mut details) =
         crate::access_facts::load(tx, org, detailed || phase_is_setup).await?;
+    if detailed {
+        details.account_facts = crate::account_facts::load(tx).await?;
+    }
     let (terms_accepted, terms_version) = crate::terms::acceptance(tx).await?;
     details.terms_version = terms_version;
     if detailed {

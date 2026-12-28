@@ -10,6 +10,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod access_facts;
+mod account_facts;
 mod choices;
 mod facts;
 mod go_live;

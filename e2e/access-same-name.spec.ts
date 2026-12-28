@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { ko } from "../packages/i18n/src/catalogs/ko";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { go, stepUp, takeCode } from "./flows";
 import { tenantInSetup } from "./setup-flows";
@@ -70,11 +71,9 @@ test("account-only namesakes are distinguishable before bulk selection and each 
 
   await go(admin, "/access/ready");
   const targets: string[] = [];
+  await admin.getByText(ko["access.facts.no_grant"].split(" {")[0]!).click();
   for (const suffix of ["1234", "5678"]) {
-    const label = admin.getByText(new RegExp(`^w••••${suffix}@`));
-    await expect(label).toHaveCount(1);
-    const row = label.locator("xpath=ancestor::div[strong]/parent::div");
-    const action = row.getByRole("link", { name: new RegExp(`권한없음테스트.*w••••${suffix}@.*권한 부여`) });
+    const action = admin.getByRole("link", { name: new RegExp(`권한없음테스트.*w••••${suffix}@`) });
     await expect(action).toHaveCount(1);
     const target = await action.getAttribute("href");
     expect(target).toMatch(/^\/access\/people\/[0-9a-f-]+\?grant=true$/);

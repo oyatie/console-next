@@ -14,7 +14,7 @@ pub use checklist::{
     Checklist, Counts, SETUP_STEP_KEYS, Step, StepOwner, StepState, Summary, checklist,
     is_valid_step_key,
 };
-pub use details::{Account, Breakdown, PreviewDetails, RoleActivation, TermsVersion};
+pub use details::{Account, AccountFacts, Breakdown, PreviewDetails, RoleActivation, TermsVersion};
 pub use modules::{Module, ModulePrerequisites, readiness};
 pub use preview::{Item, Preview, Record, Records, backstop, preview};
 pub use preview_digest::{changed_codes, digest_lines};

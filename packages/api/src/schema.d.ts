@@ -26653,10 +26653,37 @@ export interface components {
                 id: string;
                 name: string;
             }[];
+            /**
+             * @deprecated
+             * @description Every account without a grant, employees included; account_facts tells them apart.
+             */
             hr_accounts_with_no_grant: {
                 id: string;
                 name: string;
             }[];
+            /** @description Accounts by what they lack, without the ops accounts. */
+            account_facts?: {
+                /** @description No passkey yet; the account may stand in another list too. */
+                before_sign_in: {
+                    id: string;
+                    name: string;
+                }[];
+                /** @description Held a role and holds none now, because it ran out, was taken away or was deleted. */
+                grants_ended: {
+                    id: string;
+                    name: string;
+                }[];
+                /** @description Never held a role, and the account belongs to nobody on the employee list. */
+                no_grant: {
+                    id: string;
+                    name: string;
+                }[];
+                /**
+                 * Format: int64
+                 * @description Employees who never held a role and use their own pages only.
+                 */
+                employees_without_role: number;
+            };
             line_digests: {
                 [key: string]: string;
             };
