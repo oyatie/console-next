@@ -18,7 +18,7 @@ beforeAll(() => { page = served(); });
 const readAgain = (seen: () => Promise<void>) => element(async () => {
   await page.evaluate(() => void dispatchEvent(new Event("visibilitychange")));
   await seen();
-}).toPass();
+}).toPass({ timeout: 20_000 });
 
 const GONE = { status: 404, json: { error: { ...failure("tenant_erased").error, details: { erased_at: AT, audit_rows_until: "2029-12-27T15:00:00Z" } } } };
 

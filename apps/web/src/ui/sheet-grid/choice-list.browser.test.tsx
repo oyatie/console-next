@@ -109,6 +109,7 @@ test("an option longer than a phone is wide goes on in the next line", async () 
   // How many lines it takes depends on the system's fonts.
   const { lines, ...place } = await read(1, 1);
   expect(lines).toBeGreaterThan(1);
+  expect(lines).toBeLessThan(5);
   expect(place).toEqual({ covered: 0, inside: true, side: "below" });
 });
 
