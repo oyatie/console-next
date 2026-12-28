@@ -17,6 +17,7 @@ import {
   formatEntryDefault,
   formatEntryLabel,
   formatEntryValue,
+  formatValueInForce,
   isSettingEditable,
   type SettingEntry,
 } from "../domain/catalog";
@@ -78,7 +79,7 @@ export function PolicyInspector({
             {
               key: "current",
               label: formatEntryLabel(entry, settingsCopy),
-              value: formatEntryValue(entry, entry.value, settingsCopy),
+              value: formatValueInForce(entry, settingsCopy),
             },
             {
               key: "layer",

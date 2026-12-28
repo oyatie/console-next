@@ -201,9 +201,10 @@ test("the overtime record distinguishes an unavailable confirmation from an empt
   await page.setViewportSize({ width: 1440, height: 900 });
   const settings = { can_change: false, items: [{
     key: "attendance.overtime_recognition", kind: { type: "code", allowed: ["approval", "recorded"] },
-    default: "approval", value: "approval", governance: "tenant", source: { layer: "tenant" },
+    default: "approval", value: "approval", until_confirmed: "recorded" as string | undefined, governance: "tenant", source: { layer: "tenant" },
     scheduled: [], chain: [], legal_basis: null,
   }] };
+  const paid = t("settingsHub.policy.beforeConfirmation", { value: t("settingsHub.code.recorded") });
   let status = 503;
   let items: { id: string; confirmed_on: string; rule_reference: string }[] = [];
   await page.route("**/api/v1/**", route => {
@@ -215,13 +216,18 @@ test("the overtime record distinguishes an unavailable confirmation from an empt
   const confirmation = page.getByRole("region", { name: t("settingsHub.attestation.title") });
   await expect(confirmation).toContainText(t("settingsHub.attestation.effect"));
   await expect(confirmation.getByRole("button", { name: t("common.retry") })).toBeVisible();
+  await expect(page.getByText(paid, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(t("settingsHub.code.approval"), { exact: true })).toHaveCount(0);
   await expect(confirmation).not.toContainText(t("settingsHub.attestation.empty"));
   status = 200;
   await confirmation.getByRole("button", { name: t("common.retry") }).click();
   await expect(confirmation).toContainText(t("settingsHub.attestation.empty"));
   items = [{ id: "rule", confirmed_on: "2026-10-05", rule_reference: "Synthetic clause" }];
+  settings.items[0]!.until_confirmed = undefined;
   await page.reload();
   await expect(confirmation).toContainText("Synthetic clause");
+  await expect(page.getByText(t("settingsHub.code.approval"), { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(paid, { exact: true })).toHaveCount(0);
   await expect(confirmation).toContainText(t("settingsHub.attestation.effect"));
   await expect(confirmation).not.toContainText(t("settingsHub.attestation.empty"));
 });

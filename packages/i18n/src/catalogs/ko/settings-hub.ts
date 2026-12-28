@@ -79,6 +79,8 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.policy.atLeast": "{value} 이상",
   "settingsHub.policy.atMost": "{value} 이하",
   "settingsHub.policy.countsFromDay": "{date} 근무부터 이 기준으로 계산",
+  "settingsHub.policy.beforeConfirmation": "{value} · 취업규칙 확인 전",
+  "settingsHub.policy.heldAfterConfirmation": "보류는 취업규칙 확인일 다음 날부터 적용",
   "settingsHub.policy.endsPlanned": "예정된 {value} 변경 취소",
   "settingsHub.policy.overtaken": "{date}부터 예정된 {value} 적용",
   "settingsHub.policy.notSavedYet": "아직 저장하지 않았습니다. 변경 영향을 확인하십시오.",

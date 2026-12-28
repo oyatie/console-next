@@ -282,7 +282,9 @@ export function PolicyEditSheet({
               ? t("settingsHub.policy.startsAt", { date: fmtDateTime(plan.effective_from) })
               : t("settingsHub.policy.startsNow")}</div>
             {entry.key === "attendance.overtime_recognition" && !setup && (
-              <div>{t("settingsHub.policy.countsFromDay", { date: fmtDate(firstWholeDay(plan.effective_from)) })}</div>
+              <div>{entry.until_confirmed !== undefined && parsed.ok && parsed.value !== entry.until_confirmed
+                ? t("settingsHub.policy.heldAfterConfirmation")
+                : t("settingsHub.policy.countsFromDay", { date: fmtDate(firstWholeDay(plan.effective_from)) })}</div>
             )}
             {plan.ends.map((row) => (
               <div key={row.id}>{t("settingsHub.policy.endsPlanned", { value: formatEntryValue(entry, row.value, settingsCopy) })}</div>

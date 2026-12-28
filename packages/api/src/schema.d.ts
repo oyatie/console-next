@@ -35490,6 +35490,8 @@ export interface components {
             } | null;
             /** @description Null for a tenant fact not declared yet. */
             value: components["schemas"]["SettingValue"] | null;
+            /** @description What applies today whatever is stored, present only while no work-rule confirmation covers today. Only attendance.overtime_recognition waits for one. */
+            until_confirmed?: components["schemas"]["SettingValue"];
             /** @description "code_default", or {"override": <row id>}; null when value is null. */
             version: components["schemas"]["SettingVersionId"] | null;
             effective_from: components["schemas"]["Timestamp"] | null;

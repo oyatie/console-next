@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { dropRoutes, selectTrigger, startHarness } from "../../../lib/browser-test";
 
 const NOW = "2026-12-28T05:05:00Z"; // 14:05 in Seoul
@@ -21,7 +21,8 @@ configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { g
 await loadCatalog('ko');
 const query = new URLSearchParams(location.search);
 const hour = query.has('hour');
-const entry = { key: hour ? 'access_log_review.off_hours.start_hour' : 'auth.idle_timeout_minutes', value: hour ? 20 : 30, version: 'code_default',
+const entry = query.has('overtime') ? { key: 'attendance.overtime_recognition', value: 'recorded', until_confirmed: 'recorded', version: 'code_default', scheduled: [],
+  kind: { type: 'code', allowed: ['approval', 'recorded'] } } : { key: hour ? 'access_log_review.off_hours.start_hour' : 'auth.idle_timeout_minutes', value: hour ? 20 : 30, version: 'code_default',
   scheduled: query.has('planned') || query.has('later') ? [{ id: 'planned', scope_entity_id: null, value: 60, effective_from: query.has('later') ? '${LATER}' : '2026-12-29T03:00:00Z', set_by_name: 'Colleague' }] : [],
   kind: { type: 'int', unit: hour ? 'hour_of_day' : 'minutes', min: hour ? 0 : 5, max: hour ? 23 : 60 } };
 const root = createRootRoute({ component: () => e(PolicyEditSheet, { entry, onSaved: saved => { document.title = 'closed ' + saved.id; }, onClose: () => {} }) });
@@ -150,6 +151,16 @@ test("a value that a planned one takes over from says so before it is saved", as
   expect(sent.changes).toEqual([]);
   await save.click();
   await expect.poll(() => sent.changes.length).toBe(1);
+}, 30_000);
+
+test("holding overtime is not promised for a day before the work rules are confirmed", async () => {
+  const { sheet, sent } = await serve("?overtime");
+  await selectTrigger(h.page, t("settingsHub.policy.valueLabel")).click();
+  await h.page.getByRole("option", { name: t("settingsHub.code.approval"), exact: true }).click();
+  await sheet.getByRole("button", { name: t("settingsHub.policy.dryRun") }).click();
+  await expect(sheet.getByText(t("settingsHub.policy.heldAfterConfirmation"))).toBeVisible();
+  await expect(sheet.getByText(t("settingsHub.policy.countsFromDay", { date: fmtDate("2026-12-30") }))).toHaveCount(0);
+  expect(sent.plans).toHaveLength(1);
 }, 30_000);
 
 test("after a lost answer the saved change is found by its request, not saved a second time", async () => {

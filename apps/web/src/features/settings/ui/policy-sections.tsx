@@ -18,6 +18,7 @@ import {
   formatEntryDefault,
   formatEntryLabel,
   formatEntryValue,
+  formatValueInForce,
   isSettingEditable,
   settingSectionOf,
   type SettingEntry,
@@ -56,7 +57,7 @@ export function PolicyCategoryPanel({
   const filtered = query
     ? sectionEntries.filter((entry) => {
         const label = formatEntryLabel(entry, settingsCopy).toLowerCase();
-        const val = formatEntryValue(entry, entry.value, settingsCopy).toLowerCase();
+        const val = formatValueInForce(entry, settingsCopy).toLowerCase();
         const statute = entry.legal_basis?.title.toLowerCase() ?? "";
         return label.includes(query) || entry.key.toLowerCase().includes(query) || val.includes(query) || statute.includes(query);
       })
@@ -104,7 +105,7 @@ export function PolicyCategoryPanel({
             card: "status",
             cell: (entry) => (
               <div className={s.chips}>
-                <Chip tone={entry.value === null ? "warn" : "neutral"}>{formatEntryValue(entry, entry.value, settingsCopy)}</Chip>
+                <Chip tone={entry.value === null ? "warn" : "neutral"}>{formatValueInForce(entry, settingsCopy)}</Chip>
                 {entry.scheduled.length > 0 && <Chip tone="info">{fmtDateTime(entry.scheduled[0]!.effective_from)}</Chip>}
               </div>
             ),
@@ -204,7 +205,7 @@ export function WorkplaceScopePanel({
                   mobileLayout="compact"
                   columns={[
                     { header: t("settingsHub.policy.noun"), card: "title", cell: (entry) => formatEntryLabel(entry, settingsCopy) },
-                    { header: t("settingsHub.policy.valueLabel"), card: "status", cell: (entry) => formatEntryValue(entry, entry.value, settingsCopy) },
+                    { header: t("settingsHub.policy.valueLabel"), card: "status", cell: (entry) => formatValueInForce(entry, settingsCopy) },
                     {
                       header: t("settingsHub.workplace.chainTitle"),
                       card: "fact",

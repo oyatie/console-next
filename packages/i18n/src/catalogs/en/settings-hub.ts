@@ -77,6 +77,8 @@ export const enSettingsHub = {
   "settingsHub.policy.atLeast": "{value} or more",
   "settingsHub.policy.atMost": "{value} or less",
   "settingsHub.policy.countsFromDay": "Counts from work on {date}",
+  "settingsHub.policy.beforeConfirmation": "{value} · work rules not confirmed yet",
+  "settingsHub.policy.heldAfterConfirmation": "Overtime is held from the day after the work rules are confirmed",
   "settingsHub.policy.endsPlanned": "The planned change to {value} is cancelled",
   "settingsHub.policy.overtaken": "From {date} the planned {value} applies",
   "settingsHub.policy.notSavedYet": "Not saved yet. Check what the change does.",
