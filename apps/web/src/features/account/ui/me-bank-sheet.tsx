@@ -4,9 +4,10 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { Ahead } from "../../../lib/react/part";
 import { useOpenedAt } from "../../../lib/react/use-opened";
 import { isBank, type Bank } from "../../../reference/bank/domain/find";
-import { BankField } from "../../../reference/bank/ui/bank-field";
+import { BankField, bankSearch } from "../../../reference/bank/ui/bank-field";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { confirmMyBankAccount, reportMyBankAccount, selfEditError, updateMyBankAccount } from "../api";
@@ -79,7 +80,8 @@ export function BankAccountChangeButton({ employeeId, account }: { employeeId: s
     save.reset();
   };
   const ready = isBank(bank) && typed.trim() && holder.trim();
-  return (
+  return <>
+    <Ahead of={bankSearch} />
     <SelfChangeRequestSheet
       open={open}
       title={t("account.selfEdit.bankEditTitle")}
@@ -96,5 +98,5 @@ export function BankAccountChangeButton({ employeeId, account }: { employeeId: s
       <Field label={t("account.selfEdit.bankNumber")} required>{(p) => <TextInput {...p} inputMode="numeric" autoComplete="off" maxLength={24} value={typed} onChange={(e) => { number.current = e.target.value; setTyped(e.target.value); save.reset(); }} />}</Field>
       <Field label={t("account.selfEdit.bankHolder")} required>{(p) => <TextInput {...p} maxLength={100} value={holder} onChange={(e) => { setHolder(e.target.value); save.reset(); }} />}</Field>
     </SelfChangeRequestSheet>
-  );
+  </>;
 }
