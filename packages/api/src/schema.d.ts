@@ -25753,6 +25753,11 @@ export interface components {
                      * @description When the customer's data was erased, present on a tenant_erased refusal.
                      */
                     erased_at?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the last of its audit rows loses its names, present on a tenant_erased refusal.
+                     */
+                    audit_rows_until?: string;
                 };
                 code: string;
                 message: string;
@@ -32755,6 +32760,16 @@ export interface components {
             erase_notice?: "OVERDUE" | "RECONFIRM" | null;
             /** Format: date-time */
             erase_notice_since?: string | null;
+            /**
+             * Format: int32
+             * @description Days the oldest audit row past its retention has been waiting to be emptied, when more than two.
+             */
+            audit_rows_late_days?: number | null;
+            /**
+             * Format: int32
+             * @description Days the daily job still needs for this customer, with audit_rows_late_days.
+             */
+            audit_rows_days_left?: number | null;
             /**
              * @description Derived from live credentials, enrollment and go-live facts.
              * @enum {string}
