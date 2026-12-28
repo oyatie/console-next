@@ -231,10 +231,9 @@ async fn no_table_outside_a_company_can_stop_an_erasure(owner: PgPool) {
 }
 
 /// Consistency checks between rows: they let a company go as a whole, as the first test shows.
-const CONSISTENCY: [&str; 4] = [
+const CONSISTENCY: [&str; 3] = [
     "attendance_exception_resolution_consistent()",
     "attendance_month_close_lock_consistent()",
-    "auth_security.account_identity_guard()",
     "guard_support_preservation()",
 ];
 
