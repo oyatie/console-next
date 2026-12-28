@@ -20,6 +20,7 @@ import { IssueGroups } from "./issue-groups";
 import { MonthStateBanner } from "./month-state-banner";
 import { OvertimeTold } from "./overtime-press";
 import type { ScopeSelection } from "./scope-picker";
+import type { DayPart } from "./use-day-parts";
 import type { useDrafts } from "./use-drafts";
 import { useOvertimePress } from "./use-overtime-press";
 import s from "./attendance-console.module.css";
@@ -38,7 +39,11 @@ type Props = {
   mark?: AttendanceMark;
   entityNodes: readonly TreeNode[];
   selectedEntity?: TreeNode;
+  parts: readonly DayPart[];
+  onTogglePart: (key: string) => void;
+  /** Everybody the page lists, and with them the people of days typed elsewhere. */
   rows: readonly BoardRow[];
+  people: readonly BoardRow[];
   store: ReturnType<typeof useDrafts>;
   kindOf: (key: string) => string | undefined;
   /** Whether the reader may type hours. */
@@ -69,7 +74,10 @@ export function DayConsoleBody({
   mark,
   entityNodes,
   selectedEntity,
+  parts,
+  onTogglePart,
   rows,
+  people,
   store,
   kindOf,
   writes,
@@ -96,7 +104,6 @@ export function DayConsoleBody({
   const assign = onSetAssign && ((r: BoardRow) => onSetAssign({ kind: "PERSON", id: r.employee_id, name: r.name }));
   const press = useOvertimePress();
   const openCount = b.marks.blocking + b.marks.decision;
-  const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
   return (
     <div className={s.dayMain} data-day-board="">
       <div className={s.entitySummaryStack}>
@@ -108,6 +115,7 @@ export function DayConsoleBody({
         />
         <DayLedgerStats
           ledger={b.ledger}
+          date={date}
           scopeLabel={selectedEntity?.name}
           scopeMeta={
             entityNodes.length > 1 && !selectedEntity
@@ -123,7 +131,6 @@ export function DayConsoleBody({
             {feedback ? <div role="status" aria-live="polite" className="muted t-sm">{feedback}</div> : null}
             <OvertimeTold press={press} />
             <MonthStateBanner state={pageState(b.groups.flatMap(g => g.rows.map(r => r.month_state)))} month={date.slice(0, 7)} />
-            {!b.judged && <RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>}
             {!ledger.adds && <RecordBannerBand tone="warn">{t("attendanceRecords.board.ledgerGap")}</RecordBannerBand>}
             {b.issue_groups && b.issue_groups.some(g => g.count > 0) ? (
               <IssueGroups
@@ -182,7 +189,7 @@ export function DayConsoleBody({
                 onAssign={assign}
               />
             ) : (
-              <DayBars days={rows.map(r => r.day)} labels={rows.map(r => `${r.name} ${r.employee_number ?? ""}`)}>
+              <DayBars days={rows.map(r => r.day)} labels={rows.map(r => `${r.name} ${r.employee_number ?? ""}`)} scaled>
                 <DayGroupSections
                   groups={b.groups}
                   date={date}
@@ -192,7 +199,8 @@ export function DayConsoleBody({
                   onPutDraft={writes ? (key, value, entryId) =>
                     store.put(key, value ? { value, base: baseOf(store.drafts, key, entryId) } : null)
                   : undefined}
-                  onExpandUnit={unit => onGo({ unit })}
+                  parts={parts}
+                  onTogglePart={onTogglePart}
                   onOpenRow={r => onSetOpen({ id: r.employee_id, own: r.own, mode: "view" })}
                   onAssignRow={assign}
                 />
@@ -201,7 +209,7 @@ export function DayConsoleBody({
             <DayConsoleRail
               peopleCount={b.ledger.people}
               openCount={openCount}
-              blockingGroups={blockingGroups}
+              groups={b.groups.map(g => ({ ...g, rows: [...g.rows, ...parts.flatMap(p => p.group === g && p.open ? p.rows : [])] }))}
               date={date}
               drafts={store.drafts}
               onSetDrafts={writes ? store.set : undefined}
@@ -221,14 +229,14 @@ export function DayConsoleBody({
                 children: (
                   <DaySavePaneBody
                     drafts={store.drafts}
-                    rows={rows}
+                    rows={people}
                     kindOf={kindOf}
                     month={date.slice(0, 7)}
                     onClose={() => onSetSave(false)}
                     onSaved={(r, keys) => {
                       store.saved(keys);
                       onSetSave(false);
-                      onSetNote([t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }), ...adjustedText(r.adjusted, (id) => rows.find((row) => row.employee_id === id)?.name)].join(" · "));
+                      onSetNote([t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }), ...adjustedText(r.adjusted, (id) => people.find((row) => row.employee_id === id)?.name)].join(" · "));
                     }}
                   />
                 ),

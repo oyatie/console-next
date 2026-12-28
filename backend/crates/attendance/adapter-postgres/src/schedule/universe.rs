@@ -17,7 +17,9 @@ use super::ScheduleStoreError;
 use super::holidays::{load_contractual, load_public};
 use super::org::{OrgModel, Person};
 
+mod beginnings;
 mod index;
+pub(crate) use beginnings::Beginnings;
 pub(crate) use index::LayerIndex;
 
 #[derive(Debug, Clone)]
@@ -48,6 +50,7 @@ pub(crate) struct Universe {
     pub contractual: Vec<ContractualHoliday>,
     pub loaded_years: Vec<i32>,
     pub floors: Vec<BreakFloorRow>,
+    pub beginnings: Beginnings,
 }
 
 pub(crate) const LAYER_COLUMNS: &str = "id, scope_kind, COALESCE(legal_entity_id, workplace_id, org_unit_id, crew_id, employee_id) AS scope_id, \
@@ -113,6 +116,7 @@ impl Universe {
         let (public, loaded_years) = load_public(tx, years).await?;
         let contractual = load_contractual(tx).await?;
         let floors = super::break_floor::load(tx).await?;
+        let beginnings = Beginnings::load(tx, &layers).await?;
         Ok(Self {
             org,
             layers,
@@ -121,6 +125,7 @@ impl Universe {
             contractual,
             loaded_years,
             floors,
+            beginnings,
         })
     }
 

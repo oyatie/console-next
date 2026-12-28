@@ -29,7 +29,8 @@ for (const state of Object.keys(screen.states) as AttendanceState[]) for (const 
   });
 }
 
-test("a held date read reserves the day panel without the previous date's notice", async ({ page }) => {
+const PERSON = "검증직원";
+test("a held date read reserves the day panel without the previous date's people", async ({ page }) => {
   await page.addInitScript(recordShifts);
   const fixture = await mockScreen(page, screens[0], "populated");
   let release!: () => void;
@@ -47,7 +48,7 @@ test("a held date read reserves the day panel without the previous date's notice
       marks: { blocking: 1, decision: 0, info: 0 },
       groups: [{ workplace_id: id(4), name: "본사", people: 1, normal: 0, no_schedule: 1,
         marks: { blocking: 1, decision: 0, info: 0 }, hidden: 0,
-        rows: [{ employee_id: id(100), name: "검증직원", employee_number: "AT-1", own: false, month_state: { state: "OPEN" },
+        rows: [{ employee_id: id(100), name: PERSON, employee_number: "AT-1", own: false, month_state: { state: "OPEN" },
           day: { date, plan: { kind: "NO_SCHEDULE", holiday_work: false }, marks: ["NO_SCHEDULE"],
             recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 } } }],
       }],
@@ -57,8 +58,8 @@ test("a held date read reserves the day panel without the previous date's notice
   const initialRead = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/attendance/days" && response.ok());
   await page.goto("/attendance?tab=day&date=2026-10-04");
   await initialRead;
-  const notice = page.getByText(t("attendanceRecords.board.notJudged"), { exact: true });
-  await expect(notice).toBeVisible({ timeout: 15_000 });
+  const person = page.getByRole("link", { name: PERSON, exact: true });
+  await expect(person).toBeVisible({ timeout: 15_000 });
   await expectStable(page, "initial day");
   const nav = page.getByRole("navigation", { name: t("attendance.tabs"), exact: true });
   const navBox = await nav.boundingBox();
@@ -67,7 +68,7 @@ test("a held date read reserves the day panel without the previous date's notice
   await expect.poll(() => requested).toBe(true);
   await expect(page.locator('[data-read-layout="grid"]')).toBeVisible();
   const population = page.getByRole("term").filter({ hasText: new RegExp(`^${t("attendance.monthConsole.summary.scope")}$`) }).locator("xpath=following-sibling::dd[1]");
-  await expect(notice).toHaveCount(0);
+  await expect(person).toHaveCount(0);
   await expect(population).toHaveCount(0);
   expect(await nav.boundingBox()).toEqual(navBox);
   await expect(previous).toBeFocused();

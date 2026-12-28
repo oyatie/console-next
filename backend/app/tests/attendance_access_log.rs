@@ -3,6 +3,8 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 //! Attendance record reads commit one batched access log record before returning personal data.
 
+#[path = "support/go_live.rs"]
+mod go_live;
 #[allow(dead_code)] // Of its two helpers, only the second workplace is used here.
 #[path = "support/places.rs"]
 mod places;

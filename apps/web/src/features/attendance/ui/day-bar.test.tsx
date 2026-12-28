@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, expect, test } from "vitest";
-import { loadCatalog } from "@console/i18n";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
 import type { Day } from "../api";
-import { DayBar, DayBars } from "./day-bar";
+import { DayBar, DayBars, DayHours } from "./day-bar";
 
 beforeAll(() => loadCatalog("ko"));
 const day = (start: number, end: number) => ({ date: "2026-10-04", plan: { kind: "WORK", holiday_work: false, shift: { start, end, breaks: [] } }, marks: [], recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 } }) as Day;
@@ -44,4 +44,26 @@ test("a non-work total alone never guesses the location of recognised intervals"
   } as Day;
   const html = renderToStaticMarkup(<DayBars days={[d]} labels={["직원"]}><DayBar day={d} /></DayBars>);
   expect(html).toContain('data-label="인정" title="없음"');
+});
+
+const words = (d: Day) => renderToStaticMarkup(<DayHours day={d} />).replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]+>/g, "|").split("|").map(w => w.trim()).filter(Boolean);
+test.each<[string, Partial<Day>, () => string[]]>([
+  ["the scheduled hours", {}, () => [t("uiShiftBar.scheduled"), "09:00–18:00"]],
+  ["under them the recorded ones", { entry: { kind: "TIMES", segments: [{ start: 535, end: 1090 }] } as Day["entry"] }, () => [t("uiShiftBar.scheduled"), "09:00–18:00", t("uiShiftBar.recorded"), "08:55–18:10"]],
+  ["the leave in their place", { off_work: "ANNUAL_LEAVE" }, () => [t("uiShiftBar.scheduled"), t("attendanceRecords.offWork.ANNUAL_LEAVE")]],
+  ["the half taken as leave", { half_leave: ["AM"] }, () => [t("uiShiftBar.scheduled"), `09:00–18:00 · ${t("leave.type.halfAm")}`]],
+  ["an open clock-in", { entry: { kind: "CLOCK_IN_ONLY", segments: [{ start: 537, end: 537 }] } as Day["entry"] }, () => [t("uiShiftBar.scheduled"), "09:00–18:00", t("uiShiftBar.recorded"), "08:57–"]],
+  ["no clock-in where the row's mark tells it", { marks: ["MISSING_OUT"], entry: { kind: "CLOCK_IN_ONLY", segments: [{ start: 537, end: 537 }] } as Day["entry"] }, () => [t("uiShiftBar.scheduled"), "09:00–18:00"]],
+  ["the day off", { plan: { kind: "WEEKLY_HOLIDAY", holiday_work: false } }, () => [t("uiShiftBar.scheduled"), t("attendance.dayKind.WEEKLY_HOLIDAY")]],
+  ["nothing for a missing schedule, which the row marks", { plan: { kind: "NO_SCHEDULE", holiday_work: false }, marks: ["NO_SCHEDULE"] }, () => []],
+  ["that there is no schedule yet, where no mark says so", { plan: { kind: "NO_SCHEDULE", holiday_work: false } }, () => [t("uiShiftBar.scheduled"), t("attendance.dayKind.NO_SCHEDULE")]],
+])("the bar's words say %s", (_, rest, expected) => {
+  expect(words({ ...day(540, 1080), ...rest } as Day)).toEqual(expected());
+});
+
+afterEach(() => vi.useRealTimers());
+test.each([["2026-10-04", 443], ["2026-10-05", 0]])("on %s a clock-in of the 4th without a clock-out covers %d minutes", (today, minutes) => {
+  vi.useFakeTimers({ now: new Date(`${today}T14:20:00+09:00`) });
+  const d = { ...day(420, 900), entry: { kind: "CLOCK_IN_ONLY", segments: [{ start: 417, end: 417 }] } } as Day;
+  expect(renderToStaticMarkup(<DayBar day={d} />)).toMatch(new RegExp(`x="417"[^>]* width="${minutes}"`));
 });

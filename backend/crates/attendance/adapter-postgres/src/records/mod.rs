@@ -3,6 +3,7 @@
 //! Errors share `ScheduleStoreError` and its codes.
 
 mod board;
+mod board_fold;
 mod board_issues;
 mod board_ledger;
 mod board_page;
@@ -18,7 +19,7 @@ mod grid;
 mod grid_summary;
 mod half_leave;
 pub(crate) mod next_month;
-mod off_work;
+pub(crate) mod off_work;
 pub(crate) mod overtime;
 mod overtime_days;
 mod overtime_days_rows;
@@ -52,6 +53,7 @@ mod write_reach;
 
 pub(crate) use board::once_per_target;
 pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
+pub use board_fold::Folded;
 pub use grid::GridQuery;
 
 pub const RECORDS_PAGE_LIMIT: usize = 200;
@@ -177,6 +179,7 @@ mod tests {
             contractual: Vec::new(),
             loaded_years: Vec::new(),
             floors: Vec::new(),
+            beginnings: Default::default(),
         }
     }
 

@@ -38,6 +38,15 @@ const overlap = (a: Window, b: Window) => Math.max(0, Math.min(a.end, b.end) - M
 /** Scheduled work minutes: the span less its breaks (inside the span only). */
 export const workMinutes = (s: Shift) => s.end - s.start - s.breaks.reduce((n, b) => n + overlap(s, b), 0);
 
+/** What leave for half a day leaves of a shift: half of its work minutes, without a break right between the halves. */
+export function afterHalfLeave(shift: Shift, half: "AM" | "PM"): Shift {
+  const breaks = [...shift.breaks].sort((a, b) => a.start - b.start);
+  const middle = breaks.reduce((at, b) => (b.start < at ? at + b.end - b.start : at), shift.start + Math.floor(workMinutes(shift) / 2));
+  const start = half === "AM" ? breaks.find(b => b.start === middle)?.end ?? middle : shift.start;
+  const end = half === "AM" ? shift.end : middle;
+  return { start, end, breaks: breaks.filter(b => b.start >= start && b.end <= end) };
+}
+
 // 22:00–06:00 on the date, before it and after it.
 const NIGHTS: readonly Window[] = [{ start: 0, end: 360 }, { start: 1320, end: 1800 }, { start: 2760, end: 2880 }];
 /** Work minutes between 22:00 and 06:00 (Labor Standards Act §56 ③), breaks excluded. */

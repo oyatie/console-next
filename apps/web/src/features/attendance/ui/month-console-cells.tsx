@@ -2,18 +2,18 @@
 import { t } from "@console/i18n";
 import { GridCellBadge, type DayColumn } from "../../../ui/person-day-grid/person-day-grid";
 import type { GridRow } from "../api";
-import { GLYPH, declaredText, hours } from "../domain/day";
+import { GLYPH, declaredText, hours, startText } from "../domain/day";
 import { totals } from "../domain/buckets";
-import { cellOn } from "../domain/grid";
+import { cellOn, columnTone } from "../domain/grid";
 import { weekdayText } from "../present";
 
-const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
-const REST = new Set(["WEEKLY_HOLIDAY", "REST_DAY"]);
-/** Whether the day is a rest day or a holiday of this person's. */
-export const toneOf = ({ plan_kind: kind }: { plan_kind: string }) => HOLIDAY.has(kind) ? "holiday" as const : REST.has(kind) ? "rest" as const : undefined;
+type Cell = GridRow["cells"][number];
+
+/** When somebody at work came in, "8-"; once the clock-out is missed the cell's mark says so. */
+export const cameIn = (cell: Cell) => cell.entry_kind === "CLOCK_IN_ONLY" ? `${hours(cell.segments?.[0]?.start ?? 0)}-` : null;
 
 /** A day cell drawn from what the grid sends; a work day of approved annual leave shows the leave badge. */
-export function consoleCellContent(cell: GridRow["cells"][number]) {
+export function consoleCellContent(cell: Cell) {
   const marks = cell.marks ?? [];
   // Hours without clock times show as typed ("8h", "8h+2"); a missing schedule does not block them.
   const declared = cell.entry_kind === "DECLARED" ? cell.declared : undefined;
@@ -45,7 +45,7 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
   if (cell.plan_kind !== "WORK" && cell.plan_kind !== "NO_SCHEDULE") {
     return cell.recognised > 0
       ? <GridCellBadge tone="holiday">{declared ? declaredText(declared) : t("attendance.monthConsole.grid.badge.holidayWork")}</GridCellBadge>
-      : null;
+      : cameIn(cell) ?? plannedStart(cell);
   }
   if (declared) {
     const text = declaredText(declared);
@@ -78,20 +78,26 @@ export function consoleCellContent(cell: GridRow["cells"][number]) {
       return <GridCellBadge tone="overtime">{t("attendanceRecords.cell.OUTSIDE_WORK")}</GridCellBadge>;
     case "BUSINESS_TRIP":
       return <GridCellBadge tone="overtime">{t("attendanceRecords.cell.BUSINESS_TRIP")}</GridCellBadge>;
-    case "CLOCK_IN_ONLY":
-      return <GridCellBadge tone="blocking">{GLYPH.danger}</GridCellBadge>;
     default:
-      return null;
+      return cameIn(cell) ?? plannedStart(cell);
   }
 }
 
-/** A cell whose text has more than four characters ("10:30", "+2:30"), or more than three on a badge ("8h+2"). */
-export const isWideCell = ({ declared, entry_kind, recognised, unrecognised }: GridRow["cells"][number]) =>
-  entry_kind === "DECLARED" && declared ? declaredText(declared).length > 3 : [recognised - 480, unrecognised].some((extra) => extra > 0 && extra % 60 > 0);
+/** A cell whose text has more than four characters ("10:30", "+2:30"), or more than three on a badge ("8h+2", "9:30"). */
+export const isWideCell = (cell: Cell) => {
+  const { declared, entry_kind, recognised, unrecognised } = cell;
+  return entry_kind === "DECLARED" && declared ? declaredText(declared).length > 3 : (plannedText(cell)?.length ?? 0) > 3 || [recognised - 480, unrecognised].some((extra) => extra > 0 && extra % 60 > 0);
+};
 
-/** The day columns. A title speaks for everybody: a holiday of anyone's names itself, a rest day only once it is one for all. */
+/** The day columns. */
 export const dayColumns = (days: readonly string[], rows: readonly GridRow[]): DayColumn[] => days.map((d) => {
-  const tones = rows.flatMap((r) => { const cell = cellOn(r, d); return cell ? [toneOf(cell)] : []; });
-  const tone = tones.includes("holiday") ? "holiday" : tones.length > 0 && tones.every(Boolean) ? "rest" : undefined;
+  const tone = columnTone(rows.flatMap((r) => cellOn(r, d)?.plan_kind ?? []));
   return { key: d, label: Number(d.slice(8)), sub: tone === "holiday" ? t("attendanceRecords.grid.holidayShort") : weekdayText(d), tone };
 });
+
+/** A day still without a record says when its shift starts, by the name its rotation gives it where it has one: "D", "09", "9:30". */
+const plannedText = ({ entry_kind, off_work, shift, slot_code }: Cell) => entry_kind || off_work || !shift ? null : slot_code ?? startText(shift.start);
+const plannedStart = (cell: Cell) => {
+  const text = plannedText(cell);
+  return text && <GridCellBadge tone="plan">{text}</GridCellBadge>;
+};

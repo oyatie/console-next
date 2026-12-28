@@ -6,6 +6,7 @@ import { app, gridDays, screen, str } from "./app";
 const VIEWS = ["calendar", "types", "crews", "holidays", "public"] as const;
 const KINDS = ["LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT", "CREW", "PERSON"] as const;
 const TABS = ["month", "day", "week", "schedule", "overtime", "issues", "close", "import", "leave"] as const;
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 // attendance (decision #22): the tab (month grid by default, day board, work schedule), scope, month or day and an open person card live in
@@ -20,6 +21,7 @@ const attendance = createRoute({
     month: typeof s.month === "string" && /^\d{4}-\d{2}$/.test(s.month) ? s.month : undefined,
     tab: TABS.find((x) => x === s.tab),
     date: typeof s.date === "string" && ISO.test(s.date) ? s.date : undefined,
+    at: typeof s.at === "string" && CLOCK.test(s.at) ? s.at : undefined,
     wp: str(s.wp),
     unit: str(s.unit),
     person: str(s.person),

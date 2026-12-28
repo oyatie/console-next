@@ -22,7 +22,7 @@ export function DayEditor({ label, value, onChange, error }: { label: string; va
     <div className={s.dayRow} role="group" aria-label={label}>
       <strong>{label}</strong>
       <div className="form">
-        <ChoiceField label={t("attendancePatterns.day.kind", { day: label })} required value={value.kind} onChange={(k) => onChange({ ...value, kind: k as DayKind })} options={KINDS.map((k) => ({ value: k, label: t(`attendance.dayKind.${k}`) }))} error={error} />
+        <ChoiceField label={t("attendancePatterns.day.kind")} required value={value.kind} onChange={(k) => onChange({ ...value, kind: k as DayKind })} options={KINDS.map((k) => ({ value: k, label: t(`attendance.dayKind.${k}`) }))} error={error} />
         {value.kind === "WORK" && (
           <div className={s.dayInputs}>
             {clockField("start", true)}

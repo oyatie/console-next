@@ -174,6 +174,9 @@ pub struct BoardGroup {
     /// Issue rows first; clean rows only when the group is opened.
     pub rows: Vec<BoardRow>,
     pub hidden: i64,
+    /// Of the hidden: at work, and with nothing recorded on a day that is not over.
+    pub clocked_in: i64,
+    pub waiting: i64,
     /// People on a leave of absence with nothing recorded: left out of the head count and of every part.
     pub on_leave: i64,
 }
@@ -192,7 +195,10 @@ pub struct Ledger {
     pub trip: i64,
     pub late_or_early: i64,
     pub normal: i64,
+    /// Not over yet for the person: at work, or nothing recorded on a day that is not over.
     pub pending: i64,
+    /// Those of `pending` who have clocked in.
+    pub clocked_in: i64,
     pub on_leave: i64,
 }
 
@@ -224,6 +230,12 @@ pub struct GridCell {
     #[serde(with = "iso_date")]
     pub date: Date,
     pub plan_kind: DayKind,
+    /// The hours the day is scheduled for, breaks included.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shift: Option<Window>,
+    /// The name its rotation gives those hours.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slot_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entry_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]

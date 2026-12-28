@@ -5,13 +5,13 @@ import { at, indexOf, rectIn, type Range } from "../../../ui/sheet-grid/range";
 import type { GridRow } from "../api";
 import { cellValue } from "../domain/cell-value";
 import { cellShape } from "../domain/day";
-import { closedText, toneCounts, useDeclaredHours } from "../present";
+import { closedText, spanText, toneCounts, useDeclaredHours } from "../present";
 import { closed } from "../domain/month-state";
-import { baseOf, cellFacts, cellKey, cellOn, dayState, draftState, fill, readPaste, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, dayState, dayTone, draftState, fill, readPaste, splitKey, type CellFacts, type Drafts, type PasteResult } from "../domain/grid";
 import { duration } from "../domain/minutes";
 import { MarkGlyph } from "./mark-chip";
 import { monthLead } from "./month-lead";
-import { consoleCellContent, dayColumns, isWideCell, toneOf } from "./month-console-cells";
+import { cameIn, consoleCellContent, dayColumns, isWideCell } from "./month-console-cells";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 import type { useDrafts } from "./use-drafts";
 import { codeText, halfLeaveText } from "../../../lib/labels";
@@ -262,7 +262,7 @@ export function MonthGridView({ rows, total, days, store, rights: { writes, sche
       lead={lead}
       days={columns}
       wideDays={wideDays}
-      tone={(r, c) => { const cell = cellOn(r, days[c]!); return cell && toneOf(cell); }}
+      tone={(r, c) => { const cell = cellOn(r, days[c]!); return cell && dayTone(cell.plan_kind); }}
       tail={[
         { key: "rec", header: t("attendanceRecords.total.recognised"), width: "total", cell: (r) => (r.totals.recognised ? duration(r.totals.recognised) : "–") },
         { key: "prem", header: t("attendanceRecords.total.approved"), width: "total", cell: (r) => {
@@ -302,7 +302,7 @@ export function MonthGridView({ rows, total, days, store, rights: { writes, sche
         const cell = cellOn(r, days[c]!);
         const marks = (cell?.marks ?? []).map((m) => t(`attendanceRecords.mark.${m}`)).join(", ");
         const counts = toneCounts(cell?.marks ?? [], cell?.entry_kind === "DECLARED");
-        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : [...(cell?.half_leave ?? []).map(halfLeaveText), cell?.recognised ? duration(cell.recognised) : cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : ""].filter(Boolean).join(" "), marks, blocking: counts.blocking });
+        return t("attendanceRecords.grid.cellLabel", { name: r.name, date: days[c]!, value: d ? t("attendanceRecords.grid.draftOf", { value: d.value }) : [cell?.shift && t("attendanceOverview.day.planned", { hours: spanText(cell.shift) }), ...(cell?.half_leave ?? []).map(halfLeaveText), cell?.recognised ? duration(cell.recognised) : (cell && cameIn(cell)) ?? (cell?.off_work ? codeText(`attendanceRecords.offWork.${cell.off_work}`, cell.off_work) : "")].filter(Boolean).join(" "), marks, blocking: counts.blocking });
       }}
       range={range}
       onRange={onRange}

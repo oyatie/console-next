@@ -10,14 +10,14 @@ import { clock } from "../domain/minutes";
 import { monthOf } from "../domain/month";
 import { closed } from "../domain/month-state";
 import { problemText, refusalText, useDeclaredHours } from "../present";
-import { DayBar } from "./day-bar";
+import { DayHours } from "./day-bar";
 import { OvertimePress } from "./overtime-press";
 import type { useOvertimePress } from "./use-overtime-press";
 import s from "./records.module.css";
 
 /**
  * One issue row of the day board (A1-day): the mark, the person (a link to the card), the day bar, the sentence, and
- * one verb. A missing clock-out or a missing day is typed in place: the draft waits for the save, which asks for the
+ * one verb. A clock-out or a day not recorded yet is typed in place: the draft waits for the save, which asks for the
  * evidence once for every row. The own row and a closed month's row are read-only, and every row without `onDraft`.
  */
 export function DayRow({ row, press, draft, grammarHintId, onDraft, onOpen, onAssign }: { row: BoardRow; press?: ReturnType<typeof useOvertimePress>; draft?: Draft; grammarHintId: string; onDraft?: (value: string | null) => void; onOpen: () => void; onAssign?: () => void }) {
@@ -27,7 +27,9 @@ export function DayRow({ row, press, draft, grammarHintId, onDraft, onOpen, onAs
   const start = row.day.entry?.kind === "CLOCK_IN_ONLY" ? row.day.entry.segments[0]?.start : undefined;
   const typed = draft ? (start !== undefined ? draft.value.slice(draft.value.indexOf("-") + 1) : draft.value) : "";
   const state = draft ? draftState(draft, row.day.plan.kind, declaredHours) : null;
-  const inline = onDraft !== undefined && !row.own && !closed(row.month_state) && (mark === "MISSING_OUT" || mark === "NO_RECORD");
+  // Typed in place as soon as it can be known, not only once it is missed.
+  const owed = (!row.day.entry || row.day.entry.kind === "VOID") && (row.day.plan.kind === "WORK" || row.day.plan.holiday_work) && !row.day.off_work;
+  const inline = onDraft !== undefined && !row.own && !closed(row.month_state) && (start !== undefined || owed);
   const action = row.day.plan.kind === "NO_SCHEDULE" && onAssign ? (
     <Button size="sm" onClick={onAssign}>{t("attendanceRecords.unscheduled.assign")}</Button>
   ) : inline ? (
@@ -59,7 +61,7 @@ export function DayRow({ row, press, draft, grammarHintId, onDraft, onOpen, onAs
         <Link from="/attendance" to="." search={(x) => ({ ...x, month: monthOf(row.day.date), person: row.employee_id })}>{row.name}</Link> <span className="muted num">{row.employee_number}</span>
         {row.own && <span className="muted"> {t("attendanceRecords.grid.ownTag")}</span>}
       </span>
-      <DayBar day={row.day} />
+      <DayHours day={row.day} />
       <span>{mark && <strong>{t(`attendanceRecords.mark.${mark}`)} </strong>}{problemText(row)}{row.day.entry && <bdi data-day-source=""><br /><Chip>{t(`attendanceRecords.source.${row.day.entry.source}`)}</Chip></bdi>}</span>
       <div className={s.rowAction} data-day-action="" role="group" aria-label={t("attendanceRecords.board.nextActionFor", { name: row.name })}>
         {action}

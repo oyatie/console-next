@@ -45,7 +45,7 @@ export function AnnualReview({ initialYear, items, pay, onSelect }: History & { 
   return (
     <div className={s.annual}>
       <PeriodStepper unit="year" label={t("payslip.annual.year")} value={year} onChange={setYear}
-        disablePrev={Number(year) <= 1000} disableNext={Number(year) >= 9998} />
+        min="1000" max="9998" />
       <QueryState q={query} compact>
         {data => {
           if (data.year !== Number(year)) {

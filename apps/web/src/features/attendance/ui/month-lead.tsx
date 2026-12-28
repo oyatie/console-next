@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import type { GridRow } from "../api";
-import { shortOfSchedule } from "../domain/grid";
+import { needsSchedule } from "../domain/grid";
 
 /** The month table's columns before the days: whose row it is and, while somebody lacks one, the way to a schedule. */
 export function monthLead(rows: readonly GridRow[], consoleOrder: boolean | undefined, onAssign?: (row: GridRow) => void) {
@@ -14,12 +14,12 @@ export function monthLead(rows: readonly GridRow[], consoleOrder: boolean | unde
       {r.own && <bdi className="muted"> {t("attendanceRecords.grid.ownTag")}</bdi>}
     </>
   ) };
-  const hasUnscheduled = rows.some((r) => r.cells.some((c) => shortOfSchedule(c.marks)));
+  const hasUnscheduled = rows.some((r) => needsSchedule(r.cells));
   const hasPosition = rows.some((r) => Boolean(r.position));
   const hasUnit = rows.some((r) => Boolean(r.unit_name));
   const scheduleLead = {
     key: "schedule", header: t("attendanceRecords.day.plan"), width: "name" as const,
-    cell: (r: GridRow) => r.cells.some((c) => shortOfSchedule(c.marks)) ? <>
+    cell: (r: GridRow) => needsSchedule(r.cells) ? <>
       {t("attendance.dayKind.NO_SCHEDULE")} {onAssign && <Button size="sm" onPointerDown={(e) => e.stopPropagation()} onClick={() => onAssign(r)}>{t("attendanceRecords.unscheduled.assign")}</Button>}
     </> : null,
   };

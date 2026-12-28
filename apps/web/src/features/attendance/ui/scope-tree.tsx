@@ -12,11 +12,12 @@ import { PersonScope } from "./person-scope";
 import { inField, useKeys } from "./use-keys";
 import s from "./attendance.module.css";
 
-/** The server resolves inheritance on the tree's date, including an absent winner. */
+/** The server resolves inheritance on the tree's date, including an absent winner. A scope none of whose people lack a
+ *  schedule has theirs, one by one. */
 const holds = (n: TreeNode) =>
   n.layer?.pattern_name ?? (n.effective
     ? t("attendanceSchedule.tree.inherited", { pattern: n.effective.pattern_name, from: t(`attendance.level.${n.effective.from}`) })
-    : n.unscheduled ? null : t("attendanceSchedule.tree.noSchedule"));
+    : n.people || n.unscheduled ? null : t("attendanceSchedule.tree.noSchedule"));
 
 /**
  * The scope tree of A2 calendar (legal entity › workplace › department, crew under their workplace): each row says what decides its work schedule.

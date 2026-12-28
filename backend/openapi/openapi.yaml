@@ -5243,7 +5243,7 @@ paths:
         - { name: month, in: query, required: true, schema: { type: string, pattern: '^\\d{4}-\\d{2}$' } }
         - { name: branch_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
       responses:
-        '200': { description: Typed close board, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseBoard' } } } }
+        '200': { description: Typed close board; no item for a month without a record while the company sets itself up, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseBoard' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
@@ -5294,7 +5294,7 @@ paths:
     get:
       tags: [attendance]
       operationId: listAttendanceCrews
-      summary: Crews of the caller's workplace with members on a date
+      summary: Crews of the caller's workplace with their members on a date and those who join later
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
@@ -5352,7 +5352,7 @@ paths:
         - { name: mark, in: query, required: false, description: only rows carrying this issue kind; aggregates remain for the entire authorized day scope, schema: { $ref: '#/components/schemas/AttendanceMark' } }
         - { name: cursor, in: query, required: false, description: exclusive employee UUID keyset cursor, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: limit, in: query, required: false, description: bound returned rows; omitted preserves the unpaged board, schema: { type: integer, minimum: 1, maximum: 200 } }
-        - { name: rows, in: query, required: false, description: return every row without folding normal people; existing filters still apply, schema: { type: string, enum: [all] } }
+        - { name: rows, in: query, required: false, description: 'all: every row, none folded; existing filters still apply. Up to 200 people none is folded without it either. clocked_in, waiting, others: only the people the one group of workplace_id and unit_id folds, or would, who are at work, have nothing recorded yet today, or are neither. Without unit_id that is the group of the people without a department.', schema: { type: string, enum: [all, clocked_in, waiting, others] } }
       responses:
         '200': { description: Board, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceDayBoard' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -44432,7 +44432,7 @@ components:
     AttendanceBoardGroup:
       type: object
       required: [name, people, normal, no_schedule, marks, rows, hidden]
-      properties: { workplace_id: { $ref: '#/components/schemas/Uuid', nullable: true }, unit_id: { $ref: '#/components/schemas/Uuid', nullable: true }, name: { type: string }, people: { type: integer }, normal: { type: integer, description: 'People without a mark who are not on a day off. Older servers counted days off here too.' }, no_schedule: { type: integer }, rest: { type: integer, description: 'People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0.' }, marks: { $ref: '#/components/schemas/AttendanceMarkCounts' }, rows: { type: array, items: { $ref: '#/components/schemas/AttendanceBoardRow' } }, hidden: { type: integer, description: clean rows folded behind the expand toggle }, on_leave: { type: integer, description: 'People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0.' } }
+      properties: { workplace_id: { $ref: '#/components/schemas/Uuid', nullable: true }, unit_id: { $ref: '#/components/schemas/Uuid', nullable: true }, name: { type: string }, people: { type: integer }, normal: { type: integer, description: 'People without a mark who are not on a day off, once there is something to judge: somebody at work, or a day with no record yet, counts nobody. Older servers counted days off here too.' }, no_schedule: { type: integer }, rest: { type: integer, description: 'People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0.' }, marks: { $ref: '#/components/schemas/AttendanceMarkCounts' }, rows: { type: array, items: { $ref: '#/components/schemas/AttendanceBoardRow' } }, hidden: { type: integer, description: 'People without a mark whose rows are left out of rows; the rows parameter reads them.' }, clocked_in: { type: integer, description: 'Of the hidden, the people at work. Absent from older servers: read as 0.' }, waiting: { type: integer, description: 'Of the hidden, the people with nothing recorded yet today. Absent from older servers: read as 0.' }, on_leave: { type: integer, description: 'People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0.' } }
     AttendanceBoardRow:
       type: object
       required: [employee_id, name, own, day, month_state]
@@ -44466,11 +44466,11 @@ components:
     AttendanceCloseCheck:
       type: object
       required: [key, ok]
-      properties: { key: { type: string, description: 'open_exceptions, pending_leave, not_already_closed or blocking_marks; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0' }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true }, mark: { $ref: '#/components/schemas/AttendanceMark' } }
+      properties: { key: { type: string, description: 'open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none' }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true }, mark: { $ref: '#/components/schemas/AttendanceMark' } }
     AttendanceClosePreflight:
       type: object
       required: [month, branch_scope, checks, can_close]
-      properties: { month: { type: string }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, can_close: { type: boolean } }
+      properties: { month: { type: string }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, can_close: { type: boolean }, before_start: { type: array, description: 'The people with neither a record nor a schedule on days before the company started, by the days they share. Absent from older servers.', items: { type: object, required: [from, to, days, people, named], properties: { from: { type: string, format: date }, to: { type: string, format: date }, days: { type: integer, description: 'How many of the days from the first to the last each of them is short of' }, people: { type: integer }, named: { type: array, description: 'The first three of them; nobody after the fifth group, where people are only counted', items: { type: object, required: [employee_id, name], properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, name: { type: string } } } } } } } }
     AttendanceCloseRequest:
       type: object
       additionalProperties: false
@@ -44613,7 +44613,7 @@ components:
     AttendanceGridCell:
       type: object
       required: [date, plan_kind, recognised, unrecognised, not_worked]
-      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, month_state: { $ref: '#/components/schemas/AttendanceMonthState', description: 'Whether the day takes writes, by the workplace of that day. Set only where it differs from the row''s, after a move in mid-month.' } }
+      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, shift: { $ref: '#/components/schemas/AttendanceWindow' }, slot_code: { type: string, description: The name the day's rotation gives its shift. Absent on a day with no shift or outside a rotation. }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, month_state: { $ref: '#/components/schemas/AttendanceMonthState', description: 'Whether the day takes writes, by the workplace of that day. Set only where it differs from the row''s, after a move in mid-month.' } }
     AttendanceGridRow:
       type: object
       required: [employee_id, name, own, cells, totals, month_state]
@@ -44973,9 +44973,9 @@ components:
       properties: { layer_id: { $ref: '#/components/schemas/Uuid' }, pattern_id: { $ref: '#/components/schemas/Uuid' }, pattern_name: { type: string }, effective_from: { type: string, format: date }, effective_to: { type: string, format: date, nullable: true }, version: { type: integer } }
     AttendanceLedger:
       type: object
-      description: 'people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people.'
+      description: 'people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending. A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people.'
       required: [people, no_schedule, rest, no_record, missing_out, absent, outside, trip, late_or_early, normal, pending]
-      properties: { people: { type: integer }, no_schedule: { type: integer }, rest: { type: integer }, no_record: { type: integer }, missing_out: { type: integer }, absent: { type: integer }, outside: { type: integer }, trip: { type: integer }, late_or_early: { type: integer }, normal: { type: integer }, pending: { type: integer }, on_leave: { type: integer, description: 'People on a leave of absence that day with nothing recorded, left out of people and every part. Absent from older servers: read as 0.' } }
+      properties: { people: { type: integer }, no_schedule: { type: integer }, rest: { type: integer }, no_record: { type: integer }, missing_out: { type: integer }, absent: { type: integer }, outside: { type: integer }, trip: { type: integer }, late_or_early: { type: integer }, normal: { type: integer }, pending: { type: integer, description: 'People whose day owes nothing yet: at work (on the shift that began that day, also after midnight), or with nothing recorded on a day that still runs or before the company started.' }, clocked_in: { type: integer, description: 'Those of pending who have clocked in. Absent from older servers: read as 0.' }, on_leave: { type: integer, description: 'People on a leave of absence that day with nothing recorded, left out of people and every part. Absent from older servers: read as 0.' } }
     AttendanceMark:
       type: string
       enum: [NO_RECORD, MISSING_OUT, NO_SCHEDULE, UNAPPROVED_EXCESS, WORK_ON_REST_DAY, LATE, EARLY_OUT, AWAY, ABSENT]
@@ -45425,11 +45425,11 @@ components:
     AttendanceScheduleCalendar:
       type: object
       required: [scope_kind, scope_id, scope_name, month, stack, upcoming, days, holidays_loaded]
-      properties: { scope_kind: { $ref: '#/components/schemas/AttendanceScopeKind' }, scope_id: { $ref: '#/components/schemas/Uuid' }, scope_name: { type: string }, month: { type: string }, stack: { type: array, description: nearest level first, items: { $ref: '#/components/schemas/AttendanceStackEntry' } }, upcoming: { type: array, items: { $ref: '#/components/schemas/AttendanceLayerSummary' } }, days: { type: array, items: { $ref: '#/components/schemas/AttendanceScheduleDay' } }, holidays_loaded: { type: boolean } }
+      properties: { scope_kind: { $ref: '#/components/schemas/AttendanceScopeKind' }, scope_id: { $ref: '#/components/schemas/Uuid' }, scope_name: { type: string }, month: { type: string }, stack: { type: array, description: nearest level first, items: { $ref: '#/components/schemas/AttendanceStackEntry' } }, upcoming: { type: array, items: { $ref: '#/components/schemas/AttendanceLayerSummary' } }, days: { type: array, description: of a person only the days they work here, items: { $ref: '#/components/schemas/AttendanceScheduleDay' } }, holidays_loaded: { type: boolean } }
     AttendanceScheduleDay:
       type: object
       required: [date, kind]
-      properties: { date: { type: string, format: date }, kind: { type: string, enum: [WORK, WEEKLY_HOLIDAY, REST_DAY, PUBLIC_HOLIDAY, SUBSTITUTE_HOLIDAY, ELECTION_DAY, LABOR_DAY, CONTRACTUAL_HOLIDAY, NO_SCHEDULE] }, shift: { $ref: '#/components/schemas/AttendanceShift' }, slot_code: { type: string }, holiday_name: { type: string }, holiday_work: { type: boolean, description: the pattern runs on this holiday (shift rotation); work counts as holiday work only through an approval }, decided_by: { $ref: '#/components/schemas/AttendanceScopeKind' }, layer_id: { $ref: '#/components/schemas/Uuid' } }
+      properties: { date: { type: string, format: date }, kind: { type: string, enum: [WORK, WEEKLY_HOLIDAY, REST_DAY, PUBLIC_HOLIDAY, SUBSTITUTE_HOLIDAY, ELECTION_DAY, LABOR_DAY, CONTRACTUAL_HOLIDAY, NO_SCHEDULE] }, shift: { $ref: '#/components/schemas/AttendanceShift' }, slot_code: { type: string }, holiday_name: { type: string }, holiday_work: { type: boolean, description: the pattern runs on this holiday (shift rotation); work counts as holiday work only through an approval }, decided_by: { $ref: '#/components/schemas/AttendanceScopeKind' }, layer_id: { $ref: '#/components/schemas/Uuid' }, working: { type: integer, description: 'How many people of the scope work that day, each by the schedule that decides for them; absent for a person, and where nobody has a schedule' }, shifts: { type: array, description: 'The hours those people work, by their start, with how many work each; absent where nobody works', items: { type: object, required: [start, end, people], properties: { start: { type: integer }, end: { type: integer, description: past 1440 = the next day }, people: { type: integer } } } } }
     AttendanceScheduleKept:
       type: object
       required: [level, people]
@@ -66761,7 +66761,7 @@ components:
                   pay_group: { type: string, description: The group's name; absent when it is restricted. }
             uncounted_days:
               type: array
-              description: On PRORATION, planned work days that this run, or an earlier approved one of the
+              description: On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the
                 group that they had not passed for, pays nothing for because closed attendance holds no
                 record of them. Only for someone paid by the hour or day. Once answered they stay with
                 the answer; days that come up later are an exception of their own.
@@ -66771,7 +66771,7 @@ components:
                 properties:
                   from: { type: string, format: date }
                   to: { type: string, format: date }
-                  scheduled_minutes: { type: integer, minimum: 1, description: "The minutes planned on these days, shifts on public holidays included." }
+                  scheduled_minutes: { type: integer, minimum: 0, description: "The minutes planned on these days, shifts on public holidays included; 0 where none of them has a schedule." }
                   counted_in: { type: string, pattern: "^\\d{4}-\\d{2}$", description: The payroll month of the earlier run that counted them as zero; absent for this run. }
         linked_refs:
           type: array

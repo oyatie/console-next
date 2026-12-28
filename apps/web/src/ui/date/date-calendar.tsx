@@ -6,9 +6,11 @@ import { Button, Calendar, CalendarCell, CalendarGrid, CalendarHeading } from "r
 import s from "./date-calendar.module.css";
 
 /** Loaded on calendar intent; typed date entry stays independent of the calendar. */
-export function DateCalendar({ value, focused, min, max, blocked, onPick }: {
+export function DateCalendar({ value, focused, takesFocus = true, min, max, blocked, onPick }: {
   value?: string;
   focused: string;
+  /** `false` while a field above it has the keyboard. */
+  takesFocus?: boolean;
   min?: string;
   max?: string;
   blocked: ReadonlySet<string>;
@@ -16,7 +18,7 @@ export function DateCalendar({ value, focused, min, max, blocked, onPick }: {
 }) {
   return (
     // oxlint-disable-next-line jsx-a11y/no-autofocus -- Opening the calendar explicitly must focus its selected day after loading.
-    <Calendar autoFocus
+    <Calendar autoFocus={takesFocus}
       aria-label={t("uiDate.calendar.label")}
       value={value ? parseDate(value) : null}
       defaultFocusedValue={parseDate(focused)}

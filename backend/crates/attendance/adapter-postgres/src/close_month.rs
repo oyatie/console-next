@@ -19,12 +19,14 @@ impl PgAttendanceStore {
         let org = OrgId::from_uuid(caller_org);
         with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let checks = close_checks(tx, caller_org, range.from, branch_scope).await?;
+                let (checks, days) = close_checks(tx, caller_org, range.from, branch_scope).await?;
                 Ok(ClosePreflightRead {
                     month: range.from,
                     branch_id: branch_scope,
                     checks: checks.read(),
                     can_close: checks.ready(),
+                    before_start: days.before_start,
+                    nothing_recorded: days.nothing,
                 })
             })
         })
@@ -81,11 +83,11 @@ impl PgAttendanceStore {
         let id = Uuid::new_v4();
         with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
             close_month_lock(tx, caller.org_id, month).await?;
-            let checks = close_checks(tx, caller.org_id, month, branch).await?;
+            let (checks, _) = close_checks(tx, caller.org_id, month, branch).await?;
             if !checks.ready() {
                 return Err(AttendanceStoreError::CloseBlocked(checks.read().into_iter().filter(|c| !c.ok).collect()));
             }
-            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks});
+            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks, "before_start": checks.before_start});
             // A branch close is an attendance evidence snapshot only. It must
             // never acquire or create the organization-wide payroll period lock.
             // Organization-wide closes reuse or create that lock atomically.

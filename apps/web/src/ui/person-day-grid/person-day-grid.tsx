@@ -15,7 +15,7 @@ export type GridFooterRow = {
   day: (dayIndex: number) => ReactNode;
   tail: readonly ReactNode[];
 };
-type CellBadgeTone = "dot" | "annual" | "half" | "holiday" | "overtime" | "unapproved" | "late" | "absent" | "blocking";
+type CellBadgeTone = "dot" | "plan" | "annual" | "half" | "holiday" | "overtime" | "unapproved" | "late" | "absent" | "blocking";
 
 /** Compact 1-2 character badge or dot inside a Console month grid cell. */
 export function GridCellBadge({ tone, children }: {

@@ -683,7 +683,7 @@ Two descriptions say more than the code does. `groupOf` draws a rule above the f
 | `--space-1` | `padding` |
 | `--space-1-5` | `padding` |
 | `--space-2` | `padding` |
-| `--space-5` | `padding-inline-start` |
+| `--space-5` | `max-width`, `padding-inline-start` |
 | `--space-half` | `padding` |
 | `--steel` | `color` |
 | `--surface` | `background` |

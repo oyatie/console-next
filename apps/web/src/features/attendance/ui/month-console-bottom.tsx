@@ -140,6 +140,7 @@ export const MonthConsoleBottom = memo(function MonthConsoleBottom({
       basisText={t("attendanceRecords.recognition.basis")}
       legendItems={[
         { key: "work", glyph: "·", text: t("attendance.dayKind.WORK") },
+        { key: "plan", glyph: "09", text: t("attendance.monthConsole.legend.plan") },
         { key: "rest", glyph: "—", text: t("attendance.dayKind.WEEKLY_HOLIDAY") },
         { key: "annual", glyph: t("attendanceRecords.cell.ANNUAL_LEAVE"), text: t("attendanceRecords.offWork.ANNUAL_LEAVE") },
         { key: "half", glyph: t("leave.type.halfMark"), text: t("leave.type.half") },

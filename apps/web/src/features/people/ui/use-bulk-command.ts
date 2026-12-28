@@ -5,6 +5,7 @@ import { ORG_READS } from "../../../reference/org/api";
 import { failureOf, type BulkRequest } from "../api";
 import { commitInChunks, type CommitKeys } from "../api/bulk-chunks";
 import { linesOf } from "../domain/bulk-lines";
+import { bulkSelection } from "./use-bulk-selection";
 
 /** A bulk commit's contract still names the statements; the server asks for none. */
 const NO_ACKS = { korean_labor_law_ack: false, payroll_cutoff_ack: false, retirement_settlement_ack: false, privacy_notice_ack: false };
@@ -39,6 +40,7 @@ export function useBulkCommand(onAllDone: (recorded: Recorded[]) => void) {
     // The command's own success, which still runs when the sheet closed mid-send, so the receipt is never lost; a
     // command that could not start (nothing reached the server) is shown from `run.error`.
     onSuccess: (out, send) => {
+      if (out.answers.length) bulkSelection.spend();
       all.current = [...all.current, ...out.answers.map(({ batch, ids }) => ({ ids, count: batch.items.length, scheduled: batch.items[0]?.state === "SCHEDULED", batchId: batch.batch_id }))];
       setRecorded(all.current);
       setLeft({ ...out, send });

@@ -6,6 +6,8 @@ use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
+#[path = "support/go_live.rs"]
+mod go_live;
 #[path = "support/places.rs"]
 mod places;
 #[path = "support/http.rs"]
@@ -35,6 +37,17 @@ async fn day_board_rest_filters_a_mixed_group_only_when_requested(pool: PgPool) 
     assert_eq!(status, StatusCode::CREATED, "{pattern}");
     let (status, assigned) = admin.call("POST", "/api/v1/attendance/schedule/layers", Some(json!({"targets": [{"scope_kind": "PERSON", "scope_id": people[1]}], "pattern_id": pattern["id"], "effective_from": "2026-01-02", "reason": "STANDARD"}))).await;
     assert!(status.is_success(), "{assigned}");
+
+    let mut departments = Vec::new();
+    for name in ["People team", "Sibling team"] {
+        let body = json!({"kind": "DEPARTMENT", "name": name, "workplace_id": workplace});
+        let (status, made) = admin
+            .call("POST", "/api/v1/org-structure/units", Some(body))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+        departments.push(made["id"].as_str().unwrap().to_owned());
+    }
+    go_live::go_live(&pool, org).await;
 
     for query in ["", "&no_schedule_only=false", "&no_schedule_only=true"] {
         let (status, board) = admin
@@ -96,16 +109,8 @@ async fn day_board_rest_filters_a_mixed_group_only_when_requested(pool: PgPool) 
     assert_eq!(status, StatusCode::OK, "{empty}");
     assert_eq!(empty["groups"], json!([]));
     assert_eq!(empty["issue_groups"], filtered["issue_groups"]);
-    let (status, invalid) = admin
-        .call(
-            "GET",
-            "/api/v1/attendance/days?date=2026-10-06&mark=UNKNOWN",
-            None,
-        )
-        .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid}");
-    assert_eq!(invalid["error"]["code"], "invalid_query");
     for path in [
+        "/api/v1/attendance/days?date=2026-10-06&mark=UNKNOWN",
         "/api/v1/attendance/days?date=2026-10-06&limit=0",
         "/api/v1/attendance/days?date=2026-10-06&limit=201",
         "/api/v1/attendance/month?month=2026-10&limit=0",
@@ -171,7 +176,7 @@ async fn day_board_rest_filters_a_mixed_group_only_when_requested(pool: PgPool) 
         day["intervals"]
     );
     for (query, expected_rows, expected_hidden) in [
-        ("", 1, 1),
+        ("", 2, 0),
         ("&rows=all", 2, 0),
         ("&rows=all&no_schedule_only=true", 1, 0),
         ("&rows=all&issues_only=true", 1, 1),
@@ -204,15 +209,6 @@ async fn day_board_rest_filters_a_mixed_group_only_when_requested(pool: PgPool) 
         console_platform_test_support::seed_active_user(&pool, org, "MEMBER", "Scoped reader")
             .await;
     let role = uuid::Uuid::new_v4();
-    let mut departments = Vec::new();
-    for name in ["People team", "Sibling team"] {
-        let body = json!({"kind": "DEPARTMENT", "name": name, "workplace_id": workplace});
-        let (status, made) = admin
-            .call("POST", "/api/v1/org-structure/units", Some(body))
-            .await;
-        assert_eq!(status, StatusCode::CREATED, "{made}");
-        departments.push(made["id"].as_str().unwrap().to_owned());
-    }
     let [department, sibling] = [&departments[0], &departments[1]];
     for (person, unit) in [(&people[1], department), (&people[0], sibling)] {
         let (status, moved) = admin

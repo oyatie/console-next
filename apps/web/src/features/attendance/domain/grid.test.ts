@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { baseOf, cellFacts, dayFacts, dayState, draftState, fill, fillSchedule, ledgerParts, readPaste, type CellFacts, type PasteRefusal } from "./grid";
+import { baseOf, cellFacts, columnTone, dayFacts, dayState, draftState, fill, fillSchedule, ledgerParts, needsSchedule, readPaste, type CellFacts, type PasteRefusal } from "./grid";
 import type { components } from "@console/api/schema";
 
 const { drafts: fixtureDrafts } = JSON.parse(readFileSync(new URL("../../../../../../scripts/fixtures/attendance-grammar-cases.json", import.meta.url), "utf8")) as {
@@ -79,7 +79,7 @@ const sheetRow = (cells: GridRow["cells"]): GridRow => ({
   totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
 });
 
-test("a sheet cell is short of a schedule by its mark, not its plan, so a leave of absence fills as a day off by right", () => {
+test("a day of a leave of absence needs no schedule, so it fills as a day off by right", () => {
   const day = { date: "2026-10-01", plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0 } as const;
   const away = sheetRow([{ ...day, marks: [], off_work: "LEAVE_OF_ABSENCE" }]);
   const short = sheetRow([{ ...day, marks: ["NO_SCHEDULE"] }]);
@@ -92,6 +92,18 @@ test("a day goes by its own state where a move in mid-month gave it one, else by
   const day = { plan_kind: "WORK", recognised: 0, unrecognised: 0, not_worked: 0 } as const;
   const row = { ...sheetRow([{ ...day, date: "2026-10-01" }, { ...day, date: "2026-10-02", month_state: { state: "OPEN" } }]), month_state: { state: "CLOSED" } as const };
   expect(["2026-10-01", "2026-10-02", "2026-10-03"].map((date) => dayState(row, date).state)).toEqual(["CLOSED", "OPEN", "CLOSED"]);
+});
+
+test("before the first schedule no day is marked, and still none can be filled and everybody needs one", () => {
+  const day = { date: "2026-10-01", plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0 } as const, next = { ...day, date: "2026-10-02" };
+  const row = sheetRow([day, next]);
+  expect(fillSchedule([cellFacts("p|2026-10-01", row, false)], {}).skipped).toEqual({ unscheduled: 1 });
+  expect(needsSchedule(row.cells)).toBe(true);
+  // The days before a schedule that has begun need none; one marked day does; a leave of absence does not, nor does a person of no days.
+  expect(needsSchedule([day, { ...next, plan_kind: "WORK" }])).toBe(false);
+  expect(needsSchedule([{ ...day, marks: ["NO_SCHEDULE"] }, { ...next, plan_kind: "WORK" }])).toBe(true);
+  expect(needsSchedule([{ ...day, off_work: "LEAVE_OF_ABSENCE" }])).toBe(false);
+  expect(needsSchedule([])).toBe(false);
 });
 
 const worked = { plan_kind: "WORK", recognised: 0, unrecognised: 0, not_worked: 0 } as const;
@@ -118,6 +130,8 @@ test("fill as scheduled leaves the days after today", () => {
   // The day board knows the shift: yesterday's until one in the morning is still worked.
   const until = (end: number) => dayFacts("2026-10-14", { plan: { kind: "WORK", holiday_work: false, shift: { start: 960, end, breaks: [] } } }).notOver;
   expect([until(1500), until(1470)]).toEqual([true, false]);
+  // So does the month: a day still worked is no day to record as worked.
+  expect(cellFacts("p|2026-10-15", sheetRow([{ ...worked, date: "2026-10-15", shift: { start: 540, end: 1080 } }]), false).notOver).toBe(true);
 });
 
 test("one value fills a selection with each cell's base, skipping the own row", () => {
@@ -275,4 +289,16 @@ test("fill reads each destination's plan when copying a day-off word", () => {
     { ok: false, code: "already_day_off", at: undefined },
     { ok: false, code: "schedule_change_needed", at: undefined },
   ]);
+});
+
+test.each([
+  [["REST_DAY", "WORK"], undefined],
+  [["WORK", "REST_DAY"], undefined],
+  [["REST_DAY", "NO_SCHEDULE", "WEEKLY_HOLIDAY"], "rest"],
+  [["NO_SCHEDULE"], undefined],
+  [["PUBLIC_HOLIDAY", "WORK"], "holiday"],
+  [["WORK", "CONTRACTUAL_HOLIDAY"], "holiday"],
+  [[], undefined],
+])("a day planned as %j is %s for the whole sheet", (kinds, tone) => {
+  expect(columnTone(kinds)).toBe(tone);
 });

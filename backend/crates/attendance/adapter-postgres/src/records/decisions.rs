@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Bounded, tenant-scoped attendance evidence for recognition reads and previews.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use console_attendance_application::overtime::OvertimeEvidenceKind;
 use console_attendance_application::records_read::EntryRead;
@@ -36,6 +36,8 @@ pub(crate) struct DayRecords {
     /// Person-days off work by approved full-day leave or a leave of absence: no record is owed on them.
     pub off_work: HashMap<(Uuid, Date), OffWork>,
     pub half_leave: HashMap<(Uuid, Date), Vec<HalfLeave>>,
+    /// Person-days with a press of the person's own clock, which the sheet does not hold.
+    pub pressed: HashSet<(Uuid, Date)>,
 }
 
 impl DayRecords {
@@ -158,11 +160,20 @@ impl DayRecords {
         }
         let off_work = off_work(tx, org, first, last, people).await?;
         let half_leave = half_leave(tx, org, first, last, people).await?;
+        // shortcut: a day that came only as a clock's file (attendance_direct_import_events, dates as text without an
+        // index) is not among them; add those before attendance-punch-import is switched on.
+        let pressed = sqlx::query_as(
+            "SELECT DISTINCT employee_id, work_date FROM employee_attendance_records
+             WHERE org_id = $1 AND work_date BETWEEN $2 AND $3 AND employee_id = ANY($4)",
+        );
+        let pressed = pressed.bind(org).bind(first).bind(last).bind(people);
+        let pressed: Vec<(Uuid, Date)> = pressed.fetch_all(tx.as_mut()).await?;
         Ok(Self {
             entries,
             decisions,
             off_work,
             half_leave,
+            pressed: pressed.into_iter().collect(),
         })
     }
 }

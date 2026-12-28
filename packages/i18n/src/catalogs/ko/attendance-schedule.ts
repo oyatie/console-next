@@ -25,6 +25,9 @@ export const koAttendanceSchedule: Record<keyof typeof enAttendanceSchedule, str
   "attendanceSchedule.calendar.label": "{scope} {month} 근무 일정",
   "attendanceSchedule.calendar.scopeLine": "{pattern} · {shift} · {decided}",
   "attendanceSchedule.calendar.noSchedule": "{scope}에는 근무 일정이 없습니다 · 이 범위에 근무 일정을 지정하십시오",
+  "attendanceSchedule.calendar.working": "{count, number}명 근무",
+  "attendanceSchedule.calendar.notEmployed": "근무 기간이 아닌 달입니다",
+  "attendanceSchedule.calendar.toScope": "{scope} 달력 보기",
   "attendanceSchedule.side.label": "결정 순서와 이 달의 휴일",
   // Layer stack
   "attendanceSchedule.stack.title": "결정 순서",

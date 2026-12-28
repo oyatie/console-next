@@ -2162,7 +2162,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Crews of the caller's workplace with members on a date */
+        /** Crews of the caller's workplace with their members on a date and those who join later */
         get: operations["listAttendanceCrews"];
         put?: never;
         /** Add a crew to a workplace */
@@ -19003,15 +19003,19 @@ export interface components {
             unit_id?: components["schemas"]["Uuid"];
             name: string;
             people: number;
-            /** @description People without a mark who are not on a day off. Older servers counted days off here too. */
+            /** @description People without a mark who are not on a day off, once there is something to judge: somebody at work, or a day with no record yet, counts nobody. Older servers counted days off here too. */
             normal: number;
             no_schedule: number;
             /** @description People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0. */
             rest?: number;
             marks: components["schemas"]["AttendanceMarkCounts"];
             rows: components["schemas"]["AttendanceBoardRow"][];
-            /** @description clean rows folded behind the expand toggle */
+            /** @description People without a mark whose rows are left out of rows; the rows parameter reads them. */
             hidden: number;
+            /** @description Of the hidden, the people at work. Absent from older servers: read as 0. */
+            clocked_in?: number;
+            /** @description Of the hidden, the people with nothing recorded yet today. Absent from older servers: read as 0. */
+            waiting?: number;
             /** @description People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0. */
             on_leave?: number;
         };
@@ -19082,7 +19086,7 @@ export interface components {
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
-            /** @description open_exceptions, pending_leave, not_already_closed or blocking_marks; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0 */
+            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
             key: string;
             ok: boolean;
             warn?: boolean;
@@ -19095,6 +19099,21 @@ export interface components {
             branch_scope: string;
             checks: components["schemas"]["AttendanceCloseCheck"][];
             can_close: boolean;
+            /** @description The people with neither a record nor a schedule on days before the company started, by the days they share. Absent from older servers. */
+            before_start?: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+                /** @description How many of the days from the first to the last each of them is short of */
+                days: number;
+                people: number;
+                /** @description The first three of them; nobody after the fifth group, where people are only counted */
+                named: {
+                    employee_id: components["schemas"]["Uuid"];
+                    name: string;
+                }[];
+            }[];
         };
         AttendanceCloseRequest: {
             month: string;
@@ -19347,6 +19366,9 @@ export interface components {
             /** Format: date */
             date: string;
             plan_kind: components["schemas"]["AttendanceDayKind"];
+            shift?: components["schemas"]["AttendanceWindow"];
+            /** @description The name the day's rotation gives its shift. Absent on a day with no shift or outside a rotation. */
+            slot_code?: string;
             entry_id?: components["schemas"]["Uuid"];
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
@@ -19574,7 +19596,7 @@ export interface components {
             effective_to?: string | null;
             version: number;
         };
-        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
+        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending. A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
         AttendanceLedger: {
             people: number;
             no_schedule: number;
@@ -19586,7 +19608,10 @@ export interface components {
             trip: number;
             late_or_early: number;
             normal: number;
+            /** @description People whose day owes nothing yet: at work (on the shift that began that day, also after midnight), or with nothing recorded on a day that still runs or before the company started. */
             pending: number;
+            /** @description Those of pending who have clocked in. Absent from older servers: read as 0. */
+            clocked_in?: number;
             /** @description People on a leave of absence that day with nothing recorded, left out of people and every part. Absent from older servers: read as 0. */
             on_leave?: number;
         };
@@ -20076,6 +20101,7 @@ export interface components {
             /** @description nearest level first */
             stack: components["schemas"]["AttendanceStackEntry"][];
             upcoming: components["schemas"]["AttendanceLayerSummary"][];
+            /** @description of a person only the days they work here */
             days: components["schemas"]["AttendanceScheduleDay"][];
             holidays_loaded: boolean;
         };
@@ -20091,6 +20117,15 @@ export interface components {
             holiday_work?: boolean;
             decided_by?: components["schemas"]["AttendanceScopeKind"];
             layer_id?: components["schemas"]["Uuid"];
+            /** @description How many people of the scope work that day, each by the schedule that decides for them; absent for a person, and where nobody has a schedule */
+            working?: number;
+            /** @description The hours those people work, by their start, with how many work each; absent where nobody works */
+            shifts?: {
+                start: number;
+                /** @description past 1440 = the next day */
+                end: number;
+                people: number;
+            }[];
         };
         AttendanceScheduleKept: {
             level: components["schemas"]["AttendanceScopeKind"];
@@ -31063,13 +31098,13 @@ export interface components {
                     /** @description The group's name; absent when it is restricted. */
                     pay_group?: string;
                 }[];
-                /** @description On PRORATION, planned work days that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
+                /** @description On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
                 uncounted_days?: {
                     /** Format: date */
                     from: string;
                     /** Format: date */
                     to: string;
-                    /** @description The minutes planned on these days, shifts on public holidays included. */
+                    /** @description The minutes planned on these days, shifts on public holidays included; 0 where none of them has a schedule. */
                     scheduled_minutes: number;
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
@@ -42553,7 +42588,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Typed close board */
+            /** @description Typed close board; no item for a month without a record while the company sets itself up */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -42769,8 +42804,8 @@ export interface operations {
                 cursor?: components["schemas"]["Uuid"];
                 /** @description bound returned rows; omitted preserves the unpaged board */
                 limit?: number;
-                /** @description return every row without folding normal people; existing filters still apply */
-                rows?: "all";
+                /** @description all: every row, none folded; existing filters still apply. Up to 200 people none is folded without it either. clocked_in, waiting, others: only the people the one group of workplace_id and unit_id folds, or would, who are at work, have nothing recorded yet today, or are neither. Without unit_id that is the group of the people without a department. */
+                rows?: "all" | "clocked_in" | "waiting" | "others";
             };
             header?: never;
             path?: never;

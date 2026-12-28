@@ -69,7 +69,7 @@ export const koAttendancePatterns: Record<keyof typeof enAttendancePatterns, str
   "attendancePatterns.weekday.4": "금",
   "attendancePatterns.weekday.5": "토",
   "attendancePatterns.weekday.6": "일",
-  "attendancePatterns.day.kind": "{day}요일",
+  "attendancePatterns.day.kind": "근무 구분",
   "attendancePatterns.day.start": "시업",
   "attendancePatterns.day.end": "종업",
   "attendancePatterns.day.breakStart": "휴게 시작",

@@ -128,9 +128,9 @@ export const dayBoardQuery = (
   return { ...board, queryFn: async (context?: { signal?: AbortSignal }): Promise<DayBoard> => {
     try { return await board.queryFn(context); }
     catch (error) {
-      // N-1 servers reject unknown query fields; retry once with their existing request shape.
+      // N-1 servers reject unknown query fields and values; retry once with a request they know, which lists no fewer rows.
       if (!rows || !(error instanceof ApiError) || error.status !== 400 || error.code !== "invalid_query") throw error;
-      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: undefined } as DayBoardQuery } }).queryFn(context);
+      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: rows === "all" ? undefined : "all" } as DayBoardQuery } }).queryFn(context);
     }
   } };
 };

@@ -72,6 +72,7 @@
 .cell[data-look="refused"] .editor { outline-color: var(--danger-solid); }
 .cellDot { display: inline-flex; align-items: center; justify-content: center; color: var(--faint); font-weight: var(--fw-strong); line-height: 1; }
 .cellBadge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 var(--space-half); border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: var(--fw-semibold); line-height: 1; font-variant-numeric: tabular-nums; }
+.cellBadge[data-badge="plan"] { max-width: var(--space-5); overflow: hidden; color: var(--steel); font-weight: var(--fw-body); }
 .cellBadge[data-badge="annual"] { background: var(--primary-soft); color: var(--primary); }
 .cellBadge[data-badge="half"] { border: 1px solid var(--primary-bd); background: var(--surface); color: var(--primary); }
 .cellBadge[data-badge="holiday"] { background: var(--control-selected); color: var(--on-control-selected); }
