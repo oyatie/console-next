@@ -6,7 +6,7 @@ use console_action_inbox_application::{
     page_source_items,
 };
 use console_kernel_core::KernelError;
-use console_platform_authz::{Action, Feature, Principal, authorize_capability};
+use console_platform_authz::{Principal, account_scope, authorize_account_management};
 use console_platform_db::DbError;
 use console_platform_provisioning::open_birth_date_failures_tx;
 
@@ -15,12 +15,13 @@ pub(crate) async fn page(
     principal: &Principal,
     query: ActionInboxSourceQuery,
 ) -> Result<ActionInboxSourcePage, KernelError> {
-    if authorize_capability(principal, Action::new(Feature::UserManage)).is_err() {
+    if authorize_account_management(principal).is_err() {
         return Ok(super::super::empty_source_page());
     }
     let (org, now) = (principal.org_id, query.now);
+    let managed = account_scope(principal);
     let open = console_platform_db::with_org_conn::<_, _, DbError>(pool, org, move |tx| {
-        Box::pin(async move { Ok(open_birth_date_failures_tx(tx, org, now).await?) })
+        Box::pin(async move { Ok(open_birth_date_failures_tx(tx, org, &managed, now).await?) })
     })
     .await
     .map_err(|error| super::super::source_failure("login_code_failed", error))?;

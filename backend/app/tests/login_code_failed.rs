@@ -9,7 +9,7 @@ use console_kernel_core::OrgId;
 use console_platform_provisioning::{BootstrapCredentialStore, ProvisioningError};
 use console_platform_test_support::soft_passkey::passkey_service;
 use http::StatusCode;
-use period_unlock_support::{admin, read, router};
+use period_unlock_support::{admin, read, router, session_token};
 use serde_json::Value;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
@@ -41,6 +41,37 @@ async fn wrong_date(owner: &PgPool, code: &str) {
     tx.commit().await.unwrap();
 }
 
+/// Somebody with a login and no role, at home in `branch` when one is given.
+async fn cook(owner: &PgPool, name: &str, branch: Option<Uuid>) -> Uuid {
+    let mut tx = owner.begin().await.unwrap();
+    // The home branch is command-only; the fixture writes past its guard.
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let employee: Uuid = sqlx::query_scalar(
+        "INSERT INTO employees (org_id, company, name, birth_date, employment_status, home_branch_id, \
+                source_filename, source_sheet, source_row, source_key) \
+         VALUES ($1, 'Co', $2, '1990-03-07', 'ACTIVE', $3, 'test', 'test', 1, $2) RETURNING id",
+    )
+    .bind(OrgId::one().as_uuid())
+    .bind(name)
+    .bind(branch)
+    .fetch_one(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO users (display_name, roles, org_id, employee_id) VALUES ($2, '{}', $1, $3) RETURNING id",
+    )
+    .bind(OrgId::one().as_uuid())
+    .bind(name)
+    .bind(employee)
+    .fetch_one(owner)
+    .await
+    .unwrap()
+}
+
 async fn told(service: &axum::Router, token: &str) -> Vec<Value> {
     let (status, inbox) = read(service, "/api/v1/me/action-inbox?limit=100", token).await;
     assert_eq!(status, StatusCode::OK, "{inbox}");
@@ -56,16 +87,7 @@ async fn a_code_used_up_by_wrong_birth_dates_reaches_whoever_hands_out_logins(ow
     let (service, issuer) = router(&owner).await;
     let boss = admin(&owner, &passkey_service(), &issuer, "Office Lead").await;
     let org = *OrgId::one().as_uuid();
-    let account: Uuid = sqlx::query_scalar(
-        "WITH cook AS (INSERT INTO employees (org_id, company, name, birth_date, employment_status, \
-                source_filename, source_sheet, source_row, source_key) \
-              VALUES ($1, 'Co', 'Cook One', '1990-03-07', 'ACTIVE', 'test', 'test', 1, 'cook') RETURNING id) \
-         INSERT INTO users (display_name, roles, org_id, employee_id) SELECT 'Cook One', '{}', $1, id FROM cook RETURNING id",
-    )
-    .bind(org)
-    .fetch_one(&owner)
-    .await
-    .unwrap();
+    let account = cook(&owner, "Cook One", None).await;
 
     let first = code(&owner, account).await;
     for _ in 0..2 {
@@ -95,4 +117,66 @@ async fn a_code_used_up_by_wrong_birth_dates_reaches_whoever_hands_out_logins(ow
         told(&service, &boss.token).await.is_empty(),
         "a new code settles it"
     );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_manager_of_one_workplace_is_told_only_of_the_people_at_home_there(owner: PgPool) {
+    let (service, issuer) = router(&owner).await;
+    let org = *OrgId::one().as_uuid();
+    let region: Uuid =
+        sqlx::query_scalar("INSERT INTO regions (org_id, name) VALUES ($1, 'Region') RETURNING id")
+            .bind(org)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    let mut branches = Vec::new();
+    for name in ["Here", "There"] {
+        let branch: Uuid = sqlx::query_scalar(
+            "INSERT INTO branches (org_id, region_id, name) VALUES ($1, $2, $3) RETURNING id",
+        )
+        .bind(org)
+        .bind(region)
+        .bind(name)
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+        branches.push(branch);
+    }
+    let manager: Uuid = sqlx::query_scalar(
+        "INSERT INTO users (org_id, display_name, roles) VALUES ($1, 'Site Lead', '{ADMIN}') RETURNING id",
+    )
+    .bind(org)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO user_branches (org_id, user_id, branch_id) VALUES ($1, $2, $3)")
+        .bind(org)
+        .bind(manager)
+        .bind(branches[0])
+        .execute(&owner)
+        .await
+        .unwrap();
+    for (name, branch) in [
+        ("Cook Here", Some(branches[0])),
+        ("Cook There", Some(branches[1])),
+        ("Cook Nowhere", None),
+    ] {
+        let used_up = code(&owner, cook(&owner, name, branch).await).await;
+        for _ in 0..3 {
+            wrong_date(&owner, &used_up).await;
+        }
+    }
+
+    let token = session_token(&owner, &issuer, OrgId::one(), manager, "ADMIN").await;
+    let boss = admin(&owner, &passkey_service(), &issuer, "Office Lead").await;
+    for (token, names) in [
+        (&token, &["Cook Here"][..]),
+        (&boss.token, &["Cook Here", "Cook Nowhere", "Cook There"]),
+    ] {
+        let mut titles: Vec<_> = (told(&service, token).await.iter())
+            .map(|item| item["title"].as_str().unwrap().to_owned())
+            .collect();
+        titles.sort();
+        assert_eq!(titles, names);
+    }
 }
