@@ -40,13 +40,14 @@ vi.mock("../../../ui/button/button", async (original) => {
 });
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => { view.cursor = 0; view.reads = 0; view.tenant = false; view.nonEmployee = false; view.name = ""; view.login = null; view.who = false; view.existing = false; view.checking = false; view.body = false; view.buttons = []; view.mutate.mockClear(); });
-const input = () => ({ created: false, nonEmployee: false, who: true, name: "Hong", login: "hong", existing: false, checking: false });
+const input = () => ({ created: false, nonEmployee: false, who: true, name: "Hong", login: "hong", existing: false, elsewhere: false, checking: false });
 test.each([
   [{ who: false, name: "" }, "accounts.invite.pickWho"],
   [{ nonEmployee: true, who: false, name: " \u3000" }, "accounts.invite.pickName"],
   [{ login: "홍길동" }, "accounts.signInId.problem.nonAscii"],
   [{ login: "bad..login" }, "accounts.signInId.problem.invalid"],
   [{ existing: true }, "accounts.invite.exists"],
+  [{ elsewhere: true }, "accounts.code.works_elsewhere_too"],
   [{ checking: true }, "accounts.invite.checking"],
 ] as const)("invite refusal %j names its remedy", (change, id) => {
   expect(inviteBlock({ ...input(), ...change })).toBe(id);
