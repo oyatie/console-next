@@ -25680,6 +25680,11 @@ export interface components {
                      * @description The last day an inbox item may be postponed to, present on a snooze_past_legal_due refusal.
                      */
                     latest?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the customer's data was erased, present on a tenant_erased refusal.
+                     */
+                    erased_at?: string;
                 };
                 code: string;
                 message: string;
