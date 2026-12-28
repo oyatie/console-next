@@ -201,7 +201,7 @@ pub async fn leaving_last_holder_tx(
     org: Uuid,
 ) -> Result<Option<LeavingHolder>, KernelError> {
     let holders: Vec<(Uuid, String, Option<Date>)> = sqlx::query_as(
-        "SELECT id, display_name, person_last_day(org_id, employee_id) AS last_day FROM users
+        "SELECT id, display_name, person_last_day(org_id, employee_id) AS last_day FROM person_accounts_current
           WHERE org_id = $1 AND is_tenant_ops AND is_active ORDER BY last_day, id",
     )
     .bind(org)
