@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { chromium, expect as element, type Browser, type Page } from "@playwright/test";
+import { chromium, expect as element, type Browser, type Locator, type Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { pickerTestServer } from "../server-picker/browser-test";
@@ -18,6 +18,9 @@ beforeAll(async () => {
     import { Link, createMemoryHistory, createRootRoute, createRouter, RouterProvider, useLocation } from '@tanstack/react-router';
     import { loadCatalog } from '@console/i18n';
     import { AssignSheet } from '/apps/web/src/features/attendance/ui/assign-sheet.tsx';
+    import { IdentifierSheet } from '/apps/web/src/features/entity/ui/record-identifier-sheet.tsx';
+    import { RunExportsSheet } from '/apps/web/src/features/payroll/ui/run-exports-sheet.tsx';
+    import { InviteSheet } from '/apps/web/src/features/people/ui/account-invite-sheet.tsx';
     import { DockSheet } from '/apps/web/src/ui/dock-sheet/dock-sheet.tsx';
     import { Sheet } from '/apps/web/src/ui/sheet/sheet.tsx';
     import '/apps/web/src/app.css';
@@ -31,9 +34,16 @@ beforeAll(async () => {
         notice: h('p', null, h(Link, { to: '/elsewhere' }, 'Elsewhere'), h('a', { href: '/elsewhere', target: '_blank', rel: 'noopener' }, 'New tab'), h('a', { href: '/sheet-links', download: 'file.html' }, 'File')) },
         h('input', { 'aria-label': 'Reason', value: typed, onChange: e => setTyped(e.target.value) }));
     }
+    const none = () => {};
+    const entity = { id: 'entity', current: { name: 'Example Corp' }, crn: { value: '0002110006241', display: '000211-0006241' }, registrations: [], workplaces: [] };
     function Page() {
       const { pathname } = useLocation();
-      return h('main', null, h('output', { id: 'at' }, pathname), pathname !== '/' ? null
+      const [open, setOpen] = useState(true);
+      const onClose = () => setOpen(false);
+      return h('main', null, h('output', { id: 'at' }, pathname), pathname !== '/' || !open ? null
+        : kind === 'identifier' ? h(IdentifierSheet, { e: entity, field: 'crn', operating: false, onClose })
+        : kind === 'exports' ? h(RunExportsSheet, { detail: { run: { id: 'run', status: 'APPROVED' } }, entityLabel: 'Entity', visibleLines: [], onClose })
+        : kind === 'invite' ? h(InviteSheet, { onClose, onIssued: none, onOpenAccount: none })
         : kind === 'assign' ? h(AssignSheet, { targets: [{ kind: 'LEGAL_ENTITY', id: 'entity', name: 'Entity' }], patterns: [{ id: 'office', name: 'Office', kind: 'FIXED', status: 'ACTIVE' }], onClose() {}, onAssigned() {} })
         : h(Form));
     }
@@ -41,7 +51,7 @@ beforeAll(async () => {
     createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h(RouterProvider, { router })));
   `);
   browser = await chromium.launch();
-  windows = await Promise.all(Array.from({ length: 4 }, () => browser.newPage({ viewport: { width: 1280, height: 900 } })));
+  windows = await Promise.all(Array.from({ length: 7 }, () => browser.newPage({ viewport: { width: 1280, height: 900 } })));
 }, 60_000);
 beforeEach(() => { page = windows.pop()!; });
 afterEach(async () => { await page.close(); });
@@ -95,4 +105,52 @@ test("a new tab, a download and a press with Alt keep the form, so none of them 
   await element(at()).toHaveText("/");
   await link.click();
   await element(at()).toHaveText("/elsewhere");
+});
+
+// The request is in, so what is typed there is no longer only in the form.
+const closes = async (sheet: Locator) => {
+  await page.keyboard.press("Escape");
+  await element(sheet).toHaveCount(0);
+  await element(said("composer.unsaved")).toHaveCount(0);
+};
+
+test("the receipt of an accepted request opens what it names at once, and Escape closes the sheet without asking", async () => {
+  await page.route("**/api/v1/legal-entities/**", route => route.fulfill({ status: 202, json: { status: "PENDING", exception_id: "exception", payload_hash: "hash" } }));
+  await open("identifier");
+  const sheet = page.getByRole("dialog");
+  const send = async () => {
+    await sheet.getByRole("textbox", { name: t("entityRecord.id.right") }).fill("0002119999926");
+    await sheet.getByRole("button", { name: t("entityRecord.id.save"), exact: true }).click();
+  };
+  const track = sheet.getByRole("link", { name: t("entityRecord.corrections.track"), exact: true });
+  await send();
+  await track.click();
+  await element(at()).toHaveText("/org/entities");
+  await page.reload();
+  await send();
+  await element(track).toBeVisible();
+  await closes(sheet);
+});
+
+test("a downloaded file closes its sheet without asking about the purpose it was taken for", async () => {
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: false, entries: ["view", "export"].map(level => ({ domain: "wage", enforcement: "ENFORCED", level, scope: { kind: "TENANT" } })) } }));
+  await page.route("**/api/v1/payroll/runs/*/wage-ledger*", route => route.fulfill({ contentType: "text/csv", body: "a,b" }));
+  await open("exports");
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("textbox", { name: t("payroll.exports.purposeLabel") }).fill("Monthly close");
+  await Promise.all([page.waitForEvent("download"), sheet.getByRole("button", { name: t("payroll.exports.downloadCsv"), exact: true }).click()]);
+  await element(sheet.getByRole("status")).toBeVisible();
+  await closes(sheet);
+});
+
+test("an account that was made closes its sheet without asking, also when its first code could not be issued", async () => {
+  await page.route("**/api/v1/users", route => route.fulfill({ status: 201, json: { id: "account", display_name: "Hong", sign_in_id: "hong@example" } }));
+  await page.route("**/api/v1/users/*/**", route => route.fulfill({ status: 409, json: { error: { code: "conflict", message: "" } } }));
+  await open("invite");
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: t("accounts.invite.nonEmployee"), exact: true }).click();
+  await sheet.getByRole("textbox", { name: t("accounts.invite.name") }).fill("Hong");
+  await sheet.locator(".btn--primary").click();
+  await element(sheet.getByText(t("accounts.invite.created", { name: "Hong" }))).toBeVisible();
+  await closes(sheet);
 });

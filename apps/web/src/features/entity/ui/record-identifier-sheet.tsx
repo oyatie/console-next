@@ -62,6 +62,7 @@ export function IdentifierSheet({ e: opened, field, registrationId, operating, o
       open
       onClose={onClose}
       pending={save.isPending}
+      dirty={pendingException ? false : undefined}
       size="lg"
       title={t("entityRecord.id.title", { field: t(`entityRecord.id.field.${field}`) })}
       subtitle={<><span className={s.kicker}><FileText size={14} aria-hidden /> {where}</span>{t("entityRecord.id.now", { value: old?.display ?? "—" })}</>}
