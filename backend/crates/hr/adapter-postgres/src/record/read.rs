@@ -22,13 +22,14 @@ use crate::directory::access_log::{
     DirectoryAccess, access_event, actor_employee_id, lookup_event,
 };
 use crate::directory::read_export::{admitted_purpose, log_export};
+use crate::directory::read_export_turns::own_turn;
 use crate::file_passkey::{FilePasskey, or_logged};
 use crate::metrics::record_hr_read;
 use crate::paging::MAX_LIMIT;
 use crate::{HrError, HrService};
 
 /// A sheet is one file with one passkey, so a page holds the largest section of a large company.
-const SHEET_LIMIT: i64 = 50_000;
+const SHEET_LIMIT: i64 = 10_000;
 
 /// One row of `GET /employee-records/{section}`.
 #[derive(Debug, Clone, Serialize)]
@@ -119,7 +120,7 @@ impl HrService {
     /// per entry under the bound employee with the lowest employee number.
     /// A page is a download: it takes the export level, states its purpose and
     /// is in the export log, as the employee CSV export is. The family's names
-    /// and birth dates take a passkey.
+    /// and birth dates take a passkey, given once for all pages of the file.
     pub async fn record_section_sheet(
         &self,
         principal: Principal,
@@ -157,8 +158,12 @@ impl HrService {
                 let personal = section == Section::Family;
                 if personal {
                     let file = ["employee-records", section.segment(), purpose];
-                    passkey.verify(tx, &principal, &file).await?;
+                    match after {
+                        None => passkey.verify(tx, &principal, &file).await?,
+                        Some(_) => passkey.verify_next(tx, &principal, &file).await?,
+                    }
                 }
+                let _turn = own_turn()?;
                 let rows = sqlx::query(
                     "SELECT e.id, e.person_id, em.id AS employee_id, em.employee_number, em.name FROM person_record_entries e \
                      JOIN LATERAL (SELECT kind FROM person_record_revisions r WHERE r.org_id = e.org_id \
@@ -179,9 +184,8 @@ impl HrService {
                 let more = rows.len() as i64 > limit;
                 let rows = &rows[..rows.len().min(limit as usize)];
                 let ids = rows.iter().map(|r| r.try_get("id")).collect::<Result<Vec<Uuid>, _>>()?;
-                let persons = rows.iter().map(|r| r.try_get("person_id")).collect::<Result<Vec<Uuid>, _>>()?;
                 let mut heads: std::collections::HashMap<Uuid, _> =
-                    store::load_current(tx, org_uuid, &persons, Some(section))
+                    store::load_entries(tx, org_uuid, &ids)
                         .await?
                         .into_iter()
                         .map(|c| (c.head.entry_id, c))
@@ -204,9 +208,16 @@ impl HrService {
                 subjects.dedup();
                 let file_name = format!("employee-records-{}", section.segment());
                 let rows = items.len();
-                let log_id =
-                    log_export(tx, &principal, "employee_records", "ALL", &file_name, rows, purpose)
-                        .await?;
+                let log_id = log_export(
+                    tx,
+                    &principal,
+                    "employee_records",
+                    "ALL",
+                    &file_name,
+                    rows,
+                    purpose,
+                )
+                .await?;
                 let me = actor_employee_id(tx, &principal).await?;
                 let mut details = json!({
                     "export_purpose": purpose,
@@ -217,8 +228,13 @@ impl HrService {
                 if personal {
                     details["passkey_verified"] = json!(true);
                 }
-                let event =
-                    access_event(&principal, DirectoryAccess::Download, &subjects, me, details)?;
+                let event = access_event(
+                    &principal,
+                    DirectoryAccess::RecordDownload,
+                    &subjects,
+                    me,
+                    details,
+                )?;
                 Ok((SectionSheet { items, next_after }, vec![event]))
             })
         })
@@ -247,9 +263,9 @@ pub(super) async fn history_in_tx(
     let revisions = store::load_revisions(tx, org_uuid, entry)
         .await?
         .into_iter()
-        .map(|r| RecordRevisionView {
-            actor_kind: r.actor_kind,
-            command_id: r.command_id,
+        .map(|(r, actor_kind, command_id)| RecordRevisionView {
+            actor_kind,
+            command_id,
             version: r.version,
             kind: r.kind,
             source: r.source,

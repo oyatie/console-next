@@ -11,7 +11,7 @@ export type Hired = { from?: string; to?: string };
 /** The hire dates the list keeps, both days included: on the column's own header, or `labelled` where the header is not drawn. */
 export function HiredFilter({ from, to, onChange, labelled }: Hired & { onChange: (next: Hired) => void; labelled?: boolean }) {
   const today = todayKst();
-  const icon = <ListFilter size={13} aria-hidden="true" className={from || to ? s.filterOn : undefined} />;
+  const icon = <ListFilter size={13} aria-hidden="true" strokeWidth={from || to ? 3 : 1.5} />;
   return (
     <PopoverButton chip={labelled} label={t("people.hired.filter")} title={t("people.col.hired")} trigger={labelled ? <>{icon} {t("people.col.hired")}</> : icon}>
       {() => (

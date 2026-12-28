@@ -13,7 +13,7 @@ export const FILE_COLUMNS = [
   "company", "workplace", "org_unit", "position", "position_kind", "grade", "employment_type", "hire_date", "employment_status",
   "exit_date", "keep_until", "job", "contract_end_date", "leave_remaining", "birth_date", "sex", "phone", "address",
 ] as const;
-export type FileColumn = (typeof FILE_COLUMNS)[number];
+type FileColumn = (typeof FILE_COLUMNS)[number];
 /** Shown to those who edit people. */
 const PERSONAL: readonly FileColumn[] = ["birth_date", "sex", "phone", "address"];
 const DAYS: readonly string[] = ["hire_date", "exit_date", "contract_end_date", "birth_date"];

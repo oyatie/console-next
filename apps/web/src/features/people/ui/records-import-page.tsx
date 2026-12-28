@@ -47,6 +47,7 @@ function RecordsImportWizard() {
   const [preview, setPreview] = useState<RecordImportReport | null>(null);
   const [applied, setApplied] = useState<RecordImportReport | null>(null);
   const [mismatchAck, setMismatchAck] = useState<string[]>([]);
+  const [waiting, setWaiting] = useState(false);
 
   const step = applied ? "done" : preview ? "preview" : "input";
   const stepIndex = STEPS.indexOf(step);
@@ -61,7 +62,7 @@ function RecordsImportWizard() {
 
   const exportCmd = useCommand({
     run: async () => {
-      const items = await exportRecordSheet(section, purpose);
+      const items = await exportRecordSheet(section, purpose, () => setWaiting(true)).finally(() => setWaiting(false));
       const rows = items.map((item) => {
         const draft = fromFields(spec, item.entry.fields);
         return [item.employee_number ?? "", item.employee_name, item.entry.id, item.entry.version, "", ...spec.map((f) => draft[f.key] ?? "")];
@@ -176,7 +177,7 @@ function RecordsImportWizard() {
               </Field>
               <div className="row">
                 <Button variant="secondary" onClick={() => downloadCsv(`employee-records-${section}-template.csv`, sheetHeaders, [])}>{t("empRec.import.templateAction")}</Button>
-                <Button variant="secondary" disabled={exportCmd.isPending} onClick={() => exportCmd.mutate(undefined)}>{t("empRec.import.exportAction")}</Button>
+                <Button variant="secondary" disabled={exportCmd.isPending} onClick={() => exportCmd.mutate(undefined)}>{t(waiting ? "roster.export.waiting" : "empRec.import.exportAction")}</Button>
               </div>
             </div>
           </WorklistPadded>

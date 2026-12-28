@@ -8,7 +8,9 @@ mod support;
 
 use console_hr_adapter_postgres::directory::read_export::ExportPurposeQuery;
 use console_hr_adapter_postgres::exits::types::{ExitCaseListQuery, ReportEmployeeExitCaseRequest};
+use console_hr_adapter_postgres::file_passkey::FilePasskey;
 use console_hr_domain::import::form::korean_heading;
+use console_hr_domain::record::Section;
 use futures::StreamExt;
 use serde_json::json;
 use sqlx::PgPool;
@@ -152,6 +154,21 @@ async fn three_downloads_run_at_once_and_the_next_one_is_told_to_wait(pool: PgPo
 
     let busy = download().await.err().expect("a fourth download ran");
     assert_eq!((busy.status.as_u16(), busy.code), (429, "export_busy"));
+    let sheet = |section| {
+        let (hr, given) = (principal(t.org, hr_user), Some("INTERNAL_REVIEW"));
+        (t.hr).record_section_sheet(hr, section, None, None, given, FilePasskey::default())
+    };
+    let busy = sheet(Section::Language).await.unwrap_err();
+    assert_eq!((busy.status.as_u16(), busy.code), (429, "export_busy"));
+    // Who brings no passkey hears that, and takes nobody's place.
+    let phones = ExportPurposeQuery {
+        columns: Some("name,phone".into()),
+        ..purpose(Some("INTERNAL_REVIEW"))
+    };
+    let phones = (t.hr).export_employees_csv(principal(t.org, hr_user), no_filters(), phones);
+    assert_eq!(phones.await.unwrap_err().code, "step_up_required");
+    let family = sheet(Section::Family).await.unwrap_err();
+    assert_eq!(family.code, "step_up_required");
     // Everybody else is still answered meanwhile.
     let listed = t.hr.list_employees(principal(t.org, hr_user), no_filters());
     assert_eq!(listed.await.unwrap().total, 10_001);
