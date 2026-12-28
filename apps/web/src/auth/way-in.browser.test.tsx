@@ -159,9 +159,14 @@ test("a chat app's own browser says where to go before anything fails, and hands
   await page.getByRole("button", { name: "Copy address" }).click();
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await copied()).toBe(address.href);
-  // The app may be wrong about itself: the way in stays, and the box beside the code says what belongs in it.
+  // On an iPhone it has the passkey functions and refuses them after the code is used up.
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /sign in/i })).toHaveCount(0);
+});
+
+test("a link that asks for the birth date says so beside the box", async () => {
+  const page = await mount({ hash: "#otp=ABCDE-00001&birth=1" });
   expect((await page.getByText("Date of birth").boundingBox())!.width).toBeGreaterThan(50);
-  await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
 });
 
 test("a browser without passkeys offers only the way out, and shows the address when it cannot copy", async () => {

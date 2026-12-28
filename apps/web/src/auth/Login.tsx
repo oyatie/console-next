@@ -1,7 +1,6 @@
 import { type KeyboardEvent, type ReactNode, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
-import { passkeysSupported } from "@console/api/web";
 import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, OTP_LENGTH, redeemOtp, session } from "@console/api";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
@@ -267,8 +266,8 @@ export function Login() {
       <PublicLinks status={!down} />
     </>
   );
-  // Nothing can sign in here, so the card holds only the way out and a code is not used up for nothing.
-  if (obstacle && !passkeysSupported()) return <SignInPattern title={t("auth.login.title")} context={t("app.name")} body={notices} foot={help} />;
+  // No passkey can be used here, so the card holds only the way out and a code is not used up for nothing.
+  if (obstacle === "app" || obstacle === "browser") return <SignInPattern title={t("auth.login.title")} context={t("app.name")} body={notices} foot={help} />;
   return (
     <SignInPattern
       title={t("auth.login.title")}
