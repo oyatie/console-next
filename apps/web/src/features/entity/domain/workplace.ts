@@ -45,7 +45,7 @@ export const emptyWorkplace = (): WorkplaceDraft => ({
 export type WpKey = keyof WorkplaceDraft | `row.${Insurer}.status` | `row.${Insurer}.mgmtNo` | `row.${Insurer}.establishedOn`;
 export type WpProblem = "required" | "district" | "insuranceNoLength" | "subSerial" | "emailInvalid" | "phoneInvalid";
 /** What the chosen certificate, typed in part, does not say yet: then the workplace is asked for it. */
-export type CertLacks = { address: boolean; openedOn: boolean };
+type CertLacks = { address: boolean; openedOn: boolean };
 /** What the screen knows: whether the head office question applies (the entity's head office is not settled). */
 export type WpFacts = { askHeadOffice: boolean; showRequired: boolean; lacks?: CertLacks };
 /** Which of its place and opening date the workplace is asked for: a certificate of its own brings what it knows. */
