@@ -8,19 +8,18 @@ use serde::{Deserialize, Serialize};
 use crate::Code;
 
 #[derive(Deserialize)]
-struct File {
+struct File<'a> {
     #[serde(borrow)]
-    codes: Vec<Entry>,
+    codes: Vec<Entry<'a>>,
 }
 
 #[derive(Deserialize)]
-struct Entry {
-    code: &'static str,
-    label: &'static str,
+struct Entry<'a> {
+    code: &'a str,
+    label: &'a str,
     #[serde(borrow, default)]
-    aliases: Vec<&'static str>,
-    #[serde(borrow)]
-    ends_with: Option<&'static str>,
+    aliases: Vec<&'a str>,
+    ends_with: Option<&'a str>,
 }
 
 /// The web's `findBanks` runs the file's examples too, so both answer alike.
