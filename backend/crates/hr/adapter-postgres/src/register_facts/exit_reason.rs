@@ -1,6 +1,7 @@
-//! Where an employee's exit reason lives: on their live exit case when the
-//! report gave one (the case owns it), else on the register item recorded for
-//! an exit without a case, or without a reason on its case.
+//! Where an employee's exit reason lives: on the live exit case of the exit on
+//! record when its report gave one (the case owns it), else on the register item
+//! recorded for an exit without a case, or without a reason on its case. A case
+//! of another date tells of another exit.
 
 /// SQL for the effective exit reason code of the employee row aliased `e`.
 macro_rules! exit_reason_code_sql {

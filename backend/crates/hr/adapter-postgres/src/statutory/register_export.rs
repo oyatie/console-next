@@ -1,6 +1,7 @@
 use super::register::RegisterQuery;
 use crate::{HrError, HrService};
 use console_hr_domain::import::grid::column_letter;
+use console_hr_domain::register::only_label;
 use console_platform_authz::Principal;
 use console_platform_excel::umya_spreadsheet;
 use serde::Deserialize;
@@ -50,9 +51,11 @@ impl HrService {
             .sheet_mut(0)
             .map_err(|_| HrError::internal("workbook has no sheet"))?;
         sheet.set_name(page.as_of.as_str());
-        sheet
-            .cell_mut((1u32, 1u32))
-            .set_value(format!("{} · {}", page.workplace_name, page.as_of));
+        let mut title = format!("{} · {}", page.workplace_name, page.as_of);
+        if !page.departments.is_empty() {
+            title = format!("{title} · {}", only_label(&page.departments));
+        }
+        sheet.cell_mut((1u32, 1u32)).set_value_string(title);
         let mut widths = vec![0; page.headers.len()];
         for (n, row) in std::iter::once(&page.headers)
             .chain(page.items.iter().map(|r| &r.cells))

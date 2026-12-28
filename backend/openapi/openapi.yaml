@@ -79878,6 +79878,7 @@ components:
         as_of: { type: string, format: date }
         workplace_id: { type: string, format: uuid }
         workplace_name: { type: string }
+        departments: { type: array, items: { type: string }, description: The departments the caller's range ends at within this workplace; absent when it covers the whole workplace }
         headers: { type: array, items: { type: string } }
         total: { type: integer, format: int64 }
         next: { type: string, format: uuid, nullable: true }

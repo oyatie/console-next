@@ -292,7 +292,7 @@ export function StatutoryConsole() {
             setAfter={setAfter}
           />
         ) : (
-          <RegisterTabMain site={registerSite} date={date} validDate={validDate} workplaces={workplaces} registerRead={registerRead} regAfter={regAfter} setRegAfter={setRegAfter} />
+          <RegisterTabMain site={registerSite} validDate={validDate} workplaces={workplaces} registerRead={registerRead} regAfter={regAfter} setRegAfter={setRegAfter} />
         )
       }
       record={sidePane}
