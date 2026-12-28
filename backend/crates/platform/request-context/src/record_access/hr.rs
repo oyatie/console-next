@@ -1,14 +1,16 @@
 //! HR receipt reads mirror the domain's current read gates and pay masking.
 use console_kernel_core::{BranchId, BranchScope};
 use console_platform_authz::{
-    Action, Feature, Principal, access::exit::REASON_READERS, authorize, authorize_capability,
+    Action, Feature, Principal, access::exit::EXIT_EVENTS, authorize, authorize_capability,
     authorize_org_wide,
 };
 use console_platform_db::{DbError, with_org_conn};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use sqlx::PgPool;
 use std::collections::BTreeMap;
 use uuid::Uuid;
+
+use super::exit_part::{Seen, seen};
 
 pub(super) fn handles(kind: &str) -> bool {
     matches!(
@@ -85,11 +87,14 @@ pub(super) async fn may_read(pool: &PgPool, p: &Principal, kind: &str, id: &str)
     .unwrap_or(false)
 }
 
-/// What of an exit case the reader may have: by default neither.
-#[derive(Clone, Copy, Default)]
-struct Seen {
-    figures: bool,
-    reason: bool,
+/// Whether a right of a branch role, or of an account over the whole company, covers `branch`.
+pub(super) fn at_branch(p: &Principal, feature: Feature, branch: Option<Uuid>) -> bool {
+    let action = Action::new(feature);
+    match branch {
+        Some(branch) => authorize(p, action, BranchId::from_uuid(branch)),
+        None => authorize_org_wide(p, action),
+    }
+    .is_ok()
 }
 
 fn case_id(fields: &Map<String, Value>) -> Option<Uuid> {
@@ -105,56 +110,41 @@ fn case_id(fields: &Map<String, Value>) -> Option<Uuid> {
     )
 }
 
-fn cases(value: &Value, ids: &mut BTreeMap<Uuid, Seen>) {
+/// The employee of an exit in a lifecycle history.
+fn exit_event(fields: &Map<String, Value>) -> Option<Uuid> {
+    let kind = fields.get("event_type")?.as_str()?;
+    if !EXIT_EVENTS.contains(&kind) {
+        return None;
+    }
+    Uuid::parse_str(fields.get("employee_id")?.as_str()?).ok()
+}
+
+fn exits(value: &Value, cases: &mut Vec<Uuid>, people: &mut Vec<Uuid>) {
     match value {
-        Value::Array(items) => items.iter().for_each(|item| cases(item, ids)),
+        Value::Array(items) => items.iter().for_each(|item| exits(item, cases, people)),
         Value::Object(fields) => {
-            if let Some(id) = case_id(fields) {
-                ids.insert(id, Seen::default());
-            }
-            fields.values().for_each(|value| cases(value, ids));
+            cases.extend(case_id(fields));
+            people.extend(exit_event(fields));
+            fields
+                .values()
+                .for_each(|value| exits(value, cases, people));
         }
         _ => {}
     }
 }
 
 pub(super) async fn mask_exit_results(pool: &PgPool, p: &Principal, result: &mut Value) {
-    let mut ids = BTreeMap::new();
-    cases(result, &mut ids);
-    if ids.is_empty() {
+    let (mut cases, mut people) = (Vec::new(), Vec::new());
+    exits(result, &mut cases, &mut people);
+    if cases.is_empty() && people.is_empty() {
         return;
     }
-    let (p, keys) = (p.clone(), ids.clone());
+    let reader = p.clone();
     let allowed = with_org_conn::<_, _, DbError>(pool, p.org_id, move |tx| {
-        Box::pin(async move {
-            let rows: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
-                "SELECT id,branch_id FROM employee_exit_cases WHERE org_id=$1 AND id=ANY($2)",
-            )
-            .bind(p.org_id.as_uuid())
-            .bind(keys.keys().copied().collect::<Vec<_>>())
-            .fetch_all(tx.as_mut())
-            .await?;
-            let mut allowed = keys;
-            for (id, branch) in rows {
-                let may = |feature: Feature| {
-                    let action = Action::new(feature);
-                    match branch {
-                        Some(branch) => authorize(&p, action, BranchId::from_uuid(branch)),
-                        None => authorize_org_wide(&p, action),
-                    }
-                    .is_ok()
-                };
-                let seen = Seen {
-                    figures: may(Feature::ExitSettlementManage),
-                    reason: REASON_READERS.into_iter().any(may),
-                };
-                allowed.insert(id, seen);
-            }
-            Ok(allowed)
-        })
+        Box::pin(async move { seen(tx, &reader, cases, people).await })
     })
     .await
-    .unwrap_or(ids);
+    .unwrap_or_default();
     mask(result, &allowed);
 }
 
@@ -162,37 +152,16 @@ fn mask(value: &mut Value, allowed: &BTreeMap<Uuid, Seen>) {
     match value {
         Value::Array(items) => items.iter_mut().for_each(|item| mask(item, allowed)),
         Value::Object(fields) => {
-            let seen = case_id(fields).map(|id| allowed.get(&id).copied().unwrap_or_default());
-            if seen.is_some_and(|seen| !seen.reason) {
-                for key in ["exit_reason_code", "closed_reason"] {
-                    fields.remove(key);
-                }
-                fields.insert("site_manager_note".into(), json!(""));
-                fields.insert("dismissal_notice".into(), Value::Null);
-                for derived in ["involuntary", "notice_required"] {
-                    fields.insert(derived.into(), Value::Bool(false));
-                }
-                fields.insert("reason_withheld".into(), Value::Bool(true));
+            if let Some(id) = case_id(fields) {
+                allowed
+                    .get(&id)
+                    .copied()
+                    .unwrap_or_default()
+                    .mask_case(fields);
             }
-            if seen.is_some_and(|seen| !seen.figures)
-                && let Some(Value::Object(package)) = fields.get_mut("settlement_package")
-            {
-                for key in [
-                    "average_wage_total_won",
-                    "average_daily_wage_milliwon",
-                    "severance_pay_won",
-                    "monthly_ordinary_wage_won",
-                    "ordinary_daily_wage_won",
-                    "statutory_daily_wage_milliwon",
-                    "daily_wage_basis",
-                ] {
-                    package.remove(key);
-                }
-                let marker = json!({"certification_status":package.get("certification_status").cloned().unwrap_or(Value::Null)});
-                package.insert("statutory_basis".into(), json!({}));
-                package.insert("insurance_loss_payload".into(), marker.clone());
-                package.insert("approval_payload".into(), marker);
-                package.insert("figures_withheld".into(), Value::Bool(true));
+            if let Some(person) = exit_event(fields) {
+                let seen = allowed.get(&person).copied().unwrap_or_default();
+                seen.mask_event(fields);
             }
             fields.values_mut().for_each(|value| mask(value, allowed));
         }
@@ -207,6 +176,7 @@ mod tests {
     use super::*;
     use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel};
     use console_platform_test_support::MIGRATOR;
+    use serde_json::json;
     use std::collections::BTreeSet;
 
     fn granted(f: &Fixture, feature: Feature, scope: BranchScope) -> Principal {
@@ -284,7 +254,7 @@ mod tests {
         let pay = &result["settlement_package"];
         assert_eq!(
             pay,
-            &json!({"service_days":10,"statutory_basis":{},"insurance_loss_payload":{"certification_status":"CERTIFIED"},"approval_payload":{"certification_status":"CERTIFIED"},"certification_status":"CERTIFIED","figures_withheld":true})
+            &json!({"statutory_basis":{},"insurance_loss_payload":{"certification_status":"CERTIFIED"},"approval_payload":{"certification_status":"CERTIFIED"},"certification_status":"CERTIFIED","figures_withheld":true})
         );
         sqlx::query("UPDATE employee_exit_cases SET branch_id=$3 WHERE org_id=$1 AND id=$2")
             .bind(f.org.as_uuid())
