@@ -150,3 +150,35 @@ test("one reason answers the people ticked with a pension base of 0, and a refus
   await expect(page.locator(".muted").getByText(t("payrollRun.exceptions.pensionReason.FOREIGN"), { exact: true })).toHaveCount(2);
   expect(sent).toEqual(["SHORT_HOURS", "FOREIGN"].map(reason => ({ action: "CONFIRM", reason, exception_ids: ["Person A", "Person B"], expected_version: "first" })));
 }, 60_000);
+
+test("reasons of the year before are kept with one press, and a row whose reason was changed is left out of it", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const reasons = ["FOREIGN", "PUBLIC_PENSION", "OPTED_OUT"] as const;
+  const rows = reasons.map(last_reason => ({ ...question(last_reason, { pension_not_insured: true, last_reason }), kind: "ABSENCE_DEDUCTION" }));
+  const sent: unknown[] = [];
+  const answered = (row: (typeof rows)[number], reason = row.id) => Object.assign(row, { status: "CONFIRMED", resolved_reason: reason });
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: 3, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/**", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    const one = rows.find(({ id }) => route.request().url().includes(`${id}/resolve`));
+    if (one) return route.fulfill({ json: answered(one, answer.reason) });
+    for (const row of rows) if (answer.exception_ids.includes(row.id)) answered(row, answer.reason);
+    return route.fulfill({ json: { resolved: answer.exception_ids.length } });
+  });
+  await page.goto(h.url);
+  const wish = page.getByRole("button", { name: t("payrollRun.exceptions.pensionReason") }).filter({ hasText: t("payrollRun.exceptions.pensionReason.OPTED_OUT") });
+  await wish.click({ timeout: 15_000 });
+  await page.getByRole("option", { name: t("payrollRun.exceptions.pensionReason.OVER_60"), exact: true }).click();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.keepReasons", { count: 2 }), exact: true }).click();
+  await expect(page.locator(".muted").getByText(t("payrollRun.exceptions.pensionReason.PUBLIC_PENSION"), { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).click();
+  for (const reason of ["FOREIGN", "PUBLIC_PENSION", "OVER_60"] as const)
+    await expect(page.locator(".muted").getByText(t(`payrollRun.exceptions.pensionReason.${reason}`), { exact: true })).toBeVisible();
+  expect(sent).toEqual([
+    { action: "CONFIRM", exception_ids: ["FOREIGN", "PUBLIC_PENSION"], expected_version: "first" },
+    { action: "CONFIRM", reason: "OVER_60", expected_version: "first" },
+  ]);
+}, 60_000);

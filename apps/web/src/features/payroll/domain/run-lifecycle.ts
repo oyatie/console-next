@@ -70,6 +70,7 @@ export function payrollErrorMessageKey(code: string): string | null {
     case "payroll_upload_in_progress":
     case "pension_income_insured":
     case "pension_month_over":
+    case "pension_under_60":
     case "payroll_assessment_claimed":
     case "employer_insurance_year_unsupported":
     case "payroll.refuse.identity_unbound":

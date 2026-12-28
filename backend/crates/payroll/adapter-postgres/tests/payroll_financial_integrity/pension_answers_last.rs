@@ -80,15 +80,21 @@ async fn an_answer_holds_as_long_as_its_reason_can(pool: PgPool) {
     );
 }
 
-/// 60 or over is said only of somebody without a birth date: with one the record says it, or says otherwise. A date
-/// added later asks, once it says otherwise.
+/// 60 or over is refused where the birth date says otherwise, not where it says the same but came after the question.
+/// A date added later asks, once it says otherwise.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_birth_date_on_file_refuses_sixty_or_over(pool: PgPool) {
     let (desk, run) = Desk::new(&pool).await;
-    let people = uninsured(&desk, run, &["At 45", "Dated later", "Never dated"]).await;
+    let people = uninsured(
+        &desk,
+        run,
+        &["At 45", "At 66", "Dated later", "Never dated"],
+    )
+    .await;
     dates(&pool, people[0].1, Some("1981-03-02"), None).await;
     desk.calculate(run).await;
     let mut asked = open(&desk, run).await;
+    dates(&pool, people[1].1, Some("1960-01-10"), None).await;
     let all = asked.values().copied().collect();
     let refused = desk
         .resolve_all(run, all, "CONFIRM", "OVER_60")
@@ -103,11 +109,11 @@ async fn a_birth_date_on_file_refuses_sixty_or_over(pool: PgPool) {
         Ok(())
     );
 
-    dates(&pool, people[1].1, Some("1966-07-31"), None).await;
+    dates(&pool, people[2].1, Some("1966-07-31"), None).await;
     let next = next_month(&desk, run, &people).await;
     let asked = open(&desk, next).await;
     assert_eq!(asked.keys().collect::<Vec<_>>(), ["Dated later"]);
-    dates(&pool, people[1].1, Some("1966-06-30"), None).await;
+    dates(&pool, people[2].1, Some("1966-06-30"), None).await;
     desk.calculate(next).await;
     assert!(open(&desk, next).await.is_empty());
 }

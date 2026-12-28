@@ -69,6 +69,8 @@ export function RunLifecyclePane({
   const [holdReason, setHoldReason] = useState("");
   // What each ticked question was about, and the run the first tick was made on: a press answers those and no later ones.
   const [ticks, setTicks] = useState<{ at?: typeof shown; about: Readonly<Record<string, string>> }>({ about: {} });
+  // Whose reason of last year another one is picked for: the press that keeps them leaves these out.
+  const [picked, setPicked] = useState<Readonly<Record<string, boolean>>>({});
   const deciding = holdTarget?.opened ?? shown;
   const settled = useSettled(deciding);
   const questions = useSteadyRows(tab === "exceptions" && exceptions.data ? `${offset}:${shown}` : null, exceptions.data?.items ?? []);
@@ -76,8 +78,9 @@ export function RunLifecyclePane({
   const open = questions.rows.filter(exc => exc.status === "OPEN");
   const kinds = ([
     { label: "payrollRun.exceptions.selectUnrecorded", rows: open.filter(exc => exc.detail.uncounted_days?.length) },
-    { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured) },
-  ] satisfies { label: Parameters<typeof t>[0]; uninsured?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
+    { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured && !exc.detail.last_reason) },
+    { label: "payrollRun.exceptions.selectUninsuredAgain", uninsured: true, again: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.last_reason) },
+  ] satisfies { label: Parameters<typeof t>[0]; uninsured?: boolean; again?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
     const ticked = kind.rows.filter(exc => ticks.about[exc.id] != null);
     return {
       ...kind,
@@ -167,12 +170,14 @@ export function RunLifecyclePane({
           return (
             <div className={s.sectionStack}>
               {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
-              {kinds.map(({ label, uninsured, rows, selected, changed }) => (
-                <AnswerSelected key={label} label={t(label, { count: rows.length })} uninsured={uninsured}
+              {kinds.map(({ label, uninsured, again, rows, selected, changed }) => {
+                const kept = again ? rows.filter(exc => !picked[exc.id]).map(exc => exc.id) : [];
+                return <AnswerSelected key={label} label={t(label, { count: rows.length })} uninsured={uninsured}
+                  keep={kept.length} onKeep={() => resolveSelected.mutate({ action: "CONFIRM", exception_ids: kept, expected_version: shown ?? undefined })}
                   open={rows.map(exc => exc.id)} selected={selected} changed={changed.map(exc => exc.employee_display_name)}
                   onSelect={ids => tick(label, ids)} pending={pending || moving}
-                  onAnswer={(action, reason) => resolveSelected.mutate({ action, reason, exception_ids: [...selected], expected_version: ticks.at ?? shown ?? undefined })} />
-              ))}
+                  onAnswer={(action, reason) => resolveSelected.mutate({ action, reason, exception_ids: [...selected], expected_version: ticks.at ?? shown ?? undefined })} />;
+              })}
               {questions.rows.map((exc) => {
                 const kind = kinds.find(({ rows }) => rows.includes(exc));
                 return (
@@ -208,7 +213,7 @@ export function RunLifecyclePane({
                             </Link>
                           ))}
                           {exc.detail.pension_not_insured ? (
-                            <UninsuredAnswer blocked={pending || moving} onAnswer={reason =>
+                            <UninsuredAnswer last={exc.detail.last_reason} onPick={reason => setPicked({ ...picked, [exc.id]: reason !== exc.detail.last_reason })} blocked={pending || moving} onAnswer={reason =>
                               resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM", reason, expected_version: deciding ?? undefined })} />
                           ) : <>
                           <Button

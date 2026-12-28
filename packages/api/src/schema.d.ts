@@ -13164,26 +13164,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/payroll/runs/{id}/first-month-pension": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Record whether somebody asked to pay the pension of the month they start in, and calculate the run with it
-         * @description Hired after the 1st, or hired on it and gone before the last day, somebody owes no pension for the month unless they ask to pay it. The run keeps the answer through every new calculation. Without such a month the answer changes nothing.
-         */
-        post: operations["recordPayrollFirstMonthPension"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/payroll/runs/{id}/issue-payslips": {
         parameters: {
             query?: never;
@@ -30832,7 +30812,7 @@ export interface components {
             /** Format: int64 */
             amount_won: number;
             source_url: string;
-            /** @description The reason the dates on file give for taking nothing. The month's pension, health and long-term care premiums are owed by who employed the person on the 1st, so NEXT_MONTH, hired after it; OTHER_EMPLOYER, moved within the group after it; LEFT, left in an earlier month. On NATIONAL_PENSION alone UNDER_A_MONTH, hired on the 1st and left before the last day, and OVER_60, 60 in an earlier month without a stated base. */
+            /** @description On a NATIONAL_PENSION of 0, the reason a date on file gives. NEXT_MONTH, hired after the 1st and so insured from the next month on; OVER_60, the 60th birthday was in an earlier month. */
             none_because?: string;
         };
         PayrollClosePreflight: {
@@ -31030,7 +31010,7 @@ export interface components {
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
                 }[];
-                /** @description On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension), FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused with 422 pension_under_60 where a birth date is on file and holds while there is none, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won) and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then. */
+                /** @description On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension), FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused with 422 pension_under_60 where the birth date on file says the month of the 60th birthday is not over, and holds while there is none, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won) and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then. */
                 pension_not_insured?: boolean;
                 /** @description Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a reason keeps it. */
                 last_reason?: string | null;
@@ -31136,8 +31116,6 @@ export interface components {
             blockers: unknown[];
             /** @description Source cells that could not be read, as SOURCE_TIME_UNREADABLE:<field>. They never hold the line. */
             notices?: string[];
-            /** @description Whether the person asked to pay the pension of the month they start in, which calculating the run records. */
-            pension_first_month?: boolean;
             /** @description Current verified payroll input revision. Use zero for the first input. */
             wage_source_revision?: number | null;
             overtime_reconciled?: boolean;
@@ -66691,40 +66669,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollException"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationError"];
-        };
-    };
-    recordPayrollFirstMonthPension: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["schemas"]["Uuid"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    employee_id: components["schemas"]["Uuid"];
-                    wished: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description The run detail after the calculation, including the latest calculation summary. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayrollRunDetail"];
                 };
             };
             401: components["responses"]["Unauthorized"];
