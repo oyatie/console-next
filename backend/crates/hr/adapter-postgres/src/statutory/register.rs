@@ -56,7 +56,7 @@ macro_rules! by_number {
             $n,
             " ~ '^[0-9]+$' THEN ",
             $n,
-            "::numeric * 0 ELSE 0 END, COALESCE(",
+            "::numeric ELSE 'Infinity' END, COALESCE(",
             $n,
             ", '')"
         )
@@ -158,7 +158,7 @@ impl HrService {
                 .replace("(now() AT TIME ZONE 'Asia/Seoul')::date", DAY)
                 .replace("e.hire_on", concat!("COALESCE(", crate::employment_start!(), ", e.hire_on)"))
                 .replace("e.exit_on", &format!("CASE WHEN COALESCE(h.exit_date, e.exit_on) <= {DAY} THEN COALESCE(h.exit_date, e.exit_on) END"))
-                .replace("e.org_unit, e.job", "CASE WHEN later.id IS NOT NULL THEN later.from_org_unit ELSE e.org_unit END AS org_unit, CASE WHEN later.id IS NOT NULL THEN later.from_job ELSE e.job END AS job")
+                .replace("e.org_unit, e.job", "CASE WHEN later.id IS NOT NULL THEN later.from_org_unit ELSE e.org_unit END AS org_unit, CASE WHEN appointed.id IS NOT NULL THEN appointed.from_job ELSE e.job END AS job")
                 .replace("AND r.state = 'APPLIED'", &format!("AND r.state = 'APPLIED' AND r.effective_date::date <= {DAY}"))
                 .replace("AND NOT EXISTS (SELECT 1 FROM employee_contracts", &format!("AND c.start_date <= {DAY} AND NOT EXISTS (SELECT 1 FROM employee_contracts"))
                 .replace("AND s.supersedes_id = c.id", &format!("AND s.supersedes_id = c.id AND s.start_date <= {DAY}"))
@@ -188,7 +188,7 @@ impl HrService {
                 return Err(out_of_scope(&p, Feature::EmployeeDirectoryManage));
             }
             let reaches: Vec<&HrReach> = std::iter::once(&reach).chain(&export_reach).collect();
-            let departments = departments_in_reach(tx, &[], { let _ = &reaches; query.workplace_id }).await?;
+            let departments = departments_in_reach(tx, &reaches, query.workplace_id).await?;
             let more = !all && rows.len() > limit;
             let mut items = Vec::new();
             for row in rows.into_iter().take(if all {usize::MAX} else {limit}) {
