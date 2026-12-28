@@ -19,6 +19,7 @@ pub(super) async fn drafted(
         id,
         name,
         opened: None,
+        opened_on: None,
     };
     let entities: Vec<Draft> = (made.iter().enumerate())
         .map(|(n, (e, _))| draft(*e, format!("Synthetic {n} Co.")))

@@ -80572,7 +80572,12 @@ components:
         placement_opens_on:
           type: [string, 'null']
           format: date
-          description: First date both the workplace and its legal entity exist; earliest permitted placement date.
+          description: First date both the workplace and its legal entity exist.
+        placement_admits_from:
+          type: [string, 'null']
+          format: date
+          description: Earliest permitted placement date; an earlier one is refused (422 workplace_not_open_on_date). Null
+            permits any date, as during setup while nobody entered an opening date.
         opened_on_basis:
           type: string
           description: What the opening date rests on; a client ignores a value it does not know. ENTERED means a

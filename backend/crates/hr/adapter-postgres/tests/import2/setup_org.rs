@@ -277,6 +277,7 @@ async fn a_legal_entity_without_a_certificate_binds_by_its_name(pool: PgPool) {
         id,
         name: name.into(),
         opened: None,
+        opened_on: None,
     };
     let (entities, workplaces) = (
         vec![draft(entity, FIRST)],
