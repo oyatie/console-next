@@ -55,45 +55,21 @@
     ) {
       return DEFAULT_STATUS_ORIGIN;
     }
-    if (typeof URL === "function") {
-      try {
-        var parsed = new URL(trimmed);
-        if (parsed.username || parsed.password || parsed.search || parsed.hash) return DEFAULT_STATUS_ORIGIN;
-        if (parsed.pathname !== "/" || parsed.port === "0") return DEFAULT_STATUS_ORIGIN;
-        if (
-          parsed.origin === "null" ||
-          !parsed.hostname ||
-          hasUnsafeOriginChars(parsed.hostname) ||
-          hasUnsafeOriginChars(parsed.origin)
-        ) {
-          return DEFAULT_STATUS_ORIGIN;
-        }
-        if (parsed.protocol === "https:") return parsed.origin;
-        if (parsed.protocol === "http:" && isLoopbackHost(parsed.hostname)) return parsed.origin;
-        return DEFAULT_STATUS_ORIGIN;
-      } catch {
+    try {
+      var parsed = new URL(trimmed);
+      if (parsed.username || parsed.password || parsed.search || parsed.hash) return DEFAULT_STATUS_ORIGIN;
+      if (parsed.pathname !== "/" || parsed.port === "0") return DEFAULT_STATUS_ORIGIN;
+      if (
+        parsed.origin === "null" ||
+        !parsed.hostname ||
+        hasUnsafeOriginChars(parsed.hostname) ||
+        hasUnsafeOriginChars(parsed.origin)
+      ) {
         return DEFAULT_STATUS_ORIGIN;
       }
-    }
-    var match = /^(https?):\/\/([^/?#]+)$/i.exec(trimmed);
-    if (!match) return DEFAULT_STATUS_ORIGIN;
-    var scheme = match[1].toLowerCase();
-    var hostMatch = /^(\[[0-9a-fA-F:]+\]|[^:[\]]+)(?::(\d+))?$/.exec(match[2]);
-    if (!hostMatch) return DEFAULT_STATUS_ORIGIN;
-    var host = hostMatch[1].toLowerCase();
-    var portStr = hostMatch[2];
-    if (host.charAt(0) !== "[" && !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/i.test(host)) {
-      return DEFAULT_STATUS_ORIGIN;
-    }
-    var port = "";
-    if (portStr !== undefined) {
-      var portNum = Number(portStr);
-      if (portNum < 1 || portNum > 65535) return DEFAULT_STATUS_ORIGIN;
-      var isDefault = (scheme === "https" && portNum === 443) || (scheme === "http" && portNum === 80);
-      if (!isDefault) port = ":" + String(portNum);
-    }
-    if (scheme === "https") return "https://" + host + port;
-    if (scheme === "http" && isLoopbackHost(host)) return "http://" + host + port;
+      if (parsed.protocol === "https:") return parsed.origin;
+      if (parsed.protocol === "http:" && isLoopbackHost(parsed.hostname)) return parsed.origin;
+    } catch {}
     return DEFAULT_STATUS_ORIGIN;
   }
   // Firefox aborts imports before pagehide; recovery must not cancel the navigation that aborted them.

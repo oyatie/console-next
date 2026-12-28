@@ -124,13 +124,12 @@ test("the static error screen says what the app's crashed screen says", async ()
   }
 });
 
-function runStaticFail({ experience, locale = "ko", statusOrigin, omitGetAttribute = false, getAttributeOverride, withUrl = true }: {
+function runStaticFail({ experience, locale = "ko", statusOrigin, omitGetAttribute = false, getAttributeOverride }: {
   experience?: string | null;
   locale?: "ko" | "en";
   statusOrigin?: unknown;
   omitGetAttribute?: boolean;
   getAttributeOverride?: unknown;
-  withUrl?: boolean;
 }) {
   interface MockEl {
     tagName: string;
@@ -221,7 +220,7 @@ function runStaticFail({ experience, locale = "ko", statusOrigin, omitGetAttribu
     removeItem: () => {},
   };
   const localStorage = { getItem: (k: string) => (k === "console.locale" ? locale : null) };
-  runInNewContext(SRC, { window, document, location: loc, history, sessionStorage, localStorage, Date, setTimeout, ...(withUrl ? { URL } : {}) });
+  runInNewContext(SRC, { window, document, location: loc, history, sessionStorage, localStorage, Date, setTimeout, URL });
   const guard = window.consoleChunkGuard as Guard;
   if (statusOrigin !== undefined) guard.start(statusOrigin as string);
   guard.fail();
@@ -283,16 +282,12 @@ test("static crash recovery resolveOrigin maintains strict parity with resolveSt
   ];
   for (const raw of inputs) {
     const expected = resolveStatusOrigin(raw);
-    for (const withUrl of [true, false]) {
-      const { state } = runStaticFail({ experience: "console", statusOrigin: raw, withUrl });
-      expect(state.children.find(c => c.className === "state__extras")!.children[0]!.href, `input=${JSON.stringify(raw)} withUrl=${withUrl}`).toBe(expected);
-    }
+    const { state } = runStaticFail({ experience: "console", statusOrigin: raw });
+    expect(state.children.find(c => c.className === "state__extras")!.children[0]!.href, `input=${JSON.stringify(raw)}`).toBe(expected);
   }
   for (const nonString of [null, 123, true, {}, new String("https://evil.com")]) {
-    for (const withUrl of [true, false]) {
-      const { state } = runStaticFail({ experience: "console", statusOrigin: nonString, withUrl });
-      expect(state.children.find(c => c.className === "state__extras")!.children[0]!.href).toBe("https://status.cosskorea.com");
-    }
+    const { state } = runStaticFail({ experience: "console", statusOrigin: nonString });
+    expect(state.children.find(c => c.className === "state__extras")!.children[0]!.href).toBe("https://status.cosskorea.com");
   }
 });
 
