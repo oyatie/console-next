@@ -30,6 +30,19 @@ fn door(line: &'static str, method: &'static str, uri: impl Into<String>, body: 
     }
 }
 
+/// Gives somebody a role over a department; its lines are held by whoever manages access.
+pub fn give(r: &Rows, department: &str) -> Value {
+    json!({ "reason_code": "PROMOTION_OR_REASSIGNMENT", "operations": [{
+        "op": "grant", "account_id": r.login, "role_id": r.role,
+        "scope": { "kind": "DEPARTMENT", "node_id": department, "include_descendants": true },
+        "effective_in_setup": true }] })
+}
+
+/// The account of the person who works in every place asked about.
+pub fn login(r: &Rows) -> String {
+    format!("/api/v1/users/{}", r.login)
+}
+
 pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
     let a1 = &w.a1;
     let person = |tail: &str| format!("/api/v1/employees/{a1}/{tail}");
@@ -197,12 +210,20 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
             )
         },
         door("access:view", "GET", "/api/v1/access/reviews", json!(null)),
+        door("access:view", "GET", "/api/v1/access/grants", json!(null)),
         door(
             "access:edit",
             "POST",
             "/api/v1/access/roles",
             json!({ "name_ko": "Role", "lines": [{ "domain": "access", "levels": ["view"] }] }),
         ),
+        door(
+            "access:edit",
+            "POST",
+            "/api/v1/access/grants/preview",
+            give(r, &w.dept_x),
+        ),
+        door("access:edit", "GET", login(r), json!(null)),
         door("audit:view", "GET", "/api/audit", json!(null)),
         door(
             "audit:approve",

@@ -14,8 +14,9 @@ properties:
     type: array
     description: What this line does NOT reach over a scope narrower than the tenant (AX-5) — scope_people,
       scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch,
-      tenant_wide_access_log, tenant_wide_reason_codes, tenant_wide_period_locks, tenant_wide_transfer_file. Also
-      no_effect_at_scope, at any scope, when no door asks for the line there.
+      tenant_wide_access_log, tenant_wide_reason_codes, tenant_wide_period_locks, tenant_wide_transfer_file,
+      tenant_wide_roles, accounts_from_workplace. Also no_effect_at_scope, at any scope,
+      when no door asks for the line there.
     items:
       type: string
   domain:

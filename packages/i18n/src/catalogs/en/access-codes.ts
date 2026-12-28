@@ -115,6 +115,8 @@ export const enAccessCodes = {
   "accessCodes.caveat.tenant_wide_reason_codes": "Reason codes need a whole-tenant grant",
   "accessCodes.caveat.tenant_wide_period_locks": "Period locks need a whole-tenant grant",
   "accessCodes.caveat.tenant_wide_transfer_file": "The bank transfer file needs a whole-tenant grant",
+  "accessCodes.caveat.tenant_wide_roles": "Changing roles and reviewing access need a whole-tenant grant",
+  "accessCodes.caveat.accounts_from_workplace": "Accounts are managed from a workplace upwards, not for a department",
   "accessCodes.refusal.scope_node_closed": "A closed entity or workplace cannot be a scope",
   "accessCodes.reason.PROMOTION_OR_REASSIGNMENT": "New or changed duties",
   "accessCodes.reason.SETUP_ENTRY": "Granted during setup",

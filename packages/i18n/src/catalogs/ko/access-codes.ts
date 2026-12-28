@@ -118,6 +118,8 @@ export const koAccessCodes: Record<keyof typeof enAccessCodes, string> = {
   "accessCodes.caveat.tenant_wide_reason_codes": "사유 코드는 「전체」 범위 권한만",
   "accessCodes.caveat.tenant_wide_period_locks": "기간 잠금은 「전체」 범위 권한만",
   "accessCodes.caveat.tenant_wide_transfer_file": "급여 이체 파일은 「전체」 범위 권한만",
+  "accessCodes.caveat.tenant_wide_roles": "역할 변경과 권한 검토는 「전체」 범위 권한만",
+  "accessCodes.caveat.accounts_from_workplace": "계정은 사업장 이상 범위에서만 관리",
   "accessCodes.refusal.scope_node_closed": "종료된 법인이나 사업장에는 권한을 줄 수 없습니다",
   "accessCodes.reason.PROMOTION_OR_REASSIGNMENT": "업무 배정·변경",
   "accessCodes.reason.SETUP_ENTRY": "운영 시작 전 부여",

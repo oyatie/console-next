@@ -4,6 +4,8 @@
 //! each line is held alone by an account of its own at the company, a legal entity, a workplace and
 //! a department, and its doors are opened through the served router: a line opens something exactly
 //! at the scope kinds the list names, and nothing without the line.
+#[path = "rights_that_work/account_management.rs"]
+mod account_management;
 #[path = "rights_that_work/doors.rs"]
 mod doors;
 #[path = "support/go_live.rs"]
@@ -69,6 +71,48 @@ async fn holder(w: &World, lines: &[&str], kind: &str, node: &str) -> UserId {
     user
 }
 
+/// The company, and a legal entity, a workplace and a department of it, each inside the one before.
+fn nodes(w: &World) -> [(&'static str, String); 4] {
+    [
+        ("TENANT", w.org.to_string()),
+        ("LEGAL_ENTITY", w.le_a.clone()),
+        ("WORKPLACE", w.wp_a.clone()),
+        ("DEPARTMENT", w.dept_x.clone()),
+    ]
+}
+
+/// The served router, and the keys its tokens are signed with.
+struct Served {
+    service: axum::Router,
+    keys: (String, String),
+}
+
+impl Served {
+    async fn new(w: &World) -> Self {
+        let keys = keys();
+        let state = AppState::new(
+            app_config(&keys, [("CONSOLE_RELEASE_TOGGLES", RELEASED.to_owned())]),
+            DatabaseDependency::Postgres(role_pool(&w.pool, "console_rt", None).await),
+        )
+        .unwrap()
+        .with_leave_command_database(role_pool(&w.pool, "console_leave_cmd", None).await);
+        let service = build_router(state);
+        Self { service, keys }
+    }
+
+    /// A new account holding `lines` over `node`, signed in.
+    async fn holder(&self, w: &World, lines: &[&str], kind: &str, node: &str) -> Ctx {
+        let user = holder(w, lines, kind, node).await;
+        Ctx {
+            service: self.service.clone(),
+            token: token(&w.pool, &self.keys, w.org, user, &[]).await,
+            org: w.org,
+            user,
+            key: std::cell::Cell::new(Uuid::nil()),
+        }
+    }
+}
+
 /// Doors the server opens at a scope the role editor does not offer, and why.
 const OPEN_AND_NOT_OFFERED: [(&str, &str, &str); 2] = [
     (
@@ -91,20 +135,7 @@ async fn a_line_opens_something_exactly_where_the_list_says_and_nothing_without_
             .bind(w.org).bind(module).execute(&w.pool).await.unwrap();
     }
     let doors = doors::doors(&w, &rows::rows(&w).await);
-    let keys = keys();
-    let state = AppState::new(
-        app_config(&keys, [("CONSOLE_RELEASE_TOGGLES", RELEASED.to_owned())]),
-        DatabaseDependency::Postgres(role_pool(&w.pool, "console_rt", None).await),
-    )
-    .unwrap()
-    .with_leave_command_database(role_pool(&w.pool, "console_leave_cmd", None).await);
-    let service = build_router(state);
-    let nodes = [
-        ("TENANT", w.org.to_string()),
-        ("LEGAL_ENTITY", w.le_a.clone()),
-        ("WORKPLACE", w.wp_a.clone()),
-        ("DEPARTMENT", w.dept_x.clone()),
-    ];
+    let served = Served::new(&w).await;
 
     let listed: BTreeMap<String, Vec<String>> = Domain::ALL
         .into_iter()
@@ -136,18 +167,11 @@ async fn a_line_opens_something_exactly_where_the_list_says_and_nothing_without_
             format!("{domain}:view")
         };
         let entry = opened.entry(line.to_owned()).or_default();
-        for (kind, node) in &nodes {
+        for (kind, node) in nodes(&w) {
             let mut holders = Vec::new();
             for held in [line, reading.as_str()] {
                 let lines: Vec<&str> = with.iter().copied().chain([held]).collect();
-                let user = holder(&w, &lines, kind, node).await;
-                holders.push(Ctx {
-                    service: service.clone(),
-                    token: token(&w.pool, &keys, w.org, user, &[]).await,
-                    org: w.org,
-                    user,
-                    key: std::cell::Cell::new(Uuid::nil()),
-                });
+                holders.push(served.holder(&w, &lines, kind, &node).await);
             }
             let mut opens = false;
             for d in &of_line {
@@ -161,7 +185,7 @@ async fn a_line_opens_something_exactly_where_the_list_says_and_nothing_without_
                 );
             }
             if opens {
-                entry.push((*kind).to_owned());
+                entry.push(kind.to_owned());
             }
         }
     }

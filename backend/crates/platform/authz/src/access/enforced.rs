@@ -56,7 +56,9 @@ pub const fn enforced_at(domain: Domain, level: Level) -> &'static [NodeKind] {
         D::Evaluation => [COMPANY, COMPANY, NONE, NONE],
         // Opens the marked pay groups of a pay line's holder.
         D::Sensitive => [ENTITIES, ENTITIES, NONE, NONE],
-        D::Access => [COMPANY, COMPANY, NONE, NONE],
+        // Rights are read and given over any place; a login is managed from a workplace upwards.
+        // Roles, reviews and older policies need the whole company, which the caveats say.
+        D::Access => [EVERY, EVERY, NONE, NONE],
         D::Audit => [PLACES, NONE, COMPANY, COMPANY],
         D::Integrity => [PLACES, NONE, PLACES, NONE],
         D::Settings => [PLACES, PLACES, NONE, NONE],

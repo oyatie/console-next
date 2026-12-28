@@ -3,6 +3,7 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::support::add_user;
 use crate::world::World;
 
 /// Written as the owner.
@@ -15,6 +16,10 @@ pub struct Rows {
     pub finding: Uuid,
     pub leave: Uuid,
     pub exit: String,
+    /// The account of the person at the department.
+    pub login: Uuid,
+    /// A role that reads who holds which right.
+    pub role: String,
 }
 
 pub async fn rows(w: &World) -> Rows {
@@ -65,6 +70,15 @@ pub async fn rows(w: &World) -> Rows {
     .await
     .unwrap();
     tx.commit().await.unwrap();
+    let login = *add_user(&w.pool, w.org, &[]).await.as_uuid();
+    sqlx::query("UPDATE users SET employee_id = $2::uuid WHERE id = $1")
+        .bind(login)
+        .bind(&w.a1)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+    let reads = json!([{ "domain": "access", "levels": ["view"] }]);
+    let role = w.role("Access reader", reads).await;
     let exit = w
         .ok(
             "POST",
@@ -84,5 +98,7 @@ pub async fn rows(w: &World) -> Rows {
             .as_str()
             .unwrap_or_else(|| panic!("{exit}"))
             .to_owned(),
+        login,
+        role: role["id"].as_str().unwrap().to_owned(),
     }
 }

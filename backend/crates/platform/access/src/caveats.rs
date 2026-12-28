@@ -34,6 +34,11 @@ pub fn caveats(domain: Domain, level: Level, kind: NodeKind) -> Vec<&'static str
         // Exit report and HR confirmation: people in scope; settlement and closing are
         // still by branch.
         (Domain::Exit, Level::Edit) => vec!["scope_people", "exit_settlement_branch"],
+        // A login is managed by the branches of a place, and a department has none.
+        (Domain::Access, Level::Edit) if kind == NodeKind::Department => {
+            vec!["tenant_wide_roles", "accounts_from_workplace"]
+        }
+        (Domain::Access, Level::View | Level::Edit) => vec!["tenant_wide_roles"],
         (Domain::Audit, Level::View) => vec!["tenant_wide_access_log"],
         (Domain::Settings, Level::Edit) => vec!["tenant_wide_reason_codes"],
         (Domain::Exceptions, Level::Edit) => vec!["tenant_wide_period_locks"],
@@ -57,12 +62,15 @@ mod tests {
             caveats(Domain::Appointment, Level::Edit, NodeKind::Department),
             ["scope_people", "tenant_wide_bulk_appointment"]
         );
+        assert_eq!(
+            caveats(Domain::Access, Level::Edit, NodeKind::Workplace),
+            ["tenant_wide_roles"]
+        );
     }
 
     #[test]
     fn a_stored_line_without_effect_says_so_and_an_implied_view_stays_quiet() {
         for (domain, level, kind) in [
-            (Domain::Access, Level::Edit, NodeKind::Workplace),
             (Domain::Org, Level::Edit, NodeKind::Department),
             (Domain::Documents, Level::Approve, NodeKind::Tenant),
             (Domain::Documents, Level::View, NodeKind::Tenant),
