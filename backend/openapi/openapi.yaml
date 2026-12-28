@@ -76223,6 +76223,11 @@ components:
           - $ref: '#/components/schemas/SettingValue'
           nullable: true
           description: Null for a tenant fact not declared yet.
+        until_confirmed:
+          allOf:
+          - $ref: '#/components/schemas/SettingValue'
+          description: What applies today whatever is stored, present only while no work-rule confirmation covers today.
+            Only attendance.overtime_recognition waits for one.
         version:
           description: '"code_default", or {"override": <row id>}; null when value is null.'
           nullable: true

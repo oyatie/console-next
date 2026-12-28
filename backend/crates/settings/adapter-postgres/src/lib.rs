@@ -226,6 +226,8 @@ impl PgSettingsStore {
                 let mut items = read::effective_settings(&rows, &chain, now);
                 if live_scope {
                     planned::name_planners(tx.as_mut(), org, &mut items).await?;
+                    attestations::say_unconfirmed(tx.as_mut(), org, entity, now, &mut items)
+                        .await?;
                 }
                 Ok(EffectiveSettings {
                     items,

@@ -3,15 +3,18 @@
 //! and date-aware evaluation (`recorded` through `confirmed_on`, `approval` starting the day after).
 
 use crate::PgSettingsError;
+use crate::read::EffectiveSetting;
 use crate::tx::require_live_scope;
 use console_kernel_core::{
     AuditAction, AuditEvent, AuditRequestContext, KernelError, OrgId, Timestamp, TraceContext,
     UserId,
 };
+use console_platform_db::settings_read::OvertimeRule;
 use console_platform_db::{DbError, with_audits, with_org_conn};
+use console_settings_domain::{SettingKey, SettingValue};
 use serde::Serialize;
-use sqlx::{PgPool, Row};
-use time::Date;
+use sqlx::{PgConnection, PgPool, Row};
+use time::{Date, macros::offset};
 use uuid::Uuid;
 
 pub const OVERTIME_ATTESTATION_AUDIT_ACTION: &str = "settings.overtime_attestation_record";
@@ -185,6 +188,33 @@ pub async fn record_attestation(
 }
 
 pub use console_platform_db::settings_read::resolve_overtime_recognition_on_date_in_tx;
+
+/// While no confirmation covers today, recorded overtime is paid whatever is stored: the read says so,
+/// and no layer that stores something else is called the deciding one.
+pub(crate) async fn say_unconfirmed(
+    conn: &mut PgConnection,
+    org: OrgId,
+    entity: Option<Uuid>,
+    now: Timestamp,
+    items: &mut [EffectiveSetting],
+) -> Result<(), KernelError> {
+    let rule = OvertimeRule::load(conn, org, entity, now).await?;
+    if rule.is_confirmed(now.to_offset(offset!(+9)).date()) {
+        return Ok(());
+    }
+    let applied = Some(SettingValue::Code("recorded"));
+    let overtime =
+        |item: &&mut EffectiveSetting| item.key == SettingKey::AttendanceOvertimeRecognition;
+    for item in items.iter_mut().filter(overtime) {
+        item.until_confirmed = applied;
+        if item.value != applied {
+            item.chain
+                .iter_mut()
+                .for_each(|layer| layer.deciding = false);
+        }
+    }
+    Ok(())
+}
 
 fn map_row(row: sqlx::postgres::PgRow) -> Result<OvertimeRuleAttestation, sqlx::Error> {
     let confirmed_on: Date = row.try_get("confirmed_on")?;

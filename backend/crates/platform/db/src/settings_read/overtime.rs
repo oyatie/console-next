@@ -50,13 +50,19 @@ impl OvertimeRule {
         })
     }
 
+    /// Whether the work rules were confirmed before `date`: the approval rule holds from the day after.
+    #[must_use]
+    pub fn is_confirmed(&self, date: Date) -> bool {
+        self.confirmed_on.is_some_and(|confirmed| confirmed < date)
+    }
+
     /// A day goes by the setting in force when it began, so a change never reaches back over the days
-    /// already worked. The approval rule holds from the day after it was confirmed.
+    /// already worked. Without a confirmation nothing asks for an approval.
     ///
     /// # Errors
     /// Internal when the setting does not resolve.
     pub fn needs_approval(&self, date: Date) -> Result<bool, KernelError> {
-        if self.confirmed_on.is_none_or(|confirmed| date <= confirmed) {
+        if !self.is_confirmed(date) {
             return Ok(false);
         }
         let began = date.midnight().assume_offset(offset!(+9)).min(self.as_of);

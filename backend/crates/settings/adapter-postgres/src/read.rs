@@ -34,6 +34,10 @@ pub struct EffectiveSetting {
     /// `None` for a tenant fact not declared yet.
     pub value: Option<SettingValue>,
     pub version: Option<SettingVersionId>,
+    /// What applies instead of any choice until the work rules are confirmed; only overtime recognition
+    /// waits for that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until_confirmed: Option<SettingValue>,
     /// When the override in force took effect; `None` for the code default.
     #[serde(with = "time::serde::rfc3339::option")]
     pub effective_from: Option<Timestamp>,
@@ -161,6 +165,7 @@ pub(crate) fn effective_settings(
                 }),
                 value: resolved.map(|r| r.value),
                 version: resolved.map(|r| r.version),
+                until_confirmed: None,
                 effective_from,
                 scheduled: rows
                     .iter()
