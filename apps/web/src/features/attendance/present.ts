@@ -177,9 +177,9 @@ export function problemText(row: BoardRow): string {
   const r = row.day.recognition;
   const m = row.day.marks[0];
   if (!m) {
-    const entry = row.day.entry;
-    if (!entry || entry.kind === "VOID") return "";
-    if (entry.kind === "CLOCK_IN_ONLY") return entryText(entry.kind, entry.segments);
+    // Nothing to say yet: the hours beside the bar tell when somebody at work came in.
+    const kind = row.day.entry?.kind ?? "VOID";
+    if (kind === "VOID" || kind === "CLOCK_IN_ONLY") return "";
     return t("attendanceRecords.board.fine", { recognised: duration(r.recognised) });
   }
   return t(`attendanceRecords.board.why.${m}`, {

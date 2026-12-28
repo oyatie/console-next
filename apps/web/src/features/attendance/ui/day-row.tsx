@@ -57,7 +57,7 @@ export function DayRow({ row, draft, grammarHintId, onDraft, onOpen, onAssign }:
         {row.own && <span className="muted"> {t("attendanceRecords.grid.ownTag")}</span>}
       </span>
       <DayHours day={row.day} />
-      <span>{mark && <strong>{t(`attendanceRecords.mark.${mark}`)} </strong>}{(mark || (row.day.entry && row.day.entry.kind !== "CLOCK_IN_ONLY")) && problemText(row)}{row.day.entry && <bdi data-day-source=""><br /><Chip>{t(`attendanceRecords.source.${row.day.entry.source}`)}</Chip></bdi>}</span>
+      <span>{mark && <strong>{t(`attendanceRecords.mark.${mark}`)} </strong>}{problemText(row)}{row.day.entry && <bdi data-day-source=""><br /><Chip>{t(`attendanceRecords.source.${row.day.entry.source}`)}</Chip></bdi>}</span>
       <div className={s.rowAction} data-day-action="" role="group" aria-label={t("attendanceRecords.board.nextActionFor", { name: row.name })}>
         {action}
       </div>
