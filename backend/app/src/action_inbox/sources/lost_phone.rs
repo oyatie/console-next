@@ -6,7 +6,8 @@ use console_action_inbox_application::{
 };
 use console_kernel_core::KernelError;
 use console_platform_authz::{
-    Principal, account_scope, authorize_account_management, manages_account_tx,
+    Principal, account_scope, authorize_account_management, custom_role_features_tx,
+    manages_account_tx,
 };
 use console_platform_db::DbError;
 use console_platform_provisioning::{MOST_OPEN, open_lost_phone_reports_tx};
@@ -26,10 +27,17 @@ pub(crate) async fn page(
             let mut open = Vec::new();
             let reports = open_lost_phone_reports_tx(tx, org, now).await?;
             let full = (reports.len() >= MOST_OPEN).then(|| reports.last().map(|r| r.reported_at));
+            let failed = |e: KernelError| DbError::Sqlx(sqlx::Error::Protocol(e.message));
             for report in reports {
+                // The same two questions as the reset itself: only who may act on a report is told of it.
                 if manages_account_tx(tx, org, &scope, report.user_id)
                     .await
-                    .map_err(|e| DbError::Sqlx(sqlx::Error::Protocol(e.message)))?
+                    .map_err(failed)?
+                    && (scope.is_all()
+                        || custom_role_features_tx(tx, org, report.user_id)
+                            .await
+                            .map_err(failed)?
+                            .is_empty())
                 {
                     open.push(report);
                 }
