@@ -270,7 +270,12 @@ async fn the_worker_register_download_is_in_the_export_log(pool: PgPool) {
     );
     let (status, body, written) = read(&c, &pool, &uri).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
-    assert!(written.is_empty(), "{written:?}");
+    let refused: Vec<_> = written
+        .iter()
+        .map(|(action, _, details)| (action.as_str(), &details["code"]))
+        .collect();
+    let code = json!("step_up_required");
+    assert_eq!(refused, [("employee.export_refused", &code)]);
     let mut key = SoftKey::enroll(&pool, OrgId::from_uuid(c.org), c.user).await;
     let (site, today) = (workplace.to_string(), today_kst().to_string());
     let register = "statutory/worker-register";
