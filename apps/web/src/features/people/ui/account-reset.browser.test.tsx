@@ -68,6 +68,7 @@ const code = { user_id: login.id, otp: "ABCDE-12345", expires_at: "2027-01-04T09
 
 test("a lost phone is one step on the person's page: who to make sure of, the new code, and what goes with it", async () => {
   const page = await mount({}, [null, code]);
+  await expect(page.locator("#person-account > .grow")).toHaveText("Cook One");
   await page.getByRole("button", { name: "New phone · sign-in code", exact: true }).click();
   const ask = page.getByRole("dialog", { name: "New phone · sign-in code", exact: true });
   await expect(ask).toContainText("make sure the request really comes from Cook One");

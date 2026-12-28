@@ -55,7 +55,8 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
     onRecorded: land,
     onApprove: (r) => link.mutate({ id: r.user_id, employeeId: r.employee_id, requestId: r.request_id }),
   });
-  const shown = linked && t("person.account.linked", { name: personName(linked.display_name), roles: linked.roles.map((r) => label(ROLE, r)).join(", ") });
+  const roles = linked?.roles.map((r) => label(ROLE, r)).join(", ");
+  const shown = linked && (roles ? t("person.account.linked", { name: personName(linked.display_name), roles }) : personName(linked.display_name));
   return (
     <>
       {/* Until the account lookup succeeds, nothing is said about a link (a failed read is not "unlinked"). */}
