@@ -34,7 +34,7 @@ pub use exit::{
 pub use give_back::give_back_access;
 pub use leaver::{
     LeavingHolder, end_holding_tx, has_left_tx, last_shift_open_tx, leaving_last_holder_tx,
-    other_holder_stays_tx, work_day,
+    only_hands_over_tx, other_holder_stays_tx, work_day,
 };
 pub use load::{
     dept_path, dept_paths_of, load_access_ceiling_subject, load_access_subject,

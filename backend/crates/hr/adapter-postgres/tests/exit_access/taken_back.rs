@@ -83,6 +83,24 @@ async fn a_closed_login_opens_again_with_its_roles(pool: PgPool) {
     }
 }
 
+/// The exit of the second job closed the login that hangs on the first; taken back, it opens again.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_second_job_taken_back_opens_the_login_of_the_first(pool: PgPool) {
+    let w = world(pool).await;
+    let (first, account) = w.hr_worker().await;
+    let second = w.second_job(first).await;
+    let yesterday = kst_today().previous_day().unwrap();
+    let before: Vec<String> = w.scalar(ENDS, account).await;
+    for job in [first, second] {
+        w.exit(job, yesterday).await.unwrap();
+    }
+    assert!(!w.scalar::<bool>(ACTIVE, account).await);
+
+    w.take_back(second).await;
+    assert!(w.scalar::<bool>(ACTIVE, account).await);
+    assert_eq!(w.scalar::<Vec<String>>(ENDS, account).await, before);
+}
+
 /// What somebody else ended or gave since is theirs: a revoked role, one given anew, a login blocked again.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn what_somebody_else_decided_since_stays(pool: PgPool) {
