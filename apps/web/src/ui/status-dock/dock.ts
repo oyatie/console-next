@@ -20,7 +20,8 @@ function clearActions() {
   const foot = host.getBoundingClientRect().bottom + (parseFloat(host.style.getPropertyValue("--dock-clearance")) || 0);
   const clearance = Math.max(0, ...Array.from(bars, bar => {
     const rect = bar.getBoundingClientRect();
-    return rect.bottom >= foot && rect.top < innerHeight ? innerHeight - rect.top : 0;
+    // As far as the bar is high: the dock already rests above the frame's own foot (a phone's navigation).
+    return rect.bottom >= foot && rect.top < innerHeight ? Math.min(innerHeight, rect.bottom) - rect.top : 0;
   }));
   host.style.setProperty("--dock-clearance", `${clearance}px`);
   reserveSpace();
