@@ -32,7 +32,7 @@ beforeAll(async () => {
         await loadCatalog('ko');
         // A bulk appointment recorded on the appointments tab, handed to the roster before it mounts.
         window.bulkReceipt = bulkReceipt;
-        bulkReceipt.hand(${JSON.stringify(RECEIPT)}, [{ id: 'batch', count: 3 }]);
+        if (!location.search) bulkReceipt.hand(${JSON.stringify(RECEIPT)}, [{ id: 'batch', count: 3 }]);
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
         const client = new QueryClient({ defaultOptions:{queries:{retry:false}} });
         const root = createRootRoute(), app = createRoute({getParentRoute:()=>root,id:'app'});
@@ -45,7 +45,7 @@ beforeAll(async () => {
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
-        if (req.url !== "/roster-receipt-test") return next();
+        if (req.url?.split("?")[0] !== "/roster-receipt-test") return next();
         res.setHeader("Content-Type", "text/html");
         res.end('<html lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roster</title><div id="root"></div><script type="module" src="/roster-receipt-test.js"></script></html>');
       }); },
@@ -139,7 +139,7 @@ async function openRoster() {
     if (nobody || url.pathname.endsWith("/facets")) await new Promise(done => setTimeout(done, 200));
     return url.pathname in answers ? route.fulfill({ json: answers[url.pathname] }) : route.fallback();
   });
-  await page.goto(address());
+  await page.goto(`${address()}?plain`);
   await dom(page.getByRole("button", { name: t("roster.export"), exact: true })).toBeEnabled();
   await dom(page.getByRole("checkbox", { name: placed ? "Sales" : "Seoul" })).toBeVisible();
 }
