@@ -105,6 +105,11 @@ pub struct EmployeeLifecycleEventResponse {
     /// Catalog code for a system-authored line; absent on legacy and user-written notes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_code: Option<String>,
+    /// An exit read by somebody with no part in it, or by the leaver: `comment` is empty and the codes
+    /// are omitted.
+    /// Omitted when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reason_withheld: bool,
     pub signoffs: EmployeeLifecycleSignoffs,
     pub created_by: Uuid,
     /// The recorder's display name within the tenant; null when unknown.

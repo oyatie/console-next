@@ -36,6 +36,9 @@ impl ActionInboxSourcePort for Raw<'_> {
                     sources::hr_followups::page(&sources.pool, &sources.principal, source, query)
                         .await
                 }
+                ActionInboxSource::HrContractPay => {
+                    sources::hr_contract_pay::page(&sources.pool, &sources.principal, query).await
+                }
                 ActionInboxSource::PeriodUnlock => {
                     crate::lifecycle::inbox::page(&sources.pool, &sources.principal, query).await
                 }
@@ -91,6 +94,9 @@ impl ActionInboxSourcePort for Raw<'_> {
                 }
                 ActionInboxSource::AccessMoves => {
                     sources::access_moves::page(&sources.pool, &sources.principal, query).await
+                }
+                ActionInboxSource::LoginCodeFailed => {
+                    sources::login_code_failed::page(&sources.pool, &sources.principal, query).await
                 }
                 ActionInboxSource::EntityCorrections => {
                     sources::entity_corrections::page(&sources.pool, &sources.principal, query)

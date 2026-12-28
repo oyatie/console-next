@@ -12,6 +12,7 @@ use crate::authz::HrCaseFacts;
 use crate::exits::audit::exit_case_audit_event;
 use crate::exits::group_transfer_case::{GROUP_TRANSFER_EXIT_REASON, follows_group_transfer};
 use crate::exits::queries::load_exit_case_by_id;
+use crate::exits::reader::shown_one;
 use crate::exits::store::{load_exit_case_context, reverse_exit_lifecycle_event};
 use crate::exits::types::{CloseEmployeeExitCaseRequest, EmployeeExitCaseResponse};
 use crate::own_record::own_record_guard;
@@ -36,7 +37,7 @@ impl HrService {
         let org_uuid = *org.as_uuid();
         let rejecting = to_status == "REJECTED";
 
-        let exit_case = with_audits::<_, _, HrError>(&self.pool, org, |tx| {
+        with_audits::<_, _, HrError>(&self.pool, org, |tx| {
         Box::pin(async move {
             let context = load_exit_case_context(tx, org_uuid, case_id, true).await?;
             let resources = HrCaseFacts::load(tx, *actor.as_uuid(), &[context.employee_id]).await?;
@@ -166,11 +167,9 @@ impl HrService {
                     "restored_employment_status": reversal.as_ref().map(|(_, status)| status),
                 }),
             )?;
-            Ok((exit_case, vec![event]))
+            Ok((shown_one(tx, &reader, exit_case).await?, vec![event]))
         })
     })
-    .await?;
-
-        Ok(exit_case.for_reader(&reader))
+    .await
     }
 }

@@ -13,7 +13,7 @@ import type { LifecycleEvent } from "../api";
 import { cancellable, verbStates } from "../domain/lifecycle";
 import { retirementDate } from "../domain/employment";
 import { describeEvent, eventLine, reasonText, titleLine } from "../present";
-import { correctionFieldLabel, correctionValueText } from "./correction-ledger-format";
+import { correctionFieldLabel, correctionChange } from "./correction-ledger-format";
 import { focusSoon } from "../../../lib/react/announce";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { NextBox } from "./person-next";
@@ -61,10 +61,7 @@ export function CardSpine({ c, onAct, onLedger, onHistory }: { c: Card; onAct: (
   });
   const fixEntries: Array<{ sortAt: string; item: SpineItem }> = corrections.map((x) => {
     const fieldName = correctionFieldLabel(x.field);
-    const arrow = t("empCard.spine.arrow", {
-      from: correctionValueText(x.field, x.before, c.title),
-      to: correctionValueText(x.field, x.after, c.title),
-    });
+    const arrow = correctionChange(x, c.title);
     const who = x.actor_name ? t("empCard.next.by", { who: x.actor_name, date: fmtDateTime(x.recorded_at) }) : fmtDateTime(x.recorded_at);
     const why = [reasonText(x.reason_code), x.note].filter(Boolean).join(" · ");
     return {

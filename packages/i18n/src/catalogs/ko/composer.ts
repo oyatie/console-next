@@ -46,6 +46,8 @@ export const koComposer: Record<keyof typeof enComposer, string> = {
   "composer.action.exitHq": "퇴직 본사 확인",
   "composer.action.settlement": "퇴직 정산",
   "composer.action.registration": "직원 등록",
+  "composer.action.firstCode": "로그인 코드",
+  "composer.verb.issueCode": "발급",
   "composer.verb.apply": "적용",
   "composer.routing.immediate": "이 변경은 승인 없이 즉시 적용됩니다",
   "composer.verb.schedule": "예약",

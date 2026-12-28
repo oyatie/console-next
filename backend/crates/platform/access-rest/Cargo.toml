@@ -19,6 +19,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 tracing.workspace = true
+console-platform-provisioning = { path = "../provisioning" }
 console-platform-test-support = { workspace = true }
 p256 = { workspace = true, features = ["ecdsa", "pkcs8", "pem"] }
 sqlx = { workspace = true }

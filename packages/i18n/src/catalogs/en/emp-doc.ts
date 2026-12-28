@@ -110,6 +110,7 @@ export const enEmpDoc = {
   "empDoc.certificate.error.certificate_retention_expired": "The employee record is outside its retention window.",
   "empDoc.certificate.error.certificate_facts_missing": "A requested fact is missing. Check the personnel card before issuing.",
   "empDoc.certificate.error.certificate_numbers_exhausted": "The yearly sequence is exhausted. Increase its digit width in settings.",
+  "empDoc.certificate.error.pay_right_required": "A certificate that states the wage needs the payroll permission. Issue it without the wage item.",
   "empDoc.certificate.error.certificate_state_conflict": "The record changed. Review the latest record.",
   "empDoc.certificate.sealImage": "Issuer seal image (optional)",
   "empDoc.certificate.sealReadFailed": "Could not read the seal file. Select it again.",

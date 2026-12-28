@@ -81,4 +81,4 @@ properties:
     $ref: '#/components/schemas/Timestamp'
   figures_withheld:
     type: boolean
-    description: "True when the reader lacks exit_settlement_manage over the case's branch (BW-26); every pay figure is then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false."
+    description: "True when the reader does not settle exits of the person's workplace, legal entity or company; every pay figure and service_days are then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false."

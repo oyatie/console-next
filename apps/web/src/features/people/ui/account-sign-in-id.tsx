@@ -48,7 +48,7 @@ export function SignInId({ u, admin, onRecorded }: {
         items={[{
           key: "signInId",
           label: t("accounts.signInId"),
-          value: <span className="code">{current ?? "—"}</span>,
+          value: <code className="code">{current ?? "—"}</code>,
           action: current ? <Button variant="ghost" onClick={copy}>{t("accounts.signInId.copy")}</Button> : undefined,
         }]}
       />
@@ -124,8 +124,8 @@ function History({ id }: { id: string }) {
           rows={d.items}
           rowId={(r) => r.login}
           columns={[
-            { header: t("accounts.signInId.col.id"), cell: (r) => <span className="code">{r.sign_in_id}</span> },
-            { header: t("accounts.signInId.col.effective"), cell: (r) => <span className="num">{fmtDate(r.effective_date)}</span>, fit: true },
+            { header: t("accounts.signInId.col.id"), cell: (r) => <code className="code">{r.sign_in_id}</code> },
+            { header: t("accounts.signInId.col.effective"), cell: (r) => <time className="num" dateTime={r.effective_date}>{fmtDate(r.effective_date)}</time>, fit: true },
             { header: t("accounts.signInId.col.reason"), cell: (r) => reasonLabel(DOMAIN, r.reason_code) },
             { header: t("accounts.signInId.col.by"), cell: (r) => r.assigned_by_name ?? t("accounts.signInId.by.system") },
             {

@@ -14,14 +14,19 @@ type Assertion = components["schemas"]["PasskeyStepUpAssertion"];
 type WebauthnJson<K extends string, T> = { [P in K]: T };
 const START = "/api/v1/auth/passkey/login/start";
 
+let company: string | undefined;
+/** The company of the code just redeemed: said to who holds a good code, never on the sign-in page before it. */
+export const signInCompany = () => company;
 let otpExpiry: string | undefined;
 /** Expiry served with the last first-sign-in proof; kept through a cancelled enrollment. */
 export const bootstrapCodeExpiresAt = () => otpExpiry;
 
-export async function redeemOtp(otp: string) {
-  const tokens = await authPost<TokenPair & { otp_expires_at?: string; otp_reusable?: boolean }>("/api/v1/auth/otp/redeem", { otp });
+/** `birthDate` (YYMMDD): what a code made for a week asks beside itself (`birth_date_required`). */
+export async function redeemOtp(otp: string, birthDate?: string) {
+  const tokens = await authPost<TokenPair & { otp_expires_at?: string; otp_reusable?: boolean; company_name?: string }>("/api/v1/auth/otp/redeem", { otp, ...(birthDate ? { birth_date: birthDate } : {}) });
   signedInAs = undefined;
   signInProfile = undefined;
+  company = tokens.company_name;
   otpExpiry = tokens.otp_reusable === true ? tokens.otp_expires_at : undefined;
   session.set(tokens);
 }
@@ -57,6 +62,7 @@ export async function loginWithPasskey(opts: { identifier?: string; onStart?: (r
   onAsserted?.();
   const done = await authPost<TokenPair>("/api/v1/auth/passkey/login/finish", assertion);
   signedInAs = identifier;
+  company = undefined;
   signInProfile = done.passkey_profile;
   notifyRecovery?.(Boolean(done.cancelled_recovery_request));
   session.set(done);

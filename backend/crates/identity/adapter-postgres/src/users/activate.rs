@@ -5,6 +5,7 @@ use console_identity_application::{
     ActivateUserCommand, UserSummary, policy_account_audit_event, user_audit_event,
 };
 use console_kernel_core::KernelError;
+use console_platform_authz::{hold_person_tx, manages_account_tx};
 use console_platform_db::{insert_audit_event, with_audit};
 use console_platform_request_context::current_org;
 
@@ -21,6 +22,7 @@ impl PgOrgStore {
         let user_id = command.user_id;
         let actor = command.actor;
         let occurred_at = command.occurred_at;
+        let scope = command.scope;
         let trace = command.trace.clone();
         let event = user_audit_event(
             "user.activate",
@@ -37,6 +39,14 @@ impl PgOrgStore {
 
         with_audit::<_, UserSummary, PgOrgError>(&self.pool, event, |tx| {
             Box::pin(async move {
+                hold_person_tx(tx, org, &scope, *user_id.as_uuid()).await?;
+                if console_platform_auth::lock_account_tx(tx, org, *user_id.as_uuid())
+                    .await?
+                    .is_none()
+                    || !manages_account_tx(tx, org, &scope, *user_id.as_uuid()).await?
+                {
+                    return Err(PgOrgError::Domain(KernelError::not_found("user not found")));
+                }
                 let affected = sqlx::query(
                     "UPDATE users SET is_active = true WHERE id = $1 AND is_active = false",
                 )

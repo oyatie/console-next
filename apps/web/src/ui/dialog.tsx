@@ -13,7 +13,7 @@ export function Dialog({ open, title, onClose, children, dismissable = true, rea
   title: string;
   onClose: () => void;
   children: ReactNode;
-  /** false: Esc and outside clicks do nothing; only the dialog's own buttons close it (one-time codes). */
+  /** false: Esc and outside clicks do nothing; only the dialog's own buttons close it (sign-in codes). */
   dismissable?: boolean;
   /** Reserve the body across a required read's loading, failure and ready states. */
   read?: boolean;

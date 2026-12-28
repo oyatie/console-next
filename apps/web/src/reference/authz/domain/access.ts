@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { AccessEffective } from "../api";
+import type { components } from "@console/api/schema";
+
+type AccessEffective = components["schemas"]["AccessEffective"];
 
 export type Requirement = { action: keyof NonNullable<AccessEffective["decisions"]> } | { domain: AccessEffective["entries"][number]["domain"]; level: AccessEffective["entries"][number]["level"]; tenant?: boolean; scopes?: readonly AccessEffective["entries"][number]["scope"]["kind"][] };
 export const SERVED_CAPABILITIES = [

@@ -16,7 +16,7 @@
 
 use console_identity_adapter_postgres::PgOrgStore;
 use console_identity_application::{ActivateUserCommand, DeactivateUserCommand};
-use console_kernel_core::{ErrorKind, OrgId, TraceContext, UserId};
+use console_kernel_core::{BranchScope, ErrorKind, OrgId, TraceContext, UserId};
 use console_platform_request_context::CURRENT_ORG;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -181,6 +181,7 @@ async fn replaying_deactivate_writes_no_second_transition_audit_row(owner_pool: 
     let store = PgOrgStore::new(rt_pool.clone());
 
     let command = DeactivateUserCommand {
+        scope: BranchScope::All,
         actor: UserId::from_uuid(actor_id),
         user_id: UserId::from_uuid(user_id),
         trace: TraceContext::generate(),
@@ -192,6 +193,7 @@ async fn replaying_deactivate_writes_no_second_transition_audit_row(owner_pool: 
         .scope(
             org_b,
             store.deactivate_user(DeactivateUserCommand {
+                scope: BranchScope::All,
                 actor: UserId::from_uuid(actor_b),
                 user_id: UserId::from_uuid(user_id),
                 trace: TraceContext::generate(),
@@ -259,6 +261,7 @@ async fn replaying_deactivate_revokes_a_racing_credential(owner_pool: PgPool) {
     let store = PgOrgStore::new(rt_pool.clone());
 
     let command = DeactivateUserCommand {
+        scope: BranchScope::All,
         actor: UserId::from_uuid(actor_id),
         user_id: UserId::from_uuid(user_id),
         trace: TraceContext::generate(),
@@ -299,6 +302,7 @@ async fn replaying_activate_writes_no_second_transition_audit_row(owner_pool: Pg
     let store = PgOrgStore::new(rt_pool.clone());
 
     let command = ActivateUserCommand {
+        scope: BranchScope::All,
         actor: UserId::from_uuid(actor_id),
         user_id: UserId::from_uuid(user_id),
         trace: TraceContext::generate(),

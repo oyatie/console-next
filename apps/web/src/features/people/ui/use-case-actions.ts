@@ -17,8 +17,7 @@ type Case = components["schemas"]["EmployeeExitCase"];
 export function useCaseActions(c: Case) {
   const can = useCan();
   const routed = usePolicyRouted("exit");
-  // people-self-33: nobody acts on their own record (the server refuses own_record_forbidden).
-  const usable = useOwnRecord(c.employee_id) ? [] : usableActions(c, can);
+  const usable = usableActions(c, can, useOwnRecord(c.employee_id));
   // A scheduled exit that failed to apply moves no further: only rejecting is left.
   const next = c.exit_event_state === "APPLY_FAILED" ? null : forwardStep(c);
   const sameActor = next === "confirm_exit_hq" && usable.includes(next) && hqNeedsSomeoneElse(routed, c.hr_confirmed_by, mySub());

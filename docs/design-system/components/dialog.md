@@ -218,7 +218,7 @@ No rule of the dialog depends on the width of the screen. There is no media quer
 | `onClose` | yes | `() => void` |  |  |
 | `open` | yes | `boolean` |  |  |
 | `title` | yes | `string` |  |  |
-| `dismissable` | no | `boolean` | `true` | false: Esc and outside clicks do nothing; only the dialog's own buttons close it (one-time codes). |
+| `dismissable` | no | `boolean` | `true` | false: Esc and outside clicks do nothing; only the dialog's own buttons close it (sign-in codes). |
 | `read` | no | `boolean` | `false` | Reserve the body across a required read's loading, failure and ready states. |
 | `size` | no | `"md" \| "sm"` | `"md"` |  |
 

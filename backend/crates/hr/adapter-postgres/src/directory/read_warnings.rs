@@ -111,6 +111,7 @@ pub async fn current_warnings(
         .max(today_kst());
     let contracts = crate::contract::load_rows(tx, org, employee.id).await?;
     let contract = console_hr_domain::contract::in_force(&contracts, on);
+    let paid = contract.filter(|c| !console_hr_domain::contract::pay_undetermined(&c.terms));
     let pay: Option<(Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
         "SELECT employment_type, base_pay_won, pay_unit FROM employee_employment_profiles \
          WHERE org_id = $1 AND employee_id = $2",
@@ -120,7 +121,7 @@ pub async fn current_warnings(
     .fetch_optional(tx.as_mut())
     .await?;
     if let Some((Some(kind), wage, unit)) = pay {
-        let wage = wage.or_else(|| contract.map(|c| c.terms.wage_won));
+        let wage = wage.or_else(|| paid.map(|c| c.terms.wage_won));
         let unit = unit
             .map(|u| PayUnit::parse(&u))
             .transpose()?

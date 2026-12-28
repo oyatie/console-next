@@ -195,7 +195,7 @@ impl HrService {
                 rehire_in_tx(tx.as_mut(), write, request.org_unit_id, hired)
                     .await
                     .map_err(HrError::from_kernel)?;
-                create_rehire_profile::write(tx, (org_uuid, *actor.as_uuid(), employee_id), &request, head.has_typed_profile, &hash)
+                create_rehire_profile::write(tx, &principal, employee_id, &request, head.has_typed_profile, &hash)
                     .await?;
                 let effective = if pre_hire { &today } else { &request.hire_date };
                 record_rehire_event(tx, org_uuid, actor, employee_id, &head, &period, effective)

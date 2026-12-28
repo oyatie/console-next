@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Link } from "@tanstack/react-router";
 import type { GoLivePreview } from "@console/api/pending";
+import { AccountFactLists } from "../../../reference/authz/ui/account-facts";
 import { Chip } from "../../../ui/chip";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
@@ -37,7 +38,6 @@ export function GoLiveDetails({ p, changed = [] }: { p: GoLivePreview; changed?:
       <SectionHead level={2} id="setup-roles">{t(p.phase === "OPERATING" ? "setup.receipt.roles" : "setup.golive.details.roles")}{mark("roles_becoming_active")}</SectionHead>
       <KeyValue items={[
         { key: "grants", label: t("setup.golive.details.role"), value: p.roles_becoming_active.length ? grantsSummary : `${grantsSummary} · ${t("setup.golive.details.noPrepared")}` },
-        { key: "accounts", label: t("setup.golive.details.holders"), value: t("setup.golive.details.accounts", { invited: p.facts.hr_accounts_invited, enrolled: p.facts.hr_accounts_enrolled }) },
       ]} />
       {p.roles_becoming_active.length > 0 && <Table label={t(p.phase === "OPERATING" ? "setup.receipt.roles" : "setup.golive.details.roles")} rows={p.roles_becoming_active} rowId={(r) => `${r.role_id}:${r.scope_kind}:${r.scope_id}`} columns={[
         { header: t("setup.golive.details.role"), cell: (r) => r.role },
@@ -45,9 +45,7 @@ export function GoLiveDetails({ p, changed = [] }: { p: GoLivePreview; changed?:
         { header: t("setup.golive.details.scope"), cell: (r) => r.scope_kind === "TENANT" ? t("setup.golive.details.all") : r.scope },
       ]} />}
       {mark("access_admin_holders")}<Accounts title={t("setup.golive.details.accessAdmins")} rows={p.access_admin_holders} />
-      {(p.hr_accounts_with_no_grant.length > 0 || changed.includes("hr_accounts_with_no_grant")) && (
-        <>{mark("hr_accounts_with_no_grant")}<Accounts title={t("setup.golive.details.noGrant")} rows={p.hr_accounts_with_no_grant} /></>
-      )}
+      {mark("account_facts")}{p.account_facts && <AccountFactLists facts={p.account_facts} />}
     </section>
   </>;
 }

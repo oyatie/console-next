@@ -2,10 +2,13 @@
 use super::{CaseItem, CaseItemPage, CaseItemQuery, LifecycleCase};
 use crate::{
     HrError, HrService,
-    authz::{Tier, hr_reach_in, out_of_scope},
+    authz::{HrCaseFacts, Tier, hr_reach_in, out_of_scope},
 };
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
-use console_platform_authz::{Feature, Principal};
+use console_platform_authz::{
+    Feature, Principal,
+    access::exit::{ExitPart, REASON_READERS},
+};
 use console_platform_db::with_audits;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
@@ -59,7 +62,7 @@ async fn read(
     if !super::access::may(tx, p, Feature::EmployeeDirectoryRead, id).await? {
         return Err(out_of_scope(p, Feature::EmployeeDirectoryRead));
     }
-    Ok(LifecycleCase {
+    let mut case = LifecycleCase {
         id,
         employee_id: employee,
         kind: row.try_get("kind")?,
@@ -71,7 +74,52 @@ async fn read(
         cancellation_reason: row.try_get("cancellation_reason")?,
         version: row.try_get("version")?,
         items: items(tx, p, id).await?,
-    })
+    };
+    let (part, own) = if case.kind == "EXIT" {
+        exit_part(tx, p, id, employee).await?
+    } else {
+        let whole = ExitPart {
+            reason: true,
+            words: true,
+            notice: true,
+        };
+        (whole, false)
+    };
+    if !part.words {
+        case.cancellation_reason = None;
+    }
+    if !part.reason {
+        let mut kept = Vec::with_capacity(case.items.len());
+        for item in case.items {
+            if !item.tells_reason
+                || (!own
+                    && super::write::holds_owner(tx, p, id, item.owner_line.as_deref()).await?)
+            {
+                kept.push(item);
+            }
+        }
+        case.items = kept;
+    }
+    Ok(case)
+}
+
+/// What `p` reads of this exit, and whether it is their own; the case keeps the unit of its event after the person moves.
+async fn exit_part(
+    tx: &mut Transaction<'_, Postgres>,
+    p: &Principal,
+    id: Uuid,
+    employee: Uuid,
+) -> Result<(ExitPart, bool), HrError> {
+    let own = HrCaseFacts::load(tx, *p.user_id.as_uuid(), &[employee]).await?;
+    let mut held = Vec::with_capacity(REASON_READERS.len());
+    for feature in REASON_READERS {
+        if super::access::may(tx, p, feature, id).await? {
+            held.push(feature);
+        }
+    }
+    let own = own.is_own(employee);
+    let part = ExitPart::decide(own, |feature| held.contains(&feature));
+    Ok((part, own))
 }
 
 async fn items(
@@ -86,7 +134,7 @@ async fn items(
       CASE WHEN i.due_disposition<>'UNKNOWN' THEN (i.due_date-local.today)::bigint END AS due_in_days,\
       i.due_disposition,i.due_rule_ref,i.opens_rule_ref,\
       i.due_basis||jsonb_build_object('instrument',t.instrument_ko,'article',t.article_ko,'legal_review_required',i.legal AND COALESCE(s.recording_held,ct.release_disposition='HOLD')) AS basis,\
-      i.blocks_close,i.observed_ref,i.exception_id,CASE WHEN filing.listed THEN i.filing_obligation_id END AS filing_obligation_id,i.version \
+      i.blocks_close,i.observed_ref,i.exception_id,CASE WHEN filing.listed THEN i.filing_obligation_id END AS filing_obligation_id,i.version,t.variants IS NOT NULL AS tells_reason \
       FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id \
       JOIN case_templates ct ON ct.template_key=c.template_key AND ct.version=c.template_version \
       LEFT JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND t.item_key=i.item_key \

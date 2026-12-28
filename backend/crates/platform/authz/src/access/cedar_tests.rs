@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The compile's validation memo: a role line validated once is not validated
-//! again, and a level the domain does not offer is still refused.
+//! again, and a level the domain does not offer is still refused. And whom a line lets its holder name.
 
 use super::catalog::{Domain, Level};
-use super::cedar::{AccessEngineError, AccessSlice};
+use super::cedar::{AccessEngineError, AccessSlice, PAST_PEOPLE_NAMES, PEOPLE_NAMES};
 use super::model::RoleLine;
 use super::tests::{Tree, all_grant, allows, line, subject, tree};
 use crate::Feature;
@@ -100,4 +100,31 @@ fn a_level_the_domain_does_not_offer_is_refused_even_after_its_domain_validated(
             Err(AccessEngineError::Compile(_))
         ));
     }
+}
+
+#[test]
+fn a_line_about_people_names_them_at_its_own_scope_only() {
+    let t = tree();
+    for (domain, level, after_exit) in [
+        (Domain::Exit, Level::Edit, true),
+        (Domain::Bank, Level::Export, true),
+        (Domain::Appointment, Level::Edit, false),
+    ] {
+        let named = all_grant(t.wp_a1(), vec![line(domain, &[level])]);
+        let wide = all_grant(t.tenant(), vec![line(Domain::Attendance, &[Level::View])]);
+        let slice = AccessSlice::compile(&subject(&t, false, vec![named, wide])).expect("compiles");
+        for at in [t.wp_a1(), t.dept_a1()] {
+            assert!(allows(&slice, PEOPLE_NAMES, &at), "{domain:?}");
+            assert_eq!(allows(&slice, PAST_PEOPLE_NAMES, &at), after_exit);
+        }
+        assert!(!allows(&slice, PEOPLE_NAMES, &t.le(t.le_a)), "{domain:?}");
+        assert!(!allows(
+            &slice,
+            Feature::EmployeeDirectoryRead.as_str(),
+            &t.wp_a1()
+        ));
+    }
+    let reads = all_grant(t.tenant(), vec![line(Domain::Appointment, &[Level::View])]);
+    let slice = AccessSlice::compile(&subject(&t, false, vec![reads])).expect("compiles");
+    assert!(!allows(&slice, PEOPLE_NAMES, &t.tenant()));
 }

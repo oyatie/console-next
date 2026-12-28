@@ -4,7 +4,8 @@ import { api, configure, interactionHeaders, lastTouch, session } from "@console
 import { ACTIVITY_REPORT_MS, idleCutoff, lastActive, noAnswer, watchSession } from "./idle";
 import { registerDraft } from "../lib/react/draft-owner";
 import { draftKey, readDraft, syncDraftPrincipal } from "../lib/react/use-draft";
-import { readRecentDestinations, recordRecentDestination } from "../shell/recent-destinations";
+import { readRecentDestinations } from "../shell/recent-destinations";
+import { recordRecentDestination } from "../shell/record-destination";
 
 const MIN = 60_000;
 const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub, org: "o1", roles: ["HR_ADMIN"], platform: false, read_only: false })).replace(/=+$/, "")}.s`;

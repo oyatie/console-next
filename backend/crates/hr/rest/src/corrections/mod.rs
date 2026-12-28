@@ -18,6 +18,7 @@ use console_hr_adapter_postgres::corrections::read::{
     EmployeeCorrectionPage, EmployeeCorrectionsQuery,
 };
 use console_hr_adapter_postgres::corrections::{CorrectEmployeeRequest, CorrectionOutcome};
+use console_hr_adapter_postgres::pay_right::is_pay_field;
 use console_hr_adapter_postgres::registration_void::ends::EmployeeEndOptions;
 use console_hr_adapter_postgres::registration_void::list::VoidedEmployee;
 use console_hr_adapter_postgres::registration_void::{
@@ -123,10 +124,11 @@ async fn correct(
     Path(id): Path<Uuid>,
     Json(body): Json<CorrectEmployeeRequest>,
 ) -> Result<(StatusCode, Json<CorrectionOutcome>), HrApiError> {
-    let holders = holders::second_person_context(
+    let holders = holders::correction_holders(
         &state.hr,
         &principal,
         approval_class(ChangeRequestKind::ProfileCorrection)?,
+        body.changes.keys().any(|field| is_pay_field(field)),
     )
     .await?;
     let outcome = state

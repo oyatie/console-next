@@ -25,7 +25,7 @@ description: 'Remove a tenant organization. Platform-super-admin (vendor tier) O
   is ARCHIVED, so an active tenant can never be force-wiped by a single call; archive it (reversible) first.
 
 
-  Both paths delete in one transaction and preserve the tenant''s immutable audit trail (re-homed to the platform sentinel).
+  Both paths delete in one transaction and preserve the tenant''s immutable audit trail (kept under the id of the removed tenant).
   The force path also requires an enrolled passkey (403 passkey_required) and a fresh `step_up` assertion of it in
   the body (401 without one or when it fails).'
 security:

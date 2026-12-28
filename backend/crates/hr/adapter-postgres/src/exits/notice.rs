@@ -85,22 +85,3 @@ pub(super) async fn save_facts(
         .await?;
     Ok(())
 }
-
-/// Leave health facts and notice evidence reach only a scoped HR actor.
-pub(super) fn mask_for_reader(
-    case: &mut super::types::EmployeeExitCaseResponse,
-    principal: &console_platform_authz::Principal,
-) {
-    use console_platform_authz::Feature;
-    let may_read = [Feature::EmployeeDirectoryManage, Feature::ExitCaseHrConfirm]
-        .iter()
-        .any(|feature| {
-            crate::authz::authorize_hr_scoped_write(principal, *feature, case.branch_id).is_ok()
-        });
-    if !may_read {
-        case.protected_periods.clear();
-        case.dismissal_notice = None;
-        case.notice_disposition = None;
-        case.notice_pay = None;
-    }
-}

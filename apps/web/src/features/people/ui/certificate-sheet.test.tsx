@@ -39,7 +39,7 @@ vi.mock("../../../ui/sheet/sheet", () => ({ Sheet: ({ children, notice, actions 
 vi.mock("./card-who", () => ({ Who: () => null }));
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => { state.fresh = true; state.success = true; state.manage = undefined; state.entities = ["company"]; state.reason = null; state.error = null; state.reads = []; });
-const c = { e: { id: "person", legal_entity_id: "company", status: "ACTIVE" }, place: { entity: "회사" } } as ComponentProps<typeof CertificateSheet>["c"];
+const c = { e: { id: "person", legal_entity_id: "company", status: "ACTIVE" }, d: {}, place: { entity: "회사" } } as ComponentProps<typeof CertificateSheet>["c"];
 const renderSheet = () => renderToStaticMarkup(<CertificateSheet c={c} onClose={() => {}} />);
 const remedy = () => `data-to="/people/certificates" data-hash="certificate-settings">${t("empDoc.certificate.settings")}</span>`;
 
@@ -69,6 +69,15 @@ test("cached settings cannot unlock entry before a fresh answer", () => {
   const markup = renderSheet();
   expect(markup).not.toContain('role="radio"');
   expect(markup).not.toContain(t("empDoc.certificate.purpose"));
+});
+
+test("a reader the wage is withheld from cannot put it on a certificate", () => {
+  const wage = t("empDoc.cert.item.wage");
+  expect(renderSheet()).not.toContain(t("facts.pay.withheld"));
+  const closed = { ...c, d: { employment: { pay_withheld: true } } } as typeof c;
+  const markup = renderToStaticMarkup(<CertificateSheet c={closed} onClose={() => {}} />);
+  expect(markup).toContain(`${wage} · ${t("facts.pay.withheld")}`);
+  expect(markup.match(/type="checkbox"/g)?.length).toBe(renderSheet().match(/type="checkbox"/g)!.length - 1);
 });
 
 test("configured legal entity admits the issuance form", () => {

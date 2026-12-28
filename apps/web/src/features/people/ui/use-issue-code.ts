@@ -2,7 +2,7 @@ import type { components } from "@console/api/schema";
 import { useCommand } from "../../../lib/react/command";
 import { issueSignInCode } from "../api";
 
-/** A one-time code to hand over: a first sign-in (invite) or the sign-in after a passkey reset. */
+/** A sign-in code to hand over: a first sign-in (invite) or the sign-in after a passkey reset. */
 export type Issued = components["schemas"]["AdminIssueOtpResponse"] & {
   name: string;
   userId: string;
