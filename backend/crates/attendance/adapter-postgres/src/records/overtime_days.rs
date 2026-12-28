@@ -136,12 +136,16 @@ impl Read {
     fn taken_back(&self, seen: &OvertimeDay, day: &Evaluated) -> Option<Vec<Decision>> {
         let mut left = seen.minutes;
         let mut back = Vec::new();
+        // Hours typed over a day decided by clock times keep those decisions, counted by their
+        // length up to the overtime typed: all that count on the day are taken back together.
+        let whole = day.declared && seen.minutes == day.recognition.post_approved;
         for row in self.in_force.get(&(seen.employee_id, seen.work_date))? {
-            if left == 0 {
+            if left == 0 && !whole {
                 break;
             }
             let window = row.from_minutes.zip(row.to_minutes);
             let counted: i32 = match window {
+                Some((from, to)) if day.declared => to - from,
                 Some((from, to)) => windows(day, &[IntervalReason::PostApprovedOvertime])
                     .map(|(start, end)| (end.min(to) - start.max(from)).max(0))
                     .sum(),
@@ -151,7 +155,8 @@ impl Read {
             if counted == 0 {
                 continue;
             }
-            left = left.checked_sub(u32::try_from(counted).ok()?)?;
+            let counted = u32::try_from(counted).ok()?;
+            left = left.checked_sub(counted).or_else(|| whole.then_some(0))?;
             back.push(Decision {
                 window,
                 minutes: row.minutes,

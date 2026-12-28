@@ -350,3 +350,47 @@ async fn the_undo_after_a_correction_names_the_corrected_record(owner: PgPool) {
     );
     assert_eq!(day(&w, 0, WED).await.0, 180);
 }
+
+/// Approved by the clock, then corrected to typed hours: the approval counts on, so the day still
+/// offers to take it back, and that works however much of it the typed overtime uses.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_approval_by_the_clock_is_taken_back_from_a_day_typed_as_hours_since(owner: PgPool) {
+    let w = world(owner).await;
+    type_in(&w, &[(0, TUE, "8-20"), (0, WED, "8-20")]).await;
+    let days = seen(&w, &[(0, TUE), (0, WED)]).await;
+    decide(&w, false, &days).await.unwrap();
+    let corrected = [(TUE, "8h+4"), (WED, "8h+1")].iter().zip(&days);
+    let cells = corrected.map(|((date, value), was)| {
+        let mut typed = cell(&w, 0, *date, value);
+        typed.base_entry_id = Some(was.entry_id);
+        typed
+    });
+    let cells = cells.collect();
+    w.store
+        .save_entries(&w.hr(), &key(), save(cells))
+        .await
+        .unwrap();
+    let mut now = seen(&w, &[(0, TUE), (0, WED)]).await;
+    for (day_now, counted) in now.iter_mut().zip([180, 60]) {
+        assert_eq!(day(&w, 0, day_now.work_date).await.1, counted);
+        day_now.minutes = counted;
+    }
+    assert_eq!(decide(&w, true, &now).await.unwrap(), receipt(2, 240));
+    assert_eq!(day(&w, 0, TUE).await.0, 240);
+    assert_eq!(day(&w, 0, WED).await.0, 60);
+}
+
+/// Hours typed by an approver are approved as typed, but never over a refusal.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_approver_who_types_over_a_refusal_approves_nothing(owner: PgPool) {
+    let w = world(owner).await;
+    is_the_second_person(&w).await;
+    refuse(&w, WED, 1080, 1140).await;
+    let cells = vec![cell(&w, 0, WED, "8h+3")];
+    w.store
+        .save_entries_approving(&w.hr(), &key(), save(cells), allow)
+        .await
+        .unwrap();
+    let (open, approved, _, _) = day(&w, 0, WED).await;
+    assert_eq!((open, approved), (180, 0));
+}

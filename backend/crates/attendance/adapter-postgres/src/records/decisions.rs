@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Bounded, tenant-scoped attendance evidence for recognition reads and previews.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use console_attendance_application::overtime::OvertimeEvidenceKind;
 use console_attendance_application::records_read::EntryRead;
@@ -36,6 +36,29 @@ pub(crate) struct DayRecords {
     /// Person-days off work by approved full-day leave or a leave of absence: no record is owed on them.
     pub off_work: HashMap<(Uuid, Date), OffWork>,
     pub half_leave: HashMap<(Uuid, Date), Vec<HalfLeave>>,
+}
+
+/// The person-days with overtime refused before it was worked, while the refusal stands.
+pub(super) async fn refused_days(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    people: &[Uuid],
+    (first, last): (Date, Date),
+) -> Result<HashSet<(Uuid, Date)>, sqlx::Error> {
+    let days: Vec<(Uuid, Date)> = sqlx::query_as(
+        "SELECT DISTINCT a.employee_id, a.work_date FROM attendance_overtime_approvals a \
+         WHERE a.org_id = $1 AND a.employee_id = ANY($2) AND a.work_date BETWEEN $3 AND $4 \
+           AND a.decision_kind = 'PRIOR_REJECTED' AND a.cancels_id IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM attendance_overtime_approvals c \
+                           WHERE c.org_id = a.org_id AND c.cancels_id = a.id)",
+    )
+    .bind(org)
+    .bind(people)
+    .bind(first)
+    .bind(last)
+    .fetch_all(tx.as_mut())
+    .await?;
+    Ok(days.into_iter().collect())
 }
 
 impl DayRecords {
