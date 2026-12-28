@@ -182,6 +182,7 @@ async fn somebody_who_also_works_elsewhere_is_seen_and_left_to_the_whole_company
     for (method, path, body) in [
         ("PATCH", one.clone(), json!({ "employee_id": null })),
         ("PATCH", one.clone(), json!({ "display_name": "Other" })),
+        ("PATCH", one.clone(), json!({ "phone": "010-0000-0001" })),
         ("POST", format!("{one}/sign-in-id"), rename),
         ("POST", format!("{one}/deactivate"), json!({})),
     ] {

@@ -22,7 +22,7 @@ vi.mock("@tanstack/react-router", async original => ({
 // Only the head's slots: the list's own read state never gates what is drawn here (the page's read failure is told once,
 // while the head keeps its controls and their reads).
 vi.mock("../../../ui/patterns/list-record", () => ({
-  ListRecord: ({ head, find, tools, rail, indexBar, notes, list, foot }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><nav>{indexBar}</nav><div>{notes}</div><section>{list}</section><footer>{foot}</footer></>,
+  ListRecord: ({ head, find, tools, rail, indexBar, notes, list, foot, overlays }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><nav>{indexBar}</nav><div>{notes}</div><section>{list}</section><footer>{foot}</footer>{overlays}</>,
 }));
 vi.mock("../../../reference/bulk-job/ui/bulk-job-strip", () => ({
   BulkJobStrip: ({ of, offered }: { of: { act: string }; offered: boolean }) => <i data-strip={of.act} data-offered={String(offered)} />,
