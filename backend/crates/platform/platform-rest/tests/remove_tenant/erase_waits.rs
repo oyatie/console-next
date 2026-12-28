@@ -87,7 +87,11 @@ async fn a_hold_or_a_kept_record_makes_an_approved_erasure_wait_and_is_named(own
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(told().await, (true, None, Some(until)));
+    assert_eq!(
+        told().await,
+        (true, None, Some(until - Duration::days(1))),
+        "the last day it is kept"
+    );
     assert_eq!(run_due(&h).await, 0);
     assert_eq!(failure(&h, org).await, None, "a kept record is no failure");
     assert_eq!(overdue(&h).await, Vec::<Uuid>::new());

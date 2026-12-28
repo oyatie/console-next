@@ -195,6 +195,19 @@ async fn a_company_with_a_row_in_every_table_is_erased_and_no_other_company_chan
             "principal_kind": "VENDOR", "erased": true, "state": "retired", "credentials": 0,
         })
     );
+
+    // The other company leaves later, and what the emptied account did there is not one of our operators' acts.
+    archive_org(&service, &token, staying).await;
+    erase::due(&owner, staying, *admin.as_uuid()).await;
+    assert_eq!(run_due(&h).await, 1);
+    assert!(!org_exists(&owner, staying).await);
+    let acts: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT actor FROM audit_events WHERE action = 'platform.tenant.operator_act'",
+    )
+    .fetch_all(&owner)
+    .await
+    .unwrap();
+    assert_eq!(acts, [*admin.as_uuid()]);
 }
 
 /// The sweep reaches tables with an org_id only, so nothing else may hold on to a company's rows.

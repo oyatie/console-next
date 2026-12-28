@@ -43,10 +43,12 @@ REVOKE ALL ON FUNCTION tenant_erase_ends_on_return() FROM PUBLIC;
 CREATE TRIGGER trg_tenant_erase_ends_on_return AFTER UPDATE OF status ON organizations
     FOR EACH ROW WHEN (OLD.status = 'ARCHIVED' AND NEW.status <> 'ARCHIVED') EXECUTE FUNCTION tenant_erase_ends_on_return();
 
--- Each erased entry looks for the entries that supersede it; without this index that is a scan per entry.
+-- Each erased entry looks for the entries that supersede it, and each account for the notifications it
+-- resolved; without these indexes that is a scan per entry and per account.
 CREATE INDEX attendance_entries_supersedes_idx ON attendance_entries (supersedes_id, org_id)
     WHERE supersedes_id IS NOT NULL;
 CREATE INDEX attendance_entries_created_by_idx ON attendance_entries (created_by, org_id);
+CREATE INDEX notifications_resolved_by_idx ON notifications (resolved_by, org_id) WHERE resolved_by IS NOT NULL;
 
 -- A record keeps the account it names when that account's company is erased: the row is hash-chained
 -- and can belong to another company. A new record still has to name an existing account.
@@ -201,7 +203,7 @@ BEGIN
                 'target_id', a.target_id, 'path', a.after_snap -> 'path')),
             a.trace_id, a.span_id, a.occurred_at, a.principal_type, a.actor_kind, a.source, a.outcome
       FROM audit_events a JOIN users u ON u.id = a.actor
-     WHERE a.org_id = p_id AND u.org_id = '00000000-0000-0000-0000-00000000face';
+     WHERE a.org_id = p_id AND u.org_id = '00000000-0000-0000-0000-00000000face' AND u.erased_at IS NULL;
     EXECUTE 'WITH ' || deletes
         || $sql$, emptied AS (UPDATE users SET org_id = '00000000-0000-0000-0000-00000000face', display_name = '-',
                  phone = NULL, roles = '{}', team = NULL, is_active = false, is_org_lead = false, is_tenant_ops = false,
@@ -278,7 +280,7 @@ CREATE FUNCTION platform_tenant_preservation(p_id UUID) RETURNS TABLE(hold_reaso
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp SET row_security = off ROWS 1 AS $$
     (SELECT reason, NULL::date FROM docs_evidence_legal_holds WHERE org_id = p_id AND status = 'ACTIVE' ORDER BY applied_at LIMIT 1)
     UNION ALL
-    (SELECT NULL, CASE WHEN NOT legal_hold THEN retention_until END FROM object_lifecycles
+    (SELECT NULL, CASE WHEN NOT legal_hold THEN retention_until - 1 END FROM object_lifecycles
       WHERE org_id = p_id AND object_type = 'support_ticket'
         AND (legal_hold OR retention_until > (statement_timestamp() AT TIME ZONE 'Asia/Seoul')::date)
       ORDER BY legal_hold DESC, retention_until DESC LIMIT 1)

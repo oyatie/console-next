@@ -223,7 +223,7 @@ crates/platform/jobs/src/lib.rs	1468
 crates/platform/jobs/src/soak.rs	742
 crates/platform/jobs/tests/apalis_schema_contract.rs	957
 crates/platform/platform-rest/tests/platform_groups.rs	374
-crates/platform/platform-rest/tests/remove_tenant.rs	896
+crates/platform/platform-rest/tests/remove_tenant.rs	894
 crates/platform/provisioning/tests/account_identity.rs	697
 crates/platform/provisioning/tests/account_locking.rs	676
 crates/platform/provisioning/tests/bootstrap_passkey.rs	690

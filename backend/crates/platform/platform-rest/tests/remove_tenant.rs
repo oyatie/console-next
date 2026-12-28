@@ -953,12 +953,7 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
     let kept_before = erase::audits_without_company(&owner_pool).await;
 
     erase::due(&owner_pool, org_a, *admin.as_uuid()).await;
-    let erased = sqlx::query_scalar::<_, i64>(
-        "SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())",
-    )
-    .fetch_one(&harness.force_pool)
-    .await
-    .unwrap();
+    let erased = erase::due_erase::run_due(&harness).await;
     assert_eq!(erased, 1);
 
     // Org A is GONE: the org row and every touched table.

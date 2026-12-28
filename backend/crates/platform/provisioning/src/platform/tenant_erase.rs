@@ -3,7 +3,7 @@
 use super::ops_recovery_store::arm;
 use crate::{
     OpsRecoveryActor, OverdueTenantErase, PlatformProvisioner, ProvisioningError,
-    TenantEraseCommand as Command, TenantEraseRead, TenantEraseRequest,
+    TenantEraseCommand as Command, TenantEraseRead, TenantEraseRequest, erasure_start,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_platform_db::{insert_audit_event, settings_read::resolve_in_tx};
@@ -189,7 +189,7 @@ impl PlatformProvisioner {
                     }
                     let hours = cooling(tx, now).await?;
                     sqlx::query("UPDATE tenant_erase_requests SET approved_by=$2,approved_at=$3,cooling_until=$4,approve_assertion=$5 WHERE id=$1")
-                        .bind(id).bind(actor.user.as_uuid()).bind(now).bind(now+Duration::hours(hours)).bind(actor.assertion).execute(tx.as_mut()).await?;
+                        .bind(id).bind(actor.user.as_uuid()).bind(now).bind(erasure_start(now+Duration::hours(hours))).bind(actor.assertion).execute(tx.as_mut()).await?;
                 } else {
                     sqlx::query("UPDATE tenant_erase_requests SET cancelled_by=$2,cancelled_at=$3 WHERE id=$1")
                         .bind(id).bind(actor.user.as_uuid()).bind(now).execute(tx.as_mut()).await?;
