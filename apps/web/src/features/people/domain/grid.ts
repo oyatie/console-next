@@ -122,8 +122,10 @@ export function rowState(cells: readonly Cell[], current: readonly string[], typ
   return { changed, errors, emptied };
 }
 
+/** The editor's own row: held for somebody else, never an error of theirs to fix. */
+export const ownHeld = (r: { code?: string | null }) => r.code === "own_record_forbidden";
 /** Counts per column and per path from the server's preview (only fields whose value differs are listed). */
 export const previewCounts = (p: Preview) => {
   const cells = p.rows.flatMap((r) => (r.outcome === "REFUSED" ? [] : r.fields));
-  return { people: p.rows.filter((r) => r.outcome === "CHANGE" || r.outcome === "PENDING").length, cells: cells.length, now: cells.filter((f) => f.path !== "SECOND_PERSON").length, second: cells.filter((f) => f.path === "SECOND_PERSON").length, emptied: cells.filter((f) => f.after === null).length, refused: p.rows.filter((r) => r.outcome === "REFUSED").length };
+  return { people: p.rows.filter((r) => r.outcome === "CHANGE" || r.outcome === "PENDING").length, cells: cells.length, now: cells.filter((f) => f.path !== "SECOND_PERSON").length, second: cells.filter((f) => f.path === "SECOND_PERSON").length, emptied: cells.filter((f) => f.after === null).length, refused: p.rows.filter((r) => r.outcome === "REFUSED" && !ownHeld(r)).length };
 };
