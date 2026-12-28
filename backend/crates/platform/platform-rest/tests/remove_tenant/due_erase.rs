@@ -3,7 +3,7 @@
 use super::every_table_erase::admin_of;
 use super::*;
 
-pub(super) async fn run_due(h: &Harness) -> i64 {
+pub(crate) async fn run_due(h: &Harness) -> i64 {
     PlatformProvisioner::run_due_tenant_erases(&h.force_pool)
         .await
         .unwrap()

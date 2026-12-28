@@ -2,6 +2,7 @@
 //! What ends an approval, what makes a due erasure wait, and how long one may take.
 use super::due_erase::{an_hour_later, failure, run_due};
 use super::*;
+use time::Date;
 
 /// An archived company whose erasure two operators asked for and whose waiting time is over.
 async fn due_company(owner: &PgPool, h: &Harness, admin: UserId, slug: &str) -> Uuid {
