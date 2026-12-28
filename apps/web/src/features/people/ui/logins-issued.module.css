@@ -7,7 +7,7 @@
   /* Each team's pile starts on a sheet of its own. */
   .slips > section { display: grid; grid-template-columns: 1fr 1fr; }
   .slips > section + section { break-before: page; }
-  .slips h2 { grid-column: 1 / -1; }
+  .slips h2 { grid-column: 1 / -1; margin: 0; }
   /* Slips are cut apart, never across one, and lie edge to edge. */
   .slips article { break-inside: avoid; box-shadow: none; }
   .slip { display: flex; justify-content: space-between; gap: var(--space-3); }

@@ -6,6 +6,7 @@ import { t } from "@console/i18n";
 import { QueryState } from "../../../lib/react/query-state";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
+import { Card } from "../../../ui/card/card";
 import { Muted } from "../../../ui/muted/muted";
 import { Page } from "../../../ui/page/page";
 import { personNameQuery } from "../api";
@@ -33,9 +34,9 @@ export function PersonWork({ id, refused }: { id: string; refused: ReactNode }) 
     <Page floorplan="P-02" head={{ title: person.name, titleId: "person", crumbs: <CardTrail />, meta: <>{person.employee_number && <bdi className="code">{person.employee_number}</bdi>} {namePlace(person)}</> }}>
       {exits && <ExitCases employee={{ id: person.id, name: person.name, employee_number: person.employee_number ?? undefined, org_unit: person.org_unit ?? undefined }} act={act} />}
       {bank.readable && (
-        <section className="card panel" aria-label={t("identifiers.bank.field")}>
+        <Card label={t("identifiers.bank.field")}>
           <BankAccountField employeeId={person.id} who={person.name} />
-        </section>
+        </Card>
       )}
       {!exits && !bank.readable && <Muted>{t("people.names.appointment")}</Muted>}
     </Page>
