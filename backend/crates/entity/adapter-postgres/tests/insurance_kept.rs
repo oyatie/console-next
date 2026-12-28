@@ -244,11 +244,18 @@ async fn insurance_started_again_takes_nothing_over_from_the_one_that_ended(owne
 
 /// Rates and numbers are entered ahead, and corrected back: neither closes the insurance to the next change.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_change_dated_later_or_earlier_leaves_the_next_one_open(owner: PgPool) {
+async fn a_change_dated_earlier_leaves_the_next_one_open(owner: PgPool) {
     let (w, _) = joint_site(owner).await;
     let number = |n: &str| json!([{ "insurer": "NPS", "mgmt_no": n }]);
     w.change("2026-06-01", number("12345678902")).await.unwrap();
     w.change("2026-03-02", number("12345678903")).await.unwrap();
+    w.change("2026-06-01", number("12345678904")).await.unwrap();
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_planned_for_later_leaves_the_next_one_open(owner: PgPool) {
+    let (w, _) = joint_site(owner).await;
+    let number = |n: &str| json!([{ "insurer": "NPS", "mgmt_no": n }]);
     w.change("2099-01-01", number("12345678904")).await.unwrap();
     w.change("2098-01-01", number("12345678905")).await.unwrap();
     w.change("2026-06-01", number("12345678906")).await.unwrap();

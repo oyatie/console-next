@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { browserTestOptimizeDeps } from "../../../lib/browser-test";
@@ -309,7 +310,7 @@ test("a change dated on a scheduled one builds on it and names the newest versio
 test("a corrected insurance number goes alone, on the newest change, beside what is planned", async () => {
   const dialog = await openSheet("insurance&setup=0");
   const planned = dialog.getByLabel(t("entityRecord.history.scheduledWhat"));
-  expect(await planned.getByRole("term").textContent()).toBe(t("workplace.edit.insuranceFrom", { date: "2027-01-01", insurer: label(INSURER, "EI") }));
+  expect(await planned.getByRole("term").textContent()).toBe(t("workplace.edit.insuranceFrom", { date: fmtDate("2027-01-01"), insurer: label(INSURER, "EI") }));
   expect(await planned.getByRole("definition").textContent()).toBe(`${label(INSURANCE_STATUS, "ESTABLISHED")} · 123-45-67890-2`);
   const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
   await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
