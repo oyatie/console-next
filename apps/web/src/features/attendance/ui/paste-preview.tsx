@@ -56,8 +56,7 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
       open
       title={t("attendanceRecords.paste.preview.title")}
       onClose={onClose}
-      consequence={t("attendanceRecords.paste.preview.summary", { month, people: rows.length, cells, writable, locked: cells - writable })}
-      notice={plan.refusal && <p role="alert">{t(refusalKey[plan.refusal])}</p>}
+      consequence={plan.refusal ? <div role="alert">{t(refusalKey[plan.refusal])}</div> : t("attendanceRecords.paste.preview.summary", { month, people: rows.length, cells, writable, locked: cells - writable })}
       actions={
         <>
           <Button onClick={onClose}>{t("attendance.close")}</Button>

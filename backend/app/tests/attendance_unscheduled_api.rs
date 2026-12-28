@@ -10,6 +10,8 @@ use sqlx::PgPool;
 mod places;
 #[path = "support/http.rs"]
 mod support;
+#[path = "attendance_unscheduled_api/ungranted.rs"]
+mod ungranted;
 use support::{ctx, employee_body, structure, tenant};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -298,21 +300,4 @@ async fn day_board_rest_filters_a_mixed_group_only_when_requested(pool: PgPool) 
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
     assert!(denied.get("issue_groups").is_none());
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn day_board_refuses_ungranted_read_without_aggregate_disclosure(pool: PgPool) {
-    let (org, user) = tenant(&pool, &["MEMBER"]).await;
-    let member = ctx(&pool, org, user, &["MEMBER"], None).await;
-    let (status, body) = member
-        .call(
-            "GET",
-            "/api/v1/attendance/days?date=2026-10-06&mark=NO_RECORD",
-            None,
-        )
-        .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert_eq!(body["error"]["code"], "forbidden");
-    assert!(body.get("issue_groups").is_none());
-    assert!(body.get("ledger").is_none());
 }
