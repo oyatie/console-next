@@ -38132,6 +38132,7 @@ export interface components {
             mail_address?: components["schemas"]["KrAddress"] | null;
             /** Format: date */
             opened_on?: string | null;
+            /** @description The workplace's own representative. Like `mobile` and `email`, null in every read for callers who may not change this workplace. */
             representative_name?: string | null;
             main_product?: string | null;
             phone?: components["schemas"]["FormattedValue"] | null;
