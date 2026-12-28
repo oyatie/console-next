@@ -95,7 +95,7 @@ test("a birth date recorded meanwhile is taken as recorded, and the one entered 
 });
 
 test("a contract whose wage the reader may not see asks for no wage and still checks the rest", () => {
-  const seen = { id: "c", kind: "FIXED_TERM", start_date: "2026-10-01", end_date: "2027-09-30", wage_won: null, pay_unit: null, pay_withheld: true, weekly_minutes: 2400, in_force: true, created_at: "2026-10-01T00:00:00Z" } as Contract;
+  const seen = { id: "c", kind: "FIXED_TERM", start_date: "2026-10-01", end_date: "2027-09-30", pay_withheld: true, weekly_minutes: 2400, in_force: true, created_at: "2026-10-01T00:00:00Z" } as Contract;
   const draft = draftOf(seen);
   expect(draft).toMatchObject({ wage: "", unit: null });
   expect(contractIssues(draft, false, true)).toEqual({});

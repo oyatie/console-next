@@ -95,7 +95,7 @@ export const workDays = (days: string) => (/^[1-7](?:\.0+)?$/.test(days.trim()) 
 /**
  * What stops a contract from being recorded, per field; an empty object records. `recorded`: the corrected row has a
  * working day, which a correction can change but not clear (the server keeps it when none is stated). `payClosed`: the
- * form does not ask for a wage its reader may not see, and the server keeps the recorded one.
+ * form does not ask for a wage its reader may not change, and the server keeps the recorded one.
  */
 export function contractIssues(d: ContractDraft, recorded = false, payClosed = false): Partial<Record<keyof ContractDraft, ContractIssue>> {
   const out: Partial<Record<keyof ContractDraft, ContractIssue>> = {};

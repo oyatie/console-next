@@ -19,6 +19,7 @@ export const koFacts: Record<keyof typeof enFacts, string> = {
   "facts.basePay": "기본급",
   "facts.basePay.value": "{unit} {amount}원",
   "facts.basePay.locked": "기록된 기본급은 근로계약 정정으로 변경합니다.",
+  "facts.pay.undetermined": "급여 미정",
   "facts.pay.withheld": "급여 권한 필요",
   "facts.payUnit": "급여 단위",
   "facts.won": "원",

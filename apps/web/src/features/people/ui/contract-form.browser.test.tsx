@@ -97,7 +97,7 @@ test("amounts and hours typed or pasted in the form are sent at their own size, 
 });
 
 test("a correction by somebody who was not shown the wage neither asks for it nor sends it", async () => {
-  const l = await correct({ wage_won: null, pay_unit: null, pay_withheld: true });
+  const l = await correct({ wage_won: undefined, pay_unit: undefined, pay_withheld: true });
   const sent: Record<string, unknown>[] = [];
   await page.route("**/api/v1/employees/e-1/contracts", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: {} }); });
   expect(await page.getByLabel(l.wage, { exact: false }).count()).toBe(0);

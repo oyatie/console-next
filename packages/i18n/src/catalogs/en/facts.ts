@@ -17,6 +17,7 @@ export const enFacts = {
   "facts.basePay": "Base pay",
   "facts.basePay.value": "{unit} KRW {amount}",
   "facts.basePay.locked": "A recorded base pay changes through a contract correction.",
+  "facts.pay.undetermined": "Pay not set",
   "facts.pay.withheld": "Payroll permission required",
   "facts.payUnit": "Pay unit",
   "facts.won": "KRW",

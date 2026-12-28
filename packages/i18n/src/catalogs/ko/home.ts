@@ -74,6 +74,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.attention.overdue": "기한 지남",
   "home.inbox.aging": "{days, number}일째 대기",
   "home.inbox.action.contract": "계약 조건 확인",
+  "home.inbox.action.contractPay": "급여 입력",
   "home.inbox.action.register": "빠진 정보 입력",
   "home.inbox.reason.identifier_correction_waiting": "정정 요청을 검토하고 있습니다",
   "home.inbox.reason.identifier_correction_decide": "정정 요청 검토가 필요합니다",
