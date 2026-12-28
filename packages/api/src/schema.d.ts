@@ -4854,7 +4854,7 @@ export interface paths {
         };
         /**
          * The live entries of one personnel card section across the tenant (sheet export)
-         * @description One row per live entry with the bound employee of the lowest employee number, its entry id and version, in entry id order. The rows go back into the import sheet with entry_id and expected_version to correct or void entries in bulk. Takes org-wide employee_directory_manage and, as a download, org-wide excel_download. A restricted section (discipline, disability, veteran) is refused with 409 record_restricted_export_unavailable until the per-export approval tier exists. Each page is a download, so export_purpose is required and the page is logged (excel_export_logs and an employee.export access log event naming its employees and the row count); a refusal is logged as employee.export_refused, naming the section.
+         * @description One row per live entry with the bound employee of the lowest employee number, its entry id and version, in entry id order. The rows go back into the import sheet with entry_id and expected_version to correct or void entries in bulk. Takes org-wide employee_directory_manage and, as a download, org-wide excel_download. A restricted section (discipline, disability, veteran) is refused with 409 record_restricted_export_unavailable until the per-export approval tier exists. Each page is a download, so export_purpose is required and the page is logged (excel_export_logs and an employee.record.export access log event naming its employees and the row count); a refusal is logged as employee.record.export_refused, naming the section.
          */
         get: operations["listEmployeeRecordSheet"];
         put?: never;
@@ -47496,7 +47496,7 @@ export interface operations {
                 export_purpose?: "AUTHORITY_SUBMISSION" | "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
             };
             header?: {
-                /** @description A MobilePasskeyStepUpEnvelope as JSON, once per page, for the family section (401 step_up_required without it, 401 passkey_step_up_failed for a wrong or used one). Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three lines: employee-records, family and the export_purpose. The access log event records that it was given. */
+                /** @description A MobilePasskeyStepUpEnvelope as JSON for the family section (401 step_up_required without it, 401 passkey_step_up_failed for a wrong or used one). The first page uses it up; the pages after it carry the same one, for ten minutes. Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three lines: employee-records, family and the export_purpose. The access log event records that it was given. */
                 "X-Passkey-Assertion"?: string;
             };
             path: {
@@ -47519,6 +47519,15 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
+            /** @description export_busy; as many downloads as may run at once are running. Ask again in a few seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     applyEmployeeRecordImport: {
