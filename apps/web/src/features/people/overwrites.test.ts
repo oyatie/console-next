@@ -27,7 +27,8 @@ const write = (changes: Record<string, unknown>, actor_name: string) => {
   ledger.unshift(...Object.keys(changes).map((field) => ({ field, recorded_at: at(), actor_name })));
 };
 const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const refuse = (code: string) => answer(409, { error: { code, message: "" } });
+/** The server's plain refusal: who wrote last, and the keys of that audit line in place of the record's fields. */
+const refuse = (code: string) => answer(409, { error: { code, message: "", last_change: { actor_name: ledger[0]?.actor_name ?? null, actor_kind: "TENANT_USER", recorded_at: ledger[0]?.recorded_at ?? null, fields: ["applied", "pending", "reason_code"], audit_id: null, redacted: !ledger[0] } } });
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
@@ -166,13 +167,15 @@ test("the question says the field was changed only where that is known", async (
   expect(changedBy(await refusal(save(opened, { base_pay: 1 })))).toBe(t("empCard.conflict.head"));
 });
 
-test.each([["another field", { name_en: "Yi" }], ["the same field", { phone: "7503" }]])("while the ledger is closed, a colleague's change to %s stops the save and asks, naming nobody; read again, it is saved", async (_, theirs) => {
+test.each([["another field", { name_en: "Yi" }], ["the same field", { phone: "7503" }]])("while the ledger is closed, a colleague's change to %s stops the save and asks, naming who and not which field; read again, it is saved", async (_, theirs) => {
   released = false;
   const opened = at();
   write(theirs, COLLEAGUE);
   const e = await refusal(save(opened, { phone: "7403" }));
   expect(isStale(e)).toBe(true);
-  expect(conflictHead(e, "Phone")).toBe(t("empCard.conflict.head"));
+  const told = t("empCard.conflict.headOf", { actor: COLLEAGUE, at: fmtDateTime(at()) });
+  expect(conflictHead(e, "Phone")).toBe(told);
+  expect(changedBy(e)).toBe(told);
   expect(record).toMatchObject({ phone: "7000", ...theirs });
   expect(attempts).toHaveLength(1);
   await save(at(), { phone: "7403" });

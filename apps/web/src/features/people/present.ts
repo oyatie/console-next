@@ -24,17 +24,19 @@ export const accountRefusal = (code: string) => {
   const id = `accounts.code.${code}`;
   return isMessageId(id) ? t(id) : undefined;
 };
+/** Whether the refusal names the fields: only the page's own does. The server's plain one lists what its audit line holds, not the record's fields. */
+const namesFields = (error: unknown) => error instanceof ApiError && error.code === "stale_revision" && Boolean(error.lastChange?.fields.length);
 /** Who changed the record first, and when, as far as the refusal says; `field` too, where it was that field for sure. */
 export const conflictHead = (error: unknown, field: string) => {
   const by = error instanceof ApiError ? error.lastChange : undefined;
   if (!by?.recorded_at) return t("empCard.conflict.head");
   const told = { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) };
-  return by.fields.length ? t("empCard.conflict.headBy", { ...told, field }) : t("empCard.conflict.headOf", told);
+  return namesFields(error) ? t("empCard.conflict.headBy", { ...told, field }) : t("empCard.conflict.headOf", told);
 };
 /** The same for a refusal over several fields, each named beside its own choice; another refusal keeps its own words. */
 export const changedBy = (error: unknown) => {
   const by = error instanceof ApiError ? error.lastChange : undefined;
-  return by?.recorded_at && by.fields.length ? t("requestOutcome.changed", { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) }) : by ? conflictHead(error, "") : failureText(error);
+  return by?.recorded_at && namesFields(error) ? t("requestOutcome.changed", { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) }) : by ? conflictHead(error, "") : failureText(error);
 };
 
 type NextEvent = NonNullable<components["schemas"]["Employee"]["next_event"]>;

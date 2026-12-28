@@ -180,7 +180,7 @@ test("record card: a hire date corrected within budget, a taken number refused, 
   await mine.click();
   const refused = sheet(a).getByRole("alert");
   const values = async (opened: string, now: string, typed: string) => {
-    await expect(refused).toContainText("이 직원의 정보가 바뀌었습니다");
+    await expect(refused).toContainText("이 직원의 정보를 변경했습니다");
     for (const [which, value] of [["처음 연 값", opened], ["지금 값", now], ["내가 쓴 값", typed]] as const)
       await expect(refused.getByRole("row").filter({ hasText: which })).toContainText(value);
     await expect(sheet(a).getByRole("textbox", { name: "성명", exact: true })).toHaveValue(typed);
@@ -222,7 +222,7 @@ test("record card: a hire date corrected within budget, a taken number refused, 
   await a.getByRole("button", { name: "개인 이메일 수정" }).click();
   await a.getByRole("textbox", { name: "개인 이메일" }).fill("mine@mail.example");
   await a.getByRole("textbox", { name: "개인 이메일" }).press("Enter");
-  const clash = a.getByRole("group", { name: /이 직원의 정보가 바뀌었습니다/ });
+  const clash = a.getByRole("group", { name: /이 직원의 정보를 변경했습니다/ });
   // The other value shows as the server serves it, masked; only the reveal opens it.
   await expect(clash.getByText(/^그 값 사용 · •{4}$/)).toBeVisible({ timeout: 15_000 });
   await expect(clash.getByRole("radio", { checked: true })).toHaveCount(0);

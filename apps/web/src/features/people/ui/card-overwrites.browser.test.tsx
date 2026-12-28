@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { t } from "@console/i18n";
+import { fmtDateTime } from "@console/i18n/format";
 import { openBrowserTestPage, type Page } from "../../../lib/browser-test";
 import { commitLabel } from "../../../ui/composer/actions";
 import { failure } from "../../../../../../e2e/mock/fixtures";
@@ -46,7 +47,8 @@ beforeAll(async () => {
   await mockRoute(page, "patch", "/api/v1/employees/{id}", request => {
     const body = request.postDataJSON() as (typeof sent)[number];
     sent.push(body);
-    if (body.expected_updated_at !== at()) return { status: 409, json: failure("conflict") };
+    // The server's plain refusal: who wrote last, and the keys of that audit line in place of the record's fields.
+    if (body.expected_updated_at !== at()) return { status: 409, json: { error: { ...failure("conflict").error, last_change: { actor_name: ledger[0]!.actor_name, actor_kind: "TENANT_USER", recorded_at: at(), fields: ["applied", "pending", "reason_code"], audit_id: null, redacted: false } } } };
     write(body.changes, "Me");
     return { status: 200, json: { employee_id: ID, updated_at: at(), applied: Object.keys(body.changes), review_required: false } };
   });
@@ -102,7 +104,8 @@ test("while the ledger is closed, a colleague's change to another field asks too
   await box(PHONE).fill("010-0000-7403");
   await elsewhere({ work_email: "new@example.com" });
   await box(PHONE).press("Enter");
-  const asked = page.getByRole("group", { name: new RegExp(t("empCard.conflict.head")) });
+  // Who it was is known, and not that it was another field: nothing says the number was changed.
+  const asked = page.getByRole("group", { name: new RegExp(t("empCard.conflict.headOf", { actor: COLLEAGUE, at: fmtDateTime(at()) }).replaceAll(".", "\\.")) });
   const mine = asked.getByText(t("empCard.conflict.mine", { value: "010-0000-7403" }));
   await element(mine).toBeVisible();
   expect(person).toMatchObject({ phone: "010-0000-7000", work_email: "new@example.com" });
