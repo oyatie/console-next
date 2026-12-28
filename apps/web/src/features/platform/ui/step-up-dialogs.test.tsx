@@ -126,6 +126,7 @@ const session: SupportSessionMetadata = {
 };
 
 const noop = () => undefined;
+const recovery = { id: "r1", target_user_id: "u1", requested_by: "op-1", opened_at: "2026-10-20T00:00:00Z", hold_until: null, cancelled_at: null, cancel_reason: null, issued_at: null, approved_by: "op-2", cancelled_by: null };
 
 test("step-up UIs suppress passkey_cancelled without alert or networkError", () => {
   i18n.set("ko");
@@ -231,28 +232,26 @@ test("both operators see whom the code is for before they confirm", () => {
   state.error = undefined;
   const facts = { ...state.recoveryData, holder_name: "Synthetic Holder" };
   const holder = "Synthetic Holder";
-  const request = { id: "r1", target_user_id: "u1", requested_by: "op-1", opened_at: "2026-10-20T00:00:00Z", hold_until: null, cancelled_at: null, cancel_reason: null, issued_at: null, approved_by: null, cancelled_by: null };
   const shown = (over: object) => render(<OpsRecovery org={org} data={{ ...facts, ...over }} onIssued={noop} />);
   state.recoveryData = facts;
   expect(render(<OpsRecoveryOpenSheet org={org} data={facts} onClose={noop} />)).toContain(holder);
-  const waiting = shown({ request, state: "WAITING_APPROVAL" });
+  const waiting = shown({ request: recovery, state: "WAITING_APPROVAL" });
   expect(waiting).toContain(t("opsRecovery.approve"));
   expect(waiting).toContain(holder);
   // After the end of a request the name is the next one's.
-  expect(shown({ request, state: "ISSUED" })).not.toContain(holder);
+  expect(shown({ request: recovery, state: "ISSUED" })).not.toContain(holder);
 });
 
 test("the window with the code names whom it was issued for, not the next request's holder", async () => {
   i18n.set("ko");
-  const request = { id: "r1", target_user_id: "u1", requested_by: "op-1", opened_at: "2026-10-20T00:00:00Z", hold_until: null, cancelled_at: null, cancel_reason: null, issued_at: null, approved_by: "op-2", cancelled_by: null };
   const issued = vi.fn();
   const command = (over: object) => {
     state.commands = [];
-    render(<OpsRecovery org={org} data={{ ...state.recoveryData, request, ...over }} onIssued={issued} />);
+    render(<OpsRecovery org={org} data={{ ...state.recoveryData, ...over }} onIssued={issued} />);
     return state.commands[0]!;
   };
-  const out = await command({ state: "READY", holder_name: "Synthetic Holder" }).run({ action: "issue" }, "key");
-  command({ state: "ISSUED", holder_name: "Next Holder" }).onSuccess(out);
+  const out = await command({ request: recovery, state: "READY", holder_name: "Synthetic Holder" }).run({ action: "issue" }, "key");
+  command({ request: recovery, state: "ISSUED", holder_name: "Next Holder" }).onSuccess(out);
   expect(render(<CodeDialog issued={issued.mock.calls[0]![0]} onClose={noop} />)).toContain("Synthetic Holder");
 });
 
