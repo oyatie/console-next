@@ -32,8 +32,6 @@ vi.mock("./exit-close", () => ({ CloseForm: () => null }));
 vi.mock("./exit-report", () => ({ ReportForm: () => null }));
 vi.mock("./exit-facts", () => ({ RelDay: () => null }));
 
-vi.mock("./person-act", async () => ({ ...await import("./exit-axis"), ...await import("./exit-close"), ...await import("./exit-report") }));
-
 beforeAll(() => loadCatalog("ko"));
 
 async function markup(element: ReactNode) {
