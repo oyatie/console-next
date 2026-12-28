@@ -4,7 +4,7 @@ import { OTP_PATTERN } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { atPhoneWidth, expectAccessible } from "./a11y";
-import { tenantOnboardSubmit, firstSignIn, go, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp } from "./flows";
+import { tenantOnboardSubmit, firstSignIn, go, reloadAndWait, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp } from "./flows";
 import { forgetResize } from "./stability";
 import { approveErase, archive, requestErase, secondOperator } from "./helpers/erase";
 
@@ -104,6 +104,8 @@ test("tenant facts drive lifecycle, account counts and disabled deletion; first-
   await expect(admin.getByRole("heading", { name: "고객 계정", exact: true })).toHaveCount(0);
   await admin.context().close();
 
+  // The page still holds the planted answer, and an address inside the app reads no list again.
+  await reloadAndWait(vendor);
   // Offered on the page, so it works: this customer recorded nothing yet.
   await go(vendor, `/platform?view=all&sel=${issued.org.id}`);
   const remove = t("tenants.remove", { org: name });
