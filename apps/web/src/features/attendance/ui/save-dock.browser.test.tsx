@@ -26,7 +26,7 @@ beforeAll(async () => {
     function Demo() {
       const store = useDrafts('2026-10::', rows);
       const [done, setDone] = useState('');
-      window.type = (date, value) => store.put('${PERSON}|' + date, { value, base: null });
+      window.type = (date, value) => store.put('${PERSON}|' + date, value === null ? null : { value, base: null });
       useEffect(() => window.type('2026-10-06', '8h+2'), []);
       return h('div', null,
         h(SaveDock, { drafts: store.drafts, rows, kindOf: () => 'WORK', month: '2026-10', onClose: () => {}, onSaved: (_, sent) => { store.saved(sent); setDone('saved'); }, onFocusCell: () => {} }),
@@ -117,21 +117,62 @@ test("hours typed while a save is on its way stay as drafts, in a new day and in
   await expect(page.locator("#drafts")).toHaveText("10-06 7h, 10-07 9h");
 });
 
-test("hours typed over a day after its saved value was preferred are sent, not dropped", async () => {
+/** Each save is refused by the next of `values`, saved by a colleague meanwhile; then saves succeed. */
+async function colleague(...values: string[]) {
   const sent = await serve(() => 0);
-  const saved = { id: "00000000-0000-4000-8000-00000000e001", kind: "WORKED", segments: [], declared: { plain: 420 }, evidence_kind: "WORK_OUTPUT", created_by_name: "Lee", created_at: "2026-10-06T09:00:00Z" };
-  await page.route(/\/api\/v1\/attendance\/entries$/, (route) => sent.length ? route.fallback() : (sent.push(route.request().postDataJSON()), route.fulfill({ status: 409, json: { error: {
-    code: "entry_conflict", message: "conflict", details: { conflicts: [{ employee_id: PERSON, work_date: "2026-10-06", current: saved, mine: "8h+2" }] },
-  } } })));
+  const saved = (id: string) => ({ id, kind: "WORKED", segments: [], declared: { plain: 420 }, evidence_kind: "WORK_OUTPUT", created_by_name: "Lee", created_at: "2026-10-06T09:00:00Z" });
+  await page.route(/\/api\/v1\/attendance\/entries$/, (route) => {
+    const id = values.shift();
+    if (!id) return route.fallback();
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 409, json: { error: { code: "entry_conflict", message: "conflict", details: { conflicts: [{ employee_id: PERSON, work_date: "2026-10-06", current: saved(id), mine: "8h+2" }] } } } });
+  });
   await openBrowserTestPage(page, url, evidence());
   await evidence().click();
   await commit().click();
-  await page.getByRole("radio", { name: t("uiConflict.useTheirs"), exact: true }).locator("xpath=ancestor::label[1]").click();
+  await expect(theirs()).toBeVisible();
+  return sent;
+}
+const theirs = () => page.getByRole("radio", { name: t("uiConflict.useTheirs"), exact: true });
+const mine = () => page.getByRole("radio", { name: t("uiConflict.keepMine"), exact: true });
+const choose = (radio: ReturnType<typeof mine>) => radio.locator("xpath=ancestor::label[1]").click();
+const type = (date: string, value: string | null) => page.evaluate(([d, v]) => (window as unknown as { type: (date: string, value: string | null) => void }).type(d!, v!), [date, value]);
+const LEE = "00000000-0000-4000-8000-00000000e001", PARK = "00000000-0000-4000-8000-00000000e002";
+
+test("hours typed over a day after its saved value was preferred are sent, not dropped", async () => {
+  const sent = await colleague(LEE);
+  await choose(theirs());
   await expect(page.getByRole("button", { name: t("attendanceRecords.save.commit", { count: 0 }), exact: true })).toHaveAttribute("aria-disabled", "true");
-  await page.evaluate(() => (window as unknown as { type: (date: string, value: string) => void }).type("2026-10-06", "9h"));
-  await expect(page.getByRole("radio", { name: t("uiConflict.keepMine"), exact: true })).toBeChecked();
+  await type("2026-10-06", "9h");
+  await expect(mine()).toBeChecked();
+  // The same hours as before the choice are typed on purpose too.
+  await choose(theirs());
+  await type("2026-10-06", "9h");
+  await expect(mine()).toBeChecked();
   await commit().click();
   await expect(page.locator("#done")).toHaveText("saved");
-  expect(sent[1]?.cells).toMatchObject([{ value: "9h", base_entry_id: saved.id }]);
+  expect(sent[1]?.cells).toMatchObject([{ value: "9h", base_entry_id: LEE }]);
   await expect(page.locator("#drafts")).toBeEmpty();
-});
+}, 60_000);
+
+test("a second colleague's value asks for a choice of its own", async () => {
+  const sent = await colleague(LEE, PARK);
+  await choose(mine());
+  await commit().click();
+  await expect.poll(() => sent.length).toBe(2);
+  await expect(mine()).not.toBeChecked();
+  await expect(commit()).toHaveAttribute("aria-disabled", "true");
+  await choose(mine());
+  await commit().click();
+  await expect(page.locator("#done")).toHaveText("saved");
+  expect(sent[2]?.cells).toMatchObject([{ value: "8h+2", base_entry_id: PARK }]);
+}, 60_000);
+
+test("a day whose typed hours are taken out again no longer waits for a choice", async () => {
+  await colleague(LEE);
+  await type("2026-10-07", "8h");
+  await expect(commit()).toHaveCount(0);
+  await type("2026-10-06", null);
+  await expect(theirs()).toHaveCount(0);
+  await expect(commit()).toBeEnabled();
+}, 60_000);

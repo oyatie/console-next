@@ -16,7 +16,7 @@ import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { approvalChanged, conflictsOf, previewEntries, refusedOf, saveEntries, type CellInput, type Conflict, type SaveReceipt } from "../api";
 import { confirmationKey } from "../domain/confirmation";
 import { parseDraft } from "../domain/grammar";
-import { draftState, splitKey, type Drafts } from "../domain/grid";
+import { cellKey, draftState, splitKey, type Draft, type Drafts } from "../domain/grid";
 import { dateText, entryText, monthText, refusalText, useDeclaredHours } from "../present";
 import { EMPTY_EVIDENCE, evidenceOf } from "../domain/evidence";
 import { ApprovesLine } from "./approves-line";
@@ -44,6 +44,8 @@ type Props = {
   onFocusCell: (key: string) => void;
 };
 
+const keyOf = (c: Conflict) => cellKey(c.employee_id, c.work_date);
+
 export function SaveDock(p: Props) {
   return Object.keys(p.drafts).length ? <SaveDockOpen {...p} /> : null;
 }
@@ -54,16 +56,18 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   const declaredHours = useDeclaredHours();
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [evidence, setEvidence] = useState(EMPTY_EVIDENCE);
-  const [chosen, setChosen] = useState<Record<string, { choice: ConflictChoice; value?: string }>>({});
-  const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const [chosen, setChosen] = useState<Record<string, { choice: ConflictChoice; draft?: Draft }>>({});
+  const [found, setFound] = useState<Conflict[]>([]);
+  // A day whose draft was taken out again has nothing left to decide.
+  const conflicts = found.filter((c) => drafts[keyOf(c)]);
   const names = useMemo(() => new Map(rows.map((r) => [r.employee_id, r.name])), [rows]);
-  // The saved value was preferred to the draft of that moment: a value typed after that is the person's own again.
-  const choices: Record<string, ConflictChoice | undefined> = Object.fromEntries(Object.entries(chosen).map(([k, c]) => [k, c.value === drafts[k]?.value ? c.choice : "mine"]));
+  // The saved value was preferred to the draft of that moment: one typed after that is the person's own again.
+  const choices: Record<string, ConflictChoice | undefined> = Object.fromEntries(Object.entries(chosen).map(([k, c]) => [k, c.draft === drafts[k] ? c.choice : "mine"]));
   const entries = Object.entries(drafts);
   const local = entries.filter(([k, d]) => !draftState(d, kindOf(k), declaredHours).ok);
   const sendable = entries.filter(([k, d]) => draftState(d, kindOf(k), declaredHours).ok);
   const cells: CellInput[] = sendable.map(([k, d]) => {
-    const c = conflicts.find((x) => `${x.employee_id}|${x.work_date}` === k);
+    const c = conflicts.find((x) => keyOf(x) === k);
     const base = c && choices[k] === "mine" ? (c.current?.id ?? null) : d.base;
     const cell = { ...splitKey(k), value: d.value, base_entry_id: base ?? undefined };
     return { ...cell, long_span_confirmed: confirmed.includes(confirmationKey(cell)) || undefined };
@@ -101,13 +105,17 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   if (run.error !== seen) {
     setSeen(run.error);
     const c = conflictsOf(run.error);
-    if (c.length) setConflicts(c);
+    if (c.length) {
+      setFound(c);
+      // Somebody saved another value meanwhile: what was chosen against the value before says nothing about this one.
+      setChosen(Object.fromEntries(Object.entries(chosen).filter(([k]) => !c.some((x) => keyOf(x) === k))));
+    }
     if (approvalChanged(run.error)) setRound(round + 1);
   }
   const serverRefused = refusedOf(run.error);
   const saving = cells.length - refused.length;
   const left = local.length + refused.length;
-  const unresolved = conflicts.some((c) => !choices[`${c.employee_id}|${c.work_date}`]);
+  const unresolved = conflicts.some((c) => !choices[keyOf(c)]);
   const why = !online ? t("attendanceRecords.save.offline")
     : !saving ? t("attendanceRecords.save.nothing")
     : unresolved ? t("attendanceRecords.save.chooseConflict")
@@ -151,13 +159,13 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
               label: who(k),
               base: c.base_entry_id ? t("attendanceRecords.conflict.baseSaved") : t("attendanceRecords.conflict.baseEmpty"),
               current: c.current ? t("attendanceRecords.conflict.current", { value: entryText(c.current.kind, c.current.segments, c.current.declared), evidence: enumLabel(ATTENDANCE_EVIDENCE, c.current.evidence_kind) }) : t("attendanceRecords.conflict.baseEmpty"),
-              mine: drafts[k]?.value ?? c.mine,
+              mine: drafts[k]!.value,
               actor: c.current?.created_by_name,
               at: c.current ? fmtDateTime(c.current.created_at) : "",
             };
           })}
           choices={choices}
-          onChoose={(field, choice) => setChosen({ ...chosen, [field]: { choice, value: drafts[field]?.value } })}
+          onChoose={(field, choice) => setChosen({ ...chosen, [field]: { choice, draft: drafts[field] } })}
         />
       )}
       {longSpans.length > 0 && <Checks label={t("attendanceRecords.longSpan.title")}
