@@ -31,6 +31,8 @@ export const koAccessGrants: Record<keyof typeof enAccessGrants, string> = {
   "accessGrants.start.date.missing": "적용 시작일을 선택하십시오 (오늘 이후).",
   "accessGrants.consequence.from": "{name}님이 {date}부터 {grants} 권한을 갖습니다.",
   "accessGrants.names": "{role} · 이름·사번·소속 포함",
+  "accessGrants.records": "{role} · 인사기본 등록·수정: {opens}",
+  "accessGrants.records.reason": "퇴직 사유",
   "accessGrants.exit": "{role} · 퇴직: {opens}",
   "accessGrants.exit.view": "마지막 근무일·진행 단계",
   "accessGrants.exit.reason": "퇴직 사유·경위",

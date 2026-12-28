@@ -5,6 +5,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { AccessCatalogDomain } from "../api";
 import type { Chosen } from "../domain/grid";
+import { recordsOpen } from "../present";
 import { PermissionGrid } from "./permission-grid";
 
 beforeAll(() => loadCatalog("ko"));
@@ -52,6 +53,8 @@ test("a role that enters appointments says that it also needs the records, until
   expect(grid({ appointment: ["view"] })).not.toContain(needs);
   expect(grid({ exit: ["edit"] })).toContain(t("accessGrants.exit.amounts.above"));
   expect(grid({})).not.toContain(t("accessGrants.exit.view"));
+  expect(grid({ hr_basic: ["edit"] })).toContain(recordsOpen());
+  expect(grid({ hr_basic: ["view"] })).not.toContain(recordsOpen());
 });
 
 test("support approval is a server-catalogued authority with approval wording", () => {

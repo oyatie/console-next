@@ -54,6 +54,9 @@ export const exitOpens = (levels: readonly string[], kind?: Scope["kind"]) => {
   ].join(" · ");
 };
 
+/** What editing the HR record also shows of an exit: the statutory register states the reason. */
+export const recordsOpen = () => [t("accessGrants.records.reason"), t("accessGrants.exit.notice")].join(" · ");
+
 /** Recording an appointment opens the person's card, which these lines do not read. */
 export const appointmentAlone = (lines: readonly { domain: string; levels: readonly string[] }[]) =>
   lines.some((l) => l.domain === "appointment" && l.levels.includes("edit")) && !lines.some((l) => l.domain === "hr_basic" && l.levels.length);

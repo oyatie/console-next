@@ -29,6 +29,8 @@ export const enAccessGrants = {
   "accessGrants.start.date.missing": "Choose a start date (today or later).",
   "accessGrants.consequence.from": "{name} gets {grants} from {date}.",
   "accessGrants.names": "{role} · with names, employee numbers and placement",
+  "accessGrants.records": "{role} · HR records create & edit: {opens}",
+  "accessGrants.records.reason": "reason for leaving",
   "accessGrants.exit": "{role} · exits: {opens}",
   "accessGrants.exit.view": "last working day and stage",
   "accessGrants.exit.reason": "reason and circumstances",

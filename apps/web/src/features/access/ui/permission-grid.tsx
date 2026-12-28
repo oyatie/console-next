@@ -10,7 +10,7 @@ import { SearchField } from "../../../ui/search/search-field";
 import { Table } from "../../../ui/table";
 import type { AccessCatalogDomain } from "../api";
 import { approveWord, autoView, effective, groupSellableDomains, liveColumns, liveLevels, sellable, toggle, toLines, type Chosen, type DomainGroupId, type Level, type Routed } from "../domain/grid";
-import { appointmentAlone, domainHelp, domainText, exitOpens, levelText } from "../present";
+import { appointmentAlone, domainHelp, domainText, exitOpens, levelText, recordsOpen } from "../present";
 import s from "./access.module.css";
 
 /**
@@ -93,6 +93,7 @@ export function PermissionGrid({
         <>
           <strong>{domainText(d.domain)}</strong>
           <small className={s.help}>{domainHelp(d.domain)}</small>
+          {d.domain === "hr_basic" && value.hr_basic?.includes("edit") ? <small className={s.help}>{recordsOpen()}</small> : null}
           {d.domain === "exit" && value.exit?.length ? <small className={s.help}>{exitOpens(value.exit)}</small> : null}
           {d.domain === "appointment" && appointmentAlone(toLines(value, domains)) ? <small className={s.help}>{t("accessGrants.appointment")}</small> : null}
         </>
