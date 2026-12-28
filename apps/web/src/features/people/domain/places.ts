@@ -15,8 +15,8 @@ export function keepPlaces(before: Facets | undefined, now: Facets): Facets {
   const rows = new Map(before?.departments?.map(d => [d.id, d]));
   // An emptied department is answered without the one above it, which is empty too: its earlier row knows where it belongs.
   for (const d of now.departments ?? []) rows.set(d.id, d.count > 0 ? d : { ...d, ...rows.get(d.id), name: d.name });
-  const kept = (group: "legal_entity" | "workplace") => [...now[group], ...(before?.[group] ?? []).filter(b => !now[group].some(n => n.value === b.value))];
-  return { legal_entity: kept("legal_entity"), workplace: kept("workplace"), departments: [...rows.values()] };
+  const kept = (was: Facets["workplace"] = [], is: Facets["workplace"] = []) => [...is, ...was.filter(w => !is.some(n => n.value === w.value))];
+  return { legal_entity: kept(before?.legal_entity, now.legal_entity), workplace: kept(before?.workplace, now.workplace), departments: [...rows.values()] };
 }
 
 /** `seen`: every place to draw (keepPlaces); one that `facets` has nobody of stands at 0. */

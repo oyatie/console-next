@@ -194,6 +194,9 @@ test("coming back to the list after a change elsewhere, the sections below the t
     return (window as unknown as { back: () => Promise<void> }).back();
   });
   await dom(page.getByRole("checkbox", { name: "Sales" })).toBeVisible();
-  const seen = await page.evaluate(() => (window as unknown as { seen: () => string[] }).seen());
+  const seen = await page.evaluate(async () => {
+    for (let frames = 0; frames < 6; frames += 1) await new Promise(requestAnimationFrame);
+    return (window as unknown as { seen: () => string[] }).seen();
+  });
   expect(seen.map(at => at.replace(/ [\d.]+$/, "")).sort()).toEqual([t("people.rail.org"), t("people.rail.empType"), t("people.rail.missing"), t("people.rail.upcoming"), "Sales"].sort());
 }, 45_000);
