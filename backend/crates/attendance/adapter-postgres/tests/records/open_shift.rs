@@ -174,6 +174,11 @@ async fn a_night_planned_past_midnight_is_still_at_work(owner: PgPool) {
 async fn an_open_clock_in_is_missing_on_the_boards_only_once_its_shift_is_over(owner: PgPool) {
     let w = scheduled(owner).await;
     let yesterday = today() - Duration::days(1);
+    let out = format!(
+        "UPDATE employees SET org_unit_id = NULL WHERE id = '{}'",
+        w.people[0]
+    );
+    seed(&w.owner, out).await;
     approve_night(&w, yesterday).await;
     let typed = vec![cell(&w, 0, yesterday, "22-"), cell(&w, 1, yesterday, "8-")];
     record(&w, typed).await;
@@ -184,13 +189,14 @@ async fn an_open_clock_in_is_missing_on_the_boards_only_once_its_shift_is_over(o
         ..Default::default()
     };
     let board = w.store.day_board(&w.hr(), query).await.unwrap();
-    assert_eq!((board.ledger.pending, board.ledger.missing_out), (1, 1));
+    let l = &board.ledger;
+    assert_eq!((l.pending, l.clocked_in, l.missing_out), (1, 1, 1));
     let missing = board
         .issue_groups
         .iter()
         .find(|g| g.kind == Mark::MissingOut);
     assert_eq!(missing.map(|g| g.count), Some(1));
-    let group = &board.groups[0];
+    let group = board.groups.iter().find(|g| g.unit_id.is_some()).unwrap();
     assert_eq!((group.normal, group.marks.blocking), (0, 1));
     let marks = |who: usize| {
         let mut rows = board.groups.iter().flat_map(|g| &g.rows);
@@ -202,6 +208,33 @@ async fn an_open_clock_in_is_missing_on_the_boards_only_once_its_shift_is_over(o
     };
     assert_eq!(marks(0), &[]);
     assert_eq!(marks(1), &[Mark::MissingOut]);
+
+    // Folded, each group says how many are at work; their rows are read by the group they stand in, also without a
+    // department.
+    let hr = w.hr();
+    let board_of = |unit_id, folded| {
+        let query = BoardQuery {
+            date: Some(yesterday),
+            workplace_id: group.workplace_id,
+            unit_id,
+            folded,
+            ..Default::default()
+        };
+        w.store.day_board(&hr, query)
+    };
+    let simple = board_of(None, None).await.unwrap();
+    let counts: Vec<_> = simple
+        .groups
+        .iter()
+        .map(|g| (g.unit_id, g.rows.len(), g.hidden, g.clocked_in, g.waiting))
+        .collect();
+    assert_eq!(counts, [(None, 0, 1, 1, 0), (group.unit_id, 1, 0, 0, 0)]);
+    for (unit_id, names) in [(None, vec![w.people[0]]), (group.unit_id, vec![])] {
+        let part = board_of(unit_id, Some(Folded::ClockedIn)).await.unwrap();
+        assert!(part.groups.iter().all(|g| g.unit_id == unit_id));
+        let rows = part.groups.iter().flat_map(|g| &g.rows);
+        assert_eq!(rows.map(|r| r.employee_id).collect::<Vec<_>>(), names);
+    }
 
     let month = yesterday.to_string()[..7].to_owned();
     let query = GridQuery {

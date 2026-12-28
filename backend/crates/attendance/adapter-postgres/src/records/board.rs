@@ -32,6 +32,15 @@ use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError};
 
+/// The people a group folds, none of them with a mark, by why there is nothing to do for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Folded {
+    ClockedIn,
+    /// Nothing recorded yet on a day that is not over.
+    Waiting,
+    Others,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct BoardQuery {
     pub date: Option<Date>,
@@ -41,6 +50,9 @@ pub struct BoardQuery {
     pub issues_only: bool,
     pub no_schedule_only: bool,
     pub all_rows: bool,
+    /// Only the folded people of the one group of `workplace_id` and `unit_id` that are in this part;
+    /// without `unit_id`, its people without a department.
+    pub folded: Option<Folded>,
     pub mark: Option<Mark>,
     pub cursor: Option<Uuid>,
     pub limit: Option<usize>,
@@ -264,6 +276,8 @@ impl PgAttendanceStore {
                                 marks: MarkCounts::default(),
                                 rows: Vec::new(),
                                 hidden: 0,
+                                clocked_in: 0,
+                                waiting: 0,
                                 on_leave: 0,
                             });
                         if counted == Counted::OnLeave {
@@ -279,10 +293,21 @@ impl PgAttendanceStore {
                         } else if counted == Counted::Subject && row.day.marks.is_empty() {
                             g.normal += 1;
                         }
-                        if (q.all_rows && !q.issues_only) || open || !row.day.marks.is_empty() {
+                        let folded = row.day.marks.is_empty().then_some(match counted {
+                            Counted::ClockedIn => Folded::ClockedIn,
+                            Counted::Waiting => Folded::Waiting,
+                            _ => Folded::Others,
+                        });
+                        let listed = match q.folded {
+                            Some(part) => folded == Some(part),
+                            None => folded.is_none() || (q.all_rows && !q.issues_only) || open,
+                        };
+                        if listed {
                             g.rows.push(row);
-                        } else {
+                        } else if let Some(part) = folded {
                             g.hidden += 1;
+                            g.clocked_in += i64::from(part == Folded::ClockedIn);
+                            g.waiting += i64::from(part == Folded::Waiting);
                         }
                     }
                     let mut groups: Vec<BoardGroup> = groups.into_values().collect();

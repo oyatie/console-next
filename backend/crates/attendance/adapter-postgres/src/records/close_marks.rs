@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use console_attendance_domain::records::{EntryKind, Mark, Tone};
+use console_attendance_domain::records::{Mark, Tone, at_work};
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
@@ -45,9 +45,7 @@ pub(crate) async fn blocking_marks(
                 let evaluated = evaluate_day(&u, &person, day, entry, &records, today, thresholds);
                 let mut marks = evaluated.marks;
                 // Nobody can clock out of a closed month: somebody still at work holds it too.
-                if entry.is_some_and(|e| e.kind == EntryKind::ClockInOnly)
-                    && !marks.contains(&Mark::MissingOut)
-                {
+                if at_work(entry.map(|e| e.kind), &marks) {
                     marks.push(Mark::MissingOut);
                 }
                 for mark in marks {

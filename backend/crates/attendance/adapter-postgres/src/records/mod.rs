@@ -47,7 +47,7 @@ pub(crate) mod thresholds;
 pub(crate) mod weekly_limit;
 
 pub(crate) use board::once_per_target;
-pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
+pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget, Folded};
 pub use grid::GridQuery;
 
 pub const RECORDS_PAGE_LIMIT: usize = 200;

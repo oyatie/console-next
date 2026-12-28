@@ -7,6 +7,11 @@ use uuid::Uuid;
 use super::board::declared;
 use super::{BoardQuery, RECORDS_PAGE_LIMIT};
 
+/// A list of one kind of row folds nobody.
+fn fold_nothing(g: &mut BoardGroup) {
+    (g.hidden, g.clocked_in, g.waiting) = (0, 0, 0);
+}
+
 /// The groups and rows the query keeps, rows with marks first.
 fn arrange(groups: &mut Vec<BoardGroup>, q: &BoardQuery) {
     if q.issues_only {
@@ -15,7 +20,7 @@ fn arrange(groups: &mut Vec<BoardGroup>, q: &BoardQuery) {
     for g in groups.iter_mut() {
         if q.no_schedule_only {
             g.rows.retain(|r| r.day.plan.kind == DayKind::NoSchedule);
-            g.hidden = 0;
+            fold_nothing(g);
         }
         g.rows.sort_by_key(|r| {
             (
@@ -36,10 +41,13 @@ fn arrange(groups: &mut Vec<BoardGroup>, q: &BoardQuery) {
 
 pub(super) fn page(groups: &mut Vec<BoardGroup>, q: &BoardQuery) -> Option<Uuid> {
     arrange(groups, q);
+    if q.folded.is_some() {
+        groups.retain(|g| (g.workplace_id, g.unit_id) == (q.workplace_id, q.unit_id));
+    }
     if let Some(mark) = q.mark {
         for group in groups.iter_mut() {
             group.rows.retain(|row| row.day.marks.contains(&mark));
-            group.hidden = 0;
+            fold_nothing(group);
         }
         groups.retain(|group| !group.rows.is_empty());
     }
