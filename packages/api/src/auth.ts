@@ -26,9 +26,6 @@ export async function redeemOtp(otp: string) {
   session.set(tokens);
 }
 
-/** Says, signed out and from any device, that the phone of a login is gone: the same answer for every name. */
-export const reportLostPhone = (identifier: string) => authPost<void>("/api/v1/auth/lost-phone", { identifier });
-
 /** The browser's prompt (or its autofill) for one server challenge. */
 async function assertWith(start: Ceremony, how?: PasskeyGet): Promise<Assertion> {
   const { publicKey } = start.challenge as WebauthnJson<"publicKey", PublicKeyCredentialRequestOptionsJSON>;

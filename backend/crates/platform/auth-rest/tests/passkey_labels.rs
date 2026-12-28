@@ -73,8 +73,8 @@ async fn account(pool: &PgPool) -> UserId {
     UserId::from_uuid(id)
 }
 
-/// One more session of the same person, made with their passkey.
-async fn sign_in(owner: &PgPool, app: &axum::Router, user: UserId, soft: &mut SoftKey) -> String {
+/// The person's passkey answers a sign-in challenge.
+async fn assertion(owner: &PgPool, app: &axum::Router, user: UserId, soft: &mut SoftKey) -> Value {
     let sign_in_id: String = sqlx::query_scalar("SELECT s.login || '@' || o.slug FROM user_sign_in_ids s JOIN organizations o ON o.id=s.org_id WHERE s.user_id=$1 AND s.retired_at IS NULL")
         .bind(user.as_uuid()).fetch_one(owner).await.unwrap();
     let (status, started) = request(
@@ -87,14 +87,14 @@ async fn sign_in(owner: &PgPool, app: &axum::Router, user: UserId, soft: &mut So
     .await;
     assert_eq!(status, StatusCode::OK, "{started}");
     let credential = soft.assert(&started["challenge"]).unwrap();
-    let (status, tokens) = request(
-        app,
-        "POST",
-        "/api/v1/auth/passkey/login/finish",
-        None,
-        json!({"ceremony_id": started["ceremony_id"], "credential": credential}),
-    )
-    .await;
+    json!({"ceremony_id": started["ceremony_id"], "credential": credential})
+}
+
+/// One more session of the same person, made with their passkey.
+async fn sign_in(owner: &PgPool, app: &axum::Router, user: UserId, soft: &mut SoftKey) -> String {
+    let proof = assertion(owner, app, user, soft).await;
+    let finish = "/api/v1/auth/passkey/login/finish";
+    let (status, tokens) = request(app, "POST", finish, None, proof).await;
     assert_eq!(status, StatusCode::OK, "{tokens}");
     tokens["access_token"].as_str().unwrap().to_owned()
 }
@@ -149,19 +149,18 @@ impl Fixture {
         }
     }
 
-    async fn sign_in(&mut self) -> String {
+    async fn user(&self) -> UserId {
         let user = sqlx::query_scalar("SELECT user_id FROM auth_webauthn_credentials WHERE id=$1")
             .bind(self.key)
             .fetch_one(&self.owner)
             .await
             .unwrap();
-        sign_in(
-            &self.owner,
-            &self.app,
-            UserId::from_uuid(user),
-            &mut self.soft,
-        )
-        .await
+        UserId::from_uuid(user)
+    }
+
+    async fn sign_in(&mut self) -> String {
+        let user = self.user().await;
+        sign_in(&self.owner, &self.app, user, &mut self.soft).await
     }
 
     async fn rename(&self, key: Uuid, label: Value) -> (StatusCode, Value) {

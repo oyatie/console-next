@@ -61,8 +61,8 @@ test("onboarding creates every account through the product", { tag: "@smoke" }, 
   // Deactivating asks for the admin's own passkey first (step-up).
   await stepUp(off, "패스키로 확인하고 로그인 차단", panel.getByRole("button", { name: "로그인 차단 해제" }));
   await expect(admin.getByRole("row", { name: /이임원/ })).toHaveCount(0);
-  await admin.getByRole("button", { name: "로그인 꺼진 계정 포함" }).click();
-  await expect(admin.getByRole("row", { name: /이임원/ })).toContainText("로그인 꺼짐");
+  await admin.getByRole("button", { name: "로그인 차단된 계정 포함" }).click();
+  await expect(admin.getByRole("row", { name: /이임원/ })).toContainText("로그인 차단됨");
   await panel.getByRole("button", { name: "로그인 차단 해제" }).click();
-  await expect(admin.getByRole("row", { name: /이임원/ })).not.toContainText("로그인 꺼짐");
+  await expect(admin.getByRole("row", { name: /이임원/ })).not.toContainText("로그인 차단됨");
 });

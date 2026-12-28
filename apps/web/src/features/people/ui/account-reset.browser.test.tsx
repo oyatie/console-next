@@ -87,11 +87,11 @@ test("a stolen phone: the login is blocked after one question, says so, and come
   const ask = page.getByRole("dialog", { name: "Block login", exact: true });
   await ask.getByRole("button", { name: "Confirm with passkey and block login" }).click();
   await expect(ask).toHaveCount(0);
-  await expect(page.locator("main")).toContainText("Login closed");
+  await expect(page.locator("main")).toContainText("Login blocked");
   await expect(page.getByRole("button", { name: /code/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Unblock login", exact: true }).click();
   await expect(page.getByRole("button", { name: "Confirm with passkey and issue sign-in code" })).toBeVisible();
-  await expect(page.locator("main")).not.toContainText("Login closed");
+  await expect(page.locator("main")).not.toContainText("Login blocked");
   const requests = await sent();
   expect(requests.map((r) => r.path)).toEqual(["/api/v1/users/account-1/deactivate", "/api/v1/users/account-1/activate"]);
   expect(requests[0]!.body).toMatchObject({ step_up: { ceremony_id: "c" } });
@@ -99,6 +99,6 @@ test("a stolen phone: the login is blocked after one question, says so, and come
 
 test("somebody who left: the login is closed, with neither a code nor an undo", async () => {
   const page = await mount({ is_active: false, has_passkey: false }, [], { status: "EXITED" });
-  await expect(page.locator("main")).toContainText("Login closed");
+  await expect(page.locator("main")).toContainText("Login blocked");
   await expect(page.getByRole("button", { name: /login|code/i })).toHaveCount(0);
 });
