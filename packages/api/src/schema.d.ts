@@ -27704,7 +27704,7 @@ export interface components {
             main_workplace_id?: string | null;
         };
         InsuranceRevisionRequest: {
-            /** @description The highest four-social-insurance revision version of the workplace the client read (0 when it has none). A change since is 409 stale_revision, with error.current_version. */
+            /** @description The workplace's `insurance_version` the client read (0 when it has none). A change since, whatever its date, is 409 stale_revision, with error.current_version. */
             expected_version: number;
             /** Format: date */
             effective_from: string;
@@ -37873,6 +37873,10 @@ export interface components {
             /** @description Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled. */
             scheduled?: components["schemas"]["WorkplaceState"][];
             insurance: components["schemas"]["InsuranceRelation"][];
+            /** @description Social insurance changes dated after the row `insurance` gives for their insurer, by date; always sent. */
+            insurance_scheduled?: components["schemas"]["InsuranceRelation"][];
+            /** @description The newest social insurance change of the workplace, whatever its date (0 when it has none); always sent. An insurance change names it as `expected_version`. */
+            insurance_version?: number;
             withholding: components["schemas"]["WithholdingTarget"];
             /** Format: int64 */
             headcount: number;
