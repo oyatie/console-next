@@ -1,13 +1,16 @@
 //! HR receipt reads mirror the domain's current read gates and pay masking.
 use console_kernel_core::{BranchId, BranchScope};
 use console_platform_authz::{
-    Action, Feature, Principal, authorize, authorize_capability, authorize_org_wide,
+    Action, Feature, Principal, access::exit::EXIT_EVENTS, authorize, authorize_capability,
+    authorize_org_wide,
 };
 use console_platform_db::{DbError, with_org_conn};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use sqlx::PgPool;
 use std::collections::BTreeMap;
 use uuid::Uuid;
+
+use super::exit_part::{Seen, seen};
 
 pub(super) fn handles(kind: &str) -> bool {
     matches!(
@@ -84,6 +87,16 @@ pub(super) async fn may_read(pool: &PgPool, p: &Principal, kind: &str, id: &str)
     .unwrap_or(false)
 }
 
+/// Whether a right of a branch role, or of an account over the whole company, covers `branch`.
+pub(super) fn at_branch(p: &Principal, feature: Feature, branch: Option<Uuid>) -> bool {
+    let action = Action::new(feature);
+    match branch {
+        Some(branch) => authorize(p, action, BranchId::from_uuid(branch)),
+        None => authorize_org_wide(p, action),
+    }
+    .is_ok()
+}
+
 fn case_id(fields: &Map<String, Value>) -> Option<Uuid> {
     fields.get("employee_id")?;
     fields.get("effective_exit_date")?;
@@ -97,75 +110,58 @@ fn case_id(fields: &Map<String, Value>) -> Option<Uuid> {
     )
 }
 
-fn cases(value: &Value, ids: &mut BTreeMap<Uuid, bool>) {
+/// The employee of an exit in a lifecycle history.
+fn exit_event(fields: &Map<String, Value>) -> Option<Uuid> {
+    let kind = fields.get("event_type")?.as_str()?;
+    if !EXIT_EVENTS.contains(&kind) {
+        return None;
+    }
+    Uuid::parse_str(fields.get("employee_id")?.as_str()?).ok()
+}
+
+fn exits(value: &Value, cases: &mut Vec<Uuid>, people: &mut Vec<Uuid>) {
     match value {
-        Value::Array(items) => items.iter().for_each(|item| cases(item, ids)),
+        Value::Array(items) => items.iter().for_each(|item| exits(item, cases, people)),
         Value::Object(fields) => {
-            if let Some(id) = case_id(fields) {
-                ids.insert(id, false);
-            }
-            fields.values().for_each(|value| cases(value, ids));
+            cases.extend(case_id(fields));
+            people.extend(exit_event(fields));
+            fields
+                .values()
+                .for_each(|value| exits(value, cases, people));
         }
         _ => {}
     }
 }
 
 pub(super) async fn mask_exit_results(pool: &PgPool, p: &Principal, result: &mut Value) {
-    let mut ids = BTreeMap::new();
-    cases(result, &mut ids);
-    if ids.is_empty() {
+    let (mut cases, mut people) = (Vec::new(), Vec::new());
+    exits(result, &mut cases, &mut people);
+    if cases.is_empty() && people.is_empty() {
         return;
     }
-    let (p, keys) = (p.clone(), ids.clone());
+    let reader = p.clone();
     let allowed = with_org_conn::<_, _, DbError>(pool, p.org_id, move |tx| {
-        Box::pin(async move {
-            let rows: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
-                "SELECT id,branch_id FROM employee_exit_cases WHERE org_id=$1 AND id=ANY($2)",
-            )
-            .bind(p.org_id.as_uuid())
-            .bind(keys.keys().copied().collect::<Vec<_>>())
-            .fetch_all(tx.as_mut())
-            .await?;
-            let mut allowed = keys;
-            for (id, branch) in rows {
-                let action = Action::new(Feature::ExitSettlementManage);
-                let decision = match branch {
-                    Some(branch) => authorize(&p, action, BranchId::from_uuid(branch)),
-                    None => authorize_org_wide(&p, action),
-                };
-                allowed.insert(id, decision.is_ok());
-            }
-            Ok(allowed)
-        })
+        Box::pin(async move { seen(tx, &reader, cases, people).await })
     })
     .await
-    .unwrap_or(ids);
+    .unwrap_or_default();
     mask(result, &allowed);
 }
 
-fn mask(value: &mut Value, allowed: &BTreeMap<Uuid, bool>) {
+fn mask(value: &mut Value, allowed: &BTreeMap<Uuid, Seen>) {
     match value {
         Value::Array(items) => items.iter_mut().for_each(|item| mask(item, allowed)),
         Value::Object(fields) => {
-            if case_id(fields).is_some_and(|id| !allowed.get(&id).copied().unwrap_or(false))
-                && let Some(Value::Object(package)) = fields.get_mut("settlement_package")
-            {
-                for key in [
-                    "average_wage_total_won",
-                    "average_daily_wage_milliwon",
-                    "severance_pay_won",
-                    "monthly_ordinary_wage_won",
-                    "ordinary_daily_wage_won",
-                    "statutory_daily_wage_milliwon",
-                    "daily_wage_basis",
-                ] {
-                    package.remove(key);
-                }
-                let marker = json!({"certification_status":package.get("certification_status").cloned().unwrap_or(Value::Null)});
-                package.insert("statutory_basis".into(), json!({}));
-                package.insert("insurance_loss_payload".into(), marker.clone());
-                package.insert("approval_payload".into(), marker);
-                package.insert("figures_withheld".into(), Value::Bool(true));
+            if let Some(id) = case_id(fields) {
+                allowed
+                    .get(&id)
+                    .copied()
+                    .unwrap_or_default()
+                    .mask_case(fields);
+            }
+            if let Some(person) = exit_event(fields) {
+                let seen = allowed.get(&person).copied().unwrap_or_default();
+                seen.mask_event(fields);
             }
             fields.values_mut().for_each(|value| mask(value, allowed));
         }
@@ -180,6 +176,7 @@ mod tests {
     use super::*;
     use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel};
     use console_platform_test_support::MIGRATOR;
+    use serde_json::json;
     use std::collections::BTreeSet;
 
     fn granted(f: &Fixture, feature: Feature, scope: BranchScope) -> Principal {
@@ -229,16 +226,41 @@ mod tests {
         let wide = granted(&f, Feature::EmployeeDirectoryRead, BranchScope::All);
         assert!(reads(&f, &wide, kind, &branchless.to_string()).await);
         let package = json!({"service_days":10,"average_wage_total_won":1,"average_daily_wage_milliwon":2,"severance_pay_won":3,"monthly_ordinary_wage_won":4,"ordinary_daily_wage_won":5,"statutory_daily_wage_milliwon":6,"statutory_basis":{"private":true},"insurance_loss_payload":{"private":true},"approval_payload":{"private":true},"certification_status":"CERTIFIED"});
-        let original = json!({"id":id,"employee_id":Uuid::new_v4(),"effective_exit_date":"2026-10-09","site_manager_note":"Public","branch_id":f.branches[1],"settlement_package":package});
+        let original = json!({"id":id,"employee_id":Uuid::new_v4(),"effective_exit_date":"2026-10-09","site_manager_note":"Quarrel","exit_reason_code":"PERSONAL","closed_reason":"Stays","involuntary":true,"notice_required":true,"dismissal_notice":{"reason_text":"Quarrel"},"branch_id":f.branches[1],"settlement_package":package});
         let mut result = original.clone();
-        let manager = granted(&f, Feature::ExitSettlementManage, scope);
+        // As the exit line grants them: settling and confirming go together.
+        let both = [Feature::ExitSettlementManage, Feature::ExitCaseHrConfirm].map(|feature| {
+            EffectiveFeatureGrant::new(feature, PermissionLevel::Allow, scope.clone())
+        });
+        let manager = f
+            .principal(scope)
+            .with_effective_feature_grants(both.to_vec());
         mask_saved_result(&f.rt, &manager, &json!([]), None, &mut result).await;
         assert_eq!(result, original);
         mask_saved_result(&f.rt, &p, &json!([]), None, &mut result).await;
+        for key in ["exit_reason_code", "closed_reason"] {
+            assert_eq!(result.get(key), None);
+        }
+        assert_eq!(
+            [
+                &result["site_manager_note"],
+                &result["involuntary"],
+                &result["notice_required"],
+                &result["dismissal_notice"],
+                &result["reason_withheld"]
+            ],
+            [
+                &json!(""),
+                &json!(false),
+                &json!(false),
+                &Value::Null,
+                &json!(true)
+            ]
+        );
         let pay = &result["settlement_package"];
         assert_eq!(
             pay,
-            &json!({"service_days":10,"statutory_basis":{},"insurance_loss_payload":{"certification_status":"CERTIFIED"},"approval_payload":{"certification_status":"CERTIFIED"},"certification_status":"CERTIFIED","figures_withheld":true})
+            &json!({"statutory_basis":{},"insurance_loss_payload":{"certification_status":"CERTIFIED"},"approval_payload":{"certification_status":"CERTIFIED"},"certification_status":"CERTIFIED","figures_withheld":true})
         );
         sqlx::query("UPDATE employee_exit_cases SET branch_id=$3 WHERE org_id=$1 AND id=$2")
             .bind(f.org.as_uuid())

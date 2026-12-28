@@ -5504,6 +5504,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people an exit, salary account or appointment line is about
+         * @description The name, the number and the place of the people at the scope of those lines, and nothing else of their record, for a holder who may not read the employee directory. People who have left are named to the exit and the salary account lines only. Each read leaves an access record.
+         */
+        get: operations["listEmployeeNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/register-facts/bulk": {
         parameters: {
             query?: never;
@@ -8778,7 +8798,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List employee exit cases in the caller's branch scope */
+        /**
+         * List employee exit cases in the caller's scope
+         * @description A reader of the directory gets the cases inside its branches. The holder of an exit line who may not read the directory gets the cases of the people at the scope of that line.
+         */
         get: operations["listEmployeeExitCases"];
         put?: never;
         /**
@@ -8838,7 +8861,7 @@ export interface paths {
         };
         /**
          * Read one employee exit case
-         * @description A case outside the caller's branch scope is 404, like an absent one.
+         * @description A case outside the caller's scope (as in the list) is 404, like an absent one.
          */
         get: operations["getEmployeeExitCase"];
         put?: never;
@@ -8900,7 +8923,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm an employee exit case for HR/HQ review
-         * @description HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces the reported reason. Involuntary reasons are refused with 409 exit_protected_period when the statutory exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation). Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code. HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a different actor than the HR confirmer (403). With a complete settlement_input an HQ-confirmed case becomes SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
+         * @description HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces the reported reason, except for a caller that reason is withheld from (409 exit_reason_reported). Involuntary reasons are refused with 409 exit_protected_period when the statutory exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation). Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code. HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a different actor than the HR confirmer (403). With a complete settlement_input an HQ-confirmed case becomes SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
          */
         post: operations["confirmEmployeeExitCase"];
         delete?: never;
@@ -11700,7 +11723,7 @@ export interface paths {
         put?: never;
         /**
          * Go-live (one-way)
-         * @description SUPER_ADMIN, a fresh passkey step-up and the confirmed digest; the Rust backstop and the Cedar tenant_go_live bundle must both allow.
+         * @description tenant:approve over the whole tenant, a fresh passkey step-up and the confirmed digest; the Rust backstop and the Cedar tenant_go_live bundle must both allow.
          */
         post: operations["goLive"];
         delete?: never;
@@ -17596,6 +17619,11 @@ export interface components {
                 operation: string;
                 level: components["schemas"]["AccessLevel"];
             }[];
+            /** @description The levels that open something for this customer now, each with the scope kinds it works at. A role editor and a grant form offer exactly these. A level left out is stored and has no effect. Absent from a server that does not send it yet. */
+            enforced?: {
+                level: components["schemas"]["AccessLevel"];
+                scope_kinds: components["schemas"]["AccessScopeKind"][];
+            }[];
         };
         AccessCatalogScopeKind: {
             kind: components["schemas"]["AccessScopeKind"];
@@ -17629,7 +17657,7 @@ export interface components {
             entries: components["schemas"]["AccessEffectiveEntry"][];
         };
         AccessEffectiveEntry: {
-            /** @description What this line does NOT reach over a scope narrower than the tenant (AX-5) — scope_people, scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch. Empty over the tenant. */
+            /** @description What this line does NOT reach over a scope narrower than the tenant (AX-5) — scope_people, scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch, tenant_wide_access_log, tenant_wide_reason_codes, tenant_wide_period_locks, tenant_wide_transfer_file. Also no_effect_at_scope, at any scope, when no door asks for the line there. */
             caveats: string[];
             domain: components["schemas"]["AccessDomain"];
             level: components["schemas"]["AccessLevel"];
@@ -23372,7 +23400,7 @@ export interface components {
                 event_type: "TRANSFER" | "PROMOTE" | "LEAVE_OF_ABSENCE" | "RETURN_FROM_LEAVE" | "CONTRACT_RENEWAL" | "TERMINATE";
                 /** Format: date */
                 effective_date: string;
-                /** @description The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). */
+                /** @description The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). For an exit always exit_not_applied, because what refuses it tells the reason; the history names it to whoever reads the reason. */
                 failure_code: string;
             } | null;
             /** @description Active tenant-defined custom roster field values keyed by field key; omitted when empty. */
@@ -23688,6 +23716,7 @@ export interface components {
             status: components["schemas"]["EmployeeExitCaseStatus"];
             /** @description YYYY-MM-DD */
             effective_exit_date: string;
+            /** @description Empty for a reader who does not report, confirm, approve or settle exits; closed_reason is then omitted. */
             site_manager_note: string;
             /** @description BE-EMP-UI. The case's exit reason (BW-07 exit_reason code); omitted when none was given. */
             exit_reason_code?: string;
@@ -23699,8 +23728,8 @@ export interface components {
                 reason_text: string;
                 /** Format: date */
                 served_on: string;
-                /** @enum {string} */
-                method: "IN_PERSON_SIGNED" | "CERTIFIED_MAIL" | "ELECTRONIC";
+                method: string;
+                /** @description Empty when none was recorded. */
                 evidence_ref: string;
             } | null;
             /** @description The recorded pay-in-lieu or statutory exception disposition. REGISTER_EXCEPTION requires a registered ground_code and a nonblank evidence_ref, checked by the server. */
@@ -23734,6 +23763,10 @@ export interface components {
             closed_at?: components["schemas"]["Timestamp"];
             /** @description Present on REJECTED/CANCELLED cases. */
             closed_reason?: string;
+            /** @description Present and true when the reader neither keeps the person's HR record nor reports, confirms, approves or settles exits, and always on the reader's own exit. The case then tells the person, the last working day and the stage. site_manager_note is empty, exit_reason_code and closed_reason are omitted, the `*_name` fields, dismissal_notice, notice_disposition and notice_pay are null, protected_periods is empty, and involuntary and notice_required read false whatever the reason is. */
+            reason_withheld?: boolean;
+            /** @description Present and true with reason_withheld when nobody has recorded a reason yet, so an HR confirmation has to bring one. */
+            reason_missing?: boolean;
             settlement_package?: components["schemas"]["EmployeeExitSettlementPackage"];
             /** @description The TERMINATE lifecycle event the HR confirmation recorded; null before HR confirmation (or when the employee was already EXITED by import). For a case a group transfer opened (exit_reason_code GROUP_TRANSFER), the GROUP_TRANSFER event; such a case starts HR_CONFIRMED, offers no cancel_exit or reject_exit (409 exit_case_follows_group_transfer), and is cancelled with the group transfer when it is withdrawn, replaced or rescinded. */
             exit_lifecycle_event_id: components["schemas"]["Uuid"] | null;
@@ -23825,7 +23858,7 @@ export interface components {
             generated_by_name?: string;
             submitted_by?: components["schemas"]["Uuid"];
             submitted_at?: components["schemas"]["Timestamp"];
-            /** @description True when the reader lacks exit_settlement_manage over the case's branch (BW-26); every pay figure is then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false. */
+            /** @description True when the reader does not settle exits of the person's workplace, legal entity or company; every pay figure and service_days are then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false. */
             figures_withheld?: boolean;
         };
         EmployeeFacetCount: {
@@ -24767,7 +24800,10 @@ export interface components {
             acquisition_refile?: boolean;
             /** @description System-authored comment catalog code; absent on legacy or user-written notes. */
             comment_code?: string | null;
+            /** @description Empty on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody who does not report, confirm, approve or settle exits. */
             comment: string;
+            /** @description Present and true on an exit whose reason the reader may not read, their own included. reason_code, comment_code, failure_code and failure_reason are then omitted. */
+            reason_withheld?: boolean;
             signoffs: components["schemas"]["EmployeeLifecycleSignoffs"];
             created_by: components["schemas"]["Uuid"];
             /** @description The recorder's display name, resolved server-side within the tenant; null when unknown. */
@@ -24790,6 +24826,24 @@ export interface components {
             payroll_cutoff_ack: boolean;
             /** @description Confirms severance/retirement settlement impact was reviewed. */
             retirement_settlement_ack: boolean;
+        };
+        /** @description Who a person is and where they work; no other field of the record. */
+        EmployeeName: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            employee_number: string | null;
+            company: string;
+            worksite_name: string | null;
+            org_unit: string | null;
+        };
+        EmployeeNamePage: {
+            items: components["schemas"]["EmployeeName"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            offset: number;
         };
         EmployeeNextEvent: {
             id: components["schemas"]["Uuid"];
@@ -24955,6 +25009,8 @@ export interface components {
             careers: components["schemas"]["EmployeeCareer"][] | null;
             exit_reason_code: string | null;
             exit_reason_label: string | null;
+            /** @description A reason is on record and withheld, because the reader is the person it is about. */
+            exit_reason_withheld?: boolean;
             register_note: string | null;
         };
         EmployeeRenumberApplyRequest: {
@@ -26190,6 +26246,8 @@ export interface components {
         ExitCaseNextAction: {
             /** @enum {string} */
             key: "confirm_exit" | "confirm_exit_hq" | "prepare_settlement" | "cancel_exit" | "reject_exit";
+            /** @description Whether the reader of the case may take the step, by their rights over the person and the rule on one's own record. Absent in an answer kept from an earlier release. */
+            may?: boolean;
         };
         ExitGuards: {
             protected_periods: components["schemas"]["ProtectedExitPeriod"][];
@@ -26654,6 +26712,11 @@ export interface components {
                 }[];
             }[];
             access_admin_holders: {
+                id: string;
+                name: string;
+            }[];
+            /** @description The accounts that can accept the service terms. Absent from a server that does not send it yet. */
+            owner_accounts?: {
                 id: string;
                 name: string;
             }[];
@@ -28276,6 +28339,7 @@ export interface components {
             cancellation_reason: string | null;
             /** Format: int64 */
             version: number;
+            /** @description The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and nobody reads them of their own exit. cancellation_reason is null for whoever does not handle exits. */
             items: components["schemas"]["LifecycleCaseItem"][];
         };
         LifecycleCaseItem: {
@@ -29130,7 +29194,10 @@ export interface components {
             gap_days: number | null;
             rule: components["schemas"]["LegalRule"];
             minimum_service_rule: components["schemas"]["LegalRule"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Null with unavailable_reason figures_withheld for a reader who does not settle exits of the workplace, the legal entity or the company.
+             */
             amount_won: number | null;
             unavailable_reason: string | null;
         };
@@ -33983,6 +34050,8 @@ export interface components {
             careers: components["schemas"]["EmployeeCareer"][] | null;
             exit_reason_code: string | null;
             exit_reason_label: string | null;
+            /** @description A reason is on record and withheld, because the reader is the person it is about. */
+            exit_reason_withheld?: boolean;
             register_note: string | null;
             birth_date: string | null;
             nationality?: string | null;
@@ -48898,6 +48967,35 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    listEmployeeNames: {
+        parameters: {
+            query?: {
+                /** @description One person; outside the scope the list is empty. */
+                employee_id?: components["schemas"]["Uuid"];
+                /** @description Part of the name or the employee number (case-insensitive). */
+                search?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people, by company and name. `total` counts the people at the scope that match. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeNamePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     bulkCorrectRegisterFacts: {
         parameters: {
             query?: never;
@@ -56537,7 +56635,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Exit-case status counts in the caller's branch scope. */
+            /** @description Exit-case status counts in the caller's scope, as in the list. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -56665,7 +56763,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Invalid transition, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events. */
+            /** @description Invalid transition, exit_protected_period naming protected periods, exit_reason_reported, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events. */
             409: {
                 headers: {
                     [name: string]: unknown;

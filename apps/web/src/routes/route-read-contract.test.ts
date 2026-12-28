@@ -5,11 +5,12 @@ import { createRouter, type AnyRoute } from "@tanstack/react-router";
 import { expect, test } from "vitest";
 import { routeTree } from "./tree";
 import { alternativeRouteReads, routeReads, readRequirement, servedRouteReads } from "./route-reads";
-import { accessRefusal, type Requirement } from "../reference/authz/domain/access";
+import { accessRefusal, type AccessRequirement, type Requirement } from "../reference/authz/domain/access";
 import type { AccessEffective } from "../reference/authz/api";
 import { queryPath } from "../lib/query";
 import { SETTINGS_VIEWS } from "../shell/settings-views";
 import { operationAccess } from "../reference/authz/domain/operation-access";
+import { peopleNamesAccess } from "../reference/authz/domain/people-names";
 
 const router = createRouter({ routeTree });
 const routes: Record<string, AnyRoute> = router.routesByPath;
@@ -23,7 +24,7 @@ test("the table covers every guarded leaf; hubs compose only those leaf requirem
   const guarded = Object.values(routes).filter(route => {
     const need = route.options.staticData?.access;
     if (!need || need === "signed-in") return false;
-    if (!("destinations" in need) || Object.hasOwn(alternativeRouteReads, route.fullPath)) return true;
+    if (!("destinations" in need) || Object.hasOwn(alternativeRouteReads, route.fullPath) || Object.hasOwn(routeReads, route.fullPath)) return true;
     expect(need.destinations.length, route.fullPath).toBeGreaterThan(0);
     for (const destination of need.destinations) expect(leafPaths.some(path => routes[path]?.options.staticData?.access === destination), route.fullPath).toBe(true);
     return false;
@@ -54,12 +55,14 @@ for (const [path, contract] of Object.entries(routeReads)) {
     const unique = new Map(ops.map(op => [JSON.stringify(operationAccess[op]), operationAccess[op]]));
     const requirements = [...unique.values()];
     const expected = requirements.length === 1 ? requirements[0] : { allOf: requirements };
-    expect(routes[path]!.options.staticData?.access).toEqual(expected);
+    // The people page also opens for a holder of a line that names the people it is about.
+    expect(routes[path]!.options.staticData?.access).toEqual(path === "/people" ? { destinations: [expected, ...peopleNamesAccess.destinations] } : expected);
     expect(readRequirement(path as keyof typeof routeReads)).toEqual(expected);
   });
   for (const kind of [...scopeKinds, null]) {
     test(`${path} × ${kind ?? "no grant"}: route admits iff required first reads and form door admit`, () => {
-      const requirements: Requirement[] = ops.map(op => operationAccess[op]);
+      // A read with alternatives is held by the first of them here; the people page's second way in is not granted.
+      const requirements: Requirement[] = ops.map(op => { const need: AccessRequirement = operationAccess[op]; return "destinations" in need ? need.destinations[0] as Requirement : need as Requirement; });
       const held = { is_ops: false,
         decisions: Object.fromEntries(requirements.flatMap(need => "action" in need ? [[need.action, kind === "TENANT"]] : [])),
         entries: kind ? requirements.flatMap((need, i) => "action" in need ? [] : [{ ...need, grant_id: String(i), enforcement: "ENFORCED", scope: { kind } }]) : [],
@@ -88,10 +91,14 @@ test("attendance record reads use one Cedar fact snapshot; schedule keeps its pr
   expect(operationAccess["GET /api/v1/attendance/schedule/tree"]).toEqual({ domain: "hr_basic", level: "view", scopes: ["TENANT", "LEGAL_ENTITY", "WORKPLACE"] });
 });
 
-test("the exit list uses the existing branch capability gate, including its department refusal", () => {
-  expect(source("hr/adapter-postgres/src/exits/queries_service.rs")).toMatch(/fn list_exit_cases[\s\S]*?authorize_hr_scoped\(&principal, Feature::EmployeeDirectoryRead\)/);
+test("the exit list keeps the branch gate of a directory reader and opens to an exit line at its own scope", () => {
+  expect(source("hr/adapter-postgres/src/exits/queries_service.rs")).toMatch(/fn list_exit_cases[\s\S]*?ExitReach::of\(tx, &reader\)/);
   expect(source("hr/adapter-postgres/src/authz.rs")).toMatch(/fn authorize_hr_scoped[\s\S]*?authorize_capability\(principal, action\)/);
-  expect(operationAccess["GET /api/v1/hr/exit-cases"]).toEqual({ domain: "hr_basic", level: "view", scopes: operationAccess["GET /api/v1/attendance/schedule/tree"].scopes });
+  expect(source("hr/adapter-postgres/src/exits/queries.rs")).toMatch(/fn of\([\s\S]*?authorize_hr_scoped\(principal, Feature::EmployeeDirectoryRead\)/);
+  expect(operationAccess["GET /api/v1/hr/exit-cases"]).toEqual({ destinations: [
+    { domain: "hr_basic", level: "view", scopes: operationAccess["GET /api/v1/attendance/schedule/tree"].scopes },
+    { domain: "exit", level: "view" },
+  ] });
 });
 
 test("current organization chart admits department readers while adjacent organization reads stay confined", () => {

@@ -13,7 +13,7 @@ import { peopleRefusal } from "./register-text";
 import { FactsCard } from "./facts-card";
 import { ProtectedPeriods } from "./exit-protection";
 import { LeaveProtection } from "./legal-preflight";
-import { CaseFacts } from "./exit-facts";
+import { CaseFacts, NoticeRecord } from "./exit-facts";
 
 const queries = vi.hoisted(() => ({ reads: [] as { fixture?: string; enabled?: boolean; end?: string }[], exceptions: true }));
 vi.mock("@tanstack/react-query", () => ({
@@ -68,22 +68,23 @@ test("renewal offers registered exceptions by ground and basis without a raw ide
   expect(html).not.toContain('>recorded-exception<');
 });
 
-test("renewal alternatives and the limit warning hold their place unseen until the chosen end exceeds the registered limit", () => {
+test("converting and not renewing are offered whatever end is chosen, and the limit warning holds its place unseen until the end exceeds it", () => {
   const render = (end: string) => renderToStaticMarkup(<RenewalFields employeeId="person" start="2026-10-29" contractEnd="2026-10-28" today="2026-10-23" bounds={{}} end={end} onEnd={noop} onPeriod={noop} onConvert={noop} onNoRenewal={noop} />);
   const warning = t("lifecycle.fixedTerm.over", { years: 5, date: fmtDate("2027-12-26") });
   const paragraph = (html: string) => html.match(/<p [^>]*>[^<]*<\/p>/g)?.find((p) => p.includes(`>${warning}<`));
-  // Within the limit the warning and the alternatives are laid out but unseen and unread (a date committing past the
-  // limit on the press that left its field then moves nothing under that press), and the exception is not offered.
+  // Within the limit the warning is laid out but unseen and unread (a date committing past the limit on the press that
+  // left its field then moves nothing under that press), and the exception is not offered.
   const within = render("2027-10-28");
   expect(paragraph(within)).toMatch(/data-held/);
   expect(paragraph(within)).not.toMatch(/role="status"/);
-  expect(within.match(/data-held/g)).toHaveLength(2);
+  expect(within.match(/data-held/g)).toHaveLength(1);
   expect(within).not.toContain(t("lifecycle.fixedTerm.exception"));
   // Past it the warning is a status again and nothing is held.
   const over = render("2028-10-28");
   expect(paragraph(over)).toMatch(/role="status"/);
   expect(over).not.toMatch(/data-held/);
-  for (const key of ["convert", "noRenewal"] as const) expect(over).toContain(t(`lifecycle.fixedTerm.${key}`));
+  for (const html of [render(""), within, over])
+    for (const key of ["convert", "noRenewal"] as const) expect(html).toContain(t(`lifecycle.fixedTerm.${key}`));
 });
 
 test("renewal end presets hold their place, worded for the day after the current contract, until the start is a date", () => {
@@ -161,6 +162,22 @@ test("confirmation leaves notice pay to its live preflight while the saved case 
   const c = { ...guardProps.c, reported_at: "2026-10-23T09:00:00Z", notice_pay: pay };
   expect(renderToStaticMarkup(<CaseFacts c={c} full />)).not.toContain(t("exit.noticePay.owed"));
   expect(renderToStaticMarkup(<CaseFacts c={c} />)).toContain(t("exit.noticePay.owed"));
+});
+
+test("an exit without its words and handlers names none of them", () => {
+  const c = { status: "HR_CONFIRMED", effective_exit_date: "2026-10-24", hr_confirmed_at: "2026-10-24T01:00:00Z", reported_by_name: null, hr_confirmed_by_name: null, site_manager_note: "", reason_withheld: true } as Parameters<typeof CaseFacts>[0]["c"];
+  const html = renderToStaticMarkup(<CaseFacts c={c} />);
+  for (const label of ["exit.field.reporter", "exit.field.note", "exit.field.hrConfirmer"] as const) expect(html).not.toContain(t(label));
+});
+
+test("a case a later release wrote reads in words: no text, a notice without evidence, a way unknown here", () => {
+  const facts = renderToStaticMarkup(<CaseFacts c={{ ...guardProps.c, reported_at: "2026-10-23T09:00:00Z", site_manager_note: "" }} />);
+  expect(facts).not.toContain(t("exit.field.circumstances"));
+  const record = (method: string) => renderToStaticMarkup(<NoticeRecord notice={{ ...guardProps.value, method, evidence_ref: "" }} />);
+  expect(record("IN_PERSON")).toContain(t("exit.notice.method.IN_PERSON"));
+  expect(record("IN_PERSON")).not.toContain(t("exit.notice.evidence_ref"));
+  expect(record("COURIER")).toContain("COURIER");
+  expect(record("COURIER")).not.toContain("exit.notice.method");
 });
 
 test("an unprotected leave adds no empty placeholder", () => {

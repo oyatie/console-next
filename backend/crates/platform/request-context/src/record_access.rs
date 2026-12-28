@@ -17,6 +17,8 @@ use uuid::Uuid;
 mod access;
 #[path = "record_access/employee_views.rs"]
 mod employee_views;
+#[path = "record_access/exit_part.rs"]
+mod exit_part;
 #[path = "record_access/hr.rs"]
 mod hr;
 #[path = "record_access/live.rs"]

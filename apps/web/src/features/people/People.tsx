@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView, type ReadState } from "../../lib/react/query-view";
@@ -21,13 +21,15 @@ import { AppointmentsContent } from "./ui/use-bulk-composer";
 import { ReadSkeleton } from "../../ui/skeleton/skeleton";
 import { AccessGate } from "../../reference/authz/ui/access-gate";
 import { accessRefusal, type AccessRequirement } from "../../reference/authz/domain/access";
+import { namesBeyondDirectory, peopleNamesAccess } from "../../reference/authz/domain/people-names";
 import { joinLate } from "../../lib/query";
 
-type PeopleView = "employees" | "accounts";
+type PeopleView = "employees" | "accounts" | "names";
 
 const ExitCaseListContent = lazy(() => import("./ui/exit-list").then(module => ({ default: module.ExitCaseListContent })));
 const Accounts = lazy(() => import("./Accounts").then(module => ({ default: module.Accounts })));
 const AccountsConsole = lazy(() => import("./ui/accounts-console").then(module => ({ default: module.AccountsConsole })));
+const PeopleNames = lazy(() => import("./ui/people-names").then(module => ({ default: module.PeopleNames })));
 const UnplacedRoster = lazy(() => import("./ui/unplaced-roster").then(module => ({ default: module.UnplacedRoster })));
 
 /**
@@ -61,6 +63,9 @@ export function People() {
   const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
   const accountsD = useReleaseToggle("people-accounts-d");
+  const access = useQuery(myAccessQuery).data;
+  // A holder of an exit, salary account or appointment line finds their people here without reading the directory.
+  const names = access && accessRefusal(access, peopleNamesAccess) === null && (view === "names" || accessRefusal(access, peopleAccess.roster) !== null);
   const accountsPage = (
     <Page floorplan="P-01" head={{ title: t("roster.head.title"), titleId: "people-title" }}>
       <PageTabs {...tabs} label={t("roster.head.title")} items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}>
@@ -82,7 +87,8 @@ export function People() {
   ) : (
     <div className={s.tabHost} data-page-view={currentTab}>
       <Suspense fallback={<ReadSkeleton layout="list" />}>
-        {currentTab === "roster" && (
+        {currentTab === "roster" && names && <PeopleNames tabs={pageTabs} />}
+        {currentTab === "roster" && !names && (
           <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
             <PeopleDirectory tabs={pageTabs} />
           </ConsoleTabGate>
@@ -171,5 +177,5 @@ function Directory({ tabs, ...props }: Parameters<typeof RosterPage>[0]) {
       </>
     );
   }
-  return <RosterPage {...props} tabs={tabs} notice={unplaced ? t("roster.unplaced.unavailable") : undefined} />;
+  return <RosterPage {...props} tabs={tabs} notice={unplaced ? t("roster.unplaced.unavailable") : access.data && namesBeyondDirectory(access.data) ? <Link to="/people" search={{ view: "names" }}>{t("people.names.beyond")}</Link> : undefined} />;
 }

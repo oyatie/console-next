@@ -8,6 +8,7 @@ import type { PeopleSearch } from "../features/people/People";
 import type { ExitFilter } from "../features/people/api";
 import { accountsSearch, type AccountsSearch } from "../features/people/domain/accounts";
 import { parsePeopleTab, parseExitFilter } from "../features/people/domain/people-tabs";
+import { peopleAccess as peopleOrNames } from "../reference/authz/domain/people-names";
 import { app, gridDays, screen, str } from "./app";
 
 const unplaced = createRoute({ getParentRoute: () => app, path: "/people/unplaced", staticData: { access: readRequirement("/people/unplaced"), floorplan: "P-03" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/unplaced-page")), "UnplacedPage") });
@@ -113,7 +114,7 @@ const appointments = createRoute({
 });
 const people = createRoute({
   getParentRoute: () => app,
-  path: "/people", staticData: { preloadUserCapabilities: true, access: readRequirement("/people"), floorplan: "P-01", pattern: "list-record" },
+  path: "/people", staticData: { preloadUserCapabilities: true, access: peopleOrNames, floorplan: "P-01", pattern: "list-record" },
   beforeLoad: () => ({ peopleAccess: peopleAccess() }),
   // The search term (a person's name) stays out of the URL and so out of history; only ids, filters and the view go here.
   // The accounts view adds its role chip, inactive toggle, open sheet (`act`) and the person to invite.
@@ -125,7 +126,7 @@ const people = createRoute({
     sel: str(s.sel),
     sel2: str(s.sel2),
     full: str(s.sel) && (s.full === 1 || s.full === "1") ? 1 : undefined,
-    view: s.view === "accounts" ? "accounts" : undefined,
+    view: s.view === "accounts" || s.view === "names" ? s.view : undefined,
     unit: str(s.unit),
     ids: str(s.ids),
     status: str(s.status),

@@ -1,13 +1,72 @@
 //! Exit-case list and lookup SQL (moved from `app/src/hr.rs`, R2-exits).
 
 use console_kernel_core::{BranchScope, KernelError};
+use console_platform_authz::access::{Domain, Level, action_group};
+use console_platform_authz::cedar_pbac::visible::{EmployeeVisibility, load_facts};
+use console_platform_authz::{Feature, Principal};
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::HrError;
+use crate::authz::authorize_hr_scoped;
 use crate::exits::rows::exit_case_from_row;
 use crate::exits::types::EmployeeExitCaseResponse;
 use crate::scope_sql::push_branch_scope_column;
+
+/// Whose exit cases a read shows.
+pub enum ExitReach {
+    /// A reader of the directory: the cases inside its branches.
+    Branches(BranchScope),
+    /// The holder of an exit line who reads no directory: the cases of the people at the scope of
+    /// that line, as Cedar decides it, and for whoever handles exits those recorded there before the
+    /// person's place changed. Another line's wider scope adds none.
+    Line(EmployeeVisibility, Vec<Uuid>),
+}
+
+impl ExitReach {
+    /// # Errors
+    /// A reader holding neither line gets the directory's refusal.
+    pub async fn of(
+        tx: &mut sqlx::Transaction<'_, Postgres>,
+        principal: &Principal,
+    ) -> Result<Self, HrError> {
+        let Err(refused) = authorize_hr_scoped(principal, Feature::EmployeeDirectoryRead) else {
+            return Ok(Self::Branches(principal.branch_scope.clone()));
+        };
+        let undecided = |e| HrError::internal(format!("exit scope unavailable: {e}"));
+        let facts = load_facts(tx, principal.org_id, *principal.user_id.as_uuid())
+            .await
+            .map_err(HrError::from_kernel)?;
+        let line = action_group(Domain::Exit, Level::View);
+        if facts.permitted_nodes(&line).map_err(undecided)?.is_empty() {
+            return Err(refused);
+        }
+        let people = facts.visible_employees(&line).map_err(undecided)?;
+        let handled = principal.scopes_for(Feature::ExitCaseReport);
+        let handled = handled.map(|place| place.id).collect();
+        Ok(Self::Line(people, handled))
+    }
+
+    fn push(&self, builder: &mut QueryBuilder<Postgres>) {
+        match self {
+            Self::Branches(scope) => push_branch_scope_column(builder, scope, "c.branch_id"),
+            Self::Line(people, handled) => {
+                builder.push(
+                    "(c.branch_id IN (SELECT w.default_branch_id FROM workplaces w \
+                     WHERE w.org_id = c.org_id AND w.voided_at IS NULL AND (w.id = ANY(",
+                );
+                builder.push_bind(handled.clone());
+                builder.push(") OR w.legal_entity_id = ANY(");
+                builder.push_bind(handled.clone());
+                builder.push("))) OR EXISTS (SELECT 1 FROM employees e");
+                builder.push(crate::assignment_lateral!());
+                builder.push(" WHERE e.org_id = c.org_id AND e.id = c.employee_id AND ");
+                people.push(builder);
+                builder.push("))");
+            }
+        }
+    }
+}
 
 /// The exit-case read filters, applied identically to the count and the page.
 #[derive(Default)]
@@ -20,9 +79,9 @@ pub struct ExitCaseFilters {
 
 impl ExitCaseFilters {
     /// ` WHERE …` over an `employee_exit_cases c` query.
-    pub fn push(&self, builder: &mut QueryBuilder<Postgres>, scope: &BranchScope) {
+    pub fn push(&self, builder: &mut QueryBuilder<Postgres>, reach: &ExitReach) {
         builder.push(" WHERE ");
-        push_branch_scope_column(builder, scope, "c.branch_id");
+        reach.push(builder);
         if let Some(employee_id) = self.employee_id {
             builder.push(" AND c.employee_id = ");
             builder.push_bind(employee_id);
@@ -52,23 +111,23 @@ impl ExitCaseFilters {
 
 pub async fn count_filtered_exit_cases(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    scope: &BranchScope,
+    reach: &ExitReach,
     filters: &ExitCaseFilters,
 ) -> Result<i64, HrError> {
     let mut builder = QueryBuilder::<Postgres>::new("SELECT count(*) FROM employee_exit_cases c");
-    filters.push(&mut builder, scope);
+    filters.push(&mut builder, reach);
     Ok(builder.build_query_scalar().fetch_one(tx.as_mut()).await?)
 }
 
 pub async fn load_exit_cases(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    scope: &BranchScope,
+    reach: &ExitReach,
     filters: &ExitCaseFilters,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<EmployeeExitCaseResponse>, HrError> {
     let mut builder = QueryBuilder::<Postgres>::new(exit_case_select_sql());
-    filters.push(&mut builder, scope);
+    filters.push(&mut builder, reach);
     builder.push(" ORDER BY c.updated_at DESC, c.reported_at DESC, c.id DESC LIMIT ");
     builder.push_bind(limit);
     builder.push(" OFFSET ");

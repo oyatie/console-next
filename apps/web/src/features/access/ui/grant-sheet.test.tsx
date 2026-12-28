@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadCatalog, t } from "@console/i18n";
-import type { AccessGrant, Account } from "../api";
+import type { AccessGrant, AccessRole, Account } from "../api";
+import { exitOpens, recordsOpen } from "../present";
 import { GrantSheet } from "./grant-sheet";
 
 const state = vi.hoisted(() => ({ saved: undefined as ((out: { items: AccessGrant[]; operation_id: string }) => void) | undefined }));
@@ -31,4 +32,24 @@ test.each(["", "   "])("a grant for blank name %j uses the shared fallback in it
     expect(message).toBe(t("access.grant.done", { name: t("people.label.unnamed"), count: 1 }));
     expect(message).not.toMatch(/^\s*님/);
   }
+});
+
+test.each([["exit", ["view"], "exitOpens"], ["appointment", ["view", "edit"], "appointment"], ["hr_basic", ["view", "edit"], "records"], ["hr_basic", ["view"], null], ["pay", ["view"], null]] as const)("a role with the %s line says before it is given what comes with it", (domain, levels, said) => {
+  const account = { id: "a", display_name: "A", has_passkey: true } as Account;
+  const role = { id: "r", name_ko: "R", lines: [{ domain, levels: [...levels] }] } as AccessRole;
+  const html = renderToStaticMarkup(<GrantSheet account={account} me="actor" ops="ops" cat={{ domains: [], levels: [], scope_kinds: [], reason_domain: "role_change" }} roles={[role]} setup={false} onClose={() => {}} onGranted={() => {}} />);
+  expect(html.includes(t("accessGrants.exit", { role: "R", opens: exitOpens(["view"], "TENANT") }))).toBe(said === "exitOpens");
+  expect(html.includes(t("accessGrants.appointment"))).toBe(said === "appointment");
+  expect(html.includes(t("accessGrants.records", { role: "R", opens: recordsOpen() }))).toBe(said === "records");
+});
+
+test("an exit line names what each level opens, and the amounts only from a workplace upwards", () => {
+  const [view, reason, notice, amounts, above] = (["view", "reason", "notice", "amounts", "amounts.above"] as const).map((part) => t(`accessGrants.exit.${part}`));
+  const says = (...parts: (string | undefined)[]) => parts.join(" · ");
+  for (const kind of ["TENANT", "LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT"] as const) {
+    expect(exitOpens(["view"], kind)).toBe(view);
+    expect(exitOpens(["view", "approve"], kind)).toBe(says(view, reason));
+    expect(exitOpens(["view", "edit"], kind)).toBe(kind === "DEPARTMENT" ? says(view, reason, notice) : says(view, reason, notice, amounts));
+  }
+  expect(exitOpens(["edit"])).toBe(says(view, reason, notice, above));
 });

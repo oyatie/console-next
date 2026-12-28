@@ -41,7 +41,8 @@ pub(crate) use console_hr_adapter_postgres::directory::types::{
 use console_hr_adapter_postgres::directory::types::{
     EmployeeHomeBranchResponse, EmployeePage, SetEmployeeHomeBranchRequest,
 };
-use console_hr_adapter_postgres::exits::queries::{ExitCaseFilters, load_exit_cases};
+use console_hr_adapter_postgres::exits::queries::{ExitCaseFilters, ExitReach, load_exit_cases};
+use console_hr_adapter_postgres::exits::reader::shown;
 use console_hr_adapter_postgres::exits::types::{
     CloseEmployeeExitCaseRequest, ConfirmEmployeeExitCaseRequest, DraftEmployeeExitApprovalRequest,
     EmployeeExitCasePage, EmployeeExitCaseResponse, ExitCaseListQuery,
@@ -1029,7 +1030,9 @@ async fn get_absence_exit_dashboard(
                 employee_id,
                 ..ExitCaseFilters::default()
             };
-            let exit_cases = load_exit_cases(tx, &scope, &filters, limit, offset).await?;
+            let cases = ExitReach::Branches(scope);
+            let exit_cases = load_exit_cases(tx, &cases, &filters, limit, offset).await?;
+            let exit_cases = shown(tx, &reader, exit_cases).await?;
             let mut subjects: Vec<Uuid> = alerts.iter().map(|alert| alert.employee_id).collect();
             subjects.extend(exit_cases.iter().map(|case| case.employee_id));
             subjects.sort_unstable();
@@ -1072,10 +1075,7 @@ async fn get_absence_exit_dashboard(
                 AbsenceExitDashboardResponse {
                     summary,
                     alerts,
-                    exit_cases: exit_cases
-                        .into_iter()
-                        .map(|c| c.for_reader(&reader))
-                        .collect(),
+                    exit_cases,
                 },
                 events,
             ))

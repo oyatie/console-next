@@ -32,7 +32,8 @@ const CloseForm = lazy(() => chunk(import("./person-act")).then(m => ({ default:
 const ReportForm = lazy(() => chunk(import("./person-act")).then(m => ({ default: m.ReportForm })));
 
 type Case = components["schemas"]["EmployeeExitCase"];
-type Employee = components["schemas"]["Employee"];
+/** Who the block is about: the whole record, or name, number and place for a reader of the exit line alone. */
+export type ExitPerson = Pick<components["schemas"]["Employee"], "id" | "name"> & Partial<components["schemas"]["Employee"]>;
 type Key = ForwardKey | BackKey;
 const route = getRouteApi("/app/people/$id");
 
@@ -48,7 +49,7 @@ const parse = (act?: string): { key: "report" } | { key: Key; caseId: string } |
  * is and the steps this user holds. A step opens in a side sheet (`act`, so Back closes it) with the record
  * still in view; the full case is one link away. Closed cases fold under a disclosure.
  */
-export function ExitCases({ employee, act }: { employee: Employee; act?: string }) {
+export function ExitCases({ employee, act }: { employee: ExitPerson; act?: string }) {
   const cases = useQuery(exitCasesQuery({ employeeId: employee.id }));
   const can = useCan();
   const own = useOwnRecord(employee.id);
@@ -160,7 +161,7 @@ function ActSheet({ act, want, target, employee, canReport, loaded, onClose, onD
   act?: string;
   want: ReturnType<typeof parse>;
   target?: Case;
-  employee: Employee;
+  employee: ExitPerson;
   canReport: boolean;
   loaded: boolean;
   onClose: () => void;

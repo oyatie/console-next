@@ -10,7 +10,7 @@ const draft = vi.hoisted(() => ({
   set: vi.fn(), discard: vi.fn(),
 }));
 const keepPrevious = vi.hoisted(() => (previous: unknown) => previous);
-const scenario = vi.hoisted(() => ({ fields: false, error: null as Error | null, submit: vi.fn(), queries: [] as { fixture?: string; input?: unknown[]; enabled?: boolean }[] }));
+const scenario = vi.hoisted(() => ({ fields: false, reader: true, error: null as Error | null, submit: vi.fn(), queries: [] as { fixture?: string; input?: unknown[]; enabled?: boolean }[] }));
 vi.mock("../../../lib/react/use-draft", () => ({ useDraft: () => draft }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: (q: { fixture?: string; input?: unknown[]; enabled?: boolean }) => {
   scenario.queries.push(q);
@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: (q: { fixture?: string; inpu
   } : path === "reasons" ? { items: [
     { code: "PERSONAL", system: true, active: true, requires_note: false, involuntary: false, notice_required: false },
     { code: "DISCIPLINARY_DISMISSAL", system: true, active: true, requires_note: false, involuntary: true, notice_required: true },
-  ] } : { items: [] };
+  ] } : { items: [], is_ops: scenario.reader, entries: [] };
   return { isPending: false, isError: path === "guards" && Boolean(scenario.error), error: path === "guards" ? scenario.error : null, data: path === "guards" && scenario.error ? undefined : data, refetch: vi.fn() };
 }, keepPreviousData: keepPrevious, useQueries: () => [{ isPending: false, data: [{ item_key: "X12", label: "이직확인서 발급", kind: "DOC", due_rule_kind: "UNKNOWN", legal_review_required: true }] }] }));
 vi.mock("../api", async (original) => ({
@@ -45,7 +45,19 @@ beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   draft.restored = false; draft.problem = null;
   draft.value = { date: "", note: "", reason: null };
-  scenario.fields = false; scenario.error = null; scenario.queries = []; scenario.submit.mockClear();
+  scenario.fields = false; scenario.reader = true; scenario.error = null; scenario.queries = []; scenario.submit.mockClear();
+});
+
+test("the history is asked for only by a reader of the record", () => {
+  const asked = () => scenario.queries.find((q) => q.fixture === "events")?.enabled;
+  render();
+  expect(asked()).toBe(true);
+  scenario.reader = false; scenario.queries = []; scenario.fields = true;
+  // Without it the form says that changes it can't show have to be withdrawn first.
+  expect(render()).toContain(t("exit.report.reserved"));
+  expect(asked()).toBe(false);
+  scenario.reader = true;
+  expect(render()).not.toContain(t("exit.report.reserved"));
 });
 
 test("reporting an exit previews its case paperwork through the composer sections", () => {
@@ -79,7 +91,7 @@ test.each(["unreadable", "unavailable"])("%s storage takes priority in the form 
   expect(html).not.toContain(t("draft.discard"));
 });
 
-test("dismissal preflight shows its protected period and article before submit, with grouped reasons", () => {
+test("dismissal preflight shows its protected period and article before submit, with every reason in one list", () => {
   scenario.fields = true;
   draft.value = { date: "2026-11-06", note: "합성 경위", reason: "DISCIPLINARY_DISMISSAL" };
   const html = render();
@@ -89,10 +101,10 @@ test("dismissal preflight shows its protected period and article before submit, 
   expect(html).toContain(t("exit.protection.title"));
   expect(html).toContain("남녀고용평등법 제19조제3항");
   expect(html).toContain(t("exit.notice.title"));
-  expect(html).toContain(t("exit.class.voluntary"));
+  // Retirement, death or the end of a contract is neither of one's own will nor against it: no heading sorts them.
+  expect(html.match(/role="radiogroup"/g)).toHaveLength(1);
+  for (const code of ["PERSONAL", "DISCIPLINARY_DISMISSAL"] as const) expect(html).toContain(t(`reason.exit_reason.${code}`));
   expect(html).toContain(t("exit.class.involuntary"));
-  expect(html.indexOf(t("exit.class.voluntary"))).toBeLessThan(html.indexOf(t("reason.exit_reason.PERSONAL")));
-  expect(html.indexOf(t("exit.class.involuntary"))).toBeLessThan(html.indexOf(t("reason.exit_reason.DISCIPLINARY_DISMISSAL")));
   expect(scenario.submit).not.toHaveBeenCalled();
   expect(scenario.queries.find((q) => q.fixture === "guards")).toMatchObject({
     enabled: true,

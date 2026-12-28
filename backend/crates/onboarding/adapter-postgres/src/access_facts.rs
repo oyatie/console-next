@@ -126,6 +126,14 @@ pub(crate) async fn load(
     if !prospective_holders {
         return Ok((facts, PreviewDetails::default()));
     }
+    // A right over one department is a right, though it decides nothing at go-live.
+    let granted: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT g.account_id FROM access_grants g \
+         JOIN access_roles r ON r.org_id = g.org_id AND r.id = g.role_id AND r.status = 'ACTIVE' \
+         WHERE g.status = 'ACTIVE' AND g.valid_from <= now() AND (g.valid_to IS NULL OR g.valid_to > now())",
+    )
+    .fetch_all(tx.as_mut())
+    .await?;
     for ((account, _), grant) in grants {
         if let Some(s) = subjects.get_mut(&account) {
             s.grants.push(grant);
@@ -137,7 +145,10 @@ pub(crate) async fn load(
     };
     for (id, s) in subjects {
         if let Some(account) = names.get(&id) {
-            if !s.is_ops && s.grants.is_empty() {
+            if s.is_ops {
+                details.owner_accounts.push(account.clone());
+            }
+            if !s.is_ops && !granted.contains(&id) {
                 details.hr_accounts_with_no_grant.push(account.clone());
             }
             if AccessSlice::compile(&s)

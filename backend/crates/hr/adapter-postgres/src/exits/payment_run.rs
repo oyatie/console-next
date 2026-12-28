@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::{
     payment_plan::{PaymentKind, active_component, confirmed},
+    settling::authorize_settlement,
     store::load_exit_case_context,
 };
-use crate::{
-    HrError, authz::authorize_hr_case, cases::register::Register, own_record::own_record_guard,
-};
+use crate::{HrError, cases::register::Register, own_record::own_record_guard};
 use console_hr_domain::{
     cases::clocks::Clock,
     exits::{
@@ -100,14 +99,7 @@ async fn authorized_case(
     lock: bool,
 ) -> Result<ExitCaseContext, HrError> {
     let context = load_exit_case_context(tx, *principal.org_id.as_uuid(), case, lock).await?;
-    authorize_hr_case(
-        tx,
-        principal,
-        Feature::ExitSettlementManage,
-        context.branch_id,
-        context.employee_id,
-    )
-    .await?;
+    authorize_settlement(tx, principal, context.branch_id, context.employee_id).await?;
     Ok(context)
 }
 

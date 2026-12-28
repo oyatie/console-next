@@ -34,7 +34,7 @@ export function screenAccess(path: string, phase: S["AccessEffective"]["phase"] 
     return pattern.length === segments.length && pattern.every((part, i) => part.startsWith("$") ? Boolean(segments[i]) : part === segments[i]);
   });
   const need = route && readRequirement(route);
-  const requirements = need ? "allOf" in need ? need.allOf : [need] : [];
+  const requirements = need ? "allOf" in need ? need.allOf : "destinations" in need ? need.destinations.slice(0, 1) : [need] : [];
   const entries: S["AccessEffectiveEntry"][] = requirements.flatMap(need => "action" in need || need.scopes?.length === 0 ? [] : [{
     domain: need.domain, level: need.level, enforcement: "ENFORCED",
     scope: { kind: need.tenant ? "TENANT" : need.scopes?.[0] ?? "TENANT", include_descendants: true },

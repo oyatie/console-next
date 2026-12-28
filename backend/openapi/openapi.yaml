@@ -11955,6 +11955,58 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/names:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["exit:view", "bank:view", "appointment:edit"], "scope": "any"}
+      tags:
+        - employees
+      operationId: listEmployeeNames
+      summary: The people an exit, salary account or appointment line is about
+      description: The name, the number and the place of the people at the scope of those lines, and nothing else of their
+        record, for a holder who may not read the employee directory. People who have left are named to the exit and the salary
+        account lines only. Each read leaves an access record.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: employee_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+        description: One person; outside the scope the list is empty.
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Part of the name or the employee number (case-insensitive).
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 200
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      responses:
+        '200':
+          description: The people, by company and name. `total` counts the people at the scope that match.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeNamePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/v1/employees/register-facts/bulk:
     post:
       tags:
@@ -19630,11 +19682,12 @@ paths:
               $ref: '#/components/schemas/CertificateActionRequest'
   /api/v1/hr/exit-cases:
     get:
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "capability"}
+      x-console-authz: {"permissions": ["EmployeeDirectoryRead", {"permission": "exit:view", "scope": "any"}], "scope": "capability"}
       tags:
         - hr
       operationId: listEmployeeExitCases
-      summary: List employee exit cases in the caller's branch scope
+      summary: List employee exit cases in the caller's scope
+      description: A reader of the directory gets the cases inside its branches. The holder of an exit line who may not read the directory gets the cases of the people at the scope of that line.
       security:
       - bearerAuth: []
       parameters:
@@ -19806,7 +19859,7 @@ paths:
   /api/v1/hr/exit-cases/counts:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "capability"}
+      x-console-authz: {"permissions": ["EmployeeDirectoryRead", {"permission": "exit:view", "scope": "any"}], "scope": "capability"}
       tags:
         - hr
       operationId: getEmployeeExitCaseCounts
@@ -19822,7 +19875,7 @@ paths:
           type: string
       responses:
         '200':
-          description: Exit-case status counts in the caller's branch scope.
+          description: Exit-case status counts in the caller's scope, as in the list.
           content:
             application/json:
               schema:
@@ -19839,7 +19892,7 @@ paths:
         - hr
       operationId: getEmployeeExitCase
       summary: Read one employee exit case
-      description: A case outside the caller's branch scope is 404, like an absent one.
+      description: A case outside the caller's scope (as in the list) is 404, like an absent one.
       security:
       - bearerAuth: []
       parameters:
@@ -19962,7 +20015,7 @@ paths:
       summary: Confirm an employee exit case for HR/HQ review
       description: >-
         HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces
-        the reported reason. Involuntary reasons are refused with 409 exit_protected_period when the statutory
+        the reported reason, except for a caller that reason is withheld from (409 exit_reason_reported). Involuntary reasons are refused with 409 exit_protected_period when the statutory
         exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require
         written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation).
         Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code.
@@ -20000,7 +20053,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Invalid transition, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events.
+          description: Invalid transition, exit_protected_period naming protected periods, exit_reason_reported, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events.
           content:
             application/json:
               schema:
@@ -26447,8 +26500,8 @@ paths:
       - onboarding
       operationId: goLive
       summary: Go-live (one-way)
-      description: SUPER_ADMIN, a fresh passkey step-up and the confirmed digest; the Rust backstop and the Cedar tenant_go_live
-        bundle must both allow.
+      description: tenant:approve over the whole tenant, a fresh passkey step-up and the confirmed digest; the Rust backstop and
+        the Cedar tenant_go_live bundle must both allow.
       security:
       - bearerAuth: []
       requestBody:
@@ -26486,7 +26539,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/onboarding/go-live/preview:
     get:
-      x-console-authz: {"permission": "tenant:approve", "scope": "ops"}
+      x-console-authz: {"permission": "tenant:approve", "scope": "tenant"}
       tags:
       - onboarding
       operationId: getGoLivePreview
@@ -41244,6 +41297,23 @@ components:
                 type: string
               level:
                 $ref: '#/components/schemas/AccessLevel'
+        enforced:
+          type: array
+          description: The levels that open something for this customer now, each with the scope kinds it works at. A role editor
+            and a grant form offer exactly these. A level left out is stored and has no effect. Absent from a server that does
+            not send it yet.
+          items:
+            type: object
+            required:
+            - level
+            - scope_kinds
+            properties:
+              level:
+                $ref: '#/components/schemas/AccessLevel'
+              scope_kinds:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccessScopeKind'
     AccessCatalogScopeKind:
       type: object
       required:
@@ -41375,8 +41445,9 @@ components:
         caveats:
           type: array
           description: What this line does NOT reach over a scope narrower than the tenant (AX-5) — scope_people,
-            scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch. Empty
-            over the tenant.
+            scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch,
+            tenant_wide_access_log, tenant_wide_reason_codes, tenant_wide_period_locks, tenant_wide_transfer_file. Also
+            no_effect_at_scope, at any scope, when no door asks for the line there.
           items:
             type: string
         domain:
@@ -51542,7 +51613,8 @@ components:
                 format: date
               failure_code:
                 type: string
-                description: The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code).
+                description: The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). For an exit always
+                  exit_not_applied, because what refuses it tells the reason; the history names it to whoever reads the reason.
           - type: 'null'
         custom_fields:
           type: object
@@ -52190,6 +52262,7 @@ components:
           description: YYYY-MM-DD
         site_manager_note:
           type: string
+          description: Empty for a reader who does not report, confirm, approve or settle exits; closed_reason is then omitted.
         exit_reason_code:
           type: string
           description: BE-EMP-UI. The case's exit reason (BW-07 exit_reason code); omitted when none was given.
@@ -52213,9 +52286,10 @@ components:
               format: date
             method:
               type: string
-              enum: [IN_PERSON_SIGNED, CERTIFIED_MAIL, ELECTRONIC]
+              x-extensible-enum: [IN_PERSON, IN_PERSON_SIGNED, CERTIFIED_MAIL, ELECTRONIC]
             evidence_ref:
               type: string
+              description: Empty when none was recorded.
         notice_disposition:
           type: [object, 'null']
           additionalProperties: false
@@ -52280,6 +52354,17 @@ components:
         closed_reason:
           type: string
           description: Present on REJECTED/CANCELLED cases.
+        reason_withheld:
+          type: boolean
+          description: Present and true when the reader neither keeps the person's HR record nor reports, confirms, approves or
+            settles exits, and always on the reader's own exit. The case then tells the person, the last working day and the
+            stage. site_manager_note is empty, exit_reason_code and closed_reason are omitted, the `*_name` fields, dismissal_notice,
+            notice_disposition and notice_pay are null, protected_periods is empty, and involuntary and notice_required read
+            false whatever the reason is.
+        reason_missing:
+          type: boolean
+          description: Present and true with reason_withheld when nobody has recorded a reason yet, so an HR confirmation
+            has to bring one.
         settlement_package:
           $ref: '#/components/schemas/EmployeeExitSettlementPackage'
         exit_lifecycle_event_id:
@@ -52445,7 +52530,7 @@ components:
           $ref: '#/components/schemas/Timestamp'
         figures_withheld:
           type: boolean
-          description: "True when the reader lacks exit_settlement_manage over the case's branch (BW-26); every pay figure is then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false."
+          description: "True when the reader does not settle exits of the person's workplace, legal entity or company; every pay figure and service_days are then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false."
     EmployeeFacetCount:
       type: object
       required: [value, count]
@@ -54520,6 +54605,12 @@ components:
           description: System-authored comment catalog code; absent on legacy or user-written notes.
         comment:
           type: string
+          description: Empty on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody who does not report, confirm,
+            approve or settle exits.
+        reason_withheld:
+          type: boolean
+          description: Present and true on an exit whose reason the reader may not read, their own included.
+            reason_code, comment_code, failure_code and failure_reason are then omitted.
         signoffs:
           $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
         created_by:
@@ -54567,6 +54658,43 @@ components:
         retirement_settlement_ack:
           type: boolean
           description: Confirms severance/retirement settlement impact was reviewed.
+    EmployeeName:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      description: Who a person is and where they work; no other field of the record.
+      required: [id, name, employee_number, company, worksite_name, org_unit]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        employee_number:
+          type: [string, 'null']
+        company:
+          type: string
+        worksite_name:
+          type: [string, 'null']
+        org_unit:
+          type: [string, 'null']
+    EmployeeNamePage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeName'
+        total:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+          format: int64
+        offset:
+          type: integer
+          format: int64
     EmployeeNextEvent:
       type: object
       required: [id, event_type, effective_date]
@@ -54877,6 +55005,9 @@ components:
           type: [string, 'null']
         exit_reason_label:
           type: [string, 'null']
+        exit_reason_withheld:
+          type: boolean
+          description: A reason is on record and withheld, because the reader is the person it is about.
         register_note:
           type: [string, 'null']
     EmployeeRenumberApplyRequest:
@@ -57104,6 +57235,9 @@ components:
           - prepare_settlement
           - cancel_exit
           - reject_exit
+        may:
+          type: boolean
+          description: Whether the reader of the case may take the step, by their rights over the person and the rule on one's own record. Absent in an answer kept from an earlier release.
     ExitGuards:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -58034,6 +58168,10 @@ components:
                       type: string
         access_admin_holders:
           type: array
+          items: *id001
+        owner_accounts:
+          type: array
+          description: The accounts that can accept the service terms. Absent from a server that does not send it yet.
           items: *id001
         hr_accounts_with_no_grant:
           type: array
@@ -61061,6 +61199,7 @@ components:
           format: "int64"
         items:
           type: "array"
+          description: "The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and nobody reads them of their own exit. cancellation_reason is null for whoever does not handle exits."
           items:
             "$ref": "#/components/schemas/LifecycleCaseItem"
     LifecycleCaseItem:
@@ -63047,6 +63186,8 @@ components:
         amount_won:
           type: [integer, 'null']
           format: int64
+          description: Null with unavailable_reason figures_withheld for a reader who does not settle exits of the workplace,
+            the legal entity or the company.
         unavailable_reason:
           type: [string, 'null']
     NoticeProgress:
@@ -72849,6 +72990,9 @@ components:
           type: [string, 'null']
         exit_reason_label:
           type: [string, 'null']
+        exit_reason_withheld:
+          type: boolean
+          description: A reason is on record and withheld, because the reader is the person it is about.
         register_note:
           type: [string, 'null']
         birth_date:

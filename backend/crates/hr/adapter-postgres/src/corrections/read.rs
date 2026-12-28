@@ -11,7 +11,9 @@ use sqlx::Row;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::authz::{authorize_hr_org_wide, authorize_hr_person, hr_may_person, hr_reach};
+use crate::authz::{
+    HrCaseFacts, authorize_hr_org_wide, authorize_hr_person, hr_may_person, hr_reach,
+};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::metrics::record_hr_read;
 use crate::pay_right::may_read_pay;
@@ -83,6 +85,8 @@ pub(crate) struct CorrectionsReadAccess {
     pub org_wide_manage: bool,
     /// May read this person's pay.
     pub pay: bool,
+    /// The record is the reader's own.
+    pub own: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +204,8 @@ pub(crate) fn project_for_access(
         Some(FieldGate::DirectoryRead) => true,
         Some(FieldGate::PersonManage) => access.person_manage,
         Some(FieldGate::Pay) => access.person_manage && access.pay,
+        // Nobody reads why their own employment ended.
+        Some(FieldGate::OrgWideManage) if access.own && item.field == "exit_reason" => false,
         Some(FieldGate::OrgWideManage) => access.person_manage && access.org_wide_manage,
         None => false,
     };
@@ -294,6 +300,8 @@ impl HrService {
                     });
                 }
                 let me = actor_employee_id(tx, &reader).await?;
+                let people =
+                    HrCaseFacts::load(tx, *reader.user_id.as_uuid(), &[employee_id]).await?;
                 let event = access_event(
                     &reader,
                     DirectoryAccess::Detail,
@@ -305,6 +313,7 @@ impl HrService {
                     person_manage,
                     org_wide_manage,
                     pay: may_read_pay(tx, &reader, employee_id).await?,
+                    own: people.is_own(employee_id),
                 };
                 Ok(((items, access), vec![event]))
             })
