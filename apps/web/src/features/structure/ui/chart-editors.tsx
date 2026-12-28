@@ -21,7 +21,7 @@ export function ChartEditors({ s, c, zoom, visible, pending, onHeight, onAdd, on
   /** The open editor's height as its text and controls make it. */
   onHeight: (height: number) => void;
   onAdd: (parentId: string, name: string, values: InlineUnitValues, done: () => void) => void;
-  onRename: (id: string, name: string, values: InlineUnitValues) => void;
+  onRename: (id: string, name: string, values: InlineUnitValues, at: number) => void;
 }) {
   if (s.readOnly) return null;
   const setup = s.phase === "SETUP";
@@ -41,7 +41,7 @@ export function ChartEditors({ s, c, zoom, visible, pending, onHeight, onAdd, on
       )}
       {!s.readOnly && c.focus.kind === "tenant" && c.shown.get(s.root.id) && <RootActions box={c.shown.get(s.root.id)!} zoom={zoom} visible={visible} setup={s.phase === "SETUP"} />}
       {renamed && parent && (
-        <NameBox key={`ren:${renamed.node.id}`} box={renamed} parent={parent} renaming={renamed.node} setup={setup} asOf={s.asOf} pending={pending} onHeight={onHeight} onSubmit={(name, date) => onRename(renamed.node.id, name, date)} onCancel={() => leave(renamed.node.id, () => c.setRenaming(null))} />
+        <NameBox key={`ren:${renamed.node.id}`} box={renamed} parent={parent} renaming={renamed.node} setup={setup} asOf={s.asOf} pending={pending} onHeight={onHeight} onSubmit={(name, date, _done, at) => onRename(renamed.node.id, name, date, at)} onCancel={() => leave(renamed.node.id, () => c.setRenaming(null))} />
       )}
     </>
   );

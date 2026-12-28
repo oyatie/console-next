@@ -1,5 +1,5 @@
 export { ApiError } from "@console/api";
-import { api, assertBoundPasskey, assertPasskey, bankAccountBinding, consentDocuments, consentStatus, logout, meProfileApi, registerPasskey, session, unwrap } from "@console/api";
+import { api, assertBoundPasskey, assertPasskey, bankAccountBinding, consentDocuments, consentStatus, logout, logoutEverywhere, meProfileApi, registerPasskey, session, unwrap } from "@console/api";
 import { generateRecoveryCodes, recoveryStatus, upsertRecoveryContact } from "@console/api/recovery";
 import { isMessageId, t } from "@console/i18n";
 import type { PrivacyRightsReceipt } from "@console/api/pending";
@@ -65,6 +65,8 @@ export const consentQuery = { ...read("/api/v1/auth/privacy-consent/status", con
 export const claims = () => session.claims;
 /** Signing out on this device also forgets the domains this browser signed into (auth/sign-in-id.ts). */
 export const signOutHere = () => (forgetDomains(), logout());
+/** The passkeys stay; the domains are forgotten only once every session has ended. */
+export const signOutEverywhere = () => logoutEverywhere().then(forgetDomains);
 
 const list = async () => ({ data: await passkeysQuery.queryFn() });
 

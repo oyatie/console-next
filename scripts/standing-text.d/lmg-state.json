@@ -8,7 +8,7 @@
     "apps/web/src/features/access/ui/access-routes.tsx#RoleScreen": 29,
     "apps/web/src/features/access/ui/access-routes.tsx#RolesScreen": 44,
     "apps/web/src/features/account/Account.tsx#Account": 39,
-    "apps/web/src/features/attendance/ui/attendance-page.tsx#AttendancePage": 114,
+    "apps/web/src/features/attendance/ui/attendance-page.tsx#AttendancePage": 110,
     "apps/web/src/features/attendance/ui/attendance-page.tsx#DayPage": 72,
     "apps/web/src/features/attendance/ui/attendance-page.tsx#MonthPage": 81,
     "apps/web/src/features/attendance/ui/attendance-page.tsx#PersonPage": 18,
@@ -41,7 +41,7 @@
     "apps/web/src/lib/react/query-state.tsx#QueryState": 25,
     "apps/web/src/features/people/ui/register-run-page.tsx#RegisterRunPage": 60,
     "apps/web/src/features/people/ui/company-mappings.tsx#CompanyMappings": 37,
-    "apps/web/src/features/attendance/ui/person-schedule-sheet.tsx#PersonScheduleSheet": 51,
+    "apps/web/src/features/attendance/ui/person-schedule-sheet.tsx#PersonScheduleSheet": 47,
     "apps/web/src/features/entity/ui/entity-record.tsx#EntityScreen": 249,
     "apps/web/src/features/entity/ui/entity-wizard.tsx#NewEntityScreen": 96
   },

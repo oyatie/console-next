@@ -68,7 +68,7 @@ vi.mock("../../../lib/react/arrival", () => ({ useFreshOnArrival: <T,>(q: T) => 
 vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts }) }));
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("./month-grid-view", () => ({ MonthGridView: () => null }));
-vi.mock("./save-dock", () => ({ SaveDock: () => <span data-testid="save-dock" /> }));
+vi.mock("./attendance-parts", async (original) => ({ ...await original<typeof import("./attendance-parts")>(), SaveDock: () => <span data-testid="save-dock" /> }));
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {

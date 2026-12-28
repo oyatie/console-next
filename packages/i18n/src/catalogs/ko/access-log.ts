@@ -12,6 +12,8 @@ export const koAccessLog: Record<keyof typeof enAccessLog, string> = {
   "accessLog.action.employee.list_read": "직원 목록 조회",
   "accessLog.action.employee.read": "직원 조회",
   "accessLog.action.employee.export_refused": "직원 명부 내보내기 거절",
+  "accessLog.action.employee.record.export": "인사기록 내보내기",
+  "accessLog.action.employee.record.export_refused": "인사기록 내보내기 거절",
   "accessLog.action.employee.lifecycle_read": "인사 이력 조회",
   "accessLog.action.employee.org_chart_read": "조직도 조회",
   "accessLog.action.employee.rrn_record": "주민등록번호 등록",

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
-import { startHarness } from "../../../lib/browser-test";
+import { dropRoutes, startHarness } from "../../../lib/browser-test";
 import { daySpan } from "../present";
 
 const code = `
@@ -33,6 +33,8 @@ const about = (to: string) => t("payrollRun.exceptions.uncountedDays", { span: d
 let h: Awaited<ReturnType<typeof startHarness>>;
 beforeAll(async () => { await loadCatalog("ko"); h = await startHarness("answer-selected", code); }, 60_000);
 afterAll(async () => { await h?.close(); });
+/** Where the question about `name` stands. */
+const top = (name: string) => h.page.getByRole("checkbox", { name, exact: true }).evaluate(box => box.getBoundingClientRect().y);
 
 test("one press answers the people picked about the days they were picked for, and no other question of the run", async () => {
   const { page } = h;
@@ -59,11 +61,10 @@ test("one press answers the people picked about the days they were picked for, a
   const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUnrecorded", { count: 61 }), exact: true });
   await expect(everyone).toBeVisible({ timeout: 15_000 });
   // The first tick moves no question: the next press is on its way to the place where it was seen.
-  const first = page.getByRole("checkbox", { name: "Person 1", exact: true });
-  const seen = await first.evaluate(box => box.getBoundingClientRect().y);
+  const seen = await top("Person 1");
   await expect(page.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 0 }), exact: true })).toBeDisabled();
   await everyone.check();
-  expect(await first.evaluate(box => box.getBoundingClientRect().y)).toBe(seen);
+  expect(await top("Person 1")).toBe(seen);
   await expect(page.getByRole("checkbox")).toHaveCount(62);
   await page.getByRole("checkbox", { name: "Person 2", exact: true }).uncheck();
   await expect(everyone).not.toBeChecked();
@@ -93,4 +94,104 @@ test("one press answers the people picked about the days they were picked for, a
   await expect(page.getByText("Did not work", { exact: true })).toHaveCount(58);
   const answer = (from: number, expected_version: string) => ({ action: "CONFIRM", reason: "Did not work", exception_ids: people.slice(from).filter(name => name !== "Person 2"), expected_version });
   expect(sent).toEqual([answer(1, "first"), answer(1, "second"), answer(3, "third")]);
+}, 60_000);
+
+test("a pension base of 0 is answered with a reason of the list, and never waits for the next run", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const rows = ["Person A", "Person B"].map(name => ({ ...question(name, { pension_not_insured: true }), kind: "ABSENCE_DEDUCTION" }));
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: 2, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/*/resolve", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    const row = rows.find(({ id }) => route.request().url().includes(encodeURIComponent(id)))!;
+    Object.assign(row, { status: "CONFIRMED", resolved_reason: answer.reason });
+    return route.fulfill({ json: row });
+  });
+  await page.goto(h.url);
+  await expect(page.getByText(t("payrollRun.exceptions.pensionNotInsured"), { exact: true })).toHaveCount(2, { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.hold"), exact: true })).toHaveCount(0);
+  const confirm = page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).first();
+  await expect(confirm).toBeDisabled();
+  // The first list belongs to the card that answers several.
+  await page.getByRole("button", { name: t("payrollRun.exceptions.pensionReason") }).nth(1).click();
+  const over = t("payrollRun.exceptions.pensionReason.OVER_60");
+  await page.getByRole("option", { name: over, exact: true }).click();
+  await confirm.click();
+  await expect(page.getByText(over, { exact: true }).and(page.locator(".muted"))).toBeVisible();
+  expect(sent).toEqual([{ action: "CONFIRM", reason: "OVER_60", expected_version: "first" }]);
+}, 60_000);
+
+test("one reason answers the people ticked with a pension base of 0, and a refusal names whom it cannot stand for", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const rows = ["Person A", "Person B", "Person C"].map(name => ({ ...question(name, { pension_not_insured: true }), kind: "ABSENCE_DEDUCTION" }));
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: 3, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/resolve", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    if (answer.reason === "SHORT_HOURS") return route.fulfill({ status: 422, json: { error: { code: "pension_income_insured", message: "", details: { names: ["Person A"], insured_from_won: 2200000 } } } });
+    for (const row of rows) if (answer.exception_ids.includes(row.id)) Object.assign(row, { status: "CONFIRMED", resolved_reason: answer.reason });
+    return route.fulfill({ json: { resolved: answer.exception_ids.length } });
+  });
+  await page.goto(h.url);
+  const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUninsured", { count: 3 }), exact: true });
+  await expect(everyone).toBeVisible({ timeout: 15_000 });
+  const seen = await top("Person A");
+  await everyone.check();
+  expect(await top("Person A")).toBe(seen);
+  await page.getByRole("checkbox", { name: "Person C", exact: true }).uncheck();
+  const together = page.getByRole("region", { name: t("payrollRun.exceptions.selectUninsured", { count: 3 }) });
+  const answer = async (reason: "SHORT_HOURS" | "FOREIGN") => {
+    await together.getByRole("button", { name: t("payrollRun.exceptions.pensionReason") }).click();
+    await page.getByRole("option", { name: t(`payrollRun.exceptions.pensionReason.${reason}`), exact: true }).click();
+    await together.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 2 }), exact: true }).click();
+  };
+  await answer("SHORT_HOURS");
+  await expect(page.getByText(t("payrollRun.error.pension_income_insured"))).toBeVisible();
+  await expect(page.getByText(`${t("payrollRun.exceptions.insuredFrom", { amount: "2,200,000" })} · Person A`, { exact: true })).toBeVisible();
+  await answer("FOREIGN");
+  await expect(page.locator(".muted").getByText(t("payrollRun.exceptions.pensionReason.FOREIGN"), { exact: true })).toHaveCount(2);
+  expect(sent).toEqual(["SHORT_HOURS", "FOREIGN"].map(reason => ({ action: "CONFIRM", reason, exception_ids: ["Person A", "Person B"], expected_version: "first" })));
+}, 60_000);
+
+test("reasons of the year before are kept with one press, and a row whose reason was changed is left out of it", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const reasons = ["FOREIGN", "PUBLIC_PENSION", "OPTED_OUT"] as const;
+  const rows = reasons.map(last_reason => ({ ...question(last_reason, { pension_not_insured: true, last_reason }), kind: "ABSENCE_DEDUCTION" }));
+  const sent: unknown[] = [];
+  const answered = (row: (typeof rows)[number], reason = row.id) => Object.assign(row, { status: "CONFIRMED", resolved_reason: reason });
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: 3, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/**", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    const one = rows.find(({ id }) => route.request().url().includes(`${id}/resolve`));
+    if (one) return route.fulfill({ json: answered(one, answer.reason) });
+    for (const row of rows) if (answer.exception_ids.includes(row.id)) answered(row, answer.reason);
+    return route.fulfill({ json: { resolved: answer.exception_ids.length } });
+  });
+  await page.goto(h.url);
+  const wish = page.getByRole("button", { name: t("payrollRun.exceptions.pensionReason") }).filter({ hasText: t("payrollRun.exceptions.pensionReason.OPTED_OUT") });
+  await expect(wish).toBeVisible({ timeout: 15_000 });
+  const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUninsuredAgain", { count: 3 }), exact: true }), seen = await top("FOREIGN");
+  await everyone.check();
+  expect(await top("FOREIGN")).toBe(seen);
+  await everyone.uncheck();
+  await wish.click();
+  await page.getByRole("option", { name: t("payrollRun.exceptions.pensionReason.OVER_60"), exact: true }).click();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.keepReasons", { count: 2 }), exact: true }).click();
+  await expect(page.locator(".muted").getByText(t("payrollRun.exceptions.pensionReason.PUBLIC_PENSION"), { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).click();
+  for (const reason of ["FOREIGN", "PUBLIC_PENSION", "OVER_60"] as const)
+    await expect(page.locator(".muted").getByText(t(`payrollRun.exceptions.pensionReason.${reason}`), { exact: true })).toBeVisible();
+  expect(sent).toEqual([
+    { action: "CONFIRM", exception_ids: ["FOREIGN", "PUBLIC_PENSION"], expected_version: "first" },
+    { action: "CONFIRM", reason: "OVER_60", expected_version: "first" },
+  ]);
 }, 60_000);

@@ -10,6 +10,7 @@ import { commitLabel } from "../../../ui/composer/actions";
 import { dateText, refusalText } from "../present";
 import { CalendarView } from "./calendar-view";
 import { CloseConsoleView } from "./close-console-view";
+import { parts } from "./attendance-parts";
 import { DayConsoleView } from "./day-console-view";
 import { HolidaysView } from "./holidays-view";
 import { IssuesConsoleView } from "./issues-console-view";
@@ -243,7 +244,8 @@ test("issues, close, day, schedule console views and person card render without 
   expect(render(<PersonCard id="e1" month="2026-11" />)).toContain("Hajun Yun");
 });
 
-test("a link to one person's day opens the board on recording that day", () => {
+test("a link to one person's day opens the board on recording that day", async () => {
+  await Promise.all(parts.map((fetched) => fetched()));
   const record = commitLabel({ kind: "attendanceHours", mode: "record" });
   expect(render(<DayConsoleView />)).not.toContain(record);
   state.search = { date: "2026-11-16", kind: "PERSON", id: "e1" };

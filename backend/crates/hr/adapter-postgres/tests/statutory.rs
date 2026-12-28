@@ -3,7 +3,6 @@ mod support;
 #[path = "statutory/world.rs"]
 mod world;
 use console_hr_adapter_postgres::statutory::RecordFiling;
-use console_hr_adapter_postgres::statutory::RegisterExport;
 use console_kernel_core::{BranchScope, OrgId};
 use console_platform_authz::{Principal, Role};
 use serde_json::{Value, json};
@@ -11,7 +10,7 @@ use sqlx::PgPool;
 use std::collections::BTreeSet;
 use support::{principal, tenant, user};
 use uuid::Uuid;
-use world::{complete, list, register, register_rules, world};
+use world::{complete, file, list, register, register_rules, world};
 
 pub fn undo(version: i64) -> RecordFiling {
     serde_json::from_value(json!({"expected_version":version,"action":"UNDO"})).unwrap()
@@ -236,15 +235,10 @@ async fn statutory_register_is_dated_nonblocking_and_exports_all_rows_safely(poo
     assert_eq!(page.total, 1);
     assert!(page.items[0].missing.contains(&"address".into()));
     assert_eq!(page.items[0].cells[9], "2026-09-01");
-    let export = |format: &str, purpose: &str| {
-        hr.export_worker_register(
-            p.clone(),
-            register(w.site, "2026-09-02"),
-            RegisterExport {
-                format: format.into(),
-                export_purpose: Some(purpose.into()),
-            },
-        )
+    let export = async |format: &'static str, purpose: &'static str| {
+        let export = file(&pool, &w, &p, format, purpose).await;
+        hr.export_worker_register(p.clone(), register(w.site, "2026-09-02"), export)
+            .await
     };
     let err = export("xlsx", "").await.unwrap_err();
     assert_eq!(err.code, "export_purpose_required");
@@ -259,6 +253,9 @@ async fn statutory_register_is_dated_nonblocking_and_exports_all_rows_safely(poo
     assert_eq!(sheet.cell("A3").unwrap().value(), "=1+1");
     assert!(sheet.cell("A3").unwrap().formula().is_empty());
     assert_eq!(sheet.cell("D3").unwrap().value(), "1990-01-01");
+    assert_eq!(sheet.name(), "2026-09-02");
+    // Wide enough for the date it holds, not the default that cuts it.
+    assert!(sheet.column_dimension("D").unwrap().width() >= 12.0);
     let printed: serde_json::Value =
         serde_json::from_slice(&export("pdf", "AUDIT_RESPONSE").await.unwrap().bytes).unwrap();
     assert_eq!(printed["items"][0]["cells"][1], "<Kim>&");

@@ -31,7 +31,7 @@ export function AuditDetailPane({
   return (
     <div className={s.paneDetail}>
       <RecordIdentityBar
-        name={selected.actor_display ?? selected.actor ?? "—"}
+        name={selected.actor_erased ? t("audit.actorErased") : selected.actor_display ?? selected.actor ?? "—"}
         badges={<Chip tone={selected.anomaly ? "warn" : selected.outcome === "DENIED" ? "danger" : "ok"}>{outcomeLabel}</Chip>}
         roleLine={fmtDateTime(selected.occurred_at)}
         path={selected.action ? <code translate="no" className="mono t-xs muted">{selected.action}</code> : undefined}

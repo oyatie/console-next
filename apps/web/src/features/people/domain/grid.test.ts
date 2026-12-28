@@ -79,7 +79,7 @@ test("cells the server refused are kept per person and field; a refusal of the w
 
 test("the roster facts are grid columns: dates, codes and a list of names", () => {
   const BASIS = { HIRE_DATE: "By hire date", FISCAL_YEAR: "By fiscal year" };
-  for (const k of ["nationality", "residence_status", "first_hire_date", "leave_base_date", "leave_settlement_basis", "work_arrangement", "qualifications", "severance_interim_date"]) {
+  for (const k of ["nationality", "residence_status", "residence_end_date", "first_hire_date", "leave_base_date", "leave_settlement_basis", "work_arrangement", "qualifications", "severance_interim_date"]) {
     expect(f(k), k).toBeDefined();
     expect(f(k).cls, k).toBe("now");
   }

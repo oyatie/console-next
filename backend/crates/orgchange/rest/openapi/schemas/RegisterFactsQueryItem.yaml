@@ -28,6 +28,9 @@ properties:
     type: [string, 'null']
   residence_status:
     type: [string, 'null']
+  residence_end_date:
+    type: [string, 'null']
+    format: date
   first_hire_date:
     type: [string, 'null']
     format: date

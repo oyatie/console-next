@@ -295,6 +295,7 @@ impl ActionInboxSourcePort for PgActionInboxSources {
                     | ActionInboxSource::AccountBindingReview
                     | ActionInboxSource::HrUnplaced
                     | ActionInboxSource::HrContract
+                    | ActionInboxSource::HrResidence
                     | ActionInboxSource::HrRegister
                     | ActionInboxSource::HrLifecycle
                     | ActionInboxSource::HrExit

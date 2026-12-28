@@ -156,7 +156,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
     { key: "check", label: t("bulk.page.step.check"), state: done ? ("done" as const) : whereDone ? ("current" as const) : ("waiting" as const) },
     { key: "commit", label: t(when === "future" ? "bulk.page.step.schedule" : "bulk.page.step.apply"), state: done ? ("current" as const) : ("waiting" as const) },
   ];
-  const close = () => void nav({ to: "/people", search: {} });
+  const close = () => void nav({ to: "/people", search: bulkSelection.back() });
   const count = reading ? picked.size : ok.length;
   const action = { kind: kind === "PROMOTE" && demotion ? "demotion" as const : kind ?? "appointment" as const, mode: when === "future" || when === "none" ? "schedule" as const : "apply" as const, count };
   const titleText = kind ? t("bulk.page.title", { kind: kindWord, n: count }) : t("bulk.page.titleNone", { n: count });
