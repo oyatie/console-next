@@ -27709,6 +27709,7 @@ export interface components {
             /** Format: date */
             effective_from: string;
             reason_code: string;
+            /** @description One row per insurer that changes. A field a row leaves out stays as that insurer's row in force on `effective_from` has it (dated before its first row, as that first row has it); an explicit null clears it. A row that names a new value does not take over what belonged to the old one - `main_workplace_id` belongs to `unit_mode`, the label and year to `iaci_business_type_code`, the term to `iaci_business_form`; ESTABLISHED_NUMBER_PENDING drops the number, NOT_ESTABLISHED the number and date. Insurance started again on a later day than its end is a new relation and takes nothing over. */
             insurers: components["schemas"]["InsurerInput"][];
         };
         InsuranceSetupInput: {
