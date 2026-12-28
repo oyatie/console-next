@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: expand
+-- migration-class: contract — only takes the new functions from everybody; tables, views and rows of the running release stay as they are.
+-- contract-of: 20261025010000003
 SET LOCAL lock_timeout = '2s';
 
 -- An audit row names the version of every setting in force. About 160 of them are the program's own defaults, the
