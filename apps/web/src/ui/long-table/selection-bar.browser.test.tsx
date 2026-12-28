@@ -40,8 +40,8 @@ beforeAll(async () => {
         const pane = height => h('main', { className: roster.tableWrap, style: { height } }, table);
         if (location.hash === '#foot') return h('div', { 'data-pattern': 'list-record', style: { height: 500, display: 'flex', flexDirection: 'column' } }, pane('auto'), h(ListSummaryFooter, { start: 'Regular 60' }));
         // The desktop's list frame between the shell's bars, which makes room for the dock under its rows.
-        if (location.hash === '#frame') return h('main', { id: 'main', ref: () => { for (const [side, size] of [['top', 40], ['bottom', 24], ['start', 0]]) document.documentElement.style.setProperty('--frame-' + side, size + 'px'); } }, h('div', { className: frame.frame, 'data-pattern': 'list-record' },
-          h('div', { style: { flex: '1 1 0%', minHeight: 0, overflow: 'auto' } }, table), h(ListSummaryFooter, { start: 'Regular 60' }), receipt && h(StatusDock, null, h('div', { style: { width: 360, height: 60 } }, 'Recorded'))));
+        if (location.hash === '#frame') return h('main', { id: 'main', style: { marginTop: 40 }, ref: () => { for (const [side, size] of [['top', 40], ['bottom', 24], ['start', 0]]) document.documentElement.style.setProperty('--frame-' + side, size + 'px'); } }, h('div', { className: frame.frame, 'data-pattern': 'list-record' },
+          h('div', { className: roster.tableWrap }, table), h(ListSummaryFooter, { start: 'Regular 60' }), receipt && h(StatusDock, null, h('div', { style: { width: 360, height: 60 } }, 'Recorded'))));
         if (location.hash === '#receipt') return h('main', null, h('p', { style: { height: 400 } }, 'Above'), table, h(StatusDock, null, h('div', { style: { width: 360, height: 60 } }, 'Recorded')));
         return location.hash === '#page' ? h('main', null, h('p', { style: { height: 400 } }, 'Above'), table) : pane(500);
       }

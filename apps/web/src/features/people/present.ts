@@ -8,6 +8,7 @@ import type { Contract } from "./domain/facts";
 import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, INSURER, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
 import { phoneDisplay } from "../../lib/pure/formats";
 import type { ChangeRequest, LifecycleEvent } from "./api";
+import { foundChange } from "./api/stale-fields";
 import { FIELDS, type Field } from "./domain/corrections";
 import { isMasked } from "./domain/card";
 import type { Kind, Row } from "./domain/bulk";
@@ -24,17 +25,18 @@ export const accountRefusal = (code: string) => {
   const id = `accounts.code.${code}`;
   return isMessageId(id) ? t(id) : undefined;
 };
-/** Who changed the record first, and when, as far as the refusal says; `field` too, where it was that field for sure. */
+/** Who changed the record first, and when, where that was found; `field` too, where it was that field for sure. */
 export const conflictHead = (error: unknown, field: string) => {
-  const by = error instanceof ApiError ? error.lastChange : undefined;
+  const by = foundChange(error);
   if (!by?.recorded_at) return t("empCard.conflict.head");
   const told = { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) };
   return by.fields.length ? t("empCard.conflict.headBy", { ...told, field }) : t("empCard.conflict.headOf", told);
 };
 /** The same for a refusal over several fields, each named beside its own choice; another refusal keeps its own words. */
 export const changedBy = (error: unknown) => {
-  const by = error instanceof ApiError ? error.lastChange : undefined;
-  return by?.recorded_at && by.fields.length ? t("requestOutcome.changed", { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) }) : by ? conflictHead(error, "") : failureText(error);
+  const by = foundChange(error);
+  if (by?.recorded_at && by.fields.length) return t("requestOutcome.changed", { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) });
+  return error instanceof ApiError && error.lastChange ? conflictHead(error, "") : failureText(error);
 };
 
 type NextEvent = NonNullable<components["schemas"]["Employee"]["next_event"]>;

@@ -57,7 +57,7 @@ export async function sheetFrames(a: Page) {
   await a.getByRole("button", { name: "개인 이메일 수정" }).click();
   await a.getByRole("textbox", { name: "개인 이메일" }).fill("hajun@example.com");
   await a.getByRole("textbox", { name: "개인 이메일" }).press("Enter");
-  const clash = a.getByRole("group", { name: /먼저 변경했습니다/ });
+  const clash = a.getByRole("group", { name: /이 직원의 정보가 바뀌었습니다/ });
   // The 409 re-reads the person: the other value is there to choose, as the server's mask.
   await expect(clash.getByText(/^그 값 사용 · •{4}$/)).toBeVisible({ timeout: 15_000 });
   await shot(a, "E12-conflict");
@@ -73,7 +73,7 @@ export async function sheetFrames(a: Page) {
   await expect(third.getByRole("heading", { name: "윤하진", level: 1 })).toBeVisible();
   await third.close();
   await mine.click();
-  await expect(sheet(a).getByRole("alert")).toContainText("먼저 변경했습니다");
+  await expect(sheet(a).getByRole("alert")).toContainText("이 직원의 정보가 바뀌었습니다");
   await shot(a, "E12-conflict-sheet");
   await a.keyboard.press("Escape");
 
