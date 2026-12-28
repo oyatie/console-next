@@ -248,6 +248,16 @@ export function buildTargets(metadata, index, count) {
     ...targets.filter((_, i) => i % total === shard - 1).flatMap(name => ["--test", name])];
 }
 
+// A crate whose features are the same with and without the test features lists the same tests both times.
+// Only the others can have a test that the featured variant lacks, or an ordinary one that only it has.
+export function packagesWithTestFeatures(plain, featured) {
+  const features = (metadata) => new Map(metadata.resolve.nodes.map(node => [node.id, [...node.features].sort().join()]));
+  const before = features(plain), after = features(featured);
+  const names = featured.packages.filter(pkg => featured.workspace_members.includes(pkg.id) && before.get(pkg.id) !== after.get(pkg.id)).map(pkg => pkg.name);
+  assert.ok(names.length, "the test features change no crate");
+  return names;
+}
+
 export function defaultDatabaseTargets(tests) {
   const targets = new Set(tests.map(([binary]) => binary.split("::")[1]));
   return [...targets].flatMap(target => {
@@ -337,9 +347,11 @@ function main() {
   };
   const features = ["--features", command.database ? "test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth,console-docs-rest/test-seaweedfs" : "console-app/full"];
   const metadata = cargoJSON(["metadata", "--locked", ...features, "--format-version", "1"]);
+  const builtTwice = command.database ? packagesWithTestFeatures(cargoJSON(["metadata", "--locked", "--format-version", "1"]), metadata) : [];
   const targets = command.database ? ["--workspace"] : buildTargets(metadata, env.NEXTEST_SHARD, env.NEXTEST_SHARDS);
   const config = ["--profile", "ci", "--config-file", path.join(root, ".config/nextest.toml")];
-  const buildArgs = (selectedFeatures = [], targetFilters = []) => [...targets, ...targetFilters, "--locked", ...selectedFeatures];
+  const buildArgs = (selectedFeatures = [], targetFilters = []) => [
+    ...(command.database && !selectedFeatures.length ? builtTwice.flatMap(name => ["-p", name]) : targets), ...targetFilters, "--locked", ...selectedFeatures];
   const nextestArgs = (selectedFeatures, targetFilters) => [...buildArgs(selectedFeatures, targetFilters), ...config, "--ignore-default-filter"];
   const defaultArgs = nextestArgs(command.database ? [] : features), featuredArgs = nextestArgs(features);
   // Prebuilt binaries extract into this workspace, where compile-time paths such as CARGO_BIN_EXE_* point.
@@ -388,13 +400,14 @@ function main() {
   let expected, runs, label, artifact = inventory;
   if (command.database) {
     const ordinaryKeys = new Set(defaultInventory.selected.map(identity));
-    const featureOnly = inventory.selected.filter(id => !ordinaryKeys.has(identity(id)));
+    const inBoth = ([binary]) => !builtTwice.includes(binary.split("::")[0]);
+    const featureOnly = inventory.selected.filter(id => !inBoth(id) && !ordinaryKeys.has(identity(id)));
     const featured = [...inventory.database, ...featureOnly];
     const defaults = defaultInventory.database;
     const featuredKeys = new Set(featured.map(identity)), defaultKeys = new Set(defaults.map(identity));
     const missingInBoth = inventory.featureGatedDatabase.filter((id) => new Set(defaultInventory.featureGatedDatabase.map(identity)).has(identity(id)));
     assert.deepEqual(missingInBoth, [], "database declarations are absent from both feature variants");
-    const enabled = inventory.database.filter((id) => !defaultKeys.has(identity(id)));
+    const enabled = inventory.database.filter((id) => !inBoth(id) && !defaultKeys.has(identity(id)));
     const defaultOnly = defaults.filter((id) => !featuredKeys.has(identity(id)));
     const tests = [...featured, ...defaultOnly];
     const plan = command.binaries ? archivePlan(inventory, defaultInventory, featured, defaultOnly, timings, command.total)
