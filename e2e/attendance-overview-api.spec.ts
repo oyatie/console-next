@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { go, kstDate, registerEmployee } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
-import { tenantInSetup } from "./setup-flows";
+import { startOperations, tenantInSetup } from "./setup-flows";
 import { addDepartments } from "./structure-flows";
 
 test("attendance issue aggregates and keysets describe the authorized scope", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
@@ -20,6 +20,17 @@ test("attendance issue aggregates and keysets describe the authorized scope", { 
   const api = apiOf(admin, bearer);
   await expect.poll(bearer).not.toBe("");
   const path = `/attendance/days?date=${date}&mark=NO_SCHEDULE&limit=1`;
+  // While the company sets itself up nothing is missing yet; who has no schedule is counted all the same.
+  const before = await (await api(path)).json();
+  expect([before.ledger.people, before.ledger.no_schedule, before.issue_groups]).toEqual([3, 3, []]);
+  // It operates, and its records begin with the month: from its first day every day without a schedule is short of one.
+  await startOperations(admin);
+  const people = (await (await api("/employees?limit=10")).json()) as { items: { id: string; name: string }[] };
+  const recorded = await api("/attendance/entries", "POST", {
+    cells: [{ employee_id: people.items.find(p => p.name === "윤하준")!.id, work_date: first, value: "9-18" }],
+    source: "MANUAL", evidence: { kind: "PAPER_SHEET" },
+  }, { "Idempotency-Key": `overview-${crypto.randomUUID()}` });
+  expect(recorded.status(), await recorded.text()).toBe(201);
   const seen = new Set<string>();
   let cursor: string | null = null;
   do {
