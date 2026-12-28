@@ -23,8 +23,8 @@ export function monthLead(rows: readonly GridRow[], consoleOrder: boolean | unde
       {t("attendance.dayKind.NO_SCHEDULE")} {onAssign && <Button size="sm" onPointerDown={(e) => e.stopPropagation()} onClick={() => onAssign(r)}>{t("attendanceRecords.unscheduled.assign")}</Button>}
     </> : null,
   };
-  const positionLead = { key: "position", header: t("attendance.monthConsole.grid.position"), width: "name" as const, hideOnPhone: true, cell: (r: GridRow) => r.position ?? "–" };
-  const unitLead = { key: "unit", header: t("attendance.monthConsole.grid.unit"), width: "name" as const, hideOnPhone: true, cell: (r: GridRow) => r.unit_name ?? "–" };
+  const positionLead = { key: "position", header: t("attendance.monthConsole.grid.position"), width: "text" as const, hideOnPhone: true, cell: (r: GridRow) => r.position ?? "–" };
+  const unitLead = { key: "unit", header: t("attendance.monthConsole.grid.unit"), width: "text" as const, hideOnPhone: true, cell: (r: GridRow) => r.unit_name ?? "–" };
   return consoleOrder
     ? [nameLead, codeLead, ...(hasUnscheduled ? [scheduleLead] : hasPosition ? [positionLead] : hasUnit ? [unitLead] : [])]
     : [codeLead, nameLead, ...(hasUnscheduled ? [scheduleLead] : [])];

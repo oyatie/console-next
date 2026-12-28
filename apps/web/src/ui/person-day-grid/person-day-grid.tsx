@@ -6,7 +6,7 @@ import s from "./person-day-grid.module.css";
 
 export type { Cell, Range };
 export type DayColumn = { key: string; label: ReactNode; sub: ReactNode; tone?: "holiday" | "rest" };
-type SideColumn<R> = { key: string; header: ReactNode; cell: (r: R) => ReactNode; width: "code" | "name" | "total"; hideOnPhone?: boolean };
+type SideColumn<R> = { key: string; header: ReactNode; cell: (r: R) => ReactNode; width: "code" | "name" | "text" | "total"; hideOnPhone?: boolean };
 type CellLook = "draft" | "refused" | "saved" | "locked" | undefined;
 export type GridFooterRow = {
   key: string;
@@ -283,9 +283,10 @@ export function PersonDayGrid<R>(p: Props<R>) {
               <Fragment key={key}>
               {gap(drawn[i - 1] ?? -1, r)}
               <tr aria-rowindex={r + headerRows + 1} className={s.row} data-group={newGroup ? group : undefined} data-active={key === p.activeRowId || undefined}>
-                {p.lead.map((c, k) => (
-                  <th key={c.key} className={s.lead} data-w={c.width} data-first={k === 0 || undefined} data-hide-phone={c.hideOnPhone || undefined} onPointerDown={() => select({ anchor: { row: key, col: firstCol }, focus: { row: key, col: lastCol } })}>{c.cell(row)}</th>
-                ))}
+                {p.lead.map((c, k) => {
+                  const value = c.cell(row);
+                  return <th key={c.key} className={s.lead} data-w={c.width} data-first={k === 0 || undefined} data-hide-phone={c.hideOnPhone || undefined} title={typeof value === "string" ? value : undefined} onPointerDown={() => select({ anchor: { row: key, col: firstCol }, focus: { row: key, col: lastCol } })}>{value}</th>;
+                })}
                 {p.days.map((d, c) => {
                   const focused = !!f && r === f.r && c === f.c;
                   const described = p.describe(row, c);
