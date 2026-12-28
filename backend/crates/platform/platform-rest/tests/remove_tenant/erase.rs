@@ -272,13 +272,6 @@ async fn erasure_read_serves_preconditions_and_overdue_unexecuted_erase_is_cance
     assert!(org_exists(&owner, org).await);
 }
 
-pub(super) async fn audits_without_company(owner_pool: &PgPool) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE org_id IS NULL")
-        .fetch_one(owner_pool)
-        .await
-        .unwrap()
-}
-
 #[path = "current_data.rs"]
 mod current_data;
 

@@ -109,8 +109,6 @@ export const koTenants: Record<keyof typeof enTenants, string> = {
   "tenants.erase.coolingUntil": "{at} 이후 삭제됩니다. 실행 전까지 취소할 수 있습니다.",
   "tenants.erase.failed": "삭제 실패",
   "tenants.erase.failedAt": "{at}에 삭제하지 못했습니다. 1시간마다 다시 시도합니다. 오류 {code}",
-  "tenants.erase.storageWait": "삭제 대기 · 저장 공간 확인",
-  "tenants.erase.storage_check": "감사 기록이 10만 건을 넘습니다.",
   "tenants.erase.held": "보존 중 · {why}",
   "tenants.erase.heldRequests": "고객 문의 기록",
   "tenants.erase.heldUntil": "고객 문의 기록 {at}까지",

@@ -3,6 +3,113 @@
 -- contract-of: 20261020052001000
 SET LOCAL lock_timeout = '2s';
 
+-- What a removed company's people did stays as it was written. Rewriting each row took most of an
+-- erasure's time and of its write-ahead log, which has to fit on the disk every customer shares. The rows
+-- keep the id of their company; how long they are kept stands once, as the company had set it.
+CREATE TABLE removed_companies (
+    company_id UUID PRIMARY KEY,
+    removed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    access_log_years INTEGER NOT NULL CHECK (access_log_years >= 2),
+    permission_change_years INTEGER NOT NULL CHECK (permission_change_years >= 2)
+);
+COMMENT ON COLUMN removed_companies.company_id IS 'pd:none — id the company had, as erasure_ledger and its audit rows name it';
+COMMENT ON COLUMN removed_companies.removed_at IS 'pd:none — when its rows were deleted';
+COMMENT ON COLUMN removed_companies.access_log_years IS 'pd:none — retention of its access record at the removal';
+COMMENT ON COLUMN removed_companies.permission_change_years IS 'pd:none — retention of its other acts at the removal';
+REVOKE ALL ON removed_companies FROM PUBLIC, console_rt;
+
+ALTER TABLE audit_events DROP CONSTRAINT audit_events_org_fk;
+ALTER TABLE audit_events DROP CONSTRAINT audit_events_branch_id_fkey;
+-- A new row still has to name an account, a company and a branch that exist.
+DROP TRIGGER trg_audit_actor_exists ON audit_events;
+DROP FUNCTION audit_actor_exists();
+CREATE FUNCTION audit_references_exist() RETURNS TRIGGER
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+    missing TEXT := CASE
+        WHEN NEW.actor IS NOT NULL AND NOT EXISTS (SELECT 1 FROM users WHERE id = NEW.actor) THEN 'actor'
+        WHEN NEW.org_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM organizations WHERE id = NEW.org_id) THEN 'org_id'
+        WHEN NEW.branch_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM branches WHERE id = NEW.branch_id) THEN 'branch_id'
+    END;
+BEGIN
+    IF missing IS NOT NULL THEN
+        RAISE EXCEPTION 'audit row % names something that does not exist: %', NEW.id, missing
+            USING ERRCODE = '23503', TABLE = 'audit_events', COLUMN = missing, CONSTRAINT = 'audit_references_exist';
+    END IF;
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION audit_references_exist() FROM PUBLIC;
+CREATE TRIGGER trg_audit_references_exist AFTER INSERT ON audit_events
+    FOR EACH ROW EXECUTE FUNCTION audit_references_exist();
+
+-- No session reads them, not even one that still names the removed company.
+CREATE POLICY company_exists ON audit_events AS RESTRICTIVE FOR SELECT TO console_rt
+    USING ((SELECT EXISTS (SELECT 1 FROM organizations
+        WHERE id = NULLIF(current_setting('app.current_org', true), '')::uuid)));
+
+CREATE OR REPLACE FUNCTION platform_delete_company_rows(p_id UUID, p_tables NAME[], p_emptied UUID[]) RETURNS VOID
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+    deletes TEXT;
+BEGIN
+    SELECT string_agg(format('d%s AS (DELETE FROM public.%I WHERE org_id = $1%s)', n, name,
+            CASE name WHEN 'users' THEN ' AND id <> ALL($2)' END), ', ')
+      INTO deletes FROM unnest(p_tables) WITH ORDINALITY AS t(name, n);
+    -- What would have gone with the account, such as its sign-in, goes all the same.
+    SELECT deletes || string_agg(format(', e%s AS (DELETE FROM %s WHERE %I = ANY($2)%s)', f.oid, f.conrelid::regclass, a.attname,
+            CASE WHEN EXISTS (SELECT 1 FROM pg_attribute o WHERE o.attrelid = f.conrelid AND o.attname = 'org_id' AND NOT o.attisdropped)
+                THEN ' AND org_id IS DISTINCT FROM $1' END), '')
+      INTO deletes FROM pg_constraint f JOIN pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = f.conkey[1]
+     WHERE f.contype = 'f' AND f.confrelid = 'users'::regclass AND cardinality(f.conkey) = 1
+       AND f.confdeltype = 'c' AND f.conparentid = 0;
+    INSERT INTO audit_events (org_id, actor, actor_display, action, target_type, target_id, after_snap,
+            trace_id, span_id, occurred_at, principal_type, actor_kind, source, outcome)
+    SELECT u.org_id, a.actor, a.actor_display, 'platform.tenant.operator_act', 'organizations', p_id::text,
+            jsonb_strip_nulls(jsonb_build_object('event_id', a.id, 'action', a.action, 'target_type', a.target_type,
+                'target_id', a.target_id, 'path', a.after_snap -> 'path')),
+            a.trace_id, a.span_id, a.occurred_at, a.principal_type, a.actor_kind, a.source, a.outcome
+      FROM audit_events a JOIN users u ON u.id = a.actor
+     WHERE a.org_id = p_id AND u.org_id = '00000000-0000-0000-0000-00000000face' AND u.erased_at IS NULL;
+    INSERT INTO removed_companies (company_id, access_log_years, permission_change_years)
+    VALUES (p_id, company_retention_years(p_id, 'audit.access_log.retention'),
+        company_retention_years(p_id, 'audit.permission_change.retention'));
+    EXECUTE 'WITH ' || deletes
+        || $sql$, emptied AS (UPDATE users SET org_id = '00000000-0000-0000-0000-00000000face', display_name = '-',
+                 phone = NULL, roles = '{}', team = NULL, is_active = false, is_org_lead = false, is_tenant_ops = false,
+                 employee_id = NULL, person_id = NULL, principal_kind = 'VENDOR', erased_at = clock_timestamp()
+                 WHERE id = ANY($2) RETURNING id),
+                 retired AS (UPDATE auth_security.account_state s SET status = 'retired', revision = revision + 1,
+                 retired_at = COALESCE(retired_at, clock_timestamp()) FROM emptied WHERE account_id = emptied.id)
+                 SELECT $1 $sql$
+        USING p_id, p_emptied;
+END $$;
+
+-- Without the rewrite the size of the audit record no longer decides whether a company can be erased.
+DO $$
+DECLARE
+    installed TEXT := pg_get_functiondef('platform_run_tenant_erase(uuid)'::regprocedure);
+    patched TEXT := regexp_replace(installed,
+        '[[:space:]]*-- shortcut: more audit rows.*?ELSE BEGIN(.*?)END; END IF;', E'\n    BEGIN\\1END;');
+BEGIN
+    IF patched = installed OR patched LIKE '%storage_check%' THEN
+        RAISE EXCEPTION 'the check on the number of audit rows was not found';
+    END IF;
+    EXECUTE patched;
+END $$;
+
+-- Rows of a company erased before this release go back to their company.
+SELECT set_config('row_security', 'off', true), set_config('app.audit_rehome', 'on', true);
+INSERT INTO removed_companies (company_id, access_log_years, permission_change_years)
+SELECT erased_org_id, COALESCE(max(years) FILTER (WHERE looked), 2), COALESCE(max(years) FILTER (WHERE NOT looked), 3)
+  FROM (SELECT erased_org_id, after_snap ? 'self_read' IS TRUE AS looked,
+               extract(year FROM age(keep_until, occurred_at))::integer AS years
+          FROM audit_events WHERE erased_org_id IS NOT NULL) kept
+ GROUP BY erased_org_id;
+UPDATE audit_events SET org_id = erased_org_id, erased_org_id = NULL, keep_until = NULL WHERE erased_org_id IS NOT NULL;
+SELECT set_config('app.audit_rehome', 'off', true);
+COMMENT ON COLUMN audit_events.erased_org_id IS 'pd:none — no longer written, org_id stays';
+COMMENT ON COLUMN audit_events.keep_until IS 'pd:none — no longer written, removed_companies says how long';
+
 ALTER TABLE audit_events ADD COLUMN emptied_at TIMESTAMPTZ;
 COMMENT ON COLUMN audit_events.emptied_at IS 'pd:none — when names, address and device were removed after the retention of the act';
 
@@ -100,6 +207,7 @@ BEGIN
     RETURN p_row;
 END $$;
 
+-- A removal leaves the rows alone, so nothing may move one to another company any more.
 CREATE OR REPLACE FUNCTION audit_events_immutable()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
@@ -108,31 +216,6 @@ BEGIN
         RAISE EXCEPTION
             'audit_events is append-only: % is forbidden (row id=%)',
             TG_OP, OLD.id;
-    END IF;
-
-    -- UPDATE: permit the sanctioned tenant-removal re-home (only the reference
-    -- columns change, only when the DEFINER-armed GUC is on). Content is frozen.
-    IF current_setting('app.audit_rehome', true) = 'on'
-        AND NEW.id          IS NOT DISTINCT FROM OLD.id
-        AND NEW.action      IS NOT DISTINCT FROM OLD.action
-        AND NEW.target_type IS NOT DISTINCT FROM OLD.target_type
-        AND NEW.target_id   IS NOT DISTINCT FROM OLD.target_id
-        AND NEW.before_snap IS NOT DISTINCT FROM OLD.before_snap
-        AND NEW.after_snap  IS NOT DISTINCT FROM OLD.after_snap
-        AND NEW.trace_id    IS NOT DISTINCT FROM OLD.trace_id
-        AND NEW.span_id     IS NOT DISTINCT FROM OLD.span_id
-        AND NEW.occurred_at IS NOT DISTINCT FROM OLD.occurred_at
-        AND NEW.created_at  IS NOT DISTINCT FROM OLD.created_at
-    THEN
-        IF OLD.org_id IS NOT NULL AND EXISTS (
-            SELECT 1 FROM docs_evidence_legal_holds WHERE org_id = OLD.org_id AND status = 'ACTIVE'
-        ) THEN
-            RAISE EXCEPTION 'tenant % is under active legal hold: audit_events modification is forbidden',
-                OLD.org_id
-                USING ERRCODE = '55000',
-                      CONSTRAINT = 'audit_legal_holds_active';
-        END IF;
-        RETURN NEW;
     END IF;
 
     -- Emptying a row past its retention removes exactly what audit_row_emptied names, once, and never
@@ -198,7 +281,7 @@ BEGIN
     RETURN now();
 END $$;
 
--- The rows of erased companies belong to no company and no sealed chain; the platform's own record says how many.
+-- The rows of removed companies belong to no sealed chain any more; the platform's own record says how many.
 CREATE FUNCTION audit_empty_erased_rows() RETURNS BIGINT
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
@@ -209,8 +292,10 @@ BEGIN
             decision_snapshot, emptied_at) =
         (SELECT e.ip, e.user_agent, e.device, e.actor_display, e.reason, e.before_snap, e.after_snap,
                 e.decision_snapshot, e.emptied_at FROM audit_row_emptied(a, now()) e)
-     WHERE a.org_id IS NULL AND a.emptied_at IS NULL AND a.keep_until < now()
-       AND a.created_at < now() - interval '2 years';
+      FROM removed_companies c
+     WHERE a.org_id = c.company_id AND a.emptied_at IS NULL AND a.created_at < now() - interval '2 years'
+       AND a.occurred_at < now() - make_interval(years =>
+           CASE WHEN a.after_snap ? 'self_read' THEN c.access_log_years ELSE c.permission_change_years END);
     GET DIAGNOSTICS emptied = ROW_COUNT;
     PERFORM set_config('app.audit_empty', 'off', true);
     IF emptied > 0 THEN

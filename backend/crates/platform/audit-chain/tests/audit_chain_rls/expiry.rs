@@ -287,20 +287,19 @@ async fn a_company_sealed_only_later_is_sealed_as_it_is_then(owner: PgPool) {
 async fn the_rows_of_an_erased_company_are_emptied_on_their_own_date(owner: PgPool) {
     let c = Company::new(owner).await;
     let (due, later) = (c.looked(THREE_YEARS).await, c.looked(TWO_YEARS).await);
-    for (id, days) in [(due, -1), (later, 1)] {
-        let mut tx = c.owner.begin().await.unwrap();
-        tamper_prelude(&mut tx).await;
-        sqlx::query(
-            "UPDATE audit_events SET org_id = NULL, erased_org_id = $2, keep_until = now() + make_interval(days => $3) WHERE id = $1",
-        )
-        .bind(id)
-        .bind(Uuid::new_v4())
-        .bind(days)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-        tx.commit().await.unwrap();
-    }
+    // What a removal leaves: rows of a company that is no more, and how long it had to keep them.
+    let mut tx = c.owner.begin().await.unwrap();
+    tamper_prelude(&mut tx).await;
+    sqlx::query(
+        "WITH removed AS (INSERT INTO removed_companies (company_id, access_log_years, permission_change_years)
+                 VALUES (gen_random_uuid(), 3, 3) RETURNING company_id)
+         UPDATE audit_events SET org_id = company_id FROM removed WHERE id = ANY($1)",
+    )
+    .bind([due, later])
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
     run_nightly(&c.rt, Some(&c.signer)).await;
     assert!(!c.whole(due).await);
     assert!(c.whole(later).await);
