@@ -21,6 +21,9 @@ pub(crate) const PLATFORM_INVITE_TOKEN_PREFIX: &str = "cop_";
 const PLATFORM_INVITE_HASH_DOMAIN: &[u8] = b"console.platform_operator_invite.v1\0";
 const PLATFORM_INVITE_RANDOM_BYTES: usize = 32;
 pub(crate) const BOOTSTRAP_OTP_HASH_DOMAIN: &[u8] = b"console.bootstrap_otp.v2\0";
+/// For a code that asks more than itself (a birth date, a first day): a release that does not know the question looks
+/// under the domain above and finds none.
+pub(crate) const CONDITIONAL_OTP_HASH_DOMAIN: &[u8] = b"console.conditional_otp.v1\0";
 const OTP_HMAC_KEY_LEN: usize = 32;
 
 /// Keyed HMAC-SHA256 pepper for bootstrap OTPs (`CONSOLE_OTP_HMAC_KEY`,
@@ -251,22 +254,30 @@ pub(crate) fn generate_platform_invite_token() -> Result<BootstrapToken, Provisi
     Ok(BootstrapToken(SecretString::from(token)))
 }
 
-fn hmac_otp_with_raw_key(raw_key: &[u8; OTP_HMAC_KEY_LEN], token: &str) -> Vec<u8> {
+fn hmac_otp_with_raw_key(raw_key: &[u8; OTP_HMAC_KEY_LEN], domain: &[u8], token: &str) -> Vec<u8> {
     let key = hmac::Key::new(hmac::HMAC_SHA256, raw_key);
     let mut ctx = hmac::Context::with_key(&key);
-    ctx.update(BOOTSTRAP_OTP_HASH_DOMAIN);
+    ctx.update(domain);
     ctx.update(token.as_bytes());
     ctx.sign().as_ref().to_vec()
 }
 
 pub(crate) fn hash_otp_v2(key: &OtpHmacKey, token: &str) -> Vec<u8> {
-    hmac_otp_with_raw_key(key.active.expose_secret(), token)
+    hmac_otp_with_raw_key(key.active.expose_secret(), BOOTSTRAP_OTP_HASH_DOMAIN, token)
+}
+
+pub(crate) fn hash_conditional_otp(key: &OtpHmacKey, token: &str) -> Vec<u8> {
+    hmac_otp_with_raw_key(
+        key.active.expose_secret(),
+        CONDITIONAL_OTP_HASH_DOMAIN,
+        token,
+    )
 }
 
 pub(crate) fn hash_otp_v2_prev(key: &OtpHmacKey, token: &str) -> Option<Vec<u8>> {
     key.previous
         .as_ref()
-        .map(|prev| hmac_otp_with_raw_key(prev.expose_secret(), token))
+        .map(|prev| hmac_otp_with_raw_key(prev.expose_secret(), BOOTSTRAP_OTP_HASH_DOMAIN, token))
 }
 
 pub(crate) fn hash_otp_legacy_v1(token: &str) -> Vec<u8> {
@@ -291,27 +302,38 @@ pub(crate) fn canonical_otp(token: &str) -> Option<String> {
 }
 
 pub(crate) fn otp_lookup_candidates(key: &OtpHmacKey, token: &str) -> Vec<Vec<u8>> {
-    let canonical = canonical_otp(token).filter(|c| c != token);
-    let mut out = Vec::with_capacity(6);
+    let code = canonical_otp(token);
+    let canonical = code.as_ref().filter(|c| *c != token);
+    let mut out = Vec::with_capacity(8);
     let mut push_unique = |candidate: Vec<u8>| {
         if !out.contains(&candidate) {
             out.push(candidate);
         }
     };
     push_unique(hash_otp_v2(key, token));
-    if let Some(ref c) = canonical {
+    if let Some(c) = canonical {
         push_unique(hash_otp_v2(key, c));
+    }
+    if let Some(ref c) = code {
+        push_unique(hash_conditional_otp(key, c));
+        if let Some(ref prev) = key.previous {
+            push_unique(hmac_otp_with_raw_key(
+                prev.expose_secret(),
+                CONDITIONAL_OTP_HASH_DOMAIN,
+                c,
+            ));
+        }
     }
     if let Some(prev) = hash_otp_v2_prev(key, token) {
         push_unique(prev);
-        if let Some(ref c) = canonical
+        if let Some(c) = canonical
             && let Some(prev_c) = hash_otp_v2_prev(key, c)
         {
             push_unique(prev_c);
         }
     }
     push_unique(hash_otp_legacy_v1(token));
-    if let Some(ref c) = canonical {
+    if let Some(c) = canonical {
         push_unique(hash_otp_legacy_v1(c));
     }
     out

@@ -28,6 +28,7 @@ export type RowAction = (item: InboxItem, focusAfter?: string) => ReactNode;
 type QueueColumn = Column<InboxItem> & { id: "task" | "subject" | "due" | "source" | "owner" | "actions" };
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export const KIND_TEXT: Record<string, MessageId> = {
+  login_code_failed: "home.inbox.loginCodeFailed",
   account_binding_review: "people.account.bindingReview",
   dispatch: "home.inbox.source.dispatch", support: "home.inbox.source.support", work: "home.inbox.source.workOrder", payroll: "accessCodes.domain.pay", governance: "home.inbox.source.governance",
   privacy_request: "home.inbox.privacyRequest",
@@ -38,10 +39,11 @@ export const KIND_TEXT: Record<string, MessageId> = {
   hr_exit: "home.part.exits", hr_exit_confirm: "home.part.exits", hr_exit_confirm_hq: "home.part.exits", hr_exit_settle: "home.part.exits",
   hr_lifecycle: "home.part.failedActions", lifecycle_apply_failed: "home.part.failedActions", hr_request: "home.part.requests",
   register_review: "home.review.register", identity_review: "home.review.identity", unplaced: "home.review.unplaced",
-  contract_renewal: "people.lifecycle.action.CONTRACT_RENEWAL", residence_ending: "home.part.residence", insurance_filing: "home.part.insurance", period_unlock: "home.part.unlocks", grant_notice: "access.grant.title", account_security: "account.second.title",
+  contract_renewal: "people.lifecycle.action.CONTRACT_RENEWAL", contract_pay: "facts.pay.undetermined", residence_ending: "home.part.residence", insurance_filing: "home.part.insurance", period_unlock: "home.part.unlocks", grant_notice: "access.grant.title", account_security: "account.second.title",
   payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle",
 };
 const VERB_TEXT: Record<string, MessageId> = {
+  login_code_failed: "home.inbox.open",
   account_binding_review: "home.inbox.open",
   approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account",
   dispatch: "home.inbox.open", support: "home.inbox.open", work: "home.inbox.open", payroll: "home.inbox.open", governance: "home.inbox.open",
@@ -50,7 +52,7 @@ const VERB_TEXT: Record<string, MessageId> = {
   setting_planned: "home.inbox.open", access_move: "composer.verb.assign", org_change_approve: "home.decide.review", org_change_apply: "org.change.effectuate", org_change_draft: "home.mine.edit",
   org_change_rejected: "home.mine.rejection", org_change_settle: "home.mine.settle",
   hr_exit_confirm: "exit.action.confirm_exit", hr_exit_confirm_hq: "exit.action.confirm_exit_hq", hr_exit_settle: "exit.action.prepare_settlement",
-  lifecycle_apply_failed: "home.failed.review", hr_lifecycle: "home.failed.review", contract_renewal: "home.inbox.action.contract", residence_ending: "home.inbox.action.residence",
+  lifecycle_apply_failed: "home.failed.review", hr_lifecycle: "home.failed.review", contract_renewal: "home.inbox.action.contract", contract_pay: "home.inbox.action.contractPay", residence_ending: "home.inbox.action.residence",
   insurance_filing: "statutory.open", identity_review: "home.failed.review", unplaced: "home.inbox.place", register_review: "home.inbox.action.register",
   support_access: "supportAccess.review", period_unlock: "periodLocks.request.review", hr_request: "home.requests.review",
   payroll_sole_holder_review: "periodLocks.review.acknowledge", bank_account_sole_holder_review: "periodLocks.review.acknowledge",
@@ -63,8 +65,8 @@ const REGISTER_FIELDS: Record<string, { label: MessageId; block: string }> = {
 
 const RECORD_SOURCE: Record<string, MessageId> = {
   privacy_request: "account.privacy.title",
-  employee: "people.title", exit_case: "people.title", change_request: "home.part.requests",
-  setting: "shell.link.settings", access_move: "orgChangeAccess.title", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
+  employee: "people.title", payroll_employee: "accessCodes.domain.pay", access_grants: "access.grant.title", user: "accounts.title", exit_case: "people.title", change_request: "home.part.requests",
+  access_move: "orgChangeAccess.title", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
   access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
   identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title",
 };
@@ -222,7 +224,10 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
       return <>{inline}<Link to="/org/changes/$id" params={{ id: link.id }} className={buttonClass(inline && !failed ? "ghost" : "secondary", { size: "sm" })}>{failed ? t("home.inbox.open") : inline && item.kind === "org_change_apply" ? t("home.decide.review") : text}</Link></>;
     }
     case "people_review": return review && <Link to="/people" search={review} className={className}>{text}</Link>;
-    case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : item.kind === "residence_ending" ? "s1" : undefined} className={className}>{text}</Link>;
+    case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : item.kind === "contract_pay" ? "s3" : item.kind === "residence_ending" ? "s1" : undefined} className={className}>{text}</Link>;
+    case "payroll_employee": return <Link to="/payroll/employees/$employeeId" params={{ employeeId: link.id }} search={{ period: undefined, pay_date: undefined }} className={className}>{text}</Link>;
+    case "access_grants": return <Link to="/access/grants" search={{}} className={className}>{t("access.grant.title")}</Link>;
+    case "user": return <Link to="/people" search={{ view: "accounts", sel: link.id }} className={className}>{text}</Link>;
     case "support_session": return <Link to="/audit/support-access" search={{ review: link.id }} className={className}>{text}</Link>;
     case "change_request": return <Link to="/people/requests" search={{ sel: link.id }} className={className}>{text}</Link>;
     case "exit_case": return <Link to="/people/exits/$id" params={{ id: link.id }} search={{ act: item.kind === "hr_exit_confirm" ? "confirm_exit" : item.kind === "hr_exit_confirm_hq" ? "confirm_exit_hq" : "prepare_settlement" }} className={className}>{text}</Link>;

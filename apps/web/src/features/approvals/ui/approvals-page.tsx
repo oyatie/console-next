@@ -4,6 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
+import { chunk } from "../../../lib/chunk-guard";
 import { SEARCH_DEBOUNCE_MS } from "../../../lib/freshness";
 import { readIdentity } from "../../../lib/query";
 import { useReleaseToggle } from "../../../lib/release-toggles";
@@ -169,7 +170,7 @@ export function ApprovalsPage() {
       </div>}
       list={() => (
         <div className={s.consoleListWrap}>
-          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={bulkApproveCmd.isPending ? [] : changed.map(documentName)} /> : null}
+          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={[]} /> : null}
           <ConsoleApprovalsTable
             ref={rows}
             items={visibleItems}
@@ -186,6 +187,7 @@ export function ApprovalsPage() {
             onBulkApprove={handleBulkApprove}
             onClearSelection={() => setTicks({})}
             bulkPending={bulkApproveCmd.isPending}
+            notice={!bulkApproveCmd.isPending && changed.length > 0 && <BulkOutcome error={null} receipt={null} changed={changed.map(documentName)} />}
             emptiedFocus={findInput}
           />
         </div>
@@ -226,5 +228,5 @@ export function ApprovalsPage() {
   );
 }
 
-const LazyApprovalNewPage = lazy(() => import("./approval-new-page").then(m => ({ default: m.ApprovalNewPage })));
+const LazyApprovalNewPage = lazy(() => chunk(() => import("./approval-new-page")).then(m => ({ default: m.ApprovalNewPage })));
 export function ApprovalNew() { return <Suspense fallback={null}><LazyApprovalNewPage /></Suspense>; }

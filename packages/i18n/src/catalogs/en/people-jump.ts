@@ -31,7 +31,6 @@ export const enPeopleJump = {
   "peopleJump.keys.group.sheet": "Sheets",
   "peopleJump.keys.group.anywhere": "Anywhere",
   "peopleJump.keys.move": "Next · previous person",
-  "peopleJump.keys.find": "Find in the list",
   "peopleJump.keys.peek": "Preview",
   "peopleJump.keys.open": "Open the record",
   "peopleJump.keys.section": "Go to the section with that number",

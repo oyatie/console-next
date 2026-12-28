@@ -214,7 +214,6 @@ export const koStructure: Record<keyof typeof enStructure, string> = {
   "structure.shortcuts.focus": "이 단위만 보기",
   "structure.shortcuts.expand": "하위 조직 펼치기 · 접기",
   "structure.shortcuts.open": "상세 열기",
-  "structure.shortcuts.find": "부서·코드 검색 · 결과는 ↑↓ · Enter로 선택 · Esc로 비움",
   "structure.shortcuts.addBelow": "다음 부서 추가",
   "structure.shortcuts.nest": "입력 중 하위로 · 상위로 (부서는 사업장 안에서만 이동)",
   "structure.shortcuts.finish": "편집 종료",

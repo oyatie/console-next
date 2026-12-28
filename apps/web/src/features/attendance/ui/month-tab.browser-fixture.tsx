@@ -5,6 +5,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { loadCatalog } from "@console/i18n";
 import { invalidatePaths } from "../../../lib/query";
 import { todayKst } from "../../../lib/pure/today";
+import { useKeys } from "../../../lib/react/use-keys";
 import { monthGridPages, treeQuery } from "../api";
 import { MonthTab } from "./month-tab";
 import { OvertimeTab } from "./overtime-tab";
@@ -32,6 +33,8 @@ const root = createRootRoute();
 const app = createRoute({ getParentRoute: () => root, id: "app" });
 const attendance = createRoute({ getParentRoute: () => app, path: "/attendance", validateSearch: (s: Record<string, unknown>) => s, component: Screen });
 export function Screen() {
+  // The window's search, which is not drawn here.
+  useKeys({ "shell.search": () => { document.body.dataset.search = "asked"; } });
   return attendance.useSearch().tab === "overtime" ? <OvertimeTab /> : <MonthTab />;
 }
 const router = createRouter({

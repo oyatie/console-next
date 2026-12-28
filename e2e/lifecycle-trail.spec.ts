@@ -189,7 +189,7 @@ test("a solo hire and exit share their filings and show every administrative leg
   // Invite on this employee so the exit has an actual linked account to end.
   await openCard(admin);
   await admin.getByRole("button", { name: "계정 초대", exact: true }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대", exact: true }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대", exact: true }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   await takeCode(admin); await leaveScreen(admin);
   await go(admin, `/people/${person}`);
   await admin.getByRole("button", { name: "퇴직 보고", exact: true }).click();

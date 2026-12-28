@@ -1,11 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent, lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
-import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, passkeyAutofill, redeemOtp, session } from "@console/api";
+import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, OTP_LENGTH, passkeyAutofill, redeemOtp, session } from "@console/api";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { OTP_LENGTH, OTP_GROUP_LENGTH } from "@console/api";
-export { OTP_LENGTH } from "@console/api";
 import { signInError } from "../lib/refusal";
 import { Banner } from "../ui/banner/banner";
 import { Button, Form } from "../ui/button/button";
@@ -17,6 +15,7 @@ import { IDLE_EXPIRED } from "./idle";
 import { autofillPaused, rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
 import { chunk } from "../lib/chunk-guard";
+import { codeRecovery, datedCode, normalizeOtp, passkeyRecovery, type Recovery } from "./otp";
 import { shutOut } from "./session-recovery";
 
 const RecoveryLoginBody = lazy(() => chunk(import("./LoginRecovery")).then((m) => ({ default: m.RecoveryLoginBody })));
@@ -24,21 +23,6 @@ const RecoveryLoginBody = lazy(() => chunk(import("./LoginRecovery")).then((m) =
 export { SetupPasskey } from "./SetupPasskey";
 
 const loginRoute = getRouteApi("/login");
-
-/** Canonicalize 10-char Crockford OTPs; keep case-sensitive `cop_` operator tokens and legacy short codes intact. */
-export const normalizeOtp = (text: string) => {
-  const raw = text.replace(/\s/g, "");
-  if (raw.startsWith("cop_")) return raw;
-  const symbols = raw.replaceAll("-", "");
-  if (symbols.length < OTP_LENGTH) return raw;
-  const folded = symbols.toUpperCase().slice(0, OTP_LENGTH);
-  return `${folded.slice(0, OTP_GROUP_LENGTH)}-${folded.slice(OTP_GROUP_LENGTH)}`;
-};
-
-/** Where to turn after a failed sign-in: a rejected code, or no passkey on this device. */
-type Recovery = "code" | "passkey" | null;
-const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 ? "code" : null);
-const passkeyRecovery = (e: unknown): Recovery => (signInError(e) === null ? "passkey" : null);
 
 /**
  * The browser's passkey autofill on the sign-in ID field (LS-C38, decisions #33): one conditional request from mount,
@@ -91,21 +75,33 @@ function useAutofill(signedIn: () => Promise<void>, setBusy: (busy: boolean) => 
   return stop;
 }
 
-function readHashOtp(): string | null {
+/** The code of an invite link, and whether it also asks the birth date. */
+function readHashOtp(): { otp: string; birth: boolean } | null {
   if (typeof window === "undefined") return null;
   const hash = window.location.hash;
   if (!hash || hash.length <= 1) return null;
-  const fragOtp = new URLSearchParams(hash.slice(1)).get("otp")?.trim();
-  return fragOtp ? normalizeOtp(fragOtp) : null;
+  const params = new URLSearchParams(hash.slice(1));
+  const fragOtp = params.get("otp")?.trim();
+  return fragOtp ? { otp: normalizeOtp(fragOtp), birth: params.has("birth") } : null;
 }
+const needsBirthDate = (e: unknown) => e instanceof ApiError && e.code === "birth_date_required";
+/** YYMMDD; a year written in full is taken too. */
+const BIRTH_LENGTH = 6;
+const FULL_YEAR = 8;
 
 export function Login() {
   const nav = useNavigate();
   const { enrolled, cancelled, code } = loginRoute.useSearch();
   const codeInput = useRef<HTMLInputElement>(null);
+  const codeBox = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (code) codeInput.current?.focus(); }, [code]);
   const [hashOtp, setHashOtp] = useState(() => readHashOtp());
-  const [otp, setOtp] = useState(() => hashOtp ?? "");
+  const [otp, setOtp] = useState(() => hashOtp?.otp ?? "");
+  // The birth date beside a code that asks it: known from the link, or from the server's answer to a typed code.
+  const birthInput = useRef<HTMLInputElement>(null);
+  const [birthAsked, setBirthAsked] = useState(hashOtp?.birth ?? false);
+  const [birth, setBirth] = useState("");
+  useEffect(() => { if (birthAsked) birthInput.current?.focus(); }, [birthAsked]);
   const codeFromHash = Boolean(hashOtp);
   const [id, setId] = useState("");
   const [idError, setIdError] = useState<string | null>(null);
@@ -117,10 +113,12 @@ export function Login() {
       const found = readHashOtp();
       if (!found) return;
       setHashOtp(found);
-      setOtp(found);
+      setOtp(found.otp);
+      setBirthAsked(found.birth);
+      setBirth("");
       setError(null);
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-      codeInput.current?.focus();
+      (found.birth ? birthInput.current ?? codeInput.current : codeInput.current)?.focus();
     };
     read();
     window.addEventListener("hashchange", read);
@@ -129,6 +127,12 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [recovery, setRecovery] = useState<Recovery>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  // No passkey here: somebody signing in for the first time finds the box for their code open, with the message that names it.
+  useEffect(() => {
+    if (recovery !== "passkey" || !codeBox.current) return;
+    codeBox.current.open = true;
+    codeInput.current?.focus();
+  }, [recovery]);
   // A session that ended for inactivity, or because the account or its company was shut, lands here: say why.
   const ended = useSyncExternalStore(session.subscribe, () => session.ended);
   const why = ended === IDLE_EXPIRED ? "auth.login.idle" : shutOut(ended);
@@ -160,16 +164,20 @@ export function Login() {
       await fn();
       await signedIn();
     } catch (e) {
-      setError(signInError(e));
+      // The next step of a good code, not an error.
+      if (needsBirthDate(e)) return setBirthAsked(true);
+      setError(datedCode(e) ?? signInError(e));
       setRecovery(onFail(e));
     } finally {
       announce("");
       setBusy(false);
     }
   };
+  const codeReady = otp.trim() !== "" && (!birthAsked || birth.length === BIRTH_LENGTH || birth.length === FULL_YEAR);
   const submitOtp = () => {
-    if (otp.trim()) void run(() => redeemOtp(otp), codeRecovery, t("auth.login.pending"));
+    if (codeReady) void run(() => redeemOtp(otp, birthAsked ? birth.slice(-BIRTH_LENGTH) : undefined), codeRecovery, t("auth.login.pending"));
   };
+  const enterSubmits = (e: KeyboardEvent) => void (e.key === "Enter" && !(e.nativeEvent.isComposing || e.keyCode === 229) && !busy && submitOtp());
   // Identifier first: the challenge names this account's passkeys, so a security key with no resident slot works.
   const signInAs = (identifier: string) => run(() => loginWithPasskey({ identifier }), passkeyRecovery);
   const submitId = () => {
@@ -188,7 +196,7 @@ export function Login() {
       {error && (
         <Banner tone="danger" live="assertive">
           {error}
-          {recovery === "code" && <div>{t("auth.login.codeRejected")}</div>}
+          {recovery === "code" && <div>{t(birthAsked ? "auth.login.codeOrBirthRejected" : "auth.login.codeRejected")}</div>}
         </Banner>
       )}
       {/* No usable passkey here: one message for every account state (no enumeration), naming every way on. */}
@@ -238,7 +246,7 @@ export function Login() {
   const showCodeDisclosure = Boolean(code || codeFromHash);
   const secondary = (
     <>
-      <details open={showCodeDisclosure || undefined}>
+      <details ref={codeBox} open={showCodeDisclosure || undefined}>
         <summary>{t(showCodeDisclosure ? "auth.login.code" : "auth.login.or")}</summary>
         <Form className="form" data-code-summary={showCodeDisclosure || undefined} onSubmit={submitOtp}>
           <Field label={t("auth.login.code")} required={null} hint={isOperatorInvite ? undefined : t("auth.login.codeHint", { count: otp.replaceAll("-", "").length, length: OTP_LENGTH })}>
@@ -256,11 +264,16 @@ export function Login() {
                 spellCheck={false}
                 value={otp}
                 onChange={(e) => setOtp(normalizeOtp(e.target.value))}
-                onKeyDown={(e) => e.key === "Enter" && !(e.nativeEvent.isComposing || e.keyCode === 229) && !busy && submitOtp()}
+                onKeyDown={enterSubmits}
               />
             )}
           </Field>
-          <Button type="submit" disabled={busy || !otp.trim()}>{t("auth.login.submitCode")}</Button>
+          {birthAsked && (
+            <Field label={t("auth.login.birth")} required={null}>
+              {(p) => <TextInput {...p} readOnly={busy} ref={birthInput} inputMode="numeric" autoComplete="off" value={birth} onChange={(e) => setBirth(e.target.value.replace(/\D/g, "").slice(0, FULL_YEAR))} onKeyDown={enterSubmits} />}
+            </Field>
+          )}
+          <Button type="submit" disabled={busy || !codeReady}>{t("auth.login.submitCode")}</Button>
         </Form>
       </details>
       <details onToggle={(e) => e.currentTarget.open && setRecoveryOpen(true)}>

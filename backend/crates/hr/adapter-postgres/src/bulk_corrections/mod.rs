@@ -22,6 +22,7 @@
 mod commit;
 mod plan;
 mod read;
+mod recorded;
 mod select;
 
 use std::collections::BTreeMap;
@@ -32,6 +33,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::HrError;
+use crate::pay_right::is_pay_field;
 
 pub use console_platform_db::idempotency::IDEMPOTENCY_KEY_HEADER;
 
@@ -116,6 +118,14 @@ pub struct BulkCorrectionRequest {
 }
 
 impl BulkCorrectionRequest {
+    /// Whether it gives anybody another pay.
+    #[must_use]
+    pub fn names_pay(&self) -> bool {
+        (self.changes.iter())
+            .chain(self.rows.iter().map(|row| &row.changes))
+            .any(|changes| changes.keys().any(|field| is_pay_field(field)))
+    }
+
     /// The idempotency fingerprint: the request without the step-up, which
     /// differs on every attempt.
     fn fingerprint(&self) -> Value {

@@ -175,7 +175,6 @@ export const enBulk = {
   "bulk.page.doneFuture": "scheduled",
   "bulk.page.doneNow": "recorded",
   "bulk.position.catalogMissing": "Choose an active catalog title. Pasted titles must match the catalog label exactly.",
-  "bulk.missing": "{count, plural, one {# field} other {# fields}} to complete",
   "bulk.stale.repin": "Checked: reload {count, number} people against their record now",
 
 } as const;

@@ -11,7 +11,7 @@ import { KeyValue, type KeyValueItem } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { mySub } from "../api";
 import { decideRequest, type ChangeRequest } from "../api";
-import { reasonText, requestedChanges, subjectText, valueText } from "../present";
+import { reasonText, requestedChanges, subjectText, requestedText } from "../present";
 import s from "./requests.module.css";
 
 type Decision = "APPLY" | "DECLINE" | "WITHDRAW";
@@ -97,7 +97,7 @@ export function RequestPanelBody({ r, onDecided }: { r: ChangeRequest; onDecided
         <RecordPaneSection title={t("requests.changes")}>
           <ul className={s.changes}>
             {changes.map(c => (
-              <li key={c.field}>{t("requests.change", { field: t(`profile.field.${c.field}`), value: valueText(c.field, c.value) })}</li>
+              <li key={c.field}>{t("requests.change", { field: t(`profile.field.${c.field}`), value: requestedText(c.field, c.value) })}</li>
             ))}
           </ul>
         </RecordPaneSection>

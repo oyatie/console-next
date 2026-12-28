@@ -31,7 +31,7 @@ requestBody:
       schema:
         type: object
         additionalProperties: false
-        required: [kind, start_date, wage_won, pay_unit]
+        required: [kind, start_date]
         properties:
           kind:
             type: string
@@ -46,6 +46,12 @@ requestBody:
             type: integer
             format: int64
             minimum: 0
+            description: Stated together with pay_unit, or both omitted. Omitted, the recorded pay stays - that of the
+              corrected row, of the contract in force up to the day before the new one starts if hours and kind stay
+              the same, or of the profile while there is no contract. If none of them applies, a contract by somebody
+              without the payroll right is recorded without a wage (pay_undetermined). A first pay may be stated by
+              whoever keeps the record; once one is recorded, stating another needs the payroll right over the person
+              (403 pay_right_required, whatever the amount).
           pay_unit:
             type: string
             enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
@@ -85,8 +91,8 @@ responses:
       application/json:
         schema:
           type: object
-          required: [id, kind, start_date, end_date, wage_won, pay_unit, weekly_minutes, supersedes_id,
-            superseded_by, in_force, created_at]
+          required: [id, kind, start_date, end_date, weekly_minutes, supersedes_id, superseded_by,
+            in_force, created_at]
           properties:
             id:
               $ref: '#/components/schemas/Uuid'
@@ -105,6 +111,17 @@ responses:
             pay_unit:
               type: string
               enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+            pay_withheld:
+              type: boolean
+              description: >-
+                A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                their own record; the amount and its unit are left out. Absent otherwise.
+            pay_undetermined:
+              type: boolean
+              description: >-
+                A labour contract recorded without a wage, because none carries over from the contract before it
+                and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll
+                right corrects it. Absent otherwise.
             weekly_minutes:
               type: [integer, 'null']
             daily_minutes:
@@ -130,8 +147,8 @@ responses:
       application/json:
         schema:
           type: object
-          required: [id, kind, start_date, end_date, wage_won, pay_unit, weekly_minutes, supersedes_id,
-            superseded_by, in_force, created_at]
+          required: [id, kind, start_date, end_date, weekly_minutes, supersedes_id, superseded_by,
+            in_force, created_at]
           properties:
             id:
               $ref: '#/components/schemas/Uuid'
@@ -150,6 +167,17 @@ responses:
             pay_unit:
               type: string
               enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+            pay_withheld:
+              type: boolean
+              description: >-
+                A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                their own record; the amount and its unit are left out. Absent otherwise.
+            pay_undetermined:
+              type: boolean
+              description: >-
+                A labour contract recorded without a wage, because none carries over from the contract before it
+                and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll
+                right corrects it. Absent otherwise.
             weekly_minutes:
               type: [integer, 'null']
             daily_minutes:

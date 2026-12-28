@@ -3,11 +3,12 @@ import type { components } from "@console/api/schema";
 // Accounts: the view's URL state and how an unkeyed account command's outcome is settled. There are no preset roles
 // (decision #19, governance-01): an account carries no access; access comes from tenant roles granted under Access.
 
-/** The accounts view's URL state beside the roster's: the inactive toggle, the open sheet, a person to invite. */
-export type AccountsSearch = { inactive?: true; act?: string; employee?: string };
+/** The accounts view's URL state beside the roster's: the toggles, the open sheet, a person to invite. */
+export type AccountsSearch = { inactive?: true; norole?: true; act?: string; employee?: string };
 const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 export const accountsSearch = (s: Record<string, unknown>): AccountsSearch => ({
   inactive: s.inactive === true || s.inactive === "1" || s.inactive === 1 ? true : undefined,
+  norole: s.norole === true || s.norole === "1" || s.norole === 1 ? true : undefined,
   act: str(s.act),
   employee: str(s.employee),
 });

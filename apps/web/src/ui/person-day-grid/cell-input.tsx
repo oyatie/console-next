@@ -36,6 +36,7 @@ export function CellInput({ open, value, label, onChange, onCommit, tableRef, he
     <input
       ref={input}
       className={open ? s.editor : s.ready}
+      data-page-keys={open ? undefined : ""}
       // Where the style cannot size it to its text.
       size={value.length + 1}
       aria-label={label}

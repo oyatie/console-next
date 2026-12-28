@@ -65,13 +65,13 @@ test("identifier correction: a second person approves, requester applies, and a 
   // The reviewer is a real employee/account, with its grant and notice made through the product.
   await registerEmployee(admin, { name: "김검토", number: "ID-REVIEW-1", hired: "2024-03-04", unit: SETUP_DEPARTMENT });
   await admin.getByRole("button", { name: "계정 초대" }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const reviewer = await firstSignIn(browser, await takeCode(admin));
   await reviewer.setViewportSize({ width: 1440, height: 900 });
   await go(reviewer, "/");
   await registerEmployee(admin, { name: "이범위", number: "ID-SCOPE-1", hired: "2024-03-04", unit: SETUP_DEPARTMENT });
   await admin.getByRole("button", { name: "계정 초대" }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const manager = await firstSignIn(browser, await takeCode(admin));
   await startOperations(admin);
   await go(reviewer, "/inbox?tab=reference");

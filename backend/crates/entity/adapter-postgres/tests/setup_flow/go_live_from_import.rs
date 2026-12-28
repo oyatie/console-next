@@ -127,7 +127,6 @@ async fn an_imported_tenant_goes_live_after_one_registration_per_legal_entity(ow
     let founder = OnboardingActor {
         org: actor.org,
         user: actor.user,
-        roles: vec!["SUPER_ADMIN".into()],
         trace: TraceContext::generate(),
     };
     let before = onboarding.preview(&founder).await.unwrap();
@@ -198,7 +197,6 @@ async fn a_registration_whose_number_leaves_the_kind_open_does_not_hold_go_live(
     let founder = OnboardingActor {
         org: actor.org,
         user: actor.user,
-        roles: vec!["SUPER_ADMIN".into()],
         trace: TraceContext::generate(),
     };
     let preview = PgOnboardingStore::new(rt).preview(&founder).await.unwrap();

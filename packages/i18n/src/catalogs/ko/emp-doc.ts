@@ -112,6 +112,7 @@ export const koEmpDoc: Record<keyof typeof enEmpDoc, string> = {
   "empDoc.certificate.error.certificate_retention_expired": "퇴직 기록의 보존 기간이 지나 증명서를 발급할 수 없습니다.",
   "empDoc.certificate.error.certificate_facts_missing": "요청한 항목의 인사 기록이 없습니다. 인사카드에서 확인한 뒤 다시 발급하십시오.",
   "empDoc.certificate.error.certificate_numbers_exhausted": "올해 일련번호를 모두 썼습니다. 번호·직인 설정에서 자릿수를 늘리십시오.",
+  "empDoc.certificate.error.pay_right_required": "임금을 적은 증명서는 급여 권한이 있어야 발급할 수 있습니다. 임금 항목을 제외하고 발급하십시오.",
   "empDoc.certificate.error.certificate_state_conflict": "다른 작업으로 기록이 바뀌었습니다. 최신 기록을 확인하십시오.",
   "empDoc.certificate.sealImage": "직인 이미지 (선택)",
   "empDoc.certificate.sealReadFailed": "직인 파일을 읽지 못했습니다. 파일을 다시 선택하십시오.",

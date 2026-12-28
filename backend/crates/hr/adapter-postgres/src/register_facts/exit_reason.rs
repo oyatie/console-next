@@ -16,3 +16,17 @@ macro_rules! exit_reason_code_sql {
     };
 }
 pub(crate) use exit_reason_code_sql;
+
+/// Takes somebody's own exit reason out of what they read, and says whether there was one: nobody reads
+/// why their own employment ended, whatever rights they hold.
+pub(super) fn keep_from_leaver(
+    own: bool,
+    code: &mut Option<String>,
+    label: &mut Option<String>,
+) -> bool {
+    let withheld = own && code.is_some();
+    if withheld {
+        (*code, *label) = (None, None);
+    }
+    withheld
+}

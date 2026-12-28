@@ -77,7 +77,7 @@ export function isStatutoryDeadline(item: AttentionInboxItem): boolean {
 }
 
 /** The row's title is a person or a department, so the task is named by its kind, or by the setting somebody planned to change. */
-const TITLE_IS_SUBJECT = new Set(["unplaced", "register_review", "identity_review", "access_move", "setting_planned"]);
+const TITLE_IS_SUBJECT = new Set(["unplaced", "register_review", "identity_review", "access_move", "login_code_failed", "setting_planned"]);
 
 /** How many people one row stands for, when it stands for more than the person its title names. */
 export function groupedPeople(item: AttentionInboxItem): number | undefined {
@@ -201,6 +201,8 @@ export function worklistItemHref(item: AttentionInboxItem): string | null {
       return review && `/people?review=${review.review}${review.status ? `&status=${review.status}` : ""}`;
     case "employee":
       return `/people/${encodeURIComponent(link.id)}`;
+    case "user":
+      return `/people?view=accounts&sel=${encodeURIComponent(link.id)}`;
     case "privacy_request":
       return `/account/privacy/intake/${encodeURIComponent(link.id)}`;
     case "change_request":

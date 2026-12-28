@@ -242,6 +242,11 @@ paths:
                         actor_erased:
                           type: boolean
                           description: The account that acted belonged to a company that has been erased.
+                        emptied_at:
+                          type: string
+                          format: date-time
+                          nullable: true
+                          description: When the names, address and device were removed because the retention of the act had passed.
                         actor_employer:
                           type: string
                           nullable: true
@@ -1544,7 +1549,7 @@ paths:
         is ARCHIVED, so an active tenant can never be force-wiped by a single call; archive it (reversible) first.
 
 
-        Both paths delete in one transaction and preserve the tenant''s immutable audit trail (re-homed to the platform sentinel).
+        Both paths delete in one transaction and preserve the tenant''s immutable audit trail (kept under the id of the removed tenant).
         The force path also requires an enrolled passkey (403 passkey_required) and a fresh `step_up` assertion of it in
         the body (401 without one or when it fails).'
       security:
@@ -3784,6 +3789,47 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+  /api/v1/access/invites/employees:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - access
+      operationId: createEmployeeLogins
+      summary: Make first sign-in codes for many employees at once
+      description: Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. For somebody who starts within the next 7 days the code opens nothing before the first working day (`starts_at`) and its life counts from then. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
+      security:
+      - bearerAuth: []
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEmployeeLoginsRequest'
+      responses:
+        '200':
+          description: The codes, in the order they are handed out (by team, then name), and who was left out.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateEmployeeLoginsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/access/invites/preview:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -5343,7 +5389,7 @@ paths:
       tags: [attendance]
       operationId: readAttendanceDayBoard
       summary: One day's board (daily · compact) — the partition ledger, then workplace › department groups with issue rows first
-      description: Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
+      description: Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
@@ -5609,7 +5655,7 @@ paths:
       tags: [attendance]
       operationId: readAttendanceMonthGrid
       summary: The monthly roster — people × days, 100 people a page by keyset, with the four totals per row
-      description: Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant requires dated membership in the matching workplace. People, days and totals are restricted before pagination.
+      description: Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant requires dated membership in the matching workplace. People, days and totals are restricted before pagination.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: month, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
@@ -5709,7 +5755,7 @@ paths:
       tags: [attendance]
       operationId: readAttendancePersonMonth
       summary: One person's month (personal attendance card) — every day with its plan, entry, recognition and marks, and the entry history (provisional until closed)
-      description: Cedar EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
+      description: Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
@@ -6247,6 +6293,7 @@ paths:
         once; only its hash is stored. `ttl_seconds` is optional and defaults to 24 hours. Requires an enrolled passkey; an OTP-only session (`requires_passkey_setup` true) is refused with 403 and error code
         `passkey_required`. Each caller may issue 10 codes per minute (429 too_many_requests). The caller also sends a fresh
         `step_up` assertion of one of their own passkeys; without one, or when it fails, it returns 401 and no code is minted.
+        A code never outlives the person's last working day; after that day it is refused with 409 `employment_ended`.
       security:
       - bearerAuth: []
       requestBody:
@@ -6401,7 +6448,8 @@ paths:
       summary: First sign-in by redeeming a one-time code
       description: First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or
         the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong
-        or expired code returns a single generic 401. Rate-limited per client (IP and optional device). `requires_passkey_setup`
+        or expired code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one
+        reads like a wrong code, and the third uses the code up. The right code after its use answers 401 `code_used` with `details.used_at`. Rate-limited per client (IP and optional device). `requires_passkey_setup`
         is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
       requestBody:
         required: true
@@ -6422,6 +6470,13 @@ paths:
           description: tenant_inactive — the account's tenant is SUSPENDED or ARCHIVED (the platform tier
             excepted); no session is issued. Checked after the credential is proven, so sign-in start never
             tells the states apart.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: birth_date_required — the code is good but opens only together with the birth date. code_not_started —
+            the person's first working day is still ahead; `details.starts_at` says when it begins.
           content:
             application/json:
               schema:
@@ -7961,6 +8016,8 @@ paths:
         correction in the same transaction. The named assignee of an
         ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE,
         a note required) even outside the HR tier.
+        A correction of base_pay or pay_unit is applied or declined only with the payroll right over the
+        person as well (403 pay_right_required).
       security:
       - bearerAuth: []
       parameters:
@@ -9438,6 +9495,19 @@ paths:
         schema:
           type: string
           maxLength: 200
+      - name: employee_id
+        in: query
+        required: false
+        description: Only the accounts linked to this employee, closed ones included when `include_inactive` is set.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: without_role
+        in: query
+        required: false
+        description: Only accounts of employees who never held a role; refused without account management for the whole company.
+        schema:
+          type: boolean
+          default: false
       - name: team
         in: query
         required: false
@@ -10523,7 +10593,9 @@ paths:
         people whose record was read and the fields, never the values. Every selected employee is returned in id order with outcome CHANGE, PENDING (a high-risk
         field goes to a second person), UNCHANGED (every value already recorded) or REFUSED with the failed
         precondition (stale_record, exit_date_needs_exit, employee_number_in_use, employee_merged,
-        employee_correction_sole_holder_refused, a field's validation, ...), and the exact counts.
+        employee_correction_sole_holder_refused, a field's validation, ...), and the exact counts. A recorded
+        base_pay or pay_unit is REFUSED with pay_right_required, whatever the value, without the payroll right
+        over the person.
         preview_digest binds the commit; preview_id is the job id and the sole holder's step-up object.
         Needs employee_directory_manage org-wide.
       security:
@@ -12134,6 +12206,58 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/names:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["exit:view", "bank:view", "appointment:edit"], "scope": "any"}
+      tags:
+        - employees
+      operationId: listEmployeeNames
+      summary: The people an exit, salary account or appointment line is about
+      description: The name, the number and the place of the people at the scope of those lines, and nothing else of their
+        record, for a holder who may not read the employee directory. People who have left are named to the exit and the salary
+        account lines only. Each read leaves an access record.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: employee_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+        description: One person; outside the scope the list is empty.
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Part of the name or the employee number (case-insensitive).
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 200
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      responses:
+        '200':
+          description: The people, by company and name. `total` counts the people at the scope that match.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeNamePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/v1/employees/register-facts/bulk:
     post:
       tags:
@@ -12720,7 +12844,9 @@ paths:
         step_up_required without, step_up_failed when it does not verify),
         unless `authz.sole_holder.mode` is `refuse` (403). Cedar
         change_request_decide decides the sole holder's self-decision. A field
-        that holds no value yet is a first recording and applies at once. Only
+        that holds no value yet is a first recording and applies at once. A
+        recorded `base_pay` or `pay_unit` also needs the payroll right over the
+        person (403 `pay_right_required`, whatever the value). Only
         `job`, `work_email` and `probation_end_date` may be cleared (null).
         `position_id` (a promotion or transfer) and the placement text twins
         `company`, `worksite_name`, `worksite_address` and `org_unit` (the
@@ -12920,8 +13046,9 @@ paths:
       operationId: listEmployeeContracts
       summary: Contract history of an employee (EMP-MODEL G1)
       description: Every recorded contract row, newest start first, including rows a later correction superseded
-        (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). Wages are
-        compensation, so this takes org-wide employee_directory_manage; each read leaves an access log row.
+        (superseded_by set; they leave the live history). in_force marks the live row covering today (KST). This takes
+        employee_directory_manage over the person; the wage and its unit are left out (pay_withheld) without the payroll right.
+        Each read leaves an access log row.
       security:
       - bearerAuth: []
       parameters:
@@ -12939,12 +13066,17 @@ paths:
                 type: object
                 required: [items]
                 properties:
+                  pay_editable:
+                    type: boolean
+                    description: >-
+                      Whether the reader may state a pay here: none is recorded yet, or they hold the payroll right over
+                      this person.
                   items:
                     type: array
                     items:
                       type: object
-                      required: [id, kind, start_date, end_date, wage_won, pay_unit, weekly_minutes, supersedes_id,
-                        superseded_by, in_force, created_at]
+                      required: [id, kind, start_date, end_date, weekly_minutes, supersedes_id, superseded_by,
+                        in_force, created_at]
                       properties:
                         id:
                           $ref: '#/components/schemas/Uuid'
@@ -12963,6 +13095,17 @@ paths:
                         pay_unit:
                           type: string
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
+                        pay_undetermined:
+                          type: boolean
+                          description: >-
+                            A labour contract recorded without a wage, because none carries over from the contract before it
+                            and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll
+                            right corrects it. Absent otherwise.
                         weekly_minutes:
                           type: [integer, 'null']
                         daily_minutes:
@@ -13022,7 +13165,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [kind, start_date, wage_won, pay_unit]
+              required: [kind, start_date]
               properties:
                 kind:
                   type: string
@@ -13037,6 +13180,12 @@ paths:
                   type: integer
                   format: int64
                   minimum: 0
+                  description: Stated together with pay_unit, or both omitted. Omitted, the recorded pay stays - that of the
+                    corrected row, of the contract in force up to the day before the new one starts if hours and kind stay
+                    the same, or of the profile while there is no contract. If none of them applies, a contract by somebody
+                    without the payroll right is recorded without a wage (pay_undetermined). A first pay may be stated by
+                    whoever keeps the record; once one is recorded, stating another needs the payroll right over the person
+                    (403 pay_right_required, whatever the amount).
                 pay_unit:
                   type: string
                   enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
@@ -13076,8 +13225,8 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [id, kind, start_date, end_date, wage_won, pay_unit, weekly_minutes, supersedes_id,
-                  superseded_by, in_force, created_at]
+                required: [id, kind, start_date, end_date, weekly_minutes, supersedes_id, superseded_by,
+                  in_force, created_at]
                 properties:
                   id:
                     $ref: '#/components/schemas/Uuid'
@@ -13096,6 +13245,17 @@ paths:
                   pay_unit:
                     type: string
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+                  pay_withheld:
+                    type: boolean
+                    description: >-
+                      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                      their own record; the amount and its unit are left out. Absent otherwise.
+                  pay_undetermined:
+                    type: boolean
+                    description: >-
+                      A labour contract recorded without a wage, because none carries over from the contract before it
+                      and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll
+                      right corrects it. Absent otherwise.
                   weekly_minutes:
                     type: [integer, 'null']
                   daily_minutes:
@@ -13121,8 +13281,8 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [id, kind, start_date, end_date, wage_won, pay_unit, weekly_minutes, supersedes_id,
-                  superseded_by, in_force, created_at]
+                required: [id, kind, start_date, end_date, weekly_minutes, supersedes_id, superseded_by,
+                  in_force, created_at]
                 properties:
                   id:
                     $ref: '#/components/schemas/Uuid'
@@ -13141,6 +13301,17 @@ paths:
                   pay_unit:
                     type: string
                     enum: [MONTHLY, HOURLY, DAILY, ANNUAL]
+                  pay_withheld:
+                    type: boolean
+                    description: >-
+                      A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                      their own record; the amount and its unit are left out. Absent otherwise.
+                  pay_undetermined:
+                    type: boolean
+                    description: >-
+                      A labour contract recorded without a wage, because none carries over from the contract before it
+                      and whoever recorded it may not set one. Payroll cannot pay it until a holder of the payroll
+                      right corrects it. Absent otherwise.
                   weekly_minutes:
                     type: [integer, 'null']
                   daily_minutes:
@@ -13350,6 +13521,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -13383,6 +13559,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -13416,7 +13597,8 @@ paths:
         precondition_missing for a write without its test; 409 field_conflict (error.refusals lists pointer, current,
         at) when a tested value changed, unless the record already holds the written value. Tests are checked against
         the record as read, so /birth_date is tested against its mask; any write to a recorded /birth_date is 409
-        correction_required whatever its value. Audited as
+        correction_required whatever its value. A write to a recorded pay is 403 pay_right_required, whatever its value,
+        without the payroll right over the person. Audited as
         employee.facts.update with field names only.
         403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person); nothing is written. Another holder in scope, or the ops account as the sole holder (audited authz.own_record.break_glass with review_required), records it (people-self-33).
       security:
@@ -13484,6 +13666,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -13517,6 +13704,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -14479,6 +14671,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -14512,6 +14709,11 @@ paths:
                         pay_unit:
                           type: [string, 'null']
                           enum: [MONTHLY, HOURLY, DAILY, ANNUAL, null]
+                        pay_withheld:
+                          type: boolean
+                          description: >-
+                            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+                            their own record; the amount and its unit are left out. Absent otherwise.
                         probation_end_date:
                           type: [string, 'null']
                           format: date
@@ -19464,7 +19666,8 @@ paths:
       description: >-
         Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction.
         Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are
-        immutable. Errors include a support trace_id.
+        immutable. A certificate with the item wage is issued only with the payroll right over the person
+        (403 pay_right_required). Errors include a support trace_id.
       security:
         - bearerAuth: []
       responses:
@@ -19555,7 +19758,8 @@ paths:
       description: >-
         Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction.
         Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are
-        immutable. Errors include a support trace_id.
+        immutable; the snapshot leaves out wage for a reader without the payroll right over the person.
+        Errors include a support trace_id.
       security:
         - bearerAuth: []
       responses:
@@ -19607,7 +19811,8 @@ paths:
       description: >-
         Cedar certificate action: tenant equality and server-computed HR grant; scope is checked in the transaction.
         Issue/reissue refuse ineligible and expired-retention employees before numbering. Issued facts are
-        immutable. Errors include a support trace_id.
+        immutable. A certificate with the item wage is issued only with the payroll right over the person
+        (403 pay_right_required). Errors include a support trace_id.
       security:
         - bearerAuth: []
       responses:
@@ -19729,11 +19934,12 @@ paths:
               $ref: '#/components/schemas/CertificateActionRequest'
   /api/v1/hr/exit-cases:
     get:
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "capability"}
+      x-console-authz: {"permissions": ["EmployeeDirectoryRead", {"permission": "exit:view", "scope": "any"}], "scope": "capability"}
       tags:
         - hr
       operationId: listEmployeeExitCases
-      summary: List employee exit cases in the caller's branch scope
+      summary: List employee exit cases in the caller's scope
+      description: A reader of the directory gets the cases inside its branches. The holder of an exit line who may not read the directory gets the cases of the people at the scope of that line.
       security:
       - bearerAuth: []
       parameters:
@@ -19905,7 +20111,7 @@ paths:
   /api/v1/hr/exit-cases/counts:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "capability"}
+      x-console-authz: {"permissions": ["EmployeeDirectoryRead", {"permission": "exit:view", "scope": "any"}], "scope": "capability"}
       tags:
         - hr
       operationId: getEmployeeExitCaseCounts
@@ -19921,7 +20127,7 @@ paths:
           type: string
       responses:
         '200':
-          description: Exit-case status counts in the caller's branch scope.
+          description: Exit-case status counts in the caller's scope, as in the list.
           content:
             application/json:
               schema:
@@ -19938,7 +20144,7 @@ paths:
         - hr
       operationId: getEmployeeExitCase
       summary: Read one employee exit case
-      description: A case outside the caller's branch scope is 404, like an absent one.
+      description: A case outside the caller's scope (as in the list) is 404, like an absent one.
       security:
       - bearerAuth: []
       parameters:
@@ -20061,7 +20267,7 @@ paths:
       summary: Confirm an employee exit case for HR/HQ review
       description: >-
         HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces
-        the reported reason. Involuntary reasons are refused with 409 exit_protected_period when the statutory
+        the reported reason, except for a caller that reason is withheld from (409 exit_reason_reported). Involuntary reasons are refused with 409 exit_protected_period when the statutory
         exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require
         written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation).
         Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code.
@@ -20099,7 +20305,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Invalid transition, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events.
+          description: Invalid transition, exit_protected_period naming protected periods, exit_reason_reported, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events.
           content:
             application/json:
               schema:
@@ -26546,8 +26752,8 @@ paths:
       - onboarding
       operationId: goLive
       summary: Go-live (one-way)
-      description: SUPER_ADMIN, a fresh passkey step-up and the confirmed digest; the Rust backstop and the Cedar tenant_go_live
-        bundle must both allow.
+      description: tenant:approve over the whole tenant, a fresh passkey step-up and the confirmed digest; the Rust backstop and
+        the Cedar tenant_go_live bundle must both allow.
       security:
       - bearerAuth: []
       requestBody:
@@ -26585,7 +26791,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/onboarding/go-live/preview:
     get:
-      x-console-authz: {"permission": "tenant:approve", "scope": "ops"}
+      x-console-authz: {"permission": "tenant:approve", "scope": "tenant"}
       tags:
       - onboarding
       operationId: getGoLivePreview
@@ -26685,6 +26891,7 @@ paths:
           - people
           - passkey
           - employees
+          - logins
           - roles
           - overtime
           - golive
@@ -41480,6 +41687,23 @@ components:
                 type: string
               level:
                 $ref: '#/components/schemas/AccessLevel'
+        enforced:
+          type: array
+          description: The levels that open something for this customer now, each with the scope kinds it works at. A role editor
+            and a grant form offer exactly these. A level left out is stored and has no effect. Absent from a server that does
+            not send it yet.
+          items:
+            type: object
+            required:
+            - level
+            - scope_kinds
+            properties:
+              level:
+                $ref: '#/components/schemas/AccessLevel'
+              scope_kinds:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccessScopeKind'
     AccessCatalogScopeKind:
       type: object
       required:
@@ -41611,8 +41835,10 @@ components:
         caveats:
           type: array
           description: What this line does NOT reach over a scope narrower than the tenant (AX-5) — scope_people,
-            scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch. Empty
-            over the tenant.
+            scope_register, scope_export, tenant_wide_hr_basic, tenant_wide_bulk_appointment, exit_settlement_branch,
+            tenant_wide_access_log, tenant_wide_reason_codes, tenant_wide_period_locks, tenant_wide_transfer_file,
+            tenant_wide_roles, accounts_from_workplace. Also no_effect_at_scope, at any scope,
+            when no door asks for the line there.
           items:
             type: string
         domain:
@@ -42016,6 +42242,10 @@ components:
         actor_erased:
           type: boolean
           description: The account that acted belonged to a company that has been erased.
+        emptied_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the names, address and device were removed because the retention of the act had passed.
         principal_type:
           type: string
         action:
@@ -42801,11 +43031,13 @@ components:
           - home_branch_review
           - unplaced
           - contract_renewal
+          - contract_pay
           - residence_ending
           - period_unlock
           - grant_notice
           - account_security
           - account_binding_review
+          - login_code_failed
           - payroll_sole_holder_review
           - bank_account_sole_holder_review
           - setup_entity
@@ -42815,6 +43047,7 @@ components:
           - setup_people
           - setup_passkey
           - setup_employees
+          - setup_logins
           - setup_roles
           - setup_overtime
           - setup_golive
@@ -43051,8 +43284,8 @@ components:
         One server-ordered canonical source-object reference for an action-inbox
         item. Clients resolve only explicitly registered kind/id pairs; current
         registered kinds include approval_run, work_order, support_ticket, dispatch_offer,
-        setting (id: its key, followed by a slash and the scope where it does not hold for the whole tenant), and
-        people_review (id: unplaced or register, the people a counted row stands for).
+        setting (id: its key, followed by a slash and the scope where it does not hold for the whole tenant),
+        payroll_employee (a person's pay page), access_grants (where a right is given; id: the person it is missing for), and people_review (id: unplaced or register, the people a counted row stands for).
         Unknown kinds remain valid for forward compatibility and MUST stay inert
         until a client registry adds support. Clients MUST NOT accept a server URL
         or infer a destination from the enclosing item kind, item id, label, or a
@@ -43367,7 +43600,7 @@ components:
         ttl_seconds:
           type: integer
           format: int64
-          description: Optional code lifetime in seconds; defaults to 86400 (24 hours).
+          description: Optional code lifetime in seconds, at most a day. Without it a plain employee login with a birth date on file gets seven days (and asks the birth date), one without a birth date gets a day, any other account four hours.
         step_up:
           $ref: '#/components/schemas/PasskeyStepUpAssertion'
           description: The caller's fresh assertion of one of their own passkeys; without it, or when it fails, 401 and
@@ -43385,6 +43618,9 @@ components:
           type: string
         expires_at:
           $ref: '#/components/schemas/Timestamp'
+        asks_birth_date:
+          type: boolean
+          description: The person types their birth date (YYMMDD) beside this code.
     AdminWorkflowRunListResponse:
       type: object
       required:
@@ -47525,6 +47761,8 @@ components:
           description: >-
             The request's details. In `changes`, a birth date, address, phone or personal email is the
             reveal mask, never the value; only POST /api/v1/employees/{id}/reveal returns a recorded one.
+            `base_pay` and `pay_unit` are null for a reader who neither filed the request nor holds the
+            payroll right over the person.
         reason_code:
           type: string
         note:
@@ -49340,6 +49578,138 @@ components:
           $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
           description: Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as
             given.
+    CreateEmployeeLoginsRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - employees
+      additionalProperties: false
+      properties:
+        employees:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            required:
+            - employee_id
+            additionalProperties: false
+            properties:
+              employee_id:
+                $ref: '#/components/schemas/Uuid'
+              sign_in_id:
+                type:
+                - string
+                - 'null'
+                description: Suggestion for a new account; a taken one gets a number behind it. Without one the employee number is taken.
+        renew:
+          type: string
+          enum:
+          - ALL
+          - UNANSWERED
+          description: Which codes nobody used yet end with a new one; none when left out. UNANSWERED means those of the last minutes, whose answer never came.
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+    CreateEmployeeLoginsResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - issued
+      - left_out
+      properties:
+        issued:
+          type: array
+          description: In the order the slips are handed out, by workplace, team and name.
+          items:
+            type: object
+            required:
+            - employee_id
+            - account_id
+            - name
+            - sign_in_id
+            - otp
+            - starts_at
+            - expires_at
+            - asks_birth_date
+            - replaced
+            properties:
+              employee_id:
+                $ref: '#/components/schemas/Uuid'
+              account_id:
+                $ref: '#/components/schemas/Uuid'
+              name:
+                type: string
+              employee_number:
+                type:
+                - string
+                - 'null'
+              workplace:
+                type:
+                - string
+                - 'null'
+              org_unit:
+                type:
+                - string
+                - 'null'
+              sign_in_id:
+                type:
+                - string
+                - 'null'
+              otp:
+                type: string
+              starts_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: The first working day of somebody who has not started; the code opens nothing before.
+              expires_at:
+                $ref: '#/components/schemas/Timestamp'
+              asks_birth_date:
+                type: boolean
+                description: The person types their birth date (YYMMDD) beside this code.
+              replaced:
+                type: boolean
+                description: An earlier code nobody used has ended with this one.
+        left_out:
+          type: array
+          items:
+            type: object
+            required:
+            - employee_id
+            - reason
+            properties:
+              employee_id:
+                $ref: '#/components/schemas/Uuid'
+              name:
+                type:
+                - string
+                - 'null'
+              employee_number:
+                type:
+                - string
+                - 'null'
+              account_id:
+                oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+              signed_in_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: When the account's first passkey was registered; asked of the person when they say they never signed in.
+              reason:
+                type: string
+                x-extensible-enum:
+                - SIGNED_IN
+                - LEFT
+                - NOT_STARTED
+                - STOPPED
+                - HAS_ACCESS
+                - HAS_CODE
+                - NOT_FOUND
+                description: HAS_ACCESS means the account holds a role; its code is made one person at a time. HAS_CODE means a code nobody used yet is still valid.
     CreateEmployeeRequest:
       type: object
       additionalProperties: false
@@ -51357,6 +51727,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DirectoryPerson'
+        works_elsewhere:
+          type: boolean
+          description: Only with `employee_id`. The person works where the caller manages accounts and also where they do not, so whoever manages accounts in the whole company invites them.
         limit:
           type: integer
           format: int64
@@ -51828,7 +52201,8 @@ components:
                 format: date
               failure_code:
                 type: string
-                description: The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code).
+                description: The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). For an exit always
+                  exit_not_applied, because what refuses it tells the reason; the history names it to whoever reads the reason.
           - type: 'null'
         custom_fields:
           type: object
@@ -52262,6 +52636,11 @@ components:
           description: With no employment profile (an import without an employment type), the reveal mask of the phone kept
             on the person; only POST /api/v1/employees/{id}/reveal returns the number. Absent when employment or
             pending_employment carries the phone, when none is recorded, and for callers without employee_directory_manage.
+        pay_editable:
+          type: boolean
+          description: Whether the caller may state a pay for this person, none being recorded yet or with
+            payroll_run_manage over them. False means that any pay sent for them is refused (pay_right_required).
+            Absent for callers without employee_directory_manage.
         allowed_events:
           type: array
           description: Lifecycle events the server accepts for this employee right now, computed by the same state rules
@@ -52342,12 +52721,17 @@ components:
             /api/v1/employees/{id}/reveal returns the number. Omitted for callers without employee_directory_manage
             (read-only directory access); null when not recorded (a profile an import created).
         base_pay:
-          description: Omitted for callers without employee_directory_manage (read-only directory access); null when
-            not recorded (a profile an import created, MR-7).
+          description: Omitted for callers without employee_directory_manage (read-only directory access), and without the
+            payroll right over this person unless it is their own record; null when not recorded.
           type: [string, 'null']
           minLength: 4
           maxLength: 15
           pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+        pay_withheld:
+          type: boolean
+          description: >-
+            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+            their own record; the amount and its unit are left out. Absent otherwise.
         currency:
           type: string
           enum: [KRW]
@@ -52471,6 +52855,7 @@ components:
           description: YYYY-MM-DD
         site_manager_note:
           type: string
+          description: Empty for a reader who does not report, confirm, approve or settle exits; closed_reason is then omitted.
         exit_reason_code:
           type: string
           description: BE-EMP-UI. The case's exit reason (BW-07 exit_reason code); omitted when none was given.
@@ -52494,9 +52879,10 @@ components:
               format: date
             method:
               type: string
-              enum: [IN_PERSON_SIGNED, CERTIFIED_MAIL, ELECTRONIC]
+              x-extensible-enum: [IN_PERSON, IN_PERSON_SIGNED, CERTIFIED_MAIL, ELECTRONIC]
             evidence_ref:
               type: string
+              description: Empty when none was recorded.
         notice_disposition:
           type: [object, 'null']
           additionalProperties: false
@@ -52561,6 +52947,17 @@ components:
         closed_reason:
           type: string
           description: Present on REJECTED/CANCELLED cases.
+        reason_withheld:
+          type: boolean
+          description: Present and true when the reader neither keeps the person's HR record nor reports, confirms, approves or
+            settles exits, and always on the reader's own exit. The case then tells the person, the last working day and the
+            stage. site_manager_note is empty, exit_reason_code and closed_reason are omitted, the `*_name` fields, dismissal_notice,
+            notice_disposition and notice_pay are null, protected_periods is empty, and involuntary and notice_required read
+            false whatever the reason is.
+        reason_missing:
+          type: boolean
+          description: Present and true with reason_withheld when nobody has recorded a reason yet, so an HR confirmation
+            has to bring one.
         settlement_package:
           $ref: '#/components/schemas/EmployeeExitSettlementPackage'
         exit_lifecycle_event_id:
@@ -52726,7 +53123,7 @@ components:
           $ref: '#/components/schemas/Timestamp'
         figures_withheld:
           type: boolean
-          description: "True when the reader lacks exit_settlement_manage over the case's branch (BW-26); every pay figure is then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false."
+          description: "True when the reader does not settle exits of the person's workplace, legal entity or company; every pay figure and service_days are then omitted, statutory_basis is {} and the two documents carry only certification_status. Omitted when false."
     EmployeeFacetCount:
       type: object
       required: [value, count]
@@ -54830,6 +55227,12 @@ components:
           description: System-authored comment catalog code; absent on legacy or user-written notes.
         comment:
           type: string
+          description: Empty on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody who does not report, confirm,
+            approve or settle exits.
+        reason_withheld:
+          type: boolean
+          description: Present and true on an exit whose reason the reader may not read, their own included.
+            reason_code, comment_code, failure_code and failure_reason are then omitted.
         signoffs:
           $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
         created_by:
@@ -54877,6 +55280,43 @@ components:
         retirement_settlement_ack:
           type: boolean
           description: Confirms severance/retirement settlement impact was reviewed.
+    EmployeeName:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      description: Who a person is and where they work; no other field of the record.
+      required: [id, name, employee_number, company, worksite_name, org_unit]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        employee_number:
+          type: [string, 'null']
+        company:
+          type: string
+        worksite_name:
+          type: [string, 'null']
+        org_unit:
+          type: [string, 'null']
+    EmployeeNamePage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeName'
+        total:
+          type: integer
+          format: int64
+        limit:
+          type: integer
+          format: int64
+        offset:
+          type: integer
+          format: int64
     EmployeeNextEvent:
       type: object
       required: [id, event_type, effective_date]
@@ -55024,12 +55464,17 @@ components:
           description: Omitted for callers without employee_directory_manage (read-only directory access); null when
             not recorded (a profile an import created, MR-7).
         base_pay:
-          description: Omitted for callers without employee_directory_manage (read-only directory access); null when
-            not recorded (a profile an import created, MR-7).
+          description: Omitted for callers without employee_directory_manage (read-only directory access), and without the
+            payroll right over this person unless it is their own record; null when not recorded.
           type: [string, 'null']
           minLength: 4
           maxLength: 15
           pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+        pay_withheld:
+          type: boolean
+          description: >-
+            A pay is recorded and the reader does not hold the payroll right over this person, nor is it
+            their own record; the amount and its unit are left out. Absent otherwise.
         currency:
           type: string
           enum: [KRW]
@@ -55186,6 +55631,9 @@ components:
           type: [string, 'null']
         exit_reason_label:
           type: [string, 'null']
+        exit_reason_withheld:
+          type: boolean
+          description: A reason is on record and withheld, because the reader is the person it is about.
         register_note:
           type: [string, 'null']
     EmployeeRenumberApplyRequest:
@@ -57413,6 +57861,9 @@ components:
           - prepare_settlement
           - cancel_exit
           - reject_exit
+        may:
+          type: boolean
+          description: Whether the reader of the case may take the step, by their rights over the person and the rule on one's own record. Absent in an answer kept from an earlier release.
     ExitGuards:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -58344,9 +58795,41 @@ components:
         access_admin_holders:
           type: array
           items: *id001
+        owner_accounts:
+          type: array
+          description: The accounts that can accept the service terms. Absent from a server that does not send it yet.
+          items: *id001
         hr_accounts_with_no_grant:
           type: array
+          deprecated: true
+          description: Every account without a grant, employees included; account_facts tells them apart.
           items: *id001
+        account_facts:
+          type: object
+          description: Accounts by what they lack, without the ops accounts.
+          required:
+          - before_sign_in
+          - grants_ended
+          - no_grant
+          - employees_without_role
+          properties:
+            before_sign_in:
+              type: array
+              description: No passkey yet; the account may stand in another list too.
+              items: *id001
+            grants_ended:
+              type: array
+              description: Held a role and holds none now, because it ran out, was taken away or was deleted.
+              items: *id001
+            no_grant:
+              type: array
+              description: Never held a role, and the account belongs to nobody on the employee list.
+              items: *id001
+            employees_without_role:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Employees who never held a role and use their own pages only.
         line_digests:
           type: object
           additionalProperties:
@@ -61370,6 +61853,7 @@ components:
           format: "int64"
         items:
           type: "array"
+          description: "The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and nobody reads them of their own exit. cancellation_reason is null for whoever does not handle exits."
           items:
             "$ref": "#/components/schemas/LifecycleCaseItem"
     LifecycleCaseItem:
@@ -63048,6 +63532,10 @@ components:
         actor_erased:
           type: boolean
           description: The account that acted belonged to a company that has been erased.
+        emptied_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the names, address and device were removed because the retention of the act had passed.
         actor_team:
           type: [string, 'null']
         action:
@@ -63365,6 +63853,8 @@ components:
         amount_won:
           type: [integer, 'null']
           format: int64
+          description: Null with unavailable_reason figures_withheld for a reader who does not settle exits of the workplace,
+            the legal entity or the company.
         unavailable_reason:
           type: [string, 'null']
     NoticeProgress:
@@ -65998,6 +66488,11 @@ components:
           type: string
           pattern: ^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{5}-[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{5}$
           description: Canonical newly issued code (case insensitive). Legacy codes are also accepted by exact stored hash until expiry.
+        birth_date:
+          type:
+          - string
+          - 'null'
+          description: Birth date (YYMMDD), for a code that also asks it.
     OtpRedeemResponse:
       type: object
       required:
@@ -66020,6 +66515,9 @@ components:
           type: string
         refresh_expires_at:
           $ref: '#/components/schemas/Timestamp'
+        company_name:
+          type: string
+          description: The company the code belongs to, for the page that follows; only a good code answers it.
         requires_passkey_setup:
           type: boolean
           description: True when the signed-in user has no passkey yet and should enroll one in initial settings.
@@ -73245,6 +73743,9 @@ components:
           type: [string, 'null']
         exit_reason_label:
           type: [string, 'null']
+        exit_reason_withheld:
+          type: boolean
+          description: A reason is on record and withheld, because the reader is the person it is about.
         register_note:
           type: [string, 'null']
         birth_date:

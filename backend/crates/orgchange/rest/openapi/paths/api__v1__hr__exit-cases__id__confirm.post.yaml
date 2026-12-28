@@ -4,7 +4,7 @@ operationId: confirmEmployeeExitCase
 summary: Confirm an employee exit case for HR/HQ review
 description: >-
   HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces
-  the reported reason. Involuntary reasons are refused with 409 exit_protected_period when the statutory
+  the reported reason, except for a caller that reason is withheld from (409 exit_reason_reported). Involuntary reasons are refused with 409 exit_protected_period when the statutory
   exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require
   written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation).
   Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code.
@@ -42,7 +42,7 @@ responses:
   '404':
     $ref: '#/components/responses/NotFound'
   '409':
-    description: Invalid transition, exit_protected_period naming protected periods, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events.
+    description: Invalid transition, exit_protected_period naming protected periods, exit_reason_reported, or lifecycle_schedule_conflict naming the employee's pending SCHEDULED events.
     content:
       application/json:
         schema:

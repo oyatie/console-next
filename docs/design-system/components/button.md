@@ -244,10 +244,13 @@ Also accepts the attributes of `ButtonHTMLAttributes` (`@types/react`). Defaults
 | `checked` | yes | `boolean` |  |  |
 | `onChange` | yes | `(v: boolean) => void` |  |  |
 | `aria-describedby` | no | `string` |  |  |
+| `aria-invalid` | no | `true` |  |  |
 | `aria-label` | no | `string` |  |  |
 | `children` | no | `ReactNode` |  |  |
 | `count` | no | `ReactNode` |  | Optional facet or item count shown beside the checkbox statement. |
 | `disabled` | no | `boolean` |  |  |
+| `id` | no | `string` |  |  |
+| `required` | no | `boolean` |  |  |
 | `switch` | no | `boolean` |  |  |
 
 ### Form

@@ -32,7 +32,6 @@ export const koPeopleJump: Record<keyof typeof enPeopleJump, string> = {
   "peopleJump.keys.group.sheet": "시트",
   "peopleJump.keys.group.anywhere": "어디서나",
   "peopleJump.keys.move": "다음·이전 사람",
-  "peopleJump.keys.find": "목록 안에서 찾기",
   "peopleJump.keys.peek": "미리 보기",
   "peopleJump.keys.open": "인사카드 열기",
   "peopleJump.keys.section": "그 번호의 구획으로 이동",

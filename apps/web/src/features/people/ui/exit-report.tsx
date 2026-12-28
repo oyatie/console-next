@@ -3,7 +3,6 @@ import { useId, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { User } from "lucide-react";
-import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { Chip } from "../../../ui/chip";
@@ -15,11 +14,14 @@ import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { Banner } from "../../../ui/banner/banner";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { reasonCodesQuery, useExitClass } from "../../../lib/reason-codes";
 import { useDraft } from "../../../lib/react/use-draft";
 import { QueryState } from "../../../lib/react/query-state";
 import { eventsQuery, exitGuardsQuery, reportExit } from "../api";
+import type { ExitPerson } from "./exit-block";
 import { OpsExitNote } from "./ops-exit-note";
 import { StepFrame } from "./exit-foot";
 import { ExitPreflight } from "./legal-preflight";
@@ -27,7 +29,6 @@ import { useTrailPreview } from "./lifecycle-trail-preview";
 import { focusFirstInvalid, useExitCommand } from "./use-exit-command";
 import s from "./exit.module.css";
 
-type Employee = components["schemas"]["Employee"];
 const route = getRouteApi("/app/people/$id");
 const NOTE_MAX = 1000;
 
@@ -37,7 +38,7 @@ const NOTE_MAX = 1000;
  * is typed. What must be settled first is named above it: a reservation dated after that day would apply to someone
  * who has left. The exit reason is recorded once the exit is in effect (backend-followups EMP-UI 14).
  */
-export function ReportForm({ employee, contractEnd = false, onClose, onDone }: { employee: Employee; contractEnd?: boolean; onClose: () => void; onDone: (message: string, reference?: string) => void }) {
+export function ReportForm({ employee, contractEnd = false, onClose, onDone }: { employee: ExitPerson; contractEnd?: boolean; onClose: () => void; onDone: (message: string, reference?: string) => void }) {
   const today = todayKst();
   const reasons = useQuery(reasonCodesQuery("exit_reason"));
   const draft = useDraft({
@@ -60,7 +61,11 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
   const problems = { date: !date, note: !note.trim() };
   const missing = Object.values(problems).filter(Boolean).length;
   const when = date ? fmtDate(date) : "";
-  const later = (useQuery(eventsQuery(employee.id)).data?.items ?? []).filter((x) => x.state === "SCHEDULED" && (!date || x.effective_date > date));
+  // The history is the directory's: without it nothing is named here, and the exit can't be confirmed before what is
+  // reserved after the last working day is withdrawn.
+  const access = useQuery(myAccessQuery).data;
+  const history = access !== undefined && accessRefusal(access, { domain: "hr_basic", level: "view" }) === null;
+  const later = (useQuery({ ...eventsQuery(employee.id), enabled: history }).data?.items ?? []).filter((x) => x.state === "SCHEDULED" && (!date || x.effective_date > date));
   return (
     <StepFrame
       sections={preview}
@@ -84,7 +89,7 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
       aside={draft.restored && !draft.problem && <Button variant="ghost" onClick={draft.discard} disabled={run.pending}>{t("draft.discard")}</Button>}
       action={{ kind: "exitReport", mode: "apply", count: 1 }}
     >
-      <OpsExitNote employeeId={employee.id} search={employee.employee_number || employee.name} />
+      <OpsExitNote employeeId={employee.id} />
       <fieldset className={s.group} disabled={run.locked}>
         <DateField
           label={t("exit.field.date")}
@@ -99,6 +104,7 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
           error={tried && problems.date ? t("exit.error.date") : undefined}
         />
         {/* What to settle first sits under the date it depends on: drawn above it, it pushed the field being typed in down. */}
+        {access !== undefined && !history && <Banner tone="info" title={t("exit.report.reserved")} />}
         {later.length > 0 && (
           <Banner tone="warn" live="polite" title={t("exit.report.first", { n: later.length })}>
             <ul className={s.lines}>
@@ -116,7 +122,7 @@ export function ReportForm({ employee, contractEnd = false, onClose, onDone }: {
         {/* The one exit reason list (BW-07 exit_reason; the case's code is the register's reason). Optional: unknown now, it is
             recorded on the card after the exit. */}
         {/* Drawn once the list has landed, with the field under it: twenty chips arriving late pushed it down. */}
-        {reasonsRead && <ReasonCodeField domain="exit_reason" look="chips" groupExit required={false} label={t("exit.field.reason")} value={reason} onChange={(nextReason) => draft.set({ ...draft.value, reason: nextReason })} hint={t("exit.field.reason.hint")} />}
+        {reasonsRead && <ReasonCodeField domain="exit_reason" look="chips" required={false} label={t("exit.field.reason")} value={reason} onChange={(nextReason) => draft.set({ ...draft.value, reason: nextReason })} hint={t("exit.field.reason.hint")} />}
         {reasonsRead && <Field
           label={t("exit.field.circumstances")}
           hint={t("exit.field.count", { count: note.length, max: NOTE_MAX })}

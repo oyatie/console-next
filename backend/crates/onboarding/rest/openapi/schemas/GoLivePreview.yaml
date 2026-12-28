@@ -101,9 +101,41 @@ properties:
   access_admin_holders:
     type: array
     items: *id001
+  owner_accounts:
+    type: array
+    description: The accounts that can accept the service terms. Absent from a server that does not send it yet.
+    items: *id001
   hr_accounts_with_no_grant:
     type: array
+    deprecated: true
+    description: Every account without a grant, employees included; account_facts tells them apart.
     items: *id001
+  account_facts:
+    type: object
+    description: Accounts by what they lack, without the ops accounts.
+    required:
+    - before_sign_in
+    - grants_ended
+    - no_grant
+    - employees_without_role
+    properties:
+      before_sign_in:
+        type: array
+        description: No passkey yet; the account may stand in another list too.
+        items: *id001
+      grants_ended:
+        type: array
+        description: Held a role and holds none now, because it ran out, was taken away or was deleted.
+        items: *id001
+      no_grant:
+        type: array
+        description: Never held a role, and the account belongs to nobody on the employee list.
+        items: *id001
+      employees_without_role:
+        type: integer
+        format: int64
+        minimum: 0
+        description: Employees who never held a role and use their own pages only.
   line_digests:
     type: object
     additionalProperties:

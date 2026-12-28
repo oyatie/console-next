@@ -34,12 +34,12 @@ test("tenant facts drive lifecycle, account counts and disabled deletion; first-
   await vendor.setViewportSize({ width: 1440, height: 1000 });
   await forgetResize(vendor);
   const issued = await openTenant(vendor, name, slug);
-  const dialog = vendor.getByRole("dialog", { name: "첫 관리자 로그인 코드" });
+  const dialog = vendor.getByRole("dialog", { name: "첫 관리자 코드 전달" });
   await expect(dialog).toBeVisible();
   expect(issued.admin_sign_in_id).toBeTruthy();
   await expect(dialog.getByRole("group", { name: "아이디", exact: true })).toContainText(issued.admin_sign_in_id!);
   await expect(dialog.getByRole("button", { name: "아이디 복사" })).toBeVisible();
-  const code = dialog.getByRole("group", { name: "일회용 코드", exact: true });
+  const code = dialog.getByRole("group", { name: "로그인 코드", exact: true });
   await expect(code).toHaveText(new RegExp(OTP_PATTERN));
   await expect(dialog).toContainText(/코드는 한 번만 쓸 수 있으며 .+에 만료됩니다\./);
   await expectAccessible(vendor, "platform code handover at 1440px");

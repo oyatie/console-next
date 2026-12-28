@@ -153,7 +153,11 @@ test("exit-report draft survives close/reload, discards explicitly, and never cr
   const sibling = await admin.context().newPage();
   await sibling.goto(record);
   await routeReady(sibling);
-  // The changed shared cookie restores the sibling account after the sign-out transition.
+  // The first tab is emptied, says why, and goes on only when asked.
+  await expect(admin.getByRole("alert")).toContainText(t("idle.taken"));
+  await expect(admin.getByRole("textbox")).toHaveCount(0);
+  expect(await admin.evaluate(typed => [document.documentElement.outerHTML, ...Object.values(sessionStorage), ...Object.values(localStorage)].some(text => text.includes(typed)), note)).toBe(false);
+  await admin.getByRole("button", { name: t("idle.taken.open"), exact: true }).click();
   await expect(admin).toHaveURL(new URL("/", admin.url()).href);
   await routeReady(admin);
   await expectSignedInAs(admin, "이임원");
@@ -289,13 +293,13 @@ for (const different of [false, true]) {
       await user.goBack();
       await recovery.getByRole("button", { name: "코드로 로그인" }).click();
       await user.reload();
-      await expect(user.getByLabel("일회용 코드")).toBeFocused();
+      await expect(user.getByLabel("로그인 코드", { exact: true })).toBeFocused();
       // The code screen has more than one disclosure; none offers the first-time hint.
       await expect(user.locator("summary").filter({ hasText: "처음이면" })).toHaveCount(0);
       await recoveryScreenProof(user, "code-login");
     }
     await authenticatorOf(user).clear();
-    await user.getByLabel("일회용 코드").fill(otherCode ?? code);
+    await user.getByLabel("로그인 코드", { exact: true }).fill(otherCode ?? code);
     await user.getByRole("button", { name: "코드로 로그인" }).click();
     await expect(user).toHaveURL(/\/setup-passkey/, { timeout: 20_000 });
     if (different) await acceptConsent(user);

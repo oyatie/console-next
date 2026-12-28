@@ -1,7 +1,6 @@
 {
   "//": "Catalog ids allowed to stay unused (scripts/check-copy.mjs); shrink-only. live.*: realtime awareness copy that landed ahead of its screens, which are post-MVP. empCard.denied.* and empCard.draft.*: retained by the LMG-STATE round-five owner directive during shared-state adoption.",
   "unused": [
-    "live.status.offline",
     "live.updated_ago",
     "live.notice.updated_by",
     "live.notice.changed_while_editing",

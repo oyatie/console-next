@@ -196,7 +196,7 @@ test("OPERATING rollback waits for another holder and reaches done through the l
   // Invite from the employee record so the reviewer is linked before receiving authority.
   await registerEmployee(admin, { name: "김검토", number: "RB-HOLDER", hired: "2020-03-02", unit: SETUP_DEPARTMENT });
   await admin.getByRole("button", { name: "계정 초대", exact: true }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const exec = await firstSignIn(browser, await takeCode(admin));
   await startOperations(admin);
   await grantAccess(admin, "김검토", "full");

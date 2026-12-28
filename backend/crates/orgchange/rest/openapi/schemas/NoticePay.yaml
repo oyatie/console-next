@@ -22,5 +22,7 @@ properties:
   amount_won:
     type: [integer, 'null']
     format: int64
+    description: Null with unavailable_reason figures_withheld for a reader who does not settle exits of the workplace,
+      the legal entity or the company.
   unavailable_reason:
     type: [string, 'null']

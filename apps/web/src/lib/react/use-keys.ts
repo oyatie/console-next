@@ -26,7 +26,8 @@ export function useKeys(
       const { handlers: live, region: within } = latest.current;
       const inside = within?.();
       const hit = pick(e, Object.keys(live) as KeyId[], {
-        typing: editable(e.target),
+        // `data-page-keys`: the input a grid keeps ready, in which no entry begins with a page's key.
+        typing: editable(e.target) && !(e.target as Element).hasAttribute("data-page-keys"),
         dialog: document.querySelector("[role=dialog], [role=alertdialog]") !== null,
         inRegion: !!inside && e.target instanceof Node && inside.contains(e.target),
         singleKeys: singleKeysOn(),

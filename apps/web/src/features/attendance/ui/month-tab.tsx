@@ -272,7 +272,9 @@ export function MonthTab() {
         title: t("attendanceRecords.save.title", { count: drafts.length }),
         meta: monthText(shown),
         onClose: closeDock,
-        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />,
+        takesFocus: true,
+        returnFocus: () => table.current,
+        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={(key) => (focusCell(key), table.current?.focus({ preventScroll: true }))} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />,
       }
     : dock?.kind === "day"
       ? {

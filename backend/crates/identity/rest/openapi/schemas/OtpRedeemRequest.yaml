@@ -6,3 +6,8 @@ properties:
     type: string
     pattern: ^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{5}-[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{5}$
     description: Canonical newly issued code (case insensitive). Legacy codes are also accepted by exact stored hash until expiry.
+  birth_date:
+    type:
+    - string
+    - 'null'
+    description: Birth date (YYMMDD), for a code that also asks it.

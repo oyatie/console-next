@@ -9,5 +9,8 @@ test("buildInviteUrl keeps the one-time secret in the #otp fragment without quer
   expect(buildInviteUrl("https://console.example.test", "cop_AbC-123_xyz")).toBe(
     "https://console.example.test/login#otp=cop_AbC-123_xyz",
   );
+  expect(buildInviteUrl("https://console.example.test", "ABCDE-FGHJK", true)).toBe(
+    "https://console.example.test/login#otp=ABCDE-FGHJK&birth=1",
+  );
   expect(buildInviteUrl("https://console.example.test", "cop_AbC")).not.toContain("?otp=");
 });

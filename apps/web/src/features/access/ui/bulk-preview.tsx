@@ -19,11 +19,12 @@ import s from "./access.module.css";
 const okText = (item: PreviewItem) =>
   [t("accessGrants.bulk.ok"), scheduledText(item) ?? (item.enforcement_after === "PREPARED" ? t("access.period.golive") : item.enforcement_after === "ENFORCED" ? t("access.period.now") : item.enforcement_after ? enforcementText(item.enforcement_after) : "")].filter(Boolean).join(" · ");
 
-export function BulkPreviewConsequence({ preview, accounts, role, scope }: {
+export function BulkPreviewConsequence({ preview, accounts, role, scope, reach }: {
   preview: AccessGrantPreview;
   accounts: readonly Account[];
   role: string;
   scope: string;
+  reach?: ReactNode;
 }) {
   const ok = preview.items.length - preview.refused;
   const who = (id: string) => accounts.find((a) => a.id === id);
@@ -32,6 +33,7 @@ export function BulkPreviewConsequence({ preview, accounts, role, scope }: {
     <>
       <strong>{preview.refused ? t("access.bulk.refused", { count: preview.refused }) : t("access.bulk.summary", { count: ok, role, scope })}</strong>
       <div className="muted">{t(preview.refused ? "access.bulk.refused.how" : preview.phase === "SETUP" ? "access.bulk.setup" : preview.items.some((i) => i.enforcement_after === "SCHEDULED") ? "access.grant.consequence.kept" : "access.bulk.live")}</div>
+      {reach}
       {noKey.length > 0 && <div className="muted">{t("accessGrants.bulk.noPasskey.line", { count: noKey.length, names: noKey.join(", ") })}</div>}
     </>
   );

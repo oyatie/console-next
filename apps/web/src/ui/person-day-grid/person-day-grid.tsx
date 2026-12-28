@@ -197,8 +197,8 @@ export function PersonDayGrid<R>(p: Props<R>) {
       p.onEdit?.("");
     } else if (e.key === "Escape") {
       p.onRange({ anchor: p.range!.focus, focus: p.range!.focus });
-    } else if (e.target === table.current && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      // Anywhere else the character is typed into the input.
+    } else if (e.target === table.current && e.key.length === 1 && e.key !== "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // Anywhere else the character is typed into the input. No entry begins with "/": it opens the search.
       e.preventDefault();
       p.onEdit?.(e.key);
     }

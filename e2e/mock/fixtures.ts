@@ -38,7 +38,7 @@ export function screenAccess(path: string, phase: S["AccessEffective"]["phase"] 
   const need = route && readRequirement(route);
   const either = Object.hasOwn(alternativeRouteAccess, pathname) ? alternativeRouteAccess[pathname as keyof typeof alternativeRouteAccess].destinations : [];
   // Where any one of several rights opens a page the reader holds them all, and on attendance types hours as well.
-  const requirements: readonly Requirement[] = need ? "allOf" in need ? need.allOf : [need]
+  const requirements: readonly Requirement[] = need ? "allOf" in need ? need.allOf : "destinations" in need ? need.destinations.slice(0, 1) : [need]
     : pathname === "/attendance" ? [...either, operationAccess["POST /api/v1/attendance/entries"]] : either;
   const entries: S["AccessEffectiveEntry"][] = requirements.flatMap(need => "action" in need || need.scopes?.length === 0 ? [] : [{
     domain: need.domain, level: need.level, enforcement: "ENFORCED",

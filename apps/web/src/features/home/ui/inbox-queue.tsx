@@ -33,6 +33,8 @@ import css from "./inbox-queue.module.css";
 // Keep the Home preview short enough for the first viewport; full paging belongs to /inbox.
 const HOME_PREVIEW_ROWS = 5;
 const SOURCE_TEXT: Record<string, MessageId> = {
+  hr_contract_pay: "facts.pay.undetermined",
+  login_code_failed: "home.inbox.loginCodeFailed",
   privacy_requests: "home.inbox.privacyRequest", account_binding_review: "people.account.bindingReview",
   sole_holder_review: "home.inbox.source.soleHolderReview",
   registration_checks: "nts.title",

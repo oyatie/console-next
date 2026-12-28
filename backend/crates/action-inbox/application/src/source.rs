@@ -24,6 +24,8 @@ pub enum ActionInboxSource {
     HrBranch,
     HrUnplaced,
     HrContract,
+    /// A contract recorded without a wage, for whoever holds the payroll right over that person.
+    HrContractPay,
     /// A stay whose last day is near or past.
     HrResidence,
     PeriodUnlock,
@@ -38,6 +40,8 @@ pub enum ActionInboxSource {
     AccessMoves,
     /// A loosening somebody else planned, for whoever may take it back, until it starts.
     PlannedSettings,
+    /// A first sign-in code that wrong birth dates used up, for whoever hands out logins.
+    LoginCodeFailed,
     /// A to-do request the caller was asked to do, while it is open.
     TodoAssigned,
     /// A to-do request the caller made, while it is open or sent back.
@@ -45,7 +49,7 @@ pub enum ActionInboxSource {
 }
 
 impl ActionInboxSource {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 31] = [
         Self::Workflow,
         Self::Dispatch,
         Self::Support,
@@ -63,6 +67,7 @@ impl ActionInboxSource {
         Self::HrIdentity,
         Self::HrUnplaced,
         Self::HrContract,
+        Self::HrContractPay,
         Self::HrResidence,
         Self::PeriodUnlock,
         Self::Setup,
@@ -73,6 +78,7 @@ impl ActionInboxSource {
         Self::SoleHolderReview,
         Self::AccessMoves,
         Self::PlannedSettings,
+        Self::LoginCodeFailed,
         Self::TodoAssigned,
         Self::TodoRequested,
     ];

@@ -5,7 +5,7 @@ import type { ChecklistStep, GoLiveItem } from "@console/api/pending";
 /** Done, or done with something to look at. */
 export const finished = (s: Pick<ChecklistStep, "state">) => s.state === "done" || s.state === "attention";
 
-export type Fix = { to: "/settings/overtime" | "/org" | "/org/entities" | "/org/entities/new" | "/setup/go-live" | "/org/changes" | "/people" | "/people/new" | "/people/import" | "/people/unplaced" | "/access/roles/new" | "/access/grants"; search?: { view: "accounts" } | { review: "department" } };
+export type Fix = { to: "/settings/overtime" | "/org" | "/org/entities" | "/org/entities/new" | "/setup/go-live" | "/org/changes" | "/people" | "/people/new" | "/people/import" | "/people/unplaced" | "/access/roles/new" | "/access/grants"; search?: { view: "accounts" } | { review: "department" } | { bulk: "logins" } };
 const ENTITIES: Fix = { to: "/org/entities" };
 /**
  * Where each server remedy (and step action) is fixed. A code not listed here, or one the server marks as
@@ -38,6 +38,7 @@ const LINKS: Record<string, Fix> = {
   map_company_names: { to: "/people/unplaced" },
   assign_departments: { to: "/people/unplaced" },
   place_people: { to: "/people/unplaced" },
+  hand_out_logins: { to: "/people", search: { bulk: "logins" } },
   add_role: { to: "/access/roles/new" },
   grant_access_admin: { to: "/access/grants" },
   // Accepted in place on the go-live preview, by the contracting admin.

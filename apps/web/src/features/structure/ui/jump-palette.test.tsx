@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { PaletteSection } from "../../../ui/command-palette/command-palette";
-import { clearRecentDestinations, recordRecentDestination } from "../../../shell/recent-destinations";
+import { clearRecentDestinations } from "../../../shell/recent-destinations";
+import { recordRecentDestination } from "../../../shell/record-destination";
 import { JumpPalette } from "./jump-palette";
 
 const view = vi.hoisted(() => ({ query: "", sections: [] as readonly PaletteSection[], people: [] as { id: string; name: string }[], navigate: vi.fn() }));

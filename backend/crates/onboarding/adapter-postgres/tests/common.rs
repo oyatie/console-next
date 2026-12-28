@@ -25,7 +25,6 @@ pub async fn tenant(owner: &PgPool) -> (PgOnboardingStore, OnboardingActor) {
         OnboardingActor {
             org,
             user,
-            roles: vec!["SUPER_ADMIN".into()],
             trace: TraceContext::generate(),
         },
     )
@@ -104,11 +103,7 @@ pub async fn hr(owner: &PgPool, a: &OnboardingActor) -> OnboardingActor {
         "HR",
     )
     .await;
-    OnboardingActor {
-        user,
-        roles: vec!["SUPER_ADMIN".into()],
-        ..a.clone()
-    }
+    OnboardingActor { user, ..a.clone() }
 }
 
 pub async fn grant_employees(

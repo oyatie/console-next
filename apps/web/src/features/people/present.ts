@@ -5,9 +5,10 @@ import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtKrw, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { IneligibleSeverance } from "./domain/severance";
 import type { Contract } from "./domain/facts";
-import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, INSURER, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
+import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, INSURER, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, PAY_UNIT, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
 import { phoneDisplay } from "../../lib/pure/formats";
 import type { ChangeRequest, LifecycleEvent } from "./api";
+import { foundChange } from "./api/stale-fields";
 import { FIELDS, type Field } from "./domain/corrections";
 import { isMasked } from "./domain/card";
 import type { Kind, Row } from "./domain/bulk";
@@ -24,17 +25,18 @@ export const accountRefusal = (code: string) => {
   const id = `accounts.code.${code}`;
   return isMessageId(id) ? t(id) : undefined;
 };
-/** Who changed the record first, and when, as far as the refusal says; `field` too, where it was that field for sure. */
+/** Who changed the record first, and when, where that was found; `field` too, where it was that field for sure. */
 export const conflictHead = (error: unknown, field: string) => {
-  const by = error instanceof ApiError ? error.lastChange : undefined;
+  const by = foundChange(error);
   if (!by?.recorded_at) return t("empCard.conflict.head");
   const told = { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) };
   return by.fields.length ? t("empCard.conflict.headBy", { ...told, field }) : t("empCard.conflict.headOf", told);
 };
 /** The same for a refusal over several fields, each named beside its own choice; another refusal keeps its own words. */
 export const changedBy = (error: unknown) => {
-  const by = error instanceof ApiError ? error.lastChange : undefined;
-  return by?.recorded_at && by.fields.length ? t("requestOutcome.changed", { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) }) : by ? conflictHead(error, "") : failureText(error);
+  const by = foundChange(error);
+  if (by?.recorded_at && by.fields.length) return t("requestOutcome.changed", { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) });
+  return error instanceof ApiError && error.lastChange ? conflictHead(error, "") : failureText(error);
 };
 
 type NextEvent = NonNullable<components["schemas"]["Employee"]["next_event"]>;
@@ -49,6 +51,9 @@ const coded = (x: LifecycleEvent, comment: string) => {
   // Without a note the server stores the code as the comment too: say it once.
   return x.reason_code ? [reasonLabel(domain, x.reason_code), comment === x.reason_code ? "" : comment].filter(Boolean).join(" · ") : comment;
 };
+
+/** A detail line without the parts that say nothing: a note nobody wrote. */
+const joined = (line: string) => line.split(" · ").filter((part) => part.trim()).join(" · ");
 
 /** A transfer that moves the person to another workplace of their legal entity is a relocation, told as one. */
 const relocates = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => x.event_type === "TRANSFER" && Boolean(x.to_workplace_id);
@@ -72,11 +77,11 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
     fromCompany: x.from_company ?? "—",
     toCompany: x.to_company ?? "—",
   };
-  const comment = coded(x, commentText(x.comment, x.comment_code));
+  const comment = x.reason_withheld ? t("exit.reason.withheld") : coded(x, commentText(x.comment, x.comment_code));
   const date = fmtDate(x.event_type === "TERMINATE" || x.event_type === "OFFBOARD" ? retirementDate(x.effective_date) : x.effective_date);
   if (x.event_type === "RESCIND") {
     const voided = x.voids_event_id ? byId(x.voids_event_id) : undefined;
-    return { title: t("people.event.RESCIND", { ...v, action: voided ? label(LIFECYCLE_EVENT, voided.event_type) : "—", date }), detail: t("people.event.detail", { date, comment }) };
+    return { title: t("people.event.RESCIND", { ...v, action: voided ? label(LIFECYCLE_EVENT, voided.event_type) : "—", date }), detail: joined(t("people.event.detail", { date, comment })) };
   }
   // Applied events read as done; the rest were scheduled (and are pending, withdrawn or failed).
   const scheduledKinds = ["TRANSFER", "GROUP_TRANSFER", "PROMOTE", "LEAVE_OF_ABSENCE", "RETURN_FROM_LEAVE", "CONTRACT_RENEWAL", "TERMINATE"] as const;
@@ -92,7 +97,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
           ? t("people.event.detail.superseded", { date, comment })
           : t("people.event.detail.cancelled", { date, actor: actor(x.cancelled_by_name), at: fmtDateTime(x.cancelled_at), reason: x.cancel_reason ? reasonLabel("lifecycle_cancel", x.cancel_reason) : "—" })
       : t("people.event.detail.failed", { date, reason: failureReason(x) });
-    return { title: t(`people.event.scheduled.${verb ?? kind}`, v), detail: x.leave_type && labeled(LEAVE_TYPE, x.leave_type).code ? `${detail} · ${label(LEAVE_TYPE, x.leave_type)}` : detail, state: labeled(LIFECYCLE_STATE, x.state) };
+    return { title: t(`people.event.scheduled.${verb ?? kind}`, v), detail: x.leave_type && labeled(LEAVE_TYPE, x.leave_type).code ? `${detail} · ${label(LEAVE_TYPE, x.leave_type)}` : joined(detail), state: labeled(LIFECYCLE_STATE, x.state) };
   }
   // A scheduled action that took effect did so on its date, by the scheduler: the recorder only scheduled it.
   const title =
@@ -103,7 +108,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
     ? t("people.event.detail.leave", { date, type: label(LEAVE_TYPE, x.leave_type), comment })
     : group ? groupDetail(group, { date, consent: fmtDate(group.consent_date), comment })
     : t("people.event.detail", { date, comment });
-  const detail = x.voids_event_id ? `${base} · ${t("people.event.detail.correction")}` : base;
+  const detail = joined(x.voids_event_id ? `${base} · ${t("people.event.detail.correction")}` : base);
   if (x.voided_by) {
     const by = byId(x.voided_by);
     return { title, detail, state: { label: t(by?.event_type === "RESCIND" ? "people.event.state.rescinded" : "people.event.state.corrected"), tone: "neutral" } };
@@ -116,6 +121,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
  * catalog copy for the known codes.
  */
 const failureReason = (x: LifecycleEvent) => {
+  if (x.reason_withheld) return t("exit.reason.withheld");
   if (x.failure_reason) return x.failure_reason;
   const known = ["invalid_transition", "lifecycle_noop", "conflict", "validation"] as const;
   const code = known.find((k) => k === x.failure_code);
@@ -198,6 +204,8 @@ export const valueText = (f: Field, v: unknown) =>
   : f === "employment_type" ? label(EMPLOYMENT_TYPE, String(v))
   : f === "base_pay" ? fmtKrw(String(v))
   : String(v);
+/** A requested value; a pay cannot be cleared, so a missing one is a pay this reader may not see. */
+export const requestedText = (f: Field, v: unknown) => (f === "base_pay" && v == null ? t("facts.pay.withheld") : valueText(f, v));
 
 /** The fields a correction request asks to change, in the form's order. */
 export const requestedChanges = (r: ChangeRequest) => {
@@ -207,6 +215,8 @@ export const requestedChanges = (r: ChangeRequest) => {
 /** Who a sheet is about, under its title: employee number, unit and position (those on record). */
 export const whoLine = (e: { employee_number?: string | null; org_unit?: string | null; position?: string | null }) =>
   [e.employee_number, e.org_unit, e.position].filter(Boolean).join(" · ");
+/** Where a person named without their record works, widest first. */
+export const namePlace = (p: components["schemas"]["EmployeeName"]) => [p.company, p.worksite_name, p.org_unit].filter(Boolean).join(" › ");
 /** A workplace placement can be direct, without a department binding. */
 export const moveOrigin = (e: Pick<components["schemas"]["Employee"], "org_unit_id" | "org_unit" | "workplace_id">, unit?: components["schemas"]["OrgUnitHead"]) =>
   e.workplace_id && (!e.org_unit_id || unit?.kind === "SITE") ? t("lifecycle.changes.siteDirect") : e.org_unit ?? "—";
@@ -302,6 +312,10 @@ export function severanceLabel(eligibility: IneligibleSeverance): string {
   const threshold = num % den === 0 ? fmtNumber(num / den) : `${fmtNumber(num)}/${fmtNumber(den)}`;
   return t(eligibility.reason === "UNDER_SERVICE_YEARS" ? "exit.settlement.notEligible.serviceYears" : "exit.settlement.notEligible.weeklyHours", { threshold });
 }
+
+/** What a contract pays: the recorded amount, that none is set yet, or that this reader may not see it. */
+export const contractPay = (c?: Contract) =>
+  c?.pay_undetermined ? t("facts.pay.undetermined") : c?.wage_won == null || !c.pay_unit ? t("facts.pay.withheld") : t("facts.contracts.wage", { unit: label(PAY_UNIT, c.pay_unit), amount: fmtNumber(c.wage_won) });
 
 /** A contract row's working day, or that it records none, so a daily wage assumes a standard week; null with no working week. */
 export function workingDayText(c: Pick<Contract, "weekly_minutes" | "daily_minutes" | "scheduled_days_per_week" | "weekly_paid_minutes">): string | null {

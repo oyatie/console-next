@@ -18,7 +18,7 @@ import { openWorkspaceTab, resolveAppHref } from "../../ui/workspace-tabs/open-t
 import { WorkspaceTabs } from "../../ui/workspace-tabs/workspace-tabs";
 import { ShellFrame, type ShellLayoutProps } from "../frame/shell-frame";
 import { activeLink, PLATFORM_NAV, TENANT_NAV, type NavLink } from "../nav";
-import { recordRecentDestination } from "../recent-destinations";
+import { recordRecentDestination } from "../record-destination";
 import { ConsoleLiveNotices } from "./console-live-notices";
 import { ConsoleStatusBar } from "./console-status-bar";
 import { ConsoleTopBar } from "./console-top-bar";
@@ -119,8 +119,8 @@ function ConsoleLayout({
 
   useEffect(() => {
     if (platform || restoring || !session.token) return;
-    recordRecentDestination(pathname, genericTitle);
-  }, [platform, restoring, pathname, genericTitle]);
+    recordRecentDestination(tabTarget, genericTitle);
+  }, [platform, restoring, tabTarget, genericTitle]);
 
   const defaultHref = platform ? "/platform" : "/";
   const defaultLabel = platform ? t("shell.link.tenants") : t("shell.link.todo");
@@ -169,22 +169,7 @@ function ConsoleLayout({
     }));
   }, [labeledTabs, workspaceTabs.activeId, platform, titlePending, currentTitle]);
 
-  useKeys(
-    platform
-      ? {}
-      : {
-          "shell.search": () => {
-            const mainEl = document.getElementById("main");
-            const inPageFind = mainEl?.querySelector<HTMLInputElement>('[data-list-find] input, input[type="search"]');
-            if (inPageFind && inPageFind.offsetParent !== null) {
-              inPageFind.focus();
-              inPageFind.select();
-              return;
-            }
-            onSearch();
-          },
-        },
-  );
+  useKeys(platform ? {} : { "shell.search": onSearch });
 
   const rawName = (effectiveProfile?.display_name?.trim() || claims?.name?.trim()) ?? "";
   const shortName = personName(
@@ -294,9 +279,7 @@ function ConsoleLayout({
           </>
         )}
 
-        <ConsoleLiveNotices active={noticesActive} />
-
-        {children}
+        <ConsoleLiveNotices active={noticesActive} opening={routing}>{children}</ConsoleLiveNotices>
 
         {!isPhone ? (
           <div className={s.statusArea}>

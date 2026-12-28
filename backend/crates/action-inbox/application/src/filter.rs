@@ -65,11 +65,13 @@ impl InboxFilter {
                     | S::HrRegister
                     | S::HrRequests
                     | S::HrLifecycle
+                    | S::HrContractPay
                     | S::Setup
                     | S::GrantNotice
                     | S::Payroll
                     | S::Governance
                     | S::RegistrationChecks
+                    | S::LoginCodeFailed
                     | S::TodoRequested
             ),
             _ => true,

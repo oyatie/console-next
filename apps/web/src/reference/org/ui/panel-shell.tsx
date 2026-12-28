@@ -2,7 +2,7 @@ import { useContext, useEffect, useId, useRef, type ReactNode } from "react";
 import { ChevronRight, Maximize2, X } from "lucide-react";
 import { t } from "@console/i18n";
 import { isImeKey } from "../../../lib/pure/ime";
-import { focusSoon } from "../../../lib/react/announce";
+import { focusSoon, jumpTo } from "../../../lib/react/announce";
 import { Button } from "../../../ui/button/button";
 import { SidePanelReadContext } from "../../../ui/side-panel/read-context";
 import css from "./structure.module.css";
@@ -57,7 +57,7 @@ export function PanelShell({ crumb, icon, title, chips, anchors, open, children,
           {!column && <Button variant="ghost" onClick={close} aria-label={t("common.closePanel")}><X size={16} aria-hidden /></Button>}
         </div>
         <nav className={css.tabs} aria-label={t("orgStructure.panel.sections")}>
-          {anchors.map((a) => <Button key={a.id} variant="ghost" className="btn--sm" onClick={() => document.getElementById(a.id)?.scrollIntoView({ block: "start" })}>{a.label}</Button>)}
+          {anchors.map((a) => <Button key={a.id} variant="ghost" className="btn--sm" onClick={() => jumpTo(a.id)}>{a.label}</Button>)}
         </nav>
       </div>
       <div className={css.panelBody}>{children}</div>

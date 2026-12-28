@@ -32,8 +32,12 @@ pub(super) fn sets_constraint_timing(statement: &[Tok]) -> bool {
         .all(|name| read_qualified_name(name, 0).is_some_and(|(_, end)| end == name.len()))
 }
 
-pub(super) fn renames_constraint(action: &[Tok]) -> bool {
-    matches!(action, [rename, constraint, old, to, new]
+/// A renamed constraint, or `SET (…)`: how full a page gets says nothing about a column.
+pub(super) fn keeps_every_column(action: &[Tok]) -> bool {
+    let sets_storage = matches!(action, [set, open, .., close]
+        if set.word() == Some("set") && open.is_punct('(') && close.is_punct(')'));
+    sets_storage
+        || matches!(action, [rename, constraint, old, to, new]
         if rename.word() == Some("rename") && constraint.word() == Some("constraint")
             && old.word().is_some() && to.word() == Some("to") && new.word().is_some())
 }
@@ -43,7 +47,7 @@ pub(super) fn alter_action_is_column_neutral(action: &[Tok]) -> bool {
     let Some(head) = words.next() else {
         return false;
     };
-    if COLUMN_NEUTRAL_ALTER_ACTIONS.contains(&head) || renames_constraint(action) {
+    if COLUMN_NEUTRAL_ALTER_ACTIONS.contains(&head) || keeps_every_column(action) {
         return true;
     }
     // `ADD`/`DROP CONSTRAINT` is neutral, `ADD`/`DROP COLUMN` is not, and a

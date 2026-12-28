@@ -54,7 +54,7 @@ async function registerInto(page: Page, name: string, unit: string) {
   // A registration lands by closing the sheet onto the roster once its reads are back; leaving before that lets the
   // close pull the page back to the roster from wherever it went.
   if (response.status() === 201) await routeReady(page, "/people");
-  return { status: response.status(), employee: ((await response.json()) as { employee?: { legal_entity_id?: string } }).employee };
+  return { status: response.status(), employee: ((await response.json()) as { employee?: { id: string; legal_entity_id?: string } }).employee };
 }
 
 const denied = (page: Page) => page.getByRole("region", { name: "이 화면에 접근 권한이 없습니다" });
@@ -76,7 +76,7 @@ for (const { key, scope } of [
   try {
     await go(admin, "/org");
     await addDepartments(admin, SITE, [OWN, OTHER]);
-    await role(admin, "부서 인사", ["인사기본 조회", "인사기본 등록·수정", "발령 등록·수정", "조직 조회"]);
+    await role(admin, "부서 인사", ["인사기본 조회", "인사기본 등록·수정", "발령 등록·수정", "조직 조회", ...(key === "legal-entity" ? ["권한 관리 등록·수정"] : [])]);
     await go(admin, "/access/grants");
     await admin.getByRole("button", { name: ko["access.grant.title"], exact: true }).click();
     await admin.getByRole("combobox", { name: "권한을 부여할 사람 (이름 또는 사번)" }).fill("이임원");
@@ -161,7 +161,21 @@ for (const { key, scope } of [
     // In setup a holder narrower than the tenant registers people into its own scope.
     if (key === "legal-entity") {
       const units = ((await (await apiOf(admin, token)("/org-units")).json()) as { items: { kind: string; name: string }[] }).items;
-      expect((await registerInto(hr, "Scope Hire", units.find(u => u.kind === "DEPARTMENT")!.name)).status).toBe(201);
+      const hire = await registerInto(hr, "Scope Hire", units.find(u => u.kind === "DEPARTMENT")!.name);
+      expect(hire.status).toBe(201);
+      // Access managed for this company alone: a login for its own employee is taken, one with a role is not, and the
+      // sheet offers just that.
+      const withRole = await readAsHr("/access/invites/preview", "POST", { display_name: "Scope Hire" });
+      expect(withRole.status()).toBe(403);
+      expect((await withRole.json()).error.code).toBe("user_manage_required");
+      await go(hr, `/people/${hire.employee!.id}`);
+      await hr.getByRole("button", { name: ko["people.account.invite"], exact: true }).first().click();
+      const invite = hr.getByRole("dialog", { name: ko["accounts.invite"] });
+      await expect(invite.getByRole("button", { name: ko["accounts.invite.commit"] })).toBeEnabled();
+      await expect(invite.getByRole("button", { name: ko["accounts.invite.addRoles"] })).toHaveCount(0);
+      await expect(invite.getByText(ko["accounts.invite.rolesBy"])).toBeVisible();
+      await stepUp(invite, ko["accounts.invite.commit"], hr.getByLabel(bootKo["common.oneTimeCode"]));
+      await takeCode(hr);
     }
     await go(hr, "/people/numbering");
     await expect(denied(hr)).toBeVisible();
@@ -233,7 +247,7 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
   await addDepartments(admin, "물류센터", ["영업부"]);
   await registerAt(admin, "김인사", "늘봄정밀", "인사부");
   await admin.getByRole("button", { name: "계정 초대" }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const code = await takeCode(admin);
   const inside = await registerAt(admin, "박담당", "늘봄정밀", "총무부");
   const outside = await registerAt(admin, "최물류", "늘봄물류", "영업부");

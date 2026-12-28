@@ -124,7 +124,15 @@ async fn of_two_saves_at_once_the_second_replaces_nothing(pool: PgPool) {
             BTreeSet::from([Role::Member]),
             BranchScope::All,
         );
-        let withheld = serde_json::to_value(case.for_reader(&member).settlement_package).unwrap();
+        let mut tx = s.pool.begin().await.unwrap();
+        console_platform_db::support::arm(&mut tx, member.org_id)
+            .await
+            .unwrap();
+        let shown = console_hr_adapter_postgres::exits::reader::shown(&mut tx, &member, vec![case])
+            .await
+            .unwrap();
+        let withheld = serde_json::to_value(&shown[0].settlement_package).unwrap();
+        drop(tx);
         assert_eq!(withheld["figures_withheld"], true);
         assert_eq!(
             (

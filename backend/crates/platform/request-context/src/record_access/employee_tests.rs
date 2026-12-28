@@ -130,3 +130,39 @@ async fn employee_reader_treats_a_deactivated_home_branch_as_branchless(pool: Pg
         )]);
     assert!(may_read(&f.rt, &org_wide, "employee", &employee.to_string(), None).await);
 }
+
+/// The history of a login is read by whoever may open the login: where its person works, not an old membership.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_history_of_a_login_follows_the_place_of_work(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let [here, there] = f.branches;
+    let login = *f.target.as_uuid();
+    let employee = f.employee(there).await;
+    for (sql, id) in [
+        (
+            "INSERT INTO user_branches (org_id, user_id, branch_id) VALUES ($1, $2, $3)",
+            *here.as_uuid(),
+        ),
+        (
+            "UPDATE users SET employee_id = $3 WHERE org_id = $1 AND id = $2",
+            employee,
+        ),
+    ] {
+        let query = sqlx::query(sql).bind(f.org.as_uuid()).bind(login).bind(id);
+        query.execute(&f.owner).await.unwrap(); // rls-arming: ok owner fixture
+    }
+    for (place, reads) in [(here, false), (there, true)] {
+        let scope = BranchScope::single(place);
+        let manager = f
+            .principal(scope.clone())
+            .with_effective_feature_grants(vec![EffectiveFeatureGrant::new(
+                Feature::UserManage,
+                PermissionLevel::Allow,
+                scope,
+            )]);
+        assert_eq!(
+            may_read(&f.rt, &manager, "user", &login.to_string(), None).await,
+            reads
+        );
+    }
+}

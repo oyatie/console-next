@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { approveWord, autoView, diffLines, domainGroup, effective, fromLines, groupSellableDomains, isEmpty, isRoutedApproval, LEVELS, liveColumns, liveLevels, sellable, toggle, toLines } from "./grid";
+import { approveWord, autoView, diffLines, domainGroup, effective, fromLines, groupSellableDomains, idleAt, isEmpty, isRoutedApproval, LEVELS, liveColumns, liveLevels, namesPeople, opened, rulesFor, sellable, toggle, toLines } from "./grid";
+import type { ScopeKind } from "./scope";
 
 /** Catalog rows that offer every level, in the given order. */
 const rows = (...domains: string[]) => domains.map((domain) => ({ domain, levels: LEVELS }));
@@ -207,4 +208,47 @@ test("groupSellableDomains filters by search text and granted-only mode while pr
     { id: "payroll_finance", domains: ["pay"] },
     { id: "governance", domains: ["integrity"] },
   ]);
+});
+
+const EVERY = ["TENANT", "LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT"] as const;
+const served = (domain: string, at: Partial<Record<(typeof LEVELS)[number], readonly ScopeKind[]>>) =>
+  ({ domain, grantable: true, levels: LEVELS, operations: [], enforced: LEVELS.filter((l) => at[l]).map((level) => ({ level, scope_kinds: at[level]! })) });
+
+test("the server's list alone decides what a role is offered", () => {
+  const bank = served("bank", { view: EVERY, edit: EVERY, export: EVERY });
+  const appointment = served("appointment", { edit: EVERY });
+  expect(liveLevels(bank)).toEqual(["view", "edit", "export"]);
+  expect(sellable(served("support_access", { approve: ["TENANT"] }))).toBe(true);
+  // A domain with doors and no row in the list, or a module the customer does not have.
+  expect(sellable({ ...served("equipment_register", {}), operations: [{ level: "edit" }] })).toBe(false);
+  expect(liveColumns([bank, appointment])).toEqual(["view", "edit", "export"]);
+  // View comes along on the wire and opens nothing here, so the summary does not promise it.
+  expect(opened(appointment, ["edit"])).toEqual(["edit"]);
+  expect(opened(bank, ["edit"])).toEqual(["view", "edit"]);
+});
+
+test("a grant is offered the scope kinds where the role opens something, and names what stays without effect there", () => {
+  const domains = [served("pay", { view: EVERY, edit: ["TENANT", "LEGAL_ENTITY"] }), served("tenant", { approve: ["TENANT"] }), served("appointment", { edit: EVERY })];
+  const rules = EVERY.map((kind) => ({ kind }));
+  const kinds = (lines: Parameters<typeof rulesFor>[1]) => rulesFor(rules, lines, domains).map((r) => r.kind);
+  const pay = [{ domain: "pay", levels: ["view", "edit"] as const }];
+  const start = [{ domain: "tenant", levels: ["approve"] as const }];
+  expect(kinds(start)).toEqual(["TENANT"]);
+  expect(kinds([...pay, ...start])).toEqual([...EVERY]);
+  expect(kinds(undefined)).toEqual([...EVERY]);
+  expect(idleAt([...pay, ...start], domains, "WORKPLACE")).toEqual([{ domain: "pay", levels: ["edit"] }, { domain: "tenant", levels: ["approve"] }]);
+  expect(idleAt([{ domain: "appointment", levels: ["view", "edit"] }], domains, "DEPARTMENT")).toEqual([]);
+  // A server that sends no list says nothing about it.
+  const silent = [{ domain: "pay" }];
+  expect(rulesFor(rules, pay, silent)).toEqual(rules);
+  expect(idleAt(pay, silent, "DEPARTMENT")).toEqual([]);
+});
+
+test("a role that works on people without reading their records says it names them", () => {
+  const line = (domain: string, ...levels: (typeof LEVELS)[number][]) => ({ domain, levels });
+  for (const domain of ["exit", "bank", "appointment"]) expect(namesPeople([line(domain, "view", "edit")]), domain).toBe(true);
+  expect(namesPeople([line("exit", "view")])).toBe(true);
+  // Reading appointments alone names nobody, nor does a line about hours or pay; the directory names everyone anyway.
+  expect(namesPeople([line("appointment", "view"), line("attendance", "edit"), line("pay", "view")])).toBe(false);
+  expect(namesPeople([line("exit", "view", "edit"), line("hr_basic", "view")])).toBe(false);
 });

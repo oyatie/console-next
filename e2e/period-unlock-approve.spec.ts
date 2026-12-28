@@ -53,7 +53,7 @@ test("period unlock: a second close authority refuses, then approves; the reques
   for (const [name, number] of [["이요청", "UL-0001"], ["김마감", "UL-0002"]]) {
     await registerEmployee(operator, { name: name!, number: number!, hired: "2024-03-04", unit: SETUP_DEPARTMENT });
     await operator.getByRole("button", { name: "계정 초대" }).click();
-    await stepUp(operator.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", operator.getByLabel("일회용 코드"));
+    await stepUp(operator.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", operator.getByLabel("로그인 코드", { exact: true }));
     authorities.push(await firstSignIn(browser, await takeCode(operator)));
   }
   const [admin, exec] = authorities as [Page, Page];
@@ -194,7 +194,7 @@ test("a sole close authority delivers separate inbox reviews before and after go
   const operatorBearer = bearerOf(operator);
   await registerEmployee(operator, { name: "단독마감", number: "UL-0003", hired: "2024-03-04", unit: SETUP_DEPARTMENT });
   await operator.getByRole("button", { name: "계정 초대" }).click();
-  await stepUp(operator.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", operator.getByLabel("일회용 코드"));
+  await stepUp(operator.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", operator.getByLabel("로그인 코드", { exact: true }));
   const human = await firstSignIn(browser, await takeCode(operator));
   await grantAccess(operator, "단독마감", "full");
   await go(human, "/", true);

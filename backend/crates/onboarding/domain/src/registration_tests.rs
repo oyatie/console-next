@@ -27,7 +27,7 @@ fn a_missing_entity_registration_is_a_go_live_warning_bound_to_the_preview() {
     assert_eq!(line.count, Some(1));
     assert_eq!(line.remedy, Some("add_registration"));
     assert_eq!(line.records, [record]);
-    assert!(backstop(&f, true, true, true, true).is_empty());
+    assert!(backstop(&f, true, true, true).is_empty());
 
     f.entities_without_registration = 0;
     let fixed = preview(&f, &Records::new());

@@ -59,3 +59,14 @@ test("FactsForm filters NOT_ISSUED out of ID_TYPE choices unless employeeStatus 
   const preHireHtml = form("PRE_HIRE");
   expect(preHireHtml).toContain(t("enum.idType.NOT_ISSUED"));
 });
+
+test("a pay the reader may not see is said on the card and is no field of the form", () => {
+  card(null);
+  read.data.employment = { employment_type: "REGULAR", probation_state: "NONE", base_pay_won: null, pay_unit: null, pay_withheld: true } as Facts["employment"];
+  const person = { id: "person", name: "Sample" } as Parameters<typeof FactsCard>[0]["e"];
+  const html = renderToStaticMarkup(<FactsCard e={person} editing={false} onEdit={() => {}} />);
+  expect(html).toContain(t("facts.pay.withheld"));
+  const form = renderToStaticMarkup(<FactsForm f={read.data} name="Sample" employeeStatus="ACTIVE" refetch={() => {}} onClose={() => {}} />);
+  expect(form).toContain(t("facts.pay.withheld"));
+  expect(form).not.toContain(t("facts.payUnit"));
+});

@@ -8,14 +8,17 @@ import type { placesNamed } from "../domain/places";
 import type { Narrowing } from "./narrowings";
 import s from "./roster.module.css";
 
-/** Beside the search: the places the typed name also fits, then what narrows the list. */
-export function RosterNarrowed({ offers, onPlace, chips }: { offers: ReturnType<typeof placesNamed>; onPlace: (unit: string) => void; chips: readonly Narrowing[] }) {
+/**
+ * Beside the search: the places the typed name also fits, then what narrows the list. `unread`: the chosen place has no
+ * name yet, so the row keeps its room and shows once it has.
+ */
+export function RosterNarrowed({ unread, offers, onPlace, chips }: { unread: boolean; offers: ReturnType<typeof placesNamed>; onPlace: (unit: string) => void; chips: readonly Narrowing[] }) {
   if (!offers.length && !chips.length) return null;
   // The pressed button leaves with its press: the page's heading takes focus, as after a reset.
   const place = (unit: string) => (onPlace(unit), focusSoon("people-title"));
   const remove = (id: string) => (chips.find(c => c.id === id)?.remove(), chips.length === 1 && focusSoon("people-title"));
   return (
-    <div className={s.narrowed}>
+    <div className={s.narrowed} data-narrowed="" data-unread={unread || undefined}>
       {offers.map(p => (
         <Button key={p.id} size="sm" onClick={() => place(p.id)}>
           <Users size={13} aria-hidden="true" />

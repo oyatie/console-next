@@ -1,3 +1,4 @@
+mod birth_date;
 mod cold_start;
 mod consume;
 mod issue;
@@ -6,6 +7,8 @@ mod redeem;
 mod reset;
 mod token;
 
+pub use issue::FirstCodeLife;
+pub(crate) use issue::{ONE_DAY, work_ends_at_tx};
 pub(crate) use issue_tx::*;
 pub(crate) use token::*;
 pub use token::{OTP_ALPHABET, OTP_GROUP_LEN, OTP_LEN, OtpHmacKey, bootstrap_otp_pattern};
@@ -51,6 +54,10 @@ pub struct BootstrapCredentialIssue {
     pub user_id: Uuid,
     pub token: BootstrapToken,
     pub expires_at: OffsetDateTime,
+    /// The person types their birth date beside this code.
+    pub asks_birth_date: bool,
+    /// The code opens nothing before.
+    pub starts_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone)]
