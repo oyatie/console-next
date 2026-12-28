@@ -58,7 +58,7 @@ test("one press gives the codes once, says who got none, and prints one slip a p
   await page.locator("#people-logins").click();
   const codes = page.getByRole("dialog", { name: "Sign-in codes · 4", exact: true });
   await expect(codes).toContainText("The codes are not shown again");
-  await expect(codes).toContainText(/No date of birth, until .*Dec.*Person 3No date of birth, until .*Jan.*Person 6/);
+  await expect(codes).toContainText(/until 12\/29\/2026.*Person 3No date of birth, until 01\/05\/2027.*Person 6/);
   await expect(codes).toContainText("Holds a role, invite one by onePerson 4");
   // When each first sign-in was, with the way to end a stranger's: in a tab of its own, so the codes stay.
   await codes.getByText("Already signed in").first().click();
@@ -90,7 +90,7 @@ test("one press gives the codes once, says who got none, and prints one slip a p
   await expect(slips.nth(1)).toContainText("your date of birth (6 digits)");
   await expect(slips.nth(1)).not.toContainText("Works from");
   await expect(slips.nth(2)).not.toContainText("date of birth");
-  await expect(slips.nth(3)).toContainText(/Works from.*Jan 4/);
+  await expect(slips.nth(3)).toContainText(/Works from.*01\/04\/2027/);
   await page.emulateMedia({ media: null });
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   await expect(slips).toHaveCount(0);
