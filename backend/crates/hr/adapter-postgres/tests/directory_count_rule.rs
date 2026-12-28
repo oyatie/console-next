@@ -100,8 +100,8 @@ async fn directory_statuses_filters_and_facets_follow_the_same_count_rule_as_the
                 .split(',')
                 .nth(9)
                 .and_then(status_code),
-            Some(expected),
-            "the file says the status in a word the import reads back"
+            (expected != "UNKNOWN").then_some(expected),
+            "the file says the status in a word the import reads back, an unknown one as an empty cell"
         );
         let active =
             t.hr.list_employees(reader(), query(json!({ "status": "ACTIVE" })))

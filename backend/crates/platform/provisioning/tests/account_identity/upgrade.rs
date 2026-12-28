@@ -58,6 +58,11 @@ async fn actual_0227_upgrade_preserves_every_account_key_and_family(owner: PgPoo
         .await
         .unwrap();
     assert_eq!(after, expected);
+    let erased: i64 = sqlx::query_scalar("SELECT count(erased_at) FROM users")
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    assert_eq!(erased, 0);
     let matching: bool = sqlx::query_scalar("SELECT (SELECT array_agg(id ORDER BY id) FROM users)=(SELECT array_agg(account_id ORDER BY account_id) FROM auth_security.account_id_reservations WHERE NOT retired)").fetch_one(&owner).await.unwrap();
     assert!(matching);
     assert_eq!(retired(&owner, id).await, Some(false));
