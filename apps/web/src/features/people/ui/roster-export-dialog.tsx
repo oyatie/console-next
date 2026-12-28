@@ -9,7 +9,6 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { xlsxBlob } from "../../../lib/sheet-write";
-import { useCan } from "../../../reference/authz/ui/use-can";
 import { EXPORT_PURPOSES, keepPurpose, lastPurpose, type ExportPurpose } from "../../../reference/directory/domain/export";
 import { Button, Check, Form } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
@@ -29,7 +28,9 @@ const NONE: OwnColumn[] = [];
  * The server logs the download, its purpose, columns and row count before the first byte. The worker register is its own
  * page under filings, opened at the workplace the list is filtered to; it is offered to those who may read it there.
  */
-export function RosterExportDialog({ query, total, sel, shown, exited, close }: {
+export function RosterExportDialog({ manage, query, total, sel, shown, exited, close }: {
+  /** Whether the reader may edit staff records: the page has read it already. */
+  manage: boolean;
   query: { workplace_id?: string; sort?: string; as_of?: string };
   total: number;
   sel: Selection;
@@ -38,7 +39,6 @@ export function RosterExportDialog({ query, total, sel, shown, exited, close }: 
   exited: boolean;
   close: () => void;
 }) {
-  const editor = useCan()("employee_directory_manage");
   const [layout, setLayout] = useState("directory");
   const navigate = useNavigate();
   const [purpose, setPurpose] = useState<ExportPurpose | null>(() => lastPurpose(signedInAccount()));
@@ -47,7 +47,7 @@ export function RosterExportDialog({ query, total, sel, shown, exited, close }: 
   const own = useQuery({ ...rosterFieldsQuery, enabled: ownFields, retry: false }).data?.items.filter((f) => f.active) ?? NONE;
   const [changed, setPicked] = useState<readonly string[] | null>(null);
   const picked = changed ?? [...screenColumns(shown, exited), ...own.map((f) => f.id)];
-  const offered = offeredColumns(editor, exited);
+  const offered = offeredColumns(manage, exited);
   const ticked = selectionCount(sel, total);
   const tooMany = (sel.kind === "ids" ? sel.ids : sel.excluded).size > MOST_NAMED;
   const [whom, setWhom] = useState(ticked && !tooMany ? "ticked" : "list");
@@ -78,7 +78,7 @@ export function RosterExportDialog({ query, total, sel, shown, exited, close }: 
   return (
     <Dialog open title={t("roster.export.title")} onClose={close} dismissable={!run.isPending}>
       <Form className="form" onSubmit={submit}>
-        {editor && <ChoiceField label={t("roster.export.layout")} required value={layout} onChange={setLayout}
+        {manage && <ChoiceField label={t("roster.export.layout")} required value={layout} onChange={setLayout}
           options={[{ value: "directory", label: t("roster.export.directory") }, { value: "register", label: t("roster.head.register") }]} />}
         {layout === "directory" && <>
           {ticked > 0 && <ChoiceField label={t("roster.export.whom")} required value={whom} onChange={setWhom} options={[

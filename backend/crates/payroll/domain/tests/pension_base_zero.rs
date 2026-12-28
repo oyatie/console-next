@@ -107,7 +107,7 @@ fn the_income_of_short_hours_is_read_again_in_time() {
     };
     assert!(
         OffsetDateTime::now_utc().date() < read_by,
-        "EXPIRED: read the minister's notice of the income from which short hours are insured (search words in \
-         docs/ops/korean-payroll-source-review.md), then settle premium_bands.rs"
+        "EXPIRED: read the minister's notice of the income from which short hours are insured (the \
+         search words are in the payroll source review), then settle premium_bands.rs"
     );
 }
