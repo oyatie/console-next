@@ -29,6 +29,10 @@ type Picked = { employee_ids: string[] } | { selection: components["schemas"]["B
 
 const UNSEEN_NAMES = 10;
 
+/** The names of the people the list has shown, over every visit: a filter or a way through a record may have taken a picked one off it. */
+const seen = new Map<string, string>();
+const nameOf = (id: string) => seen.get(id) || bulkSelection.people().get(id) || "";
+
 /** Every select-all open in this page, so a remounted selection bar never reuses an earlier open's read. */
 let opens = 0;
 
@@ -47,9 +51,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   /** In setup there is no exit or renewal to offer (domain/bulk selectionActs). */
   setup?: boolean;
 }) {
-  // Names of everyone picked, from every page seen: a picked row may leave the list when the filter changes.
-  const names = useRef(new Map(bulkSelection.people()));
-  useEffect(() => rows.forEach((e) => names.current.set(e.id, e.name)), [rows]);
+  useEffect(() => rows.forEach((e) => seen.set(e.id, e.name)), [rows]);
   const [resolving, setResolving] = useState(false);
   // A resolved select-all opens a workspace once per open: navigating again on every render restarts the move to another
   // route, which then never lands.
@@ -91,7 +93,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
       setChanged(null);
       if (sel.kind === "ids") {
         // Who would be acted on without being on the screen: by name, the first ten.
-        const named = [...sel.ids].filter((id) => !shown.includes(id)).flatMap((id) => names.current.get(id) ?? []).slice(0, UNSEEN_NAMES);
+        const named = [...sel.ids].filter((id) => !shown.includes(id)).flatMap((id) => nameOf(id) || []).slice(0, UNSEEN_NAMES);
         const unseen = hidden ? t("roster.selection.unseen", { names: named.join(", "), named: named.length, more: hidden - named.length }) : undefined;
         return setJob({ act, count, people: { employee_ids: [...sel.ids] }, unseen });
       }
@@ -112,7 +114,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
       setOpened(++opens);
       return setResolving(true);
     }
-    toWorkspace(new Map([...sel.ids].map((id) => [id, names.current.get(id) ?? ""])), act);
+    toWorkspace(new Map([...sel.ids].map((id) => [id, nameOf(id)])), act);
   };
   useEffect(() => {
     if (!resolved || went.current) return;
