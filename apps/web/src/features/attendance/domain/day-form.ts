@@ -5,7 +5,7 @@ import { clock, endOf, normalise, parseClock, type Shift, type Window } from "./
 import type { DayKind, DaySpec } from "./pattern";
 
 /** `id` tells one break line from another while lines come and go; it is never sent. */
-export type BreakForm = { id: number; start: string; end: string };
+type BreakForm = { id: number; start: string; end: string };
 export type DayForm = { kind: DayKind | null; start: string; end: string; breaks: BreakForm[] };
 export type SlotForm = DayForm & { code: string };
 
