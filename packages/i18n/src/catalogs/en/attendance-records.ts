@@ -115,7 +115,6 @@ export const enAttendanceRecords = {
   "attendanceRecords.source.CORRECTION": "Correction",
   "attendanceRecords.source.VOID": "Void",
   "attendanceRecords.evidence.label": "Evidence · what was this taken from",
-  "attendanceRecords.evidence.hint": "Nothing chosen · kept in the history and the attendance statement",
   "attendanceRecords.evidence.PAPER_SHEET": "Paper attendance sheet",
   "attendanceRecords.evidence.WORK_OUTPUT": "Work records · output",
   "attendanceRecords.evidence.DEVICE_FILE": "Time-clock printout or file",
