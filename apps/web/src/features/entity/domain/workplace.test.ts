@@ -165,11 +165,13 @@ test("changedRows: an edit names the insurers it changed, and an established one
   expect(sent(before, "NONE_YET")).toEqual([{ insurer: "NPS", status: "NOT_ESTABLISHED" }]);
 });
 
-test("recordedRows: an insurance that ended starts again without the number and date of the one that ended", () => {
+test("recordedRows: all four stand in the edit, and one that ended starts again without its number and date", () => {
   const row = (insurer: "NPS" | "EI", status: "ESTABLISHED" | "ENDED") => ({ insurer, status, version: 1, effective_from: "2026-01-01", before_first_record: false, mgmt_no: { value: "12345678901", display: "12345678901" }, established_on: "2020-03-02", unit_mode: "OWN" as const, main_workplace_id: null });
   expect(recordedRows([row("NPS", "ESTABLISHED"), row("EI", "ENDED")])).toEqual([
     { insurer: "NPS", status: "ESTABLISHED", mgmtNo: "12345678901", establishedOn: "2020-03-02" },
+    { insurer: "NHIS", status: null, mgmtNo: "", establishedOn: "" },
     { insurer: "EI", status: null, mgmtNo: "", establishedOn: "" },
+    { insurer: "IACI", status: null, mgmtNo: "", establishedOn: "" },
   ]);
   expect(recordedRows([])).toEqual(emptyWorkplace().rows);
 });

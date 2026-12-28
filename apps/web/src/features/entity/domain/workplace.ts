@@ -122,11 +122,15 @@ export const insurers = (d: Pick<WorkplaceDraft, "insurance" | "rows">): Insurer
         ...rowCode(r),
       }));
 
-/** What the edit starts from. An insurance that ended starts again from blank: its number and date belong to the one that ended. */
+/**
+ * What the edit starts from, always all four. One without a record starts from blank, and so does one that ended: its
+ * number and date belong to the insurance that ended.
+ */
 export const recordedRows = (insurance: readonly InsuranceRelation[]): InsuranceRow[] =>
-  insurance.length === 0
-    ? emptyWorkplace().rows
-    : insurance.map((r) => (r.status === "ENDED" ? { insurer: r.insurer, status: null, mgmtNo: "", establishedOn: "" } : { insurer: r.insurer, status: r.status, mgmtNo: r.mgmt_no?.value ?? "", establishedOn: r.established_on ?? "" }));
+  INSURERS.map((insurer) => {
+    const r = insurance.find((x) => x.insurer === insurer && x.status !== "ENDED");
+    return { insurer, status: r?.status ?? null, mgmtNo: r?.mgmt_no?.value ?? "", establishedOn: r?.established_on ?? "" };
+  });
 
 /** An edit's row as the server takes it: what a row leaves out stays on record, so only what the form asks is named. */
 export const insurerChange = (r: InsuranceRow): InsurerInput => ({
