@@ -14,7 +14,7 @@ export type Place = { id: string; same?: string; name: string; count?: number; c
 export function keepPlaces(before: Facets | undefined, now: Facets): Facets {
   const rows = new Map(before?.departments?.map(d => [d.id, d]));
   // An emptied department is answered without the one above it, which is empty too: its earlier row knows where it belongs.
-  for (const d of now.departments ?? []) if (d.count > 0 || !rows.has(d.id)) rows.set(d.id, d);
+  for (const d of now.departments ?? []) rows.set(d.id, d.count > 0 ? d : { ...d, ...rows.get(d.id), name: d.name });
   const kept = (group: "legal_entity" | "workplace") => [...now[group], ...(before?.[group] ?? []).filter(b => !now[group].some(n => n.value === b.value))];
   return { legal_entity: kept("legal_entity"), workplace: kept("workplace"), departments: [...rows.values()] };
 }
