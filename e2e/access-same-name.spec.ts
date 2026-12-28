@@ -71,7 +71,7 @@ test("account-only namesakes are distinguishable before bulk selection and each 
 
   await go(admin, "/access/ready");
   const targets: string[] = [];
-  await admin.getByText(ko["access.facts.no_grant"].split(" {")[0]!).click();
+  await admin.locator("summary").filter({ hasText: ko["access.facts.no_grant"].split(" {")[0]! }).click();
   for (const suffix of ["1234", "5678"]) {
     const action = admin.getByRole("link", { name: new RegExp(`권한없음테스트.*w••••${suffix}@`) });
     await expect(action).toHaveCount(1);

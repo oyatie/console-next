@@ -66,7 +66,7 @@ test("the customer's own staff list becomes departments and people, everybody ge
   await expectGovernedBirthReveal(admin, admin.locator("#f-birth_date"), ARA.birth);
   await admin.getByRole("button", { name: t("accounts.invite"), exact: true }).click();
   await stepUp(admin.getByRole("dialog", { name: t("accounts.invite") }), t("uiOverrideSheet.stepUp", { action: t("accounts.invite") }), admin.getByLabel(bootKo["common.oneTimeCode"], { exact: true }));
-  ara = await firstSignIn(browser, await takeCode(admin));
+  ara = await firstSignIn(browser, await takeCode(admin), undefined, false, { birth: ARA.birth });
   araApi = apiOf(ara, bearerOf(ara));
   await startOperations(admin);
   await go(ara, "/");
