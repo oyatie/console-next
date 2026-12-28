@@ -4,18 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { codeText } from "../../../lib/code-text";
-import { get } from "../../../lib/query";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
-import { entityName } from "../../../reference/entity/domain/names";
-import { entitiesRef } from "../../../reference/entity/api/reads";
 import { ApiError, settingsForEntityQuery } from "../../../reference/settings/api";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button-base";
 import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
-import { SelectField, type SelectOption } from "../../../ui/select/select-field";
+import { SelectField } from "../../../ui/select/select-field";
 import { Table } from "../../../ui/table";
 import {
   formatEntryDefault,
@@ -27,6 +24,7 @@ import {
 } from "../domain/catalog";
 import { type SummaryCopy } from "../domain/summaries";
 import { PolicySearchBar } from "./settings-summary-strip";
+import { useSettingScopes } from "./use-setting-scopes";
 import s from "./settings-hub.module.css";
 
 const settingsCopy: SummaryCopy = (id, values) => (isMessageId(id) ? t(id, values) : t("settingsHub.unknown"));
@@ -162,27 +160,14 @@ export function WorkplaceScopePanel({
 }: {
   selectedKey?: string;
   initialScope?: string;
-  onInspect: (entry: SettingEntry, scopeEntityId: string | null, scopeLabel: string) => void;
-  onEdit: (entry: SettingEntry, scopeEntityId: string | null, scopeLabel: string) => void;
+  onInspect: (entry: SettingEntry, scopeEntityId: string | null) => void;
+  onEdit: (entry: SettingEntry, scopeEntityId: string | null) => void;
 }) {
   const [scopeId, setScopeId] = useState<string>(initialScope ?? "tenant");
-  const entities = useQuery({ ...entitiesRef, retry: false });
-  const orgUnits = useQuery({ ...get("/api/v1/org-units"), retry: false });
+  const { options, nameOf } = useSettingScopes();
   const entityParam = scopeId === "tenant" ? null : scopeId;
   const scopedSettings = useQuery(settingsForEntityQuery(entityParam));
 
-  const options: SelectOption[] = [
-    { id: "tenant", label: t("settingsHub.workplace.tenantScope") },
-    ...(entities.data?.items ?? []).flatMap((entity) => {
-      const labelName = entityName(entity) || entity.id;
-      return [
-        { id: entity.id, label: `${labelName} (${t("enum.orgChangeTarget.ENTITY")})` },
-        ...entity.workplaces.filter((wp) => !wp.closed_on).map((wp) => ({ id: wp.id, label: `${labelName} › ${wp.current?.name ?? wp.id}` })),
-      ];
-    }),
-    ...(orgUnits.data?.items ?? []).map((unit) => ({ id: unit.id, label: unit.name })),
-  ];
-  const scopeLabel = options.find((o) => o.id === scopeId)?.label ?? t("settingsHub.workplace.tenantScope");
   const scopedDenied = scopedSettings.error instanceof ApiError && scopedSettings.error.status === 403;
 
   return (
@@ -191,7 +176,7 @@ export function WorkplaceScopePanel({
         <div className={s.scopeBar}>
           <SelectField
             label={t("settingsHub.workplace.scopeLabel")}
-            options={options}
+            options={options.some((option) => option.id === scopeId) ? options : [...options, { id: scopeId, label: nameOf(scopeId) }]}
             value={scopeId}
             onChange={setScopeId}
             placeholder={t("settingsHub.workplace.selectPlaceholder")}
@@ -213,7 +198,7 @@ export function WorkplaceScopePanel({
                   selected={selectedKey}
                   onSelect={(key) => {
                     const hit = items.find((e) => e.key === key);
-                    if (hit) onInspect(hit, entityParam, scopeLabel);
+                    if (hit) onInspect(hit, entityParam);
                   }}
                   density="compact"
                   mobileLayout="compact"
@@ -242,11 +227,11 @@ export function WorkplaceScopePanel({
                       card: "action",
                       cell: (entry) => (
                         <div className={s.actions}>
-                          <Button size="sm" variant="link" onClick={() => onInspect(entry, entityParam, scopeLabel)}>
+                          <Button size="sm" variant="link" onClick={() => onInspect(entry, entityParam)}>
                             {t("settingsHub.policy.inspect")}
                           </Button>
                           {isSettingEditable(entry, data.can_change) ? (
-                            <Button size="sm" variant="secondary" onClick={() => onEdit(entry, entityParam, scopeLabel)}>
+                            <Button size="sm" variant="secondary" onClick={() => onEdit(entry, entityParam)}>
                               {t("settingsHub.workplace.override")}
                             </Button>
                           ) : (

@@ -97,6 +97,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.operations.editAction": "정책 관리",
   "settingsHub.workplace.scopeLabel": "적용 범위",
   "settingsHub.workplace.tenantScope": "전체 (고객 계정 기본값)",
+  "settingsHub.workplace.oneScope": "한 사업장·부서 또는 개인",
   "settingsHub.workplace.selectPlaceholder": "범위 선택",
   "settingsHub.workplace.override": "재정의",
   "settingsHub.workplace.chainTitle": "적용 우선순위 체인",

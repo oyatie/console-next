@@ -24,6 +24,7 @@ import { SelectField } from "../../../ui/select/select-field";
 import { formatEntryLabel, formatEntryValue, parseSettingInput, type SettingEntry } from "../domain/catalog";
 import { type SummaryCopy } from "../domain/summaries";
 import { PolicyConsentCheck } from "./overtime-attestation-panel";
+import { useSettingScopes } from "./use-setting-scopes";
 import s from "./settings-hub.module.css";
 
 const DOMAIN = "settings_change";
@@ -39,14 +40,12 @@ const firstWholeDay = (from: string) => kstDayIso(new Date(Date.parse(from) + 86
 
 export function PolicyEditSheet({
   entry,
-  scopeEntityId,
-  scopeLabel,
+  scopeEntityId = null,
   onSaved,
   onClose,
 }: {
   entry: SettingEntry;
   scopeEntityId?: string | null;
-  scopeLabel?: string;
   onSaved?: (saved: components["schemas"]["SettingChange"]) => void;
   onClose: () => void;
 }) {
@@ -56,6 +55,7 @@ export function PolicyEditSheet({
   const [note, setNote] = useState("");
   const [day, setDay] = useState("");
   const [badDay, setBadDay] = useState(false);
+  const { nameOf } = useSettingScopes(scopeEntityId !== null);
   const setup = useQuery(myAccessQuery).data?.phase === "SETUP";
   const [workerConsent, setWorkerConsent] = useState<string[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -156,7 +156,7 @@ export function PolicyEditSheet({
     <Composer
       open
       title={label}
-      subtitle={scopeLabel ?? t("settingsHub.workplace.tenantScope")}
+      subtitle={nameOf(scopeEntityId, entry)}
       action={{ kind: "settingPolicy", mode: "change" }}
       onClose={onClose}
       pending={save.isPending || preview.isPending}

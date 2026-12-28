@@ -31,6 +31,7 @@ import {
 } from "../domain/catalog";
 import type { SummaryCopy } from "../domain/summaries";
 import { ApprovalSettingsCard, ModuleOperationsCard, SettingsCard } from "./settings-cards";
+import { useSettingScopes } from "./use-setting-scopes";
 import s from "./settings-hub.module.css";
 import { joinLate } from "../../../lib/query";
 
@@ -74,8 +75,8 @@ export function SettingsHub() {
   );
 }
 
-type InspectState = { entry: SettingEntry; scopeEntityId: string | null; scopeLabel?: string };
-type EditState = { entry: SettingEntry; scopeEntityId: string | null; scopeLabel?: string };
+type InspectState = { entry: SettingEntry; scopeEntityId: string | null };
+type EditState = { entry: SettingEntry; scopeEntityId: string | null };
 
 export function SettingsHubView({
   rows,
@@ -125,6 +126,7 @@ export function SettingsHubView({
   const isCategorySection = section === "approvals" || section === "operations" || section === "privacy";
   const scope = inspecting ? inspecting.scopeEntityId : focus?.entity ?? null;
   const scoped = useQuery({ ...settingsForEntityQuery(scope), enabled: reading });
+  const { nameOf } = useSettingScopes(reading && scope !== null);
   const autoInspectEntry = !interactive || dismissedSection === section
     ? undefined
     : focus
@@ -148,11 +150,11 @@ export function SettingsHubView({
           <WorkplaceScopePanel
             selectedKey={activeInspect?.entry.key}
             initialScope={focus?.entity}
-            onInspect={(entry, scopeEntityId, scopeLabel) => {
+            onInspect={(entry, scopeEntityId) => {
               setDismissedSection(null);
-              setInspecting({ entry, scopeEntityId, scopeLabel });
+              setInspecting({ entry, scopeEntityId });
             }}
-            onEdit={(entry, scopeEntityId, scopeLabel) => setEditing({ entry, scopeEntityId, scopeLabel })}
+            onEdit={(entry, scopeEntityId) => setEditing({ entry, scopeEntityId })}
           />
         </Suspense>
       );
@@ -251,7 +253,7 @@ export function SettingsHubView({
               id: latestInspectedEntry.key,
               label: formatEntryLabel(latestInspectedEntry, settingsCopy),
               title: formatEntryLabel(latestInspectedEntry, settingsCopy),
-              meta: activeInspect?.scopeLabel ?? codeText(`settingsHub.layer.${latestInspectedEntry.source.layer}`, t("settingsHub.unknown")),
+              meta: section === "workplace" ? nameOf(scope, latestInspectedEntry) : codeText(`settingsHub.layer.${latestInspectedEntry.source.layer}`, t("settingsHub.unknown")),
               onClose: () => {
                 setInspecting(null);
                 setDismissedSection(section);
@@ -266,7 +268,6 @@ export function SettingsHubView({
                       setEditing({
                         entry: latestInspectedEntry,
                         scopeEntityId: activeInspect?.scopeEntityId ?? null,
-                        scopeLabel: activeInspect?.scopeLabel,
                       })
                     }
                   />
@@ -281,7 +282,6 @@ export function SettingsHubView({
             <PolicyEditSheet
               entry={editing.entry}
               scopeEntityId={editing.scopeEntityId}
-              scopeLabel={editing.scopeLabel}
               onSaved={(change) => setSavedChange({ entry: editing.entry, change })}
               onClose={() => setEditing(null)}
             />

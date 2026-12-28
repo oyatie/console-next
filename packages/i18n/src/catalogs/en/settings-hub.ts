@@ -95,6 +95,7 @@ export const enSettingsHub = {
   "settingsHub.operations.editAction": "Manage policies",
   "settingsHub.workplace.scopeLabel": "Policy scope",
   "settingsHub.workplace.tenantScope": "All (Tenant default)",
+  "settingsHub.workplace.oneScope": "One place or person",
   "settingsHub.workplace.selectPlaceholder": "Select scope",
   "settingsHub.workplace.override": "Override",
   "settingsHub.workplace.chainTitle": "Effective resolution chain",

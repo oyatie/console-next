@@ -251,6 +251,9 @@ test("a link to a planned change opens the setting at its scope, where only that
       key, kind: { type: "int", unit: "minutes", min: 0, max: 60 }, default: 0, value: 10, governance: "tenant", source: { layer: "tenant" }, chain: [], legal_basis: null,
       scheduled: searchParams.get("entity") === "site" ? scheduled : [above],
     }] } });
+    // The place has closed since: it keeps its name and is not offered to anybody choosing.
+    if (pathname.endsWith("/legal-entities")) return route.fulfill({ json: { items: [{ id: "entity", name: "Hanbit",
+      workplaces: [{ id: "site", current: { name: "Old site" }, closed_on: "2026-12-01" }] }] } });
     return route.fulfill({ json: { items: [] } });
   });
   try {
@@ -269,6 +272,18 @@ test("a link to a planned change opens the setting at its scope, where only that
     await expect(planned.getByText(line(15, "Colleague"), { exact: true })).toHaveCount(0);
     expect(cancelled).toEqual([`/api/v1/settings/${key}/planned/own/cancel`]);
     await expect(planned.getByText(line(20, "Head office"), { exact: true })).toBeVisible();
+
+    const change = page.getByRole("button", { name: t("settingsHub.policy.edit"), exact: true });
+    await change.click();
+    const sheet = page.getByRole("dialog", { name: t("settingsHub.key.attendance.late.grace_minutes") });
+    await expect(sheet).toContainText("Hanbit › Old site");
+    await expect(sheet).not.toContainText(t("settingsHub.workplace.tenantScope"));
+
+    // Somebody no list here names is one of many, never the whole company.
+    await page.goto(`${server.resolvedUrls!.local[0]}settings-test?section=workplace&key=${key}&entity=person`);
+    await change.click();
+    await expect(sheet).toContainText(t("settingsHub.workplace.oneScope"));
+    await expect(sheet).not.toContainText(t("settingsHub.workplace.tenantScope"));
   } finally {
     await page.unroute("**/api/v1/**");
   }
