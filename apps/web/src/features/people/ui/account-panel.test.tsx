@@ -22,7 +22,7 @@ vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true
 vi.mock("./binding-evidence", () => ({ BindingReviewChip: () => <span data-binding-review />, BindingEvidence: () => null }));
 vi.mock("./use-issue-code", () => ({ useIssueCode: () => ({ error: state.issueError }) }));
 vi.mock("./account-sign-in-id", () => ({ SignInId: () => null }));
-vi.mock("../../../lib/react/command", () => ({ useCommand: (opts: LinkCommand) => {
+vi.mock("../../../lib/react/command", async (original) => ({ ...await original<object>(), useCommand: (opts: LinkCommand) => {
   if (opts.invalidates.includes("/api/v1/employees")) state.command = opts;
   return { data: state.result, mutate: vi.fn() };
 } }));
