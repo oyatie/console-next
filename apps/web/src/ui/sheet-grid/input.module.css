@@ -1,7 +1,10 @@
 /* The focused cell's input (r3:records-01): unseen while the cell is only focused, the DS input once typing starts. */
 .cell { position: relative; }
 .catch { position: absolute; inset: 0; width: 100%; opacity: 0; }
-/* Beside a long option the input keeps room for its text, for Chromium puts each composed syllable of an input without any before the last. The option is cut at the end of the cell, whose own margin the narrowest column needs for both. Neither brings a width of its own: on a phone the columns are as wide as what they hold, and would move while somebody types. */
-.cell[data-editing] { padding: 0; }
-.cell > .edit { flex: 1; width: 0; min-width: calc(var(--space-6) * 3); padding-inline: var(--space-2) 0; }
-.cell[data-editing] > [role="listbox"] { flex: 1; width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The input has the whole cell, for Chromium puts each composed syllable of an input without room before the last. It brings no width of its own: on a phone the columns are as wide as what they hold, and would move while somebody types. */
+.cell[data-editing] { padding: 0; overflow: visible; }
+.cell > .edit { flex: 1; width: 0; min-width: calc(var(--space-6) * 3); padding-inline: var(--space-2) 0; clip-path: inset(0); }
+/* The options lie over the rows and under the head; above the cell they may cover the head, for there is no other place. The one shown takes the presses of the whole line, its edge and its count too. */
+.cell > .options { position: absolute; z-index: 1; top: 100%; width: max-content; padding: var(--space-1) var(--space-2); overflow: visible; color: var(--ink); white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.cell > .options[data-up] { z-index: 3; top: auto; bottom: 100%; }
+.options > [role="option"]::after { content: ""; position: absolute; inset: -1px; }

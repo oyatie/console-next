@@ -242,7 +242,7 @@ test("Korean typed beside a long option of a narrow column is kept as it was typ
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test("a long option ends with its cell: a press on the next cell saves what was typed and goes there, and the open cell passes under the head", async () => {
+test("beside a long option a press on the next cell saves what was typed and goes there, and the open cell passes under the head", async () => {
   const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
   await page.setViewportSize({ width: 820, height: 240 });
   await show("unit", "team", "sex");
