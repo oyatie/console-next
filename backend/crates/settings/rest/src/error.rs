@@ -79,6 +79,7 @@ impl IntoResponse for ApiError {
                 Ok(value) => value,
                 Err(error) => return Self::from(error).into_response(),
             };
+            body["error"]["details"] = json!({ "earliest_effective_from": earliest });
             body["error"]["earliest_effective_from"] = json!(earliest);
         }
         if let Some(field) = self.error.field {
@@ -119,6 +120,10 @@ mod tests {
             if status == StatusCode::CONFLICT {
                 assert_eq!(
                     body["error"]["earliest_effective_from"],
+                    "2026-11-05T03:31:02.238349Z"
+                );
+                assert_eq!(
+                    body["error"]["details"]["earliest_effective_from"],
                     "2026-11-05T03:31:02.238349Z"
                 );
             } else {

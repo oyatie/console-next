@@ -63,6 +63,11 @@ responses:
                   type: string
                 earliest_effective_from:
                   $ref: '#/components/schemas/Timestamp'
+                details:
+                  type: object
+                  properties:
+                    earliest_effective_from:
+                      $ref: '#/components/schemas/Timestamp'
                 current_version:
                   allOf: [{$ref: '#/components/schemas/SettingVersionId'}]
                   nullable: true
@@ -85,6 +90,11 @@ responses:
                   type: string
                 earliest_effective_from:
                   $ref: '#/components/schemas/Timestamp'
+                details:
+                  type: object
+                  properties:
+                    earliest_effective_from:
+                      $ref: '#/components/schemas/Timestamp'
                 errors:
                   type: array
                   items:
