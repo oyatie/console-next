@@ -33,7 +33,6 @@ async fn an_answer_holds_as_long_as_its_reason_can(pool: PgPool) {
     ];
     let people = uninsured(&desk, run, &reasons.map(|(reason, _)| reason)).await;
     let (_, short) = people[6];
-    dates(&pool, short, None, Some("2026-06-10")).await;
     desk.calculate(run).await;
     let asked = open(&desk, run).await;
     for (reason, _) in reasons {
