@@ -319,6 +319,13 @@ test("a corrected insurance number goes alone, on the newest change, beside what
   const row = (insurer: string) => dialog.getByRole("group", { name: label(INSURER, insurer), exact: true });
   await row("NHIS").waitFor();
   await row("EI").getByRole("textbox", { name: new RegExp(`^${t("workplace.field.mgmtNo")}`) }).fill("12345678909");
+  // Dated before the record it corrects, the change ends where that record starts, and the form says so.
+  const from = dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) });
+  const until = dialog.getByText(t("workplace.edit.insuranceUntil", { date: fmtDate("2026-01-01") }), { exact: true });
+  await from.fill("2025-12-01");
+  await until.waitFor();
+  await from.fill("2026-04-01");
+  await until.waitFor({ state: "detached" });
   await saveButton.click();
   await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
   expect(await page.evaluate(() => (window as unknown as { savedInsurance?: unknown }).savedInsurance)).toEqual({

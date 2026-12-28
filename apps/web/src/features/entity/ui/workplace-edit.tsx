@@ -20,7 +20,7 @@ import { toAddr, toKr } from "../domain/record-values";
 import { InfoField, type InfoDraft, type InfoKey } from "./workplace-edit-fields";
 import { INFO_LABEL } from "../present";
 import { PathNote } from "../../../ui/record-actions/record-actions";
-import { changedRows, insuranceProblems, insurerChange, recordedRows, type WorkplaceDraft } from "../domain/workplace";
+import { changedRows, insuranceProblems, insurerChange, reachesUntil, recordedRows, type WorkplaceDraft } from "../domain/workplace";
 import { editedState } from "../domain/workplace-change";
 import { InsuranceFields } from "./insurance-fields";
 
@@ -86,7 +86,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   const [ins, setIns] = useState<Pick<WorkplaceDraft, "insurance" | "rows">>({ insurance: "PER_INSURER", rows: before });
   const [from, setFrom] = useState("");
   const [reason, setReason] = useState<string | null>(null);
-  const changed = changedRows(before, ins);
+  const changed = changedRows(before, ins, from, w.insurance_scheduled);
   const problems = insuranceProblems({ ...ins, rows: changed }, true);
   const contact = Boolean(base && info && JSON.stringify({ ...info, mail_address: info.mail_address ?? null }) !== JSON.stringify({ ...base, mail_address: base.mail_address ?? null }));
   // The insurance revision is a requested path: where the server does not serve it, the numbers are not offered as
@@ -103,7 +103,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
       };
       // Insurance first: when it cannot be recorded, nothing else is half-saved.
       if (insured)
-        await reviseInsurance(stepKey(key, 1), w.id, { ...dated, expected_version: w.insurance_version ?? 0, insurers: changed.map((r) => insurerChange(before, r)) }).catch((x: unknown) => {
+        await reviseInsurance(stepKey(key, 1), w.id, { ...dated, expected_version: w.insurance_version ?? 0, insurers: changed.map((r) => insurerChange(before, r, from)) }).catch((x: unknown) => {
           if (unserved(x)) setInsuranceUnserved(true);
           throw x;
         });
@@ -118,6 +118,8 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   });
   const valid = name.trim() !== "" && !lacksDistrict(d.mail) && !(phone && !phoneE164(phone)) && !(d.fax && !phoneE164(d.fax)) && !(email && !validEmail(email)) && (d.openedOn !== "" || (field !== "openedOn" && !base?.opened_on)) && (field !== "insurance" || insuranceUnserved || Object.keys(problems).length === 0);
   const ready = (contact || insured) && valid && (asEntered || (from !== "" && reason !== null)) && (asEntered || !openedFixed || reason === "ENTRY_CORRECTION");
+  const until = insured ? reachesUntil(changed, from) : undefined;
+  const note = !(contact || insured) ? t("entity.edit.nothing") : until && t("workplace.edit.insuranceUntil", { date: fmtDate(until) });
   const saveLabel = t(firstEntry ? "composer.verb.enter" : "entity.edit.save");
   return (
     <Dialog open title={t("uiRecordActions.of", { field: field === "insurance" ? t("workplace.field.insurance") : INFO_LABEL[field](), verb: t(clear ? "uiRecordActions.end.clear" : firstEntry ? "composer.verb.enter" : field === "openedOn" ? "uiRecordVerbs.verb.correct" : "uiRecordActions.edit") })} onClose={onClose}>
@@ -138,7 +140,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
             <ChoiceField label={t("entity.edit.reason")} required options={REASONS.map((r) => ({ value: r, label: t(`workplace.reason.${r}`) }))} value={reason} onChange={setReason} />
           </div>
         )}
-        {!(contact || insured) && <p className="muted">{t("entity.edit.nothing")}</p>}
+        {note && <p className="muted">{note}</p>}
         {openedFixed && !asEntered && reason !== "ENTRY_CORRECTION" && <p className="notice">{t("entityOps.info.openedIsCorrection")}</p>}
         <PathNote path={firstEntry ? props.setup ? "setup" : "revision" : field === "openedOn" ? "correction" : props.setup ? "setup" : openedFixed ? "correction" : "revision"} />
         {!unserved(save.error) && <EntityError error={save.error} />}

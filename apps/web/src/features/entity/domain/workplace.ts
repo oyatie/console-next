@@ -10,8 +10,8 @@ export const INSURERS: readonly Insurer[] = ["NPS", "NHIS", "EI", "IACI"];
  * (a to-do, no clock), established with numbers now, not yet, or different per insurer.
  */
 export const INSURANCE_CHOICES: readonly InsuranceShortcut[] = ["ALL_ESTABLISHED_NUMBERS_LATER", "ALL_ESTABLISHED_NOW", "NONE_YET", "PER_INSURER"];
-/** `code`: the NHIS branch office, picked from the insurance-branch list (NHIS rows only). */
-export type InsuranceRow = { insurer: Insurer; status: InsuranceStatus | null; mgmtNo: string; establishedOn: string; code?: CodeRef | null };
+/** `code`: the NHIS branch office, picked from the insurance-branch list (NHIS rows only). `since`: from when the record it was read from applies. */
+export type InsuranceRow = { insurer: Insurer; status: InsuranceStatus | null; mgmtNo: string; establishedOn: string; code?: CodeRef | null; since?: string };
 /**
  * How the workplace is registered for VAT: its own new certificate, a certificate already entered for this entity
  * that no workplace holds yet (the first certificate), a sub-workplace of a unit-taxation registration, or later.
@@ -128,8 +128,9 @@ export const insurers = (d: Pick<WorkplaceDraft, "insurance" | "rows">): Insurer
  */
 export const recordedRows = (insurance: readonly InsuranceRelation[]): InsuranceRow[] =>
   INSURERS.map((insurer) => {
-    const r = insurance.find((x) => x.insurer === insurer && x.status !== "ENDED");
-    return { insurer, status: r?.status ?? null, mgmtNo: r?.mgmt_no?.value ?? "", establishedOn: r?.established_on ?? "" };
+    const r = insurance.find((x) => x.insurer === insurer);
+    const now = r?.status === "ENDED" ? undefined : r;
+    return { insurer, status: now?.status ?? null, mgmtNo: now?.mgmt_no?.value ?? "", establishedOn: now?.established_on ?? "", since: r?.effective_from };
   });
 
 /** What the form asks of a row, as the server names it. */
@@ -140,20 +141,29 @@ const asked = (r: InsuranceRow): Partial<InsurerInput> => ({
 });
 const stood = (before: readonly InsuranceRow[], r: InsuranceRow) => asked(before.find((b) => b.insurer === r.insurer)!);
 
-/** The rows an edit changed. "All established, numbers later" leaves alone an insurer that has its number. */
-export const changedRows = (before: readonly InsuranceRow[], d: Pick<WorkplaceDraft, "insurance" | "rows">): InsuranceRow[] =>
+/** The rows an edit changed. "All established, numbers later" leaves alone an insurer that has its number, or has it by the day the change starts. */
+export const changedRows = (before: readonly InsuranceRow[], d: Pick<WorkplaceDraft, "insurance" | "rows">, from = "", planned: readonly InsuranceRelation[] = []): InsuranceRow[] =>
   rowsFor(d).filter((r) => {
     const was = stood(before, r);
-    return JSON.stringify(asked(r)) !== JSON.stringify(was) && !(d.insurance === "ALL_ESTABLISHED_NUMBERS_LATER" && was.status === "ESTABLISHED");
+    const numbered = was.status === "ESTABLISHED" || planned.some((p) => p.insurer === r.insurer && p.status === "ESTABLISHED" && p.effective_from <= from);
+    return JSON.stringify(asked(r)) !== JSON.stringify(was) && !(d.insurance === "ALL_ESTABLISHED_NUMBERS_LATER" && numbered);
   });
 
+/** The day until which an edit from `from` reaches: from then on a later record of a changed row already applies. */
+export const reachesUntil = (changed: readonly InsuranceRow[], from: string) =>
+  changed.reduce<string | undefined>((a, r) => (from && r.since && from < r.since && (!a || a < r.since) ? r.since : a), undefined);
+
 /**
- * A changed row as the server takes it: its status and what the edit changed. The rest stays as it stands on the day the
- * change starts, so a planned number is never set back to today's.
+ * A changed row as the server takes it: what the edit changed. The rest stays as it stands on the day the change starts, so
+ * a planned number is never set back to today's. "Established" is always named: over an insurance that ended by then the
+ * server refuses it, and never keeps half a row. Before the record the edit was read from, the page does not know what
+ * stands: there everything is named.
  */
-export function insurerChange(before: readonly InsuranceRow[], r: InsuranceRow): InsurerInput {
+export function insurerChange(before: readonly InsuranceRow[], r: InsuranceRow, from: string): InsurerInput {
   const was = new Map(Object.entries(stood(before, r)));
-  return { insurer: r.insurer, ...Object.fromEntries(Object.entries(asked(r)).filter(([k, v]) => k === "status" || v !== was.get(k))) };
+  const whole = Object.entries(asked(r));
+  const named = reachesUntil([r], from) ? whole : whole.filter(([k, v]) => v !== was.get(k) || v === "ESTABLISHED");
+  return { insurer: r.insurer, ...Object.fromEntries(named) };
 }
 
 const rowCode = (r: InsuranceRow): Partial<InsurerInput> => (r.code && r.insurer === "NHIS" ? { nhis_branch_office_code: r.code.code } : {});
