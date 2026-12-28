@@ -38,6 +38,8 @@ test("an assertion already being verified completes sign-in exactly once", tags,
   });
   await Promise.all([page.waitForRequest(finish), button.click()]);
   await expect(button).toBeDisabled();
+  // The application marks its history entry as it signs somebody in: the same address, so no new visit to this page.
+  await page.evaluate(() => History.prototype.replaceState.call(history, history.state, ""));
   await passkeyLogin(page);
   await expectSignedIn(page);
   expect(assertions).toBe(1);
