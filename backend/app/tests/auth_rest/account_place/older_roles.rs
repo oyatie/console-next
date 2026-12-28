@@ -86,13 +86,21 @@ async fn a_login_with_an_older_role_waits_for_who_manages_every_account(pool: Pg
     let (status, body) = f.call(&mut local, ROUTES[0].0, login).await;
     assert!(status.is_success(), "{status} {body}");
 
-    // The ops account holds everything.
-    let mut ops = f.manager(None).await;
+    // The ops account holds everything, by its flag and its title: it needs no grant.
+    let id = f.login(None).await;
     f.run(
-        "UPDATE users SET is_tenant_ops = true WHERE org_id = $1 AND id = $2",
-        &[*ops.id.as_uuid()],
+        "UPDATE users SET is_tenant_ops = true, roles = '{SUPER_ADMIN}' WHERE org_id = $1 AND id = $2",
+        &[id],
     )
     .await;
+    let id = UserId::from_uuid(id);
+    let (token, key, credential) = passkey_session_with_key(&f.service, &f.pool, id).await;
+    let mut ops = Manager {
+        id,
+        token,
+        key,
+        credential,
+    };
     let (status, body) = f.call(&mut ops, ROUTES[1].0, logins[1].0).await;
     assert!(status.is_success(), "{status} {body}");
 }
