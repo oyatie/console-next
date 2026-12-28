@@ -8,7 +8,7 @@ use sqlx::{Postgres, Transaction};
 
 use super::types::EmployeeExitCaseResponse;
 use crate::HrError;
-use crate::lifecycle::title_reason::validate_reason_code;
+use crate::lifecycle::title_reason::{recorded_reason, validate_reason_code};
 
 /// The trimmed code, or `None`; 422 `reason_code_invalid` /
 /// `reason_note_required` keep their codes.
@@ -71,12 +71,10 @@ pub(super) async fn confirmation_reason(
             )
         }
     })?;
-    validate_reason_code(
-        tx.as_mut(),
-        org,
-        ReasonDomain::ExitReason,
-        code.trim(),
-        Some(&context.site_manager_note),
-    )
-    .await
+    let (tx, code) = (tx.as_mut(), code.trim());
+    let note = Some(context.site_manager_note.as_str());
+    if stored.as_deref() == Some(code) {
+        return recorded_reason(tx, org, ReasonDomain::ExitReason, code, note).await;
+    }
+    validate_reason_code(tx, org, ReasonDomain::ExitReason, code, note).await
 }

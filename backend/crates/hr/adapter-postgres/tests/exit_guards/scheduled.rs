@@ -52,9 +52,12 @@ async fn scheduled_exit_rechecks_new_work_injury_and_fails_closed_without_a_case
     assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM audit_events WHERE org_id=$1 AND action='employee.lifecycle.apply_failed'").bind(w.org).fetch_one(&pool).await.unwrap(),2);
 }
 
-/// The company retires its own reason, or asks for a note with it, after the exit was confirmed with it.
+/// The company retires its own reason, or asks for a note with it, after somebody was reported with it: before
+/// one exit is confirmed, and before the other takes effect.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_reason_retired_after_confirming_still_takes_effect_on_the_date(pool: PgPool) {
+async fn a_reason_retired_since_the_report_stops_neither_the_confirmation_nor_the_date(
+    pool: PgPool,
+) {
     let w = live(&pool).await;
     let on = (time::OffsetDateTime::now_utc() + Duration::hours(9)).date() + Duration::days(20);
     let own = format!("T_{:X}", Uuid::new_v4().simple());
@@ -65,11 +68,10 @@ async fn a_reason_retired_after_confirming_still_takes_effect_on_the_date(pool: 
         .execute(&pool)
         .await
         .unwrap();
-    let c = report(&w, w.in_a, Some(&own), &on.to_string())
-        .await
-        .unwrap();
-    let c = confirm(&w, &c, json!({})).await.unwrap();
-    assert_eq!(c["exit_event_state"], "SCHEDULED");
+    let day = on.to_string();
+    let first = report(&w, w.in_a, Some(&own), &day).await.unwrap();
+    let second = report(&w, w.in_b, Some(&own), &day).await.unwrap();
+    confirm(&w, &first, json!({})).await.unwrap();
     sqlx::query(
         "UPDATE reason_codes SET active=false,requires_note=true WHERE org_id=$1 AND code=$2",
     )
@@ -78,13 +80,16 @@ async fn a_reason_retired_after_confirming_still_takes_effect_on_the_date(pool: 
     .execute(&pool)
     .await
     .unwrap();
+    confirm(&w, &second, json!({})).await.unwrap();
     w.hr.apply_due(on.next_day().unwrap()).await.unwrap();
-    let left: String = sqlx::query_scalar("SELECT employment_status FROM employees WHERE id=$1")
-        .bind(w.in_a)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(left, "EXITED");
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM employees WHERE id = ANY($1) AND employment_status='EXITED'",
+    )
+    .bind([w.in_a, w.in_b].as_slice())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 2);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
