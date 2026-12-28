@@ -43,8 +43,8 @@ const OPEN_AGAIN: &str = "UPDATE users u SET is_active = true
        AND NOT EXISTS (SELECT 1 FROM audit_events later WHERE later.org_id = a.org_id AND later.target_type = 'user'
              AND later.target_id = a.target_id AND later.action = 'user.deactivate' AND later.occurred_at > a.occurred_at))";
 
-/// Give back what the exit confirmed at `confirmed_at` ended for the account of `employee`: its roles get the end they
-/// had before, and a login it closed opens again. The passkeys are gone, so the person signs in anew with a new code.
+/// Give back what the exit confirmed at `confirmed_at` ended for the person behind `employee`, also when another job of
+/// theirs carries the login: its roles get the end they had before, and a login it closed opens again. The passkeys are gone, so the person signs in anew with a new code.
 /// The ops account does not come back by itself: another holder names its holders.
 ///
 /// # Errors
@@ -57,19 +57,34 @@ pub async fn give_back_access(
     actor: UserId,
     now: Timestamp,
 ) -> Result<Vec<AuditEvent>, KernelError> {
-    let account: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM users WHERE org_id = $1 AND employee_id = $2 FOR NO KEY UPDATE",
+    let accounts: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM users
+          WHERE org_id = $1 AND (employee_id = $2 OR employee_id IN (SELECT job FROM person_jobs($1, $2)))
+          ORDER BY id FOR NO KEY UPDATE",
     )
     .bind(org.as_uuid())
     .bind(employee)
-    .fetch_optional(tx.as_mut())
+    .fetch_all(tx.as_mut())
     .await
     .map_err(db)?;
-    let Some(account) = account else {
-        return Ok(Vec::new());
-    };
     // The case is stamped by the database's clock and a receipt by this server's.
     let since = confirmed_at - time::Duration::minutes(5);
+    let mut events = Vec::new();
+    for account in accounts {
+        events.extend(open_account(tx, org, employee, account, since, actor, now).await?);
+    }
+    Ok(events)
+}
+
+async fn open_account(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    employee: Uuid,
+    account: Uuid,
+    since: Timestamp,
+    actor: UserId,
+    now: Timestamp,
+) -> Result<Vec<AuditEvent>, KernelError> {
     let grants: Vec<Uuid> = sqlx::query_scalar(GIVE_BACK)
         .bind(org.as_uuid())
         .bind(account)

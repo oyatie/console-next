@@ -8,7 +8,7 @@ use console_kernel_core::rfc3339;
 use console_platform_authz::Principal;
 use console_platform_authz::access::{
     AccessEngineError, AccessSlice, Domain, Enforcement, Level, NodePath, action_group,
-    cedar::BULK_APPOINTMENT, load_access_subject, load_tenant_phase,
+    cedar::BULK_APPOINTMENT, load_access_subject, load_tenant_phase, only_hands_over_tx, work_day,
 };
 use console_platform_authz::cedar_pbac::actions::certificates::SETTINGS_MANAGE;
 use console_platform_db::with_org_conn;
@@ -228,22 +228,27 @@ pub(crate) async fn ops_in_tx(
     }))
 }
 
-/// Who can be named beside the only holder: the same conditions as the command asks.
+/// Who can be named beside the only holder: the same conditions as the command asks, which lets a holder who has left
+/// name somebody with roles too.
 async fn ops_candidates_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
+    actor: Uuid,
 ) -> AccessResult<Vec<Value>> {
+    let today = work_day(OffsetDateTime::now_utc());
+    let hands_over = only_hands_over_tx(tx, *org.as_uuid(), actor, today).await?;
     let rows: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
         "SELECT u.id, u.display_name, s.login || '@' || o.slug
            FROM person_accounts_current u JOIN organizations o ON o.id = u.org_id
            LEFT JOIN user_sign_in_ids s ON s.org_id = u.org_id AND s.user_id = u.id AND s.retired_at IS NULL
           WHERE u.org_id = $1 AND u.is_active AND NOT u.is_tenant_ops
             AND EXISTS (SELECT 1 FROM auth_webauthn_credentials c WHERE c.user_id = u.id)
-            AND NOT EXISTS (SELECT 1 FROM access_grants g WHERE g.org_id = u.org_id AND g.account_id = u.id
-                  AND g.status <> 'REVOKED' AND (g.valid_to IS NULL OR g.valid_to > clock_timestamp()))
+            AND ($2 OR NOT EXISTS (SELECT 1 FROM access_grants g WHERE g.org_id = u.org_id AND g.account_id = u.id
+                  AND g.status <> 'REVOKED' AND (g.valid_to IS NULL OR g.valid_to > clock_timestamp())))
           ORDER BY u.display_name, u.id",
     )
     .bind(org.as_uuid())
+    .bind(hands_over)
     .fetch_all(tx.as_mut())
     .await?;
     Ok(rows
@@ -260,7 +265,8 @@ pub async fn ops(s: &AccessService, p: Principal) -> AccessResult<Value> {
         Box::pin(async move {
             let mut out = ops_in_tx(tx, p.org_id).await?;
             if p.is_tenant_ops && out["holders"].as_array().is_some_and(|all| all.len() < 2) {
-                out["candidates"] = json!(ops_candidates_in_tx(tx, p.org_id).await?);
+                out["candidates"] =
+                    json!(ops_candidates_in_tx(tx, p.org_id, *p.user_id.as_uuid()).await?);
             }
             Ok(out)
         })
