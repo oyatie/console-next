@@ -36,6 +36,7 @@ pub(crate) mod own_days;
 mod own_decisions;
 pub(crate) mod own_month;
 pub use own_month::open_shift;
+mod person_month;
 mod preview_week;
 mod punch_import;
 pub(crate) mod roster;

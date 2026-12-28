@@ -142,8 +142,7 @@ pub(crate) async fn judge(
             Some(p) => {
                 let threshold = settings.for_entity(p.legal_entity_id)?.long_span_minutes;
                 long_span_minutes = Some(threshold);
-                let refs = u.layers_for(p);
-                let (_, plan) = u.day(p, &refs, date);
+                let (_, plan) = u.day(p, &u.layers_for(p), date);
                 let resolved = if void {
                     Ok((EntryKind::Void, Vec::new(), None))
                 } else if let Some(d) = cell.hours {
