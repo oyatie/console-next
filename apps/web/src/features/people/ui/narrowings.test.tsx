@@ -2,7 +2,7 @@
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
-import { narrowings } from "./roster-narrowed";
+import { narrowings } from "./narrowings";
 
 beforeAll(() => loadCatalog("ko"));
 
