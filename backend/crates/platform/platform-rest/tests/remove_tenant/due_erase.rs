@@ -41,7 +41,7 @@ async fn listed(service: &Router, token: &str, org: Uuid) -> Value {
 /// Failed erasures from before this version are not carried out unannounced after the update.
 #[sqlx::test(migrations = false)]
 async fn an_erasure_due_before_the_update_waits_for_a_new_approval(owner: PgPool) {
-    const THIS: i64 = 20261228010500000;
+    const THIS: i64 = 20261224060200000;
     let migrator = &console_platform_test_support::MIGRATOR;
     let before = migrator
         .iter()
