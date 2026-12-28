@@ -10,7 +10,7 @@ import { InviteSheet } from "./account-invite-sheet";
 
 const view = vi.hoisted(() => ({
   cursor: 0, reads: 0, nonEmployee: false, name: "", login: null as string | null,
-  who: false, existing: false, checking: false, body: false, buttons: [] as Parameters<typeof Button>[0][], mutate: vi.fn(),
+  tenant: false, who: false, existing: false, checking: false, body: false, buttons: [] as Parameters<typeof Button>[0][], mutate: vi.fn(),
 }));
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
@@ -27,6 +27,8 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: () => view.reads++ === 2
   ? { data: { items: view.existing ? [{ id: "account", employee_id: "person" }] : [] }, isFetching: view.checking }
   : { data: { items: [] }, isFetching: false } }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ mutate: view.mutate }) }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (_feature: string, scope?: string) => scope !== "tenant" || view.tenant }));
+vi.mock("../../../reference/authz/ui/use-invite-roles-slot", () => ({ useInviteWithRolesSlot: () => () => <></> }));
 vi.mock("./use-focus-invalid", () => ({ useFocusInvalid: () => [{ current: null }, vi.fn()] }));
 vi.mock("./use-issue-code", () => ({ useIssueCode: () => ({}) }));
 // The record link needs a router; the fields around it are what these tests read.
@@ -37,7 +39,7 @@ vi.mock("../../../ui/button/button", async (original) => {
   return { ...actual, Button: (p: Parameters<typeof Button>[0]) => { view.buttons.push(p); return <actual.Button {...p} />; } };
 });
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { view.cursor = 0; view.reads = 0; view.nonEmployee = false; view.name = ""; view.login = null; view.who = false; view.existing = false; view.checking = false; view.body = false; view.buttons = []; view.mutate.mockClear(); });
+beforeEach(() => { view.cursor = 0; view.reads = 0; view.tenant = false; view.nonEmployee = false; view.name = ""; view.login = null; view.who = false; view.existing = false; view.checking = false; view.body = false; view.buttons = []; view.mutate.mockClear(); });
 const input = () => ({ created: false, nonEmployee: false, who: true, name: "Hong", login: "hong", existing: false, checking: false });
 test.each([
   [{ who: false, name: "" }, "accounts.invite.pickWho"],
@@ -89,4 +91,11 @@ test("a re-check of an account already found draws no line above its alert, so i
   const html = renderToStaticMarkup(<InviteSheet onClose={vi.fn()} onIssued={vi.fn()} onOpenAccount={vi.fn()} />);
   expect(html).toContain(`role="alert">${t("accounts.invite.exists")}`);
   expect(html).not.toContain(t("accounts.invite.checking"));
+});
+test.each([true, false])("a role comes with an invite only from whoever manages access in the whole company (%s)", (tenant) => {
+  view.tenant = tenant; view.body = true;
+  const html = renderToStaticMarkup(<InviteSheet onClose={vi.fn()} onIssued={vi.fn()} onOpenAccount={vi.fn()} />);
+  expect(html.includes(t("accounts.invite.addRoles"))).toBe(tenant);
+  // The others are told who can.
+  expect(html.includes(t("accounts.invite.rolesBy"))).toBe(!tenant);
 });

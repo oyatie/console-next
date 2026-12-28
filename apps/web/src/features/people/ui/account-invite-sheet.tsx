@@ -15,6 +15,7 @@ import { useCommand } from "../../../lib/react/command";
 import { get } from "../../../lib/query";
 import { EMPLOYEE_STATUS, label } from "../../../lib/labels";
 import { PasskeyError } from "../../../lib/react/passkey-error";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { useInviteWithRolesSlot } from "../../../reference/authz/ui/use-invite-roles-slot";
 import { createAccount, employeeQuery } from "../api";
 import { useFocusInvalid } from "./use-focus-invalid";
@@ -68,7 +69,10 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
   const loginError = loginValue.trim() ? loginProblem(loginValue) : null;
   const domain = useQuery(get("/api/v1/users/me")).data?.sign_in_id?.split("@")[1];
 
-  const renderInviteWithRoles = useInviteWithRolesSlot();
+  // Roles come with an invite only from whoever manages access in the whole company; the server refuses the others.
+  const withRoles = useInviteWithRolesSlot();
+  const can = useCan();
+  const renderInviteWithRoles = can("user_manage", "tenant") ? withRoles : null;
   // The account, once created: a failed code issue then retries only the issue, never the creation.
   const [created, setCreated] = useState<{ id: string; name: string; signInId?: string | null } | null>(null);
   const [grantingRoles, setGrantingRoles] = useState(false);
@@ -128,6 +132,7 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
               {t(grantingRoles ? "accounts.invite.removeRoles" : "accounts.invite.addRoles")}
             </Button>
           )}
+          {withRoles && !renderInviteWithRoles && can("user_manage") && <Muted>{t("accounts.invite.rolesBy")}</Muted>}
         </div>
         {/* A re-check while the alert is shown draws no line above it, so the alert's button stays where it was. */}
         {who && linked.isFetching && !existing && <span className="muted" role="status">{t("accounts.invite.checking")}</span>}

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { useCard } from "./use-card";
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [] } }) }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => false }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useMayInvite: () => true, useCan: () => () => false }));
 
 test("an unplaced card never uses a physical site as its statutory workplace", () => {
   function Card() {
