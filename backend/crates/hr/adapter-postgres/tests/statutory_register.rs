@@ -15,22 +15,7 @@ use sqlx::PgPool;
 use std::collections::BTreeSet;
 use support::principal;
 use uuid::Uuid;
-use world::{World, register, world};
-
-/// Runs `sql` with the org, `id` and `values` bound, past the writers' own triggers.
-async fn plant(pool: &PgPool, w: &World, sql: &'static str, id: Uuid, values: &[&str]) {
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("SET LOCAL session_replication_role = replica")
-        .execute(tx.as_mut())
-        .await
-        .unwrap();
-    let mut q = sqlx::query(sql).bind(w.tenant.org).bind(id);
-    for value in values {
-        q = q.bind(*value);
-    }
-    q.execute(tx.as_mut()).await.unwrap();
-    tx.commit().await.unwrap();
-}
+use world::{World, plant, register, world};
 
 /// One more person of the world's workplace; an empty `number` is none.
 async fn colleague(pool: &PgPool, w: &World, number: &str) -> Uuid {
