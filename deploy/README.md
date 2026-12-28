@@ -83,6 +83,25 @@ The [plugin's S3 contract](https://cloudnative-pg.io/plugin-barman-cloud/docs/ob
 
 Run 40331122022 failed before database reconciliation: its `platform` condition reported `ServiceAccount/argo-rollouts namespace not specified`. The generator now applies explicit namespaces to upstream manifests, including the policy-controller PDB. The database bootstrap also provisions the dormant, non-login `console_auth_cmd` required by migration 0232; no credential or membership activates it. Render tests cover both overlays and migration grantees.
 
+### Old audit rows and the log they write
+
+Once a day the worker empties the personal fields of audit rows whose retention has passed: 500 rows of each company every 30 seconds. A company with one million such rows takes about 17 hours.
+
+Emptying a row writes it anew into every index of the table, so the log grows far more than the rows. Measured on a table of 1.5 million rows with full page images:
+
+| Rows between two checkpoints | Log written | Compressed (zstd level 1) | One million rows, compressed |
+| --- | --- | --- | --- |
+| 5,000 (the worker's pace, a checkpoint every 5 minutes) | 155 MB | 102 MB | about 20 GB |
+| 50,000 (ten times that pace) | 604 MB | 290 MB | about 6 GB |
+
+Every backup repository holds that log for as long as it keeps WAL. A slower pace costs more, because each checkpoint starts the full page images again. The rows are already emptied in the order they lie on disk; the pages written again belong to the indexes.
+
+A company with more than 200,000 due rows, about 4 GB compressed, is started by a person who has seen this figure. The worker does not hold such a company back yet, so count its rows before its retention is shortened. With `app.current_org` set to the company, once for `audit.access_log.retention` and once for `audit.permission_change.retention`:
+
+```sql
+SELECT count(*) FROM audit_rows_due('audit.access_log.retention', 200001);
+```
+
 ## Local and verifier checks
 
 ```sh
