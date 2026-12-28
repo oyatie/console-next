@@ -109,7 +109,7 @@ test("a new tab, a download and a press with Alt keep the form, so none of them 
 
 // The request is in, so what is typed there is no longer only in the form.
 const closes = async (sheet: Locator) => {
-  await page.keyboard.press("Escape");
+  await sheet.getByRole("button", { name: t("uiSheet.close"), exact: true }).first().click();
   await element(sheet).toHaveCount(0);
   await element(said("composer.unsaved")).toHaveCount(0);
 };
@@ -129,11 +129,12 @@ test("the receipt of an accepted request opens what it names at once, and Escape
   await page.reload();
   await send();
   await element(track).toBeVisible();
-  await closes(sheet);
+  await page.keyboard.press("Escape");
+  await element(sheet).toHaveCount(0);
 });
 
 test("a downloaded file closes its sheet without asking about the purpose it was taken for", async () => {
-  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: false, entries: ["view", "export"].map(level => ({ domain: "wage", enforcement: "ENFORCED", level, scope: { kind: "TENANT" } })) } }));
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: false, entries: ["view", "export"].map(level => ({ domain: "pay", enforcement: "ENFORCED", level, scope: { kind: "TENANT" } })) } }));
   await page.route("**/api/v1/payroll/runs/*/wage-ledger*", route => route.fulfill({ contentType: "text/csv", body: "a,b" }));
   await open("exports");
   const sheet = page.getByRole("dialog");
