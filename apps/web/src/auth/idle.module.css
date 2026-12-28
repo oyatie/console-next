@@ -9,13 +9,3 @@
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
 }
-
-/* The lock while the file of its dialog is out of reach. */
-.offline {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  padding: var(--space-4);
-  text-align: center;
-}

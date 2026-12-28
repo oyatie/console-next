@@ -11,7 +11,7 @@ import { Banner } from "../ui/banner/banner";
 import { Button } from "../ui/button/button";
 import { confirmSession, holdPage, IDLE_KEY, idleCutoff, lastActive, noAnswer, WARN_LEAD_MS } from "./idle";
 import s from "./idle.module.css";
-import "../shell/session-lock.module.css";
+import lock from "../shell/session-lock.module.css";
 
 type DialogProps = { onCodeSignIn: () => void };
 let dialog: ComponentType<DialogProps> | null = null;
@@ -25,7 +25,7 @@ const INPUT = ["pointerdown", "keydown", "touchstart"] as const;
 /** Out of reach. The title goes too: it can name the record behind, and the route names the tab again afterwards. */
 function Offline() {
   useLayoutEffect(() => { document.title = t("app.name"); }, []);
-  return createPortal(<div><p className={s.offline} role="alert" data-session-lock>{t("idle.reauth.offline")}</p></div>, document.body);
+  return createPortal(<div><p className={lock.offline} role="alert" data-session-lock>{t("idle.reauth.offline")}</p></div>, document.body);
 }
 
 /** The dialog, or the reason why it cannot come yet. The page is never loaded anew here: it holds what was typed. */
