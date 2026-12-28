@@ -42530,6 +42530,7 @@ components:
           - grant_notice
           - account_security
           - account_binding_review
+          - login_code_failed
           - payroll_sole_holder_review
           - bank_account_sole_holder_review
           - setup_entity
