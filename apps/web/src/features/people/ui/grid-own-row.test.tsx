@@ -5,7 +5,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { GridDone } from "./grid-done";
 import { GridPreview } from "./grid-preview";
 
-vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a> }));
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 beforeAll(() => loadCatalog("ko"));
 
 const HELD = { employee_id: "me", name: null, employee_number: null, outcome: "REFUSED", code: "own_record_forbidden", refusals: [{ field: null, code: "own_record_forbidden", message: "" }], fields: [] };
