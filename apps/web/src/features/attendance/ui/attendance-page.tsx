@@ -24,11 +24,7 @@ const route = getRouteApi("/app/attendance");
 
 // Each URL-selected screen keeps its own lazy export and standing-text budget.
 export function AttendancePage() {
-  return (
-    <Suspense fallback={null}>
-      <ScheduleConsoleView />
-    </Suspense>
-  );
+  return <AttendanceLayout>{() => <ScheduleConsoleView />}</AttendanceLayout>;
 }
 
 export function MonthPage() {

@@ -21,7 +21,7 @@ import { dayBoardQuery, treeQuery } from "../api";
 import { dateText, refusalText, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
-import { parts } from "./attendance-parts";
+import { parts as docks } from "./attendance-parts";
 import { addDays, isDate, nextMonday, parseTyped } from "../../../ui/date/days";
 import { typedProblem } from "../../../ui/date/date-text";
 import { DayConsoleBody } from "./day-console-body";
@@ -236,7 +236,7 @@ export function DayConsoleView() {
         ) : undefined,
       }}
       overlays={<>
-        <Ahead of={parts} />
+        <Ahead of={docks} />
         {assign ? (
           <Suspense fallback={null}>
             <PersonScheduleSheet
