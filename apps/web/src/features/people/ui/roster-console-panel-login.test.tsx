@@ -11,7 +11,7 @@ beforeAll(() => loadCatalog("en"));
 
 const body = (linked: object | undefined, status = "ACTIVE") => renderToStaticMarkup(<RosterPanelTabBody
   {...({ active: "account", d: { employee: { id: "e1", name: "Person", status } }, c: {}, monthNum: 1, employmentItems: [], personalItems: [], summaryItems: [], events: [],
-    recentEvents: [], certsItems: [], attMonthData: undefined, next: null, linked, openCard: () => {} } as unknown as Parameters<typeof RosterPanelTabBody>[0])} />);
+    recentEvents: [], certsItems: [], attMonthData: undefined, next: null, account: { linked }, openCard: () => {} } as unknown as Parameters<typeof RosterPanelTabBody>[0])} />);
 
 test("the login on file is blocked and gets a new code from the account tab", () => {
   expect(body({ id: "a1", is_active: true })).toContain("acts on a1, left: false");
