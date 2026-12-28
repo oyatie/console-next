@@ -57,21 +57,26 @@ impl Daily {
     }
 }
 
-/// For how many days the oldest row has been waiting: more than two say that the job fails or falls behind.
+/// For how many days the oldest row has been waiting: more than two say that the job fails or falls behind, and
+/// are written down with the customer for our own pages.
 ///
 /// # Errors
-/// Database failure at any company: a number without it would look better than it is.
+/// Database failure at any company, after all others: a number without it would look better than it is.
 pub async fn overdue_days(pool: &PgPool) -> Result<i32, AuditChainError> {
-    let mut oldest = 0;
+    let (mut oldest, mut failed) = (0, None);
     for org in everyone(pool).await? {
-        let days: i32 = sqlx::query_scalar("SELECT audit_rows_overdue_days($1)")
+        let days = sqlx::query_scalar::<_, i32>("SELECT audit_note_late($1, $2)")
             .bind(org.map(|org| *org.as_uuid()))
+            .bind(ROWS_A_DAY as i32)
             // rls-arming: ok SECURITY DEFINER, one number of the company it is asked about
             .fetch_one(pool)
-            .await?;
-        oldest = oldest.max(days);
+            .await;
+        match days {
+            Ok(days) => oldest = oldest.max(days),
+            Err(error) => failed = Some(error),
+        }
     }
-    Ok(oldest)
+    failed.map_or(Ok(oldest), |error| Err(error.into()))
 }
 
 /// Every company, and `None` for the rows that removed companies left: what a new day has to go through.

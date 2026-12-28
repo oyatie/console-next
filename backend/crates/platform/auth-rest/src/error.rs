@@ -250,6 +250,7 @@ impl RestError {
             | ProvisioningError::OpsRecovery(_)
             | ProvisioningError::PlatformOperator(_)
             | ProvisioningError::OpsRecoveryHoldActive(_)
+            | ProvisioningError::TenantErased { .. }
             | ProvisioningError::Sqlx(_)
             | ProvisioningError::Db(_)
             | ProvisioningError::Json(_)

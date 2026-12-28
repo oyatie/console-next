@@ -42,6 +42,10 @@ pub fn owner_only_table_allowlist() -> &'static [(&'static str, &'static str)] {
             "audit_expiry_marks",
             "how far the daily job emptied a company's audit rows, also after its removal; read only by that job's functions",
         ),
+        (
+            "audit_rows_late",
+            "which customer's old audit rows the daily job is behind with; read only by our own pages' function",
+        ),
     ]
 }
 

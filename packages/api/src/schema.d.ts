@@ -25993,6 +25993,16 @@ export interface components {
                      * @description The last day an inbox item may be postponed to, present on a snooze_past_legal_due refusal.
                      */
                     latest?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the customer's data was erased, present on a tenant_erased refusal.
+                     */
+                    erased_at?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the last of its audit rows loses its names, present on a tenant_erased refusal.
+                     */
+                    audit_rows_until?: string;
                 };
                 code: string;
                 message: string;
@@ -33038,6 +33048,16 @@ export interface components {
             /** Format: date-time */
             erase_notice_since?: string | null;
             /**
+             * Format: int32
+             * @description Days the oldest audit row past its retention has been waiting to be emptied, when more than two.
+             */
+            audit_rows_late_days?: number | null;
+            /**
+             * Format: int32
+             * @description Days the daily job still needs for this customer, with audit_rows_late_days.
+             */
+            audit_rows_days_left?: number | null;
+            /**
              * @description Derived from live credentials, enrollment and go-live facts.
              * @enum {string}
              */
@@ -39949,6 +39969,8 @@ export interface operations {
                         request: components["schemas"]["OpsRecoveryRequest"] | null;
                         state: components["schemas"]["OpsRecoveryState"] | null;
                         recovery_available: boolean;
+                        /** @description Whom the code of the running request, or of the next one, is for. Absent when nobody ever registered a passkey. */
+                        holder_name?: string;
                         ops_has_passkey: boolean;
                         ops_enrolled: boolean;
                         second_operator_available: boolean;

@@ -2014,6 +2014,9 @@ paths:
                     - $ref: '#/components/schemas/OpsRecoveryState'
                   recovery_available:
                     type: boolean
+                  holder_name:
+                    type: string
+                    description: Whom the code of the running request, or of the next one, is for. Absent when nobody ever registered a passkey.
                   ops_has_passkey:
                     type: boolean
                   ops_enrolled:
@@ -57081,6 +57084,14 @@ components:
                   type: string
                   format: date
                   description: The last day an inbox item may be postponed to, present on a snooze_past_legal_due refusal.
+                erased_at:
+                  type: string
+                  format: date-time
+                  description: When the customer's data was erased, present on a tenant_erased refusal.
+                audit_rows_until:
+                  type: string
+                  format: date-time
+                  description: When the last of its audit rows loses its names, present on a tenant_erased refusal.
             code:
               type: string
             message:
@@ -70597,6 +70608,14 @@ components:
         erase_notice_since:
           type: [string, 'null']
           format: date-time
+        audit_rows_late_days:
+          type: [integer, 'null']
+          format: int32
+          description: Days the oldest audit row past its retention has been waiting to be emptied, when more than two.
+        audit_rows_days_left:
+          type: [integer, 'null']
+          format: int32
+          description: Days the daily job still needs for this customer, with audit_rows_late_days.
         lifecycle:
           type: string
           enum: [OPENED, CODE_ISSUED, ENROLLED, SETUP, OPERATING]

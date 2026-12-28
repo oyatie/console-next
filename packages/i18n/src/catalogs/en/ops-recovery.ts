@@ -23,6 +23,7 @@ export const enOpsRecovery = {
   "opsRecovery.clock.applied": "Recovery completed. Payroll lines to recalculate {count, number}.",
   "opsRecovery.title": "Ops account recovery",
   "opsRecovery.open": "Request ops account recovery",
+  "opsRecovery.openFor": "Request ops account recovery · {name}",
   "opsRecovery.approve": "Approve recovery",
   "opsRecovery.issue": "Issue recovery code",
   "opsRecovery.cancel": "Cancel recovery",
@@ -37,6 +38,7 @@ export const enOpsRecovery = {
   "opsRecovery.issued": "Shown once · valid for {minutes} minutes. Previous passkeys and sessions have expired.",
   "opsRecovery.cancelled": "Cancelled by {actor} · {reason}",
   "opsRecovery.openedBy": "Requested by operator {actor}",
+  "opsRecovery.openedFor": "For {name} · requested by operator {actor}",
   "opsRecovery.authoriserRole": "Customer authorizer",
   "opsRecovery.representative": "Representative",
   "opsRecovery.securityContact": "Registered security contact",
@@ -62,5 +64,7 @@ export const enOpsRecovery = {
   "opsRecovery.refusal.ops_recovery_evidence_identifier": "Do not include a resident registration number in evidence.",
   "opsRecovery.ready": "The hold has ended. The requester or approver can issue the recovery code.",
   "opsRecovery.inactive": "Activate the customer account first.",
+  "opsRecovery.codeTitle": "Ops account recovery code",
+  "opsRecovery.codeFor": "{name}, {org} · valid until {at}",
   "opsRecovery.codeLost": "If the code is lost or expires, request ops account recovery again. Both operator checks and the hold apply again.",
 } as const;
