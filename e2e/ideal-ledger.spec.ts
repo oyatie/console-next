@@ -33,7 +33,8 @@ test("BL-010 a lost go-live response checks the original APPLIED outcome without
   await expect(checking).toBeVisible();
   await expect(checking).toContainText(REMEDY);
   await expect(start).toBeDisabled();
-  await admin.keyboard.press("Enter");
+  // The cursor stands on the check, so another Enter looks the outcome up and cannot send a second command.
+  await expect(checking.getByRole("button", { name: t("requestOutcome.check"), exact: true })).toBeFocused();
   expect(commands.count()).toBe(1);
   expect([...commands.keys()]).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)]);
   await expectAccessible(admin, "BL-010 lost go-live: checking state");
@@ -93,7 +94,8 @@ test("BL-010 grant apply loses its response, preserves the receipt and is record
   await expect(checking).toBeVisible();
   await expect(checking).toContainText(REMEDY);
   await expect(apply).toBeDisabled();
-  await admin.keyboard.press("Enter");
+  // The cursor stands on the check, so another Enter looks the outcome up and cannot send a second command.
+  await expect(checking.getByRole("button", { name: t("requestOutcome.check"), exact: true })).toBeFocused();
   expect(commands.count()).toBe(1);
   expect(previews.count()).toBe(1);
   await expectAccessible(admin, "BL-010 lost grant apply: checking state");
