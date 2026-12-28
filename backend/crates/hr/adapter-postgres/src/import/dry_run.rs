@@ -226,7 +226,16 @@ impl HrService {
                     plan: rows,
                     answers,
                     setup,
-                } = plan_run(tx, org_uuid, run_id, &decisions, rrn_vault.as_deref()).await?;
+                    ..
+                } = plan_run(
+                    tx,
+                    org_uuid,
+                    run_id,
+                    principal.user_id,
+                    &decisions,
+                    rrn_vault.as_deref(),
+                )
+                .await?;
                 let digest = plan_digest(&rows)?;
                 let review =
                     review_of(tx, org_uuid, run_id, &stored, &import_rows, &rows, &answers).await?;

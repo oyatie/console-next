@@ -24190,15 +24190,15 @@ export interface components {
             staged_facts?: string[];
             /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). */
             staged_kept?: string[];
-            /** @description Roster fact targets whose cell could not be read, that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's own record; nothing is recorded for them and the row still imports. */
+            /** @description Roster fact targets whose cell could not be read or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
-            /** @description Differences import never writes for an existing person, with the flow that does them. */
+            /** @description Differences this import does not write for an existing person, with the flow that does them. On the own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record. */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
+                /** @description own_record: nobody changes their own record, so somebody else does it. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
                 route: string;
             }[];
             new_person?: {

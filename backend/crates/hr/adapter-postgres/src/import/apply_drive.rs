@@ -14,7 +14,7 @@ use crate::import::apply::{
     Checked, apply_failure, apply_support_reference, check_and_build, conflict,
     with_apply_support_reference,
 };
-use crate::import::apply_drive_helpers::fresh;
+use crate::import::apply_drive_helpers::{flag_own_lines, fresh};
 use crate::import::apply_job::{ApplyJob, DriverSlot, progress_audit, read_job, write_job};
 use crate::import::apply_progress;
 use crate::import::apply_report::final_report;
@@ -91,7 +91,7 @@ impl HrService {
                 let started = match check_and_build(
                     tx,
                     org_uuid,
-                    run_id,
+                    (run_id, principal.user_id),
                     &digest,
                     skip_unresolved,
                     rrn_vault.as_deref(),
@@ -109,7 +109,7 @@ impl HrService {
                             ..ApplyJob::queued(run_id, &digest, principal.user_id)
                         },
                     },
-                    Checked::Apply(_, setup) => {
+                    Checked::Apply(_, setup, _) => {
                         may_create(&principal, &setup)?;
                         ApplyJob {
                             total: settle_keys(tx, org, run_id).await?.len(),
@@ -214,7 +214,7 @@ impl HrService {
                 match check_and_build(
                     tx,
                     *org.as_uuid(),
-                    run_id,
+                    (run_id, actor),
                     &job.dry_run_digest,
                     job.skip_unresolved,
                     rrn_vault.as_deref(),
@@ -228,10 +228,11 @@ impl HrService {
                             return Ok((report, Vec::new()));
                         }
                     }
-                    Checked::Apply(rows, setup) => {
+                    Checked::Apply(rows, setup, flagged) => {
                         if capability.is_none() {
                             return Err(conflict("apply_interrupted", "the apply stopped before it wrote anything; send it again", json!([])));
                         }
+                        flag_own_lines(tx, org, flagged).await?;
                         let (rows, created) = create_setup_org(tx, (org, actor, run_id), rows, &setup, org_units.as_deref()).await?;
                         audits.extend(created);
                         let trace = TraceContext::generate();

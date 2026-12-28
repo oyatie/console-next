@@ -2,6 +2,8 @@
 //! A run's candidate rows planned against the live roster, as the dry run and the apply
 //! both read them.
 
+use std::collections::BTreeSet;
+
 use console_hr_domain::import::facts::read_facts;
 use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_rows::plan_rows;
@@ -23,6 +25,7 @@ use crate::import::plan_facts::{
 };
 use crate::import::store::load_candidate_import_rows;
 use crate::import::types::StoredEmployeeImportRow;
+use crate::own_record::{OwnRecord, own_record_decisions_many};
 
 /// A run's candidate rows planned against the live roster.
 pub struct RunPlan {
@@ -33,14 +36,17 @@ pub struct RunPlan {
     pub answers: Decisions,
     /// During setup, the legal entities, workplaces and departments the apply creates.
     pub setup: SetupOrg,
+    /// Lines on the own record of a sole-holder operations account, with that account.
+    pub flagged: Vec<(UserId, Uuid)>,
 }
 
-/// The plan of a run's candidate rows with `decisions`, against the live roster; during
-/// setup, against the organisation the file adds to it.
+/// The plan of a run's candidate rows with `decisions`, as far as `actor` may write it,
+/// against the live roster; during setup, against the organisation the file adds to it.
 pub async fn plan_run(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_uuid: Uuid,
     run_id: Uuid,
+    actor: UserId,
     decisions: &Decisions,
     vault: Option<&dyn RrnVault>,
 ) -> Result<RunPlan, HrError> {
@@ -99,60 +105,72 @@ pub async fn plan_run(
         )
     };
     let mut plan = plan;
-    hold_own_record(tx, org_uuid, run_id, &mut plan).await?;
     crate::import::plan_staged::weigh(tx, org_uuid, &mut plan, &staged).await?;
+    let numbered: BTreeSet<Uuid> = (people.iter())
+        .filter(|person| person.rrn_hmac.is_some() || person.rrn_hmac_v2.is_some())
+        .map(|person| person.id)
+        .collect();
+    let brings_number: BTreeSet<String> = (rows.iter().zip(&plan))
+        .filter(|(row, plan)| {
+            row.has_rrn && plan.employee_id.is_some_and(|id| !numbered.contains(&id))
+        })
+        .map(|(_, plan)| plan.source_key.clone())
+        .collect();
+    let who = (OrgId::from_uuid(org_uuid), run_id, actor);
+    let flagged = leave_own_records(tx, who, &mut plan, &brings_number).await?;
     Ok(RunPlan {
         stored,
         rows,
         plan,
         answers,
         setup,
+        flagged,
     })
 }
 
-/// The uploader's own record takes no roster fact from the run: an HR act on one's own
-/// record is refused (`own_record_guard`), so its facts are held like an unread cell.
-async fn hold_own_record(
+/// The lines on the own record of whoever uploaded the run or plans it now (the dry run, and
+/// again the apply) are left to somebody else, as [`crate::own_record::own_record_guard`]
+/// refuses them the same change on the record. The operations account that is the only holder
+/// passes there and here: its lines are returned, for the apply to flag.
+async fn leave_own_records(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    org_uuid: Uuid,
-    run_id: Uuid,
+    (org, run_id, actor): (OrgId, Uuid, UserId),
     plan: &mut [PlannedRow],
-) -> Result<(), HrError> {
-    let people: Vec<Uuid> = (plan.iter())
-        .filter(|row| !row.facts.is_empty() || !row.staged_facts.is_empty())
-        .filter_map(|row| row.employee_id)
-        .collect();
-    if people.is_empty() {
-        return Ok(());
+    brings_number: &BTreeSet<String>,
+) -> Result<Vec<(UserId, Uuid)>, HrError> {
+    let brings = |row: &PlannedRow| brings_number.contains(&row.source_key);
+    let writes = |row: &PlannedRow| row.outcome == "update" || brings(row);
+    let changed = |keep: &dyn Fn(&PlannedRow) -> bool| -> Vec<Uuid> {
+        let rows = plan.iter().filter(|row| keep(row));
+        rows.filter_map(|row| row.employee_id).collect()
+    };
+    let named = changed(&|row| writes(row) || !row.deferred.is_empty());
+    if named.is_empty() {
+        return Ok(Vec::new());
     }
+    let written = changed(&writes);
     let uploader: Uuid =
         sqlx::query_scalar("SELECT created_by FROM data_import_runs WHERE org_id = $1 AND id = $2")
-            .bind(org_uuid)
+            .bind(org.as_uuid())
             .bind(run_id)
             .fetch_one(tx.as_mut())
             .await?;
-    let decisions = crate::own_record::own_record_decisions_many(
-        tx,
-        OrgId::from_uuid(org_uuid),
-        UserId::from_uuid(uploader),
-        &people,
-        Feature::EmployeeDirectoryManage,
-    )
-    .await?;
-    for row in plan.iter_mut() {
-        let own = row.employee_id.and_then(|id| decisions.get(&id));
-        if own.is_none_or(|own| *own == crate::own_record::OwnRecord::NotOwn) {
-            continue;
-        }
-        let held: Vec<String> = (row.facts.drain(..).map(|fact| fact.field))
-            .chain(row.staged_facts.drain(..))
-            .collect();
-        row.facts_unread.extend(held);
-        row.facts_unread.sort();
-        row.facts_unread.dedup();
-        if row.outcome == "update" && row.diff.is_empty() {
-            row.outcome = "unchanged";
+    let (mut left, mut passed) = (BTreeSet::new(), Vec::new());
+    for who in BTreeSet::from([UserId::from_uuid(uploader), actor]) {
+        let feature = Feature::EmployeeDirectoryManage;
+        for (employee, own) in own_record_decisions_many(tx, org, who, &named, feature).await? {
+            match own {
+                OwnRecord::NotOwn => {}
+                OwnRecord::Refused => _ = left.insert(employee),
+                OwnRecord::SoleHolderOps => passed.push((who, employee)),
+            }
         }
     }
-    Ok(())
+    for row in plan.iter_mut() {
+        if row.employee_id.is_some_and(|id| left.contains(&id)) {
+            row.leave_to_another(brings(row));
+        }
+    }
+    passed.retain(|(_, employee)| !left.contains(employee) && written.contains(employee));
+    Ok(passed)
 }

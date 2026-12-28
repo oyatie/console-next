@@ -49,3 +49,13 @@ test("a changed note served live reads as an ordinary before/after row, once", (
   expect(html).toContain(t("import.rows.change", { field: t("import.target.register_note"), before: "Prefers nights", after: "Prefers days" }));
   expect(html).not.toContain(t("import.rows.staged", { field: t("import.target.register_note") }));
 });
+
+test("the own line of whoever imports says once that somebody else does it, and names what it asked for", () => {
+  const own = (field: string, from?: string | null, to?: string | null) => ({ field, from, to, route: "own_record" });
+  const deferred = [own("position", "Assistant", "Manager"), own("leave_base_date", null, "2024-03-04"), own("rrn", null, null)];
+  const html = renderToStaticMarkup(<RowDetail r={{ sheet: "Roster", row: 2, name: "Synthetic employee", outcome: "unchanged", deferred } as unknown as ImportRow} />);
+  expect(html.split(t("importChanges.ownRecord"))).toHaveLength(2);
+  expect(html).toContain(t("import.rows.change", { field: t("import.target.position"), before: "Assistant", after: "Manager" }));
+  expect(html).toContain(t("import.rows.change", { field: t("import.target.leave_base_date"), before: t("import.rows.blank"), after: fmtDate("2024-03-04") }));
+  expect(html).toContain(`>${t("import.target.rrn")}</li>`);
+});

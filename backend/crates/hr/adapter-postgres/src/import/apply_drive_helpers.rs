@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Helper methods split from `apply_drive.rs` to stay under the file-size cap.
 
-use console_kernel_core::OrgId;
+use console_kernel_core::{OrgId, UserId};
+use console_platform_authz::Feature;
 use console_platform_db::with_audits;
 use uuid::Uuid;
 
 use crate::import::apply::apply_support_reference;
 use crate::import::apply_job::{ApplyJob, STALE_AFTER_SECS, progress_audit, read_job, write_job};
 use crate::import::apply_progress;
+use crate::own_record::record_break_glass;
 use crate::{HrError, HrService};
 
 /// The apply job's one transaction is background work, not a request: it and each of its
@@ -23,6 +25,18 @@ pub(crate) async fn lift_serving_cap(
     )
     .execute(tx.as_mut())
     .await?;
+    Ok(())
+}
+
+/// The own lines a sole-holder operations account writes, each flagged for review.
+pub(super) async fn flag_own_lines(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: OrgId,
+    lines: Vec<(UserId, Uuid)>,
+) -> Result<(), HrError> {
+    for (who, employee) in lines {
+        record_break_glass(tx, org, who, employee, Feature::EmployeeDirectoryManage).await?;
+    }
     Ok(())
 }
 

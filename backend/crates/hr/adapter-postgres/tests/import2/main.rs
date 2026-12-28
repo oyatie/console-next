@@ -36,6 +36,8 @@ mod mig_values;
 mod number;
 mod off_columns;
 mod opening_setup;
+mod own_row;
+mod own_row_facts;
 mod phone_untyped;
 mod phone_untyped_card;
 mod place_scope;

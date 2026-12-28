@@ -9,7 +9,7 @@
 use console_hr_domain::import::plan::{Decisions, PlannedRow};
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::setup_org::SetupOrg;
-use console_kernel_core::{KernelError, TraceContext};
+use console_kernel_core::{KernelError, TraceContext, UserId};
 use console_leave_adapter_postgres::PgLeaveError;
 use console_platform_db::DbError;
 use serde_json::{Value, json};
@@ -165,14 +165,15 @@ pub(crate) fn apply_failure(error: PgLeaveError) -> HrError {
 /// What the checked re-plan hands to the leave command.
 pub(crate) enum Checked {
     Replay(EmployeeImportReport),
-    /// The rows to write, and during setup the organisation to create first.
-    Apply(Value, SetupOrg),
+    /// The rows to write, during setup the organisation to create first, and the own lines of a
+    /// sole-holder operations account to flag.
+    Apply(Value, SetupOrg, Vec<(UserId, Uuid)>),
 }
 
 pub(crate) async fn check_and_build(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_uuid: Uuid,
-    run_id: Uuid,
+    (run_id, actor): (Uuid, UserId),
     digest: &str,
     skip_unresolved: bool,
     vault: Option<&dyn RrnVault>,
@@ -283,8 +284,9 @@ pub(crate) async fn check_and_build(
         stored,
         plan,
         setup,
+        flagged,
         ..
-    } = plan_run(tx, org_uuid, run_id, &decisions, vault).await?;
+    } = plan_run(tx, org_uuid, run_id, actor, &decisions, vault).await?;
     if plan_digest(&plan)? != digest {
         return Err(conflict(
             "rows_changed_since_preview",
@@ -293,7 +295,8 @@ pub(crate) async fn check_and_build(
         ));
     }
     let entities = entity_names(tx, org_uuid, &plan, &setup).await?;
-    Ok(Checked::Apply(batch_rows(&stored, &plan, &entities), setup))
+    let rows = batch_rows(&stored, &plan, &entities);
+    Ok(Checked::Apply(rows, setup, flagged))
 }
 
 impl HrService {

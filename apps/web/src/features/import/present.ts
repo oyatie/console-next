@@ -17,7 +17,7 @@ export const outcomeLabel = (o: ImportOutcome) => label(IMPORT_OUTCOME, o);
 export const sourceLabel = (s: string) => known(`importSheet.source.${s}`, s);
 export const candidateBasisLabel = (basis: string) => known(`importValues.basis.${basis}`, basis);
 
-export const routeLabel = (r: ImportDeferred["route"]) => known(`import.route.${r}`, r);
+export const routeLabel = (r: ImportDeferred["route"]) => (r === "own_record" ? t("importChanges.ownRecord") : known(`import.route.${r}`, r));
 export const refusalLabel = (code: string) =>
   known(`import.refusal.${code}`, known(`importReview.refusal.${code}`, code));
 export const employmentTypeLabel = (code: string) => known(`enum.employmentType.${code}`, code);
@@ -72,6 +72,13 @@ export function factText(field: string, v: unknown): string {
   if (field === "work_arrangement") return known(`attendancePatterns.kind.${raw}`, raw);
   return raw;
 }
+
+/** One side of a planned change. A change with neither side is a value the server never sends (a registration number, an address). */
+export const changeText = (c: { field: string; from?: string | null; to?: string | null }, side: "from" | "to") =>
+  c.from == null && c.to == null ? "—" : c.field === "employment_type" && c[side] ? employmentTypeLabel(c[side]) : factText(c.field, c[side]);
+/** A planned change in one line; one without its values is named only. */
+export const changeLine = (c: Parameters<typeof changeText>[0]) =>
+  c.from == null && c.to == null ? fieldLabel(c.field) : t("import.rows.change", { field: fieldLabel(c.field), before: changeText(c, "from"), after: changeText(c, "to") });
 
 /** A reason code's words: a tenant code carries its own label, a system code its catalog entry. */
 export const reasonLabel = (domain: string, r: ReasonCatalogEntry) =>
