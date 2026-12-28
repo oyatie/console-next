@@ -2,6 +2,7 @@
 //! What the releases before wrote about an exit keeps its old meaning.
 use super::after_the_last_day::{ACTIVE, SESSIONS};
 use super::jobs_and_owners::HOLDS;
+use super::taken_back::ENDS;
 use super::*;
 use console_platform_authz::access::only_hands_over_tx;
 
@@ -68,4 +69,35 @@ async fn an_owner_with_an_older_planned_exit_works_until_the_last_day(pool: PgPo
         assert_eq!(w.scalar::<bool>(ACTIVE, account).await, !another_owner);
         assert_eq!(w.scalar::<i64>(SESSIONS, account).await, 0);
     }
+}
+
+/// The releases before kept no note of the ends that roles had: taken back, the login opens and the roles stay ended.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_older_exit_taken_back_opens_the_login_alone(pool: PgPool) {
+    let w = world(pool).await;
+    let (employee, account) = w.hr_worker().await;
+    w.exit(employee, kst_today().previous_day().unwrap())
+        .await
+        .unwrap();
+    // The receipt loses what those releases did not write.
+    let mut tx = w.owner.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let changed = sqlx::query(
+        "UPDATE audit_events SET after_snap = after_snap - 'grants' - 'only_hands_over' \
+          WHERE action = 'user.access.end_on_exit' AND target_id = $1::text",
+    )
+    .bind(account)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(changed.rows_affected(), 1);
+    tx.commit().await.unwrap();
+    let ended: Vec<String> = w.scalar(ENDS, account).await;
+
+    w.take_back(employee).await;
+    assert!(w.scalar::<bool>(ACTIVE, account).await);
+    assert_eq!(w.scalar::<Vec<String>>(ENDS, account).await, ended);
 }
