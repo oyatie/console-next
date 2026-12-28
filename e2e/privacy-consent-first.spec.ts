@@ -152,7 +152,7 @@ test("fresh sign-in shows no false error on first visit (issue #44 regression)",
   await page.goto("/login");
   await refused;
   await page.waitForLoadState("domcontentloaded");
-  await expect(page.getByLabel("아이디", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "아이디", exact: true })).toBeVisible();
 
   // Must not display any error banner
   await expect(page.getByRole("alert")).toHaveCount(0);
