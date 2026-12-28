@@ -5,21 +5,16 @@ use console_action_inbox_application::{
 };
 use time::{Duration, OffsetDateTime};
 
-#[test]
-fn deadline_window_comes_from_the_server() {
-    let now = OffsetDateTime::UNIX_EPOCH;
-    assert_eq!(
-        urgency(Some(now - Duration::HOUR), now, 3),
-        ("now", "danger")
-    );
-    let source = ActionInboxSourcePage {
+/// A source's page with one row, due in three days.
+fn one_row(source: &str, kind: &str, now: OffsetDateTime) -> ActionInboxSourcePage {
+    ActionInboxSourcePage {
         items: vec![ActionInboxSourceItem {
             due_basis: None,
             context: None,
-            id: "insurance_filing_ACQUIRE_NPS:00000000-0000-0000-0000-000000000001".into(),
-            kind: "insurance_filing".into(),
+            id: format!("{source}:00000000-0000-0000-0000-000000000001"),
+            kind: kind.into(),
             ref_code: String::new(),
-            title: "신고".into(),
+            title: "대상".into(),
             site: None,
             who: None,
             due: Some(now + Duration::days(3)),
@@ -30,7 +25,17 @@ fn deadline_window_comes_from_the_server() {
         total: 1,
         total_is_exact: true,
         has_more: false,
-    };
+    }
+}
+
+#[test]
+fn deadline_window_comes_from_the_server() {
+    let now = OffsetDateTime::UNIX_EPOCH;
+    assert_eq!(
+        urgency(Some(now - Duration::HOUR), now, 3),
+        ("now", "danger")
+    );
+    let source = one_row("insurance_filing_ACQUIRE_NPS", "insurance_filing", now);
     let far = merge_pages(vec![source.clone()], now, now, None, 10, 2);
     let due = merge_pages(vec![source], now, now, None, 10, 3);
     assert_eq!(far.items[0].due_tone, "neutral");
@@ -82,25 +87,7 @@ fn every_home_kind_carries_its_lane_and_database_deadline_days() {
         ("former_job_roles", "turn"),
     ] {
         let page = merge_pages(
-            vec![ActionInboxSourcePage {
-                items: vec![ActionInboxSourceItem {
-                    due_basis: None,
-                    context: None,
-                    id: format!("{kind}:00000000-0000-0000-0000-000000000001"),
-                    kind: kind.into(),
-                    ref_code: String::new(),
-                    title: "대상".into(),
-                    site: None,
-                    who: None,
-                    due: Some(now + Duration::days(3)),
-                    submitted: None,
-                    links: vec![],
-                    created_at: now,
-                }],
-                total: 1,
-                total_is_exact: true,
-                has_more: false,
-            }],
+            vec![one_row(kind, kind, now)],
             now,
             now,
             None,
