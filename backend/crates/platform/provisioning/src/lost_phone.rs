@@ -11,8 +11,9 @@ use uuid::Uuid;
 
 /// A report nobody acted on lapses, so a stranger's prank leaves the inbox by itself.
 const OPEN_FOR: Duration = Duration::days(7);
-/// What one company's inbox takes from strangers; further names are answered alike and not recorded.
-const MOST_OPEN: usize = 20;
+/// What one company's inbox takes from strangers; further names are answered alike and not recorded, and the inbox
+/// says that there may be more.
+pub const MOST_OPEN: usize = 20;
 
 pub struct LostPhoneReport {
     pub user_id: Uuid,

@@ -9,6 +9,7 @@ mod period_unlock_support;
 use axum::body::{Body, to_bytes};
 use console_kernel_core::{OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer};
+use console_platform_provisioning::{MOST_OPEN, report_lost_phone};
 use console_platform_test_support::soft_passkey::{SoftKey, passkey_service};
 use http::{Request, StatusCode, header};
 use period_unlock_support::{admin, read, router, send};
@@ -182,6 +183,27 @@ async fn a_report_reveals_nothing_changes_nothing_and_reaches_whoever_hands_out_
         Vec::<Value>::new(),
         "a colleague without the right to hand out logins learns nothing"
     );
+}
+
+/// Further names than the list keeps are answered alike, so the list itself says that these may not be all.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_full_list_says_that_there_may_be_more(owner: PgPool) {
+    let (service, issuer) = router(&owner).await;
+    let boss = admin(&owner, &passkey_service(), &issuer, "Office Lead").await;
+    for n in 0..=MOST_OPEN {
+        let cook = person(&owner, &format!("Cook {n}"), None).await;
+        report_lost_phone(&owner, &cook.sign_in_id, OffsetDateTime::now_utc())
+            .await
+            .unwrap();
+        if n + 2 == MOST_OPEN {
+            assert_eq!(waiting(&service, &boss.token).await.len(), MOST_OPEN - 1);
+        }
+    }
+    let items = waiting(&service, &boss.token).await;
+    assert_eq!(items.len(), MOST_OPEN + 1);
+    let more = items.iter().find(|i| i["id"] == "lost_phone:more").unwrap();
+    assert_eq!(more["context"]["review_count"], MOST_OPEN);
+    assert_eq!(more["links"], json!([]));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

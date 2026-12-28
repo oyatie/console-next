@@ -97,6 +97,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.reason.unplaced": "사업장 없음",
   "home.inbox.open": "열기",
   "home.inbox.place": "배치",
+  "home.inbox.atLeast": "{count, number}건 이상",
   "home.inbox.foldCount": "{kind} · {count, number}건",
   "home.inbox.reviewCount": "{kind} {count, number}건",
   "home.inbox.viewAll": "모두 보기",

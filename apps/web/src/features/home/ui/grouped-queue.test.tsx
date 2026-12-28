@@ -214,6 +214,11 @@ for (const locale of ["ko", "en"] as const) test.each([
   } finally { i18n.set("ko"); }
 });
 
+test("a full list of reported phones says that there may be more", () => {
+  const more = item("lost_phone:more", { kind: "lost_phone", links: [], context: { review_count: 20 } });
+  expect(html([more])).toContain(t("home.inbox.atLeast", { count: 20 }));
+});
+
 test("folded org-change rows use the same inbox reason path", () => {
   const markup = html(["NEW", "REORG"].map((reason, index) => item(`draft-${index}`, {
     kind: "org_change_draft", fold_key: "org-change-drafts", context: { reason },

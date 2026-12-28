@@ -9,7 +9,7 @@ use console_platform_authz::{
     Principal, account_scope, authorize_account_management, manages_account_tx,
 };
 use console_platform_db::DbError;
-use console_platform_provisioning::open_lost_phone_reports_tx;
+use console_platform_provisioning::{MOST_OPEN, open_lost_phone_reports_tx};
 
 pub(crate) async fn page(
     pool: &sqlx::PgPool,
@@ -21,10 +21,12 @@ pub(crate) async fn page(
     }
     let (org, caller, now) = (principal.org_id, *principal.user_id.as_uuid(), query.now);
     let scope = account_scope(principal);
-    let open = console_platform_db::with_org_conn::<_, _, DbError>(pool, org, move |tx| {
+    let (open, full) = console_platform_db::with_org_conn::<_, _, DbError>(pool, org, move |tx| {
         Box::pin(async move {
             let mut open = Vec::new();
-            for report in open_lost_phone_reports_tx(tx, org, now).await? {
+            let reports = open_lost_phone_reports_tx(tx, org, now).await?;
+            let full = (reports.len() >= MOST_OPEN).then(|| reports.last().map(|r| r.reported_at));
+            for report in reports {
                 if manages_account_tx(tx, org, &scope, report.user_id)
                     .await
                     .map_err(|e| DbError::Sqlx(sqlx::Error::Protocol(e.message)))?
@@ -32,12 +34,12 @@ pub(crate) async fn page(
                     open.push(report);
                 }
             }
-            Ok(open)
+            Ok((open, full.flatten()))
         })
     })
     .await
     .map_err(|error| super::super::source_failure("lost_phone", error))?;
-    let items: Vec<_> = open
+    let mut items: Vec<_> = open
         .into_iter()
         // Nobody resets their own sign-in: a colleague does.
         .filter(|r| r.user_id != caller && r.reported_at <= query.as_of)
@@ -66,6 +68,23 @@ pub(crate) async fn page(
             }
         })
         .collect();
+    // Further reports are dropped, so whoever hands out logins is told that these are not all.
+    if let Some(last) = full.filter(|last| *last <= query.as_of) {
+        items.push(ActionInboxSourceItem {
+            id: "lost_phone:more".into(),
+            kind: "lost_phone".into(),
+            ref_code: String::new(),
+            title: format!("{MOST_OPEN}+"),
+            site: None,
+            who: None,
+            due: None,
+            due_basis: None,
+            submitted: Some(last),
+            created_at: last,
+            context: Some(serde_json::json!({ "review_count": MOST_OPEN })),
+            links: Vec::new(),
+        });
+    }
     let total = items.len();
     let (items, has_more) = page_source_items(items, &query);
     Ok(ActionInboxSourcePage {

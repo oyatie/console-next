@@ -190,6 +190,7 @@ export function Subject({ item }: { item: InboxItem }) {
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export function personOrPeople(item: InboxItem): string {
   const people = groupedPeople(item);
+  if (item.kind === "lost_phone" && !item.links.length) return t("home.inbox.atLeast", { count: item.context?.review_count ?? 0 });
   return people ? t("home.worklist.personCount", { count: people }) : item.title;
 }
 

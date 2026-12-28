@@ -95,6 +95,7 @@ export const enHome = {
   "home.inbox.reason.unplaced": "No workplace",
   "home.inbox.open": "Open",
   "home.inbox.place": "Place",
+  "home.inbox.atLeast": "{count, number} or more",
   "home.inbox.foldCount": "{kind} · {count, number} items",
   "home.inbox.reviewCount": "{kind} {count, number}",
   "home.inbox.viewAll": "View all",
