@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEventHandler,
@@ -130,6 +131,12 @@ export function NumberField({
     }
     setDraft(canonical);
   }, [canonical]);
+  // Plain digits replace the grouped ones on focus, which drops a selection: what is typed would be added to the amount.
+  // So it is selected again, but never by touch, where a selection opens the phone's menu over the field.
+  const visit = useRef<"key" | "mouse" | "on">("key");
+  useLayoutEffect(() => {
+    if (focused && visit.current === "key" && !matchMedia("(pointer: coarse)").matches) inputNode.current?.select();
+  }, [focused]);
   const effectiveStep = step ?? (variant === "decimal" ? "any" : 1);
   const parsed = parseNumberText(canonical, variant);
   const displayAtRest = formatNumberDisplay(canonical, variant, useGrouping);
@@ -209,6 +216,13 @@ export function NumberField({
         aria-valuemax={max}
         aria-valuetext={displayAtRest || undefined}
         value={shown}
+        onPointerDown={(event) => {
+          visit.current = !focused && event.pointerType === "mouse" ? "mouse" : "on";
+        }}
+        onClick={({ currentTarget: input }) => {
+          if (visit.current === "mouse" && input.selectionStart === input.selectionEnd) input.select();
+          visit.current = "on";
+        }}
         onFocus={(event) => {
           setFocused(true);
           setDraft(canonical);
@@ -216,6 +230,8 @@ export function NumberField({
         }}
         onBlur={(event) => {
           setFocused(false);
+          // Another window came to the front: back here the amount is typed on, not over.
+          visit.current = document.activeElement === event.currentTarget ? "on" : "key";
           onBlur?.(event);
         }}
         onChange={(event) => {
