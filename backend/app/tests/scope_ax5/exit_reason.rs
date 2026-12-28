@@ -19,6 +19,8 @@ async fn reads(ctx: &Ctx, employee: &str, case: &str) -> Vec<(String, Value)> {
         format!("/api/v1/employees/{employee}/lifecycle-events"),
         format!("/api/v1/employees/{employee}/lifecycle-cases"),
         format!("/api/v1/lifecycle-cases/{case}"),
+        "/api/v1/employees".to_owned(),
+        format!("/api/v1/employees/{employee}"),
     ] {
         let (status, body) = ctx.call("GET", &uri, None).await;
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
@@ -48,6 +50,16 @@ async fn refuse_on_its_date(pool: &PgPool, event: &Value, refused: bool) {
          state = CASE WHEN $2 THEN 'APPLY_FAILED' ELSE 'APPLIED' END, \
          failure_code = CASE WHEN $2 THEN 'exit_protected_period' END, \
          failure_reason = CASE WHEN $2 THEN 'blocked' END WHERE id = $1::text::uuid",
+    )
+    .bind(event.as_str().unwrap())
+    .bind(refused)
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    // Somebody whose exit was refused is still employed, and the staff list names the refused act.
+    sqlx::query(
+        "UPDATE employees SET employment_status = CASE WHEN $2 THEN 'ACTIVE' ELSE 'EXITED' END \
+         WHERE id = (SELECT employee_id FROM employee_lifecycle_events WHERE id = $1::text::uuid)",
     )
     .bind(event.as_str().unwrap())
     .bind(refused)
@@ -122,6 +134,13 @@ async fn the_reason_for_leaving_reaches_only_who_has_a_part_in_the_exit(pool: Pg
         let (_, body) = ctx.call("GET", &history, None).await;
         assert!(body.to_string().contains("APPLY_FAILED"), "{body}");
         assert_eq!(body.to_string().contains("exit_protected_period"), told);
+        let card = format!("/api/v1/employees/{a1}");
+        for uri in ["/api/v1/employees?lifecycle_apply_failed=true", &card] {
+            let (_, body) = ctx.call("GET", uri, None).await;
+            let body = body.to_string();
+            assert!(body.contains("exit_not_applied"), "{uri}: {body}");
+            assert!(!body.contains("exit_protected_period"), "{uri}: {body}");
+        }
     }
     refuse_on_its_date(&w.pool, &event, false).await;
 
@@ -142,4 +161,39 @@ async fn the_reason_for_leaving_reaches_only_who_has_a_part_in_the_exit(pool: Pg
             assert_eq!(telling.len(), answers, "{who}, {word}: {telling:?}");
         }
     }
+}
+
+/// The reach over one department confirms an exit by person and is not shown its reason: what was reported stays.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_reason_nobody_was_shown_is_not_replaced(pool: PgPool) {
+    let lines = json!([{ "domain": "hr_basic", "levels": ["view"] }, { "domain": "exit", "levels": ["edit"] }]);
+    let mut w = world::world_with_lines(pool, lines).await;
+    let (a1, dept) = (w.a1.clone(), w.dept_x.clone());
+    let exit = json!({ "employee_id": a1, "effective_exit_date": support::today_kst(),
+                       "site_manager_note": NOTE, "exit_reason_code": CODE });
+    let case = w.ok("POST", "/api/v1/hr/exit-cases", exit).await;
+    let confirm = format!(
+        "/api/v1/hr/exit-cases/{}/confirm",
+        case["id"].as_str().unwrap()
+    );
+    let head = w.holder("DEPARTMENT", Some(&dept)).await;
+    let acks = json!({ "privacy_notice_ack": true, "korean_labor_law_ack": true,
+                       "payroll_cutoff_ack": true, "retirement_settlement_ack": true });
+
+    let other = json!({ "signoffs": &acks, "exit_reason_code": "PERSONAL" });
+    let (status, body) = head.call("POST", &confirm, Some(other)).await;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (StatusCode::CONFLICT, Some("exit_reason_reported")),
+        "{body}"
+    );
+    let (status, body) = head
+        .call("POST", &confirm, Some(json!({ "signoffs": acks })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["reason_withheld"], true);
+    let kept = w
+        .ok("GET", &confirm.replace("/confirm", ""), Value::Null)
+        .await;
+    assert_eq!(kept["exit_reason_code"], CODE);
 }

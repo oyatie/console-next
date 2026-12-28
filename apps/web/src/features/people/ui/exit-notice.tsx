@@ -49,7 +49,7 @@ export function ExitGuardFields({ c, reason, onReason, involuntary, noticeRequir
     return () => observer.disconnect();
   }, [noticeRequired]);
   return <>
-    {!c.exit_reason_code && <ReasonCodeField domain="exit_reason" look="chips" required label={t("exit.field.reason")} value={reason} onChange={onReason} error={tried && !reason ? t("exit.error.exit_reason_required") : undefined} />}
+    {!c.exit_reason_code && !c.reason_withheld && <ReasonCodeField domain="exit_reason" look="chips" required label={t("exit.field.reason")} value={reason} onChange={onReason} error={tried && !reason ? t("exit.error.exit_reason_required") : undefined} />}
     {involuntary && <Chip tone="warn">{t("exit.class.involuntary")}</Chip>}
     {involuntary && <ProtectedPeriods periods={protectedLines(c)} />}
     {noticeRequired && <fieldset className={s.group} ref={noticeBox}>

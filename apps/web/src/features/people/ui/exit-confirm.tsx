@@ -48,6 +48,8 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
     setDraftState(next);
   };
   const { note, acks, reason, notice } = draft;
+  // Reported with a reason this reader is not shown: it stands, and nobody is asked for another one.
+  const unread = Boolean(c.reason_withheld);
   const selectedClass = useExitClass(reason);
   const involuntary = selectedClass?.involuntary ?? c.involuntary;
   const noticeRequired = selectedClass?.notice_required ?? c.notice_required;
@@ -59,7 +61,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
 
   const protectedBlock = !hq && involuntary && periods.length > 0;
   const missingNotice = !hq && noticeRequired ? noticeMissing(notice, c.effective_exit_date) : [];
-  const blockReason = protectedBlock ? t("exit.error.exit_protected_period") : !hq && !reason ? t("exit.error.exit_reason_required") : missingNotice.length ? t("exit.notice.required") : dispositionMissing ? t("exit.error.dismissal_notice_short") : !hq && (guards.isPending || guards.isError || pay?.owed === null) ? t("exit.noticePay.reason.statutory_basis_unavailable") : null;
+  const blockReason = protectedBlock ? t("exit.error.exit_protected_period") : !hq && !reason && !unread ? t("exit.error.exit_reason_required") : missingNotice.length ? t("exit.notice.required") : dispositionMissing ? t("exit.error.dismissal_notice_short") : !hq && (guards.isPending || guards.isError || pay?.owed === null) ? t("exit.noticePay.reason.statutory_basis_unavailable") : null;
   const [tried, setTried] = useState(false);
   const formId = useId();
   const name = c.employee_name;
@@ -74,7 +76,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
       onDone(t(hq ? "exit.hqConfirmed" : out.exit_event_state === "SCHEDULED" ? "exit.hrConfirmed.scheduled" : "exit.hrConfirmed", { name, date }), c.id);
     },
   });
-  const missing = hq ? 0 : EXIT_ACKS.filter((k) => !acks[k]).length + Number(!reason) + missingNotice.length + Number(dispositionMissing);
+  const missing = hq ? 0 : EXIT_ACKS.filter((k) => !acks[k]).length + Number(!reason && !unread) + missingNotice.length + Number(dispositionMissing);
   const consequence = t(hq ? "exit.hq.consequence" : scheduled ? "exit.hr.consequence.scheduled" : "exit.hr.consequence", { name, date });
   const locked = run.locked || Boolean(stale);
   return (

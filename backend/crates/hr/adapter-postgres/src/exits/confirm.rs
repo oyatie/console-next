@@ -145,6 +145,10 @@ impl HrService {
                         "HR confirmation requires a REPORTED exit case",
                     )));
                 }
+                if body.exit_reason_code.is_some() {
+                    let seen = load_exit_case_by_id(tx, org_uuid, case_id).await?;
+                    super::reason::keeps_unread_reason(seen, body.exit_reason_code.as_deref(), &reader)?;
+                }
                 let class = super::reason::confirmation_reason(tx, org, &context, body.exit_reason_code.as_deref()).await?;
                 super::guards::check_exit_guards(tx.as_mut(), org, context.employee_id, &context.effective_exit_date, &class, body.dismissal_notice.as_ref(), "confirm", body.notice_disposition.as_ref()).await?;
                 let notice = super::notice::checked_notice(class.notice_required, body.dismissal_notice, super::guards::termination_date(&context.effective_exit_date)?)?;

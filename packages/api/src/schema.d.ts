@@ -23372,7 +23372,7 @@ export interface components {
                 event_type: "TRANSFER" | "PROMOTE" | "LEAVE_OF_ABSENCE" | "RETURN_FROM_LEAVE" | "CONTRACT_RENEWAL" | "TERMINATE";
                 /** Format: date */
                 effective_date: string;
-                /** @description The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). */
+                /** @description The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). For an exit always exit_not_applied, because what refuses it tells the reason; the history names it to whoever reads the reason. */
                 failure_code: string;
             } | null;
             /** @description Active tenant-defined custom roster field values keyed by field key; omitted when empty. */

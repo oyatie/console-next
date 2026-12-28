@@ -37,6 +37,7 @@ export const koExit: Record<keyof typeof enExit, string> = {
   "exit.error.exit_protected_period": "해고 보호기간에는 해고할 수 없습니다",
   "exit.error.notice_evidence_missing": "해고 서면 통지 증빙을 입력하십시오",
   "exit.error.exit_reason_required": "퇴직 사유를 선택하십시오",
+  "exit.error.exit_reason_reported": "이미 보고된 사유가 있습니다",
   "exit.error.exit_case_required": "퇴직 건을 먼저 보고하십시오",
   "exit.error.reason_class_invalid": "퇴직 사유의 구분을 확인하십시오",
 
@@ -69,6 +70,7 @@ export const koExit: Record<keyof typeof enExit, string> = {
   "exit.field.date.statutory": "퇴직일(근로기준법·퇴직금)",
   "exit.field.date.loss": "4대보험 상실일",
   "exit.field.reason": "퇴직 사유",
+  "exit.reason.withheld": "사유는 퇴직 담당자가 볼 수 있습니다",
   "exit.field.reason.hint": "모르면 비워 둡니다 · 인사 확인에서 선택합니다",
   "exit.field.circumstances": "퇴직 경위",
   "exit.field.note": "퇴직 경위",

@@ -70,12 +70,22 @@ pub fn employee_from_row(row: sqlx::postgres::PgRow) -> Result<EmployeeResponse,
             None => None,
         },
         failed_event: match row.try_get::<Option<Uuid>, _>("failed_event_id")? {
-            Some(id) => Some(EmployeeFailedEvent {
-                id,
-                event_type: row.try_get("failed_event_type")?,
-                effective_date: row.try_get("failed_event_date")?,
-                failure_code: row.try_get("failed_event_code")?,
-            }),
+            Some(id) => {
+                let event_type: String = row.try_get("failed_event_type")?;
+                // What refuses an exit tells why the person leaves (only a dismissal meets a protected period),
+                // so the staff list and the card name no cause; the history does, to whoever reads the reason.
+                let failure_code = if event_type == "TERMINATE" {
+                    "exit_not_applied".to_owned()
+                } else {
+                    row.try_get("failed_event_code")?
+                };
+                Some(EmployeeFailedEvent {
+                    id,
+                    event_type,
+                    effective_date: row.try_get("failed_event_date")?,
+                    failure_code,
+                })
+            }
             None => None,
         },
         created_at: row.try_get("created_at")?,

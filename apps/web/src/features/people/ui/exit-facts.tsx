@@ -35,6 +35,7 @@ export function CaseFacts({ c, full = false }: { c: Case; full?: boolean }) {
         {full && <><dt>{t("exit.field.date")}</dt><dd className={`num ${s.noWrap}`}>{fmtDate(c.effective_exit_date)} <RelDay date={c.effective_exit_date} /></dd></>}
         {/* A report with its exit reason code (BE-EMP-UI) names it; the note is then the circumstances. */}
         {c.exit_reason_code && <><dt>{t("exit.field.reason")}</dt><dd>{reasonLabel("exit_reason", c.exit_reason_code)}</dd></>}
+        {c.reason_withheld && <><dt>{t("exit.field.reason")}</dt><dd>{t("exit.reason.withheld")}</dd></>}
         {c.site_manager_note && <><dt>{t(c.exit_reason_code ? "exit.field.circumstances" : "exit.field.note")}</dt><dd><p className={s.quote}>{c.site_manager_note}</p></dd></>}
         {c.hr_confirmed_at && <><dt>{t("exit.field.hrConfirmer")}</dt><dd>{actor(c.hr_confirmed_by_name)}</dd></>}
       </dl>

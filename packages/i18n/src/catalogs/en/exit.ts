@@ -35,6 +35,7 @@ export const enExit = {
   "exit.error.exit_protected_period": "Dismissal is blocked during protected leave",
   "exit.error.notice_evidence_missing": "Enter written dismissal notice evidence",
   "exit.error.exit_reason_required": "Select a reason for leaving",
+  "exit.error.exit_reason_reported": "This exit already has a reason",
   "exit.error.exit_case_required": "Report an exit case first",
   "exit.error.reason_class_invalid": "Check the exit reason classification",
 
@@ -59,6 +60,7 @@ export const enExit = {
   "exit.field.date.statutory": "Exit date (Labor Standards Act, severance)",
   "exit.field.date.loss": "Social insurance loss date",
   "exit.field.reason": "Reason for leaving",
+  "exit.reason.withheld": "Exit staff can see the reason",
   "exit.field.reason.hint": "Leave blank if unknown; HR selects it at confirmation",
   "exit.field.circumstances": "Circumstances",
   "exit.field.note": "Reason for exit",

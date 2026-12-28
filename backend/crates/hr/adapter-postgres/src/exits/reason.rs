@@ -2,10 +2,12 @@
 //! code, system or the tenant's active one, with the report's note when the
 //! code requires one. Checked inside the report's transaction.
 
-use console_kernel_core::OrgId;
+use console_kernel_core::{KernelError, OrgId};
+use console_platform_authz::Principal;
 use console_settings_domain::code_lists::{ReasonDomain, ValidReason};
 use sqlx::{Postgres, Transaction};
 
+use super::types::EmployeeExitCaseResponse;
 use crate::HrError;
 use crate::lifecycle::title_reason::validate_reason_code;
 
@@ -23,6 +25,29 @@ pub(super) async fn checked_exit_reason(
     validate_reason_code(tx.as_mut(), org, ReasonDomain::ExitReason, code, Some(note))
         .await
         .map(Some)
+}
+
+/// Whoever confirms without being shown the reported reason cannot replace it: they would not know that they do.
+///
+/// # Errors
+/// 409 `exit_reason_reported`.
+pub(super) fn keeps_unread_reason(
+    case: EmployeeExitCaseResponse,
+    supplied: Option<&str>,
+    reader: &Principal,
+) -> Result<(), HrError> {
+    let stored = case.exit_reason_code.clone();
+    if stored.is_none()
+        || stored.as_deref() == supplied.map(str::trim)
+        || !case.for_reader(reader).reason_withheld
+    {
+        return Ok(());
+    }
+    Err(crate::lifecycle::title_reason::coded(
+        KernelError::conflict("the exit was reported with a reason")
+            .with_code("exit_reason_reported")
+            .with_field("exit_reason_code"),
+    ))
 }
 
 /// HR resolves a missing report reason or replaces it before the case takes effect.
