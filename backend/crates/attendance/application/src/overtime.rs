@@ -96,10 +96,17 @@ pub struct OvertimeDay {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OvertimeDaysInput {
-    pub action: OvertimeAction,
+    pub action: OvertimeDaysAction,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub undo: bool,
     pub days: Vec<OvertimeDay>,
+}
+
+/// What one press decides; the other decisions take a window each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum OvertimeDaysAction {
+    PostApproved,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

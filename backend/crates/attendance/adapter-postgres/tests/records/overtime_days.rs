@@ -4,8 +4,8 @@
 
 use console_attendance_adapter_postgres::ScheduleStoreError;
 use console_attendance_application::overtime::{
-    DayLeftOut, OvertimeAction, OvertimeDay, OvertimeDayLeftOut, OvertimeDaysInput,
-    OvertimeDaysReceipt, OvertimeDecisionInput,
+    DayLeftOut, OvertimeAction, OvertimeDay, OvertimeDayLeftOut, OvertimeDaysAction,
+    OvertimeDaysInput, OvertimeDaysReceipt, OvertimeDecisionInput,
 };
 use sqlx::PgPool;
 use time::Date;
@@ -60,7 +60,7 @@ async fn seen(w: &World, days: &[(usize, Date)]) -> Vec<OvertimeDay> {
 
 fn press(undo: bool, days: &[OvertimeDay]) -> OvertimeDaysInput {
     OvertimeDaysInput {
-        action: OvertimeAction::PostApproved,
+        action: OvertimeDaysAction::PostApproved,
         undo,
         days: days.to_vec(),
     }
