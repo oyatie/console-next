@@ -1,6 +1,7 @@
 import { api, unwrap } from "./client";
 import type { components } from "./schema";
-import { authPost, finishSignOut, serverDelay, session, signedInWith, type TokenPair } from "./session";
+import { serverDelay } from "./interaction";
+import { authPost, finishSignOut, session, signedInWith, type TokenPair } from "./session";
 import { platform, type PasskeyGet } from "./platform";
 
 let notifyRecovery: ((next: boolean) => void) | undefined;
