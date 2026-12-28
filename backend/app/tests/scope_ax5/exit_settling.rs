@@ -203,6 +203,15 @@ async fn a_case_stays_readable_where_it_was_recorded(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn nobody_reads_their_own_reason_among_the_register_items(pool: PgPool) {
     let l = leaving(pool).await;
+    // The register tells the reason of the exit on record, not of one still ahead.
+    sqlx::query(
+        "UPDATE employees e SET exit_date = c.effective_exit_date::text FROM employee_exit_cases c \
+          WHERE c.org_id = e.org_id AND c.employee_id = e.id AND e.id = $1::uuid",
+    )
+    .bind(&l.w.a1)
+    .execute(&l.w.pool)
+    .await
+    .unwrap();
     let one = format!("/api/v1/employees/{}/register-facts", l.w.a1);
     let batch = json!({ "ids": [&l.w.a1] });
     for (ctx, told) in [(&l.keeper, true), (&l.leaver, false)] {
