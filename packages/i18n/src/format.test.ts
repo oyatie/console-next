@@ -29,6 +29,15 @@ test("Korean dates and input use the app format with optional weekday", () => {
   expect(fmtMonth("2026-10")).toBe("2026년 10월");
 });
 
+test("a day in the years when Korea's clock stood half an hour back is still that day", () => {
+  expect(fmtDate("1957-02-26", { weekday: "short" })).toBe("1957. 02. 26. (화)");
+  expect(fmtDateShortWeekday("1957-02-26")).toBe("02-26 (화)");
+  expect(fmtDate("1957-02-26", { style: "iso" })).toBe("1957-02-26");
+  const days = [];
+  for (let at = Date.UTC(1900, 0, 1); at < Date.UTC(2101, 0, 1); at += 86_400_000) days.push(new Date(at).toISOString().slice(0, 10));
+  expect(days.filter(day => fmtDate(day, { style: "iso" }) !== day)).toEqual([]);
+});
+
 test("English dates and input follow the app language, not the browser language", () => {
   i18n.set("en");
   expect(fmtDate("2026-10-20")).toBe("10/20/2026");
