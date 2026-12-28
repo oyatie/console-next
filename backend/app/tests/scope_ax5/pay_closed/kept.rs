@@ -143,3 +143,54 @@ async fn a_guess_under_the_key_of_the_recorded_contract_is_not_answered(pool: Pg
         }
     }
 }
+
+/// A returned run of the group with one line for the person.
+async fn returned_run(p: &Paid, group: Uuid) -> Uuid {
+    // rls-arming: ok owner stages a synthetic run that an approver sent back.
+    sqlx::query_scalar(
+        "WITH run AS (INSERT INTO payroll_draft_runs (org_id, pay_group_id, kind, attribution_month, pay_date, period_start, \
+             period_end, variable_period_start, variable_period_end, source_label, status, submitted_by) \
+           VALUES ($1, $2, 'REGULAR', '2026-10-01', '2026-10-30', '2026-10-01', '2026-10-31', '2026-10-01', '2026-10-31', \
+                   'October', 'REJECTED', $4) RETURNING org_id, id), \
+         line AS (INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, employee_display_name, \
+             employee_company, calculation_status) \
+           SELECT org_id, id, $3::uuid, 'one', 'Employee one', 'Synthetic Co.', 'READY_FOR_REVIEW' FROM run \
+           RETURNING org_id, run_id, id) \
+         INSERT INTO payroll_line_calculations (org_id, run_id, line_id, version, gross_won, base_pay_won, deductions, \
+             total_deductions_won, net_won, tax_table_version) \
+         SELECT org_id, run_id, id, 1, $5, $5, '[]', 0, $5, 'fixture' FROM line RETURNING run_id",
+    )
+    .bind(p.w.org)
+    .bind(group)
+    .bind(&p.w.a1)
+    .bind(p.payroll.user.as_uuid())
+    .bind(WON)
+    .fetch_one(&p.w.pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_repeated_payroll_command_names_the_base_pay_while_every_line_is_open(pool: PgPool) {
+    let p = paid(pool).await;
+    let group = requests::pay_group(&p.w, "Everyone", Some(false)).await;
+    let uri = format!(
+        "/api/v1/payroll/runs/{}/withdraw",
+        returned_run(&p, group).await
+    );
+    let (status, first) = p.payroll.call("POST", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["lines"][0]["base_pay_won"], WON, "{first}");
+    let (_, again) = p.payroll.retry("POST", &uri, None).await;
+    assert_eq!(again["lines"][0]["base_pay_won"], WON, "{again}");
+    // rls-arming: ok owner makes the synthetic pay group a sensitive one.
+    sqlx::query("UPDATE pay_groups SET sensitive = true WHERE id = $1")
+        .bind(group)
+        .execute(&p.w.pool)
+        .await
+        .unwrap();
+    let (_, closed) = p.payroll.retry("POST", &uri, None).await;
+    let line = &closed["lines"][0];
+    assert_eq!(line.get("base_pay_won"), None, "{closed}");
+    assert_eq!(line["pay_withheld"], true, "{closed}");
+}

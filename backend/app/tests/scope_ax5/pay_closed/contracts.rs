@@ -140,6 +140,18 @@ async fn the_wage_of_ones_own_contract_waits_for_somebody_else(pool: PgPool) {
     is_a2(&p.w.ops).await;
     assert_eq!(asked(&p.w.ops).await, None);
     assert_eq!(asked(&p.payroll).await, contract);
+    // The payroll holder does not reach a sensitive group, and this person may belong to it.
+    let right = Some(json!("access_grants"));
+    let group = requests::pay_group(&p.w, "Executives", Some(true)).await;
+    assert_eq!(asked(&p.payroll).await, None);
+    assert_eq!(asked(&p.w.ops).await, right, "nobody else may set it");
+    // rls-arming: ok owner opens the synthetic pay group again.
+    sqlx::query("UPDATE pay_groups SET sensitive = false WHERE id = $1")
+        .bind(group)
+        .execute(&p.w.pool)
+        .await
+        .unwrap();
+    assert_eq!(asked(&p.payroll).await, contract);
     // rls-arming: ok owner ends every payroll grant.
     sqlx::query(
         "UPDATE access_grants g SET valid_to = now() - interval '1 second' \
@@ -151,7 +163,6 @@ async fn the_wage_of_ones_own_contract_waits_for_somebody_else(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(asked(&p.payroll).await, None);
-    let right = Some(json!("access_grants"));
     assert_eq!(
         asked(&p.w.ops).await,
         right,

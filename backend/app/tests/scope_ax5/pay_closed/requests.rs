@@ -63,7 +63,7 @@ async fn a_group_correction_does_not_show_or_confirm_the_pay(pool: PgPool) {
     assert_eq!(out["rows"][0]["fields"][0]["before"], "3100000", "{out}");
 }
 
-async fn pay_group(w: &World, name: &str, sensitive: Option<bool>) -> Uuid {
+pub(super) async fn pay_group(w: &World, name: &str, sensitive: Option<bool>) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO pay_groups (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, \
                                  proration, channel, sensitive, pay_basis_allowed) \

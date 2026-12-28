@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use console_kernel_core::OrgId;
+use console_kernel_core::{OrgId, UserId};
 use console_platform_authz::cedar_pbac::visible::{DecisionFacts, load_facts};
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_org_conn;
@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::authz::{hr_reach, people_in_reach};
 use crate::corrections::refusal;
 use crate::directory::access_log::actor_employee_id;
+use crate::own_record::other_holders;
 use crate::{HrError, HrService};
 
 /// Whether a correction field says what a person is paid.
@@ -131,6 +132,29 @@ pub(crate) async fn may_read_pay(
     person: Uuid,
 ) -> Result<bool, HrError> {
     Ok(!pay_readable(tx, principal, &[person]).await?.is_empty())
+}
+
+/// Whether anybody but `me` may change `person`'s pay, as far as the owner account is not counted.
+pub(crate) async fn somebody_else_may_change(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    me: UserId,
+    person: Uuid,
+) -> Result<bool, HrError> {
+    let holders = other_holders(tx, org, me, person, Feature::PayrollRunManage).await?;
+    let sensitive = sensitive_among(tx, *org.as_uuid(), &[person]).await?;
+    let Some(company) = sensitive.get(&person) else {
+        return Ok(!holders.is_empty());
+    };
+    for account in holders {
+        let facts = load_facts(tx, org, account)
+            .await
+            .map_err(HrError::from_kernel)?;
+        if reaches_sensitive(&facts, Feature::PayrollRunManage, *company)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 impl HrService {

@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use crate::authz::{HrReach, hr_reach, people_in_reach};
 use crate::clock::today_kst;
-use crate::own_record::{other_holders, own_records_refused};
-use crate::pay_right::pay_changeable;
+use crate::own_record::own_records_refused;
+use crate::pay_right::{pay_changeable, somebody_else_may_change};
 use crate::{HrError, HrService};
 
 pub struct ContractWithoutWage {
@@ -87,9 +87,9 @@ impl HrService {
                     let step = if !changeable.contains(&employee_id) {
                         continue;
                     } else if own.contains(&employee_id) {
-                        let others =
-                            other_holders(tx, org, me, employee_id, Feature::PayrollRunManage).await?;
-                        if others > 0 || !principal.is_tenant_ops {
+                        if !principal.is_tenant_ops
+                            || somebody_else_may_change(tx, org, me, employee_id).await?
+                        {
                             continue;
                         }
                         PayStep::GiveRight
