@@ -47990,10 +47990,17 @@ export interface operations {
                 sort?: "name" | "-name" | "employee_number" | "-employee_number" | "hire_date" | "-hire_date" | "org_unit" | "-org_unit";
                 /** @description The standard layout's columns, comma-separated and in this order, each once: name, employee_number, company, workplace, org_unit (the department's path below its workplace), position, position_kind, grade, employment_type, hire_date, employment_status, exit_date, job, contract_end_date, leave_remaining, birth_date, sex, phone, address, or rf:<id> for a field the company added. The header row then holds these keys and states are codes, for the client to word. birth_date, sex, phone and address need employee_directory_manage (403 without it) and are masked for people the caller does not edit. The access log event names the columns. Without this parameter the columns are the import form's. */
                 columns?: string;
+                /** @description With columns, the name of the file the client makes of the rows, for the download's record. */
+                file_name?: string;
+                /** @description Comma-separated employee ids (at most 500) to leave out of the people the filters match. */
+                exclude_ids?: string;
                 /** @description register is kept for clients released before GET /api/v1/statutory/worker-register/export, which writes the same register for one workplace on any date; the web client no longer asks for it. register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일 (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일 (last working day + 1), 퇴직(해고) 사유, 이력, 그 밖에 필요한 사항. Items not held yet (sex, address, history, other, exit reason) are empty cells. Labels only: no codes or internal ids. The workplace column is the assigned workplace's current name (else the imported worksite text); pass workplace_id for one workplace's register (§41①, for each workplace). register needs employee_directory_manage (it carries the date of birth and the personal phone); a reader gets 403. */
                 layout?: "standard" | "register";
             };
-            header?: never;
+            header?: {
+                /** @description A MobilePasskeyStepUpEnvelope as JSON, once per file, for a file with birth_date, sex, phone or address or the register layout (401 step_up_required without it, 401 passkey_step_up_failed for a wrong or used one). Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three lines: employees/export, the columns as sent (or register), and the export_purpose. The access log event records that it was given. */
+                "X-Passkey-Assertion"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -48013,6 +48020,15 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             /** @description Validation error (`validation`, `export_purpose_required`, or `hr.export.register_as_of_unsupported` when `layout=register` is combined with `as_of`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description export_busy; as many downloads as may run at once are running. Ask again in a few seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

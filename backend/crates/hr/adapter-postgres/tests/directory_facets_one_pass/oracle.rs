@@ -25,8 +25,8 @@ pub async fn oracle(pool: &PgPool, org: Uuid, filters: EmployeeListFilters) -> V
             by_status.statuses.clear();
             let mut by_entity = filters.clone();
             by_entity.legal_entity_id = None;
-            let mut by_workplace = filters.clone();
-            by_workplace.workplace_id = None;
+            by_entity.workplace_id = None;
+            let by_workplace = by_entity.clone();
             let mut by_review = filters.clone();
             by_review.identity_review_required = None;
             by_review.register_review_required = None;

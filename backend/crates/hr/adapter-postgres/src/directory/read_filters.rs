@@ -46,6 +46,17 @@ pub struct EmployeeListQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address_missing: Option<bool>,
     pub org_unit_id: Option<Uuid>,
+    /// `true`: `org_unit_id` also takes the people of every unit under it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_sub_units: Option<bool>,
+    /// `YYYY-MM-DD`: hired on this day or later; `hired_to`, on that day or earlier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hired_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hired_to: Option<String>,
+    /// The counts also answer the departments (`EmployeeFacets::departments`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with_departments: Option<bool>,
     /// Legal entity by id: employees whose current (or, once exited, last)
     /// employment assignment names it (E-S3a).
     pub legal_entity_id: Option<Uuid>,
@@ -101,6 +112,9 @@ pub struct EmployeeListFilters {
     pub in_probation: Option<bool>,
     pub address_missing: Option<bool>,
     pub org_unit_id: Option<Uuid>,
+    pub include_sub_units: bool,
+    pub hired_from: Option<Date>,
+    pub hired_to: Option<Date>,
     pub legal_entity_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
     pub statuses: Vec<String>,
@@ -116,7 +130,7 @@ pub struct EmployeeListFilters {
     /// Who the reader may see (AX-5: the grant set; a legacy branch role, the
     /// people homed in its branches), in every read built on these filters.
     pub reach: HrReach,
-    visibility: Option<EmployeeVisibility>,
+    pub(crate) visibility: Option<EmployeeVisibility>,
     /// A second reach every row is also within: the edit reach, for a read
     /// that carries columns only an editor sees.
     edit: Option<(HrReach, Option<EmployeeVisibility>)>,
@@ -151,6 +165,8 @@ impl EmployeeListFilters {
                 .filter(|value| !value.is_empty())
                 .map(str::to_owned)
         };
+        let day =
+            |value: &Option<String>| trimmed(value).map(|raw| parse_yyyy_mm_dd(&raw)).transpose();
         let statuses = trimmed(&query.status)
             .map(|raw| {
                 raw.split(',')
@@ -198,13 +214,14 @@ impl EmployeeListFilters {
             identity_review_required: query.identity_review_required,
             register_review_required: query.register_review_required,
             team_review_required: query.team_review_required,
-            contract_ending_on_or_after: trimmed(&query.contract_ending_on_or_after)
-                .map(|s| parse_yyyy_mm_dd(&s))
-                .transpose()?,
+            contract_ending_on_or_after: day(&query.contract_ending_on_or_after)?,
             department_missing: query.department_missing,
             in_probation: query.in_probation,
             address_missing: query.address_missing,
             org_unit_id: query.org_unit_id,
+            include_sub_units: query.include_sub_units == Some(true),
+            hired_from: day(&query.hired_from)?,
+            hired_to: day(&query.hired_to)?,
             legal_entity_id: query.legal_entity_id,
             workplace_id: query.workplace_id,
             statuses,
@@ -213,13 +230,9 @@ impl EmployeeListFilters {
             employee_numbers,
             ids,
             excluded: Vec::new(),
-            contract_ending_before: trimmed(&query.contract_ending_before)
-                .map(|raw| parse_yyyy_mm_dd(&raw))
-                .transpose()?,
+            contract_ending_before: day(&query.contract_ending_before)?,
             lifecycle_apply_failed: query.lifecycle_apply_failed,
-            as_of: trimmed(&query.as_of)
-                .map(|raw| parse_yyyy_mm_dd(&raw))
-                .transpose()?,
+            as_of: day(&query.as_of)?,
             reach,
             visibility: None,
             edit: None,
@@ -287,7 +300,7 @@ impl EmployeeListFilters {
     }
 
     /// ` AND …` for the filters no facet group lifts: the branch scope,
-    /// company, search, organization and employee number (every read applies
+    /// company, search, hire date and employee number (every read applies
     /// them).
     pub(crate) fn push_base(&self, builder: &mut QueryBuilder<Postgres>) {
         builder.push(" AND ");
@@ -308,18 +321,14 @@ impl EmployeeListFilters {
             builder.push_bind(pattern);
             builder.push(" ESCAPE '\\')");
         }
-        if let Some(org_unit_id) = self.org_unit_id {
-            // The org-unit preview also includes legacy UUID-text placements.
-            let (id_col, text_col) = if self.as_of.is_some() {
-                ("ao.org_unit_id", "ao.org_unit")
-            } else {
-                ("e.org_unit_id", "e.org_unit")
-            };
-            builder.push(format!(" AND ({id_col} = "));
-            builder.push_bind(org_unit_id);
-            builder.push(format!(" OR {text_col} = "));
-            builder.push_bind(org_unit_id);
-            builder.push("::text)");
+        for (bound, op) in [(self.hired_from, " >= "), (self.hired_to, " <= ")] {
+            if let Some(day) = bound {
+                builder.push(match self.as_of {
+                    Some(_) => " AND ao.hire_on",
+                    None => " AND e.hire_on",
+                });
+                builder.push(op).push_bind(day);
+            }
         }
         if !self.employee_numbers.is_empty() {
             builder.push(" AND e.employee_number = ANY(");

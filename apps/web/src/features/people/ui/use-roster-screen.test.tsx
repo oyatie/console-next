@@ -169,3 +169,25 @@ test("a bulk appointment recorded on another tab opens the roster on its receipt
   expect(render()).toMatchObject({ recorded: "Transferred 503 people on 2026-12-11", batches: [{ id: "batch-1", count: 500 }, { id: "batch-2", count: 3 }] });
   bulkReceipt.clear();
 });
+
+test("typing a name lets go of a chosen letter, which is no longer on screen to be released", () => {
+  let first = true;
+  const letters: unknown[] = [];
+  renderToStaticMarkup(<Fixture onRead={screen => letters.push([screen.q, screen.activeChosung])} act={screen => {
+    if (!first) return;
+    first = false;
+    screen.setActiveChosung("A");
+    screen.find("Sales", false);
+  }} />);
+  expect(letters.at(-1)).toEqual(["Sales", null]);
+});
+
+test("the hire dates come from the address and leave it with a reset", () => {
+  state.search = { hiredFrom: "2024-01-01", hiredTo: "2024-12-31" };
+  const screen = render();
+  expect(screen).toMatchObject({ hired: { from: "2024-01-01", to: "2024-12-31" }, filtered: true, customFilters: true });
+  expect(state.read).toHaveBeenCalledWith(expect.objectContaining({ hiredFrom: "2024-01-01", hiredTo: "2024-12-31" }), undefined, true);
+  screen.reset();
+  const kept = state.navigate.mock.calls.reduce((search, [to]) => to.search(search), { ...state.search });
+  expect(kept).toMatchObject({ hiredFrom: undefined, hiredTo: undefined });
+});

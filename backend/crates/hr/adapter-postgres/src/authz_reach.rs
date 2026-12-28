@@ -271,7 +271,7 @@ fn push_sited_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid], site
 }
 
 /// `(<subquery>)`: `roots` and every unit under them (uncorrelated).
-fn push_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid]) {
+pub(crate) fn push_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid]) {
     builder.push(format!(
         "(WITH RECURSIVE {HEADS}, sub AS (SELECT org_unit_id, 0 AS d FROM heads \
            WHERE org_unit_id = ANY("
