@@ -23,10 +23,10 @@ hex = { workspace = true }
 # Coexistence-map loader (cedar_pbac::map) parses the canonical map JSON at runtime.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+time = { workspace = true }
 
 [dev-dependencies]
 proptest.workspace = true
-time = { workspace = true }
 console-platform-test-support = { workspace = true }
 
 [lints]
