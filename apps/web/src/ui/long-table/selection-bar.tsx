@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { t } from "@console/i18n";
+import { useDockClearance } from "../status-dock/dock";
 import css from "./long-table.module.css";
 import { ALL_MATCHING, NO_SELECTION, selectionCount, type Selection } from "./selection";
 
@@ -30,10 +31,13 @@ export function SelectionBar({
   stays: boolean;
 }) {
   const count = selectionCount(sel, total ?? loaded);
+  const bar = useRef<HTMLDivElement>(null);
+  // A receipt in the dock lies above the bar, not over its buttons.
+  useDockClearance(bar, count > 0 || stays);
   if (count === 0 && !stays) return null;
   const offerAll = sel.kind === "ids" && hasMore && total !== undefined && sel.ids.size === loaded && total > loaded;
   return (
-    <div className={css.selection} data-selection-bar="">
+    <div ref={bar} className={css.selection} data-selection-bar="">
       <span role="status">
         {sel.kind === "all"
           ? t("uiLongTable.selection.all", { count, excluded: sel.excluded.size, unit })
