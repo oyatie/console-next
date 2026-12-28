@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Label, Radio, RadioGroup } from "react-aria-components";
+import { Label, Radio } from "react-aria-components";
 import { Marker } from "../field/field";
+import { RadioGroup } from "./groups";
 import s from "./grouped-choice.module.css";
 
 export type ChoiceGroup = { id: string; title: ReactNode; meta?: ReactNode; options: { value: string; label: string; meta?: ReactNode; name?: string }[] };
