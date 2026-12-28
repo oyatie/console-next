@@ -66,6 +66,8 @@ export function recordShifts() {
     requestAnimationFrame(() => requestAnimationFrame(() => (own.to = performance.now())));
   };
   for (const type of ["pointerdown", "mousedown", "keydown"]) addEventListener(type, () => (lastInput = performance.now()), true);
+  // A drag sends its command as it is let go, which can be long after the press. A command the press itself sent stays the press's.
+  addEventListener("pointerup", () => { if (commandInput !== lastInput) lastInput = performance.now(); }, true);
   addEventListener("input", (e) => {
     typed();
     typedIn = e.target;
