@@ -10,8 +10,19 @@
   box-shadow: var(--shadow-pop);
 }
 
-/* A session that ended shows nothing of its screens, or of the sheets over them, until the sign-in. Opacity, because a
+/* A session that ended, or one the server is being asked about, shows nothing of its screens, or of the sheets over them. Opacity, because a
    child can take back its visibility, and an element without a box loses its scroll position. */
-:global(html[data-locked] body > :not(:has([data-lock]))) {
+:global(html:is([data-locked], [data-asking]) body > :not(:has([data-session-lock]))) {
   opacity: 0;
+  pointer-events: none;
+}
+
+/* The lock while the file of its dialog is out of reach. */
+.offline {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: var(--space-4);
+  text-align: center;
 }
