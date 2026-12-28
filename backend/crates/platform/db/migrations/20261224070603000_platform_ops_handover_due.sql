@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: expand
+-- migration-class: contract — add three functions with arguments, which the release before never calls.
 SET LOCAL lock_timeout = '2s';
 
 -- Every job here of the person behind a record: one person has one login, linked to whichever job came first.
