@@ -80,6 +80,7 @@ export const koAttendancePatterns: Record<keyof typeof enAttendancePatterns, str
   "attendancePatterns.day.copy": "다른 근무일에 적용",
   "attendancePatterns.day.copyUndo": "되돌리기",
   "attendancePatterns.day.badClock": "09:00처럼 24시간 시각을 입력하십시오",
+  "attendancePatterns.day.tooManyBreaks": "휴게는 {max, number}개까지입니다",
   "attendancePatterns.day.holidayWork": "휴일근로 예정",
   // Rotation slots
   "attendancePatterns.slots.cycle": "{days, number}일 주기",
@@ -90,6 +91,7 @@ export const koAttendancePatterns: Record<keyof typeof enAttendancePatterns, str
   "attendancePatterns.slots.usual": "주야비휴조석DENOR",
   "attendancePatterns.slots.tooLong": "{max, number}자까지입니다",
   "attendancePatterns.slots.tooMany": "한 주기는 {max, number}일까지입니다",
+  "attendancePatterns.slots.twoDays": "{codes}: 입력한 내용이 서로 달라 비워 두었습니다",
   "attendancePatterns.slots.day": "{n, number}일째",
   "attendancePatterns.slots.copy": "같은 기호에 적용",
   "attendancePatterns.slots.up": "{n, number}일째 칸을 위로",
