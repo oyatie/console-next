@@ -15152,7 +15152,7 @@ export interface paths {
         put?: never;
         /**
          * Change one setting
-         * @description Appends an effective-dated override row. The value must be of the key's kind and inside its range; it is never back-dated; a loosening takes effect no earlier than 24 hours later unless the tenant is onboarding, and is scheduled for then when no date is given. Cedar decides who may change what (a loosening needs a fresh step-up).
+         * @description Appends an effective-dated override row. The value must be of the key's kind and inside its range; it is never back-dated; a loosening takes effect no earlier than 24 hours later unless the tenant is onboarding. No date, or midnight in Korea of the day on which the change may start first, means as early as the rules allow. A loosening is looser than the value in force now or than the one that will be in force when it starts; any other change takes back the looser values planned for the same scope (ends). Cedar decides who may change what (a loosening needs a fresh step-up).
          */
         post: operations["changeSetting"];
         delete?: never;
@@ -15170,11 +15170,31 @@ export interface paths {
         };
         /**
          * List one setting's stored overrides
-         * @description Every stored override row of the key, all scopes, newest first.
+         * @description The stored override rows of the key at the requested scope, the scopes above it and the tenant, newest first, with who set them. For those who may change settings at that scope.
          */
         get: operations["listSettingHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/{key}/planned/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a planned setting change
+         * @description Removes a stored change that has not started yet. Whoever may change the setting at its scope may do so without a step-up, since what is in force stays in force.
+         */
+        post: operations["cancelPlannedSettingChange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18275,9 +18295,9 @@ export interface components {
             /** @description Command refusal code when can_decide is false; absent when allowed. */
             cannot_reason?: string;
         };
-        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, dispatch_offer, and people_review (id: unplaced or register, the people a counted row stands for). Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
+        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, dispatch_offer, setting (id: its key, followed by a slash and the scope where it does not hold for the whole tenant), and people_review (id: unplaced or register, the people a counted row stands for). Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
         ActionInboxLink: {
-            /** @description Canonical source-object kind. Registered values include approval_run, work_order, support_ticket, dispatch_offer, and people_review; other strings are forward-compatible but inert. */
+            /** @description Canonical source-object kind. Registered values include approval_run, work_order, support_ticket, dispatch_offer, setting, and people_review; other strings are forward-compatible but inert. */
             kind: string;
             /** @description Canonical source-object identifier. Clients trim surrounding whitespace and reject a blank result before route construction. */
             id: string;
@@ -35200,6 +35220,7 @@ export interface components {
                 step_up: boolean;
                 /** @enum {boolean} */
                 second_person: false;
+                worker_consent?: boolean;
             };
             earliest_effective_from: components["schemas"]["Timestamp"];
             /** @description Value and deciding scope at the request's current time, independent of scheduled changes. */
@@ -35219,10 +35240,16 @@ export interface components {
                 /** Format: int64 */
                 disfavored_people_count?: number;
             };
+            /** @description Looser values planned for the same scope that this change takes back. */
+            ends: {
+                id: components["schemas"]["Uuid"];
+                value: components["schemas"]["SettingValue"];
+                effective_from: components["schemas"]["Timestamp"];
+            }[];
         };
         SettingChangeRequest: {
             value: components["schemas"]["SettingValue"];
-            /** @description Left out, the change takes effect as early as the rules allow. That is now, or 24 hours later for a loosening after go-live. */
+            /** @description Left out, the change takes effect as early as the rules allow. That is now, or 24 hours later for a loosening after go-live. Midnight in Korea of that day means the same. */
             effective_from?: components["schemas"]["Timestamp"];
             scope_entity_id?: components["schemas"]["Uuid"];
             /** @description Required after go-live; during setup it may be left out and is recorded as SETUP_ENTRY. */
@@ -35232,6 +35259,11 @@ export interface components {
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
             /** @description Version read at the request scope now; a mismatch returns 409 setting_version_stale. Omit to retain unconditional writes. */
             expected_version?: components["schemas"]["SettingVersionId"];
+            /**
+             * @description Confirms the workers' consent. Required on a write when the plan's requires.worker_consent is true.
+             * @default false
+             */
+            worker_consent: boolean;
         };
         /** @enum {string} */
         SettingDirection: "tighten" | "loosen" | "neutral";
@@ -35271,6 +35303,8 @@ export interface components {
                 scope_entity_id: components["schemas"]["Uuid"] | null;
                 value: components["schemas"]["SettingValue"];
                 effective_from: components["schemas"]["Timestamp"];
+                /** @description Who planned it; null for a reader who may not change settings at the requested scope. */
+                set_by_name: string | null;
             }[];
             source: {
                 layer: string;
@@ -35297,6 +35331,7 @@ export interface components {
             direction: components["schemas"]["SettingDirection"];
             onboarding_exempt: boolean;
             set_by: components["schemas"]["Uuid"];
+            set_by_name: string | null;
             reason_code: string;
             reason_note: string | null;
             step_up_assertion_id: components["schemas"]["Uuid"] | null;
@@ -71027,13 +71062,34 @@ export interface operations {
                     };
                 };
             };
-            422: components["responses"]["ValidationError"];
+            /** @description Validation failed. setting_backdated names error.earliest_effective_from; setting_worker_consent_required when the change is to the workers' disadvantage and worker_consent is not sent (write only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            earliest_effective_from?: components["schemas"]["Timestamp"];
+                            errors?: {
+                                field: string;
+                                code: string;
+                            }[];
+                        };
+                    };
+                };
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };
     listSettingHistory: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Legal entity, workplace, department or person; omitted = tenant-wide. */
+                entity?: components["schemas"]["Uuid"];
+            };
             header?: never;
             path: {
                 key: string;
@@ -71056,6 +71112,41 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    cancelPlannedSettingChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The change is taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description setting_planned_gone. The change has started or was taken back already. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };
