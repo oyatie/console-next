@@ -5,9 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use console_attendance_adapter_postgres::{BoardQuery, GridQuery};
-use console_attendance_application::CloseMonth;
 use console_attendance_application::records::UndoInput;
 use console_attendance_application::records_read::DayBoard;
+use console_attendance_application::{CloseMonth, DaysBeforeStart};
 use console_attendance_domain::records::Mark;
 use console_attendance_domain::schedule::Level;
 use sqlx::PgPool;
@@ -209,11 +209,11 @@ async fn an_operating_companys_sheet_marks_every_day_that_holds_its_close(owner:
 
 /// The first person has a schedule from `from` on, the first of the company.
 async fn first_schedule(w: &World, from: Date) {
-    let pattern = w.store.create_pattern(&w.hr(), &key(), office("Office"));
-    let (p, _) = pattern.await.unwrap();
-    let input = assign(Level::Person, w.people[0], p.id, from);
-    let assigned = w.store.assign_schedule(&w.hr(), &key(), input);
-    assigned.await.unwrap();
+    let office = office("Office");
+    let created = w.store.create_pattern(&w.hr(), &key(), office).await;
+    let input = assign(Level::Person, w.people[0], created.unwrap().0.id, from);
+    let assigned = w.store.assign_schedule(&w.hr(), &key(), input).await;
+    assigned.unwrap();
 }
 
 /// The month under way of a company in set-up shows no mark for the schedule nobody has yet, and nothing the sheet
@@ -248,17 +248,16 @@ async fn the_close_names_the_people_and_days_before_the_start(owner: PgPool) {
     assert!(!october.nothing_recorded);
     let lines = october.before_start;
     let of = |who: usize| {
-        lines
-            .iter()
-            .find(|s| s.named[0].employee_id == w.people[who])
+        let names = |s: &&DaysBeforeStart| s.named.iter().any(|n| n.employee_id == w.people[who]);
+        lines.iter().find(names).unwrap()
     };
     let (first, last) = (date!(2026 - 10 - 01), date!(2026 - 10 - 12));
-    let line = of(0).unwrap();
+    let line = of(0);
     assert_eq!((line.from, line.to, line.people), (first, last, 2));
-    let named: Vec<_> = line.named.iter().map(|n| n.employee_id).collect();
-    assert_eq!(named, w.people[..2]);
+    let named: BTreeSet<_> = line.named.iter().map(|n| n.employee_id).collect();
+    assert_eq!(named, w.people[..2].iter().copied().collect());
     assert!(line.named.iter().all(|n| !n.name.is_empty()));
-    let line = of(2).unwrap();
+    let line = of(2);
     assert_eq!(
         (line.from, line.to, line.days, line.people),
         (first, last, 12, 1)

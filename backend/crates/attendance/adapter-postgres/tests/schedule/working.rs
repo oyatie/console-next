@@ -55,7 +55,7 @@ async fn a_shop_counts_the_people_its_peoples_own_plans_have_at_work(owner: PgPo
         .create_pattern(&w.hr(), &key(), office("Office"))
         .await
         .unwrap();
-    let evening = json!({"kind": "WORK", "shift": {"start": 900, "end": 1380, "breaks": []}});
+    let evening = json!({"kind": "WORK", "shift": {"start": 900, "end": 1380, "breaks": [{"start": 1140, "end": 1200}]}});
     let mut days = vec![evening; 5];
     days.extend([
         json!({"kind": "REST_DAY"}),
