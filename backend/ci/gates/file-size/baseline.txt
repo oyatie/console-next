@@ -195,7 +195,7 @@ crates/payroll/rest/tests/run_lifecycle_api.rs	810
 crates/platform/audit-chain/src/lib.rs	631
 crates/platform/audit-chain/tests/audit_chain_rls.rs	1153
 crates/platform/auth-rest/tests/dev_auth_session.rs	335
-crates/platform/auth/src/jwt.rs	439
+crates/platform/auth/src/jwt.rs	438
 crates/platform/auth/src/refresh.rs	593
 crates/platform/auth/src/webauthn.rs	589
 crates/platform/auth/tests/credential_identity.rs	425
