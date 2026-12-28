@@ -16,6 +16,8 @@ export function useOpenTenant(chosen: string | undefined, first: string | undefi
   // An open customer that left the list keeps its place until somebody chooses or closes: the next row is not what was open.
   const left = seen && all && !all.some((o) => o.id === seen.id) ? seen.id : undefined;
   const id = chosen ?? left ?? first;
+  // The address keeps the choice for one more render after a close, which would remember the closed customer.
+  if (id === undefined && seen) setSeen(undefined);
   const selected = all?.find((o) => o.id === id);
   if (selected && seen?.id !== selected.id) setSeen(selected);
   const { error } = useQuery({ ...eraseQuery(id ?? ""), enabled: all !== undefined && id !== undefined });

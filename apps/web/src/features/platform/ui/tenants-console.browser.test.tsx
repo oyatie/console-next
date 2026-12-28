@@ -370,6 +370,26 @@ test.each([["chosen", `?sel=${id(5000)}`], ["open by itself", ""]])("a customer 
   await element(page.getByRole("complementary", { name: "Another customer", exact: true })).toBeVisible();
 }, 60_000);
 
+test("a record that was closed stays closed when its customer is erased later", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const other = { ...org("ACTIVE"), id: id(5001), name: "Another customer", slug: "another", created_at: "2020-01-01T00:00:00Z" };
+  let gone = false;
+  await page.route("**/api/platform/orgs/*/ops-recovery", route => route.fulfill({ json: RECOVERY }));
+  await page.route("**/api/platform/orgs/*/erase", route => route.fulfill(gone ? GONE : { json: erased("ARCHIVED") }));
+  const list = await platform(() => ({ json: gone ? [other] : [org("ARCHIVED"), other] }), `/platform?sel=${id(5000)}`);
+  list.hold.resolve();
+  const record = page.getByRole("complementary", { name: /customer/ });
+  await record.getByRole("button", { name: t("common.closePanel"), exact: true }).click();
+  await element(record).toHaveCount(0);
+  gone = true;
+  const answered = page.waitForResponse("**/api/platform/orgs/*/erase", { timeout: 2_000 }).catch(() => undefined);
+  await page.evaluate(() => void dispatchEvent(new Event("visibilitychange")));
+  await element(page.getByRole("gridcell", { name: "Synthetic customer", exact: true })).toHaveCount(0);
+  await answered;
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await element(record).toHaveCount(0);
+}, 60_000);
+
 test("a cancel pressed after the erasure ran ends in what happened, not in the old record", async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const request = { id: id(5002), target_org_id: id(5000), requested_by: id(1), opened_at: AT, approved_by: id(2), cooling_until: AT, cancelled_at: null, erased_at: null };
