@@ -38,7 +38,7 @@ for (const width of [1440, 390] as const) {
     await context.setOffline(true);
     await expect(offline(page)).toHaveCount(1);
     await (await org(page)).click();
-    await expect(strips(page)).toHaveCount(1);
+    await expect(strips(page)).toBeInViewport({ ratio: 1 });
     await expect(offline(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/people$/);
     await expect(main.locator('[role="row"][data-row-id]').first()).toBeVisible();
@@ -70,12 +70,23 @@ async function leaveForm(page: Page, context: BrowserContext) {
   return { name, documents, warning };
 }
 
-test("a form keeps what is typed while the page asked for waits, and asks again before it goes", async ({ page, context }) => {
-  const { name, documents, warning } = await leaveForm(page, context);
-  const arrived = page.waitForResponse(response => ORG.test(new URL(response.url()).pathname));
+test("a form left with the second press keeps its page until the line is back, then opens the one asked for", async ({ page, context }) => {
+  const { name, documents } = await leaveForm(page, context);
+  await expect(name).toHaveValue(TYPED);
   await context.setOffline(false);
-  await arrived;
+  await expect(page.locator('[data-route-ready="/org"]')).toHaveCount(1);
+  await expect(page).toHaveURL(/\/org$/);
+  expect(documents).toEqual([]);
+});
+
+test("a form somebody has gone back to asks again before the page asked for opens", async ({ page, context }) => {
+  const { name, documents, warning } = await leaveForm(page, context);
+  await name.press("Tab");
+  await expect(warning).toHaveCount(0);
+  await expect(strips(page)).toHaveCount(1);
+  await context.setOffline(false);
   await expect(warning).toBeVisible();
+  await expect(strips(page)).toHaveCount(0);
   await expect(name).toHaveValue(TYPED);
   await expect(page).toHaveURL(/\/people\/new$/);
   expect(documents).toEqual([]);
@@ -171,15 +182,17 @@ for (const width of [1440, 390] as const) {
   test(`a part that a deployment took away from a page somebody types in waits for their press (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await setupConsoleSaeonPeople(page);
-    await page.goto("/people/new");
-    const name = page.locator('input[name="name"]');
+    // The form covers a phone's menu.
+    const path = width === 390 ? "/people" : "/people/new";
+    await page.goto(path);
+    const name = width === 390 ? page.getByRole("main").getByRole("searchbox", { name: t("roster.find"), exact: true }) : page.locator('input[name="name"]');
     await name.fill(TYPED);
     const documents = reloads(page);
     await page.route(url => ORG.test(url.pathname), route => documents.length ? route.fallback() : route.fulfill({ status: 404, body: "" }));
     await (await org(page)).hover();
     // The open menu of a phone keeps the page behind it from being read.
     if (width === 390) await page.keyboard.press("Escape");
-    await expect(missing(page)).toHaveCount(1);
+    await expect(missing(page)).toBeInViewport({ ratio: 1 });
     await fits(page, `a part is missing ${width}`);
     await expectAxe(page, `a part is missing ${width}`);
     await page.screenshot({ path: test.info().outputPath(`missing-${width}.png`) });
@@ -189,7 +202,7 @@ for (const width of [1440, 390] as const) {
     page.once("dialog", dialog => void dialog.accept());
     await missing(page).getByRole("button", { name: t("common.crashed.action"), exact: true }).click();
     await expect.poll(() => documents.length).toBe(1);
-    await expect(page.locator('[data-route-ready="/people/new"]')).toHaveCount(1);
+    await expect(page.locator(`[data-route-ready="${path}"]`)).toHaveCount(1);
     await expect(missing(page)).toHaveCount(0);
   });
 }

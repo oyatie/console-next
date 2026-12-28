@@ -46,9 +46,11 @@ export function ConsoleLiveNotices({ active, opening, children }: { active: bool
         </Suspense>
       ) : null}
       {showStale ? (
-        <Suspense fallback={null}>
-          <StalenessBar offline={offline} opening={held || opening} missing={missing} lastEventAt={notices.lastEventAt} statusPageHref={notices.unverified ? STATUS_PAGE_URL : undefined} />
-        </Suspense>
+        <div className={s.lineArea} data-pinned-bar>
+          <Suspense fallback={null}>
+            <StalenessBar offline={offline} opening={held || opening} missing={missing} lastEventAt={notices.lastEventAt} statusPageHref={notices.unverified ? STATUS_PAGE_URL : undefined} />
+          </Suspense>
+        </div>
       ) : null}
     </section>}
     <LineStripContext value={true}>{children}</LineStripContext>
