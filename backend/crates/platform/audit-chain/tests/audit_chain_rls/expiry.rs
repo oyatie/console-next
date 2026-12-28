@@ -161,6 +161,11 @@ async fn rows_past_their_retention_lose_their_names_and_the_chain_still_verifies
     let signed_in = c
         .row("auth.login", json!({"passkey_id": subject}), TWO_YEARS)
         .await;
+    // Fixed words of the program, no name among them: what was tried, and why it was refused.
+    let tried = json!({"attempt": "auth.otp.issue", "refusal_code": "works_elsewhere_too"});
+    let refused = c
+        .row("user.login.refused", tried.clone(), THREE_YEARS)
+        .await;
     let kept = [
         c.looked(700).await,
         c.row("auth.login", json!({}), 700).await,
@@ -171,10 +176,10 @@ async fn rows_past_their_retention_lose_their_names_and_the_chain_still_verifies
     c.seal().await;
     assert_eq!(c.verdict().await, ChainReportKind::Ok);
 
-    // Two stay on their page; the look loses a name in its values and counts as ten.
-    assert_eq!(c.empty().await, 12);
+    // Three stay on their page; the look loses a name in its values and counts as ten.
+    assert_eq!(c.empty().await, 13);
 
-    for id in [looked, signed_in, granted] {
+    for id in [looked, signed_in, granted, refused] {
         assert!(!c.whole(id).await);
     }
     for id in kept {
@@ -196,6 +201,12 @@ async fn rows_past_their_retention_lose_their_names_and_the_chain_still_verifies
         json!({"self_read": false, "subject_ids": [subject], "subject_count": 1, "export_purpose": "AUDIT",
             "period": {"from": "2023-01-01"}, "note": null, "names": [null]})
     );
+    let still: Value = sqlx::query_scalar("SELECT after_snap FROM audit_events WHERE id = $1")
+        .bind(refused)
+        .fetch_one(&c.owner)
+        .await
+        .unwrap();
+    assert_eq!(still, tried);
     assert_eq!(c.verdict().await, ChainReportKind::Ok);
     assert_eq!(c.empty().await, 0);
     let told: Vec<Value> = sqlx::query_scalar(
@@ -209,7 +220,7 @@ async fn rows_past_their_retention_lose_their_names_and_the_chain_still_verifies
         told,
         [
             json!({"rule": "audit.access_log.retention", "years": 2, "rows": 2}),
-            json!({"rule": "audit.permission_change.retention", "years": 3, "rows": 1}),
+            json!({"rule": "audit.permission_change.retention", "years": 3, "rows": 2}),
         ]
     );
     c.seal().await;
