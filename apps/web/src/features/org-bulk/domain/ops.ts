@@ -2,7 +2,7 @@
 // Pure. New workplace are written first; their ids come back on the entity receipt (by ref) and place the department.
 import type { EntitySetupOp, InsurerInput, OrgSetupOp, WithholdingMode } from "@console/api/pending";
 import { krAddress, lacksDistrict, type AddrDraft } from "../../../reference/entity/domain/address";
-import type { PlanRoot, PlanRow } from "./plan";
+import { activeChanges, type PlanRoot, type PlanRow } from "./plan";
 
 /** The statutory questions a new workplace answers, with no default (S7 paste, R10, R12). */
 export type SiteAnswers = {
@@ -22,11 +22,11 @@ const placed = (a: SiteAnswers) => a.address !== null && !lacksDistrict(a.addres
 export const answered = (a: SiteAnswers) =>
   a.withholding !== null && a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null) && placed(a) && a.openedOn !== "";
 /**
- * How many of the questions still hold the save (the card's "n to choose"). In setup none has to be answered; only a typed
- * address the server refuses does.
+ * How many of the questions still hold the save (the card's "n to choose"). In setup none has to be answered; an answer
+ * begun does hold it: a typed address the server refuses, or shared insurance numbers with no main workplace chosen.
  */
 export const openQuestions = (a: SiteAnswers, setup = false) =>
-  setup ? Number(a.address !== null && !placed(a)) : [a.withholding !== null, a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null), placed(a), a.openedOn !== ""].filter((x) => !x).length;
+  setup ? Number(a.address !== null && !placed(a)) + Number(a.insurance === "MAIN" && a.mainWorkplaceId === null) : [a.withholding !== null, a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null), placed(a), a.openedOn !== ""].filter((x) => !x).length;
 
 const INSURERS = ["NPS", "NHIS", "EI", "IACI"] as const;
 // PART_OF goes as ESTABLISHED_NUMBER_PENDING (an ESTABLISHED row needs its own management number, which a unit that
@@ -53,7 +53,6 @@ export function entityOps(root: PlanRoot, rows: PlanRow[], answers: Record<strin
       const a = answers[wpRef(r.at, prefix)] ?? emptyAnswers();
       if (!setup && !answered(a)) throw new Error("unanswered workplace");
       const withholding: WithholdingMode | null = a.withholding === "OWN" ? "OWN_INDEPENDENT_ACCOUNTS" : corp || a.withholding === null ? null : "HEAD_OFFICE";
-      const insured = a.insurance !== null && (a.insurance !== "MAIN" || a.mainWorkplaceId !== null);
       return {
         op: "CREATE_WORKPLACE",
         ref: wpRef(r.at, prefix),
@@ -63,37 +62,47 @@ export function entityOps(root: PlanRoot, rows: PlanRow[], answers: Record<strin
           ...(a.address ? { same_address_as_registration: false, address: krAddress(a.address) } : {}),
           ...(a.openedOn ? { opened_on: a.openedOn } : {}),
           ...(a.withholding ? { withholding_mode: withholding } : {}),
-          ...(insured ? { insurance: insurance(a) } : {}),
+          ...(a.insurance ? { insurance: insurance(a) } : {}),
         },
       };
     });
 }
 
+/** The rows a department batch writes, in its order: the new departments and those given another head or code. */
+export const deptWrites = (rows: PlanRow[]) => rows.filter((r) => r.level === "dept" && (r.status === "create" || (r.status === "link" && activeChanges(r).length > 0)));
+
 /**
- * The department creates, in row order so a parent comes before its children. `workplaceIds` maps a new workplace's ref
- * (wp<at>) to the id the entity receipt returned.
+ * The department writes, in row order so a parent comes before its children: a new one with its code and head, and a
+ * standing one's details where its row changes them. `workplaceIds` maps a new workplace's ref (wp<at>) to the id the
+ * entity receipt returned.
  */
-/** `heads` maps a head employee number (org-06 import) to its employee; the code and head go on the unit's own create. */
-export function orgOps(root: PlanRoot, rows: PlanRow[], workplaceIds: Record<string, string>, prefix = "", heads: ReadonlyMap<string, string | null> = new Map()): OrgSetupOp[] {
+export function orgOps(root: PlanRoot, rows: PlanRow[], workplaceIds: Record<string, string>, prefix = ""): OrgSetupOp[] {
   const byAt = new Map(rows.map((r) => [r.at, r]));
-  return rows
-    .filter((r) => r.level === "dept" && r.status === "create")
-    .map((r) => {
-      const p = r.parent === undefined ? undefined : byAt.get(r.parent);
-      const place: Partial<OrgSetupOp> =
-        !p ? { workplace_id: root.node.id }
-        : p.status === "create" && p.level === "workplace" ? { workplace_id: workplaceIds[wpRef(p.at, prefix)] }
-        : p.status === "create" ? { parent_ref: unitRef(p.at, prefix) }
-        : p.level === "workplace" ? { workplace_id: p.existing!.id }
-        : { parent_org_unit_id: p.existing!.id };
-      const head = r.head ? heads.get(r.head) : undefined;
-      return { op: "CREATE", ref: unitRef(r.at, prefix), name: r.name, ...place, ...(r.code ? { code: r.code } : {}), ...(head ? { head_employee_id: head } : {}) };
-    });
+  return deptWrites(rows).map((r) => {
+    const [head, code] = (["head", "code"] as const).map((field) => activeChanges(r).find((c) => c.field === field)?.to.id);
+    // Both are sent as the full new values, so the one the row does not change goes as it stands.
+    if (r.existing)
+      return { op: "SET_DETAILS", org_unit_id: r.existing.id, expected_version: r.existing.version!, code: code ?? r.existing.code ?? null, head_employee_id: head ?? r.existing.head?.employee_id ?? null };
+    const p = r.parent === undefined ? undefined : byAt.get(r.parent);
+    const place: Partial<OrgSetupOp> =
+      !p ? { workplace_id: root.node.id }
+      : p.status === "create" && p.level === "workplace" ? { workplace_id: workplaceIds[wpRef(p.at, prefix)] }
+      : p.status === "create" ? { parent_ref: unitRef(p.at, prefix) }
+      : p.level === "workplace" ? { workplace_id: p.existing!.id }
+      : { parent_org_unit_id: p.existing!.id };
+    return { op: "CREATE", ref: unitRef(r.at, prefix), name: r.name, ...place, ...(code ? { code } : {}), ...(head ? { head_employee_id: head } : {}) };
+  });
 }
+
+/** Each workplace's head and code: the batches take neither, so they are written by themselves once the workplace stands. */
+export const siteWrites = (rows: PlanRow[], workplaceIds: Record<string, string>, prefix = "") =>
+  rows
+    .filter((r) => r.level === "workplace")
+    .flatMap((r) => activeChanges(r).map((c) => ({ id: r.existing?.id ?? workplaceIds[wpRef(r.at, prefix)]!, name: r.name, field: c.field, from: c.from?.id ?? null, to: c.to.id })));
 
 /** Whether the plan can be committed: nothing left to fix and no question of a new workplace that holds it. */
 export const ready = (rows: PlanRow[], answers: Record<string, SiteAnswers>, prefix = "", setup = false) =>
   rows.length > 0 &&
   rows.every((r) => r.status === "link" || r.status === "create") &&
-  rows.some((r) => r.status === "create") &&
+  rows.some((r) => r.status === "create" || activeChanges(r).length > 0) &&
   rows.filter((r) => r.level === "workplace" && r.status === "create").every((r) => !openQuestions(answers[wpRef(r.at, prefix)] ?? emptyAnswers(), setup));

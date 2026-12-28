@@ -77,7 +77,7 @@ test("paste a list under a 법인, undo it whole, and undo the rest from the his
   expect(c.done("paste 15 부서 across 2 사업장")).toBeLessThanOrEqual(2);
   // One 되돌리기 removes the whole commit.
   await page.getByRole("button", { name: "되돌리기" }).click();
-  await expect(receipt(page)).toContainText("되돌렸습니다 · 이번에 추가한 것을 모두 삭제했습니다");
+  await expect(receipt(page)).toContainText(t("orgBulk.undone"));
   // A 부서 under one the first list made: that list can no longer be undone before this one.
   await page.getByRole("button", { name: "다른 목록 붙여넣기" }).click();
   await paste(page).fill("오송 본사\n\t경영지원팀\n\t\t총무파트");

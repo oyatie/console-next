@@ -44,23 +44,20 @@ export function SiteCard({ name, value, onChange, mains, setup = false }: {
       <ChoiceField
         label={t("orgBulk.site.insurance")}
         required={!setup}
-        options={(["LATER", "MAIN", "NONE"] as const).map((v) => ({ value: v, label: t(`orgBulk.site.insurance.${v}`) }))}
+        options={(["LATER", "MAIN", "NONE"] as const).map((v) => ({ value: v, label: t(`orgBulk.site.insurance.${v}`), ...(v === "MAIN" && !mains.length ? { disabled: t("orgBulk.site.noMain") } : {}) }))}
         value={value.insurance}
         onChange={(v) => onChange({ ...value, insurance: v as SiteAnswers["insurance"], mainWorkplaceId: null })}
       />
       <DisabledReason control={(p) => <Button {...p}>{t("orgBulk.site.insurance.PER")}</Button>} reason={t("orgBulk.site.insurance.perLater")} layout="inline" />
-      {value.insurance === "MAIN" &&
-        (mains.length ? (
-          <ChoiceField
-            label={t("orgBulk.site.main")}
-            required={!setup}
-            options={mains.map((m) => ({ value: m.id, label: m.name }))}
-            value={value.mainWorkplaceId}
-            onChange={(v) => set("mainWorkplaceId", v)}
-          />
-        ) : (
-          <p className={s.danger}>{t("orgBulk.site.noMain")}</p>
-        ))}
+      {value.insurance === "MAIN" && (
+        <ChoiceField
+          label={t("orgBulk.site.main")}
+          required
+          options={mains.map((m) => ({ value: m.id, label: m.name }))}
+          value={value.mainWorkplaceId}
+          onChange={(v) => set("mainWorkplaceId", v)}
+        />
+      )}
       <AddressField
         label={t("orgBulk.site.address")}
         required={!setup}

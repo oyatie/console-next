@@ -43,7 +43,7 @@ describe("planOutline", () => {
     expect(plan.map((r) => `${r.level}:${r.name}:${r.status}`)).toEqual([
       "workplace:오송 본사:link", "dept:경영지원팀:link", "dept:재무팀:create", "workplace:오송공장:create", "dept:품질팀:create", "dept:품질팀:clash", "dept:너무깊음:tooDeep",
     ]);
-    expect(planCounts(plan)).toEqual({ workplaces: 1, depts: 2, links: 2, fix: 2 });
+    expect(planCounts(plan)).toEqual({ workplaces: 1, depts: 2, changes: 0, links: 2, fix: 2 });
   });
   it("redraws with a rename that settles the clash", () => {
     const fixed = planOutline({ kind: "entity", node: entity }, rows.slice(0, 6), { 5: "품질관리팀" });
@@ -88,13 +88,15 @@ describe("ops", () => {
     expect(entityOps({ kind: "entity", node: entity }, plan, {}, true, "", true)).toEqual([{ op: "CREATE_WORKPLACE", ref: "wp3", legal_entity_id: "E", workplace: { name } }]);
     expect(sent({ openedOn: "2026-10-01" })).toEqual({ name, opened_on: "2026-10-01" });
     expect(sent({ withholding: "HEAD" })).toEqual({ name, withholding_mode: "HEAD_OFFICE" });
-    expect(sent({ insurance: "MAIN" })).toEqual({ name });
+    expect(sent({ insurance: "MAIN", mainWorkplaceId: "W1" }).insurance?.insurers?.every((i) => i.main_workplace_id === "W1")).toBe(true);
     expect(sent({ insurance: "LATER", address: addr })).toEqual({ name, same_address_as_registration: false, address: krAddress(addr), insurance: { shortcut: "ALL_ESTABLISHED_NUMBERS_LATER", insurers: [] } });
   });
   it("in setup holds only for an address the server would refuse", () => {
     const vague = { ...emptyAnswers(), address: { ...addr, road: "1 Osong-ro" } };
     expect(openQuestions(emptyAnswers(), true)).toBe(0);
     expect(openQuestions(vague, true)).toBe(1);
+    // Shared insurance numbers name whose they are: the answer is not dropped in silence.
+    expect(openQuestions({ ...emptyAnswers(), insurance: "MAIN" }, true)).toBe(1);
     expect(ready(plan, { wp3: vague }, "", true)).toBe(false);
   });
   it("writes the 사업장 first and places 부서 by the refs it returns", () => {

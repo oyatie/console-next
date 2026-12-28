@@ -143,5 +143,5 @@ test("a legal entity added by its name alone takes the sheet's rows by that name
   await admin.getByRole("button", { name: t("orgBulk.import.next.preview") }).click();
   await admin.getByRole("button", { name: t("orgBulk.import.apply", { count: 3 }) }).click();
   const receipt = admin.getByRole("status").filter({ hasText: t("uiReceipt.recorded") });
-  await expect(receipt).toContainText(t("orgBulk.import.done", { sites: 1, depts: 2 }));
+  await expect(receipt).toContainText(t("orgBulk.import.done", { sites: 1, depts: 2, changes: 0 }));
 });

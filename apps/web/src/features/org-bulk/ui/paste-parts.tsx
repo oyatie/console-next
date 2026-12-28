@@ -5,16 +5,16 @@ import { Link } from "@tanstack/react-router";
 import type { OrgStructureNodeServed as Node } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
-import { CommandError } from "../../../lib/react/command-error";
 import { checklistRef, entitiesRef as entitiesQuery } from "../../../reference/entity/api";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { TextArea } from "../../../ui/field/text-area";
 import { Receipt } from "../../../ui/receipt/receipt";
-import { BATCH_READS, commitBatches, RowsRefused, type Committed } from "../api";
-import { emptyAnswers, entityOps, openQuestions, orgOps, ready, wpRef, type SiteAnswers } from "../domain/ops";
+import { BATCH_READS, commitBatches, type Committed } from "../api";
+import { deptWrites, emptyAnswers, entityOps, openQuestions, orgOps, ready, wpRef, type SiteAnswers } from "../domain/ops";
 import { parseOutline } from "../domain/outline";
 import { planCounts, planOutline, type PlanRoot } from "../domain/plan";
+import { CommitError } from "./commit-error";
 import { CommittedReceipt } from "./committed";
 import { PlanList } from "./plan-list";
 import { SiteCard } from "./site-card";
@@ -110,14 +110,7 @@ export function usePasteEditor({ root, entity }: { root: PlanRoot; entity: Node 
   const noticeView = (
     <>
       {commit.isPending && <Receipt state="sending" message={t("orgBulk.sending")} />}
-      {commit.error instanceof RowsRefused ? (
-        <div role="alert">
-          <p className={s.danger}>{t("orgBulk.refused", { count: commit.error.items.length })}</p>
-          <ul className={s.refused}>
-            {commit.error.items.map((i) => <li key={i.index}>{t("orgBulk.refusedRow", { name: plan.find((r) => wpRef(r.at) === i.ref)?.name ?? i.ref ?? "", message: i.error?.message ?? "" })}</li>)}
-          </ul>
-        </div>
-      ) : commit.error != null && <CommandError error={commit.error} />}
+      <CommitError error={commit.error} site={(ref) => plan.find((r) => wpRef(r.at) === ref)?.name} depts={deptWrites(plan).map((r) => r.name)} />
     </>
   );
 
