@@ -3,6 +3,7 @@ use crate::{
     hash_conditional_otp, issue_bootstrap_if_needed_tx,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
+use console_platform_authz::holds_custom_role_tx;
 use console_platform_db::with_audits;
 use sqlx::{PgPool, Postgres, Transaction};
 use time::{Duration, OffsetDateTime};
@@ -131,8 +132,8 @@ impl BootstrapCredentialStore {
     }
 }
 
-/// How long a code for this account may live, and whether it asks the birth date. A plain employee login (no role,
-/// no grant) opens one person's own pages, so its code may wait a week on a printed slip and asks the birth date;
+/// How long a code for this account may live, and whether it asks the birth date. A plain employee login (no role of
+/// either kind, no grant) opens one person's own pages, so its code may wait a week on a printed slip and asks the birth date;
 /// with none on file it lives a day. Any other account gets `otherwise`. No code outlives the person's last day.
 pub(crate) async fn code_rule_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -155,6 +156,7 @@ pub(crate) async fn code_rule_tx(
     .fetch_optional(tx.as_mut())
     .await?;
     let (ttl, asks_birth_date) = match plain {
+        Some(_) if holds_custom_role_tx(tx, org, user_id).await? => (otherwise, false),
         Some(true) => (PLAIN_LOGIN_TTL, true),
         Some(false) => (ONE_DAY, false),
         None => (otherwise, false),

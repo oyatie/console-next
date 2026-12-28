@@ -8,8 +8,8 @@ use std::collections::HashSet;
 use console_identity_adapter_postgres::sign_in_id::parse_login;
 use console_identity_adapter_postgres::users::create::create_user_in_tx;
 use console_identity_application::CreateUserCommand;
-use console_kernel_core::TraceContext;
-use console_platform_authz::Principal;
+use console_kernel_core::{OrgId, TraceContext};
+use console_platform_authz::{Principal, holds_custom_role_tx};
 use console_platform_db::with_audits;
 use console_platform_provisioning::{FirstCodeLife, ProvisioningError};
 use serde::Deserialize;
@@ -243,7 +243,7 @@ async fn people(
     now: OffsetDateTime,
 ) -> AccessResult<Vec<Person>> {
     let ids: Vec<Uuid> = wanted.iter().map(|e| e.employee_id).collect();
-    Ok(sqlx::query_as(
+    let mut people: Vec<Person> = sqlx::query_as(
         "SELECT w.id, e.name, e.employee_number, e.org_unit, \
                 COALESCE((SELECT r.name FROM workplace_revisions r \
                      WHERE r.org_id = $1 AND r.workplace_id = a.workplace_id \
@@ -273,7 +273,15 @@ async fn people(
     .bind(now)
     .bind(AHEAD_DAYS)
     .fetch_all(tx.as_mut())
-    .await?)
+    .await?;
+    for person in &mut people {
+        if let (Some(account), None, false) =
+            (person.account, person.signed_in_at, person.has_access)
+        {
+            person.has_access = holds_custom_role_tx(tx, OrgId::from_uuid(org), account).await?;
+        }
+    }
+    Ok(people)
 }
 
 /// `wanted`, or the first of `wanted2`, `wanted3`… nobody holds or held.

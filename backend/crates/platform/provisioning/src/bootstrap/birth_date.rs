@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::{ONE_DAY, ProvisioningError};
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
+use console_platform_authz::holds_custom_role_tx;
 use console_platform_db::insert_audit_event;
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
@@ -16,11 +17,13 @@ pub(super) async fn require_birth_date_tx(
     given: Option<&str>,
     now: OffsetDateTime,
 ) -> Result<(), ProvisioningError> {
-    let (right, ended): (Option<bool>, bool) = sqlx::query_as(
+    let (right, day_over, access, org, user): (Option<bool>, bool, bool, Uuid, Uuid) = sqlx::query_as(
         "SELECT to_char(e.birth_date, 'YYMMDD') = $2, \
-                COALESCE(c.starts_at, c.issued_at) + $4::interval <= $3 AND (cardinality(u.roles) > 0 OR EXISTS ( \
+                COALESCE(c.starts_at, c.issued_at) + $4::interval <= $3, \
+                cardinality(u.roles) > 0 OR EXISTS ( \
                     SELECT 1 FROM access_grants g WHERE g.org_id = u.org_id AND g.account_id = u.id \
-                       AND g.status <> 'REVOKED' AND (g.valid_to IS NULL OR g.valid_to > $3))) \
+                       AND g.status <> 'REVOKED' AND (g.valid_to IS NULL OR g.valid_to > $3)), \
+                u.org_id, u.id \
            FROM auth_bootstrap_credentials c \
            JOIN users u ON u.id = c.user_id AND u.org_id = c.org_id \
            LEFT JOIN person_employees_current e ON e.id = u.employee_id AND e.org_id = u.org_id \
@@ -32,16 +35,18 @@ pub(super) async fn require_birth_date_tx(
     .bind(ONE_DAY)
     .fetch_one(tx.as_mut())
     .await?;
+    let ended =
+        day_over && (access || holds_custom_role_tx(tx, OrgId::from_uuid(org), user).await?);
     match (right, ended) {
         (_, true) | (None, _) => Err(ProvisioningError::InvalidBootstrapCredential),
         _ if given.is_none() => Err(ProvisioningError::BirthDateRequired),
         (Some(true), _) => Ok(()),
         (Some(false), _) => {
-            let (org, user, tries_left): (Uuid, Uuid, i16) = sqlx::query_as(
+            let tries_left: i16 = sqlx::query_scalar(
                 "UPDATE auth_bootstrap_credentials SET birth_date_tries = birth_date_tries - 1, \
                         revoked_at = CASE WHEN birth_date_tries = 1 THEN $2 END, \
                         revoked_reason = CASE WHEN birth_date_tries = 1 THEN 'birth_date_failed' END \
-                  WHERE id = $1 RETURNING org_id, user_id, birth_date_tries",
+                  WHERE id = $1 RETURNING birth_date_tries",
             )
             .bind(credential_id)
             .bind(now)
