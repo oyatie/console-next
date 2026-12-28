@@ -1,7 +1,6 @@
 //! Current record authority shared by outcome and conflict metadata readers.
 use console_kernel_core::personal_data::WORKPLACE_PERSONAL_FIELDS;
 use console_kernel_core::{BranchId, BranchScope};
-use console_platform_authz::access::model::union_branches;
 use console_platform_authz::access::{AccessSlice, NodeKind, load_access_subject, scope_path};
 use console_platform_authz::cedar_pbac::actions::command_outcome;
 use console_platform_authz::{
