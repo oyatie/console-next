@@ -267,3 +267,24 @@ test.each([{ first: "recovery", removable: true }, { first: "erase", removable: 
     }
     await element(panel.getByRole("button", { name: t("tenants.reissue"), exact: true })).toBeVisible();
   }, 60_000);
+
+test.each([1024, 1280, 1440])("beside an open record the customers' rows are of one height and the list keeps to its box, from 1280 px on as without it (%i px)", async width => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.route("**/api/platform/orgs/*/erase", route => route.fulfill({ json: erased("ACTIVE") }));
+  await page.route("**/api/platform/orgs/*/ops-recovery", route => route.fulfill({ json: RECOVERY }));
+  const names = [["Held customer", "Held customer"], ["Night Shift Verification", "nightshiftverification"], ["Riverside Precision Works", "Riverside Group Holdings"]] as const;
+  const list = await platform(() => ({ json: names.map(([name, group], n) => ({ ...org("ACTIVE"), id: id(5000 + n), name, slug: group.toLowerCase().replaceAll(" ", ""), group_id: id(5100 + n), group_slug: null, group_name: group, lifecycle: "INVITED", passkey_registered_count: 0, code_issued_count: 1 })) }), `/platform?sel=${id(5000)}`);
+  list.hold.resolve();
+  const rows = page.getByRole("grid", { name: t("tenants.table") }).getByRole("row").filter({ has: page.getByRole("gridcell") });
+  const drawn = () => rows.evaluateAll(all => ({ heights: all.map(row => row.clientHeight), aside: all[0]!.closest("table")!.getBoundingClientRect().right - all[0]!.closest("[id]")!.getBoundingClientRect().right }));
+  const panel = page.getByRole("complementary", { name: "Held customer", exact: true });
+  await element(panel).toBeVisible();
+  const opened = await drawn();
+  await panel.getByRole("button", { name: t("common.closePanel"), exact: true }).click();
+  await element(panel).toHaveCount(0);
+  const height = opened.heights[0];
+  expect(opened).toEqual({ heights: [height, height, height], aside: 0 });
+  expect((await drawn()).heights).toEqual([28, 28, 28]);
+  // At 1024 px the list beside a record is as narrow as on a phone and has its two-line rows.
+  if (width > 1024) expect(height).toBe(28);
+}, 60_000);

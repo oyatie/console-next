@@ -8,6 +8,8 @@ let page: Page;
 beforeAll(async () => {
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // Before the recorder, so a test can act between a shift and the recorder's look at it.
+  await page.addInitScript(() => new PerformanceObserver(() => dispatchEvent(new Event("shifted"))).observe({ type: "layout-shift", buffered: true }));
   await page.addInitScript(recordShifts);
   await page.route("https://stability.test/**", route => route.fulfill({
     contentType: "text/html",
@@ -38,6 +40,47 @@ test("a user command still exempts its own result", async () => {
   await page.waitForFunction(() => document.getElementById("content")!.style.marginTop === "200px");
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(await page.evaluate(() => window.__shifts)).toEqual([]);
+});
+
+test.each([["sends a command", "POST", false], ["only starts a read", "GET", true]] as const)("a slow drag that %s as it is let go: what moves with the answer is charged: %s", async (_, method, charged) => {
+  await page.goto("https://stability.test/");
+  await page.evaluate(method => {
+    addEventListener("pointerup", async () => {
+      await fetch("/api/v1/order", { method });
+      await new Promise(resolve => setTimeout(resolve, 600));
+      document.getElementById("content")!.style.marginTop = "200px";
+    }, { once: true });
+  }, method);
+  await page.mouse.move(100, 200);
+  await page.mouse.down();
+  await page.mouse.move(100, 300, { steps: 4 });
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.waitForFunction(() => document.getElementById("content")!.style.marginTop === "200px");
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 400)));
+  expect((await page.evaluate(() => window.__shifts!)).length > 0).toBe(charged);
+});
+
+test.each(["under the held mouse, let go at once", "just after the mouse comes up"])("what a read that answered during a press moves is charged: %s", async when => {
+  await page.goto("https://stability.test/");
+  await page.evaluate(held => {
+    const move = () => setTimeout(() => { document.getElementById("content")!.style.marginTop = "200px"; }, 250);
+    addEventListener("pointerdown", async () => {
+      await fetch("/api/v1/status");
+      document.title = "answered";
+      if (held) move();
+    }, { once: true });
+    if (held) addEventListener("shifted", () => dispatchEvent(new PointerEvent("pointerup")), { once: true });
+    else addEventListener("pointerup", move, { once: true });
+  }, when.startsWith("under"));
+  await page.mouse.move(100, 200);
+  await page.mouse.down();
+  try {
+    await page.waitForFunction(() => document.title === "answered");
+    if (when.startsWith("just")) await page.mouse.up();
+    await page.waitForFunction(() => document.getElementById("content")!.style.marginTop === "200px");
+    await expect.poll(() => page.evaluate(() => window.__shifts!.length)).toBeGreaterThan(0);
+  } finally { await page.mouse.up(); }
 });
 
 test.each(["GET", "POST"])("a command waits for its slow %s refresh before the rendering window", async method => {

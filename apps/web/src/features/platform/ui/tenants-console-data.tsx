@@ -28,7 +28,7 @@ export function buildTenantColumns(health: ReadonlyMap<string, Health>): Column<
       cell: (o) => (
         <div className={s.cellGroup}>
           <strong title={o.name}>{o.name}</strong>
-          {o.group_name ? <bdi className="muted t-xs">{o.group_name}</bdi> : null}
+          {o.group_name ? <bdi className="muted t-xs" title={o.group_name}>{o.group_name}</bdi> : null}
         </div>
       ),
     },
