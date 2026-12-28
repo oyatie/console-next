@@ -247,11 +247,6 @@ paths:
                           format: date-time
                           nullable: true
                           description: When the names, address and device were removed because the retention of the act had passed.
-                        emptied_at:
-                          type: string
-                          format: date-time
-                          nullable: true
-                          description: When the names, address and device were removed because the retention of the act had passed.
                         actor_employer:
                           type: string
                           nullable: true
