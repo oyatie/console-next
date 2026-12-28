@@ -29,3 +29,20 @@ test("the save opened from the grid takes the cursor, and Escape gives it back t
   await browserExpect(pane).toHaveCount(0);
   await browserExpect(grid).toBeFocused();
 });
+
+// The search's key: a cell with an unsaved entry must not take it for the start of another one.
+test("the key that opens the search leaves the entry of the selected cell and the cursor alone", async () => {
+  const page = tab.page();
+  await page.clock.setFixedTime(new Date("2026-12-01T09:00:00+09:00"));
+  await tab.open("today", 1440);
+  const grid = page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
+  const cell = grid.getByRole("gridcell", { name: /^Kim 2026-12-01/ });
+  await cell.click();
+  await page.keyboard.type("9-18");
+  await page.keyboard.press("Enter");
+  await cell.click();
+  await page.keyboard.press("/");
+  await browserExpect(grid.getByRole("textbox")).toHaveCount(0);
+  await browserExpect(cell).toHaveAccessibleName(/9-18/);
+  await browserExpect(grid).toBeFocused();
+});

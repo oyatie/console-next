@@ -21,7 +21,7 @@ export const koComposer: Record<keyof typeof enComposer, string> = {
   "composer.saveDraft": "임시 저장",
   "composer.signoffs": "확인 사항",
   "composer.signoffs.missing": "확인 사항을 모두 확인하십시오",
-  "composer.missing": "{fields} 필요",
+  "composer.missing": "남은 항목: {fields}",
   "composer.action.orgCreate": "부서 신설",
   "composer.action.orgRename": "부서 이름 변경",
   "composer.action.orgMove": "부서 이동",

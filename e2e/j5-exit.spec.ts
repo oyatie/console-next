@@ -33,7 +33,7 @@ async function reportAndConfirm(admin: Page, c: ReturnType<typeof clickCounter>,
   if (opts.probe) {
     // The exit date has no default; committing without it names what is missing and focuses it (not a journey click).
     await sheet.getByRole("button", { name: "퇴직 보고 1명 적용" }).click();
-    await expect(sheet).toContainText("마지막 근무일, 퇴직 경위 필요");
+    await expect(sheet).toContainText("남은 항목: 마지막 근무일, 퇴직 경위");
     await expect(sheet.getByRole("textbox", { name: /^마지막 근무일/ })).toBeFocused();
     await expectAccessible(admin, "J5: report sheet with missing fields");
   }
@@ -59,7 +59,7 @@ async function confirmAsHr(admin: Page, c: ReturnType<typeof clickCounter>, opts
     // It applies the exit now (C21: red), and it is never a dead button: pressing it with the statements unticked names them and focuses the first.
     await expect(commit).toHaveClass(/btn--danger/);
     await commit.click();
-    await expect(dialog).toContainText("확인 사항 필요");
+    await expect(dialog).toContainText("남은 항목: 확인 사항");
     await expect(acks.getByRole("checkbox").first()).toBeFocused();
   }
   await signOff(acks, c.click);

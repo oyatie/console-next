@@ -20,7 +20,7 @@ export const enComposer = {
   "composer.saveDraft": "Save draft",
   "composer.signoffs": "Statements",
   "composer.signoffs.missing": "Confirm every statement",
-  "composer.missing": "Needs {fields}",
+  "composer.missing": "Still needed: {fields}",
   "composer.action.orgCreate": "department creation",
   "composer.action.orgRename": "department renaming",
   "composer.action.orgMove": "department move",

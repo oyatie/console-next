@@ -175,7 +175,8 @@ export function PersonDayGrid<R>(p: Props<R>) {
       p.onEdit("");
     } else if (e.key === "Escape") {
       p.onRange({ anchor: p.range!.focus, focus: p.range!.focus });
-    } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    } else if (e.key.length === 1 && e.key !== "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // No entry begins with "/": it opens the search, and the cell keeps what it says.
       e.preventDefault();
       p.onEdit(e.key);
     }
