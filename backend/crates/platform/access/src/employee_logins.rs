@@ -9,7 +9,7 @@ use console_identity_adapter_postgres::PgOrgError;
 use console_identity_adapter_postgres::sign_in_id::parse_login;
 use console_identity_adapter_postgres::users::create::create_user_in_tx;
 use console_identity_application::CreateUserCommand;
-use console_kernel_core::{OrgId, TraceContext};
+use console_kernel_core::TraceContext;
 use console_platform_authz::Principal;
 use console_platform_db::with_audits;
 use console_platform_provisioning::{FirstCodeLife, ProvisioningError};
