@@ -88,7 +88,14 @@ test("DissolvedDeptPanel exposes undo-dissolve button when editable and hides it
   expect(readOnlyHtml).not.toContain('id="act-dept-reactivate"');
 
   // Its end options say that it lies outside the reader's right.
-  client.setQueryData(unitEndQuery(dissolvedUnit.id).queryKey, { can_manage: false });
+  const kept = { allowed: false, refusal: "org_unit_not_found" };
+  await client.fetchQuery({
+    ...unitEndQuery(dissolvedUnit.id),
+    queryFn: async () => ({
+      org_unit_id: dissolvedUnit.id, name: dissolvedUnit.name, version: 3, phase: "OPERATING" as const,
+      delete: kept, dissolve: kept, members: 0, people_ever: 1, units: 0, can_manage: false,
+    }),
+  });
   const elsewhereHtml = renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <UnitEdit value={true}>
