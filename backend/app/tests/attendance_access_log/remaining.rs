@@ -260,7 +260,8 @@ async fn a_month_before_the_start_is_offered_in_operation_and_the_people_named_a
     // rls-arming: ok the owner moves the test tenant's start
     sqlx::raw_sql(
         "BEGIN; SET LOCAL session_replication_role = replica; \
-         UPDATE tenant_phase SET go_live_at = '2026-10-13 00:00+09'; COMMIT",
+         UPDATE tenant_phase SET go_live_at = '2026-10-13 00:00+09', go_live_by = (SELECT id FROM users LIMIT 1), \
+             go_live_preview_digest = repeat('0', 64); COMMIT",
     )
     .execute(&pool)
     .await
