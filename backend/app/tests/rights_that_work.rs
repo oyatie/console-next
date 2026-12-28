@@ -10,6 +10,8 @@ mod account_management;
 mod doors;
 #[path = "support/go_live.rs"]
 mod go_live;
+#[path = "rights_that_work/kept_documents.rs"]
+mod kept_documents;
 #[path = "rights_that_work/rows.rs"]
 mod rows;
 #[path = "support/http.rs"]
