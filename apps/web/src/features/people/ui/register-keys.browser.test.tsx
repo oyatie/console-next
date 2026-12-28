@@ -176,6 +176,13 @@ test("Console look: the registration sheet opens with its foot actions in place"
   }
 }, 30_000);
 
+// Drawn a frame later, the receipt pushed the foot up over the fields.
+test("the registration sheet opens with the receipt of the last registration in place", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet&look=console&last`);
+  const first = await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.textContent, undefined, { polling: "raf" });
+  expect(await first.jsonValue()).toContain(t("register.saved", { name: "Person 0", number: "0" }));
+});
+
 test("in both catalogs the run link and the create-more switch have different names", async () => {
   for (const lang of ["en", "ko"] as const) {
     await loadCatalog(lang);

@@ -16,6 +16,7 @@ import { RegisterDesk } from "./register-desk";
 import { RegisterSheet } from "./register-sheet";
 import { RegisterToast } from "./register-toast";
 import { useRegisterForm } from "./use-register-form";
+import { receipts } from "./use-register-receipts";
 import "../../../app.css";
 
 const params = new URLSearchParams(location.search);
@@ -35,6 +36,8 @@ if (params.has("signed")) signIn("user");
 const heard: string[] = [];
 bindAnnouncer(message => void heard.push(message));
 Object.assign(window, { signIn, heard });
+// ?last: somebody was registered before this form opens.
+if (params.has("last")) receipts.push({ id: "e0", name: "Person 0", number: "0", updatedAt: "2026-11-19T00:00:00Z", undoable: false });
 const noop = () => {};
 // What the form asked its route for, and where a link led, for the test to read.
 const says = (what: string) => (id = "") => { document.documentElement.dataset[what] = id; };
