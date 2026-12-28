@@ -218,7 +218,7 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     }
     case "people_review": return review && <Link to="/people" search={review} className={className}>{text}</Link>;
     case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : item.kind === "contract_pay" ? "s3" : undefined} className={className}>{text}</Link>;
-    case "payroll_employee": return <Link to="/payroll/employees/$employeeId" params={{ employeeId: link.id }} className={className}>{text}</Link>;
+    case "payroll_employee": return <Link to="/payroll/employees/$employeeId" params={{ employeeId: link.id }} search={{ period: undefined, pay_date: undefined }} className={className}>{text}</Link>;
     case "support_session": return <Link to="/audit/support-access" search={{ review: link.id }} className={className}>{text}</Link>;
     case "change_request": return <Link to="/people/requests" search={{ sel: link.id }} className={className}>{text}</Link>;
     case "exit_case": return <Link to="/people/exits/$id" params={{ id: link.id }} search={{ act: item.kind === "hr_exit_confirm" ? "confirm_exit" : item.kind === "hr_exit_confirm_hq" ? "confirm_exit_hq" : "prepare_settlement" }} className={className}>{text}</Link>;
