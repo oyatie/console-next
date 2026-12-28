@@ -81,7 +81,6 @@
   min-height: 0;
   overflow-y: auto;
   scroll-padding-top: calc(var(--row-h) + var(--space-4));
-  overscroll-behavior: contain;
 }
 
 :where([data-detail]) .dayGroups {

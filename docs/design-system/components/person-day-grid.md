@@ -141,7 +141,7 @@ There is one look and one size. No prop changes either, apart from the width a l
 
 | Part | Look |
 |---|---|
-| Box | `flex: 1`, `min-height: 0`, `max-height: 100%`, `overflow: auto`, `overscroll-behavior: contain`. It scrolls down only inside a parent that bounds its height. |
+| Box | `flex: 1`, `min-height: 0`, `max-height: 100%`, `overflow: auto`, `overscroll-behavior-x: contain`. It scrolls down only inside a parent that bounds its height. |
 | Table | As wide as its content and at least as wide as the box. 13 px text (`--text-sm`), tabular numbers. |
 | Head cells | Stick to the top of the box. `--surface` fill, a 1 px `--border` line below, 4 px padding top and bottom (`--space-1`), 8 px at the sides (`--space-2`), `--fw-medium`, `--steel`. |
 | Lead column | The first two stick to the left; a third and later ones scroll with the days: see the sticky side columns below. `--surface` fill, aligned left, 8 px side padding, one line, `--fw-body`. |

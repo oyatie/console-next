@@ -286,16 +286,18 @@ test.each([1280, 720, 390])("the table keeps its width while somebody types besi
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test("on a phone a press on the next cell goes there although the saved text makes its column wider", async () => {
+test("on a phone a press on the next cell saves a long text and goes there, and the table stays as wide as it was", async () => {
   const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
   await page.setViewportSize({ width: 390, height: 800 });
   await show("unit", "team", "sex");
   const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[1]!.id), all)))), long = "Department ".repeat(6).trim();
+  const wide = () => page.getByRole("grid").evaluate((e) => e.scrollWidth), before = await wide();
   await cell(1, 1).click();
   await page.keyboard.insertText(long);
   await cell(1, 2).click();
   expect(await written()).toEqual([[id, long]]);
   await expect(cell(1, 2).locator("input")).toBeFocused();
+  expect(await wide()).toBe(before);
   await show("unit", "sex");
   await page.setViewportSize({ width: 1280, height: 800 });
 });
