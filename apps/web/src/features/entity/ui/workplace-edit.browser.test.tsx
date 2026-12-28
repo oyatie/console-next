@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { browserTestOptimizeDeps } from "../../../lib/browser-test";
 import { INSURANCE_STATUS, INSURER, label } from "../../../lib/labels";
 import { INFO_LABEL } from "../present";
+import { commandStub, editPage, entityApiStub } from "./workplace-edit.browser-fixture";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -41,96 +42,7 @@ beforeAll(async () => {
               : (id === "../api" && importer?.includes("/features/entity/")) || /(?:^|\/)features\/entity\/api(?:\.ts)?$/.test(id)
                 ? "\0entity-api-stub"
                 : undefined,
-        load: (id) =>
-          id === "\0command-stub"
-            ? `
-          import { useState } from 'react';
-          export function useCommand(opts) {
-            const [isPending, setPending] = useState(false);
-            return {
-              isPending,
-              error: null,
-              mutate: async (v) => {
-                setPending(true);
-                try {
-                  const res = await opts.run(v, 'idem-key');
-                  window.announcedMsg = opts.announce?.(res, v) ?? '';
-                  opts.onSuccess?.(res, v);
-                } finally {
-                  setPending(false);
-                }
-              },
-            };
-          }
-        `
-            : id === "\0entity-api-stub"
-              ? `
-          import { read } from '/apps/web/src/lib/query.ts';
-          export class ApiError extends Error {}
-          export const ENTITY_READS = [];
-          export const stepKey = (k, n) => k + ':' + n;
-          export const unserved = () => false;
-          export const readVersion = (r) => Math.max(r.current?.version ?? 0, ...(r.scheduled ?? []).map((x) => x.version));
-          export const isStale = () => false;
-          export const fieldIssues = () => [];
-          export const codesQuery = () => read('/api/v1/branches', async () => ({ items: [] }));
-          export const reviseInsurance = async (_key, _id, body) => { window.insuranceWrites = (window.insuranceWrites ?? 0) + 1; window.savedInsurance = body; return {}; };
-          export const reviseWorkplace = async (_key, workplaceId, body) => {
-            window.savedBody = { workplaceId, body };
-            return {};
-          };
-        `
-              : id === "\0workplace-edit-test"
-                ? `
-          import { createElement as h } from 'react';
-          import { createRoot } from 'react-dom/client';
-          import { loadCatalog } from '@console/i18n';
-          import { WorkplaceEdit } from '/apps/web/src/features/entity/ui/workplace-edit.tsx';
-          import '/apps/web/src/app.css';
-          await loadCatalog('ko');
-          const mode = new URLSearchParams(location.search).get('mode') ?? 'first';
-          const field = mode === 'phone' || mode === 'scheduled' ? 'phone' : mode === 'name' || mode === 'draft' ? 'name' : mode === 'insurance' ? 'insurance' : 'openedOn';
-          const current = {
-            version: 2,
-            effective_from: '2026-01-01',
-            name: '본사',
-            opened_on: mode === 'first' || mode === 'draft' ? null : mode === 'unentered' ? '2026-01-01' : '2020-01-01',
-            status: 'CONTINUING',
-            is_construction_site: false,
-            representative_name: '대표자 가',
-            mobile: { value: '+821012340000', display: '010-1234-0000' },
-            email: 'place@example.com',
-            address: mode === 'draft' ? null : { source: 'MANUAL_UNVERIFIED', road_addr_part1: '서울특별시 종로구 세종대로 209' },
-          };
-          const insured = (insurer) => ({
-            insurer, version: 1, effective_from: '2026-01-01', before_first_record: false, status: insurer === 'IACI' ? 'ENDED' : 'ESTABLISHED',
-            mgmt_no: { value: '12345678901', display: '12345678901' }, established_on: '2020-03-02', unit_mode: 'PART_OF', main_workplace_id: 'wp-0',
-          });
-          const w = {
-            id: 'wp-1',
-            registration_id: null,
-            not_registered_reason: null,
-            is_abstract: false,
-            insurance: mode !== 'insurance' ? [] : ['NPS', 'EI', 'IACI'].map(insured),
-            insurance_scheduled: mode !== 'insurance' ? [] : [{ ...insured('EI'), version: 4, effective_from: '2027-01-01', mgmt_no: { value: '12345678902', display: '123-45-67890-2' } }],
-            insurance_version: mode !== 'insurance' ? 0 : 5,
-            opened_on_basis: mode === 'unentered' ? 'NOT_ENTERED' : 'ENTERED',
-            current,
-            scheduled: mode === 'scheduled' ? [{ ...current, version: 3, effective_from: '2026-04-01', name: 'Seoul HQ' }] : [],
-          };
-          const e = { id: 'ent-1', registrations: [], workplaces: [w] };
-          window.closedFlag = false;
-          createRoot(document.getElementById('root')).render(
-            h(WorkplaceEdit, {
-              e,
-              w,
-              field,
-              setup: new URLSearchParams(location.search).get('setup') !== '0',
-              onClose: () => { window.closedFlag = true; },
-            }),
-          );
-        `
-                : undefined,
+        load: (id) => ({ "\0command-stub": commandStub, "\0entity-api-stub": entityApiStub, "\0workplace-edit-test": editPage })[id],
         configureServer: (vite) => {
           vite.middlewares.use((req, res, next) => {
             if (req.url?.split("?")[0] !== "/workplace-edit-test") return next();
@@ -310,7 +222,7 @@ test("a change dated on a scheduled one builds on it and names the newest versio
 test("a corrected insurance number goes alone, on the newest change, beside what is planned", async () => {
   const dialog = await openSheet("insurance&setup=0");
   const planned = dialog.getByLabel(t("entityRecord.history.scheduledWhat"));
-  expect(await planned.getByRole("term").textContent()).toBe(t("workplace.edit.insuranceFrom", { date: fmtDate("2027-01-01"), insurer: label(INSURER, "EI") }));
+  expect(await planned.getByRole("term").textContent()).toBe(t("entityOps.insurance.from", { date: fmtDate("2027-01-01"), insurer: label(INSURER, "EI") }));
   expect(await planned.getByRole("definition").textContent()).toBe(`${label(INSURANCE_STATUS, "ESTABLISHED")} · 123-45-67890-2`);
   const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
   await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
@@ -321,7 +233,7 @@ test("a corrected insurance number goes alone, on the newest change, beside what
   await row("EI").getByRole("textbox", { name: new RegExp(`^${t("workplace.field.mgmtNo")}`) }).fill("12345678909");
   // Dated before the record it corrects, the change ends where that record starts, and the form says so.
   const from = dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) });
-  const until = dialog.getByText(t("workplace.edit.insuranceUntil", { date: fmtDate("2026-01-01") }), { exact: true });
+  const until = dialog.getByText(t("entityOps.insurance.until", { date: fmtDate("2026-01-01") }), { exact: true });
   await from.fill("2025-12-01");
   await until.waitFor();
   await from.fill("2026-04-01");

@@ -47,8 +47,6 @@ export const enWorkplace = {
   "workplace.field.mgmtNo": "Workplace number",
   "workplace.field.establishedOn": "Established on",
   "workplace.edit.saved": "Saved changes to {name}",
-  "workplace.edit.insuranceFrom": "{insurer} from {date}",
-  "workplace.edit.insuranceUntil": "From {date} the values already recorded apply. To change those too, choose that day",
   "workplace.edit.insuranceNotKept": "This server does not record changes to the social insurance relations and numbers yet. The numbers were not saved; the other fields can still be saved on their own.",
   "workplace.reason.RENAME": "Rename",
   "workplace.reason.CONTACT_CHANGE": "Contact change",

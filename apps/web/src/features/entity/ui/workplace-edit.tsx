@@ -32,7 +32,7 @@ function ScheduledInsurance({ w }: { w: Workplace }) {
       label={t("entityRecord.history.scheduledWhat")}
       items={planned.map((r) => ({
         id: `${r.insurer}${r.effective_from}`,
-        subject: t("workplace.edit.insuranceFrom", { date: fmtDate(r.effective_from), insurer: label(INSURER, r.insurer) }),
+        subject: t("entityOps.insurance.from", { date: fmtDate(r.effective_from), insurer: label(INSURER, r.insurer) }),
         after: [label(INSURANCE_STATUS, r.status), r.mgmt_no?.display].filter(Boolean).join(" · "),
       }))}
     />
@@ -119,7 +119,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   const valid = name.trim() !== "" && !lacksDistrict(d.mail) && !(phone && !phoneE164(phone)) && !(d.fax && !phoneE164(d.fax)) && !(email && !validEmail(email)) && (d.openedOn !== "" || (field !== "openedOn" && !base?.opened_on)) && (field !== "insurance" || insuranceUnserved || Object.keys(problems).length === 0);
   const ready = (contact || insured) && valid && (asEntered || (from !== "" && reason !== null)) && (asEntered || !openedFixed || reason === "ENTRY_CORRECTION");
   const until = insured ? reachesUntil(changed, from) : undefined;
-  const note = !(contact || insured) ? t("entity.edit.nothing") : until && t("workplace.edit.insuranceUntil", { date: fmtDate(until) });
+  const note = !(contact || insured) ? t("entity.edit.nothing") : until && t("entityOps.insurance.until", { date: fmtDate(until) });
   const saveLabel = t(firstEntry ? "composer.verb.enter" : "entity.edit.save");
   return (
     <Dialog open title={t("uiRecordActions.of", { field: field === "insurance" ? t("workplace.field.insurance") : INFO_LABEL[field](), verb: t(clear ? "uiRecordActions.end.clear" : firstEntry ? "composer.verb.enter" : field === "openedOn" ? "uiRecordVerbs.verb.correct" : "uiRecordActions.edit") })} onClose={onClose}>
