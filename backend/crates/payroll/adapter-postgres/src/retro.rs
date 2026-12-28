@@ -10,6 +10,7 @@ mod settlement;
 mod withdrawal;
 
 use console_payroll_domain::retro::{RetroDelta, RetroTotals, validate_source_period};
+use console_payroll_domain::{DeductionCode, PremiumShare};
 use invalidation::row_to_retro;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
@@ -101,6 +102,41 @@ pub struct RetroAdjustmentRow {
     pub created_at: OffsetDateTime,
 }
 
+/// Why a line owes none of its month's pension, or none of its health and long-term care premiums.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Unowed {
+    pub pension: Option<&'static str>,
+    pub health: Option<&'static str>,
+    /// The pension is taken all the same, because the person asked for it: [`FIRST_MONTH`] or [`AFTER_60`].
+    pub by_wish: Option<&'static str>,
+    /// Over 60, and nobody has said whether they go on: their pay states a pension base, or they did until 65.
+    pub undecided: bool,
+}
+
+pub const FIRST_MONTH: &str = "FIRST_MONTH";
+/// Whoever goes on after 60 pays the whole premium.
+pub const AFTER_60: &str = "AFTER_60";
+
+impl Unowed {
+    pub(crate) const fn because(self, code: DeductionCode) -> Option<&'static str> {
+        match code {
+            DeductionCode::NationalPension => self.pension,
+            DeductionCode::HealthInsurance | DeductionCode::LongTermCare => self.health,
+            _ => None,
+        }
+    }
+
+    pub(crate) fn share(self, code: DeductionCode) -> PremiumShare {
+        if self.because(code).is_some() {
+            PremiumShare::Nothing
+        } else if self.by_wish == Some(AFTER_60) && code == DeductionCode::NationalPension {
+            PremiumShare::Whole
+        } else {
+            PremiumShare::Own
+        }
+    }
+}
+
 /// Separate per-employee totals so `PROVISIONAL_SETTLEMENT` lines are never
 /// folded into the four major social-insurance remuneration basis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -109,6 +145,8 @@ pub struct EmployeeRunAdjustments {
     pub provisional_settlement_won: i64,
     /// Source months whose net taxable retro is not zero.
     pub taxable_source_months: usize,
+    /// The month's premiums that this pay does not owe.
+    pub unowed: Unowed,
 }
 
 /// The run's adjustments, less a settlement drawn on a run outside `source_groups` (the pay groups the reader may

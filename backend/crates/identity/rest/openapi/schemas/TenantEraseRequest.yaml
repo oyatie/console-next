@@ -26,3 +26,9 @@ properties:
   erased_at:
     type: [string, 'null']
     format: date-time
+  failed_at:
+    type: [string, 'null']
+    format: date-time
+  failure:
+    type: [string, 'null']
+    description: Refusal code, or SQLSTATE with the table and constraint that stopped the last run.

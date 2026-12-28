@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { getRouteApi, lazyRouteComponent } from "@tanstack/react-router";
 import { screen } from "./app";
+import { tabs } from "./attendance-tabs";
 import { useQuery } from "@tanstack/react-query";
 import { localChunk } from "../lib/chunk-guard";
+import { Ahead } from "../lib/react/part";
 import { whenSignedIn } from "../lib/react/session";
 import { myAccessQuery } from "../reference/authz/api";
 import { accessRefusal } from "../reference/authz/domain/access";
@@ -16,6 +18,7 @@ const load = () => import("../features/attendance/ui/attendance-page");
 // about 130 files back. A reader of one part of the company needs 35 of them. A file lost here is asked for again when
 // the page is drawn.
 whenSignedIn(() => void localChunk(load()).catch(() => undefined));
+const others = Object.values(tabs);
 const Schedule = lazyRouteComponent(screen(load), "AttendancePage");
 const ScopedMonth = lazyRouteComponent(screen(() => import("../features/attendance/ui/scoped-month")), "ScopedMonth");
 const Month = lazyRouteComponent(screen(load), "MonthPage");
@@ -32,5 +35,6 @@ export function AttendanceScreen() {
   const access = useQuery(myAccessQuery);
   if (!access.data) return null;
   if (accessRefusal(access.data, operationAccess["GET /api/v1/attendance/schedule/tree"])) return createElement(ScopedMonth);
-  return createElement(search.person ? Person : search.tab === "leave" ? Leave : search.tab === "import" ? Import : search.tab === "issues" ? Issues : search.tab === "close" ? Close : (search.tab === "overtime" || search.tab === "week") ? Overtime : search.tab === "schedule" ? Schedule : search.tab === "day" ? Day : Month);
+  const Tab = search.person ? Person : search.tab === "leave" ? Leave : search.tab === "import" ? Import : search.tab === "issues" ? Issues : search.tab === "close" ? Close : (search.tab === "overtime" || search.tab === "week") ? Overtime : search.tab === "schedule" ? Schedule : search.tab === "day" ? Day : Month;
+  return createElement(Fragment, null, createElement(Tab), createElement(Ahead, { of: others }));
 }

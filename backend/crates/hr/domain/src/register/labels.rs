@@ -46,3 +46,9 @@ pub fn sex_label(code: &str) -> &'static str {
 /// The history cell when the employee has no prior career (an explicit answer,
 /// not left unentered).
 pub const CAREER_NONE: &str = "경력 없음";
+
+/// The note of a register that ends at `departments`: "these only".
+#[must_use]
+pub fn only_label(departments: &[String]) -> String {
+    format!("{}만", departments.join(", "))
+}

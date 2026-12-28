@@ -22,6 +22,7 @@ beforeAll(async () => {
       await loadCatalog('en');
       const columns = [
         { key: 'unit', header: 'Unit', options: ['DevOps', 'Ops', 'Seoul Head Office'], cell: (row, r) => ({ label: 'Unit ' + (r + 1), value: row.unit }) },
+        { key: 'team', header: 'Team', options: [String.fromCharCode(...Array.from({ length: 28 }, (_, i) => 0xac00 + 588 * (i % 19)))], cell: (row, r) => ({ label: 'Team ' + (r + 1), value: row.team ?? '' }) },
         { key: 'sex', header: 'Sex', options: ['Male', 'Female'], listed: true, cell: (row, r) => ({ label: 'Sex ' + (r + 1), value: row.sex }) },
       ];
       function Harness() {
@@ -215,6 +216,88 @@ test("when the row of a cell only stood on leaves, the next letters go to nobody
   await page.keyboard.type("Cook");
   await page.keyboard.press("Enter");
   expect(await written()).toEqual([[next, "Cook"]]);
+});
+
+/** The first letters of the long option. */
+const syllables = [0, 1, 2].map((n) => String.fromCharCode(0xac00 + 588 * n));
+
+test("Korean typed beside a long option of a narrow column is kept as it was typed", async () => {
+  const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
+  const ime = page.context().browser()!.browserType().name() === "chromium" ? await page.context().newCDPSession(page) : null;
+  // Above the phone's width, where a column does not grow with what it shows.
+  await page.setViewportSize({ width: 820, height: 800 });
+  await show("unit", "team", "sex");
+  const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[1]!.id), all))));
+  // The option begins with them, so the list stays open beside the text.
+  await cell(1, 1).click();
+  for (const text of syllables) {
+    await ime?.send("Input.imeSetComposition", { text, selectionStart: 1, selectionEnd: 1 });
+    await page.keyboard.insertText(text);
+  }
+  await expect(cell(1, 1).locator("input")).toHaveValue(syllables.join(""));
+  await expect(cell(1, 1).getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  expect(await written()).toEqual([[id, syllables.join("")]]);
+  await show("unit", "sex");
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+test("a long option ends with its cell: a press on the next cell saves what was typed and goes there, and the open cell passes under the head", async () => {
+  const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
+  await page.setViewportSize({ width: 820, height: 240 });
+  await show("unit", "team", "sex");
+  // Enough of them to scroll, however many the tests before left.
+  await change([], Array.from({ length: 12 }, (_, i) => `more-${i}`));
+  const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[1]!.id), all))));
+  const first = syllables[0]!;
+  await cell(1, 1).click();
+  await page.keyboard.insertText(first);
+  await expect(cell(1, 1).getByRole("option")).toHaveCount(1);
+  // The head stays at the top while the rows pass: what stands there is the head, whatever the cell below it shows.
+  const over = await page.evaluate(() => {
+    const open = document.getElementById("grid-1-1")!, head = document.querySelector("[role=columnheader]")!;
+    window.scrollBy(0, open.getBoundingClientRect().top - head.getBoundingClientRect().top - 4);
+    const { left, top, width } = open.getBoundingClientRect();
+    return { under: top < head.getBoundingClientRect().bottom - 6, role: document.elementFromPoint(left + width / 2, top + 6)?.closest("[role]")?.getAttribute("role") };
+  });
+  expect(over).toEqual({ under: true, role: "columnheader" });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await cell(1, 2).click();
+  expect(await written()).toEqual([[id, first]]);
+  await expect(cell(1, 2).locator("input")).toBeFocused();
+  await show("unit", "sex");
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+test.each([1280, 720, 390])("the table keeps its width while somebody types beside a long option, at %d px", async (width) => {
+  const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
+  await page.setViewportSize({ width, height: 800 });
+  await show("unit", "team", "sex");
+  const wide = () => page.getByRole("grid").evaluate((e) => e.scrollWidth);
+  await cell(1, 0).click();
+  const before = await wide();
+  await cell(1, 1).click();
+  await page.keyboard.insertText(syllables[0]!);
+  await expect(cell(1, 1).getByRole("option")).toHaveCount(1);
+  expect(await wide()).toBe(before);
+  await page.keyboard.press("Escape");
+  expect(await written()).toEqual([]);
+  await show("unit", "sex");
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+test("on a phone a press on the next cell goes there although the saved text makes its column wider", async () => {
+  const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await show("unit", "team", "sex");
+  const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[1]!.id), all)))), long = "Department ".repeat(6).trim();
+  await cell(1, 1).click();
+  await page.keyboard.insertText(long);
+  await cell(1, 2).click();
+  expect(await written()).toEqual([[id, long]]);
+  await expect(cell(1, 2).locator("input")).toBeFocused();
+  await show("unit", "sex");
+  await page.setViewportSize({ width: 1280, height: 800 });
 });
 
 test("Korean text still being composed stays with its row when the list changes", async () => {

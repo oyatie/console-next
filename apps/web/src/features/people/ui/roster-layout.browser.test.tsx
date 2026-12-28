@@ -75,8 +75,12 @@ beforeAll(async () => {
   browser = await browserEngine().launch();
   page = await browser.newPage();
   await page.route("**/api/v1/**", route => {
-    const path = new URL(route.request().url()).pathname;
-    return route.fulfill({ json: path === "/api/v1/access/me" ? { is_ops: true, entries: [] } : path === "/api/v1/org-structure" ? { entities: [] } : { items: [] } });
+    const answers: Record<string, unknown> = {
+      "/api/v1/access/me": { is_ops: true, entries: [] },
+      "/api/v1/org-structure": { entities: [] },
+      "/api/v1/settings": { items: [{ key: "hr.contract_soon_days", value: 60 }] },
+    };
+    return route.fulfill({ json: answers[new URL(route.request().url()).pathname] ?? { items: [] } });
   });
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
@@ -150,7 +154,6 @@ test.each([1012, 880, 390].flatMap(width => ["light", "dark"].map(theme => ({ wi
       await pending;
       return route.fulfill({ json: { items: [], total: 0, next_cursor: null } });
     }
-    if (path === "/api/v1/settings") return route.fulfill({ json: { items: [{ key: "hr.contract_soon_days", value: 60 }] } });
     if (path === "/api/v1/employees/facets") return route.fulfill({ json: { total: 0, status: [], review: {
       contract_ended: 0, contract_ending_before: 0, identity_review_required: 0, home_branch_review_required: 0,
       register_review_required: 0, lifecycle_apply_failed: 0, department_missing: 0,
@@ -257,8 +260,8 @@ test("the roster's counts and its foot stay where they are while its people leav
     await settled(1029);
     await settleFonts(page);
     const before = await starts(), box = await foot.boundingBox();
-    // Five statuses above the list, four counts in the rail, one over the list, five at its foot, one in the strip.
-    expect(before.filter(line => line.includes("#"))).toHaveLength(16);
+    // Six tiles above the list, four counts in the rail, one over the list, five at its foot, one in the strip.
+    expect(before.filter(line => line.includes("#"))).toHaveLength(17);
     for (const left of [969, 69, 9]) {
       listed = counted = left;
       await page.evaluate(() => (window as unknown as { rereadRoster: () => void }).rereadRoster());

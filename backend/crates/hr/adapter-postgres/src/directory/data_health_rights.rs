@@ -36,7 +36,7 @@ pub(super) async fn mark_recordable(
     for row in rows {
         let may = |id: &Uuid| match row.field.as_str() {
             "rrn_missing" => manages,
-            "bank_account_missing" => accounts.contains(id),
+            "bank_account_missing" | "bank_account_check" => accounts.contains(id),
             // Settled where they arose: there is no value to record.
             "identity_review" | "failed_action" | "emergency_contact_pending" => false,
             _ if own.contains(id) => false,

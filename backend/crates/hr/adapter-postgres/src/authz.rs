@@ -15,15 +15,19 @@ mod person;
 pub use case_facts::HrCaseFacts;
 #[path = "authz_reach.rs"]
 mod reach;
+#[path = "authz_reach_names.rs"]
+mod reach_names;
 pub use person::{
     APPOINTMENT_KEYS, Tier, authorize_hr_case, authorize_hr_person, authorize_hr_person_any,
     authorize_hr_person_in, authorize_hr_place, authorize_hr_place_any, hr_may_person,
     hr_may_person_in, hr_reach, hr_reach_any, hr_reach_in,
 };
+pub(crate) use reach::push_subtree;
 pub use reach::{
     HrReach, HrScope, holds_scoped, out_of_scope, people_in_reach, person_in_reach, place_in_reach,
     push_reach, push_reach_at_unit, push_subject_in_reach, scope_tenant_wide_only,
 };
+pub(crate) use reach_names::departments_in_reach;
 
 /// The whole-tenant gate. A caller that holds the key only over part of the
 /// tenant (AX-5) gets the typed `scope_tenant_wide_only`, so every door still

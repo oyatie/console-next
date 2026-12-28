@@ -72,8 +72,9 @@ export function AccessLogPage() {
   // Show the rows together on the initial read so the actor name cannot push the other filters down.
   const actorLabelPending = Boolean(actor) && !source && q.isPending;
   // A recovery alert may contain a copy button. Reserve the actor row above it while choices resolve.
+  const actorChoice = source?.filter_options?.actors.find(choice => choice.id === actor);
   const actorLabel = actor && (source?.filter_options
-    ? source.filter_options.actors.find(choice => choice.id === actor)?.label ?? t("accessLog.actorUnavailable")
+    ? actorChoice ? actorChoice.label || t("audit.actorErased") : t("accessLog.actorUnavailable")
     : filterInvalid ? t("accessLog.actorNameUnconfirmed") : undefined);
   const appliedFilters = actorLabelPending ? [] : [
     { key: "actor", label: t("accessLog.actor"), value: actorLabel },
@@ -187,7 +188,7 @@ export function AccessLogPage() {
               setSelected(consoleRows.find(row => row.event_id === id) ?? null);
             }}
             columns={[
-              { id: "actor", header: t("accessLog.actor"), card: "title", rowHeader: true, cell: row => row.actor_name },
+              { id: "actor", header: t("accessLog.actor"), card: "title", rowHeader: true, cell: row => row.actor_erased ? t("audit.actorErased") : row.actor_name },
               { id: "action", header: t("accessLog.action"), card: "fact", cell: row => codeText(`accessLog.action.${row.action}`, row.action) },
               { id: "subjects", header: t("accessLog.subjects"), card: "omit", type: "num", width: 88, cell: row => fmtNumber(row.subject_count) },
               { id: "outcome", header: t("accessLog.outcome"), card: "status", width: 88, cell: row => <Chip tone={row.outcome === "DENIED" ? "danger" : "neutral"}>{t(`accessLog.outcome.${row.outcome}`)}</Chip> },
@@ -206,7 +207,7 @@ export function AccessLogPage() {
           ? {
               id: effectiveSelected.event_id,
               label: t("accessLog.review.inspectorTitle"),
-              title: effectiveSelected.actor_name,
+              title: effectiveSelected.actor_erased ? t("audit.actorErased") : effectiveSelected.actor_name,
               meta: codeText(`accessLog.action.${effectiveSelected.action}`, effectiveSelected.action),
               onClose: () => {
                 setSelected(null);

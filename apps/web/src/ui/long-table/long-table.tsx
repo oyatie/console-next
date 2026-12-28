@@ -27,8 +27,11 @@ export { Focusable as TableControl } from "react-aria-components";
 
 const NONE = new Set<string>();
 
-/** `width` is a React Aria column size: "1fr" (default), "2fr", a percentage, or px for codes and dates. */
-export type LongColumn<R> = CardColumn & { id: string; header: ReactNode; cell: (r: R) => ReactNode; type?: ColumnType; focusMode?: CellProps["focusMode"]; allowsSorting?: boolean; width?: ColumnProps["width"]; minWidth?: ColumnProps["minWidth"] };
+/**
+ * `width` is a React Aria column size: "1fr" (default), "2fr", a percentage, or px for codes and dates. `filter` is the
+ * control at the end of a text header that narrows the list by this column; the header keeps its own name.
+ */
+export type LongColumn<R> = CardColumn & { id: string; header: ReactNode; cell: (r: R) => ReactNode; type?: ColumnType; focusMode?: CellProps["focusMode"]; allowsSorting?: boolean; filter?: ReactNode; width?: ColumnProps["width"]; minWidth?: ColumnProps["minWidth"] };
 
 /**
  * A long server list (3,000+ rows): React Aria Table + Virtualizer + TableLayout, so only visible rows are in the
@@ -178,6 +181,15 @@ export function LongTable<R>(p: {
   const sel = p.selection;
   const unpickable = new Set(p.unselectable);
   const selected = sel ? shownKeys(sel, loaded) : NONE;
+  // The last tick was taken off in the rows, where the next press may follow at once.
+  const [emptied, setEmptied] = useState(false);
+  // The bar that comes with the first tick may lie over the row it was put on: a phone, a list with no line under it.
+  const ticks = sel?.kind === "ids" ? sel.ids.size : undefined;
+  const ticksBefore = useRef(ticks);
+  useLayoutEffect(() => {
+    if (ticksBefore.current === 0 && ticks === 1) grid.current?.querySelector("[data-row-id][data-selected]")?.scrollIntoView({ block: "nearest" });
+    ticksBefore.current = ticks;
+  }, [ticks]);
   const toggleLabel = t("uiLongTable.selection.toggleAll", { count: loaded.length, unit: p.countUnit ?? "item" });
   const titleId = (r: R) => `${captionId}-${encodeURIComponent(p.rowId(r))}-title`;
   // Action cells delegate focus to their controls, including when collapsed into a card.
@@ -227,9 +239,6 @@ export function LongTable<R>(p: {
           </Button>
         </div>
       )}
-      {sel && p.onSelectionChange && (
-        <SelectionBar sel={sel} loaded={loaded.length} total={p.total ?? undefined} hasMore={p.hasMore} actions={p.selectionActions} unit={p.countUnit ?? "item"} onChange={p.onSelectionChange} />
-      )}
       {/* A plain box, not React Aria's ResizableTableContainer: that learns a new width a frame late, so the columns moved
           twice when a pane beside the table opened or closed. The layout sizes them from the scroller before that frame paints. */}
       <div>
@@ -267,15 +276,20 @@ export function LongTable<R>(p: {
           // switch React Aria from uncontrolled to controlled.
           selectedKeys={selected === "all" ? selected : new Set([...selected].map(rowKey))}
           // A select-all reaches the rows that can be picked; React Aria answers it as "all" whatever is disabled.
-          onSelectionChange={(keys) => sel && p.onSelectionChange?.(applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), p.unselectable?.length ? loaded.filter(id => !unpickable.has(id)) : loaded))}
+          onSelectionChange={(keys) => {
+            if (!sel) return;
+            const next = applyKeys(sel, keys === "all" ? keys : new Set([...keys].map(rowId)), p.unselectable?.length ? loaded.filter(id => !unpickable.has(id)) : loaded);
+            setEmptied(next.kind === "ids" && next.ids.size === 0);
+            p.onSelectionChange?.(next);
+          }}
           onRowAction={p.onRowAction && ((k) => p.onRowAction?.(rowId(k)))}
           // Esc never drops a selection that took many clicks to build; the caller's Esc (closing a panel) runs.
           {...({ escapeKeyBehavior: "none" } as object)}
         >
           <TableHeader className={css.head} columns={cols}>
             {(c) => (
-              <Column id={c.id} data-type={c.type} isRowHeader={c.rowHeader} allowsSorting={Boolean(p.onSortChange && c.allowsSorting)} width={c.width ?? widths[cols.findIndex(col => col.id === c.id)] ?? "1fr"} minWidth={c.minWidth ?? (c.type ? 0 : undefined)} className={`${css.th} ${cardLayout ? (c.id === SELECT ? css.selectHead : cards.visuallyHidden) : ""}`}>
-                {({ sortDirection }) => c.id === SELECT ? <Checkbox slot="selection" ref={observeHeadCheck} className={css.check} aria-label={toggleLabel}>{({ isSelected, isIndeterminate }) => <><Box selected={isSelected} indeterminate={isIndeterminate} />{cardLayout && toggleLabel}</>}</Checkbox> : <><div className={css.thLabel} title={typeof c.header === "string" ? c.header : undefined}>{c.header}</div>{sortDirection === "ascending" ? <ArrowUp size={14} aria-hidden /> : sortDirection === "descending" ? <ArrowDown size={14} aria-hidden /> : null}</>}
+              <Column id={c.id} data-type={c.type} isRowHeader={c.rowHeader} allowsSorting={Boolean(p.onSortChange && c.allowsSorting)} width={c.width ?? widths[cols.findIndex(col => col.id === c.id)] ?? "1fr"} minWidth={c.minWidth ?? (c.type ? 0 : undefined)} className={`${css.th} ${cardLayout ? (c.id === SELECT ? css.selectHead : cards.visuallyHidden) : ""}`} render={c.filter && typeof c.header === "string" ? props => <div {...props} aria-label={c.header as string} /> : undefined}>
+                {({ sortDirection }) => c.id === SELECT ? <Checkbox slot="selection" ref={observeHeadCheck} className={css.check} aria-label={toggleLabel}>{({ isSelected, isIndeterminate }) => <><Box selected={isSelected} indeterminate={isIndeterminate} />{cardLayout && toggleLabel}</>}</Checkbox> : <><div className={css.thLabel} title={typeof c.header === "string" ? c.header : undefined}>{c.header}</div>{sortDirection === "ascending" ? <ArrowUp size={14} aria-hidden /> : sortDirection === "descending" ? <ArrowDown size={14} aria-hidden /> : null}{!cardLayout && c.filter ? <div className={css.thFilter}>{c.filter}</div> : null}</>}
               </Column>
             )}
           </TableHeader>
@@ -324,6 +338,9 @@ export function LongTable<R>(p: {
           </TableBody>
         </Table>
       </Virtualizer>
+      {sel && p.onSelectionChange && (
+        <SelectionBar sel={sel} loaded={loaded.length} total={p.total ?? undefined} hasMore={p.hasMore} actions={p.selectionActions} unit={p.countUnit ?? "item"} onChange={p.onSelectionChange} stays={emptied} />
+      )}
       </div>
     </section>
   );

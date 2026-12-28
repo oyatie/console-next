@@ -24,6 +24,9 @@ pub enum DirectoryAccess {
     Download,
     /// A download refused before any byte (no or unknown purpose).
     DownloadRefused,
+    /// One section of everybody's personnel cards, as a download.
+    RecordDownload,
+    RecordDownloadRefused,
     /// Exit case list lookup: one row per page, naming the employees on it.
     ExitCaseList,
     /// Exit case lookup: one case (target), its employee (subject).
@@ -48,6 +51,8 @@ impl DirectoryAccess {
             Self::Detail => "employee.read",
             Self::Download => "employee.export",
             Self::DownloadRefused => "employee.export_refused",
+            Self::RecordDownload => "employee.record.export",
+            Self::RecordDownloadRefused => "employee.record.export_refused",
             Self::ExitCaseList => "employee_exit_case.list_read",
             Self::ExitCase => "employee_exit_case.read",
             Self::LifecycleHistory => "employee.lifecycle_read",

@@ -28,7 +28,7 @@ async fn actual_0227_upgrade_preserves_every_account_key_and_family(owner: PgPoo
     tx.commit().await.unwrap();
     // Account operations/person columns and family activity columns were added after 0227;
     // their backfills have separate coverage. Preserve every historical field below.
-    let snapshot = "SELECT jsonb_build_object('users',(SELECT jsonb_agg(to_jsonb(u) - 'is_tenant_ops' - 'person_id' - 'principal_kind' ORDER BY id) FROM users u),'keys',(SELECT jsonb_agg(to_jsonb(k) ORDER BY id) FROM auth_webauthn_credentials k),'families',(SELECT jsonb_agg(to_jsonb(f) - 'last_activity_at' - 'idle_timeout_minutes' ORDER BY id) FROM auth_refresh_token_families f),'bootstrap',(SELECT jsonb_agg(to_jsonb(b) ORDER BY id) FROM auth_bootstrap_credentials b))";
+    let snapshot = "SELECT jsonb_build_object('users',(SELECT jsonb_agg(to_jsonb(u) - 'is_tenant_ops' - 'person_id' - 'principal_kind' - 'erased_at' ORDER BY id) FROM users u),'keys',(SELECT jsonb_agg(to_jsonb(k) ORDER BY id) FROM auth_webauthn_credentials k),'families',(SELECT jsonb_agg(to_jsonb(f) - 'last_activity_at' - 'idle_timeout_minutes' ORDER BY id) FROM auth_refresh_token_families f),'bootstrap',(SELECT jsonb_agg(to_jsonb(b) ORDER BY id) FROM auth_bootstrap_credentials b))";
     let before: Value = sqlx::query_scalar(snapshot)
         .fetch_one(&owner)
         .await
@@ -58,6 +58,11 @@ async fn actual_0227_upgrade_preserves_every_account_key_and_family(owner: PgPoo
         .await
         .unwrap();
     assert_eq!(after, expected);
+    let erased: i64 = sqlx::query_scalar("SELECT count(erased_at) FROM users")
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    assert_eq!(erased, 0);
     let matching: bool = sqlx::query_scalar("SELECT (SELECT array_agg(id ORDER BY id) FROM users)=(SELECT array_agg(account_id ORDER BY account_id) FROM auth_security.account_id_reservations WHERE NOT retired)").fetch_one(&owner).await.unwrap();
     assert!(matching);
     assert_eq!(retired(&owner, id).await, Some(false));

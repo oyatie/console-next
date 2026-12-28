@@ -24,6 +24,7 @@ export const GRID_FIELDS = [
   { key: "register_note", kind: "text", cls: "now" },
   { key: "nationality", kind: "code", cls: "now" },
   { key: "residence_status", kind: "code", cls: "now" },
+  { key: "residence_end_date", kind: "date", cls: "now" },
   { key: "first_hire_date", kind: "date", cls: "now" },
   { key: "leave_base_date", kind: "date", cls: "now" },
   { key: "leave_settlement_basis", kind: "type", cls: "now" },

@@ -133,7 +133,7 @@ test("a stale timing table never stops the live run that refreshes it; pull requ
   const tests = Object.values(workflow.jobs).flatMap(job => job.steps ?? []).flatMap(step => step.run?.match(/\S+\.test\.mjs/g) ?? []);
   assert.ok(tests.length);
   for (const file of tests) assert.doesNotMatch(read(file), /e2e-live-timings\.json["'`]/, `${file} checks the timing table inside the live run`);
-  assert.match(JSON.parse(read("package.json")).scripts.check, / scripts\/e2e-live-timings\.test\.mjs /);
+  assert.match(JSON.parse(read("package.json")).scripts["check:static"], / scripts\/e2e-live-timings\.test\.mjs /);
 });
 
 test("the NTS check refuses a reused backend, which keeps the NTS endpoint and key it started with", () => {

@@ -3,7 +3,8 @@ tags:
 operationId: getEmployeeFacets
 summary: Roster chip counts for the employee list filters
 description: Counts over the same rows GET /api/v1/employees would list. status is counted without the status filter;
-  review without the review and contract filters (one count per flag); total and employment_type with every filter.
+  review without the review and contract filters (one count per flag); legal_entity, workplace and departments without
+  the place filters (legal_entity_id, workplace_id, org_unit_id); total and employment_type with every filter.
 security:
 - bearerAuth: []
 parameters:
@@ -77,7 +78,33 @@ parameters:
   required: false
   schema:
     $ref: '#/components/schemas/Uuid'
-  description: Only employees bound to this OrgUnit (direct members; child units are not included).
+  description: Only employees bound to this OrgUnit (direct members, unless include_sub_units is true).
+- name: include_sub_units
+  in: query
+  required: false
+  schema:
+    type: boolean
+  description: true also takes the people of every unit under org_unit_id.
+- name: hired_from
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+  description: Only employees hired on this day or later.
+- name: hired_to
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+  description: Only employees hired on this day or earlier.
+- name: with_departments
+  in: query
+  required: false
+  schema:
+    type: boolean
+  description: true also answers departments.
 - name: legal_entity_id
   in: query
   required: false

@@ -46,12 +46,13 @@ beforeAll(async () => {
         import { loadCatalog } from '@console/i18n';
         import { passkeysQuery } from '/apps/web/src/features/account/api.ts';
         import { PasskeysCard } from '/apps/web/src/features/account/ui/passkeys-card.tsx';
+        import { SignOut } from '/apps/web/src/features/account/ui/sign-out.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         configure({baseUrl:location.origin,refresh:{kind:'cookie'},passkeys:{get:async()=>({id:'asserted-key'}),create:async()=>({id:'created-key'})}});
         function Demo() {
           const passkeys = useQuery(passkeysQuery);
-          return h('main', null, h('h1',null,'내 계정'), h(PasskeysCard,{ops:false,passkeys}));
+          return h('main', null, h('h1',null,'내 계정'), h(SignOut), h(PasskeysCard,{ops:false,passkeys}));
         }
         const router = createRouter({ routeTree: createRootRoute({ component: Demo }), history: createMemoryHistory({ initialEntries: ['/account'] }) });
         await router.load();
@@ -96,6 +97,21 @@ test("registration asks for an optional name and submits its supplied or default
     await page.getByRole("button", { name: `${expected} 이름 변경`, exact: true }).waitFor();
   }
   expect(labels).toEqual(["개인 키", "패스키 3"]);
+}, 30_000);
+test("signing out everywhere stays on the page with a word when it failed", async () => {
+  await page.route("**/api/v1/auth/passkeys", route => route.fulfill({ json: [key] }));
+  let answer = 422;
+  await page.route("**/api/v1/auth/logout-everywhere", route => route.fulfill(answer === 204 ? { status: 204 } : { status: answer, json: { error: { code: "invalid", message: "" } } }));
+  await page.goto(`${server.resolvedUrls!.local[0]}passkeys-test`);
+  await page.getByRole("table").waitFor();
+  const everywhere = page.getByRole("button", { name: t("account.logout.everywhere"), exact: true });
+  await everywhere.click();
+  await page.getByRole("alert").waitFor();
+  answer = 204;
+  const sent = page.waitForRequest("**/api/v1/auth/logout-everywhere");
+  await everywhere.click();
+  expect((await sent).method()).toBe("POST");
+  await page.getByRole("alert").waitFor({ state: "detached" });
 }, 30_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
