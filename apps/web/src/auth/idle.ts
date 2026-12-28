@@ -45,7 +45,7 @@ export function holdPage(reason: "locked" | "asking", on: boolean) {
     if (!holding.size) left = document.activeElement;
     holding.add(reason);
     documentElement.dataset[reason] = "";
-    for (const el of body.children) if (el instanceof HTMLElement && !el.inert && !el.querySelector("[data-lock]")) {
+    for (const el of body.children) if (el instanceof HTMLElement && !el.inert && !el.querySelector("[data-session-lock]")) {
       el.inert = true;
       shut.add(el);
     }

@@ -24,7 +24,7 @@ const INPUT = ["pointerdown", "keydown", "touchstart"] as const;
 /** Out of reach. The title goes too: it can name the record behind, and the route names the tab again afterwards. */
 function Offline() {
   useLayoutEffect(() => { document.title = t("app.name"); }, []);
-  return createPortal(<div><p className={s.offline} role="alert" data-lock>{t("idle.reauth.offline")}</p></div>, document.body);
+  return createPortal(<div><p className={s.offline} role="alert" data-session-lock>{t("idle.reauth.offline")}</p></div>, document.body);
 }
 
 /** The dialog, or the reason why it cannot come yet. The page is never loaded anew here: it holds what was typed. */

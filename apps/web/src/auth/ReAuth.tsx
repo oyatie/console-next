@@ -55,7 +55,7 @@ export default function ReAuth({ onCodeSignIn }: { onCodeSignIn: () => void }) {
   };
   return (
     <Dialog open title={t("idle.reauth.title")} onClose={() => undefined} dismissable={false}>
-      <div className="dialog__body" aria-busy={busy || undefined} data-lock>
+      <div className="dialog__body" aria-busy={busy || undefined} data-session-lock>
         <span tabIndex={noSafeAction ? -1 : undefined} ref={reasonRef}>{t((!kept && recovery.bare) || recovery.message)}</span>
         {recovery.passkey && <span className="muted">{t("idle.reauth.other")}</span>}
         <PasskeyError error={error} />

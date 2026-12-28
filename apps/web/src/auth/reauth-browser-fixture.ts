@@ -52,12 +52,12 @@ export async function serveReAuth(name: string) {
           await router.load(); view=h(RouterProvider,{router});
           if(search.has('ended')) { session.expire(search.get('ended')); session.leave(); }
         }
-        // A screen with a sheet over it, as the app draws one beside the router's root.
+        // A screen with a sheet over it, as the app draws one beside the router's root. A closed company's record marks its own lock.
         if(search.has('screen')) {
           window.heard=[];
           for(const [on,phase] of [[window,false],[document,true],[document,false]]) on.addEventListener('keydown',event=>window.heard.push(event.key),phase);
           const Screen=({children})=>{ useRoutePresentation('/screen',true); return children; };
-          view=h('div',null,h(Screen,null,h('main',null,h('h1',null,'Pay register'),h('b',{style:{visibility:'visible'}},'2,857,500'),h('input',{'aria-label':'Note'}))),h(Recovery));
+          view=h('div',null,h(Screen,null,h('main',null,h('h1',null,'Pay register'),h('b',{style:{visibility:'visible'}},'2,857,500'),h('input',{'aria-label':'Note'}),h('p',{'data-lock':'closed'},'Read only'))),h(Recovery));
           document.body.insertAdjacentHTML('beforeend','<div class="overlay" id="sheet">Account number</div>');
         }
         // The app's font policy and boot (main.tsx) never swap a face into a drawn screen; this server keeps the upstream swap

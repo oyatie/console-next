@@ -12,7 +12,7 @@
 
 /* A session that ended, or one the server is being asked about, shows nothing of its screens, or of the sheets over them. Opacity, because a
    child can take back its visibility, and an element without a box loses its scroll position. */
-:global(html:is([data-locked], [data-asking]) body > :not(:has([data-lock]))) {
+:global(html:is([data-locked], [data-asking]) body > :not(:has([data-session-lock]))) {
   opacity: 0;
   pointer-events: none;
 }

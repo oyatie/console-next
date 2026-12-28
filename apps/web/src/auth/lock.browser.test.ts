@@ -48,7 +48,7 @@ test("no key of the page behind answers while it is locked, and the dialog's own
   expect(await heard()).toContain("k");
   await page.evaluate(() => (window as unknown as { end: (reason: string) => void }).end("session_deactivated"));
   await page.getByRole("dialog").waitFor();
-  await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-lock]") !== null)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-session-lock]") !== null)).toBe(true);
   await heard();
   for (const key of ["Control+k", "Meta+k", "Control+Enter", "Alt+Enter", "Escape", "/", "j", "ArrowDown", "F2"]) await page.keyboard.press(key);
   expect((await heard()).filter(key => !["Control", "Meta", "Alt"].includes(key))).toEqual([]);
