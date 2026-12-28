@@ -8,10 +8,12 @@ import { UninsuredAnswer } from "./uninsured-answer";
 import s from "./payroll-console.module.css";
 
 /** One answer for the page's questions of one kind. The reason stays for the next page. */
-export function AnswerSelected({ label, uninsured, open, selected, changed, onSelect, pending, onAnswer }: {
+export function AnswerSelected({ label, uninsured, onKeep, open, selected, changed, onSelect, pending, onAnswer }: {
   label: string;
   /** Why no pension is taken is one of a list. */
   uninsured?: boolean;
+  /** Answers all of them as the year before. */
+  onKeep?: () => void;
   open: readonly string[];
   selected: readonly string[];
   /** The people whose question changed after it was ticked. */
@@ -26,6 +28,9 @@ export function AnswerSelected({ label, uninsured, open, selected, changed, onSe
     <Card label={label}>
       <div className={s.sectionStack}>
         <Check checked={count === open.length} onChange={on => onSelect(on ? open : [])}>{label}</Check>
+        {onKeep && !count && <div className={s.headActions}>
+          <Button size="sm" variant="primary" disabled={pending} onClick={onKeep}>{t("payrollRun.exceptions.keepReasons", { count: open.length })}</Button>
+        </div>}
         {changed.length > 0 && <div role="status">{t("payrollRun.exceptions.changedSelected", { names: changed.join(", ") })}</div>}
         {count > 0 && (uninsured ? <div className={s.headActions}><UninsuredAnswer count={count} blocked={pending} onAnswer={why => onAnswer("CONFIRM", why)} /></div> : (
           <>
