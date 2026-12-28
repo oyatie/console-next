@@ -87,3 +87,13 @@ test("a tab that was somebody else's is known as such while its document lives",
   syncDraftPrincipal(Y); // every renewal of the session comes by here
   expect(ownerReplaced()).toBe(true);
 });
+
+/** regression: a sign-in forgot that the page had been loaded anew for a missing part, so it was loaded once more. */
+test("a sign-in keeps the mark of a reload and drops the form's step kept for it", () => {
+  const built = "console.chunk-reload:https://app.example/assets/index-1.js";
+  const tab = storage([built, "console.chunk-reload:state"]);
+  vi.stubGlobal("sessionStorage", tab);
+  vi.stubGlobal("localStorage", storage([]));
+  syncDraftPrincipal(Y);
+  expect(Object.keys(tab)).toEqual([built, "console.draft.principal"]);
+});

@@ -10,6 +10,8 @@ export const DEVICE_KEYS: ReadonlySet<string> = new Set([
   "console.roster.columns", "console.roster.density", "console.signIn.domains", "console.signIn.autofillPaused",
   "console.lastInteraction", "console.clock.server-ahead",
 ]);
+/** That this build was already loaded anew (public/chunk-guard.js), not the form's step beside it: forgotten, a missing part would load the page once more. */
+const RELOADED = /^console\.chunk-reload:(?!state$)/;
 // shortcut: purge owner-less attendance keys for one release after deployment, then remove the legacy path.
 export const LEGACY_ATTENDANCE_PREFIX = "console.attendance.drafts:";
 export const draftKey = (principal: string, route: string, record: string, form: string) => DRAFT_PREFIX + JSON.stringify([principal, route, record, form]);
@@ -51,7 +53,7 @@ export const ownerReplaced = () => replaced;
 
 function handOver(store: Storage, principal: string | null) {
   if (principal !== null && store.getItem(OWNER) === principal) return;
-  for (const key of Object.keys(store)) if (!DEVICE_KEYS.has(key) && !(principal && key.includes(principal))) store.removeItem(key);
+  for (const key of Object.keys(store)) if (!DEVICE_KEYS.has(key) && !RELOADED.test(key) && !(principal && key.includes(principal))) store.removeItem(key);
   if (principal) store.setItem(OWNER, principal);
 }
 
