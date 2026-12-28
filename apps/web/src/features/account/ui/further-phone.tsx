@@ -23,13 +23,13 @@ export function FurtherPhone({ code, onClose, onAdded }: { code: components["sch
   const added = before && passkeys?.find(p => !before.some(old => old.id === p.id))?.id;
   useEffect(() => { if (added) onAdded(added); }, [added, onAdded]);
   return (
-    <Dialog open title={t("accountPhone.add")} onClose={onClose}>
+    <Dialog open title={t("accounts.phone.add")} onClose={onClose}>
       <KeyValue items={[
-        { key: "qr", label: t("accountPhone.scan"), value: <Suspense fallback={<div className="qr-slot" aria-hidden="true" />}><QrCode value={buildInviteUrl(window.location.origin, code.otp)} label={t("common.inviteQrLabel")} /></Suspense> },
-        { key: "code", label: t("accountPhone.type"), value: <code className="code">{code.otp}</code> },
-        { key: "until", label: t("accountPhone.until"), value: fmtDateTime(code.expires_at) },
+        { key: "qr", label: t("accounts.phone.scan"), value: <Suspense fallback={<div className="qr-slot" aria-hidden="true" />}><QrCode value={buildInviteUrl(window.location.origin, code.otp)} label={t("common.inviteQrLabel")} /></Suspense> },
+        { key: "code", label: t("accounts.phone.type"), value: <code className="code">{code.otp}</code> },
+        { key: "until", label: t("accounts.phone.until"), value: fmtDateTime(code.expires_at) },
       ]} />
-      <p>{t("accountPhone.private")}</p>
+      <p>{t("accounts.phone.private")}</p>
       <ActionBar actions={<Button onClick={onClose}>{t("uiSheet.close")}</Button>} />
     </Dialog>
   );

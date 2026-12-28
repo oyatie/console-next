@@ -76,7 +76,7 @@ export function usePasskeysContent({
   const phoneAdded = (id: string) => {
     setCode(null);
     const phone = named(passkeys.data ?? []).find(p => p.id === id);
-    recorded(phone ? t("accountPhone.added", { name: phone.name, at: fmtDateTime(phone.created_at) }) : t("account.passkey.added"));
+    recorded(phone ? t("accounts.phone.added", { name: phone.name, at: fmtDateTime(phone.created_at) }) : t("account.passkey.added"));
   };
   const close = () => {
     setRemoving(null);
@@ -111,7 +111,7 @@ export function usePasskeysContent({
 
   const furtherButton = (
     <Button className={s.actionBtn} disabled={further.isPending || !passkeys.data?.length} onClick={() => { setReceipt(null); closeNaming(); further.mutate(undefined); }}>
-      <Smartphone size={16} aria-hidden /> {t("accountPhone.add")}
+      <Smartphone size={16} aria-hidden /> {t("accounts.phone.add")}
     </Button>
   );
   const addButton = (
