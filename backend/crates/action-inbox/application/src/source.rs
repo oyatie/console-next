@@ -24,6 +24,8 @@ pub enum ActionInboxSource {
     HrBranch,
     HrUnplaced,
     HrContract,
+    /// A contract recorded without a wage, for whoever holds the payroll right over that person.
+    HrContractPay,
     PeriodUnlock,
     Setup,
     GrantNotice,
@@ -41,7 +43,7 @@ pub enum ActionInboxSource {
 }
 
 impl ActionInboxSource {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Workflow,
         Self::Dispatch,
         Self::Support,
@@ -59,6 +61,7 @@ impl ActionInboxSource {
         Self::HrIdentity,
         Self::HrUnplaced,
         Self::HrContract,
+        Self::HrContractPay,
         Self::PeriodUnlock,
         Self::Setup,
         Self::GrantNotice,

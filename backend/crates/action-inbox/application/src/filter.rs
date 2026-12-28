@@ -65,6 +65,7 @@ impl InboxFilter {
                     | S::HrRegister
                     | S::HrRequests
                     | S::HrLifecycle
+                    | S::HrContractPay
                     | S::Setup
                     | S::GrantNotice
                     | S::Payroll

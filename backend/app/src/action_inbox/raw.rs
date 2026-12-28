@@ -35,6 +35,9 @@ impl ActionInboxSourcePort for Raw<'_> {
                     sources::hr_followups::page(&sources.pool, &sources.principal, source, query)
                         .await
                 }
+                ActionInboxSource::HrContractPay => {
+                    sources::hr_contract_pay::page(&sources.pool, &sources.principal, query).await
+                }
                 ActionInboxSource::PeriodUnlock => {
                     crate::lifecycle::inbox::page(&sources.pool, &sources.principal, query).await
                 }
