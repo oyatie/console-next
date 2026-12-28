@@ -108,6 +108,8 @@ pub struct EmployeeListFilters {
     pub chosung_range: Option<(i32, i32)>,
     pub employee_numbers: Vec<String>,
     pub ids: Vec<Uuid>,
+    /// People left out of an otherwise whole selection.
+    pub excluded: Vec<Uuid>,
     pub contract_ending_before: Option<Date>,
     pub lifecycle_apply_failed: Option<bool>,
     pub as_of: Option<Date>,
@@ -118,6 +120,19 @@ pub struct EmployeeListFilters {
     /// A second reach every row is also within: the edit reach, for a read
     /// that carries columns only an editor sees.
     edit: Option<(HrReach, Option<EmployeeVisibility>)>,
+}
+
+fn employee_ids(raw: Option<&str>) -> Result<Vec<Uuid>, HrError> {
+    let ids = (raw.unwrap_or_default().split(','))
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(Uuid::parse_str)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| HrError::validation("ids must contain valid UUIDs"))?;
+    if ids.len() > MAX_EMPLOYEE_NUMBERS {
+        return Err(HrError::validation("ids accepts at most 500 values"));
+    }
+    Ok(ids)
 }
 
 impl EmployeeListFilters {
@@ -173,22 +188,7 @@ impl EmployeeListFilters {
                 "employee_number accepts at most 500 values",
             ));
         }
-        let ids: Vec<Uuid> = trimmed(&query.ids)
-            .map(|raw| {
-                raw.split(',')
-                    .map(str::trim)
-                    .filter(|part| !part.is_empty())
-                    .map(|part| {
-                        Uuid::parse_str(part)
-                            .map_err(|_| HrError::validation("ids must contain valid UUIDs"))
-                    })
-                    .collect::<Result<Vec<_>, _>>()
-            })
-            .transpose()?
-            .unwrap_or_default();
-        if ids.len() > MAX_EMPLOYEE_NUMBERS {
-            return Err(HrError::validation("ids accepts at most 500 values"));
-        }
+        let ids = employee_ids(query.ids.as_deref())?;
         let employment_types = parse_employment_types(trimmed(&query.employment_type))?;
         let chosung_range = parse_chosung_bounds(trimmed(&query.chosung))?;
         Ok(Self {
@@ -212,6 +212,7 @@ impl EmployeeListFilters {
             chosung_range,
             employee_numbers,
             ids,
+            excluded: Vec::new(),
             contract_ending_before: trimmed(&query.contract_ending_before)
                 .map(|raw| parse_yyyy_mm_dd(&raw))
                 .transpose()?,
@@ -237,6 +238,12 @@ impl EmployeeListFilters {
     pub fn within_edit(mut self, reach: HrReach) -> Self {
         self.edit = Some((reach, None));
         self
+    }
+
+    /// Everybody the filters admit but `excluded` (a comma-separated list, as `ids`).
+    pub fn without(mut self, excluded: Option<&str>) -> Result<Self, HrError> {
+        self.excluded = employee_ids(excluded)?;
+        Ok(self)
     }
 
     /// Scoped readers use the same Cedar node as Home and exit commands.
@@ -333,6 +340,11 @@ impl EmployeeListFilters {
         if !self.ids.is_empty() {
             builder.push(" AND e.id = ANY(");
             builder.push_bind(self.ids.clone());
+            builder.push(")");
+        }
+        if !self.excluded.is_empty() {
+            builder.push(" AND e.id <> ALL(");
+            builder.push_bind(self.excluded.clone());
             builder.push(")");
         }
     }

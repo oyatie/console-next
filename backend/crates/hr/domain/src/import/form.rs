@@ -233,6 +233,27 @@ pub fn form_option_code(key: &str, text: &str) -> Option<&'static str> {
         .map(|o| o.code.as_str())
 }
 
+/// The word the Korean form writes for one code of a list column: what [`form_option_code`]
+/// reads back. `None` for a code the form does not offer.
+#[must_use]
+pub fn form_option_word(key: &str, code: &str) -> Option<&'static str> {
+    (SPEC.columns.iter().filter(|c| c.key == key))
+        .flat_map(|c| &c.options)
+        .flat_map(|o| &o.values)
+        .find(|o| o.code == code)
+        .map(|o| o.ko.as_ref().unwrap_or(&o.label.ko).as_str())
+}
+
+/// A field's heading in a Korean file: the form's own, else the first one the import reads.
+#[must_use]
+pub fn korean_heading(key: &str) -> Option<&'static str> {
+    let label = |c: &'static SpecColumn| (c.key == key).then_some(c.label.ko.as_str());
+    (SPEC.columns.iter().find_map(label)).or_else(|| {
+        let field = super::classification::employee_import_field_for_target(key)?;
+        field.aliases.first().copied()
+    })
+}
+
 /// The field a header names when it is one of the form's own labels (either
 /// language, with or without the required mark). Our own form's labels are a
 /// suggestion source like the field keys; they are not a synonym list.

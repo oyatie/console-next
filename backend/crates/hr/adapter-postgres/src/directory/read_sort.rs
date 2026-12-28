@@ -112,6 +112,13 @@ impl RosterSort {
         builder.push(")");
     }
 
+    /// The same order for a read that does not select the key.
+    pub fn push_order_of(self, builder: &mut QueryBuilder<Postgres>, as_of: bool) {
+        let direction = if self.descending { "DESC" } else { "ASC" };
+        let key = self.expr_for(as_of);
+        builder.push(format!(" ORDER BY {key} {direction}, e.id {direction}"));
+    }
+
     /// ` ORDER BY key, id` in this sort's direction.
     pub fn push_order(self, builder: &mut QueryBuilder<Postgres>) {
         let direction = if self.descending { "DESC" } else { "ASC" };
