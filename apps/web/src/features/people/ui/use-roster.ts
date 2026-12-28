@@ -98,6 +98,8 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
     facets: windowSettled ? probe.data : undefined,
     places,
     whole,
+    /** The counts have not answered on this visit: a tree drawn before them would grow by the departments they bring. */
+    placesUnread: !places && !probe.isError,
     everywhere: f.q ? everywhere : undefined,
     reviewFacets: windowSettled ? review.data : undefined,
     query,
