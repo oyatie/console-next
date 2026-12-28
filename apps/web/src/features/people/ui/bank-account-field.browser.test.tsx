@@ -23,13 +23,14 @@ beforeAll(async () => {
       await loadCatalog('ko');
       window.fetch = async () => new Response(JSON.stringify({ items: [{ code: '088', label: 'Harbour Bank' }] }), { headers: { 'content-type': 'application/json' } });
       const account = { bank_code: '088', bank_name: 'Harbour Bank', account_last4: '6789', holder_name: 'Kim Synthetic', source: 'HR', recorded_at: '2026-12-01T00:00:00Z', confirmed_at: null };
-      const q = { isPending: false, error: null, data: { employee_id: 'person', account, can_edit: true, can_confirm: false }, refetch: () => {} };
-      createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h('main', null, h(BankAccountRow, { employeeId: 'person', who: 'Kim Synthetic', q }))));
+      const row = (employeeId, account) => h(BankAccountRow, { employeeId, who: 'Kim Synthetic', q: { isPending: false, error: null, data: { employee_id: employeeId, account, can_edit: true, can_confirm: false }, refetch: () => {} } });
+      createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h('main', null, row('person', account), row('new', null))));
     `,
   });
 }, 60_000);
 afterAll(() => mounted?.close());
-beforeEach(async () => {
+/** The page drawn anew, its bank search held back until `letScriptIn`. */
+async function open() {
   const { page } = mounted;
   const held = new Promise<void>((resolve) => { letScriptIn = resolve; });
   scriptAsked = false;
@@ -38,30 +39,33 @@ beforeEach(async () => {
   await page.reload();
   sheet = page.getByRole("dialog", { name: t("identifiers.bank.title") });
   await dom(change()).toBeVisible();
-});
+}
+beforeEach(open);
 
 const change = () => mounted.page.getByRole("button", { name: t("identifiers.bank.change") });
 const bank = () => sheet.getByRole("combobox", { name: t("identifiers.bank.bankName") });
 const standIn = () => sheet.getByRole("textbox", { name: t("identifiers.bank.bankName") });
 const number = () => sheet.getByRole("textbox", { name: t("identifiers.bank.number") });
 
-test("the page reads the account without the bank search; the form stands at the press and nothing in it moves as the search comes", async () => {
-  expect(scriptAsked).toBe(false);
+test("the search is fetched while the page is idle; pressed for sooner, the form stands and nothing in it moves as the search comes", async () => {
+  await dom.poll(() => scriptAsked).toBe(true);
   await change().click();
   await dom(standIn()).toHaveValue("Harbour Bank");
   await dom(standIn()).toBeFocused();
-  const [box, below] = [await standIn().locator("..").boundingBox(), await number().boundingBox()];
+  const [box, below] = [await standIn().boundingBox(), await number().boundingBox()];
   letScriptIn();
   await dom(bank()).toHaveValue("Harbour Bank");
   await dom(bank()).toBeFocused();
   expect(await number().boundingBox()).toEqual(below);
-  expect((await bank().locator("..").boundingBox())!.height).toBe(box!.height);
+  expect(await bank().locator("..").boundingBox()).toEqual(box);
 
   await mounted.page.keyboard.press("Escape");
   await dom(sheet).toHaveCount(0);
   await dom(change()).toBeFocused();
-  await change().click();
-  await dom(bank()).toBeFocused();
+  // By now the search is there: what is typed right after the press is not lost.
+  await mounted.page.getByRole("button", { name: t("identifiers.bank.record") }).click();
+  await mounted.page.keyboard.type("Har");
+  await dom(bank()).toHaveValue("Har");
 });
 
 test("somebody who went on to the number keeps typing there as the search comes", async () => {
@@ -71,4 +75,22 @@ test("somebody who went on to the number keeps typing there as the search comes"
   await dom(bank()).toBeVisible();
   await mounted.page.keyboard.type("222");
   await dom(number()).toHaveValue("110222");
+});
+
+test("a press on the box a second before the search comes opens its list then, unless the person has gone on", async () => {
+  const option = mounted.page.getByRole("option", { name: "Harbour Bank" });
+  await change().click();
+  await standIn().click();
+  setTimeout(letScriptIn, 1000);
+  await dom(option).toBeVisible();
+  await dom(bank()).toBeFocused();
+
+  await open();
+  await change().click();
+  await standIn().click();
+  await number().click();
+  letScriptIn();
+  await dom(bank()).toBeVisible();
+  await dom(number()).toBeFocused();
+  await dom(option).toHaveCount(0);
 });

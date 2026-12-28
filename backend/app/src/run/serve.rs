@@ -100,7 +100,10 @@ async fn serve_api(config: AppConfig, state: AppState) -> Result<(), AppError> {
         DatabaseDependency::Postgres(pool) => Some(lifecycle_schedule::spawn(
             pool.clone(),
             false,
-            None,
+            match &state.platform_force_command_database {
+                DatabaseDependency::Postgres(pool) => Some(pool.clone()),
+                DatabaseDependency::NotConfigured => None,
+            },
             None,
             state.nts.clone(),
             crate::rrn_vault_tenant::from_env_logged_for_pool(pool.clone()),

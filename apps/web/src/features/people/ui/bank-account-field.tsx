@@ -6,12 +6,13 @@ import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { isBank, type Bank } from "../../../reference/bank/domain/find";
 import { BankDoubt } from "../../../reference/bank/ui/bank-doubt";
-import { BankField } from "../../../reference/bank/ui/bank-field";
+import { BankField, bankSearch } from "../../../reference/bank/ui/bank-field";
 import { maskedAccount } from "../../../reference/person/present";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useOpenedAt } from "../../../lib/react/use-opened";
+import { Ahead } from "../../../lib/react/part";
 import { QueryState } from "../../../lib/react/query-state";
 import type { ReadState } from "../../../lib/react/query-view";
 import { Button, Check } from "../../../ui/button/button";
@@ -129,6 +130,7 @@ function BankAccountEntry({ employeeId, who, account }: { employeeId: string; wh
   const [open, setOpen] = useState(false);
   return <>
     <Button variant="ghost" onClick={() => setOpen(true)}>{t(account ? "identifiers.bank.change" : "identifiers.bank.record")}</Button>
+    <Ahead of={bankSearch} />
     {open && <BankAccountSheet employeeId={employeeId} who={who} account={account} onClose={() => setOpen(false)} />}
   </>;
 }
