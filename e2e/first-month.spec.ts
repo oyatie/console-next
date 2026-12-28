@@ -5,9 +5,10 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes, fmtMonth } from "@console/i18n/format";
 import { commitLabel } from "../apps/web/src/ui/composer/actions";
 import { bootKo } from "../packages/i18n/src/catalogs/boot";
-import { firstSignIn, go, kstDate, reloadAndWait, stepUp, takeCode } from "./flows";
+import { firstSignIn, go, kstDate, reloadAndWait, stepUp, takeCode, unique } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
 import { cellOf, officeSchedule, openMonth, pasteText } from "./helpers/attendance-records";
+import { eraseCustomer } from "./helpers/erase";
 import { ARA, BORA, CHAN, clock, lastMonth, PAY, PEOPLE, refusedPage, saveDrafts, won, words } from "./helpers/first-month";
 import { chooseWorkbook, confirmImportColumns } from "./helpers/import";
 import { titled, workbook } from "./helpers/import-layouts";
@@ -288,4 +289,19 @@ test("an employee asks for Friday to Monday off: two days, waiting for an answer
   expect(waiting.items).toEqual([expect.objectContaining({ id, start_date: friday, end_date: monday, status: "pending" })]);
   expect((await outsiderApi("/api/v2/leave/requests")).status()).toBe(403);
   expect((await araApi(`/api/v2/leave/requests/${id}/decide`, "POST", { decision: "approve", expected_version: request_version })).status()).toBe(403);
+});
+
+// After everything else: a customer whose people, month, pay, leave and papers have all been used.
+test("the customer leaves and everything it used is erased", { tag: "@org" }, async ({ browser, request }) => {
+  test.setTimeout(300_000);
+  const bearer = bearerOf(admin);
+  await go(admin, "/people");
+  await expect.poll(bearer).toBeTruthy();
+  const document = await admin.request.post("/api/v1/entity-documents", {
+    headers: { authorization: bearer() },
+    multipart: { kind: "BIZ_REG_CERT", file: { name: "certificate.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") } },
+  });
+  expect(document.status(), await document.text()).toBe(201);
+  await eraseCustomer(browser, request, "First Month Co", unique("firstmonth"));
+  expect((await api("/employees?limit=1")).status()).toBe(401);
 });

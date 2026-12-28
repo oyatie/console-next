@@ -12,6 +12,13 @@ properties:
     type: boolean
   legal_hold:
     type: boolean
+  hold_reason:
+    type: [string, 'null']
+    description: What the active evidence hold says; null for a kept support record.
+  hold_until:
+    type: [string, 'null']
+    format: date
+    description: Last day a support record is kept, when no hold without an end keeps it.
   cooling_hours:
     type: integer
     format: int64

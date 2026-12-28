@@ -103,6 +103,13 @@ async fn a_tenant_that_recorded_nothing_is_removed_after_its_admin_tried_the_pro
     ] {
         trial.act(method, uri, body).await;
     }
+    for own in [
+        "INSERT INTO employee_views (org_id, user_id, id, name, filters) VALUES ($1, $2, gen_random_uuid(), 'Trial', '{}')",
+        "INSERT INTO messenger_presence (org_id, user_id, last_activity_at, updated_at) VALUES ($1, $2, now(), now())",
+    ] {
+        let saved = sqlx::query(own).bind(trial.org).bind(*admin.as_uuid());
+        saved.execute(&owner).await.unwrap();
+    }
     assert_eq!(trial.listed().await, json!([true, null]));
     let (status, body) = trial.remove().await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");

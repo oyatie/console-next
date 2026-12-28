@@ -239,6 +239,9 @@ paths:
                         actor_display:
                           type: string
                           nullable: true
+                        actor_erased:
+                          type: boolean
+                          description: The account that acted belonged to a company that has been erased.
                         actor_employer:
                           type: string
                           nullable: true
@@ -3177,7 +3180,7 @@ paths:
       parameters:
       - name: actor
         in: query
-        description: Exact actor ID from filter_options. All structured filters combine with AND and affect items and totals, preserving full-month flag classification.
+        description: Exact actor ID from filter_options; the all-zero ID stands for every account of an erased customer. All structured filters combine with AND and affect items and totals, preserving full-month flag classification.
         schema:
           type: string
           format: uuid
@@ -41847,6 +41850,9 @@ components:
           format: uuid
         actor_name:
           type: string
+        actor_erased:
+          type: boolean
+          description: The account that acted belonged to a company that has been erased.
         principal_type:
           type: string
         action:
@@ -41914,7 +41920,7 @@ components:
           type: [string, 'null']
         filter_options:
           type: object
-          description: Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Action and target label keys resolve through the ko/en catalogs.
+          description: Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Accounts of an erased customer are one choice with the all-zero ID and an empty label. Action and target label keys resolve through the ko/en catalogs.
           required: [actors, actions, target_types]
           properties:
             actors:
@@ -62831,6 +62837,9 @@ components:
           format: date-time
         actor_name:
           type: string
+        actor_erased:
+          type: boolean
+          description: The account that acted belonged to a company that has been erased.
         actor_team:
           type: [string, 'null']
         action:
@@ -69933,6 +69942,13 @@ components:
         removal_refusal:
           type: [string, 'null']
           enum: [tenant_has_data, blocked_legal_hold, null]
+        erase_notice:
+          type: [string, 'null']
+          enum: [OVERDUE, RECONFIRM, null]
+          description: OVERDUE is a due erasure that has not erased the tenant; RECONFIRM is one whose approval was taken back.
+        erase_notice_since:
+          type: [string, 'null']
+          format: date-time
         lifecycle:
           type: string
           enum: [OPENED, CODE_ISSUED, ENROLLED, SETUP, OPERATING]
@@ -77713,6 +77729,13 @@ components:
           type: boolean
         legal_hold:
           type: boolean
+        hold_reason:
+          type: [string, 'null']
+          description: What the active evidence hold says; null for a kept support record.
+        hold_until:
+          type: [string, 'null']
+          format: date
+          description: Last day a support record is kept, when no hold without an end keeps it.
         cooling_hours:
           type: integer
           format: int64
@@ -77745,6 +77768,12 @@ components:
         erased_at:
           type: [string, 'null']
           format: date-time
+        failed_at:
+          type: [string, 'null']
+          format: date-time
+        failure:
+          type: [string, 'null']
+          description: Refusal code, or SQLSTATE with the table and constraint that stopped the last run.
     TenantGroupInvitationListResponse:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

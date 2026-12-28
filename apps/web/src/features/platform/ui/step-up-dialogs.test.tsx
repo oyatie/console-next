@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { ApiError, type Group, type OperatorSummary, type Org, type SupportSessionMetadata } from "../api";
 import { DomainDialog } from "./domain-dialog";
 import { AssignOrgDialog, CreateGroupAccountDialog } from "./group-dialogs";
@@ -216,4 +217,25 @@ test("ops recovery inside the Console record pane stays a single region named by
   // RecordPaneSection owns the <section aria-labelledby> region above embedded OpsRecovery so regions never nest.
   expect(html.startsWith("<div")).toBe(true);
   expect(html).not.toContain("<section");
+});
+
+test("a scheduled erasure says when it runs, and a failed one what stopped it", () => {
+  i18n.set("ko");
+  state.error = undefined;
+  const request = { id: "e1", target_org_id: org.id, requested_by: "op-1", opened_at: "2026-10-20T00:00:00Z", approved_by: "op-2", approved_at: "2026-10-21T00:00:00Z", cooling_until: "2026-10-24T00:00:00Z", cancelled_at: null, erased_at: null };
+  const facts = { archived: true, legal_hold: false, second_operator_available: true, cooling_hours: 72 };
+  const shown = (over: object, held = {}) => render(<EraseControls org={org} data={{ ...facts, ...held, request: { ...request, ...over } }} />);
+  expect(shown({})).toContain(t("tenants.erase.scheduled"));
+  const failed = shown({ failed_at: "2026-10-24T01:00:00Z", failure: "23503 later_module" });
+  expect(failed).toContain(t("tenants.erase.failed"));
+  expect(failed).toContain("23503 later_module");
+  expect(failed).not.toContain(t("tenants.erase.scheduled"));
+  // A hold placed after the approval is the reason, whatever the last attempt said.
+  const refused = { failed_at: "2026-10-24T01:00:00Z", failure: "23514" };
+  const held = shown(refused, { legal_hold: true, hold_reason: "Court order 7" });
+  expect(held).toContain(t("tenants.erase.held", { why: "Court order 7" }));
+  expect(held).not.toContain(t("tenants.erase.failed"));
+  expect(held).not.toContain("23514");
+  const kept = shown(refused, { legal_hold: true, hold_until: "2027-03-02" });
+  expect(kept).toContain(t("tenants.erase.held", { why: t("tenants.erase.heldUntil", { at: fmtDate("2027-03-02") }) }));
 });
