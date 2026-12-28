@@ -105,7 +105,7 @@ function Slips({ issued }: { issued: Issued[] }) {
     <div className={s.slips} data-print-only="">
       {[...new Set(issued.map(teamOf))].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b)).map((team) => [team, issued.filter((p) => teamOf(p) === team)] as const).map(([team, people]) => (
         <section key={team}>
-          <h2>{[team, t("common.headcount", { count: people.length })].filter(Boolean).join(" · ")}</h2>
+          <h2 className="panel__title">{[team, t("common.headcount", { count: people.length })].filter(Boolean).join(" · ")}</h2>
           {people.map((p) => (
             <Paper key={p.employee_id} label={personName(p.name)}>
               <div className={s.slip}>
@@ -117,7 +117,7 @@ function Slips({ issued }: { issued: Issued[] }) {
                     ...(p.starts_at ? [{ key: "starts", label: t("accounts.logins.starts"), value: fmtDate(p.starts_at) }] : []),
                     { key: "expires", label: t("accounts.logins.expires"), value: t("accounts.logins.until", { at: fmtDateTime(p.expires_at) }) },
                   ]} />
-                  <p>{t(p.asks_birth_date ? "accounts.logins.slip.howBirth" : "accounts.logins.slip.how", { host: window.location.host })}</p>
+                  <div>{t(p.asks_birth_date ? "accounts.logins.slip.howBirth" : "accounts.logins.slip.how", { host: window.location.host })}</div>
                 </div>
                 <QrCode value={urlOf(p)} label={t("common.inviteQrLabel")} />
               </div>

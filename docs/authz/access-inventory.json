@@ -237,9 +237,15 @@
     },
     {
       "model": "BranchScope",
+      "file": "backend/crates/hr/adapter-postgres/src/directory/read_export_log.rs",
+      "kind": "reference",
+      "count": 2
+    },
+    {
+      "model": "BranchScope",
       "file": "backend/crates/hr/adapter-postgres/src/directory/read_export.rs",
       "kind": "reference",
-      "count": 3
+      "count": 1
     },
     {
       "model": "BranchScope",
@@ -305,13 +311,13 @@
       "model": "BranchScope",
       "file": "backend/crates/identity/adapter-postgres/src/users/directory.rs",
       "kind": "reference",
-      "count": 6
+      "count": 5
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/identity/adapter-postgres/src/users/read.rs",
       "kind": "reference",
-      "count": 7
+      "count": 4
     },
     {
       "model": "BranchScope",
@@ -767,7 +773,7 @@
       "model": "BranchScope",
       "file": "backend/crates/platform/request-context/src/record_access/tests.rs",
       "kind": "reference",
-      "count": 16
+      "count": 15
     },
     {
       "model": "BranchScope",
@@ -1119,6 +1125,12 @@
     },
     {
       "model": "matrix",
+      "file": "backend/crates/identity/rest/src/directory/routes.rs",
+      "kind": "reference",
+      "count": 2
+    },
+    {
+      "model": "matrix",
       "file": "backend/crates/identity/rest/src/me/authz.rs",
       "kind": "reference",
       "count": 2
@@ -1299,12 +1311,6 @@
     },
     {
       "model": "matrix",
-      "file": "backend/crates/platform/request-context/src/record_access/tests.rs",
-      "kind": "reference",
-      "count": 2
-    },
-    {
-      "model": "matrix",
       "file": "backend/crates/platform/storage/src/sigv4.rs",
       "kind": "reference",
       "count": 1
@@ -1431,15 +1437,9 @@
     },
     {
       "model": "web-grants",
-      "file": "apps/web/src/features/people/ui/accounts-list.tsx",
-      "kind": "control-guard",
-      "count": 2
-    },
-    {
-      "model": "web-grants",
       "file": "apps/web/src/features/people/ui/card-page.tsx",
       "kind": "control-guard",
-      "count": 3
+      "count": 2
     },
     {
       "model": "web-grants",
@@ -1536,6 +1536,12 @@
       "file": "apps/web/src/reference/authz/ui/use-can.ts",
       "kind": "control-guard",
       "count": 1
+    },
+    {
+      "model": "web-grants",
+      "file": "apps/web/src/reference/authz/ui/use-managed-logins.ts",
+      "kind": "control-guard",
+      "count": 3
     },
     {
       "model": "web-grants",

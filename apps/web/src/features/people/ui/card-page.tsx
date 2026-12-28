@@ -11,6 +11,7 @@ import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-t
 import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { authzApplies, authzQuery, granted } from "../../../reference/authz/api";
+import { useManagedLogins } from "../../../reference/authz/ui/use-managed-logins";
 import { useBankReadable } from "./use-bank-readable";
 import { linkedAccountQuery } from "./use-linked-account";
 import { CardConsole } from "./card-console";
@@ -44,7 +45,7 @@ export function EmployeeCard() {
   const units = useQuery({ ...unitsQuery, enabled: needs.units });
   const can = granted(authz.data?.capabilities, authz.isError);
   const manage = can("employee_directory_manage", "all");
-  const users = can("user_manage");
+  const users = useManagedLogins() !== null;
   // Contracts and end-options change the height of sections and the action row: read them before exposing controls.
   const rrn = freshOnOpen(useQuery({ ...rrnStatusQuery(id), enabled: manage, retry: false, refetchOnMount: "always" }));
   // The salary account row answers on its own grant, asked for only by a reader holding it; it settles before the sections draw.
