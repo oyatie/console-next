@@ -6,6 +6,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
 
 let server: ViteDevServer, browser: Browser, page: Page;
 const address = () => `${server.resolvedUrls!.local[0]}roster-receipt-test`;
@@ -129,14 +130,14 @@ async function watch() {
 
 const PEOPLE = Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE" }));
 /** Twelve people at work in Seoul, in one team where `placed`, nobody on leave; the counts take a moment. */
-let placed = true;
+let placed = true, workplace = "Seoul";
 async function openRoster() {
   await page.route("**/api/v1/**", async route => {
     const url = new URL(route.request().url()), nobody = url.searchParams.get("status") === "ON_LEAVE", total = nobody ? 0 : 12;
     const at = (value: string) => nobody ? [] : [{ value, count: total }];
     const answers: Record<string, unknown> = {
       "/api/v1/me/authz": { capabilities: [{ feature: "excel_download", permission: "allow", branch_scope: { kind: "all" }, org_wide: true, scoped: false }] },
-      "/api/v1/legal-entities": { items: [{ id: "alpha", current: { name: "Alpha" }, workplaces: [{ id: "seoul", current: { name: "Seoul" } }] }] },
+      "/api/v1/legal-entities": { items: [{ id: "alpha", current: { name: "Alpha" }, workplaces: [{ id: "seoul", current: { name: workplace } }] }] },
       "/api/v1/employees": { total, next_cursor: null, items: PEOPLE.slice(0, total) },
       "/api/v1/employees/facets": { total, status: [{ value: "ACTIVE", count: 12 }], employment_type: at("REGULAR"), legal_entity: at("alpha"), workplace: at("seoul"), review: {},
         departments: nobody || !placed ? [] : [{ id: "sales", name: "Sales", parent_id: null, legal_entity_id: "alpha", workplace_id: "seoul", count: total }] },
@@ -146,7 +147,7 @@ async function openRoster() {
   });
   await page.goto(`${address()}?plain`);
   await dom(page.getByRole("button", { name: t("roster.export"), exact: true })).toBeEnabled();
-  await dom(page.getByRole("checkbox", { name: placed ? "Sales" : "Seoul" })).toBeVisible();
+  await dom(page.getByRole("checkbox", { name: placed ? "Sales" : workplace })).toBeVisible();
 }
 
 test("nothing outside the list and its bar moves while people are ticked, and the bar downloads the ticked ones", async () => {
@@ -180,6 +181,28 @@ test("a filter that finds nobody leaves every place where it was, at 0, and the 
   await dom(page.getByText(t("people.noMatch.title"))).toBeVisible();
   expect(await found()).toEqual([]);
   for (const place of ["Alpha", "Seoul", "Sales"]) await dom(page.locator("main label", { has: page.getByRole("checkbox", { name: place }) })).toHaveText(`${place}0`);
+}, 45_000);
+
+// The place's name stands beside the search. At 1280 px it used to push the register button onto a line of its own, and
+// the filters down from under the pointer that had just ticked one.
+test("filters ticked and taken off leave the head and every other filter where they are, however long the place's name", async () => {
+  workplace = "Gyeonggi South Integrated Logistics Center Site Two";
+  await openRoster();
+  const chip = (name: string) => page.getByRole("button", { name: t("people.narrowed.remove", { name }), exact: true });
+  await chip(t("people.rail.org")).click();
+  const box = (name: string) => page.locator("main label", { has: page.getByRole("checkbox", { name }) });
+  await dom(page.locator("main li:has(> button[aria-label])")).toHaveCount(0);
+  const found = await watch(), regular = label(EMPLOYMENT_TYPE, "REGULAR");
+  await box(workplace).click();
+  await dom(chip(workplace)).toBeVisible();
+  await box(regular).click();
+  await dom(chip(regular)).toBeVisible();
+  await chip(workplace).click();
+  await dom(chip(workplace)).toHaveCount(0);
+  await chip(regular).click();
+  await dom(chip(regular)).toHaveCount(0);
+  workplace = "Seoul";
+  expect(await found()).toEqual([]);
 }, 45_000);
 
 test("coming back to the list after a change elsewhere, the sections below the tree and the chosen place's chip are drawn once, in their place", async () => {

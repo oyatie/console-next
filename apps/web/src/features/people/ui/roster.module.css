@@ -82,8 +82,11 @@
 .peekInlineRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); }
 .tabHost { flex: 1 1 0%; min-height: 0; }
 .pageWrap { display: contents; }
-/* Beside the search while they fit, else under it; one long name ends in an ellipsis rather than pushing the others off. */
-.narrowed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+/* Each name asks for little room and grows to its whole length where the row has it, else it ends in an ellipsis: a
+   filter set or taken off then moves nothing. Only more names than fit at that little room go under the search. */
+.narrowed { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.narrowed > :not(button) { flex: 1; }
+.narrowed > button, .narrowed li { flex-grow: 1; width: calc(var(--space-6) * 3.5); max-width: max-content; }
 .narrowed[data-unread] { visibility: hidden; }
 .narrowedName { display: block; min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hiredDates { display: flex; flex-wrap: wrap; gap: var(--space-3); }
