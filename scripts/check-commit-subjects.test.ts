@@ -11,7 +11,7 @@ test("ci-ok cannot succeed when the reusable commit check fails or is skipped", 
   expect(ci.on).toHaveProperty("pull_request");
   expect(ci.on).toHaveProperty("merge_group");
   expect(ci.jobs.workflows.uses).toBe("./.github/workflows/workflows-check.yml");
-  expect(ci.jobs.workflows.if).toBe("github.event_name != 'push'");
+  expect(ci.jobs.workflows.if).toBe("${{ !cancelled() && github.event_name != 'push' }}");
   expect(ci.jobs.workflows["continue-on-error"]).toBeUndefined();
   expect(ci.jobs.web.needs ?? []).not.toContain("workflows");
   expect(ci.jobs.web.if).toContain("needs.affected.outputs.web == 'true'");

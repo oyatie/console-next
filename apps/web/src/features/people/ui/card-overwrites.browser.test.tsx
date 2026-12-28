@@ -20,6 +20,8 @@ let EMAIL: string;
 let version: number;
 let person: { phone: string; work_email: string; name: string; job: string };
 let ledger: { id: string; employee_id: string; field: string; before: null; after: null; reason_code: string; actor_id: string; actor_name: string; review_required: boolean; recorded_at: string }[];
+/** Whether the ledger answers: its read is released with the screen that lists corrections. */
+let released: boolean;
 let sent: { expected_updated_at: string; changes: Partial<typeof person> }[];
 
 const at = () => new Date(Date.UTC(2026, 11, 28, 1, 0, version)).toISOString();
@@ -40,17 +42,19 @@ beforeAll(async () => {
   // The harness has loaded the texts by now.
   [PHONE, EMAIL] = [t("empCard.f.phone"), t("empCard.f.workEmail")];
   await mockRoute(page, "get", "/api/v1/employees/{id}", () => ({ status: 200, json: { ...moveDetail, employment: null, phone_e164: MASK(person.phone), employee: { ...moveDetail.employee, name: person.name, job: person.job, work_email: person.work_email, updated_at: at() } } }));
-  await mockRoute(page, "get", "/api/v1/employees/{id}/corrections", () => ({ status: 200, json: { items: ledger, next_cursor: null } }));
+  await mockRoute(page, "get", "/api/v1/employees/{id}/corrections", () => released ? { status: 200, json: { items: ledger, next_cursor: null } } : { status: 403, json: failure("feature_not_released") });
   await mockRoute(page, "patch", "/api/v1/employees/{id}", request => {
     const body = request.postDataJSON() as (typeof sent)[number];
     sent.push(body);
-    if (body.expected_updated_at !== at()) return { status: 409, json: failure("conflict") };
+    // The server's plain refusal tells its newest audit line on the person: here an older one, as after a file changed the record.
+    if (body.expected_updated_at !== at()) return { status: 409, json: { error: { ...failure("conflict").error, last_change: { actor_name: "Registrar", actor_kind: "TENANT_USER", recorded_at: "2026-09-03T00:00:00Z", fields: ["applied", "pending", "reason_code"], audit_id: null, redacted: false } } } };
     write(body.changes, "Me");
     return { status: 200, json: { employee_id: ID, updated_at: at(), applied: Object.keys(body.changes), review_required: false } };
   });
 }, 120_000);
 afterAll(() => card?.close());
 beforeEach(async () => {
+  released = true;
   [version, person, ledger, sent] = [0, { phone: "010-0000-7000", work_email: "old@example.com", name: moveDetail.employee.name, job: "Packing" }, [], []];
   await openBrowserTestPage(page, card.url("console"), page.getByRole("heading", { level: 1, name: moveDetail.employee.name }));
   await element(page.getByText(MASK(person.phone), { exact: true })).toBeVisible();
@@ -91,6 +95,22 @@ test("a colleague's change to another field asks nothing: both go in", async () 
   await element.poll(() => person).toMatchObject({ phone: "010-0000-7403", work_email: "new@example.com" });
   await element(page.getByText("new@example.com", { exact: true })).toBeVisible();
   await element(page.getByRole("group", { name: new RegExp(COLLEAGUE) })).toHaveCount(0);
+});
+
+test("while the ledger is closed, a colleague's change to another field asks too: nothing is written until the person keeps theirs, then both are in", async () => {
+  released = false;
+  await open(PHONE);
+  await box(PHONE).fill("010-0000-7403");
+  await elsewhere({ work_email: "new@example.com" });
+  await box(PHONE).press("Enter");
+  const asked = page.getByRole("group", { name: new RegExp(t("empCard.conflict.head")) });
+  const mine = asked.getByText(t("empCard.conflict.mine", { value: "010-0000-7403" }));
+  await element(mine).toBeVisible();
+  expect(person).toMatchObject({ phone: "010-0000-7000", work_email: "new@example.com" });
+  await mine.click();
+  await asked.getByRole("button", { name: t("empCard.conflict.save") }).click();
+  await element.poll(() => person).toMatchObject({ phone: "010-0000-7403", work_email: "new@example.com" });
+  await element(asked).toHaveCount(0);
 });
 
 test("undo writes the old value back past a change to another field, and leaves the value once a colleague has changed it", async () => {

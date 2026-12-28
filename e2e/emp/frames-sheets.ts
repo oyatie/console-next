@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { go } from "../flows";
 import { shot } from "./shot";
-import { cutRecordUpdates, openByNumber, pick, restoreRecordUpdates, sheet } from "./steps";
+import { correctName, cutRecordUpdates, openByNumber, pick, restoreRecordUpdates, sheet } from "./steps";
 import { reasonChip } from "../helpers/lifecycle";
 import { holdRead } from "../helpers/read";
 import { HERO } from "./universe";
@@ -57,7 +57,7 @@ export async function sheetFrames(a: Page) {
   await a.getByRole("button", { name: "개인 이메일 수정" }).click();
   await a.getByRole("textbox", { name: "개인 이메일" }).fill("hajun@example.com");
   await a.getByRole("textbox", { name: "개인 이메일" }).press("Enter");
-  const clash = a.getByRole("group", { name: /먼저 변경했습니다|다른 칸을 변경했습니다/ });
+  const clash = a.getByRole("group", { name: /이 직원의 정보가 바뀌었습니다/ });
   // The 409 re-reads the person: the other value is there to choose, as the server's mask.
   await expect(clash.getByText(/^그 값 사용 · •{4}$/)).toBeVisible({ timeout: 15_000 });
   await shot(a, "E12-conflict");
@@ -65,19 +65,15 @@ export async function sheetFrames(a: Page) {
   await clash.getByRole("button", { name: "선택대로 저장" }).click();
   await expect(clash).toBeHidden();
   await restoreRecordUpdates(a);
-  // E12-conflict-sheet: a sheet open while the person changes elsewhere; the save meets the 409 and shows three values.
-  await a.getByRole("button", { name: "성별 수정" }).click();
-  await pick(sheet(a), /^성별/, "여").click();
-  await pick(sheet(a), /왜 정정합니까/, "입력 실수").click();
+  // E12-conflict-sheet: the same field corrected elsewhere while a sheet is open; the save meets the 409 and shows three values.
+  const mine = await correctName(a, "윤하민");
   const third = await a.context().newPage();
   await third.goto(a.url().split("?")[0]!);
-  await third.getByRole("button", { name: "업무 이메일 수정" }).click();
-  await third.getByRole("textbox", { name: "업무 이메일" }).fill("hajun@saeon.example");
-  await third.getByRole("textbox", { name: "업무 이메일" }).press("Enter");
-  await expect(third.getByRole("status").filter({ hasText: "저장했습니다" })).toBeVisible();
+  await (await correctName(third, "윤하진")).click();
+  await expect(third.getByRole("heading", { name: "윤하진", level: 1 })).toBeVisible();
   await third.close();
-  await sheet(a).getByRole("button", { name: "인사 정보 1명 정정", exact: true }).click();
-  await expect(sheet(a).getByText(/시트를 연 뒤 다른 사람이/)).toBeVisible();
+  await mine.click();
+  await expect(sheet(a).getByRole("alert")).toContainText("이 직원의 정보가 바뀌었습니다");
   await shot(a, "E12-conflict-sheet");
   await a.keyboard.press("Escape");
 
