@@ -131,7 +131,7 @@ export async function buildTenant(browser: Browser, storageState: Seed) {
     "/people/$id/identifiers": `/people/${person.id}/identifiers`,
     "/access/people/$accountId": `/access/people/${me.id}`,
   };
-  const reviewer = await recordRoutes(admin, urls, depts, units.find(u => u.name === depts.at(-1))!.id, storageState);
+  const reviewer = await recordRoutes(admin, urls, depts, units.find(u => u.name === depts.at(-1))!.id, storageState, many("000-1", 1, [""])[0]!.birth);
   const colleague = await moduleRecords(admin, urls);
   expect(await headcount(api)).toBe(budget.shape.employees);
   return { admin, urls, colleague, reviewer };
@@ -159,7 +159,7 @@ export async function moduleRecords(admin: Page, urls: Record<string, string>) {
   return colleague;
 }
 
-export async function recordRoutes(admin: Page, urls: Record<string, string>, depts: string[], departmentId: string, storageState: Seed) {
+export async function recordRoutes(admin: Page, urls: Record<string, string>, depts: string[], departmentId: string, storageState: Seed, birth?: string) {
   consoleOnly(storageState);
   await loadCatalog("ko");
   const api = apiOf(admin, bearerOf(admin));
@@ -250,7 +250,7 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
   await go(admin, urls["/people/$id"]!);
   await admin.getByRole("button", { name: "계정 초대", exact: true }).click();
   await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
-  const subject = await firstSignIn(admin.context().browser()!, await takeCode(admin));
+  const subject = await firstSignIn(admin.context().browser()!, await takeCode(admin), undefined, false, { birth });
   subject.setDefaultTimeout(30_000);
   try {
     await go(subject, "/account/privacy");
