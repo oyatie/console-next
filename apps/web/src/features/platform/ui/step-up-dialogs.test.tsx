@@ -230,6 +230,9 @@ test("a scheduled erasure says when it runs, and a failed one what stopped it", 
   expect(failed).toContain(t("tenants.erase.failed"));
   expect(failed).toContain("23503 later_module");
   expect(failed).not.toContain(t("tenants.erase.scheduled"));
+  const large = shown({ failed_at: "2026-10-24T01:00:00Z", failure: "storage_check" });
+  expect(large).toContain(t("tenants.erase.storageWait"));
+  expect(large).toContain(t("tenants.erase.storage_check"));
   // A hold placed after the approval is the reason, whatever the last attempt said.
   const refused = { failed_at: "2026-10-24T01:00:00Z", failure: "23514" };
   const held = shown(refused, { legal_hold: true, hold_reason: "Court order 7" });

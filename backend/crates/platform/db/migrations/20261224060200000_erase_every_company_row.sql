@@ -316,13 +316,17 @@ DECLARE
 BEGIN
     SET LOCAL row_security=off;
     SELECT target_org_id,approved_by INTO due FROM tenant_erase_requests WHERE id=p_request;
-    BEGIN
+    -- shortcut: more audit rows than this fill the log volume that every customer shares, because each is
+    -- rewritten; drop the check when an erasure leaves them as they are.
+    IF (SELECT count(*) FROM (SELECT 1 FROM audit_events WHERE org_id=due.target_org_id LIMIT 100001) counted) > 100000 THEN
+        result:='storage_check';
+    ELSE BEGIN
         result:=platform_force_remove_organization_command(due.target_org_id,due.approved_by,
             replace(gen_random_uuid()::text,'-','')::char(32),left(replace(gen_random_uuid()::text,'-',''),16)::char(16),clock_timestamp());
     EXCEPTION WHEN query_canceled OR OTHERS THEN
         GET STACKED DIAGNOSTICS at_table=TABLE_NAME,at_constraint=CONSTRAINT_NAME;
         result:=concat_ws(' ',SQLSTATE,NULLIF(at_table,''),NULLIF(at_constraint,''));
-    END;
+    END; END IF;
     IF result='removed' THEN
         RETURN 1;
     END IF;
@@ -371,7 +375,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp ROWS 1 AS $$
     FROM (SELECT approved_by,failed_at,failure,cooling_until,
             CASE WHEN approved_by IS NOT NULL THEN GREATEST(cooling_until,
                 (SELECT max(released_at) FROM docs_evidence_legal_holds WHERE org_id=p_id),
-                (SELECT max(retention_until)::timestamp AT TIME ZONE 'Asia/Seoul' FROM object_lifecycles
+                (SELECT max(greatest(retention_until::timestamp AT TIME ZONE 'Asia/Seoul', updated_at)) FROM object_lifecycles
                   WHERE org_id=p_id AND object_type='support_ticket')) END AS due
         FROM tenant_erase_requests WHERE target_org_id=p_id AND cancelled_at IS NULL AND erased_at IS NULL) r
     WHERE ((failed_at>=cooling_until

@@ -7,14 +7,15 @@ pub(super) async fn run_tenant_erase_tick(
     force_pool: Option<&sqlx::PgPool>,
     any_hour: bool,
 ) {
-    if let Some(force_pool) = force_pool
-        && (any_hour
-            || matches!(
-                PlatformProvisioner::erasure_may_start(force_pool).await,
-                Ok(true)
-            ))
-    {
-        match PlatformProvisioner::run_due_tenant_erases(force_pool).await {
+    if let Some(force_pool) = force_pool {
+        let ran = match PlatformProvisioner::erasure_may_start(force_pool).await {
+            Ok(may_start) if any_hour || may_start => {
+                PlatformProvisioner::run_due_tenant_erases(force_pool).await
+            }
+            Ok(_) => Ok(0),
+            Err(error) => Err(error),
+        };
+        match ran {
             Ok(erased) => {
                 metrics::counter!("console_platform_tenant_erase_total", "action" => "run")
                     .increment(erased.cast_unsigned())

@@ -77,21 +77,29 @@ async fn a_hold_or_a_kept_record_makes_an_approved_erasure_wait_and_is_named(own
         "the hour counts from the end of the hold"
     );
 
-    let until = OffsetDateTime::now_utc().date() + Duration::days(30);
-    let mut tx = owner.begin().await.unwrap();
     // The date is under test, not the support request it belongs to.
-    sqlx::query("SET LOCAL session_replication_role = replica")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO object_lifecycles (org_id, object_type, object_id, current_state, retention_until)
-                 VALUES ($1, 'support_ticket', gen_random_uuid(), 'closed', $2)")
-        .bind(org)
-        .bind(until)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let support_record = async |sql: &'static str, until: Date| {
+        let mut tx = owner.begin().await.unwrap();
+        sqlx::query("SET LOCAL session_replication_role = replica")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(sql)
+            .bind(org)
+            .bind(until)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    let today = OffsetDateTime::now_utc().date();
+    let until = today + Duration::days(30);
+    support_record(
+        "INSERT INTO object_lifecycles (org_id, object_type, object_id, current_state, retention_until)
+         VALUES ($1, 'support_ticket', gen_random_uuid(), 'closed', $2)",
+        until,
+    )
+    .await;
     assert_eq!(
         told().await,
         (true, None, Some(until - Duration::days(1))),
@@ -101,13 +109,12 @@ async fn a_hold_or_a_kept_record_makes_an_approved_erasure_wait_and_is_named(own
     assert_eq!(failure(&h, org).await, None, "a kept record is no failure");
     assert_eq!(overdue(&h).await, Vec::<Uuid>::new());
 
-    sqlx::query(
-        "UPDATE object_lifecycles SET retention_until = current_date - 1 WHERE org_id = $1",
+    support_record(
+        "UPDATE object_lifecycles SET retention_until = $2, updated_at = now() WHERE org_id = $1",
+        today - Duration::days(1),
     )
-    .bind(org)
-    .execute(&owner)
-    .await
-    .unwrap();
+    .await;
+    assert_eq!(overdue(&h).await, Vec::<Uuid>::new(), "released just now");
     assert_eq!(run_due(&h).await, 1, "it runs as soon as nothing is kept");
 }
 
@@ -146,6 +153,54 @@ async fn an_attempt_whose_session_died_waits_an_hour_too(owner: PgPool) {
     assert_eq!(overdue(&h).await, [org], "and is not forgotten");
     an_hour_later(&owner, org).await;
     assert_eq!(run_due(&h).await, 1);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn more_audit_rows_than_the_log_volume_holds_wait_for_a_person(owner: PgPool) {
+    let h = Harness::new(&owner).await;
+    let admin = seed_platform_admin(&owner).await;
+    let org = due_company(&owner, &h, admin, "audited").await;
+    // A hold stops the erasure itself, so only the check before it is under test.
+    let hold: Uuid = sqlx::query_scalar("SELECT audit_legal_hold_place($1,'CASE','order','Court order 8',$2,repeat('a',32)::char(32),repeat('b',16)::char(16),now())")
+        .bind(org).bind(admin.as_uuid()).fetch_one(&owner).await.unwrap();
+    let request: Uuid =
+        sqlx::query_scalar("SELECT id FROM tenant_erase_requests WHERE target_org_id = $1")
+            .bind(org)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    for (rows, refusal) in [
+        (100_000_i64, "blocked_legal_hold"),
+        (100_001, "storage_check"),
+    ] {
+        let mut tx = owner.begin().await.unwrap();
+        sqlx::query("SET LOCAL session_replication_role = replica")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO audit_events (org_id, action, target_type, target_id, trace_id, span_id, occurred_at)
+             SELECT $1, 'test.many', 'employee', n::text, repeat('a', 32), repeat('b', 16), now()
+               FROM generate_series(1, $2 - (SELECT count(*) FROM audit_events WHERE org_id = $1)) n",
+        )
+        .bind(org)
+        .bind(rows)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        sqlx::query("SELECT platform_run_tenant_erase($1)")
+            .bind(request)
+            .execute(&h.force_pool)
+            .await
+            .unwrap();
+        assert_eq!(failure(&h, org).await.as_deref(), Some(refusal), "{rows}");
+    }
+    sqlx::query("SELECT audit_legal_hold_release($1,'closed',$2,repeat('c',32)::char(32),repeat('d',16)::char(16),now())")
+        .bind(hold).bind(admin.as_uuid()).execute(&owner).await.unwrap();
+    assert_eq!(run_due(&h).await, 0);
+    assert_eq!(overdue(&h).await, [org], "our staff are told");
+    assert!(org_exists(&owner, org).await);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
