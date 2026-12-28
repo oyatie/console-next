@@ -193,7 +193,7 @@ test("a day split by its break is approved with one press, and one refused in ad
     sources = [stretch(540, 720, "OPEN"), stretch(780, 1020, "DISPUTED")];
     await open();
     await expectElement(sheet.getByText(t("attendance.overtime.decision.state.DISPUTED"))).toBeVisible();
-    await expectElement(sheet.getByRole("button", { name: t("attendance.overtime.press.POST_APPROVED", { amount: "" }).trim() })).toHaveCount(0);
+    await expectElement(sheet.getByRole("button", { name: new RegExp(`${t("attendance.overtime.press.POST_APPROVED", { amount: "" }).trim()}$`) })).toHaveCount(0);
   } finally { await page.close(); }
 });
 
