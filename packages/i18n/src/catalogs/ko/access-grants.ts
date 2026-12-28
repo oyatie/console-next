@@ -37,6 +37,7 @@ export const koAccessGrants: Record<keyof typeof enAccessGrants, string> = {
   "accessGrants.manage.grants": "권한 부여·회수",
   "accessGrants.manage.logins": "이 범위 구성원의 로그인 코드·패스키·차단",
   "accessGrants.manage.roles": "역할 변경·권한 검토",
+  "accessGrants.manage.records": "로그인 관리에는 인사기본 조회도 필요합니다",
   "accessGrants.exit": "{role} · 퇴직: {opens}",
   "accessGrants.exit.view": "마지막 근무일·진행 단계",
   "accessGrants.exit.reason": "퇴직 사유·경위",

@@ -67,7 +67,7 @@ export function People() {
   const accountsD = useReleaseToggle("people-accounts-d");
   const access = useQuery(myAccessQuery).data;
   // A holder of an exit, salary account or appointment line finds their people here without reading the directory.
-  const names = access && accessRefusal(access, peopleNamesAccess) === null && (view === "names" || accessRefusal(access, peopleAccess.roster) !== null);
+  const names = access && accessRefusal(access, peopleNamesAccess) === null && (view === "names" || (view !== "accounts" && accessRefusal(access, peopleAccess.roster) !== null));
   const accountsPage = (
     <Page floorplan="P-01" head={{ title: t("roster.head.title"), titleId: "people-title" }}>
       <PageTabs {...tabs} label={t("roster.head.title")} items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}>

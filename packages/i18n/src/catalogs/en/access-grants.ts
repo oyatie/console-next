@@ -35,6 +35,7 @@ export const enAccessGrants = {
   "accessGrants.manage.grants": "giving and ending rights",
   "accessGrants.manage.logins": "sign-in codes, passkeys and blocking for the people in this scope",
   "accessGrants.manage.roles": "changing roles and reviewing access",
+  "accessGrants.manage.records": "Managing sign-ins also needs HR records view",
   "accessGrants.exit": "{role} · exits: {opens}",
   "accessGrants.exit.view": "last working day and stage",
   "accessGrants.exit.reason": "reason and circumstances",

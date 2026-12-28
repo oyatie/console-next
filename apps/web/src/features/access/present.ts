@@ -65,9 +65,9 @@ export const managingOpens = (kind: Scope["kind"]) =>
 /** What editing the HR record also shows of an exit: the statutory register states the reason. */
 export const recordsOpen = () => [t("accessGrants.records.reason"), t("accessGrants.exit.notice")].join(" · ");
 
-/** Recording an appointment opens the person's card, which these lines do not read. */
-export const appointmentAlone = (lines: readonly { domain: string; levels: readonly string[] }[]) =>
-  lines.some((l) => l.domain === "appointment" && l.levels.includes("edit")) && !lines.some((l) => l.domain === "hr_basic" && l.levels.length);
+/** An appointment is recorded on the person's card and a login is managed on the accounts page; both open with the HR record alone. */
+export const withoutRecords = (domain: "appointment" | "access", lines: readonly { domain: string; levels: readonly string[] }[]) =>
+  lines.some((l) => l.domain === domain && l.levels.includes("edit")) && !lines.some((l) => l.domain === "hr_basic" && l.levels.length);
 
 /** "<entity> and below, n people" or "whole company, n people" for a scope being chosen (the count is today's headcount). */
 export function scopeLabel(roots: readonly OrgNode[], v: Scope) {

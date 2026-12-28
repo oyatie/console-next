@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadCatalog, t } from "@console/i18n";
 import type { AccessGrant, AccessRole, Account } from "../api";
 import { exitOpens, managingOpens, recordsOpen } from "../present";
+import { GrantReach } from "./grant-reach";
 import { GrantSheet } from "./grant-sheet";
 
 const state = vi.hoisted(() => ({ saved: undefined as ((out: { items: AccessGrant[]; operation_id: string }) => void) | undefined }));
@@ -45,6 +46,14 @@ test.each([["exit", ["view"], "exitOpens"], ["appointment", ["view", "edit"], "a
   expect(html.includes(t("accessGrants.appointment"))).toBe(said === "appointment");
   expect(html.includes(t("accessGrants.records", { role: "R", opens: recordsOpen() }))).toBe(said === "records");
   expect(html.includes(t("accessGrants.manage", { role: "R", opens: managingOpens("TENANT") }))).toBe(said === "manages");
+  expect(html.includes(t("accessGrants.manage.records"))).toBe(said === "manages");
+});
+
+test("managing logins asks for the HR record only where it works and nothing brings the record", () => {
+  const says = (kind: "WORKPLACE" | "DEPARTMENT", ...domains: string[]) => renderToStaticMarkup(<GrantReach cat={{ domains: [], levels: [], scope_kinds: [], reason_domain: "role_change" }}
+    roles={[{ id: "r", name_ko: "R", lines: domains.map((domain) => ({ domain, levels: ["view", "edit"] })) } as unknown as AccessRole]}
+    lines={[{ key: "1", role_id: "r", scope: { kind, node_id: "n", include_descendants: true }, end: "2099-12-31" }]} />).includes(t("accessGrants.manage.records"));
+  expect([says("WORKPLACE", "access"), says("WORKPLACE", "access", "hr_basic"), says("DEPARTMENT", "access"), says("WORKPLACE", "pay")]).toEqual([true, false, false, false]);
 });
 
 test("managing access names what it opens at a place, and what stays with a wider one", () => {

@@ -3,7 +3,7 @@ import { t } from "@console/i18n";
 import type { AccessCatalog, AccessRole } from "../api";
 import { ready, type DraftLine } from "../domain/grants";
 import { idleAt, namesPeople } from "../domain/grid";
-import { appointmentAlone, exitOpens, linesText, managingOpens, recordsOpen } from "../present";
+import { exitOpens, linesText, managingOpens, recordsOpen, withoutRecords } from "../present";
 
 /** What the chosen roles bring besides their lines, and what they do not do at the chosen scopes, before they are given. */
 export function GrantReach({ lines, roles, cat }: { lines: readonly DraftLine[]; roles: readonly AccessRole[]; cat: AccessCatalog }) {
@@ -21,6 +21,10 @@ export function GrantReach({ lines, roles, cat }: { lines: readonly DraftLine[];
       ...(rest.length ? [t("accessGrants.reach.idle", { role: role!.name_ko, lines: linesText(rest as AccessRole["lines"]) })] : []),
     ];
   });
-  if (appointmentAlone(chosen.flatMap(({ role }) => role?.lines ?? []))) said.push(t("accessGrants.appointment"));
+  const given = chosen.flatMap(({ role }) => role?.lines ?? []);
+  if (withoutRecords("appointment", given)) said.push(t("accessGrants.appointment"));
+  // No login is managed at a department, with the record or without it.
+  if (withoutRecords("access", given) && chosen.some(({ l, role }) => l.scope.kind !== "DEPARTMENT" && role?.lines.some((x) => x.domain === "access" && x.levels.includes("edit"))))
+    said.push(t("accessGrants.manage.records"));
   return [...new Set(said)].map((text) => <div key={text} className="muted">{text}</div>);
 }
