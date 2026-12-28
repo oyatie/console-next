@@ -42,7 +42,7 @@ test("empty composers explain their blocks, keep focus and reveal access field e
   await invite.getByRole("textbox", { name: /^이름/ }).fill("홍길동");
   await invite.getByRole("textbox", { name: /^아이디/ }).fill("홍길동");
   await blocked(invitePrimary, "한글이나 전각 문자는 쓸 수 없습니다. 한/영 키를 확인하십시오.");
-  await invite.getByRole("button", { name: "돌아가기" }).click();
+  await invite.getByRole("button", { name: t("composer.dismiss"), exact: true }).click();
 
   await go(admin, "/access/grants/bulk");
   const preview = admin.getByRole("button", { name: "0명 미리보기", exact: true });
