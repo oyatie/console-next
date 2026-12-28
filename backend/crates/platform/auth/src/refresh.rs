@@ -91,10 +91,7 @@ impl RefreshTokenStore {
         ttl: Duration,
     ) -> Result<(RefreshTokenIssue, AuditEvent), AuthError> {
         // The caller has checked what the login opens; here it only must not be closed.
-        if matches!(
-            crate::lock_login_tx(tx, org_id, user_id).await?,
-            None | Some(crate::Login::Closed)
-        ) {
+        if !crate::account::lock_usable_login_tx(tx, org_id, user_id).await? {
             return Err(RefreshTokenUseError::InvalidToken.into());
         }
         let now = crate::authentication_time_tx(tx, now).await?;

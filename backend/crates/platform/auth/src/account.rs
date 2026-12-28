@@ -53,6 +53,16 @@ pub async fn lock_login_tx(
     }))
 }
 
+/// Whether the login opens anything at all, behind [`lock_login_tx`].
+pub(crate) async fn lock_usable_login_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let login = lock_login_tx(tx, org, user).await?;
+    Ok(login.is_some_and(|login| login != Login::Closed))
+}
+
 /// Sample after the last lock wait. The argument is a trusted internal instant,
 /// never a request-selected timestamp; a past value cannot extend validation.
 pub async fn authentication_time_tx(
