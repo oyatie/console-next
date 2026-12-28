@@ -229,6 +229,14 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         ),
         "a value the uploader cannot read is never overwritten"
     );
+    // The screen judges what changed by the ledger, so the version is the time of the import's own rows.
+    let untold = i
+        .count(&format!(
+            "SELECT count(*) FROM employees e JOIN employee_corrections c ON c.employee_id = e.id \
+             WHERE e.org_id = $1 AND c.import_run_id = '{run2}' AND c.created_at <> e.updated_at"
+        ))
+        .await;
+    assert_eq!(untold, 0);
 
     let preview =
         i.f.hr

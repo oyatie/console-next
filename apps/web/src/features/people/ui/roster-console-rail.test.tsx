@@ -5,6 +5,7 @@ import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
 import { EMPLOYMENT_TYPES } from "../domain/register";
+import type { Place } from "../domain/places";
 import { RosterConsoleRail } from "./roster-console-rail";
 
 type EmployeeFacets = components["schemas"]["EmployeeFacets"];
@@ -14,11 +15,9 @@ beforeAll(() => loadCatalog("ko"));
 function renderRail(over: Partial<Parameters<typeof RosterConsoleRail>[0]> = {}) {
   return renderToStaticMarkup(
     <RosterConsoleRail
-      entities={[]}
+      places={[]}
       facets={undefined}
       unit={null}
-      expandedEntities={new Set()}
-      toggleEntityExpand={vi.fn()}
       empTypes={new Set()}
       setEmpTypes={vi.fn()}
       review={[]}
@@ -97,4 +96,16 @@ test("reset button is disabled when no filters or url ids are active, and enable
   const idsReset = idsHtml.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find((b) => b.includes(clearLabel));
   expect(idsReset).toBeDefined();
   expect(idsReset).not.toContain("disabled");
+});
+
+const place = (id: string, count: number, children: Place[] = []): Place => ({ id, name: `Unit ${id}`, count, children });
+const names = (html: string) => [...html.matchAll(/>Unit ([\w:]+)<\/bdi>/g)].map(m => m[1]);
+
+test("the tree opens down to the chosen team, and each place carries its number", () => {
+  const places = [place("le:a", 9, [place("wp:1", 9, [place("d", 6, [place("t", 4)])])]), place("le:b", 3, [place("wp:2", 2, [place("x", 2)]), place("wp:3", 1)])];
+  expect(names(renderRail({ places }))).toEqual(["le:a", "wp:1", "d", "t", "le:b"]);
+  const html = renderRail({ places, unit: "x" });
+  expect(names(html)).toEqual(["le:a", "wp:1", "d", "t", "le:b", "wp:2", "x", "wp:3"]);
+  expect(html).toContain(">4</data>");
+  expect(html.match(/<input\b[^>]*checked=""[^>]*>/g)).toHaveLength(1);
 });

@@ -72,18 +72,18 @@ async fn source_work_and_permit_wait_are_measured_separately_even_on_failure(poo
             assert!(event["fields"]["permit_wait_seconds"].as_f64().unwrap() >= 0.0);
             assert!(event["fields"]["work_seconds"].as_f64().unwrap() >= 0.0);
         }
-        // The pool here gives three places. The longest source and the one that loads its register take the first two.
-        timings.sort_by(|a, b| {
-            a["fields"]["permit_wait_seconds"]
+        // The longest source and the one that loads its register ask for a place before the others.
+        // The pool here gives three places. With five or more OrgChange could start at once too, and chance would decide.
+        let wait = |source: &str| {
+            let event = timings.iter().find(|e| e["span"]["source"] == source);
+            event.unwrap()["fields"]["permit_wait_seconds"]
                 .as_f64()
-                .partial_cmp(&b["fields"]["permit_wait_seconds"].as_f64())
                 .unwrap()
-        });
-        let first: Vec<_> = timings[..3].iter().map(|e| &e["span"]["source"]).collect();
+        };
         for source in ["HrInsurance", "HrExit"] {
             assert!(
-                first.contains(&&serde_json::json!(source)),
-                "{source} waited for a place: {timings:?}"
+                wait(source) < wait("OrgChange"),
+                "{source} waited longer than OrgChange: {timings:?}"
             );
         }
         timings.sort_by(|a, b| {

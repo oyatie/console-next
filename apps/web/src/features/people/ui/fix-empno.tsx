@@ -4,6 +4,7 @@ import { TriangleAlert } from "lucide-react";
 import { t } from "@console/i18n";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
+import { useOpenedAt } from "../../../lib/react/use-opened";
 import { CommandError } from "../../../lib/react/command-error";
 import { focusOnce } from "../../../lib/react/focus-once";
 import { reasonCodesQuery, useNeedsNote } from "../../../lib/reason-codes";
@@ -43,14 +44,15 @@ export function FixEmpno({ c, onClose, onCorrect }: { c: Card; onClose: () => vo
   const taken = holders[0];
   const date = when === "today" ? today : typed;
   const missing = !next || next === c.e.employee_number || taken ? "empno-new" : !when || !date || date > today ? "empno-when" : !why ? "empno-why" : needsNote && !note.trim() ? "empno-note" : null;
+  const opened = useOpenedAt(c.e.employee_number, c.e.updated_at);
   const run = useCommand({
-    run: () => changeEmployeeNumber(c.e.id, { new_number: next, effective_date: date, reason_code: why!, ...(note.trim() ? { note: note.trim() } : {}), expected_updated_at: c.e.updated_at }),
+    run: () => changeEmployeeNumber(c.e.id, { new_number: next, effective_date: date, reason_code: why!, ...(note.trim() ? { note: note.trim() } : {}), expected_updated_at: opened.at }),
     invalidates: ["/api/v1/employees"],
     settle: true,
     announce: (r) => t("empFix.empno.done", { no: r.to_number }),
     onSuccess: onClose,
   });
-  const press = () => (missing ? document.getElementById(missing)?.querySelector<HTMLElement>("input, textarea")?.focus() : run.mutate(undefined));
+  const press = () => (missing ? document.getElementById(missing)?.querySelector<HTMLElement>("input, textarea")?.focus() : run.mutate(undefined, { onError: opened.refused }));
   return (
     <Composer
       open

@@ -5,6 +5,7 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
+import { useOpenedAt } from "../../../lib/react/use-opened";
 import { CommandError } from "../../../lib/react/command-error";
 import { reasonCodesQuery, reasonLabel, useNeedsNote } from "../../../lib/reason-codes";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
@@ -71,6 +72,7 @@ function ChangeForm({ employee, onDone }: { employee: Employee; onDone: () => vo
   const [note, setNote] = useState("");
   const needsNote = useNeedsNote(DOMAIN, reason);
   const problem = changeProblem({ current: employee.employee_number ?? null, next, date, today, reason, needsNote, note });
+  const opened = useOpenedAt(employee.employee_number, employee.updated_at);
   const save = useCommand({
     run: () =>
       changeNumber(employee.id, {
@@ -78,8 +80,8 @@ function ChangeForm({ employee, onDone }: { employee: Employee; onDone: () => vo
         effective_date: date,
         reason_code: reason!,
         ...(note.trim() ? { note: note.trim() } : {}),
-        expected_updated_at: employee.updated_at,
-      }),
+        expected_updated_at: opened.at,
+      }).catch((error: unknown) => { opened.refused(error); throw error; }),
     invalidates: ["/api/v1/employees"],
     announce: (c) => t("identifiers.number.done", { number: c.to_number }),
     onSuccess: onDone,

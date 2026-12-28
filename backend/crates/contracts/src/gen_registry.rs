@@ -6980,6 +6980,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/auth/logout-everywhere",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__auth__logout-everywhere.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/auth/otp/redeem",
         operations: &[Operation {
             method: "post",

@@ -21,13 +21,14 @@ vi.mock("./use-linked-account", () => ({
   directorySearch: () => ({}), useLinkedAccount: () => ({ mine: { isSuccess: true, data: { works_elsewhere: state.elsewhere } }, linked: state.hasLinked ? state.linked : undefined }),
 }));
 vi.mock("../../../lib/react/command", async (original) => ({ ...await original<object>(), useCommand: (opts: { run: typeof state.run }) => {
-  state.run = opts.run;
+  // The page's own command comes first; the block and the new code bring theirs after it.
+  state.run ??= opts.run;
   return { data: state.result, error: state.error, mutate: vi.fn() };
 } }));
 const card = () => renderToStaticMarkup(<AccountLinkCard employee={{ id: "employee", name: "김하나" } as Parameters<typeof AccountLinkCard>[0]["employee"]} manage />);
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
-  state.hasLinked = true; state.elsewhere = false; state.linked.id = "account"; state.result = undefined; state.error = undefined;
+  state.hasLinked = true; state.elsewhere = false; state.linked.id = "account"; state.result = undefined; state.error = undefined; state.run = undefined;
   state.assertion.mockReset().mockResolvedValue({ ceremony_id: "ceremony", credential: {} });
   state.patch.mockReset().mockResolvedValue({});
 });

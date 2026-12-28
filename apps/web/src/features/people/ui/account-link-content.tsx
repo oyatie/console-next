@@ -17,6 +17,9 @@ import { directorySearch, useLinkedAccount } from "./use-linked-account";
 import { AccountLinkEditor } from "./account-link-editor";
 import { SelfAccountLink } from "./self-account-link";
 import { selfBindingOffer } from "../api/self-binding";
+import { focusSoon } from "../../../lib/react/announce";
+import { Chip } from "../../../ui/chip";
+import { LoginActs } from "./account-login";
 
 type Employee = components["schemas"]["Employee"];
 
@@ -51,8 +54,9 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
       {!mine.isSuccess ? (
         <QueryState q={mine}>{() => null}</QueryState>
       ) : !canChange || linked ? (
-        <div className="row">
+        <div className="row" id="person-account" tabIndex={-1}>
           <span className="grow">{shown || t("accounts.unlinked")}</span>
+          {linked && !linked.is_active && <Chip>{t("accounts.inactive")}</Chip>}
           {manage && elsewhere && <Muted>{t("accounts.code.works_elsewhere_too")}</Muted>}
           {/* Roles and scopes live with the account (E11-access): the person view says what this account can do and why. */}
           {manages && linked && <>
@@ -61,6 +65,7 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
           </>}
         </div>
       ) : null}
+      {canChange && linked && <LoginActs u={linked} left={employee.status === "EXITED"} onRecorded={() => focusSoon("person-account")} />}
       {mine.isSuccess && <SelfAccountLink key={employee.id} employeeId={employee.id} employeeName={employee.name} offered={!linked && !!offer.data} />}
       <AccountLinkEditor busy={link.isPending} error={link.error}
         pending={pending ? {

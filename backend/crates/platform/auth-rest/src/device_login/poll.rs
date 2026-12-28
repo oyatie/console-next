@@ -122,6 +122,8 @@ pub(crate) async fn poll_device_login(
           AND consumed_at IS NULL
           AND approved_at IS NOT NULL
           AND expires_at > $2
+          AND EXISTS (SELECT 1 FROM auth_webauthn_credentials k
+                       WHERE k.id = approved_passkey_id AND k.user_id = $4 AND k.org_id = $5)
         RETURNING id, approved_user_id, approved_org_id, approved_passkey_id
         "#,
     )

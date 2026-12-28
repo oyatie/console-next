@@ -8,7 +8,7 @@ import type { PeopleSearch } from "../features/people/People";
 import type { ExitFilter } from "../features/people/api";
 import { accountsSearch, type AccountsSearch } from "../features/people/domain/accounts";
 import { parsePeopleTab, parseExitFilter } from "../features/people/domain/people-tabs";
-import { app, gridDays, screen, str } from "./app";
+import { app, day, gridDays, screen, str } from "./app";
 
 const unplaced = createRoute({ getParentRoute: () => app, path: "/people/unplaced", staticData: { access: readRequirement("/people/unplaced"), floorplan: "P-03" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/unplaced-page")), "UnplacedPage") });
 const bulk = createRoute({ getParentRoute: () => app, path: "/people/bulk", staticData: { access: readRequirement("/people/bulk"), floorplan: "P-04", pattern: "wizard" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/bulk-page")), "BulkPage") });
@@ -135,10 +135,10 @@ const people = createRoute({
     review: str(s.review),
     inProbation: flag(s.inProbation),
     addressMissing: flag(s.addressMissing),
+    hiredFrom: day(s.hiredFrom),
+    hiredTo: day(s.hiredTo),
     // `bulk=paste` opens the bulk appointment sheet from a paste, `bulk=logins` the logins of everybody listed (pushed: Back closes it).
     bulk: s.bulk === "paste" || s.bulk === "logins" ? s.bulk : undefined,
-    // Keep the existing export options; the dated register is also available in /statutory.
-    export: s.export === "register" ? "register" : undefined,
   }),
   component: lazyRouteComponent(screen(() => import("../features/people/ui/people-route")), "PeopleRoute"),
   // Its own, so a cold load of the sheet's address waits in the roster's shape, not in the sheet's empty one.

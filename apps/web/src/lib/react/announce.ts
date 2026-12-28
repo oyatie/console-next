@@ -139,6 +139,9 @@ export function useRoutePresentation(pathname: string, ready: boolean) {
     // The shell accepts input before the route settles. That interaction owns focus on this pathname.
     const stopFocus = () => { focusedPath = pathname; cancelFocus?.(); };
     const update = () => {
+      // While the page is hidden the tab names the product (IdleGuard), never the record behind.
+      const { locked, asking } = document.documentElement.dataset;
+      if (locked !== undefined || asking !== undefined) return;
       const heading = [...document.querySelectorAll<HTMLElement>("main h1, h1"), ...document.querySelectorAll<HTMLElement>("main .state__title")].find(el => !el.closest("[data-phase-pending], [hidden]"));
       const page = heading?.textContent?.trim();
       if (!heading || !page) return;

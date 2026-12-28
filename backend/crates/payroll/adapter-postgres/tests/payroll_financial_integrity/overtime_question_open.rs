@@ -17,17 +17,49 @@ use uuid::Uuid;
 
 const GROSS: i64 = 3_200_000;
 
-struct Desk {
-    owner: PgPool,
+/// A pay of 3,200,000 won as a register states it.
+pub fn pay(who: Uuid, revision: i32, overtime: i64, itemized: bool) -> WageSourceRow {
+    WageSourceRow {
+        employee_id: who,
+        employee_number: None,
+        expected_revision: revision,
+        source_ref: format!("register {revision}"),
+        payroll: WageFigures {
+            monthly_gross_pay_won: Some(GROSS),
+            earnings: None,
+            expected_register: None,
+            base_pay_won: Some(3_000_000),
+            overtime_pay_won: Some(overtime),
+            meal_allowance_won: None,
+            taxable_won: None,
+            pension_standard_monthly_income_won: None,
+            nts_tax_row: Some(Withholding {
+                table_version: "2026-06".into(),
+                monthly_income_tax_won: 74_350,
+                local_income_tax_won: 7_430,
+                certified_taxable_won: None,
+            }),
+            resident_monthly_annex: None,
+            employer_insurance: None,
+        },
+        reconciliation: itemized.then(|| Reconciliation {
+            imported_gross_won: GROSS,
+            items: vec![],
+        }),
+    }
+}
+
+pub struct Desk {
+    pub owner: PgPool,
     rt: PgPool,
     org: console_kernel_core::OrgId,
     actor: Uuid,
-    employee: Uuid,
+    pub employee: Uuid,
 }
 
 impl Desk {
     /// A closed run with one person who has no recorded hours.
-    async fn new(pool: &PgPool) -> (Self, Uuid) {
+    pub async fn new(pool: &PgPool) -> (Self, Uuid) {
         let ctx = seed_org_and_actor(pool, "overtime-question").await;
         let employee = seed_employee(pool, ctx.org, "E-01", "Alice").await;
         let run = seed_run(pool, ctx.org, "June", "ATTENDANCE_CLOSED").await;
@@ -43,12 +75,13 @@ impl Desk {
     }
 
     /// The next month's run of the same group, with `who` on it.
-    async fn next(&self, run: Uuid, who: Uuid) -> Uuid {
+    pub async fn next(&self, run: Uuid, who: Uuid) -> Uuid {
         let next: Uuid = sqlx::query_scalar(
             "INSERT INTO payroll_draft_runs (org_id, pay_group_id, kind, attribution_month, pay_date, period_start, \
                period_end, variable_period_start, variable_period_end, source_label, status) \
-             SELECT org_id, pay_group_id, kind, '2026-07-01', '2026-07-24', '2026-07-01', '2026-07-31', '2026-07-01', \
-               '2026-07-31', 'July', 'ATTENDANCE_CLOSED' FROM payroll_draft_runs WHERE id = $1 RETURNING id",
+             SELECT org_id, pay_group_id, kind, period_end + 1, period_end + 24, period_end + 1, m.last, period_end + 1, \
+               m.last, source_label || '+', 'ATTENDANCE_CLOSED' FROM payroll_draft_runs, \
+               LATERAL (SELECT (period_end + 1 + interval '1 month')::date - 1 AS last) m WHERE id = $1 RETURNING id",
         )
         .bind(run)
         .fetch_one(&self.owner)
@@ -58,7 +91,7 @@ impl Desk {
             "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, \
                employee_display_name, employee_company, gross_pay_source_present, nts_tax_row_status, legal_entity_id, workplace_id) \
              SELECT org_id, $2, $3, $3::text, 'July', 'Acme', true, 'VERIFIED_SOURCE_ROW', legal_entity_id, workplace_id \
-             FROM payroll_draft_lines WHERE run_id = $1",
+             FROM payroll_draft_lines WHERE run_id = $1 LIMIT 1",
         )
         .bind(run)
         .bind(next)
@@ -69,35 +102,34 @@ impl Desk {
         next
     }
 
+    /// Somebody else on the run.
+    pub async fn join(&self, run: Uuid, name: &str) -> Uuid {
+        let who = seed_employee(&self.owner, self.org, name, name).await;
+        self.place(run, who, name).await;
+        who
+    }
+
+    pub async fn place(&self, run: Uuid, who: Uuid, name: &str) {
+        sqlx::query(
+            "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, \
+               employee_display_name, employee_company, gross_pay_source_present, nts_tax_row_status, legal_entity_id, workplace_id) \
+             SELECT org_id, run_id, $2, $2::text, $3, 'Acme', true, 'VERIFIED_SOURCE_ROW', legal_entity_id, workplace_id \
+             FROM payroll_draft_lines WHERE run_id = $1 LIMIT 1",
+        )
+        .bind(run)
+        .bind(who)
+        .bind(name)
+        .execute(&self.owner)
+        .await
+        .unwrap();
+    }
+
     async fn upload(&self, run: Uuid, who: Uuid, revision: i32, overtime: i64, itemized: bool) {
-        let row = WageSourceRow {
-            employee_id: who,
-            employee_number: None,
-            expected_revision: revision,
-            source_ref: format!("register {revision}"),
-            payroll: WageFigures {
-                monthly_gross_pay_won: Some(GROSS),
-                earnings: None,
-                expected_register: None,
-                base_pay_won: Some(3_000_000),
-                overtime_pay_won: Some(overtime),
-                meal_allowance_won: None,
-                taxable_won: None,
-                pension_standard_monthly_income_won: None,
-                nts_tax_row: Some(Withholding {
-                    table_version: "2026-06".into(),
-                    monthly_income_tax_won: 74_350,
-                    local_income_tax_won: 7_430,
-                    certified_taxable_won: None,
-                }),
-                resident_monthly_annex: None,
-                employer_insurance: None,
-            },
-            reconciliation: itemized.then(|| Reconciliation {
-                imported_gross_won: GROSS,
-                items: vec![],
-            }),
-        };
+        self.record(run, pay(who, revision, overtime, itemized))
+            .await;
+    }
+
+    pub async fn record(&self, run: Uuid, row: WageSourceRow) {
         let actor = self.actor;
         with_org_conn::<_, (), PgPayrollError>(&self.rt, self.org, move |tx| {
             Box::pin(async move {
@@ -109,7 +141,7 @@ impl Desk {
         .unwrap();
     }
 
-    async fn calculate(&self, run: Uuid) {
+    pub async fn calculate(&self, run: Uuid) {
         with_org_conn::<_, (), PgPayrollError>(&self.rt, self.org, move |tx| {
             Box::pin(async move {
                 calculate_run_in_tx(tx, run).await?;
@@ -134,14 +166,33 @@ impl Desk {
 
     async fn answer(&self, run: Uuid, action: &'static str) -> Result<(), String> {
         let (id, ..) = self.question(run).await;
-        let (org, actor) = (*self.org.as_uuid(), self.actor);
+        self.resolve(run, id, action, "Agreed").await
+    }
+
+    pub async fn resolve(
+        &self,
+        run: Uuid,
+        id: Uuid,
+        action: &'static str,
+        reason: &'static str,
+    ) -> Result<(), String> {
+        self.resolve_all(run, vec![id], action, reason).await
+    }
+
+    pub async fn resolve_all(
+        &self,
+        run: Uuid,
+        ids: Vec<Uuid>,
+        action: &'static str,
+        reason: impl Into<Option<&'static str>>,
+    ) -> Result<(), String> {
+        let (org, actor, reason) = (*self.org.as_uuid(), self.actor, reason.into());
         with_org_conn::<_, _, PgPayrollError>(&self.rt, self.org, move |tx| {
             Box::pin(async move {
                 let version = load_payroll_decision_version_in_tx(tx, org, run)
                     .await?
                     .unwrap();
-                resolve_exceptions_in_tx(tx, run, [id], actor, action, Some("Agreed"), &version)
-                    .await?;
+                resolve_exceptions_in_tx(tx, run, ids, actor, action, reason, &version).await?;
                 Ok(())
             })
         })
@@ -149,7 +200,7 @@ impl Desk {
         .map_err(|error| error.to_string())
     }
 
-    async fn submit(&self, run: Uuid) -> Result<(), String> {
+    pub async fn submit(&self, run: Uuid) -> Result<(), String> {
         let actor = self.actor;
         with_org_conn::<_, _, PgPayrollError>(&self.rt, self.org, move |tx| {
             Box::pin(async move { Ok(submit_run_in_tx(tx, run, actor).await.map(|_| ())) })

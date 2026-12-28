@@ -22,9 +22,13 @@ use crate::directory::access_log::{
     DirectoryAccess, access_event, actor_employee_id, lookup_event,
 };
 use crate::directory::read_export::{admitted_purpose, log_export};
+use crate::file_passkey::{FilePasskey, or_logged};
 use crate::metrics::record_hr_read;
 use crate::paging::MAX_LIMIT;
 use crate::{HrError, HrService};
+
+/// A sheet is one file with one passkey, so a page holds the largest section of a large company.
+const SHEET_LIMIT: i64 = 50_000;
 
 /// One row of `GET /employee-records/{section}`.
 #[derive(Debug, Clone, Serialize)]
@@ -114,7 +118,8 @@ impl HrService {
     /// Live entries of one section across the tenant, by entry id, one row
     /// per entry under the bound employee with the lowest employee number.
     /// A page is a download: it takes the export level, states its purpose and
-    /// is in the export log, as the employee CSV export is.
+    /// is in the export log, as the employee CSV export is. The family's names
+    /// and birth dates take a passkey.
     pub async fn record_section_sheet(
         &self,
         principal: Principal,
@@ -122,6 +127,7 @@ impl HrService {
         after: Option<Uuid>,
         limit: Option<i64>,
         export_purpose: Option<&str>,
+        passkey: FilePasskey,
     ) -> Result<SectionSheet, HrError> {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
         authorize_hr_org_wide(&principal, Feature::ExcelDownload)?;
@@ -141,11 +147,18 @@ impl HrService {
         let asked = json!({ "view": "employee_records", "section": section.as_str() });
         let purpose = admitted_purpose(&self.pool, &principal, export_purpose, asked).await?;
         record_hr_read("employee_record_sheet");
-        let limit = limit.unwrap_or(MAX_LIMIT).clamp(1, MAX_LIMIT);
+        let limit = limit.unwrap_or(MAX_LIMIT).clamp(1, SHEET_LIMIT);
         let org = principal.org_id;
-        with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
+        let by = principal.clone();
+        let refused = json!({ "view": "employee_records", "section": section.as_str(), "export_purpose": purpose });
+        let sheet = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let org_uuid = *org.as_uuid();
+                let personal = section == Section::Family;
+                if personal {
+                    let file = ["employee-records", section.segment(), purpose];
+                    passkey.verify(tx, &principal, &file).await?;
+                }
                 let rows = sqlx::query(
                     "SELECT e.id, e.person_id, em.id AS employee_id, em.employee_number, em.name FROM person_record_entries e \
                      JOIN LATERAL (SELECT kind FROM person_record_revisions r WHERE r.org_id = e.org_id \
@@ -195,22 +208,22 @@ impl HrService {
                     log_export(tx, &principal, "employee_records", "ALL", &file_name, rows, purpose)
                         .await?;
                 let me = actor_employee_id(tx, &principal).await?;
-                let event = access_event(
-                    &principal,
-                    DirectoryAccess::Download,
-                    &subjects,
-                    me,
-                    json!({
-                        "export_purpose": purpose,
-                        "row_count": rows,
-                        "export_log_id": log_id,
-                        "section": section.as_str(),
-                    }),
-                )?;
+                let mut details = json!({
+                    "export_purpose": purpose,
+                    "row_count": rows,
+                    "export_log_id": log_id,
+                    "section": section.as_str(),
+                });
+                if personal {
+                    details["passkey_verified"] = json!(true);
+                }
+                let event =
+                    access_event(&principal, DirectoryAccess::Download, &subjects, me, details)?;
                 Ok((SectionSheet { items, next_after }, vec![event]))
             })
         })
-        .await
+        .await;
+        or_logged(sheet, &self.pool, &by, refused).await
     }
 }
 

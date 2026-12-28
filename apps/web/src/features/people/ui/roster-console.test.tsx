@@ -22,7 +22,7 @@ vi.mock("@tanstack/react-router", async original => ({
 // Only the head's slots: the list's own read state never gates what is drawn here (the page's read failure is told once,
 // while the head keeps its controls and their reads).
 vi.mock("../../../ui/patterns/list-record", () => ({
-  ListRecord: ({ head, find, tools, rail, notes, list, foot }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><div>{notes}</div><section>{list}</section><footer>{foot}</footer></>,
+  ListRecord: ({ head, find, tools, rail, indexBar, notes, list, foot }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><nav>{indexBar}</nav><div>{notes}</div><section>{list}</section><footer>{foot}</footer></>,
 }));
 vi.mock("../../../reference/bulk-job/ui/bulk-job-strip", () => ({
   BulkJobStrip: ({ of, offered }: { of: { act: string }; offered: boolean }) => <i data-strip={of.act} data-offered={String(offered)} />,
@@ -179,4 +179,18 @@ test("an empty roster in setup waits for the jobs read before choosing its layou
 test("only a roster manager is offered the exit job line", async () => {
   expect(await rosterWith("OPERATING", [], 3, true)).toContain('data-strip="exit_report" data-offered="true"');
   expect(await rosterWith("OPERATING", [], 3, false)).toContain('data-strip="exit_report" data-offered="false"');
+});
+
+test("a typed name offers the teams it fits, with their people, and takes the letters away", () => {
+  const s = screen(false);
+  const letters = (html: string) => html.split("<nav>")[1]!.split("</nav>")[0]!.match(/aria-pressed/g)?.length ?? 0;
+  const draw = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><RosterConsole manage screen={s} /></QueryClientProvider>);
+  expect(letters(draw())).toBe(14);
+  const departments = [{ id: "d1", name: "Sales", parent_id: null, legal_entity_id: null, workplace_id: null, count: 12 }];
+  Object.assign(s, { q: "sal" });
+  Object.assign(s.r, { everywhere: { legal_entity: [], workplace: [], departments } });
+  const html = draw();
+  expect(letters(html)).toBe(0);
+  expect(html).toContain('title="Sales">Sales</bdi>');
+  expect(html).toContain(t("common.headcount", { count: 12 }));
 });

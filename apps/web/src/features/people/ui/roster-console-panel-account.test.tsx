@@ -9,6 +9,7 @@ vi.mock("@tanstack/react-router", () => ({ Link: () => null, useNavigate: () => 
 const works = vi.hoisted(() => ({ elsewhere: false }));
 vi.mock("@tanstack/react-query", async (original) => ({ ...await original<object>(), useQuery: () => ({ data: { items: [], works_elsewhere: works.elsewhere } }) }));
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true, useMayInvite: () => true }));
+vi.mock("./account-login", () => ({ LoginActs: () => null }));
 beforeAll(() => loadCatalog("en"));
 
 const body = (account: object | undefined, status = "ACTIVE") => renderToStaticMarkup(<RosterPanelTabBody

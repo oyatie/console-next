@@ -22,6 +22,7 @@ pub(super) struct AuditRecordContext {
     pub session_id: Option<uuid::Uuid>,
     pub outcome: Option<String>,
     pub actor_display: Option<String>,
+    pub actor_erased: bool,
     pub actor_employer: Option<String>,
     pub row_hash_version: i16,
 }

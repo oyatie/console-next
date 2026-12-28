@@ -53,7 +53,8 @@ fn cases(
             vec![employee.into()],
         ),
         (
-            "/api/v1/employees/export.csv?layout=register&export_purpose=INTERNAL_REVIEW".into(),
+            "/api/v1/employees/export.csv?columns=name,org_unit&export_purpose=INTERNAL_REVIEW"
+                .into(),
             "employee.export",
             vec![employee.into()],
         ),
@@ -134,7 +135,7 @@ async fn standard_export_records_subjects(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn register_export_records_subjects(pool: PgPool) {
+async fn chosen_columns_export_records_subjects(pool: PgPool) {
     assert_read(pool, 1).await;
 }
 

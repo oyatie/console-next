@@ -61,13 +61,13 @@ function RecordsImportWizard() {
 
   const exportCmd = useCommand({
     run: async () => {
-      const sheet = await exportRecordSheet(section, purpose);
-      const rows = sheet.items.map((item) => {
+      const items = await exportRecordSheet(section, purpose);
+      const rows = items.map((item) => {
         const draft = fromFields(spec, item.entry.fields);
         return [item.employee_number ?? "", item.employee_name, item.entry.id, item.entry.version, "", ...spec.map((f) => draft[f.key] ?? "")];
       });
       downloadCsv(`employee-records-${section}.csv`, sheetHeaders, rows);
-      return sheet;
+      return items;
     },
   });
 

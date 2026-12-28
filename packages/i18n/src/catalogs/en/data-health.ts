@@ -67,6 +67,7 @@ export const enDataHealth = {
   "dataHealth.field.emergency_contact_pending": "Emergency contact check",
   "dataHealth.field.residence_missing": "Visa status",
   "dataHealth.field.employment_type_missing": "Employment type",
+  "dataHealth.field.bank_account_check": "Bank of the salary account",
   "dataHealth.field.contract_wage_missing": "Contract wage",
   "dataHealth.field.contract_ending": "Contract renewal",
   "dataHealth.pane.label": "Fill in missing details",

@@ -10,8 +10,6 @@ publish.workspace = true
 [dependencies]
 console-entity-domain.workspace = true
 serde.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
 
 [lints]

@@ -31,6 +31,7 @@ import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { SortControl } from "../../../ui/sort-control/sort-control";
+import { placesNamed, placeTree } from "../domain/places";
 import { type RosterOrder } from "../domain/roster-order";
 import { ExitTabs, VoidedList } from "./exit-tabs";
 import { PeopleJump } from "./people-jump";
@@ -41,7 +42,10 @@ import { RosterAsOfControl } from "./roster-as-of";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { RosterEmpty } from "./roster-empty";
 import { RosterFirstRun } from "./roster-first-run";
+import { HiredFilter, type Hired } from "./roster-hired-filter";
 import { RosterIndexTotal } from "./roster-index-range";
+import { narrowings } from "./narrowings";
+import { RosterNarrowed } from "./roster-narrowed";
 import { RosterSavedViews } from "./roster-saved-views";
 import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
@@ -58,7 +62,6 @@ import s from "./roster.module.css";
 
 const RosterConsolePanel = lazy(() => chunk(import("./roster-console-panel")).then(m => ({ default: m.RosterConsolePanel })));
 const LoginsOfList = lazy(() => chunk(import("./logins-sheet")).then(m => ({ default: m.LoginsOfList })));
-const RegisterExport = lazy(() => chunk(import("./register-export")).then(m => ({ default: m.RegisterExport })));
 const route = getRouteApi("/app/people");
 
 type Employee = components["schemas"]["Employee"];
@@ -79,7 +82,7 @@ export function RosterConsole({
   manage: boolean; switcher?: ReactNode; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
 }) {
   const {
-    contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate = today, status, review, inProbation = false, addressMissing = false, unit, ids,
+    contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate = today, status, review, inProbation = false, addressMissing = false, unit, ids, hired = {} as Hired,
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated,
     full, expand, restore, unitTrigger, unitItems, selectedUnit, sort, q, exitView, setExitView, sel, setSel,
@@ -94,7 +97,6 @@ export function RosterConsole({
   const isPhone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, getPhoneServerSnapshot);
   const asOfEnabled = useReleaseToggle("hr-as-of-roster");
   const [colsOpen, setColsOpen] = useState(false);
-  const [expandedEntities, setExpandedEntities] = useState<Set<string>>(() => new Set());
   const findInputRef = useRef<HTMLDivElement>(null);
   const access = useQuery(myAccessQuery);
   const cancelOffered = useSetupCancel();
@@ -114,23 +116,15 @@ export function RosterConsole({
   const total = r.total;
   const firstOffset = (r.list.data?.pages[0] as { offset?: number } | undefined)?.offset ?? 0;
   // Continuous: the next pages are read in idle moments, so scrolling meets loaded rows (use-roster PREFETCH_ROWS);
-  // not while the register export stands in for the list, nor while people are picked: rows landing under a selection
-  // would change what its bar offers and move its buttons under the pointer.
+  // not while people are picked: rows landing under a selection would change what its bar offers and move its buttons
+  // under the pointer.
   const picking = sel.kind === "all" || sel.ids.size > 0;
   // A page already on its way at the pick is held back too (it would end the bar's offer of the whole filter); the
   // pages the reader asks for by scrolling to the end still join.
   const held = useHeldList(r.list, r.rows, picking);
   const displayedRows = held.rows;
   useBulkComposer(picking);
-  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking || Boolean(cancelling) });
-
-  if (search.export === "register") {
-    return (
-      <Suspense fallback={<ReadSkeleton layout="form" />}>
-        <RegisterExport onClose={() => void navigate({ search: prev => ({ ...prev, export: undefined }), replace: true })} />
-      </Suspense>
-    );
-  }
+  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading, holding: picking || Boolean(cancelling) });
 
   const voided = status === "EXITED" && exitView === "voided";
   // Until the jobs read answers, an empty roster may still be one this caller's cancel is emptying.
@@ -140,8 +134,9 @@ export function RosterConsole({
   // An empty roster waits for that read in the page's loading shape: drawing the console (its rail and stats) and then
   // the first-run panel would pull the page out from under the reader.
   if (emptyFirst && jobsUnread) return <ReadSkeleton layout="list" />;
-  const toggleEntityExpand = (id: string) => setExpandedEntities(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const activeFilterCount = (unit ? 1 : 0) + (ids.length > 0 ? 1 : 0) + empTypes.size + review.length + (inProbation ? 1 : 0) + (addressMissing ? 1 : 0) + (activeChosung ? 1 : 0);
+  const places = placeTree(entities, r.places);
+  const openPlace = (id: string) => { find("", false); setFilter({ unit: id }); };
+  const chips = narrowings({ ...screen, places, hired });
   const registerMissingCount = r.review.totals.register ?? 0;
   const contractSoonCount = r.review.totals.contractSoon ?? 0;
   const probationCount = r.railCounts?.inProbation ?? 0;
@@ -170,7 +165,7 @@ export function RosterConsole({
     />
   );
   // In the head it stays outside the list's read: kept in place when the list fails, offered only with the list it filters.
-  const savedViews = <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={viewFilters} onApply={applyView} />;
+  const savedViews = <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={viewFilters} hired={!!(hired.from || hired.to)} onApply={applyView} />;
   const asOfControl = asOfEnabled && setAsOf ? <RosterAsOfControl value={asOf} onChange={setAsOf} /> : null;
 
   return (
@@ -192,12 +187,12 @@ export function RosterConsole({
         ),
         primary: manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined,
       }}
-      find={<div ref={findInputRef} className={s.consoleFind} data-list-find=""><WorklistSearchField label={t("roster.find")} value={q} onChange={text => find(text, false)} onKeyDown={e => { if (e.key === "Enter" && !isImeKey(e)) find(e.currentTarget.value); }} /></div>}
+      find={<div ref={findInputRef} className={s.consoleFind} data-list-find=""><WorklistSearchField label={t("roster.find")} value={q} onChange={text => find(text, false)} onKeyDown={e => { if (e.key === "Enter" && !isImeKey(e)) find(e.currentTarget.value); }} /><RosterNarrowed offers={q ? placesNamed(placeTree(entities, r.everywhere), q) : []} onPlace={openPlace} chips={chips} /></div>}
       // A phone moves the sort and saved views together to the filter bar, which comes with the read list, so the head keeps one row.
       tools={!isPhone || (Boolean(r.list.error) && !r.list.data) ? <div className={s.consoleDesktopTools}>{!isPhone ? asOfControl : null}{!isPhone ? sortControl : null}{savedViews}</div> : undefined}
-      stats={!firstRun ? <StatRow label={t("people.stat.label")} items={buildStatItems({ status, review, statusTotals: r.status.totals, registerMissingCount, setFilter })} /> : undefined}
-      rail={!firstRun ? <RosterConsoleRail entities={entitiesQ.isPending ? undefined : entities} facets={r.facets} unit={unit} idsActive={ids.length > 0} expandedEntities={expandedEntities} toggleEntityExpand={toggleEntityExpand} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} inProbation={inProbation} addressMissing={addressMissing} registerMissingCount={registerMissingCount} addressMissingCount={addressMissingCount} probationCount={probationCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={activeFilterCount} q={q} status={status} setFilter={setFilter} resetAll={reset} phoneTools={isPhone ? <>{asOfControl}{sortControl}{savedViews}</> : undefined} /> : undefined}
-      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexTotal key={r.filterKey} total={rangeTotal} shown={displayedRows.length > 0} />} /> : undefined}
+      stats={!firstRun ? <StatRow phoneCols={3} label={t("people.stat.label")} items={buildStatItems({ status, review, statusTotals: r.status.totals, registerMissingCount, setFilter })} /> : undefined}
+      rail={!firstRun ? <RosterConsoleRail places={entitiesQ.isPending ? undefined : places} facets={r.facets} unit={unit} idsActive={ids.length > 0} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} inProbation={inProbation} addressMissing={addressMissing} registerMissingCount={registerMissingCount} addressMissingCount={addressMissingCount} probationCount={probationCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={chips.length} q={q} status={status} setFilter={setFilter} resetAll={reset} phoneTools={isPhone ? <>{asOfControl}{sortControl}<HiredFilter {...hired} labelled onChange={next => setFilter({ hired: next })} />{savedViews}</> : undefined} /> : undefined}
+      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={q ? [] : CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexTotal key={r.filterKey} total={rangeTotal} shown={displayedRows.length > 0} />} /> : undefined}
       notes={
         <>
           {contractWindow.isError ? <QueryState q={contractWindow} inline>{() => null}</QueryState> : null}
@@ -216,6 +211,7 @@ export function RosterConsole({
             <RosterTable
               consoleMode
               scope={unit}
+              hiredFilter={isPhone ? undefined : <HiredFilter {...hired} onChange={next => setFilter({ hired: next })} />}
               mobileLayout="compact"
               hideCardSort
               activeRowId={open}
@@ -236,7 +232,7 @@ export function RosterConsole({
               loading={r.loading || jobsUnread}
               // A running cancel may be acting on any row: none is picked meanwhile (the server refuses one it reached).
               unselectable={cancelling ? displayedRows.map(row => row.id) : undefined}
-              empty={(r.list.error && !r.list.data) ? null : filtered ? <RosterEmpty q={q} narrowed={Boolean(unit || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung)} exited={status === "EXITED"} manage={manage} onReset={customFilters ? reset : undefined} onExited={() => setFilter({ status: "EXITED", review: [], inProbation: false, addressMissing: false, unit: null })} /> : <EmptyState title={t("people.empty.title")} reason={t("people.empty.reason")} actions={manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined} />}
+              empty={(r.list.error && !r.list.data) ? null : filtered ? <RosterEmpty q={q} narrowed={chips.length > 0} exited={status === "EXITED"} manage={manage} onReset={customFilters ? reset : undefined} onExited={() => setFilter({ status: "EXITED", review: [], inProbation: false, addressMissing: false, unit: null, hired: {} })} /> : <EmptyState title={t("people.empty.title")} reason={t("people.empty.reason")} actions={manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined} />}
               onRowAction={onRowAction}
               onRowFocus={onRowFocus}
               rowKeys={{ onOpen: openRecord }}

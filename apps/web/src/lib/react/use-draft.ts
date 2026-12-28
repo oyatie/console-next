@@ -3,8 +3,8 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 import { session } from "@console/api";
 // The draft owner and live-draft registry sit in draft-owner.ts so the shell's session watcher
 // (auth/idle.ts, on the initial load) does not pull the draft hook into the entry bundle.
-import { draftKey, registerDraft, activeDrafts as active } from "./draft-owner";
-export { draftKey, syncDraftPrincipal } from "./draft-owner";
+import { draftKey, registerDraft } from "./draft-owner";
+export { draftKey, recoveryDraftText, syncDraftPrincipal } from "./draft-owner";
 
 type Fields = Record<string, string | null>;
 type Problem = "unreadable" | "unavailable" | null;
@@ -28,13 +28,8 @@ export function readDraft<T extends Fields>(key: string, initial: T): { base: T;
   }
 }
 
-/** Only drafts owned by the current account can contribute to the recovery clipboard. */
-export function recoveryDraftText() {
-  return [...active.values()].filter((d) => d.principal === session.principal).map((d) => d.text()).filter(Boolean).join("\n\n");
-}
-
 /** Per-tab base + input, owned by an account, route, record and form. */
-export function useDraft<T extends Fields>(opts: { route: string; record: string; form: string; initial: T; text: (value: T) => string }) {
+export function useDraft<T extends Fields>(opts: { route: string; record: string; form: string; initial: T; text?: (value: T) => string }) {
   const format = opts.text;
   const principal = useSyncExternalStore(session.subscribe, () => session.principal);
   const key = draftKey(principal ?? "", opts.route, opts.record, opts.form);
@@ -43,7 +38,7 @@ export function useDraft<T extends Fields>(opts: { route: string; record: string
   const [writeProblem, setWriteProblem] = useState<Problem>(null);
   useLayoutEffect(() => {
     if (!principal) return;
-    return registerDraft(key, { principal, text: () => format(state.yours) });
+    return registerDraft(key, { principal, text: format && (() => format(state.yours)) });
   }, [key, principal, format, state.yours]);
   useEffect(() => {
     let live = true;

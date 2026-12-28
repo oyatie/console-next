@@ -145,7 +145,8 @@ async fn export_and_facets_over_http_log_the_client_ip_and_never_cache(pool: PgP
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(headers[header::CACHE_CONTROL], "private, no-store");
     assert_eq!(headers[header::CONTENT_TYPE], "text/csv; charset=utf-8");
-    assert!(body.starts_with("\u{feff}company,"));
+    let first = console_hr_domain::import::form::korean_heading("name").unwrap();
+    assert!(body.starts_with(&format!("\u{feff}{first},")));
     assert!(body.contains("Kim,A-1"));
 
     let (status, _, body) = send(
