@@ -1,6 +1,8 @@
-use crate::access::union_branches;
-use crate::{Action, Feature, PermissionLevel, Principal, ResourceBranch, Role, ServicePrincipal};
-use console_kernel_core::{BranchAudience, BranchId, BranchScope, KernelError, Timestamp};
+use crate::{
+    Action, Feature, PermissionLevel, Principal, ResourceBranch, Role, ServicePrincipal,
+    account_scope,
+};
+use console_kernel_core::{BranchAudience, BranchId, KernelError, Timestamp};
 
 impl Principal {
     /// Tenant and token membership ceiling resolved when authenticating the request.
@@ -135,26 +137,6 @@ pub fn authorize_org_wide(principal: &Principal, action: Action) -> Result<(), K
 /// recorded in `docs/decisions/notes/DN-0004-adr-0028-branchless-capability-authorization.md`.
 pub fn authorize_capability(principal: &Principal, action: Action) -> Result<(), KernelError> {
     authorize_inner(principal, action, None, None)
-}
-
-/// Where the caller manages accounts (`UserManage`): a role over the caller's scope and every grant over its own.
-#[must_use]
-pub fn account_scope(principal: &Principal) -> BranchScope {
-    let manages = |level: PermissionLevel| level == PermissionLevel::Allow;
-    let by_role = principal
-        .roles
-        .iter()
-        .any(|role| manages(permission_for(*role, Feature::UserManage)));
-    let own = if by_role {
-        principal.branch_scope.clone()
-    } else {
-        BranchScope::none()
-    };
-    principal
-        .effective_feature_grants
-        .iter()
-        .filter(|grant| grant.feature == Feature::UserManage && manages(grant.permission))
-        .fold(own, |sum, grant| union_branches(&sum, &grant.branch_scope))
 }
 
 /// [`authorize_capability`] for accounts (`UserManage`), where grants for several companies add up. An account door

@@ -13,6 +13,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod access;
+mod account_scope;
 mod action;
 pub mod cedar_pbac;
 mod cedar_stack;
@@ -41,6 +42,7 @@ mod temporal;
 pub use resource_branch::{BranchScopedResource, ResourceBranch};
 pub use temporal::{GrantValidity, enforce_assignment_non_overlap};
 
+pub use account_scope::*;
 pub use action::*;
 pub use decide::*;
 pub use feature::*;
