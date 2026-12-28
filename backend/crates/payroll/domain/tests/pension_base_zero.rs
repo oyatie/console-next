@@ -2,8 +2,9 @@
 #![allow(clippy::unwrap_used)]
 //! A pension base of 0 says that the person is not insured; any other base below the lower limit is raised to it.
 use console_payroll_domain::{
-    DeductionCode, LineCalculationInput, VerifiedNtsTaxRow, build_line_calculation,
-    national_pension_income_threshold_on, national_pension_income_thresholds,
+    DeductionCode, LineCalculation, LineCalculationInput, VerifiedNtsTaxRow,
+    build_line_calculation, national_pension_income_threshold_on,
+    national_pension_income_thresholds,
 };
 use time::{Duration, OffsetDateTime, macros::date};
 
@@ -43,6 +44,27 @@ fn a_base_of_zero_takes_no_pension_and_every_other_base_keeps_the_limits() {
         assert_eq!(others, 100_660 + 13_220 + 25_200, "{declared:?}");
         assert_eq!(line.net_won, 2_800_000 - others - pension, "{declared:?}");
     }
+}
+
+/// The least pension, 19,470 won, is more than a few hours of the month somebody starts in pay: 10,000 won, of which
+/// only the 0.9 percent of employment insurance is owed.
+#[test]
+fn a_month_that_owes_no_premiums_leaves_little_pay_as_it_is() {
+    let day = date!(2026 - 11 - 30);
+    let input = LineCalculationInput {
+        pay_date: day,
+        gross_won: 10_000,
+        taxable_won: None,
+        pension_standard_monthly_income_won: None,
+        tax_row: VerifiedNtsTaxRow {
+            table_version: "2026".into(),
+            monthly_income_tax_won: 0,
+            local_income_tax_won: 0,
+        },
+    };
+    assert!(build_line_calculation(input.clone()).is_err());
+    let line = LineCalculation::with_monthly_premiums(input, day, |_| false).unwrap();
+    assert_eq!((line.net_won, line.lines.len()), (9_910, 6));
 }
 
 /// The amount is set for three years at a time, so the day after its last one has none until it is looked up.

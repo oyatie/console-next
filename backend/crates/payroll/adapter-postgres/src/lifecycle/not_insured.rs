@@ -3,11 +3,13 @@
 //! the run names each of them once and somebody says why, unless a date on file does.
 use console_kernel_core::KernelError;
 use console_payroll_domain::national_pension_income_threshold_on;
+use sqlx::postgres::PgRow;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
 use super::LifecycleError;
+use crate::retro::Unowed;
 
 /// Why somebody takes part in no pension.
 const REASONS: [&str; 8] = [
@@ -22,16 +24,49 @@ const REASONS: [&str; 8] = [
 ];
 const SHORT_STAY: &str = "UNDER_A_MONTH";
 
-/// The date on file that says why line `l` of run `r` takes no pension on a base of 0: the month of the 60th birthday
-/// is the last one insured, and somebody hired after the 1st is insured from the next month on.
-macro_rules! said_by_a_date {
+/// What the dates on file say of the month line `l` of run `r` is for: the one its period ends in, whichever month it is
+/// paid in and named after.
+///
+/// `unowed`: its pension, health and long-term care premiums are owed by the legal entity that employed the person on
+/// the 1st: not by one they joined later in the month, nor after the month they left in. With no employer recorded for
+/// that day the hire date decides, and without one the month is owed.
+/// `short`: hired on the 1st and gone before the last day, they owe no pension; health insurance they do.
+/// `over_sixty`: the month of the 60th birthday was the last one insured.
+macro_rules! said_by_the_dates {
     () => {
-        "(SELECT CASE WHEN (e.birth_date + interval '60 years')::date < date_trunc('month', r.period_end)::date THEN 'OVER_60' \
-                      WHEN e.hire_on > date_trunc('month', r.period_end)::date THEN 'NEXT_MONTH' END \
-          FROM person_employees_current e WHERE e.org_id = l.org_id AND e.id = l.employee_id)"
+        "(SELECT CASE WHEN e.exit_on < first.day THEN 'LEFT' \
+                      WHEN employer.id <> g.legal_entity_id THEN 'OTHER_EMPLOYER' \
+                      WHEN employer.id IS NULL AND e.hire_on > first.day THEN 'NEXT_MONTH' END AS unowed, \
+                 COALESCE(e.hire_on = first.day AND e.exit_on < (first.day + interval '1 month')::date - 1, false) AS short, \
+                 COALESCE((e.birth_date + interval '60 years')::date < first.day, false) AS over_sixty \
+          FROM (SELECT date_trunc('month', r.period_end)::date AS day) first \
+          LEFT JOIN person_employees_current e ON e.org_id = l.org_id AND e.id = l.employee_id \
+          LEFT JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id \
+          LEFT JOIN LATERAL (SELECT a.legal_entity_id AS id FROM employment_assignments a \
+            WHERE a.org_id = l.org_id AND a.employee_id = l.employee_id AND a.superseded_at IS NULL \
+              AND a.legal_entity_id IS NOT NULL AND a.valid_from <= first.day AND (a.valid_to IS NULL OR a.valid_to > first.day) \
+            ORDER BY a.valid_from DESC, a.id LIMIT 1) employer ON true)"
     };
 }
-pub(super) use said_by_a_date;
+pub(super) use said_by_the_dates;
+
+/// What a line read with [`said_by_the_dates`] owes nothing for. Over 60 a stated `base` insures, and somebody may ask
+/// to pay the pension of the month they start in (National Pension Act art. 17(1)).
+pub(super) fn unowed(row: &PgRow, base: Option<i64>, wished: bool) -> Result<Unowed, sqlx::Error> {
+    let said: Option<String> = row.try_get("unowed")?;
+    let health = ["LEFT", "OTHER_EMPLOYER", "NEXT_MONTH"]
+        .into_iter()
+        .find(|reason| said.as_deref() == Some(reason));
+    let short: bool = row.try_get("short")?;
+    let pension = if row.try_get("over_sixty")? && base.unwrap_or(0) == 0 {
+        Some("OVER_60")
+    } else if wished && (short || health == Some("NEXT_MONTH")) {
+        None
+    } else {
+        health.or(short.then_some(SHORT_STAY))
+    };
+    Ok(Unowed { pension, health })
+}
 
 /// Asks about each line of the run calculated on a pension base of 0, unless a date on file says why or the answer of
 /// an earlier run still holds. An answer ends with a base, stated since then or before in this run. What a month can
@@ -97,9 +132,11 @@ pub(super) async fn ask_in_tx(
                      AND i.pension_standard_monthly_income_won IS DISTINCT FROM 0 \
                      AND (b.id = r.id OR (b.status <> 'VOID' AND b.period_end > a.period_end AND b.period_end < r.period_start \
                        AND i.version = (SELECT max(v.version) FROM payroll_line_calculations v WHERE v.run_id = o.run_id))))) told \
-           WHERE r.id = $1 AND c.pension_standard_monthly_income_won = 0 AND told.holds IS NOT TRUE AND ",
-        said_by_a_date!(),
-        " IS NULL), insured AS ( \
+           CROSS JOIN LATERAL ",
+        said_by_the_dates!(),
+        " dated \
+           WHERE r.id = $1 AND c.pension_standard_monthly_income_won = 0 AND told.holds IS NOT TRUE \
+             AND dated.unowed IS NULL AND NOT dated.short AND NOT dated.over_sixty), insured AS ( \
            UPDATE payroll_run_exceptions x SET detail = x.detail || '{\"pension_not_insured\": false}', updated_at = now() \
            WHERE x.run_id = $1 AND x.detail->'pension_not_insured' = 'true' \
              AND NOT EXISTS (SELECT 1 FROM uninsured u WHERE u.id = x.line_id)) \

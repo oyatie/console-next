@@ -9,6 +9,7 @@ mod settlement;
 #[path = "retro_withdrawal.rs"]
 mod withdrawal;
 
+use console_payroll_domain::DeductionCode;
 use console_payroll_domain::retro::{RetroDelta, RetroTotals, validate_source_period};
 use invalidation::row_to_retro;
 use serde::{Deserialize, Serialize};
@@ -101,6 +102,23 @@ pub struct RetroAdjustmentRow {
     pub created_at: OffsetDateTime,
 }
 
+/// Why a line owes none of its month's pension, or none of its health and long-term care premiums.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Unowed {
+    pub pension: Option<&'static str>,
+    pub health: Option<&'static str>,
+}
+
+impl Unowed {
+    pub(crate) const fn because(self, code: DeductionCode) -> Option<&'static str> {
+        match code {
+            DeductionCode::NationalPension => self.pension,
+            DeductionCode::HealthInsurance | DeductionCode::LongTermCare => self.health,
+            _ => None,
+        }
+    }
+}
+
 /// Separate per-employee totals so `PROVISIONAL_SETTLEMENT` lines are never
 /// folded into the four major social-insurance remuneration basis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -109,6 +127,8 @@ pub struct EmployeeRunAdjustments {
     pub provisional_settlement_won: i64,
     /// Source months whose net taxable retro is not zero.
     pub taxable_source_months: usize,
+    /// The month's premiums that this pay does not owe.
+    pub unowed: Unowed,
 }
 
 /// The run's adjustments, less a settlement drawn on a run outside `source_groups` (the pay groups the reader may

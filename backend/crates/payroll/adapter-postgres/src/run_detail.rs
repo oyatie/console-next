@@ -81,7 +81,7 @@ pub struct PayrollLineDeduction {
     pub label_ko: String,
     pub amount_won: i64,
     pub source_url: String,
-    /// The reason a date on file gives for taking nothing: `NEXT_MONTH` or `OVER_60`.
+    /// The reason the dates on file give for taking nothing, such as `NEXT_MONTH`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub none_because: Option<String>,
 }

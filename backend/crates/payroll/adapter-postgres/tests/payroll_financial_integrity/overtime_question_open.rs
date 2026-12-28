@@ -102,6 +102,24 @@ impl Desk {
         next
     }
 
+    /// The same month's run of another company, with the desk's person on it.
+    pub async fn elsewhere(&self, run: Uuid) -> Uuid {
+        let other = seed_run(&self.owner, self.org, "Elsewhere", "ATTENDANCE_CLOSED").await;
+        sqlx::query(
+            "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, \
+               employee_display_name, employee_company, gross_pay_source_present, nts_tax_row_status) \
+             SELECT org_id, $2, employee_id, employee_source_key, employee_display_name, employee_company, true, \
+               nts_tax_row_status FROM payroll_draft_lines WHERE run_id = $1 AND employee_id = $3",
+        )
+        .bind(run)
+        .bind(other)
+        .bind(self.employee)
+        .execute(&self.owner)
+        .await
+        .unwrap();
+        other
+    }
+
     /// Somebody else on the run.
     pub async fn join(&self, run: Uuid, name: &str) -> Uuid {
         let who = seed_employee(&self.owner, self.org, name, name).await;

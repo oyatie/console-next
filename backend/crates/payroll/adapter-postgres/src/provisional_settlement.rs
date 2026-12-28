@@ -5,7 +5,7 @@ use console_payroll_domain::provisional_settlement::{
     DeductionAmount, EmployeeProvisionalSettlement, compute_provisional_settlement,
     provisional_deduction_codes,
 };
-use console_payroll_domain::{LineCalculationInput, VerifiedNtsTaxRow};
+use console_payroll_domain::{LineCalculation, LineCalculationInput, VerifiedNtsTaxRow};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
@@ -254,7 +254,7 @@ async fn statements_in_tx(
         // Income tax is excluded below, so any valid row stands in for it. Premiums were
         // rated on the pre-retro pay, which a retro recovery leaves above the folded
         // gross; gross only bounds the basis here, so it is taken as at least the basis.
-        let recalc = console_payroll_domain::build_line_calculation_for_assessment(
+        let recalc = LineCalculation::with_monthly_premiums(
             LineCalculationInput {
                 pay_date,
                 gross_won: gross_won.max(insurance_basis_won),
@@ -267,6 +267,12 @@ async fn statements_in_tx(
                 },
             },
             period_end,
+            // A monthly premium the line did not charge is not owed on it now either.
+            |code| {
+                stored
+                    .iter()
+                    .any(|d| d.code == code.as_str() && d.amount_won > 0)
+            },
         );
         let Ok(recalc) = recalc else {
             unavailable.push(refuse("RECOMPUTE_FAILED"));

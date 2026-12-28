@@ -174,16 +174,18 @@ pub async fn calculate_run_with_options_in_tx(
                 .as_ref()
                 .and_then(|a| a.overtime_pay_won)
                 .is_some_and(|won| won > 0);
-        let no_pension: Option<String> = row.try_get("no_pension")?;
-        if let Some(mut amounts) = amounts {
-            // From 60 on only who asks to go on is insured, and a base states it.
-            if no_pension.as_deref() == Some("OVER_60") {
-                amounts.pension_standard_monthly_income_won.get_or_insert(0);
-            }
-            let adjustments = employee_id
+        if let Some(amounts) = amounts {
+            let mut adjustments = employee_id
                 .and_then(|emp_id| retro_by_employee.get(&emp_id))
                 .copied()
                 .unwrap_or_default();
+            // A reviewed register that deducts the first month's pension states the wish to pay it.
+            let unowed = not_insured::unowed(
+                row,
+                amounts.pension_standard_monthly_income_won,
+                wage_sources::ExpectedRegister::deducts_pension(register.as_ref()),
+            )?;
+            adjustments.unowed = unowed;
             let meal_allowance_won = amounts.meal_allowance_won;
             let pay_date = run.pay_date.unwrap_or(run.period_end);
             match compute_line_with_retro(
@@ -200,7 +202,7 @@ pub async fn calculate_run_with_options_in_tx(
                         .lines
                         .iter()
                         .map(|line| {
-                            json!({
+                            let mut deduction = json!({
                                 "code": line.code.as_str(),
                                 "label_ko": line.label_ko,
                                 "amount_won": line.amount_won,
@@ -209,18 +211,13 @@ pub async fn calculate_run_with_options_in_tx(
                                     (DeductionCode::LocalIncomeTax, Some(_)) => console_payroll_domain::local_income_tax_instrument().url,
                                     _ => line.source_url,
                                 },
-                            })
+                            });
+                            if let Some(because) = unowed.because(line.code) {
+                                deduction["none_because"] = json!(because);
+                            }
+                            deduction
                         })
                         .collect();
-                    if computed.pension_standard_monthly_income_won == Some(0)
-                        && let Some(because) = &no_pension
-                    {
-                        for pension in &mut deductions {
-                            if pension["code"] == DeductionCode::NationalPension.as_str() {
-                                pension["none_because"] = json!(because);
-                            }
-                        }
-                    }
                     let provisional_rate_codes = computed
                         .calc
                         .lines

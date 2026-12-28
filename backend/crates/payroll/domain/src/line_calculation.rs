@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::{
-    DeductionLine, VerifiedNtsTaxRow, deduction_totals, employee_deduction_lines, nts_source,
+    DeductionCode, DeductionLine, VerifiedNtsTaxRow, deduction_totals, employee_deduction_lines,
+    nts_source,
 };
 use console_kernel_core::KernelError;
 use time::Date;
@@ -44,6 +45,28 @@ pub fn build_line_calculation_for_assessment(
     input: LineCalculationInput,
     assessment_date: Date,
 ) -> Result<LineCalculation, KernelError> {
+    calculate(input, assessment_date, |_| true)
+}
+
+impl LineCalculation {
+    /// Pay on which not every pension, health and long-term care premium is owed: one that `charged` does not admit is
+    /// 0. Employment insurance and tax stay on each amount paid.
+    pub fn with_monthly_premiums(
+        input: LineCalculationInput,
+        assessment_date: Date,
+        charged: impl Fn(DeductionCode) -> bool,
+    ) -> Result<Self, KernelError> {
+        calculate(input, assessment_date, |code| {
+            !code.is_monthly_premium() || charged(code)
+        })
+    }
+}
+
+fn calculate(
+    input: LineCalculationInput,
+    assessment_date: Date,
+    charged: impl Fn(DeductionCode) -> bool,
+) -> Result<LineCalculation, KernelError> {
     if input.gross_won < 0 {
         return Err(KernelError::validation(
             "monthly remuneration must be non-negative",
@@ -74,7 +97,7 @@ pub fn build_line_calculation_for_assessment(
         None => input.gross_won,
     };
 
-    let lines = employee_deduction_lines(
+    let mut lines = employee_deduction_lines(
         input.pay_date,
         assessment_date,
         insurance_basis_won,
@@ -83,6 +106,10 @@ pub fn build_line_calculation_for_assessment(
         input.tax_row.local_income_tax_won,
         nts_source().url,
     )?;
+    for line in lines.iter_mut().filter(|line| !charged(line.code)) {
+        // No rate applied, so none can be confirmed later either.
+        (line.amount_won, line.provisional) = (0, false);
+    }
     let (total_employee_deductions_won, net_won) = deduction_totals(&lines, input.gross_won)?;
 
     Ok(LineCalculation {
@@ -94,7 +121,16 @@ pub fn build_line_calculation_for_assessment(
     })
 }
 
-impl crate::DeductionCode {
+impl DeductionCode {
+    /// Whether the premium is owed once a month, on the month's standard income.
+    #[must_use]
+    pub const fn is_monthly_premium(self) -> bool {
+        matches!(
+            self,
+            Self::NationalPension | Self::HealthInsurance | Self::LongTermCare
+        )
+    }
+
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {

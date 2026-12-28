@@ -73,6 +73,12 @@ impl ExpectedRegister {
         Ok(())
     }
 
+    pub(in crate::lifecycle) fn deducts_pension(register: Option<&Self>) -> bool {
+        register
+            .and_then(|register| register.deductions)
+            .is_some_and(|split| split.national_pension_won > 0)
+    }
+
     pub(super) fn retained(previous: &Value, replacement: Option<&Self>) -> bool {
         let Some(prior) = previous.get("expected_register") else {
             return true;
