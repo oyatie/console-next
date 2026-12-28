@@ -194,6 +194,7 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
     SELECT CASE
         WHEN p_after ? 'self_read' OR p_action IN ('auth.login', 'auth.logout', 'auth.logout.everywhere',
                 'auth.first_enrollment.admit', 'auth.otp.consume', 'auth.otp.redeem', 'auth.otp.redeem_failed', 'auth.otp.signin',
+                'auth.otp.birth_date_failed',
                 'auth.recovery_code.redeem', 'auth.recovery_code.redeem_failed', 'auth.recovery_code.signin',
                 'auth.device_login.start', 'auth.device_login.approve', 'auth.device_login.approve_session', 'auth.device_login.consume',
                 'auth.refresh', 'auth.refresh.issue', 'auth.refresh.grace_replay', 'auth.refresh.reuse_detected',

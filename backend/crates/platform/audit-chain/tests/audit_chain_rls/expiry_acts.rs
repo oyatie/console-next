@@ -20,8 +20,12 @@ const CHANGES: [&str; 13] = [
     "auth.recovery_contact.upsert",
     "auth.refresh.revoke_all",
 ];
-/// A setting and a line of the server's log carry the same prefix.
-const NO_ACTS: [&str; 2] = ["auth.idle_timeout_minutes", "auth.jwt.unknown_kid"];
+/// A setting, a line of the server's log and the name a refused try gives its door carry the same prefix.
+const NO_ACTS: [&str; 3] = [
+    "auth.credential_reset",
+    "auth.idle_timeout_minutes",
+    "auth.jwt.unknown_kid",
+];
 
 fn acts(folder: &Path, found: &mut BTreeSet<String>) {
     for entry in std::fs::read_dir(folder).unwrap() {
