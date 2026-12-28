@@ -2,10 +2,7 @@
 //! The erasure receipt retains the target identity after the tenant is gone.
 use aws_lc_rs::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
-use time::{
-    Date, OffsetDateTime,
-    macros::{offset, time},
-};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
@@ -74,46 +71,9 @@ pub struct TenantEraseRead {
     pub cooling_hours: i64,
 }
 
-/// The nightly release, 03:00 to 06:00 in Korea, gives up when it waits for a lock, and an erasure holds
-/// many of them for up to half an hour: one that would meet it starts after it.
-#[must_use]
-pub fn erasure_start(at: OffsetDateTime) -> OffsetDateTime {
-    let local = at.to_offset(offset!(+9));
-    if (time!(2:30)..time!(6:00)).contains(&local.time()) {
-        local.replace_time(time!(6:00))
-    } else {
-        at
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use time::macros::datetime;
-
-    #[test]
-    fn an_erasure_keeps_clear_of_the_nightly_release() {
-        for (due, start) in [
-            (
-                datetime!(2026-12-28 02:29:59 +9),
-                datetime!(2026-12-28 02:29:59 +9),
-            ),
-            (
-                datetime!(2026-12-28 02:30 +9),
-                datetime!(2026-12-28 06:00 +9),
-            ),
-            (
-                datetime!(2026-12-27 20:59:59 UTC),
-                datetime!(2026-12-28 06:00 +9),
-            ),
-            (
-                datetime!(2026-12-28 06:00 +9),
-                datetime!(2026-12-28 06:00 +9),
-            ),
-        ] {
-            assert_eq!(erasure_start(due), start);
-        }
-    }
 
     #[test]
     fn payload_hash_matches_sha256_vector() {

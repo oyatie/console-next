@@ -71,6 +71,11 @@ async fn a_hold_or_a_kept_record_makes_an_approved_erasure_wait_and_is_named(own
     assert_eq!(overdue(&h).await, Vec::<Uuid>::new());
     sqlx::query("SELECT audit_legal_hold_release($1,'closed',$2,repeat('c',32)::char(32),repeat('d',16)::char(16),now())")
         .bind(hold).bind(admin.as_uuid()).execute(&owner).await.unwrap();
+    assert_eq!(
+        overdue(&h).await,
+        Vec::<Uuid>::new(),
+        "the hour counts from the end of the hold"
+    );
 
     let until = OffsetDateTime::now_utc().date() + Duration::days(30);
     let mut tx = owner.begin().await.unwrap();
@@ -80,7 +85,7 @@ async fn a_hold_or_a_kept_record_makes_an_approved_erasure_wait_and_is_named(own
         .await
         .unwrap();
     sqlx::query("INSERT INTO object_lifecycles (org_id, object_type, object_id, current_state, retention_until)
-                 VALUES ($1, 'support_ticket', gen_random_uuid(), 'CLOSED', $2)")
+                 VALUES ($1, 'support_ticket', gen_random_uuid(), 'closed', $2)")
         .bind(org)
         .bind(until)
         .execute(&mut *tx)
@@ -104,6 +109,27 @@ async fn a_hold_or_a_kept_record_makes_an_approved_erasure_wait_and_is_named(own
     .await
     .unwrap();
     assert_eq!(run_due(&h).await, 1, "it runs as soon as nothing is kept");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn no_erasure_starts_while_production_may_change_its_release(owner: PgPool) {
+    for (due, start) in [
+        ("2026-12-28 23:29:59+09", "2026-12-28 23:29:59+09"),
+        ("2026-12-28 23:30:00+09", "2026-12-29 06:00:00+09"),
+        ("2026-12-29 00:20:00+09", "2026-12-29 06:00:00+09"),
+        ("2026-12-28 20:59:59+00", "2026-12-29 06:00:00+09"),
+        ("2026-12-29 06:00:00+09", "2026-12-29 06:00:00+09"),
+    ] {
+        let moved: bool = sqlx::query_scalar(
+            "SELECT platform_erasure_start($1::text::timestamptz) = $2::text::timestamptz",
+        )
+        .bind(due)
+        .bind(start)
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+        assert!(moved, "{due}");
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -149,7 +175,19 @@ async fn a_large_company_may_take_longer_than_the_command_role_allows(owner: PgP
         .connect_with(owner.connect_options().as_ref().clone())
         .await
         .unwrap();
-    let erased = PlatformProvisioner::run_due_tenant_erases(&limited).await;
+    // Signing in and confirming with a passkey take this lock on the account.
+    let operator_signs_in = async {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        sqlx::query("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE NOWAIT")
+            .bind(admin.as_uuid())
+            .execute(&owner)
+            .await
+    };
+    let (erased, signed_in) = tokio::join!(
+        PlatformProvisioner::run_due_tenant_erases(&limited),
+        operator_signs_in
+    );
+    signed_in.expect("an operator can sign in while an erasure runs");
     assert_eq!(erased.unwrap(), 1);
     assert!(!org_exists(&owner, org).await);
     let after: (String, String) = sqlx::query_as(

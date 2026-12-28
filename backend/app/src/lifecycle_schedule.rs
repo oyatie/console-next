@@ -167,13 +167,11 @@ pub fn spawn(
                     if worker {
                         // A large company takes minutes, and the other customers' steps do not wait for it.
                         if erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
-                            let now = time::OffsetDateTime::now_utc();
                             // A server on a test date has no nightly release to keep clear of.
-                            let may_start = today_file.is_some()
-                                || console_platform_provisioning::erasure_start(now) == now;
-                            let (pool, force_pool) = (pool.clone(), force_pool.clone().filter(|_| may_start));
+                            let any_hour = today_file.is_some();
+                            let (pool, force_pool) = (pool.clone(), force_pool.clone());
                             erasure = Some(tokio::spawn(async move {
-                                run_tenant_erase_tick(&pool, force_pool.as_ref()).await;
+                                run_tenant_erase_tick(&pool, force_pool.as_ref(), any_hour).await;
                             }));
                         }
                         if let Some(targets) = &s3_purge_targets {

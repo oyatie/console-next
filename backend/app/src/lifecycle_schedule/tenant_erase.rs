@@ -2,8 +2,18 @@
 //! The erasure step of the tick: one due company, what is overdue, and the unsent proofs.
 use console_platform_provisioning::PlatformProvisioner;
 
-pub(super) async fn run_tenant_erase_tick(pool: &sqlx::PgPool, force_pool: Option<&sqlx::PgPool>) {
-    if let Some(force_pool) = force_pool {
+pub(super) async fn run_tenant_erase_tick(
+    pool: &sqlx::PgPool,
+    force_pool: Option<&sqlx::PgPool>,
+    any_hour: bool,
+) {
+    if let Some(force_pool) = force_pool
+        && (any_hour
+            || matches!(
+                PlatformProvisioner::erasure_may_start(force_pool).await,
+                Ok(true)
+            ))
+    {
         match PlatformProvisioner::run_due_tenant_erases(force_pool).await {
             Ok(erased) => {
                 metrics::counter!("console_platform_tenant_erase_total", "action" => "run")

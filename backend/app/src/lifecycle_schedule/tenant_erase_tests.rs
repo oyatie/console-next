@@ -48,7 +48,7 @@ async fn idle_worker_recovers_distinct_organizations_with_the_same_ledger_sequen
         );
         if organizations.is_empty() {
             let _guard = tracing::subscriber::set_default(subscriber());
-            super::run_tenant_erase_tick(&rt, Some(&force)).await;
+            super::run_tenant_erase_tick(&rt, Some(&force), true).await;
             assert_eq!(receipt_count().await.unwrap(), 1);
         }
         organizations.push(org);
@@ -71,13 +71,13 @@ async fn idle_worker_recovers_distinct_organizations_with_the_same_ledger_sequen
 
     {
         let _off = tracing::subscriber::set_default(tracing::subscriber::NoSubscriber::default());
-        super::run_tenant_erase_tick(&rt, Some(&force)).await;
+        super::run_tenant_erase_tick(&rt, Some(&force), true).await;
         assert_eq!(receipt_count().await.unwrap(), 1);
     }
     // A restarted worker can emit pending receipts without force credentials.
     let _guard = tracing::subscriber::set_default(subscriber());
     let restarted = runtime_role_pool(&owner).await;
-    super::run_tenant_erase_tick(&restarted, None).await;
+    super::run_tenant_erase_tick(&restarted, None, true).await;
     assert_eq!(receipt_count().await.unwrap(), 2);
     assert_eq!(
         PlatformProvisioner::emit_pending_erase_witnesses(&restarted)
@@ -96,10 +96,10 @@ async fn an_erasure_that_does_not_happen_raises_the_overdue_gauge(owner: PgPool)
     let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
     let _local = metrics::set_default_local_recorder(&recorder);
     let gauge = "console_platform_tenant_erase_overdue";
-    super::run_tenant_erase_tick(&rt, None).await;
+    super::run_tenant_erase_tick(&rt, None, true).await;
     assert!(recorder.handle().render().contains(&format!("{gauge} 0")));
     // Due since yesterday, and no worker that could run it.
     governed_erase::due(&owner, org, *approver.as_uuid()).await;
-    super::run_tenant_erase_tick(&rt, None).await;
+    super::run_tenant_erase_tick(&rt, None, true).await;
     assert!(recorder.handle().render().contains(&format!("{gauge} 1")));
 }

@@ -3,7 +3,7 @@
 use super::ops_recovery_store::arm;
 use crate::{
     OpsRecoveryActor, OverdueTenantErase, PlatformProvisioner, ProvisioningError,
-    TenantEraseCommand as Command, TenantEraseRead, TenantEraseRequest, erasure_start,
+    TenantEraseCommand as Command, TenantEraseRead, TenantEraseRequest,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_platform_db::{insert_audit_event, settings_read::resolve_in_tx};
@@ -188,8 +188,8 @@ impl PlatformProvisioner {
                         return Err(ProvisioningError::TenantErase("erase_same_operator"));
                     }
                     let hours = cooling(tx, now).await?;
-                    sqlx::query("UPDATE tenant_erase_requests SET approved_by=$2,approved_at=$3,cooling_until=$4,approve_assertion=$5 WHERE id=$1")
-                        .bind(id).bind(actor.user.as_uuid()).bind(now).bind(erasure_start(now+Duration::hours(hours))).bind(actor.assertion).execute(tx.as_mut()).await?;
+                    sqlx::query("UPDATE tenant_erase_requests SET approved_by=$2,approved_at=$3,cooling_until=platform_erasure_start($4),approve_assertion=$5 WHERE id=$1")
+                        .bind(id).bind(actor.user.as_uuid()).bind(now).bind(now+Duration::hours(hours)).bind(actor.assertion).execute(tx.as_mut()).await?;
                 } else {
                     sqlx::query("UPDATE tenant_erase_requests SET cancelled_by=$2,cancelled_at=$3 WHERE id=$1")
                         .bind(id).bind(actor.user.as_uuid()).bind(now).execute(tx.as_mut()).await?;
@@ -225,6 +225,15 @@ impl PlatformProvisioner {
             .await?;
         tx.commit().await?;
         Ok(overdue)
+    }
+    /// Whether an erasure that starts now ends before production changes its release.
+    pub async fn erasure_may_start(pool: &PgPool) -> Result<bool, ProvisioningError> {
+        Ok(
+            sqlx::query_scalar("SELECT platform_erasure_start(now()) = now()")
+                // rls-arming: ok a question about the clock, no table is read.
+                .fetch_one(pool)
+                .await?,
+        )
     }
     /// The command-role worker claims one due company, then erases it in a transaction with its own limits.
     pub async fn run_due_tenant_erases(pool: &PgPool) -> Result<i64, ProvisioningError> {

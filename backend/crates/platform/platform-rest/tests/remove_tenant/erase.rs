@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
-use console_platform_provisioning::erasure_start;
 use console_platform_test_support::governed_erase;
 pub(super) use governed_erase::due;
 
@@ -102,16 +101,14 @@ async fn erasure_requires_two_bound_operators_and_waits_for_cooling(owner: PgPoo
     assert_eq!(status, StatusCode::OK, "{body}");
     let answered = due_erase::failure(&h, org).await;
     assert_eq!(answered, None, "a new approval leaves no old failure");
-    let (approved_at, cooling_until): (OffsetDateTime, OffsetDateTime) =
-        sqlx::query_as("SELECT approved_at,cooling_until FROM tenant_erase_requests WHERE id=$1")
-            .bind(id)
-            .fetch_one(&owner)
-            .await
-            .unwrap();
-    assert_eq!(
-        cooling_until,
-        erasure_start(approved_at + Duration::hours(24))
-    );
+    let waits_a_day: bool = sqlx::query_scalar(
+        "SELECT cooling_until=platform_erasure_start(approved_at+interval '24 hours') FROM tenant_erase_requests WHERE id=$1",
+    )
+    .bind(id)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert!(waits_a_day);
     assert!(body["cooling_until"].is_string());
     let provisioner = PlatformProvisioner::new(Duration::minutes(15));
     assert_eq!(

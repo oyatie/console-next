@@ -338,16 +338,46 @@ GRANT EXECUTE ON FUNCTION platform_run_tenant_erase(UUID) TO console_platform_fo
 CREATE OR REPLACE FUNCTION platform_run_due_tenant_erases() RETURNS BIGINT
 LANGUAGE sql SECURITY DEFINER SET search_path=public,pg_temp AS 'SELECT 0::bigint';
 
--- What a person has to look at: a due erasure that failed or has not run within the hour, and one
--- whose approval was taken back. While the company's records are preserved, nothing is late.
+-- The two operators only have to stay. Held any harder, neither could sign in or confirm anything for
+-- the minutes an erasure takes.
+DO $$
+DECLARE
+    patched TEXT := replace(pg_get_functiondef(
+        'platform_force_remove_organization_command(uuid,uuid,character,character,timestamptz)'::regprocedure),
+        'ORDER BY id FOR NO KEY UPDATE', 'ORDER BY id FOR KEY SHARE');
+BEGIN
+    IF patched NOT LIKE '%FOR KEY SHARE%' THEN
+        RAISE EXCEPTION 'the removal command holds no operators';
+    END IF;
+    EXECUTE patched;
+END $$;
+
+-- Production changes its release between midnight and 06:00 in Korea and gives up when it waits for a
+-- lock. An erasure holds locks on nearly every table for up to half an hour, so none starts from 23:30 on.
+CREATE FUNCTION platform_erasure_start(p_at TIMESTAMPTZ) RETURNS TIMESTAMPTZ
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
+    SELECT CASE WHEN local::time < '06:30' THEN (local::date + time '06:00') AT TIME ZONE 'Asia/Seoul' ELSE p_at END
+      FROM (SELECT p_at AT TIME ZONE 'Asia/Seoul' + interval '30 minutes') AS shifted(local)
+$$;
+REVOKE ALL ON FUNCTION platform_erasure_start(TIMESTAMPTZ) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform_erasure_start(TIMESTAMPTZ) TO console_rt, console_platform_force_cmd;
+
+-- What a person has to look at: a due erasure that failed or has not run an hour after it could, and one
+-- whose approval was taken back. While the company's records are preserved, nothing is late; what kept
+-- them ends when a hold is released or with the last day of a support record.
 CREATE FUNCTION platform_organization_erase_notice(p_id UUID) RETURNS TABLE(erase_notice TEXT, erase_notice_since TIMESTAMPTZ)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp ROWS 1 AS $$
-    SELECT CASE WHEN approved_by IS NULL THEN 'RECONFIRM' ELSE 'OVERDUE' END, COALESCE(cooling_until,failed_at)
-    FROM tenant_erase_requests
-    WHERE target_org_id=p_id AND cancelled_at IS NULL AND erased_at IS NULL
-      AND (((failed_at>=cooling_until OR cooling_until<statement_timestamp()-interval '1 hour')
+    SELECT CASE WHEN approved_by IS NULL THEN 'RECONFIRM' ELSE 'OVERDUE' END, COALESCE(due,failed_at)
+    FROM (SELECT approved_by,failed_at,failure,cooling_until,
+            CASE WHEN approved_by IS NOT NULL THEN GREATEST(cooling_until,
+                (SELECT max(released_at) FROM docs_evidence_legal_holds WHERE org_id=p_id),
+                (SELECT max(retention_until)::timestamp AT TIME ZONE 'Asia/Seoul' FROM object_lifecycles
+                  WHERE org_id=p_id AND object_type='support_ticket')) END AS due
+        FROM tenant_erase_requests WHERE target_org_id=p_id AND cancelled_at IS NULL AND erased_at IS NULL) r
+    WHERE ((failed_at>=cooling_until
+            OR platform_erasure_start(platform_erasure_start(due)+interval '1 hour')<statement_timestamp())
             AND NOT EXISTS (SELECT 1 FROM platform_tenant_preservation(p_id)))
-        OR (approved_by IS NULL AND failure='approval_withdrawn'))
+        OR (approved_by IS NULL AND failure='approval_withdrawn')
 $$;
 REVOKE ALL ON FUNCTION platform_organization_erase_notice(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform_organization_erase_notice(UUID) TO console_rt;
