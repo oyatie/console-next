@@ -163,23 +163,19 @@ async fn the_reason_for_leaving_reaches_only_who_has_a_part_in_the_exit(pool: Pg
     }
 }
 
-/// Nobody is shown the reason of their own exit: whoever confirms it leaves standing what was reported.
+/// The only administrator of a company confirms their own exit and is not shown its reason: what was reported stays.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_reason_nobody_was_shown_is_not_replaced(pool: PgPool) {
-    let lines = json!([{ "domain": "hr_basic", "levels": ["view"] }, { "domain": "exit", "levels": ["edit"] }]);
-    let mut w = world::world_with_lines(pool, lines).await;
-    let (a1, dept) = (w.a1.clone(), w.dept_x.clone());
-    let exit = json!({ "employee_id": a1, "effective_exit_date": support::today_kst(),
+    let w = world::world(pool).await;
+    let last_day = (time::OffsetDateTime::now_utc() + time::Duration::days(20)).date();
+    let exit = json!({ "employee_id": w.a1, "effective_exit_date": last_day.to_string(),
                        "site_manager_note": NOTE, "exit_reason_code": CODE });
     let case = w.ok("POST", "/api/v1/hr/exit-cases", exit).await;
-    let confirm = format!(
-        "/api/v1/hr/exit-cases/{}/confirm",
-        case["id"].as_str().unwrap()
-    );
-    let leaver = w.holder("DEPARTMENT", Some(&dept)).await;
+    let case = case["id"].as_str().unwrap();
+    let confirm = format!("/api/v1/hr/exit-cases/{case}/confirm");
     sqlx::query("UPDATE users SET employee_id = $2::uuid WHERE id = $1")
-        .bind(leaver.user.as_uuid())
-        .bind(&a1)
+        .bind(w.ops.user.as_uuid())
+        .bind(&w.a1)
         .execute(&w.pool)
         .await
         .unwrap();
@@ -189,21 +185,22 @@ async fn a_reason_nobody_was_shown_is_not_replaced(pool: PgPool) {
     // Not the reported one either: whoever may not read it does not find it by trying.
     for reason in ["PERSONAL", CODE] {
         let named = json!({ "signoffs": &acks, "exit_reason_code": reason });
-        let (status, body) = leaver.call("POST", &confirm, Some(named)).await;
+        let (status, body) = w.ops.call("POST", &confirm, Some(named)).await;
         assert_eq!(
             (status, body["error"]["code"].as_str()),
             (StatusCode::CONFLICT, Some("exit_reason_reported")),
             "{body}"
         );
     }
-    let (status, body) = leaver
-        .call("POST", &confirm, Some(json!({ "signoffs": acks })))
-        .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["reason_withheld"], true);
-    let kept = confirm.replace("/confirm", "");
-    let (_, kept) = w.ops.call("GET", &kept, None).await;
-    assert_eq!(kept["exit_reason_code"], CODE);
+    let body = w.ok("POST", &confirm, json!({ "signoffs": acks })).await;
+    assert_eq!(body["reason_withheld"], true, "{body}");
+    let kept: String =
+        sqlx::query_scalar("SELECT exit_reason_code FROM employee_exit_cases WHERE id = $1::uuid")
+            .bind(case)
+            .fetch_one(&w.pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, CODE);
 }
 
 /// Nobody has recorded a reason: whoever confirms is told so, shown reasons or not, and brings one.
