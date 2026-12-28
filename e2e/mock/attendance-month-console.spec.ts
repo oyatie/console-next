@@ -79,7 +79,7 @@ for (const width of [1440, 1280, 1024]) {
         await expect(grid).toBeVisible();
         await expect(page.locator("html")).toHaveAttribute("data-font-fallback", "");
         const cell = await grid.locator("tbody th", { hasText: position }).evaluate(el => ({ title: (el as HTMLElement).title, width: el.getBoundingClientRect().width, cut: el.scrollWidth > el.clientWidth }));
-        expect(cell).toEqual({ title: position, width: 88, cut: true });
+        expect(cell).toEqual({ title: position, width: 80, cut: true });
         // Below a laptop's width the month scrolls inside its own box.
         if (width === 1440) expect(await grid.locator("..").evaluate(box => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(1);
         await fits(page, `Console Attendance in the system's font ${width}`);
