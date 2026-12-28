@@ -15342,7 +15342,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description One workplace's worker register on a date, by employee number; after is the last row's employee_id. */
         get: operations["readWorkerRegister"];
         put?: never;
         post?: never;
@@ -37222,8 +37221,6 @@ export interface components {
             /** Format: uuid */
             workplace_id: string;
             workplace_name: string;
-            /** @description The departments the caller's range ends at within this workplace; absent when it covers the whole workplace */
-            departments?: string[];
             headers: string[];
             /** Format: int64 */
             total: number;

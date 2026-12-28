@@ -4,7 +4,7 @@
 mod support;
 #[path = "statutory/world.rs"]
 mod world;
-use console_hr_adapter_postgres::statutory::{RegisterExport, RegisterPage};
+use console_hr_adapter_postgres::statutory::RegisterPage;
 use console_kernel_core::{BranchScope, OrgId};
 use console_platform_authz::{
     Feature, Principal, Role,
@@ -15,7 +15,7 @@ use sqlx::PgPool;
 use std::collections::BTreeSet;
 use support::principal;
 use uuid::Uuid;
-use world::{World, plant, register, world};
+use world::{World, file, plant, register, world};
 
 /// One more person of the world's workplace; an empty `number` is none.
 async fn colleague(pool: &PgPool, w: &World, number: &str) -> Uuid {
@@ -43,11 +43,8 @@ async fn colleague(pool: &PgPool, w: &World, number: &str) -> Uuid {
     id
 }
 
-async fn printed(w: &World, p: Principal) -> Value {
-    let export = RegisterExport {
-        format: "pdf".into(),
-        export_purpose: Some("AUTHORITY_SUBMISSION".into()),
-    };
+async fn printed(pool: &PgPool, w: &World, p: Principal) -> Value {
+    let export = file(pool, w, &p, "pdf", "AUTHORITY_SUBMISSION").await;
     let file = w
         .tenant
         .hr
@@ -82,7 +79,7 @@ async fn the_register_comes_by_employee_number_on_every_page_and_in_the_file(poo
     assert_eq!(order, ["2", "10"]);
     assert_eq!(last.last().unwrap(), "");
     assert_eq!(last.len(), 3);
-    let numbers: Vec<_> = printed(&w, p).await["items"]
+    let numbers: Vec<_> = printed(&pool, &w, p).await["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -252,12 +249,12 @@ async fn a_register_that_ends_at_a_department_says_so(pool: PgPool) {
                 .to_vec(),
         )
     };
-    let (read, file) = (Feature::EmployeeDirectoryManage, Feature::ExcelDownload);
+    let (read, download) = (Feature::EmployeeDirectoryManage, Feature::ExcelDownload);
     let whole = holder([
         (read, NodeKind::Workplace, w.site),
-        (file, NodeKind::Workplace, w.site),
+        (download, NodeKind::Workplace, w.site),
     ]);
-    let page = printed(&w, whole).await;
+    let page = printed(&pool, &w, whole).await;
     assert_eq!(
         (page["total"].as_i64(), page.get("departments")),
         (Some(2), None)
@@ -265,7 +262,7 @@ async fn a_register_that_ends_at_a_department_says_so(pool: PgPool) {
 
     let part = holder([
         (read, NodeKind::Department, above),
-        (file, NodeKind::Department, below),
+        (download, NodeKind::Department, below),
     ]);
     let query = register(w.site, "2026-09-02");
     let page = w
@@ -279,13 +276,10 @@ async fn a_register_that_ends_at_a_department_says_so(pool: PgPool) {
         (2, vec!["Administration".into()])
     );
     // The file reaches only as far as both rights do.
-    let page = printed(&w, part.clone()).await;
+    let page = printed(&pool, &w, part.clone()).await;
     assert_eq!(page["total"], 1);
     assert_eq!(page["departments"], serde_json::json!(["Payroll desk"]));
-    let export = RegisterExport {
-        format: "xlsx".into(),
-        export_purpose: Some("AUTHORITY_SUBMISSION".into()),
-    };
+    let export = file(&pool, &w, &part, "xlsx", "AUTHORITY_SUBMISSION").await;
     let book = w
         .tenant
         .hr

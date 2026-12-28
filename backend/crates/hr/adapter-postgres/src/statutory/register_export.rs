@@ -1,4 +1,5 @@
-use super::register::RegisterQuery;
+use super::register::{RegisterDownload, RegisterQuery};
+use crate::file_passkey::FilePasskey;
 use crate::{HrError, HrService};
 use console_hr_domain::import::grid::column_letter;
 use console_hr_domain::register::only_label;
@@ -9,10 +10,12 @@ use serde::Deserialize;
 const XLSX_FILE: &str = "worker-register.xlsx";
 const PRINT_FILE: &str = "worker-register.json";
 
-#[derive(Debug, Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct RegisterExport {
     pub format: String,
     pub export_purpose: Option<String>,
+    #[serde(skip)]
+    pub passkey: FilePasskey,
 }
 
 #[derive(Debug)]
@@ -34,10 +37,13 @@ impl HrService {
             "pdf" => PRINT_FILE,
             _ => return Err(HrError::validation("format must be xlsx or pdf")),
         };
-        let purpose = export.export_purpose.unwrap_or_default();
-        let page = self
-            .register_read(principal, query, Some((purpose, filename)))
-            .await?;
+        let download = RegisterDownload {
+            purpose: export.export_purpose.unwrap_or_default(),
+            format: export.format,
+            filename,
+            passkey: export.passkey,
+        };
+        let page = self.register_read(principal, query, Some(download)).await?;
         if filename == PRINT_FILE {
             return Ok(RegisterFile {
                 bytes: serde_json::to_vec(&page)

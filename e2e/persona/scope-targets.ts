@@ -66,7 +66,7 @@ export function scopeOf(world: World, who: "B" | "Bdept") {
     { name: "directory search for an out-of-scope number", url: `/api/v1/directory/people?${new URLSearchParams({ search: target["out-other"].number })}` },
     { name: "to-do band", url: "/api/v1/me/action-inbox" },
     { name: "roster export", url: "/api/v1/employees/export.csv?export_purpose=INTERNAL_REVIEW" },
-    { name: "worker register export, own workplace", url: register(workplace.id) },
+    { name: "worker register, own workplace", url: register(workplace.id).replace("/export?", "?") },
     { name: "worker register export, another workplace", url: register(outPlace.id), out: true },
     { name: "out-of-scope person by id", url: `/api/v1/employees/${target["out-sibling"].id}`, out: true, record: true },
     { name: "out-of-scope person in another entity by id", url: `/api/v1/employees/${target["out-other"].id}`, out: true, record: true },
