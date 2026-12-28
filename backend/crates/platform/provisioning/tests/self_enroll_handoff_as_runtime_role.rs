@@ -353,7 +353,7 @@ async fn expired_handoff_does_not_redeem(owner_pool: PgPool) {
         )
         .await;
     assert!(
-        matches!(result, Err(ProvisioningError::InvalidBootstrapCredential)),
+        matches!(result, Err(ProvisioningError::ExpiredBootstrapCredential)),
         "an expired handoff must not redeem, got {result:?}"
     );
 }
