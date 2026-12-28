@@ -21,11 +21,12 @@ pub(super) async fn lock_calculation_lines(
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
                   AND l.employer_assessment_month=date_trunc('month',r.period_end)::date,false) AS matches_insurance, \
                 (SELECT w.figures FROM payroll_wage_sources w WHERE w.org_id=l.org_id \
-                 AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1) AS wage_source, ",
-        not_insured::said_by_a_date!(),
-        " AS no_pension \
-         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id WHERE l.run_id = $1 AND calculation_status <> 'VOID' \
-         ORDER BY employee_company, employee_display_name, id FOR UPDATE",
+                 AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1) AS wage_source, \
+                dated.* \
+         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id CROSS JOIN LATERAL ",
+        not_insured::said_by_the_dates!(),
+        " dated WHERE l.run_id = $1 AND calculation_status <> 'VOID' \
+         ORDER BY employee_company, employee_display_name, id FOR UPDATE OF l, r",
     ))
     .bind(run_id)
     .fetch_all(tx.as_mut())

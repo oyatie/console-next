@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::{
-    EffectivePeriod, Instrument, MonthlyBaseLimit, MonthlyPremiumClamp,
-    national_pension_base_limits, statutory_instruments_retrieved_on,
+    ContributionCode, EffectivePeriod, Instrument, MonthlyBaseLimit, MonthlyPremiumClamp,
+    StatutoryRate, contribution_rate_on, national_pension_base_limits,
+    statutory_component::statutory_component, statutory_instruments_retrieved_on,
 };
 use console_kernel_core::KernelError;
 use time::{Date, macros::date};
@@ -112,6 +113,25 @@ pub(super) fn national_pension_basis(
         Some(0) => 0,
         declared => national_pension_standard_income(declared.unwrap_or(remuneration_won), limit),
     }
+}
+
+/// The pension of somebody who goes on of their own will after 60. Nobody pays half of it for them, so it is the whole
+/// rate at once, twice the half on file, cut to 10 won (National Pension Act art. 88(4) and 117).
+pub fn whole_national_pension_won(
+    declared_won: Option<i64>,
+    remuneration_won: i64,
+    day: Date,
+) -> Result<i64, KernelError> {
+    let half = contribution_rate_on(ContributionCode::NationalPension, day)?;
+    let whole = StatutoryRate {
+        rate_num: 2 * half.rate_num,
+        ..half
+    };
+    let limit = national_pension_limit_on(day)?;
+    let basis_won = national_pension_basis(declared_won, remuneration_won, limit);
+    statutory_component(day, whole, "", Some(basis_won))?
+        .employee_won
+        .ok_or_else(|| KernelError::internal("the whole pension has no rounding rule"))
 }
 
 /// The monthly income from which somebody under 60 hours a month is insured all the same: the amount the minister

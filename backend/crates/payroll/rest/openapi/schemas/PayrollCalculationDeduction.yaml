@@ -24,6 +24,18 @@ properties:
     type: string
   none_because:
     type: string
-    x-extensible-enum: [NEXT_MONTH, OVER_60]
-    description: On a NATIONAL_PENSION of 0, the reason a date on file gives. NEXT_MONTH, hired after the 1st and so
-      insured from the next month on; OVER_60, the 60th birthday was in an earlier month.
+    x-extensible-enum: [NEXT_MONTH, OTHER_EMPLOYER, LEFT, UNDER_A_MONTH, OVER_60]
+    description: The reason the dates on file give for taking nothing. The month's pension, health and long-term care
+      premiums are owed by who employed the person on the 1st, so NEXT_MONTH, hired after it; OTHER_EMPLOYER, moved
+      within the group after it; LEFT, left in an earlier month. On NATIONAL_PENSION alone UNDER_A_MONTH, hired on the
+      1st and left before the last day, and OVER_60, 60 in an earlier month.
+  by_wish:
+    type: string
+    x-extensible-enum: [FIRST_MONTH, AFTER_60]
+    description: On NATIONAL_PENSION, that it is not owed and taken because the person asked to pay it. AFTER_60 is the
+      whole premium, which nobody shares.
+  continues_won:
+    type: integer
+    format: int64
+    description: On NATIONAL_PENSION, what somebody over 60 pays if they go on, while nobody has said whether they do and
+      their pay states a pension base or they went on until 65. The run asks then, and nothing is taken.

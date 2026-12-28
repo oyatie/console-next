@@ -196,6 +196,7 @@ test("December's work paid in January shows December's premium rates and January
   const none = shown([], { ...paid, deductions: [{ code: "NATIONAL_PENSION", label_ko: "", source_url: "", amount_won: 0, none_because: "NEXT_MONTH" }] });
   expect(none).toContain(t("payrollRun.exceptions.pensionReason.NEXT_MONTH"));
   expect(none).not.toContain(t("payroll.run.rateNote.taxable", { rate: "4.75" }));
+  expect(none).not.toContain(t("payrollRun.pension.firstMonth"));
   // A table held back on the pay date explains no tax, whatever December's was.
   expect(shown([{ ...of2026, ...table }, { ...of2027, ...table, status: "HELD" }])).not.toContain(t("payroll.run.rateNote.simplifiedTax"));
 });

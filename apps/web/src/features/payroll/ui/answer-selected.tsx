@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { t } from "@console/i18n";
 import { Button, Check } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
@@ -8,10 +8,12 @@ import { UninsuredAnswer } from "./uninsured-answer";
 import s from "./payroll-console.module.css";
 
 /** One answer for the page's questions of one kind. The reason stays for the next page. */
-export function AnswerSelected({ label, uninsured, keep = 0, onKeep, open, selected, changed, onSelect, pending, onAnswer }: {
+export function AnswerSelected({ label, uninsured, own, keep = 0, onKeep, open, selected, changed, onSelect, pending, onAnswer }: {
   label: string;
   /** Why no pension is taken is one of a list. */
   uninsured?: boolean;
+  /** The answers of a question that is not confirmed or held back. */
+  own?: ReactNode;
   /** How many are answered as the year before, and the press that does it. */
   keep?: number;
   onKeep?: () => void;
@@ -33,7 +35,7 @@ export function AnswerSelected({ label, uninsured, keep = 0, onKeep, open, selec
           <Button size="sm" variant="primary" disabled={pending} onClick={onKeep}>{t("payrollRun.exceptions.keepReasons", { count: keep })}</Button>
         </div>}
         {changed.length > 0 && <div role="status">{t("payrollRun.exceptions.changedSelected", { names: changed.join(", ") })}</div>}
-        {count > 0 && (uninsured ? <div className={s.headActions}><UninsuredAnswer count={count} blocked={pending} onAnswer={why => onAnswer("CONFIRM", why)} /></div> : (
+        {own ? <div className={s.headActions}>{own}</div> : count > 0 && (uninsured ? <div className={s.headActions}><UninsuredAnswer count={count} blocked={pending} onAnswer={why => onAnswer("CONFIRM", why)} /></div> : (
           <>
             <Field label={t("payrollRun.exceptions.reason")} required={null}>
               {props => <TextInput {...props} value={reason} onChange={event => setReason(event.target.value)} />}
