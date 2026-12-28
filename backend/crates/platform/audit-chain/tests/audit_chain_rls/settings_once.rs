@@ -78,3 +78,26 @@ async fn a_short_row_is_emptied_like_any_other(owner: PgPool) {
     assert!(!c.whole(id).await);
     assert_eq!(c.verdict().await, ChainReportKind::Ok);
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_running_worker_leaves_the_set_the_next_release_asks_for(owner: PgPool) {
+    let c = Company::new(owner).await;
+    let stored = "SELECT array_agg((SELECT count(*) FROM jsonb_object_keys(versions))) FROM audit_setting_sets";
+    let worker = console_platform_audit_chain::spawn(c.rt.clone(), None);
+    let mut sizes = None;
+    for _ in 0..100 {
+        sizes = sqlx::query_scalar::<_, Option<Vec<i64>>>(stored)
+            .fetch_one(&c.owner)
+            .await
+            .unwrap();
+        if sizes.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    worker.shutdown();
+    assert!(
+        matches!(sizes.as_deref(), Some([versions]) if *versions > 100),
+        "{sizes:?}"
+    );
+}

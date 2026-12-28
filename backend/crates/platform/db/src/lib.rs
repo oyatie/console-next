@@ -50,6 +50,7 @@ mod tenant_keys_rotation;
 mod tenant_keys_sql;
 pub mod versioning;
 
+pub use audit_snapshot::store_default_settings;
 pub use audit_tx::{
     SubjectAuthzFreshness, insert_audit_event, read_subject_authz_freshness, with_audit,
     with_audited_snapshot, with_audits, with_org_conn, with_org_rollback, with_org_snapshot,
