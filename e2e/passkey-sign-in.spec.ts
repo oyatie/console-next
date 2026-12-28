@@ -53,7 +53,7 @@ test("a sign-in whose request went unseen is done once the shell is there", tags
   let assertions = 0;
   await page.route(finish, async route => {
     assertions++;
-    await delay(2_000);
+    await delay(6_000); // the helper must look before the shell is there, on a loaded host too
     await route.continue();
   });
   page.removeAllListeners("request"); // passkeyLogin's own ear: it arrives knowing nothing of the assertion on its way
