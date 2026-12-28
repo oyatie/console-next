@@ -111,6 +111,48 @@ async fn the_sole_holders_own_row_is_written_and_flagged(pool: PgPool) {
     assert_eq!(w.count(flagged, own).await, 1);
 }
 
+/// The register sheet is written whole or not at all, so its own row stops it, by name.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_register_sheet_with_its_authors_row_is_refused(pool: PgPool) {
+    let w = world(pool).await;
+    let (worker, own) = w.hr_worker().await;
+    let other = w.employee("Other Person").await;
+    let careers =
+        json!([{ "employer_name": "Sample Trading", "from": "2019-03", "to": "2021-12" }]);
+    let sheet = |dry_run: bool, people: &[Uuid]| {
+        let rows: Vec<_> = people
+            .iter()
+            .map(|id| json!({ "employee_id": id, "changes": { "careers": careers } }))
+            .collect();
+        serde_json::from_value(
+            json!({ "dry_run": dry_run, "reason_code": "DATA_ENTRY_ERROR", "rows": rows }),
+        )
+        .unwrap()
+    };
+    let seen =
+        w.hr.bulk_correct_register_facts(worker.clone(), sheet(true, &[own, other]))
+            .await
+            .unwrap();
+    assert!(seen.rows[0].error.as_ref().unwrap().contains("own record"));
+    assert!(seen.rows[1].error.is_none());
+    let result =
+        w.hr.bulk_correct_register_facts(worker.clone(), sheet(false, &[own, other]))
+            .await;
+    let (_, code, refusals) = refused(result);
+    assert_eq!(code, "bulk_register_facts_refused");
+    assert_eq!(refusals.as_array().unwrap().len(), 1);
+    assert_eq!(refusals[0]["employee_id"], json!(own));
+    let written = "SELECT count(*) FROM employee_corrections WHERE employee_id = $1";
+    assert_eq!(
+        (w.count(written, own).await, w.count(written, other).await),
+        (0, 0)
+    );
+    w.hr.bulk_correct_register_facts(worker, sheet(false, &[other]))
+        .await
+        .unwrap();
+    assert_eq!(w.count(written, other).await, 1);
+}
+
 /// A check made by a colleague holds nothing back for them; sent by the person themselves it writes nothing at all.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn ones_own_row_is_not_written_on_a_colleagues_check(pool: PgPool) {
