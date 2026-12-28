@@ -231,7 +231,7 @@ BEGIN
                 CASE WHEN jsonb_typeof(value) = 'string' AND key IN ('action', 'target_type', 'principal_type',
                     'export_purpose', 'reason_code', 'code', 'decision', 'outcome', 'status', 'kind', 'level',
                     'feature', 'permission', 'scope_kind', 'role_key', 'channel',
-                    'field', 'projection', 'purpose_code', 'revoked_reason', 'subject_id_kind')
+                    'field', 'projection', 'purpose_code', 'revoked_reason', 'subject_id_kind', 'attempt', 'refusal_code')
                 THEN value ELSE audit_without_text(value) END), '{}') FROM jsonb_each(p))
         WHEN 'array' THEN (SELECT COALESCE(jsonb_agg(audit_without_text(value) ORDER BY n), '[]')
                 FROM jsonb_array_elements(p) WITH ORDINALITY AS e(value, n))
