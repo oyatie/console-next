@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use console_action_inbox_application::{ActionInboxSourceItem, ActionInboxSourcePage, merge_pages};
+use console_action_inbox_application::{
+    ActionInboxSourceItem, ActionInboxSourcePage, merge_pages, urgency,
+};
 use time::{Duration, OffsetDateTime};
 
 #[test]
 fn deadline_window_comes_from_the_server() {
     let now = OffsetDateTime::UNIX_EPOCH;
     assert_eq!(
-        console_action_inbox_application::urgency(Some(now - Duration::HOUR), now, 3),
+        urgency(Some(now - Duration::HOUR), now, 3),
         ("now", "danger")
     );
     let source = ActionInboxSourcePage {
@@ -34,7 +36,7 @@ fn deadline_window_comes_from_the_server() {
     assert_eq!(far.items[0].due_tone, "neutral");
     assert_eq!(due.items[0].due_tone, "warn");
     assert_eq!(
-        console_action_inbox_application::urgency(
+        urgency(
             Some(now + Duration::days(3)),
             now,
             console_settings_domain::SettingKey::DeadlineDueSoonDays
