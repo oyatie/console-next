@@ -66,3 +66,36 @@ async fn an_owner_cannot_take_the_record_of_a_job_that_is_over(pool: PgPool) {
     }
     unchanged(&pool, actor).await;
 }
+
+/// A leaver keeps the passkeys for their own papers alone: unblocked, the login would open the whole account to them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn unblocking_the_login_of_a_leaver_ends_the_passkeys_kept_for_the_papers(pool: PgPool) {
+    let (h, actor, target, _) = super::super::fixture(&pool).await;
+    let token = h.token(actor, &["SUPER_ADMIN"], vec![]).await;
+    fresh_step_up_assertion(&h.pool, target, "Linked account").await;
+    sqlx::query("UPDATE users SET is_active = false, former_until = now() + interval '30 days' WHERE id = $1")
+        .bind(target.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let count = async |of: &'static str| -> i64 {
+        sqlx::query_scalar(of)
+            .bind(target.to_string())
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    const PASSKEYS: &str =
+        "SELECT count(*) FROM auth_webauthn_credentials WHERE user_id = $1::uuid";
+    assert_eq!(count(PASSKEYS).await, 1);
+    let uri = format!("/api/v1/users/{target}/activate");
+    let (status, body) = post(&h, &uri, &token, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        (&body["is_active"], &body["has_passkey"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(count(PASSKEYS).await, 0);
+    const ENDED: &str = "SELECT count(*) FROM audit_events WHERE action = 'auth.passkey.revoke_all' AND target_id = $1";
+    assert_eq!(count(ENDED).await, 1);
+}
