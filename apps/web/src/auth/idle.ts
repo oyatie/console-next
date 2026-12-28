@@ -34,30 +34,84 @@ export function idleCutoff(last: number | null, timeoutMs: number | null, now: n
   return now >= at ? "ended" : now >= at - lead ? at : null;
 }
 
-/** How long the server may keep a hidden page waiting before the lock takes its place; a later answer still opens it. */
+const holding = new Set<"locked" | "asking">();
+const shut = new Set<HTMLElement>();
+let left: Element | null = null;
+
+/** While there is a reason to, nothing drawn beside the lock is shown or takes a key, a letter or the focus. */
+export function holdPage(reason: "locked" | "asking", on: boolean) {
+  const { documentElement, body } = document;
+  if (on) {
+    if (!holding.size) left = document.activeElement;
+    holding.add(reason);
+    documentElement.dataset[reason] = "";
+    for (const el of body.children) if (el instanceof HTMLElement && !el.inert && !el.querySelector("[data-lock]")) {
+      el.inert = true;
+      shut.add(el);
+    }
+    return;
+  }
+  holding.delete(reason);
+  delete documentElement.dataset[reason];
+  if (holding.size) return;
+  for (const el of shut) el.inert = false;
+  shut.clear();
+  const back = left;
+  // The dialog gives the focus back only to what still had it when it opened.
+  if (back) requestAnimationFrame(() => { if (back instanceof HTMLElement && document.activeElement === body) back.focus(); });
+}
+
+/** How long a hidden page waits before it says that no answer comes, and before the server is asked again. */
 const ASK_MS = 5_000;
 const swallow = (e: KeyboardEvent) => {
   if (session.lost) return;
   e.preventDefault();
   e.stopImmediatePropagation();
 };
+const connection = () => new Promise<void>((done) => {
+  const go = () => {
+    clearTimeout(timer);
+    window.removeEventListener("online", go);
+    done();
+  };
+  const timer = setTimeout(go, ASK_MS);
+  window.addEventListener("online", go);
+});
 
-/** Hides the page first and asks the server whose it is then. Out of reach it says nothing, and the page stays shut. */
-export async function confirmSession(): Promise<boolean> {
-  const shut = () => { if (!session.lost) session.expire(IDLE_EXPIRED); };
-  document.documentElement.dataset.asking = "";
+let silent = false;
+const watchers = new Set<() => void>();
+const setSilent = (now: boolean) => {
+  silent = now;
+  watchers.forEach((watch) => watch());
+};
+/** Whether a hidden page has waited in vain so far. */
+export const noAnswer = { subscribe: (watch: () => void) => { watchers.add(watch); return () => void watchers.delete(watch); }, get: () => silent };
+
+let asking: Promise<boolean> | null = null;
+/** Hides the page first and asks the server whose it is, again and again while no answer comes. Only its own no ends the session. */
+export const confirmSession = () => (asking ??= ask().finally(() => { asking = null; }));
+
+async function ask(): Promise<boolean> {
+  holdPage("asking", true);
   window.addEventListener("keydown", swallow, true);
-  const late = setTimeout(shut, ASK_MS);
+  const late = setTimeout(setSilent, ASK_MS, true);
   try {
-    return await refresh({ resumed: true });
-  } catch {
-    shut();
-    return false;
+    for (;;) {
+      try {
+        return await refresh({ resumed: true });
+      } catch {
+        setSilent(true);
+      }
+      await connection();
+      // Ended or signed out from elsewhere meanwhile.
+      if (session.lost || !session.token) return false;
+    }
   } finally {
     clearTimeout(late);
+    setSilent(false);
     window.removeEventListener("keydown", swallow, true);
     // The lock is drawn by then.
-    requestAnimationFrame(() => { delete document.documentElement.dataset.asking; opened(); });
+    requestAnimationFrame(() => { holdPage("asking", false); opened(); });
   }
 }
 

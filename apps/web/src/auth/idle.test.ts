@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { QueryClient } from "@tanstack/react-query";
 import { api, configure, interactionHeaders, lastTouch, session } from "@console/api";
-import { ACTIVITY_REPORT_MS, idleCutoff, lastActive, watchSession } from "./idle";
+import { ACTIVITY_REPORT_MS, idleCutoff, lastActive, noAnswer, watchSession } from "./idle";
 import { registerDraft } from "../lib/react/draft-owner";
 import { draftKey, readDraft, syncDraftPrincipal } from "../lib/react/use-draft";
 import { readRecentDestinations, recordRecentDestination } from "../shell/recent-destinations";
@@ -198,7 +198,7 @@ test("a page kept for Back is hidden as it leaves, and shows again only once the
   const dataset: Record<string, string> = {};
   const reload = vi.fn();
   vi.stubGlobal("BroadcastChannel", undefined);
-  vi.stubGlobal("document", { addEventListener: vi.fn(), documentElement: { dataset } });
+  vi.stubGlobal("document", { addEventListener: vi.fn(), documentElement: { dataset }, body: { children: [] } });
   vi.stubGlobal("window", { addEventListener: (type: string, fn: (e: { persisted: boolean }) => void) => void (on[type] = fn), removeEventListener: vi.fn() });
   vi.stubGlobal("location", { reload, assign: vi.fn() });
   vi.stubGlobal("requestAnimationFrame", (fn: () => void) => fn());
@@ -216,10 +216,15 @@ test("a page kept for Back is hidden as it leaves, and shows again only once the
   await vi.waitFor(() => expect(dataset).toEqual({}));
   expect(session.lost).toBe(false);
 
+  // Out of reach: shut, never shown, and nobody is signed out. The connection brings the question back.
   answer = () => { throw new TypeError("Failed to fetch"); };
   back();
-  await vi.waitFor(() => expect(session.lost).toBe(true)); // out of reach: shut, never shown
-  session.set(pair("b1"));
+  await vi.waitFor(() => expect(noAnswer.get()).toBe(true));
+  expect([session.lost, dataset]).toEqual([false, { asking: "" }]);
+  answer = () => new Response(JSON.stringify(pair("b1")), { headers: { "content-type": "application/json" } });
+  on.online!({ persisted: false });
+  await vi.waitFor(() => expect(dataset).toEqual({}));
+  expect([session.lost, noAnswer.get()]).toEqual([false, false]);
 
   answer = () => new Response(JSON.stringify(pair("b2")), { headers: { "content-type": "application/json" } });
   back();

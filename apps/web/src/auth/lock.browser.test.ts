@@ -127,38 +127,60 @@ async function slept(offline: boolean) {
   return { asleep, note };
 }
 
-test.each(["a second later", "at the first touch"])("a machine woken without any connection is locked %s and keeps what was typed", async when => {
+const PAIR = { access_token: `h.${btoa(JSON.stringify({ sub: "user", org: "tenant" }))}.s`, token_type: "Bearer", refresh_expires_at: "2099-01-01T00:00:00Z", requires_passkey_setup: false };
+
+test.each(["a second later", "at the first touch"])("a machine woken without any connection hides %s, signs nobody out, and goes on once it is back", async when => {
   const { asleep, note } = await slept(true);
   if (when === "a second later") await asleep.clock.runFor(1_000);
   else await note.press("b");
   await asleep.clock.runFor(1_000);
-  await asleep.getByRole("dialog").waitFor();
+  await asleep.getByText(t("idle.reauth.offline")).waitFor();
   expect(await opacities(asleep)).toEqual([0, 0]);
-  expect(await note.inputValue()).toMatch(/^half a note/);
+  expect(await asleep.title()).toBe(t("app.name"));
+  const typed = await note.inputValue();
+  expect(typed).toMatch(/^half a note/);
+  await asleep.keyboard.type("zz");
+  expect(await note.inputValue()).toBe(typed);
+  expect(await asleep.getByRole("dialog").count()).toBe(0);
+  await asleep.unroute("**/*");
+  await asleep.route("**/api/v1/auth/token/refresh", route => route.fulfill({ json: PAIR }));
+  await asleep.clock.runFor(6_000);
+  await expect.poll(() => opacities(asleep)).toEqual([1, 1]);
+  expect(await asleep.getByText(t("idle.reauth.offline")).count()).toBe(0);
+  expect(await note.inputValue()).toBe(typed);
   await asleep.close();
 });
 
-test("a woken page hides before the server is asked, locks when no answer comes, and a late one opens it", async () => {
+test("a woken page hides before the server is asked, says when no answer comes, and a late one opens it", async () => {
   const { asleep, note } = await slept(false);
   let answer = () => undefined as void;
   const held = new Promise<void>(done => { answer = done; });
-  const pair = { access_token: `h.${btoa(JSON.stringify({ sub: "user", org: "tenant" }))}.s`, token_type: "Bearer", refresh_expires_at: "2099-01-01T00:00:00Z", requires_passkey_setup: false };
-  await asleep.route("**/api/v1/auth/token/refresh", async route => { await held; await route.fulfill({ json: pair }); });
+  await asleep.route("**/api/v1/auth/token/refresh", async route => { await held; await route.fulfill({ json: PAIR }); });
   await asleep.clock.runFor(1_000);
   await expect.poll(() => opacities(asleep)).toEqual([0, 0]);
-  expect(await asleep.getByRole("dialog").count()).toBe(0);
+  expect(await asleep.getByText(t("idle.reauth.offline")).count()).toBe(0);
   await asleep.keyboard.press("x");
   await asleep.clock.runFor(5_000);
-  await asleep.getByRole("dialog").waitFor();
+  await asleep.getByText(t("idle.reauth.offline")).waitFor();
   answer();
-  await expect.poll(() => asleep.getByRole("dialog").count()).toBe(0);
+  await expect.poll(() => asleep.getByText(t("idle.reauth.offline")).count()).toBe(0);
   await asleep.clock.runFor(1_000);
   await expect.poll(() => opacities(asleep)).toEqual([1, 1]);
   expect(await note.inputValue()).toBe("half a note");
   await asleep.close();
 });
 
-test("a lock whose dialog cannot be loaded says so, keeps the page, and brings the dialog once it can", async () => {
+test("a server that says no after a sleep locks the page, and only then", async () => {
+  const { asleep, note } = await slept(false);
+  await asleep.route("**/api/v1/auth/token/refresh", route => route.fulfill({ status: 401, json: { error: { code: "session_idle_expired", message: "ended" } } }));
+  await asleep.clock.runFor(2_000);
+  await asleep.getByRole("dialog").waitFor();
+  expect(await opacities(asleep)).toEqual([0, 0]);
+  expect(await note.inputValue()).toBe("half a note");
+  await asleep.close();
+});
+
+test("a lock whose dialog cannot be loaded says so, lets nothing reach the page, and brings the dialog once it can", async () => {
   const cut = await page.context().newPage();
   await cut.route("**/auth/ReAuth.tsx*", route => route.abort());
   await cut.goto(`${served.url}?screen&watch`);
@@ -167,6 +189,10 @@ test("a lock whose dialog cannot be loaded says so, keeps the page, and brings t
   await cut.evaluate(() => (window as unknown as { end: (reason: string) => void }).end("session_idle_expired"));
   await cut.getByText(t("idle.reauth.offline")).waitFor();
   expect(await opacities(cut)).toEqual([0, 0]);
+  await cut.keyboard.type("zz");
+  await cut.keyboard.press("Tab");
+  await cut.keyboard.type("zz");
+  expect(await note.inputValue()).toBe("half a note");
   await cut.screenshot({ path: resolve(".cache/lock-test/offline.png") });
   await cut.unroute("**/auth/ReAuth.tsx*");
   await cut.getByRole("dialog").waitFor({ timeout: 15_000 });

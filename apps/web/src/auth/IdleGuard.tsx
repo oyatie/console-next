@@ -9,7 +9,7 @@ import { streamReady } from "../lib/live/session-stream";
 import { get } from "../lib/query";
 import { Banner } from "../ui/banner/banner";
 import { Button } from "../ui/button/button";
-import { confirmSession, IDLE_KEY, idleCutoff, lastActive, WARN_LEAD_MS } from "./idle";
+import { confirmSession, holdPage, IDLE_KEY, idleCutoff, lastActive, noAnswer, WARN_LEAD_MS } from "./idle";
 import s from "./idle.module.css";
 
 type DialogProps = { onCodeSignIn: () => void };
@@ -20,6 +20,12 @@ const settingsRead = get("/api/v1/settings");
 
 /** Input that can move the last-input time while the warning shows (or before the first input). */
 const INPUT = ["pointerdown", "keydown", "touchstart"] as const;
+
+/** Out of reach. The title goes too: it can name the record behind, and the route names the tab again afterwards. */
+function Offline() {
+  useLayoutEffect(() => { document.title = t("app.name"); }, []);
+  return createPortal(<div><p className={s.offline} role="alert" data-lock>{t("idle.reauth.offline")}</p></div>, document.body);
+}
 
 /** The dialog, or the reason why it cannot come yet. The page is never loaded anew here: it holds what was typed. */
 function Lock(props: DialogProps) {
@@ -38,7 +44,7 @@ function Lock(props: DialogProps) {
     return () => { live = false; clearTimeout(again); };
   }, [Shown]);
   if (Shown) return <Shown {...props} />;
-  return failed && createPortal(<div><p className={s.offline} role="alert" data-lock>{t("idle.reauth.offline")}</p></div>, document.body);
+  return failed && <Offline />;
 }
 
 /**
@@ -49,12 +55,12 @@ export function IdleGuard({ onCodeSignIn, signingIn }: { onCodeSignIn: () => voi
   const lost = useSyncExternalStore(session.subscribe, () => session.lost);
   const locked = lost && !signingIn;
   const held = useSyncExternalStore(session.subscribe, () => Boolean(session.token));
+  const silent = useSyncExternalStore(noAnswer.subscribe, noAnswer.get);
   // Fetched while the session is good: a machine woken without a connection could not fetch it any more.
   useEffect(() => { if (held) void streamReady().catch(() => undefined).then(loadDialog).catch(() => undefined); }, [held]);
   useLayoutEffect(() => {
     if (!locked) return;
-    const left = document.activeElement;
-    document.documentElement.dataset.locked = "";
+    holdPage("locked", true);
     // The dialog closing changes the page, and the route then names the tab again.
     document.title = t("app.name");
     // No shortcut of the page behind, whoever listens for it; the browser's own keys and the dialog's still work.
@@ -64,14 +70,12 @@ export function IdleGuard({ onCodeSignIn, signingIn }: { onCodeSignIn: () => voi
     window.addEventListener("keydown", hold, true);
     return () => {
       window.removeEventListener("keydown", hold, true);
-      delete document.documentElement.dataset.locked;
+      holdPage("locked", false);
       opened();
-      // The dialog gives the focus back only to what still had it when it opened.
-      requestAnimationFrame(() => { if (left instanceof HTMLElement && document.activeElement === document.body) left.focus(); });
     };
   }, [locked]);
   if (signingIn) return null;
-  return lost ? <Lock onCodeSignIn={onCodeSignIn} /> : <IdleWarning />;
+  return lost ? <Lock onCodeSignIn={onCodeSignIn} /> : <><IdleWarning />{silent && <Offline />}</>;
 }
 
 function IdleWarning() {
@@ -105,8 +109,7 @@ function IdleWarning() {
   }, []);
   // Past the cut-off (a tab woken from sleep, a resumed or reloaded tab) no warning may name a time already gone: the
   // page hides and the server decides. A refused refresh ends the session here (re-auth, "signed out for inactivity");
-  // one it accepts counts from now. A server out of reach (a laptop woken offline) decides nothing: the time that has
-  // passed does.
+  // one it accepts counts from now. While it is out of reach (a laptop woken offline) the page stays hidden and says so.
   useLayoutEffect(() => {
     if (!ended) return;
     let live = true;
