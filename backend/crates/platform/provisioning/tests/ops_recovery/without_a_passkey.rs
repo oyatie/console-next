@@ -3,10 +3,12 @@
 use super::fixture::*;
 use console_kernel_core::UserId;
 use console_platform_email::{StubEmailMode, StubEmailSender};
-use console_platform_provisioning::BootstrapCredentialStore;
 use console_platform_provisioning::ops_self_recovery::{
     RecoveryChannel, RecoveryContactCipher, generate_recovery_codes, issue_recovery_challenge,
     redeem_recovery_code_in_tx, upsert_recovery_contact,
+};
+use console_platform_provisioning::{
+    BootstrapCredentialStore, OpsRecoveryCommand as C, OpsRecoveryRead,
 };
 use console_platform_test_support::soft_passkey::SoftKey;
 use sqlx::PgPool;
@@ -24,22 +26,66 @@ async fn opens_after_a_recovery_code_took_the_last_passkey(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(held, 0);
+    assert!(facts(&h).await.recovery_available, "the page offers it");
     h.open().await;
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn stays_closed_to_a_holder_who_never_registered_beside_one_who_did(pool: PgPool) {
+async fn is_for_the_oldest_holder_who_ever_registered(pool: PgPool) {
     let h = Harness::new(pool, true, false).await;
-    let other: Uuid = sqlx::query_scalar("INSERT INTO users(display_name,roles,org_id,is_active,is_tenant_ops) VALUES('Second Holder',ARRAY['SUPER_ADMIN'],$1,true,true) RETURNING id")
-        .bind(h.org.as_uuid()).fetch_one(&h.owner).await.unwrap();
-    SoftKey::enroll(&h.owner, h.org, UserId::from_uuid(other)).await;
-    let facts =
-        h.p.read_ops_recovery(&h.runtime, h.org, true, OffsetDateTime::now_utc())
-            .await
-            .unwrap();
-    assert!(facts.ops_enrolled, "the company counts as enrolled");
+    let second = add_holder(&h, "Second Holder", "0 seconds").await;
+    let read = facts(&h).await;
+    assert!(!read.recovery_available && read.holder_name.is_none());
     h.refusal(h.a, Uuid::new_v4(), open(), "ops_recovery_not_enrolled")
         .await;
+
+    SoftKey::enroll(&h.owner, h.org, second).await;
+    sqlx::query("DELETE FROM auth_webauthn_credentials WHERE user_id=$1")
+        .bind(second.as_uuid())
+        .execute(&h.owner)
+        .await
+        .unwrap();
+    let read = facts(&h).await;
+    assert!(read.recovery_available && !read.ops_has_passkey);
+    assert_eq!(read.holder_name.as_deref(), Some("Second Holder"));
+    let id = h.open().await;
+
+    // An older account that registers meanwhile is the next one's, not this request's.
+    let older = add_holder(&h, "Older Holder", "1 day").await;
+    SoftKey::enroll(&h.owner, h.org, older).await;
+    assert_eq!(
+        facts(&h).await.holder_name.as_deref(),
+        Some("Second Holder")
+    );
+    h.vendor(h.b, id, C::Approve).await.unwrap();
+    h.force_hold_elapse(id).await;
+    let token = h.vendor(h.a, id, C::Issue).await.unwrap().otp.unwrap();
+    let redeemed = BootstrapCredentialStore::default()
+        .redeem_otp(&h.runtime, &token, OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    assert_eq!(redeemed.user_id, *second.as_uuid());
+    assert_eq!(facts(&h).await.holder_name.as_deref(), Some("Older Holder"));
+    let member =
+        h.p.read_ops_recovery(&h.runtime, h.org, false, OffsetDateTime::now_utc())
+            .await
+            .unwrap();
+    assert!(
+        member.holder_name.is_none(),
+        "every member reads that answer"
+    );
+}
+
+async fn facts(h: &Harness) -> OpsRecoveryRead {
+    h.p.read_ops_recovery(&h.runtime, h.org, true, OffsetDateTime::now_utc())
+        .await
+        .unwrap()
+}
+
+async fn add_holder(h: &Harness, name: &str, age: &str) -> UserId {
+    let id = sqlx::query_scalar("INSERT INTO users(display_name,roles,org_id,is_active,is_tenant_ops,created_at) VALUES($1,'{}',$2,true,true,now()-$3::interval) RETURNING id")
+        .bind(name).bind(h.org.as_uuid()).bind(age).fetch_one(&h.owner).await.unwrap();
+    UserId::from_uuid(id)
 }
 
 async fn redeem_a_recovery_code(h: &Harness) {

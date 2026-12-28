@@ -63,6 +63,31 @@ pub(crate) async fn admin_enrolled_tx(
             .await?,
     )
 }
+#[derive(sqlx::FromRow)]
+pub(super) struct RecoveryHolder {
+    pub id: uuid::Uuid,
+    pub registered: bool,
+    display_name: Option<String>,
+}
+/// Whom a recovery is for: the oldest active holder who ever registered a passkey, or one who never did.
+/// A recovery code or a reset takes the passkey; the audit row of its registration stays.
+pub(super) async fn recovery_holder_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+) -> Result<Option<RecoveryHolder>, ProvisioningError> {
+    Ok(sqlx::query_as(
+        "SELECT u.id, u.display_name,
+                EXISTS(SELECT 1 FROM auth_webauthn_credentials c WHERE c.user_id=u.id)
+                OR EXISTS(SELECT 1 FROM audit_events a WHERE a.org_id=$1 AND a.actor=u.id AND a.action='auth.passkey.register')
+                AS registered
+           FROM person_accounts_current u
+          WHERE u.org_id=$1 AND u.is_tenant_ops AND u.is_active
+          ORDER BY registered DESC, u.created_at, u.id LIMIT 1",
+    )
+    .bind(org.as_uuid())
+    .fetch_optional(tx.as_mut())
+    .await?)
+}
 impl PlatformProvisioner {
     pub async fn read_ops_recovery(
         &self,
@@ -148,7 +173,25 @@ impl PlatformProvisioner {
             r.evidence_ref = None;
         }
         let ops_has_passkey:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM person_accounts_current u JOIN auth_webauthn_credentials c ON c.user_id=u.id WHERE u.org_id=$1 AND u.is_tenant_ops)").bind(org.as_uuid()).fetch_one(tx.as_mut()).await?;
-        let recovery_available:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM person_accounts_current u WHERE u.org_id=$1 AND u.is_tenant_ops AND (EXISTS(SELECT 1 FROM auth_webauthn_credentials c WHERE c.user_id=u.id) OR EXISTS(SELECT 1 FROM ops_recovery_requests r WHERE r.target_user_id=u.id AND r.issued_at IS NOT NULL)))").bind(org.as_uuid()).fetch_one(tx.as_mut()).await?;
+        let holder = recovery_holder_tx(&mut tx, org).await?;
+        let recovery_available = holder.as_ref().is_some_and(|h| h.registered);
+        let running = request
+            .as_ref()
+            .filter(|r| r.cancelled_at.is_none() && r.issued_at.is_none());
+        // Only our operators confirm for this person. A running request keeps the one it was opened for.
+        let holder_name = if !vendor {
+            None
+        } else if let Some(r) = running {
+            sqlx::query_scalar::<_, Option<String>>(
+                "SELECT display_name FROM person_accounts_current WHERE id=$1",
+            )
+            .bind(r.target_user_id)
+            .fetch_optional(tx.as_mut())
+            .await?
+            .flatten()
+        } else {
+            holder.filter(|h| h.registered).and_then(|h| h.display_name)
+        };
         let ops_enrolled = admin_enrolled_tx(&mut tx, *org.as_uuid()).await?;
         let mut account = member.map(|p| p.user_id);
         if let Some(p) = member
@@ -185,6 +228,7 @@ impl PlatformProvisioner {
             ops_enrolled,
             ops_has_passkey,
             recovery_available,
+            holder_name,
             second_operator_available: operators >= 2,
             active_accounts,
             hold_hours: setting(SettingKey::OpsRecoveryHoldHours)?,

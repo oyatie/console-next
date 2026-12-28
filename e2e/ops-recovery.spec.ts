@@ -53,6 +53,7 @@ test("governed ops recovery: two operators, tenant veto, hold and once-only reen
   await expectAccessible(vendor, "ops recovery vendor section");
   await second.reload();
   const approval = await selectTenant(second, slug);
+  await expect(approval).toContainText("복구 대상");
   await approval.getByRole("button", { name: "복구 요청 승인", exact: true }).click();
   await expect(approval).toContainText("대기 종료");
   await expect(first).toContainText("대기 종료");

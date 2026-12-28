@@ -119,22 +119,12 @@ impl PlatformProvisioner {
             if status.as_deref() != Some("ACTIVE") {
                 return Err(ProvisioningError::Conflict("tenant is not active".into()));
             }
-            let target: Option<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM users WHERE org_id=$1 AND is_tenant_ops AND is_active ORDER BY created_at, id LIMIT 1 FOR NO KEY UPDATE",
-            )
-            .bind(org.as_uuid())
-            .fetch_optional(tx.as_mut())
-            .await?;
-            let target = target.ok_or_else(|| ProvisioningError::NotFound("ops account".into()))?;
-            // A recovery code or a reset takes the passkey; the record of its registration stays.
-            let enrolled: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM auth_webauthn_credentials WHERE user_id=$1) OR EXISTS(SELECT 1 FROM audit_events WHERE org_id=$2 AND actor=$1 AND action='auth.passkey.register')",
-            )
-            .bind(target)
-            .bind(org.as_uuid())
-            .fetch_one(tx.as_mut())
-            .await?;
-            if !enrolled {
+            let holder = recovery_holder_tx(tx, org)
+                .await?
+                .ok_or_else(|| ProvisioningError::NotFound("ops account".into()))?;
+            let target = holder.id;
+            console_platform_auth::lock_account_tx(tx, org, target).await?;
+            if !holder.registered {
                 return Err(ProvisioningError::OpsRecovery("ops_recovery_not_enrolled"));
             }
             let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM ops_recovery_requests WHERE org_id=$1 AND cancelled_at IS NULL AND issued_at IS NULL)").bind(org.as_uuid()).fetch_one(tx.as_mut()).await?;

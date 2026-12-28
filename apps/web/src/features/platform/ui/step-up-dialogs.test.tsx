@@ -33,7 +33,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../ui/dialog", () => ({
-  Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div role="dialog">{children}</div> : null),
+  Dialog: ({ open, title, children }: { open: boolean; title: string; children: ReactNode }) => (open ? <div role="dialog" aria-label={title}>{children}</div> : null),
 }));
 vi.mock("../../../lib/react/command", async (original) => ({
   ...(await original<typeof import("../../../lib/react/command")>()),
@@ -218,6 +218,22 @@ test("ops recovery inside the Console record pane stays a single region named by
   // RecordPaneSection owns the <section aria-labelledby> region above embedded OpsRecovery so regions never nest.
   expect(html.startsWith("<div")).toBe(true);
   expect(html).not.toContain("<section");
+});
+
+test("both operators see whom the code is for before they confirm", () => {
+  i18n.set("ko");
+  state.error = undefined;
+  const facts = { ...state.recoveryData, holder_name: "Synthetic Holder" };
+  const holder = "Synthetic Holder";
+  const request = { id: "r1", target_user_id: "u1", requested_by: "op-1", opened_at: "2026-10-20T00:00:00Z", hold_until: null, cancelled_at: null, cancel_reason: null, issued_at: null, approved_by: null, cancelled_by: null };
+  const shown = (over: object) => render(<OpsRecovery org={org} data={{ ...facts, ...over }} onIssued={noop} />);
+  state.recoveryData = facts;
+  expect(render(<OpsRecoveryOpenSheet org={org} data={facts} onClose={noop} />)).toContain(holder);
+  const waiting = shown({ request, state: "WAITING_APPROVAL" });
+  expect(waiting).toContain(t("opsRecovery.approve"));
+  expect(waiting).toContain(holder);
+  // After the end of a request the name is the next one's.
+  expect(shown({ request, state: "ISSUED" })).not.toContain(holder);
 });
 
 test("a scheduled erasure says when it runs, and a failed one what stopped it", () => {
