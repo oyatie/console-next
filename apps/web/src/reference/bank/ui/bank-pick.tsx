@@ -6,7 +6,7 @@ import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
 import { bankListQuery } from "../api";
-import { findBanks, type Bank } from "../find";
+import { bankFor, findBanks, type Bank } from "../find";
 
 const OTHER = "other";
 const EXTRA = "extra:";
@@ -15,7 +15,7 @@ const EXTRA = "extra:";
  * The bank of a salary account, chosen from the official list by any name it is known by; its code comes with it. A name that
  * several banks carry stays a question. A bank not on the list, or a list that cannot be read, is written by hand.
  */
-export function BankPick({ label, required, value, onChange, extras = [], extra, onExtra, error, dense }: {
+export function BankPick({ label, required, value, onChange, extras = [], extra, onExtra, error, dense, stored }: {
   label: string;
   required: boolean;
   value: Bank | null;
@@ -28,6 +28,8 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
   error?: string;
   /** In a table's cell: no label or message of its own. */
   dense?: boolean;
+  /** The code of the account being corrected: that of a bank merged away offers the one to ask for. */
+  stored?: string;
 }) {
   const { data, isPending } = useQuery({ ...bankListQuery, retry: false });
   const banks = data?.items ?? [];
@@ -80,5 +82,9 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
     openLabel={t("identifiers.bank.open")}
     invalid={error != null}
   />;
-  return dense ? picker() : <Field label={label} required={required} error={error ?? (unknown ? t("identifiers.bank.which") : undefined)}>{(p) => <div>{picker(p.id)}</div>}</Field>;
+  const offered = value === null && extra == null ? bankFor(banks, stored) : undefined;
+  return dense ? picker() : <Field label={label} required={required} error={error ?? (unknown ? t("identifiers.bank.which") : undefined)}>{(p) => <div>
+    {picker(p.id)}
+    {offered && <Button variant="ghost" size="sm" onClick={() => { onChange({ bank_code: offered.code, bank_name: offered.label }); document.getElementById(p.id)?.focus(); }}>{t("identifiers.bank.take", { bank: offered.label })}</Button>}
+  </div>}</Field>;
 }

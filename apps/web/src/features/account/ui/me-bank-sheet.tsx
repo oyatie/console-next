@@ -88,7 +88,7 @@ export function BankAccountChangeButton({ employeeId, account }: { employeeId: s
       onClose={close}
       onSubmit={() => { if (!save.isPending) save.mutate(undefined); }}
     >
-      <BankPick label={t("account.selfEdit.bankName")} required value={bank} onChange={(next) => { setBank(next); save.reset(); }} />
+      <BankPick label={t("account.selfEdit.bankName")} required value={bank} stored={account?.bank_code} onChange={(next) => { setBank(next); save.reset(); }} />
       <Field label={t("account.selfEdit.bankNumber")} required>{(p) => <TextInput {...p} inputMode="numeric" autoComplete="off" maxLength={24} value={typed} onChange={(e) => { number.current = e.target.value; setTyped(e.target.value); save.reset(); }} />}</Field>
       <Field label={t("account.selfEdit.bankHolder")} required>{(p) => <TextInput {...p} maxLength={100} value={holder} onChange={(e) => { setHolder(e.target.value); save.reset(); }} />}</Field>
     </SelfChangeRequestSheet>

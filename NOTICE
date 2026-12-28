@@ -49,5 +49,7 @@ Bank code list (backend/crates/refdata/lists/data/bank-2026-12-28.json), made
   1 (attribution). Its Korean title is in the file. Read on 2026-12-28, shortened
   to the banks, cooperatives, post office and securities firms in use, with
   everyday and former names added. Source: https://www.data.go.kr/data/15163980/fileData.do
+  The further codes of the same institutions come from a list a Korean county
+  published there without restriction: https://www.data.go.kr/data/15135612/fileData.do
 
 Mozilla CA certificate bundle (webpki-roots), CDLA-Permissive-2.0.

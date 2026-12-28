@@ -111,6 +111,8 @@ export const koIdentifiers: Record<keyof typeof enIdentifiers, string> = {
   "identifiers.bank.which": "목록에서 은행을 선택하십시오.",
   "identifiers.bank.doubt.NAME_DIFFERS": "다른 은행의 은행코드 {code}",
   "identifiers.bank.doubt.UNKNOWN_CODE": "알 수 없는 은행코드 {code}",
+  "identifiers.bank.doubt.other": "은행코드 {code} → {bank}({now})?",
+  "identifiers.bank.take": "{bank} 선택",
   "identifiers.bank.number": "계좌번호",
   "identifiers.bank.holder": "예금주",
   "identifiers.bank.recorded": "{who}의 급여 계좌를 저장했습니다.",

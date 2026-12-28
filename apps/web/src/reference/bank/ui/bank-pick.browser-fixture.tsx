@@ -9,7 +9,8 @@ import { BankPick } from "./bank-pick";
 import "../../../app.css";
 
 await loadCatalog("ko");
-const stored = new URLSearchParams(location.search).get("stored");
+const asked = new URLSearchParams(location.search);
+const stored = asked.get("stored");
 
 /** The bank of an account as its forms draw it, with what the form would send written beside it. */
 export function Account() {
@@ -17,7 +18,7 @@ export function Account() {
   const [extra, setExtra] = useState<string | null>(null);
   return (
     <main className="card">
-      <BankPick label="Bank" required value={bank} onChange={(next) => { setBank(next); setExtra(null); }} extras={[{ value: "CASH", label: "In cash" }]} extra={extra} onExtra={(value) => { setExtra(value); setBank(null); }} />
+      <BankPick label="Bank" required value={bank} stored={asked.get("was") ?? undefined} onChange={(next) => { setBank(next); setExtra(null); }} extras={[{ value: "CASH", label: "In cash" }]} extra={extra} onExtra={(value) => { setExtra(value); setBank(null); }} />
       <Field label="Number" required>{(p) => <TextInput {...p} />}</Field>
       <output>{JSON.stringify({ bank, extra })}</output>
     </main>

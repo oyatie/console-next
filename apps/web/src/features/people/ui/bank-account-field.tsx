@@ -5,6 +5,7 @@ import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { isBank, type Bank } from "../../../reference/bank/find";
+import { BankDoubt } from "../../../reference/bank/ui/bank-doubt";
 import { BankPick } from "../../../reference/bank/ui/bank-pick";
 import { maskedAccount } from "../../../reference/person/present";
 import { announce } from "../../../lib/react/announce";
@@ -41,7 +42,7 @@ export function BankAccountRow({ employeeId, who, q, readable = true, revealable
       {(status) => status.account ? <>
         <FieldValue employeeId={employeeId} allowed={revealable} fieldCode="BANK_ACCOUNT" masked={maskedAccount(status.account.bank_name, status.account.account_last4)} field={field} who={who} />
         {!status.account.confirmed_at && <> <Chip tone="warn">{t("identifiers.bank.unconfirmed")}</Chip></>}
-        {status.account.doubt && <> <Chip tone="danger">{t(`identifiers.bank.doubt.${status.account.doubt}`, { code: status.account.bank_code })}</Chip></>}
+        {status.account.doubt && <> <BankDoubt doubt={status.account.doubt} code={status.account.bank_code} /></>}
       </> : t("identifiers.bank.none")}
     </QueryState>,
     action: q.data?.can_edit ? <>
@@ -167,7 +168,7 @@ function BankAccountSheet({ employeeId, who, account, onClose }: { employeeId: s
       incomplete={!ready}
       onSubmit={() => { if (ready) command.mutate(undefined); }}
     >
-      <BankPick label={t("identifiers.bank.bankName")} required value={bank} onChange={(next) => { setBank(next); command.reset(); }} />
+      <BankPick label={t("identifiers.bank.bankName")} required value={bank} stored={account?.bank_code} onChange={(next) => { setBank(next); command.reset(); }} />
       <Field label={t("identifiers.bank.number")} required>{(p) => <TextInput {...p} inputMode="numeric" autoComplete="off" maxLength={24} value={typed} onChange={(e) => { number.current = e.target.value; setTyped(e.target.value); command.reset(); }} />}</Field>
       <Field label={t("identifiers.bank.holder")} required>{(p) => <TextInput {...p} maxLength={100} value={holder} onChange={(e) => { setHolder(e.target.value); command.reset(); }} />}</Field>
     </Composer>

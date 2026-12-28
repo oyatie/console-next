@@ -108,6 +108,8 @@ export const enIdentifiers = {
   "identifiers.bank.which": "Choose the bank from the list.",
   "identifiers.bank.doubt.NAME_DIFFERS": "Bank code {code} is another bank\u2019s",
   "identifiers.bank.doubt.UNKNOWN_CODE": "Unknown bank code {code}",
+  "identifiers.bank.doubt.other": "Bank code {code} → {bank} ({now})?",
+  "identifiers.bank.take": "Choose {bank}",
   "identifiers.bank.number": "Account number",
   "identifiers.bank.holder": "Account holder",
   "identifiers.bank.recorded": "Saved the salary bank account for {who}.",

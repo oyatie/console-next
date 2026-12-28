@@ -14,7 +14,7 @@ const items = [
   { code: "088", label: "Harbour Bank", aliases: ["Harbour"] },
   { code: "011", label: "Farm Bank", aliases: ["Farm"] },
   { code: "012", label: "Local Farm Co-op", aliases: ["Farm"] },
-  { code: "031", label: "New Town Bank", aliases: ["Old Town"], former: ["Merged Savings"] },
+  { code: "031", label: "New Town Bank", aliases: ["Old Town"], former: ["Merged Savings"], other_codes: ["005"] },
 ];
 
 let server: ViteDevServer;
@@ -92,6 +92,18 @@ test("a bank merged into another is offered by its old name and never taken for 
   await number().click();
   await element(page.getByText(t("identifiers.bank.which"))).toBeVisible();
   await sent(none);
+});
+
+test("the code of a bank merged away offers the present one, taken by a press only", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}bank-pick-test?was=005`);
+  const offer = page.getByRole("button", { name: t("identifiers.bank.take", { bank: "New Town Bank" }) });
+  await element(offer).toBeVisible();
+  await sent(none);
+  await offer.click();
+  await sent(chosen("031", "New Town Bank"));
+  await element(offer).toHaveCount(0);
+  await element(bank()).toBeFocused();
+  await element(bank()).toHaveValue("New Town Bank");
 });
 
 test("a stored account keeps the name it was stored with until another bank is chosen", async () => {

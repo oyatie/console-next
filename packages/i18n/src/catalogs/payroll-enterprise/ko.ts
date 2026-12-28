@@ -93,6 +93,7 @@ export const koPayrollEnterprise: Record<keyof typeof enPayrollEnterprise, strin
   "payroll.exports.bank.transferCount": "이체 대상",
   "payroll.exports.bank.totalTransfer": "이체 총액",
   "payroll.exports.bank.excludedCount": "제외",
+  "payroll.exports.bank.doubtCount": "은행 확인",
   "payroll.exports.bank.exclusionsTitle": "이체 제외 대상",
   "payroll.exports.bank.exclusionReason": "제외 사유",
   "payroll.exports.bank.reason.OPEN_EXCEPTION": "미해결 예외",

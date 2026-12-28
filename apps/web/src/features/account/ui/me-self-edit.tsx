@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
 import { t } from "@console/i18n";
+import { BankDoubt } from "../../../reference/bank/ui/bank-doubt";
 import { maskedAccount } from "../../../reference/person/present";
 import { QueryState } from "../../../lib/react/query-state";
 import { ReadReference } from "../../../lib/react/read-reference";
@@ -209,7 +210,7 @@ export function SelfEditableBody({
                 {bank && (!bank.confirmed || bank.doubt) && (
                   <div className={s.fieldChips}>
                     {!bank.confirmed && <Chip tone="warn" className={s.actionBtn}>{t("account.selfEdit.bankUnconfirmed")}</Chip>}
-                    {bank.doubt && <Chip tone="danger" className={s.actionBtn}>{t(`identifiers.bank.doubt.${bank.doubt}`, { code: bank.bank_code })}</Chip>}
+                    {bank.doubt && <BankDoubt doubt={bank.doubt} code={bank.bank_code} className={s.actionBtn} />}
                   </div>
                 )}
               </div>

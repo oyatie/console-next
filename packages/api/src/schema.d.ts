@@ -33943,6 +33943,8 @@ export interface components {
             aliases?: string[];
             /** @description Names of the institutions merged into it; offered, never taken for it. Sent by the bank list. */
             former?: string[];
+            /** @description Codes given to it or to those merged into it that are no bank of the list; offered, never taken for it. Sent by the bank list. */
+            other_codes?: string[];
             /** @description The code of every institution whose own name ends so, such as each savings bank. Sent by the bank list. */
             ends_with?: string[];
             /** Format: uri */
