@@ -39676,6 +39676,8 @@ export interface operations {
                         request: components["schemas"]["OpsRecoveryRequest"] | null;
                         state: components["schemas"]["OpsRecoveryState"] | null;
                         recovery_available: boolean;
+                        /** @description Whom the code of the running request, or of the next one, is for. Absent when nobody ever registered a passkey. */
+                        holder_name?: string;
                         ops_has_passkey: boolean;
                         ops_enrolled: boolean;
                         second_operator_available: boolean;
