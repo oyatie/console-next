@@ -81,7 +81,8 @@ properties:
   deferred:
     type: array
     description: Differences this import does not write for an existing person, with the flow that does them. On the
-      own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record.
+      own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record or
+      makers_record.
     items:
       type: object
       required: [field, route]
@@ -100,8 +101,8 @@ properties:
         route:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-            employee_number_change, entity_transfer, own_record]
-          description: 'own_record: nobody changes their own record, so somebody else does it. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
+            employee_number_change, entity_transfer, own_record, makers_record]
+          description: 'own_record: nobody changes their own record, so somebody else does it; makers_record: the same on the record of another person who uploaded, planned or applies the file. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
             personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.'
   new_person:
     type: object
@@ -198,11 +199,12 @@ properties:
         description: Non-blocking gaps the person comes in with, to fill in later.
   refusal_code:
     type: string
+    description: 'same_person_on_file: the line would register whoever uploaded, planned or applies the file a second time.'
     x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
       workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
       exit_date_required, leave_start_required, leave_type_unmapped, leave_return_required,
       not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
-      id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
+      id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required, same_person_on_file]
   refusal_field:
     type: string
     x-extensible-enum: [employee_number, name, hire_date, exit_date, birth_date, worksite_name, rrn, id_type, employment_status,

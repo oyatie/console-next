@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Append-only provenance for the effects settled by an employee import.
 
+use console_kernel_core::{OrgId, UserId};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use super::apply_drive_helpers::flag_own_lines;
+use super::own_lines::{makers, own_lines};
 use crate::HrError;
 
 /// Record an actual write in the same transaction as the import effect.
@@ -102,8 +105,15 @@ pub async fn assign_home_branches(
              AND a.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::DATE \
              AND (a.valid_to IS NULL OR a.valid_to > (now() AT TIME ZONE 'Asia/Seoul')::DATE)) ORDER BY e.id",
     ).bind(org).bind(run).bind(keys).fetch_all(tx.as_mut()).await?;
+    if people.is_empty() {
+        return Ok(());
+    }
+    let (tenant, writer) = (OrgId::from_uuid(org), UserId::from_uuid(actor));
+    let who = makers(tx, tenant, run, writer).await?;
+    let own = own_lines(tx, tenant, who, &people).await?;
+    flag_own_lines(tx, tenant, own.passed).await?;
     let trace = console_kernel_core::TraceContext::generate();
-    for employee in people {
+    for employee in people.into_iter().filter(|id| !own.left.contains(id)) {
         sqlx::query("SELECT import_api.set_employee_import_home_branch($1,$2,$3,$4,$5,$6)")
             .bind(org)
             .bind(run)

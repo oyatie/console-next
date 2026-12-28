@@ -4,7 +4,7 @@ import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
-import { changeLine, changeText, factText, fieldLabel, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
+import { changeLine, changeText, factText, fieldLabel, heldAsOwn, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
 import s from "./import.module.css";
 
 /**
@@ -19,9 +19,9 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
   const unread = r.facts_unread ?? [];
   // The home address, personal email and note: named, their values never sent.
   const staged = (r.staged_facts ?? []).filter((field) => !facts.some((c) => c.field === field));
-  // The reader's own line is held whole: said once, then its fields.
-  const own = (r.deferred ?? []).filter((h) => h.route === "own_record");
-  const other = (r.deferred ?? []).filter((h) => h.route !== "own_record");
+  // The own line of whoever made this import is held whole: said once, then its fields.
+  const own = (r.deferred ?? []).filter((h) => heldAsOwn(h.route));
+  const other = (r.deferred ?? []).filter((h) => !heldAsOwn(h.route));
   return (
     <section className={s.detail} aria-label={t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })}>
       <h3 className="toolbar__title">{t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })} · {outcomeLabel(r.outcome)}</h3>
@@ -43,7 +43,7 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
       )}
       {(r.deferred?.length ?? 0) > 0 && (
         <ul className={s.lines}>
-          {own.length > 0 && <li className={s.held}>{routeLabel("own_record")}</li>}
+          {own.length > 0 && <li className={s.held}>{routeLabel(own[0]!.route)}</li>}
           {own.map((h) => <li key={h.field}>{changeLine(h)}</li>)}
           {other.map((h) => (
             <li key={h.field} className={s.held}>{t("import.rows.held", { field: fieldLabel(h.field), before: changeText(h, "from"), after: changeText(h, "to"), route: routeLabel(h.route) })}</li>

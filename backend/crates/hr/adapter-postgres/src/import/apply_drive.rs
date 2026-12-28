@@ -17,7 +17,7 @@ use crate::import::apply::{
 use crate::import::apply_drive_helpers::{flag_own_lines, fresh};
 use crate::import::apply_job::{ApplyJob, DriverSlot, progress_audit, read_job, write_job};
 use crate::import::apply_progress;
-use crate::import::apply_report::final_report;
+use crate::import::apply_report::{final_report, with_held};
 use crate::import::settle::{Chunk, SETTLE_CHUNK_ROWS, settle_chunk, settle_keys};
 use crate::import::setup_create::create_setup_org;
 use crate::import::types::{EmployeeImportApplyRequest, EmployeeImportReport};
@@ -300,11 +300,12 @@ impl HrService {
     ) -> Result<EmployeeImportReport, HrError> {
         let org = principal.org_id;
         let _slot = DriverSlot::take()?;
-        match self.start_apply(principal, run_id, body).await? {
-            Started::Done(report) => Ok(report),
-            Started::Running(_) => Err(in_progress()),
-            Started::Job(_) => self.drive_apply(Some(command_store), org, run_id).await,
-        }
+        let report = match self.start_apply(principal, run_id, body).await? {
+            Started::Done(report) => report,
+            Started::Running(_) => return Err(in_progress()),
+            Started::Job(_) => self.drive_apply(Some(command_store), org, run_id).await?,
+        };
+        with_held(&self.pool, org, run_id, report).await
     }
 }
 

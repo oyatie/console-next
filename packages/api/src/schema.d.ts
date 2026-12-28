@@ -23991,7 +23991,7 @@ export interface components {
         EmployeeImportCrewPerson: {
             employee_id: components["schemas"]["Uuid"];
             name: string;
-            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters) or crew_unplaced (not placed at a workplace today). */
+            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters), crew_unplaced (not placed at a workplace today), own_record (the caller) or makers_record (another person who uploaded, planned or applied the file); somebody else puts these two in a crew. */
             reason: string;
         };
         EmployeeImportCrews: {
@@ -24192,13 +24192,13 @@ export interface components {
             staged_kept?: string[];
             /** @description Roster fact targets whose cell could not be read or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
-            /** @description Differences this import does not write for an existing person, with the flow that does them. On the own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record. */
+            /** @description Differences this import does not write for an existing person, with the flow that does them. On the own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record or makers_record. */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description own_record: nobody changes their own record, so somebody else does it. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
+                /** @description own_record: nobody changes their own record, so somebody else does it; makers_record: the same on the record of another person who uploaded, planned or applies the file. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
                 route: string;
             }[];
             new_person?: {
@@ -24268,6 +24268,7 @@ export interface components {
                 /** @description Non-blocking gaps the person comes in with, to fill in later. */
                 data_health_flags?: string[];
             };
+            /** @description same_person_on_file: the line would register whoever uploaded, planned or applies the file a second time. */
             refusal_code?: string;
             refusal_field?: string;
             /** @enum {string} */
@@ -24397,6 +24398,23 @@ export interface components {
                 employee_number?: string | null;
                 outcome: string;
                 reason_code?: string | null;
+            }[];
+            /** @description Differences of applied rows that the import did not write, with the flow that does them; read with the report, so they stay readable later. */
+            held_rows?: {
+                sheet: string;
+                row: number;
+                source_key: string;
+                name: string;
+                employee_number?: string;
+                /** @enum {string} */
+                outcome: "insert" | "update" | "unchanged";
+                deferred: {
+                    field: string;
+                    from?: string | null;
+                    to?: string | null;
+                    /** @description As a planned row's; makers_record for the own line of anybody who made this import. */
+                    route: string;
+                }[];
             }[];
         };
         EmployeeImportReviewItem: {

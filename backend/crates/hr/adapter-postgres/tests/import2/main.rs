@@ -12,6 +12,7 @@ mod catalogue;
 mod company_names;
 mod crews;
 mod crews_grant;
+mod crews_own;
 mod crews_rollback;
 #[path = "../../../../entity/adapter-postgres/tests/common/mod.rs"]
 mod entity_fixture;
@@ -38,6 +39,7 @@ mod off_columns;
 mod opening_setup;
 mod own_row;
 mod own_row_facts;
+mod own_row_makers;
 mod phone_untyped;
 mod phone_untyped_card;
 mod place_scope;

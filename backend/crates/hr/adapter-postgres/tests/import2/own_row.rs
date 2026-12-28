@@ -24,7 +24,7 @@ const HEADER: [&str; 7] = [
 ];
 
 /// Somebody on file with a number and a position, nothing else recorded.
-async fn on_file(i: &Importer, number: &str, name: &str) -> Uuid {
+pub(crate) async fn on_file(i: &Importer, number: &str, name: &str) -> Uuid {
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO employees (org_id, company, name, employee_number, position, source_filename, \
            source_sheet, source_row, source_key, hire_date) \
@@ -58,7 +58,10 @@ pub(crate) async fn link(i: &Importer, employee: Uuid) {
 }
 
 /// Uploads and plans one line per `(number, name)`, each asking for every kind of change.
-async fn plan(i: &Importer, people: &[(&str, &str)]) -> (Uuid, EmployeeImportDryRunSummary) {
+pub(crate) async fn plan(
+    i: &Importer,
+    people: &[(&str, &str)],
+) -> (Uuid, EmployeeImportDryRunSummary) {
     let lines: Vec<Vec<String>> = (people.iter())
         .map(|&(number, name)| {
             [
@@ -96,7 +99,7 @@ async fn plan(i: &Importer, people: &[(&str, &str)]) -> (Uuid, EmployeeImportDry
 }
 
 /// What the record of `employee` holds of the fields the files here change.
-async fn record(i: &Importer, employee: Uuid) -> Value {
+pub(crate) async fn record(i: &Importer, employee: Uuid) -> Value {
     sqlx::query_scalar(
         "SELECT jsonb_build_object('position', e.position, 'birth_date', e.birth_date, \
            'employment_type', p.employment_type, 'nationality', f.nationality, 'email', f.personal_email, \
@@ -116,19 +119,22 @@ async fn record(i: &Importer, employee: Uuid) -> Value {
 }
 
 /// The `(outcome, fields left to somebody else)` of the line of `employee`.
-fn line(plan: &EmployeeImportDryRunSummary, employee: Uuid) -> (&'static str, Vec<String>) {
+pub(crate) fn line(
+    plan: &EmployeeImportDryRunSummary,
+    employee: Uuid,
+) -> (&'static str, Vec<String>) {
     let row = (plan.rows.iter())
         .find(|row| row.employee_id == Some(employee))
         .unwrap();
     let shown = serde_json::to_value(row).unwrap();
     let held = (shown["deferred"].as_array().into_iter().flatten())
-        .filter(|d| d["route"] == "own_record")
+        .filter(|d| d["route"] == "own_record" || d["route"] == "makers_record")
         .map(|d| d["field"].as_str().unwrap().to_owned())
         .collect();
     (row.outcome, held)
 }
 
-const HELD: [&str; 5] = [
+pub(crate) const HELD: [&str; 5] = [
     "position",
     "employment_type",
     "nationality",

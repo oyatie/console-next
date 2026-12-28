@@ -44,6 +44,11 @@ test("the preview lists each crew, the crew to make and who is held, and the con
   expect(state.calls).toEqual([[preview.run_id, "key-1"]]);
 });
 
+test("one's own line is named as left to somebody else", () => {
+  state.preview = { ...preview, crews: [], held: [{ employee_id: PERSON, name: "Casey Moore", reason: "own_record" }] };
+  expect(renderToStaticMarkup(<ImportCrews runId={preview.run_id} />)).toMatch(new RegExp(`<td[^>]*>Casey Moore</td><td[^>]*>${t("importChanges.ownRecord")}</td>`));
+});
+
 test("nothing shows when the file names no crew", () => {
   state.preview = { ...preview, crews: [], held: [] };
   expect(renderToStaticMarkup(<ImportCrews runId={preview.run_id} />)).toBe("");

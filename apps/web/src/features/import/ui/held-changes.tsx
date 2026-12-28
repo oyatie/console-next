@@ -2,12 +2,11 @@
 import { t } from "@console/i18n";
 import { Card } from "../../../ui/card/card";
 import { Table } from "../../../ui/table";
-import type { ImportRow } from "../domain/contract";
-import { heldChanges } from "../domain/changes";
+import { heldChanges, type HeldRow } from "../domain/changes";
 import { changeText, fieldLabel, routeLabel } from "../present";
 
 /** Not applied: an import never moves a person's department, status, entity or number; each change goes to its own flow. */
-export function HeldChanges({ rows }: { rows: readonly ImportRow[] }) {
+export function HeldChanges({ rows }: { rows: readonly HeldRow[] }) {
   const held = heldChanges(rows);
   if (held.length === 0) return null;
   const title = t("import.done.held", { count: held.length });

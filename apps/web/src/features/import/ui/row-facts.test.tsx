@@ -58,4 +58,8 @@ test("the own line of whoever imports says once that somebody else does it, and 
   expect(html).toContain(t("import.rows.change", { field: t("import.target.position"), before: "Assistant", after: "Manager" }));
   expect(html).toContain(t("import.rows.change", { field: t("import.target.leave_base_date"), before: t("import.rows.blank"), after: fmtDate("2024-03-04") }));
   expect(html).toContain(`>${t("import.target.rrn")}</li>`);
+  const others = deferred.map((change) => ({ ...change, route: "makers_record" }));
+  const read = renderToStaticMarkup(<RowDetail r={{ sheet: "Roster", row: 2, name: "Synthetic employee", outcome: "unchanged", deferred: others } as unknown as ImportRow} />);
+  expect(read.split(t("importChanges.makersRecord"))).toHaveLength(2);
+  expect(read).not.toContain(`>${t("importChanges.ownRecord")}`);
 });

@@ -14,6 +14,7 @@ import { Table } from "../../../ui/table";
 import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { ApiError, assignCrews, crewsQuery } from "../api";
 import type { ImportCrews as Crews } from "../domain/contract";
+import { heldAsOwn, routeLabel } from "../present";
 
 type Person = Crews["held"][number];
 
@@ -47,7 +48,7 @@ export function ImportCrews({ runId }: { runId: string }) {
   const held: Person[] = [...shown.crews.flatMap((c) => c.held), ...shown.held];
   return (
     <Card titleId="import-crews" title={t(shown.applied ? "importReview.crews.assigned" : "importReview.crews.title", { count: shown.crews.length })}>
-      <Table
+      {shown.crews.length > 0 && <Table
         label={t("importReview.crews.list")}
         rows={shown.crews}
         rowId={(c) => `${c.workplace_id}:${c.name}`}
@@ -58,7 +59,7 @@ export function ImportCrews({ runId }: { runId: string }) {
           { header: t("importReview.crews.col.unchanged"), type: "num", cell: (c) => fmtNumber(c.unchanged) },
           { header: t("importReview.crews.col.action"), cell: (c) => (c.created ? t(shown.applied ? "importReview.crews.made" : "importReview.crews.toMake") : "—") },
         ]}
-      />
+      />}
       {held.length > 0 && (
         <Table
           label={t("importReview.crews.heldList")}
@@ -66,7 +67,7 @@ export function ImportCrews({ runId }: { runId: string }) {
           rowId={(p) => `${p.employee_id}:${p.reason}`}
           columns={[
             { header: t("importReview.crews.col.name"), cell: (p) => p.name },
-            { header: t("importReview.crews.col.reason"), cell: (p) => t(`importReview.crews.reason.${p.reason as "crew_unplaced"}`) },
+            { header: t("importReview.crews.col.reason"), cell: (p) => (heldAsOwn(p.reason) ? routeLabel(p.reason) : t(`importReview.crews.reason.${p.reason as "crew_unplaced"}`)) },
           ]}
         />
       )}

@@ -2,15 +2,14 @@
 //! A run's candidate rows planned against the live roster, as the dry run and the apply
 //! both read them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use console_hr_domain::import::facts::read_facts;
-use console_hr_domain::import::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
+use console_hr_domain::import::plan::{Decisions, ImportRow, OnFile, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_hr_domain::import::setup_org::SetupOrg;
 use console_kernel_core::{OrgId, UserId};
-use console_platform_authz::Feature;
 use sqlx::Postgres;
 use uuid::Uuid;
 
@@ -20,12 +19,12 @@ use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
 use crate::import::fact_catalogs::fact_catalogs;
 use crate::import::identities;
+use crate::import::own_lines::{OwnLines, makers, own_lines};
 use crate::import::plan_facts::{
     former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
 };
 use crate::import::store::load_candidate_import_rows;
 use crate::import::types::StoredEmployeeImportRow;
-use crate::own_record::{OwnRecord, own_record_decisions_many};
 
 /// A run's candidate rows planned against the live roster.
 pub struct RunPlan {
@@ -117,7 +116,8 @@ pub async fn plan_run(
         .map(|(_, plan)| plan.source_key.clone())
         .collect();
     let who = (OrgId::from_uuid(org_uuid), run_id, actor);
-    let flagged = leave_own_records(tx, who, &mut plan, &brings_number).await?;
+    let twins = second_records(&rows, &plan, &people);
+    let flagged = leave_own_records(tx, who, &mut plan, (&brings_number, &twins)).await?;
     Ok(RunPlan {
         stored,
         rows,
@@ -128,15 +128,38 @@ pub async fn plan_run(
     })
 }
 
-/// The lines on the own record of whoever uploaded the run or plans it now (the dry run, and
-/// again the apply) are left to somebody else, as [`crate::own_record::own_record_guard`]
-/// refuses them the same change on the record. The operations account that is the only holder
+/// The people on file a new person's line names again: the same name and date of birth, by the line's key.
+fn second_records<'a>(
+    rows: &[ImportRow],
+    plan: &[PlannedRow],
+    people: &'a [OnFile],
+) -> BTreeMap<String, Vec<&'a OnFile>> {
+    let same = |row: &ImportRow, planned: &PlannedRow| -> Vec<&'a OnFile> {
+        let born = planned
+            .new_person
+            .as_ref()
+            .and_then(|new| new.birth_date.clone());
+        (people.iter())
+            .filter(|person| person.name_key == row.name_key)
+            .filter(|person| born.is_some() && person.birth_date.map(|on| on.to_string()) == born)
+            .collect()
+    };
+    (rows.iter().zip(plan))
+        .filter(|(_, planned)| planned.outcome == "insert")
+        .map(|(row, planned)| (planned.source_key.clone(), same(row, planned)))
+        .filter(|(_, people)| !people.is_empty())
+        .collect()
+}
+
+/// The lines on the own record of whoever uploaded, planned or applies the run are left to somebody
+/// else, as [`crate::own_record::own_record_guard`] refuses them the same change on the record; so is
+/// a line that would register them a second time. The operations account that is the only holder
 /// passes there and here: its lines are returned, for the apply to flag.
 async fn leave_own_records(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     (org, run_id, actor): (OrgId, Uuid, UserId),
     plan: &mut [PlannedRow],
-    brings_number: &BTreeSet<String>,
+    (brings_number, twins): (&BTreeSet<String>, &BTreeMap<String, Vec<&OnFile>>),
 ) -> Result<Vec<(UserId, Uuid)>, HrError> {
     let brings = |row: &PlannedRow| brings_number.contains(&row.source_key);
     let writes = |row: &PlannedRow| row.outcome == "update" || brings(row);
@@ -144,33 +167,25 @@ async fn leave_own_records(
         let rows = plan.iter().filter(|row| keep(row));
         rows.filter_map(|row| row.employee_id).collect()
     };
-    let named = changed(&|row| writes(row) || !row.deferred.is_empty());
+    let again = || twins.values().flatten().map(|person| person.id);
+    let mut named = changed(&|row| writes(row) || !row.deferred.is_empty());
+    named.extend(again());
     if named.is_empty() {
         return Ok(Vec::new());
     }
-    let written = changed(&writes);
-    let uploader: Uuid =
-        sqlx::query_scalar("SELECT created_by FROM data_import_runs WHERE org_id = $1 AND id = $2")
-            .bind(org.as_uuid())
-            .bind(run_id)
-            .fetch_one(tx.as_mut())
-            .await?;
-    let (mut left, mut passed) = (BTreeSet::new(), Vec::new());
-    for who in BTreeSet::from([UserId::from_uuid(uploader), actor]) {
-        let feature = Feature::EmployeeDirectoryManage;
-        for (employee, own) in own_record_decisions_many(tx, org, who, &named, feature).await? {
-            match own {
-                OwnRecord::NotOwn => {}
-                OwnRecord::Refused => _ = left.insert(employee),
-                OwnRecord::SoleHolderOps => passed.push((who, employee)),
-            }
-        }
-    }
+    let mut written = changed(&writes);
+    written.extend(again());
+    let who = makers(tx, org, run_id, actor).await?;
+    let OwnLines { left, mut passed } = own_lines(tx, org, who, &named).await?;
     for row in plan.iter_mut() {
         if row.employee_id.is_some_and(|id| left.contains(&id)) {
             row.leave_to_another(brings(row));
         }
+        let own = twins.get(&row.source_key).into_iter().flatten();
+        if let Some(person) = own.copied().find(|person| left.contains(&person.id)) {
+            row.names_again(person);
+        }
     }
-    passed.retain(|(_, employee)| !left.contains(employee) && written.contains(employee));
+    passed.retain(|(_, employee)| written.contains(employee));
     Ok(passed)
 }
