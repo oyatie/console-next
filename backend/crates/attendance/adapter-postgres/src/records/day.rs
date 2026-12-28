@@ -16,7 +16,6 @@ use console_attendance_domain::records::{
 };
 use console_attendance_domain::schedule::{DayKind, DayPlan, Window};
 use time::{Date, OffsetDateTime};
-use uuid::Uuid;
 
 use crate::schedule::org::Person;
 use crate::schedule::read::shift_read;
