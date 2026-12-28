@@ -46,8 +46,6 @@ pub async fn left(owner: PgPool) -> World {
     for sql in [
         "UPDATE employees SET employment_status = 'EXITED', exit_date = '2026-12-01', exit_on = '2026-12-01' \
           WHERE id = (SELECT employee_id FROM users WHERE id = $1)",
-        "INSERT INTO user_sign_in_ids (org_id, user_id, login, effective_date, reason_code) \
-         SELECT org_id, id, 'hong', CURRENT_DATE, 'SEED' FROM users WHERE id = $1",
         "UPDATE users SET roles = ARRAY['SUPER_ADMIN'], is_active = false, former_until = now() + interval '30 days' \
           WHERE id = $1",
     ] {

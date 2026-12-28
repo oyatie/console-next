@@ -35,7 +35,7 @@ async fn somebody_who_left_signs_in_for_their_own_papers(owner: PgPool) {
         .await
         .unwrap();
     let named = w
-        .challenge(json!({ "identifier": format!("hong@{slug}") }))
+        .challenge(json!({ "identifier": format!("e-001@{slug}") }))
         .await;
     assert_eq!(
         named["challenge"]["publicKey"]["allowCredentials"][0]["id"],

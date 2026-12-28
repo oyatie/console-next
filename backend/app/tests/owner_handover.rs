@@ -263,7 +263,7 @@ async fn a_confirmed_exit_of_the_last_owner_is_a_task(owner: PgPool) {
         assert_eq!(tasks.len(), 1, "{tasks:?}");
         assert_eq!(tasks[0]["links"][0]["kind"], "ops_holders");
         assert_eq!(tasks[0]["links"][0]["id"], json!(w.fx.user_a));
-        assert!(tasks[0]["due"].as_str().unwrap().starts_with("2099-12-31"));
+        assert_eq!(tasks[0]["due"], "2099-12-30T15:00:00Z", "Seoul's 31st");
     }
     let other = w.token(other, &[]).await;
     assert!(w.tasks(&other).await.is_empty());
@@ -297,7 +297,7 @@ async fn access_that_ends_at_the_confirmation_leaves_the_handover(owner: PgPool)
     })
     .await
     .unwrap();
-    let token = w.token(w.fx.user_a, &["SUPER_ADMIN"]).await;
+    let token = w.token(w.fx.user_a, &[]).await;
     let (status, refused) = w.call("GET", "/api/v1/users", &token, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
     assert_eq!(refused["error"]["code"], "owner_handover_only");
