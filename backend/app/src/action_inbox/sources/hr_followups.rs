@@ -96,7 +96,7 @@ pub(crate) async fn page(
                 if residence {
                     q.push(
                         " AND (e.org_id, e.id) IN (SELECT f.org_id, f.employee_id FROM employee_personal_facts f \
-                         WHERE f.residence_status IS NOT NULL AND f.residence_end_date <= ",
+                         WHERE f.residence_end_date <= ",
                     )
                     .push_bind(today + Duration::days(RESIDENCE_SOON_DAYS))
                     .push(")");

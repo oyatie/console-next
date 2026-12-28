@@ -47,8 +47,10 @@ test("an empty fact reads as none, and only an editor of the record gets the edi
   const marks = (html: string) => html.split("data-k=\"inline\"").length - 1;
   expect(marks(empty)).toBe(7);
   expect(marks(render(recorded, false))).toBe(0);
-  // The end date of a stay is asked for only beside a recorded status.
+  // The end date of a stay is asked for beside a recorded status, and stays in sight once it is recorded.
   expect(empty).not.toContain(t("rosterFacts.residenceEnd"));
+  const bare = { residence_statuses: [], residence_end_date: "2027-02-20" } as unknown as NonNullable<Card["personal"]["data"]>;
+  expect(render(bare, true)).toContain(fmtDate("2027-02-20"));
   expect(marks(render(recorded, true))).toBe(8);
 });
 

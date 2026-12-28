@@ -32,8 +32,9 @@ async fn a_stay_ending_within_sixty_days_is_a_task_until_a_later_day_is_recorded
     let near = stay(&pool, org, "near", Some("E-9"), today + Duration::days(60)).await;
     let past = stay(&pool, org, "past", Some("E-9"), today - Duration::days(1)).await;
     stay(&pool, org, "later", Some("E-9"), today + Duration::days(61)).await;
-    // A date left behind by a cleared status, and somebody who has left, are nobody's task.
-    stay(&pool, org, "no-status", None, today).await;
+    // The date counts without a status too: end dates may be entered first.
+    let bare = stay(&pool, org, "no-status", None, today).await;
+    // Somebody who has left is nobody's task.
     let left = stay(&pool, org, "left", Some("E-9"), today).await;
     sqlx::query("UPDATE employees SET employment_status='EXITED',exit_date=(entity_today()-1)::text WHERE id=$1")
         .bind(left)
@@ -51,12 +52,13 @@ async fn a_stay_ending_within_sixty_days_is_a_task_until_a_later_day_is_recorded
         ids,
         [
             format!("hr_residence:{past}"),
+            format!("hr_residence:{bare}"),
             format!("hr_residence:{near}")
         ],
         "{page}"
     );
-    assert_eq!(rows[1]["days_remaining"], 60);
-    assert_eq!(rows[1]["links"][0]["id"], near.to_string());
+    assert_eq!(rows[2]["days_remaining"], 60);
+    assert_eq!(rows[2]["links"][0]["id"], near.to_string());
     let foreign = http::ctx(&pool, other, other_user, &["SUPER_ADMIN"], None).await;
     let page = inbox(&foreign).await;
     let rows = items_of(&page, "residence_ending");

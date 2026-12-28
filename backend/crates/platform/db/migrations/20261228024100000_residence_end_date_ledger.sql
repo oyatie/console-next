@@ -18,23 +18,17 @@ ALTER TABLE employee_corrections ADD CONSTRAINT employee_corrections_field_check
     'work_arrangement', 'qualifications', 'severance_interim_date'
 ));
 
--- The last day of the stay goes with the other personal facts; the rest of the function is unchanged.
-CREATE OR REPLACE FUNCTION employee_personal_facts_destroy_with_pii() RETURNS trigger
+-- The last day of the stay goes when a void record's personal data is destroyed, by a trigger of its own:
+-- a later rewrite of the shared one cannot drop it.
+CREATE FUNCTION employee_residence_end_destroy_with_pii() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE employee_personal_facts SET
-        name_hanja = NULL, name_en = NULL, nationality = NULL, personal_email = NULL,
-        photo_upload_id = NULL, group_service_start_date = NULL, residence_status = NULL,
-        residence_end_date = NULL,
-        first_hire_date = NULL, leave_base_date = NULL, leave_settlement_basis = NULL,
-        work_arrangement = NULL, qualifications = NULL, severance_interim_date = NULL,
-        updated_at = now()
+    UPDATE employee_personal_facts SET residence_end_date = NULL, updated_at = now()
      WHERE org_id = NEW.org_id AND employee_id = NEW.id;
-    UPDATE employee_register_facts SET register_note = NULL, address_id = NULL, sex = NULL,
-        career_none = NULL, exit_reason_code = NULL, updated_at = now()
-     WHERE org_id = NEW.org_id AND employee_id = NEW.id;
-    DELETE FROM employee_addresses WHERE org_id = NEW.org_id AND employee_id = NEW.id;
-    DELETE FROM employee_careers WHERE org_id = NEW.org_id AND employee_id = NEW.id;
-    DELETE FROM employee_emergency_contacts WHERE org_id = NEW.org_id AND employee_id = NEW.id;
     RETURN NEW;
 END $$;
+REVOKE ALL ON FUNCTION employee_residence_end_destroy_with_pii() FROM PUBLIC, console_rt;
+CREATE TRIGGER trg_employee_residence_end_destroy_with_pii
+    AFTER UPDATE OF pii_destroyed_at ON employees
+    FOR EACH ROW WHEN (OLD.pii_destroyed_at IS NULL AND NEW.pii_destroyed_at IS NOT NULL)
+    EXECUTE FUNCTION employee_residence_end_destroy_with_pii();
