@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { expect, test, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page, type Request } from "@playwright/test";
 import type { clickCounter } from "./clicks";
 import { expectAccessible } from "./a11y";
-import { authenticatorOf, virtualAuthenticator } from "./auth";
+import { authenticatorOf, virtualAuthenticator, type Authenticator } from "./auth";
 import { CACHE_DIR } from "./slot";
 import { readDevSecrets } from "../scripts/dev-secrets";
 import { revealUnit } from "./structure-flows";
@@ -39,12 +39,18 @@ export async function newContext(browser: Browser, contextOptions: Pick<BrowserC
   });
   // Autofill can submit before the caller returns from goto. Keep only this visit's assertion.
   context.on("page", page => {
+    let at = "";
     page.on("framenavigated", frame => {
-      if (frame === page.mainFrame() && new URL(frame.url()).pathname === "/login") verifying.delete(page);
+      if (frame !== page.mainFrame()) return;
+      const path = new URL(frame.url()).pathname;
+      // A replaceState of the same address fires this too, and the app makes one as it signs in: only an arrival is a visit.
+      if (path === "/login" && at !== path) verifying.delete(page);
+      at = path;
     });
     page.on("request", request => {
+      const path = new URL(request.url()).pathname;
       if (loginFinish(request) && new URL(page.url()).pathname === "/login") verifying.set(page, request);
-      else if (request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/auth/logout") verifying.delete(page);
+      else if (path === "/login" ? request.isNavigationRequest() : request.method() === "POST" && path === "/api/v1/auth/logout") verifying.delete(page);
     });
   });
   contextOwners.set(context, owner);
@@ -234,7 +240,17 @@ async function withVendorPasskey<T>(body: () => Promise<T>): Promise<T> {
     rmSync(VENDOR_LOCK, { recursive: true, force: true });
   }
 }
-const readVendorPasskey = () => JSON.parse(readFileSync(VENDOR_PASSKEY, "utf8"));
+/** More assertions than one use makes. */
+const USE = 20;
+/**
+ * Starts a use. The server asks for a higher counter, not the next one, so the kept copy first moves past this use: one
+ * that dies with its page (a test that timed out) cannot report its count and would lock every later one out.
+ */
+const takeVendorPasskey = async (page: Page) => {
+  const kept = JSON.parse(readFileSync(VENDOR_PASSKEY, "utf8")) as Awaited<ReturnType<Authenticator["export"]>>;
+  writeFileSync(VENDOR_PASSKEY, JSON.stringify(kept.map((passkey) => ({ ...passkey, signCount: passkey.signCount + USE }))));
+  await authenticatorOf(page).import(kept);
+};
 /** Ends a use: keeps the page's vendor passkey for the next one, then drops it from the page. */
 const keepVendorPasskey = async (page: Page) => {
   const authn = authenticatorOf(page);
@@ -246,6 +262,7 @@ let vendor: Page | null = null;
 let vendorShiftsCleared: string | null = null;
 /** The platform vendor: bootstrapped once per database, then signs in with its passkey. */
 export async function vendorPage(browser: Browser) {
+  if (vendor?.isClosed()) vendor = null;
   vendor ??= await withVendorPasskey(async () => {
     // Checked under the lock: a worker that waited out the cold start signs in with the passkey it kept.
     if (!existsSync(VENDOR_PASSKEY)) {
@@ -254,7 +271,8 @@ export async function vendorPage(browser: Browser) {
       return first;
     }
     const page = await (await newContext(browser)).newPage();
-    await (await virtualAuthenticator(page)).import(readVendorPasskey());
+    await virtualAuthenticator(page);
+    await takeVendorPasskey(page);
     await page.goto("/login");
     try {
       await passkeyLogin(page);
@@ -286,7 +304,7 @@ export async function vendorStepUp<T>(body: () => Promise<T>): Promise<T> {
   const authn = authenticatorOf(vendor!);
   return withVendorPasskey(async () => {
     await authn.clear();
-    await authn.import(readVendorPasskey());
+    await takeVendorPasskey(vendor!);
     // Kept even when `body` fails: an assertion it made still advanced the counter the server holds, and a lost
     // count would refuse every later vendor sign-in as a cloned authenticator.
     try {
