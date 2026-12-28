@@ -58,7 +58,7 @@ test("일정 없음: warning → filtered people → assign one person; month sa
   await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).toContainText("일정 없음 2");
   await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).not.toContainText("잠김");
 
-  // Once the scheduled record is saved, compact folds it; detail must restore the ledger population.
+  // Once the scheduled record is saved, the detail holds as many people as the figures count.
   await admin.getByRole("button", { name: "저장", exact: true }).click();
   const save = admin.getByRole("complementary", { name: /저장 · 초안 1칸/ });
   await chooseRadio(save, /출근부 \(종이\)/);

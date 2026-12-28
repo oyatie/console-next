@@ -166,13 +166,20 @@ test("who has clocked in is not among those still without a record", () => {
   expect(figures()).toEqual([undefined, "9"]);
 });
 
-test("a past day waits for no record and calls nobody normal who owes none, but says who is still at work on its night shift", () => {
+test("a day that has not ended counts who still waits for a record, and calls nobody normal", () => {
+  at("2026-10-06");
+  state.people = 7;
+  state.waiting = 4;
+  expect(figures()).toEqual(["4", undefined]);
+  expect(renderToStaticMarkup(<DayTab />)).not.toContain(`>${t("attendanceRecords.ledger.normal", { count: 4 })}<`);
+});
+
+test("a past day waits for no record, but says who is still at work on its night shift", () => {
   at("2026-10-07");
   state.people = 7;
   state.waiting = 4;
   state.clockedIn = 1;
   expect(figures()).toEqual([undefined, "1"]);
-  expect(renderToStaticMarkup(<DayTab />)).not.toContain(t("attendanceRecords.ledger.normal", { count: 4 }));
 });
 
 test("the bar below never counts the whole day under the people of one moment", () => {

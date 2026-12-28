@@ -174,12 +174,26 @@ mod tests {
             assert_eq!(counts(false), ((1, clocked_in), (0, 0), 0, 1, part));
             assert_eq!(counts(true), ((0, 0), gap, 0, 1, Counted::Subject));
         }
-        // Somebody at work on a day off is at work.
-        let mut rest = day(Some(EntryKind::ClockInOnly), None);
-        rest.plan.kind = DayKind::RestDay;
-        let (l, counted) = ledger(false, &rest);
-        assert_eq!((l.people, l.pending, l.clocked_in), (1, 1, 1));
-        assert_eq!(counted, Counted::ClockedIn);
+    }
+
+    #[test]
+    fn a_day_that_is_not_over_counts_who_is_at_work_and_who_has_nothing_recorded_yet() {
+        let (l, counted) = ledger(false, &day(None, None));
+        assert_eq!((l.people, l.pending, l.clocked_in), (1, 1, 0));
+        assert_eq!(counted, Counted::Waiting);
+        // Also on a day off, and until the clock-out is missed.
+        for kind in [DayKind::Work, DayKind::RestDay] {
+            let mut d = day(Some(EntryKind::ClockInOnly), None);
+            d.plan.kind = kind;
+            let (l, counted) = ledger(false, &d);
+            assert_eq!((l.people, l.pending, l.clocked_in), (1, 1, 1), "{kind:?}");
+            assert_eq!(counted, Counted::ClockedIn);
+            let (l, counted) = ledger(true, &d);
+            assert_eq!(
+                (l.pending, l.missing_out, counted),
+                (0, 1, Counted::Subject)
+            );
+        }
     }
 
     #[test]
