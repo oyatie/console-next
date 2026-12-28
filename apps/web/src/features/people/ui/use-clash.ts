@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
-import { isStale, staleFields } from "../api";
+import { isStale } from "../api";
+import { staleFields } from "../api/stale-fields";
 
 /** A field typed in a form: its name on the server, the value typed and the value the record holds now. */
 type Typed = { key: string; label: string; mine: string; now: string };

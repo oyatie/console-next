@@ -10,15 +10,26 @@ type Department = NonNullable<Facets["departments"]>[number];
 /** `same`: the address of a place this one stands for as well. */
 export type Place = { id: string; same?: string; name: string; count?: number; children: Place[] };
 
-export function placeTree(entities: readonly Entity[], facets: Facets | undefined): Place[] {
-  const departments = facets?.departments ?? [];
-  const count = (rows: Facets["workplace"] | undefined, id: string) => rows?.find(r => r.value === id)?.count;
+/** `now`'s places and those only `before` had: what empties a place, a filter or a change, takes its number and not its row, so the rows below hold still. */
+export function keepPlaces(before: Facets | undefined, now: Facets): Facets {
+  const rows = new Map(before?.departments?.map(d => [d.id, d]));
+  // An emptied department is answered without the one above it, which is empty too: its earlier row knows where it belongs.
+  for (const d of now.departments ?? []) rows.set(d.id, d.count > 0 ? d : { ...d, ...rows.get(d.id), name: d.name });
+  const kept = (was: Facets["workplace"] = [], is: Facets["workplace"] = []) => [...is, ...was.filter(w => !is.some(n => n.value === w.value))];
+  return { legal_entity: kept(before?.legal_entity, now.legal_entity), workplace: kept(before?.workplace, now.workplace), departments: [...rows.values()] };
+}
+
+/** `seen`: every place to draw (keepPlaces); one that `facets` has nobody of stands at 0. */
+export function placeTree(entities: readonly Entity[], facets: Facets | undefined, seen: Facets | undefined = facets): Place[] {
+  const now = new Map(facets?.departments?.map(d => [d.id, d])), departments = seen?.departments ?? [];
+  const at = (rows: Facets["workplace"] | undefined, id: string) => rows?.find(r => r.value === id)?.count;
+  const count = (group: "legal_entity" | "workplace", id: string) => at(facets?.[group], id) ?? (facets && at(seen?.[group], id) !== undefined ? 0 : undefined);
   const drawn = new Set<string>();
-  const place = (d: Department): Place => ({ id: d.id, name: d.name, count: d.count, children: departments.filter(x => x.parent_id === d.id).map(place) });
+  const place = (d: Department): Place => ({ id: d.id, name: d.name, count: facets && (now.get(d.id)?.count ?? 0), children: departments.filter(x => x.parent_id === d.id).map(place) });
   const tops = (at: (d: Department) => boolean) =>
     departments.filter(d => d.parent_id === null && !drawn.has(d.id) && at(d)).map(d => (drawn.add(d.id), place(d)));
   const tree = entities.map((e): Place => {
-    const sites = e.workplaces.map((w): Place => ({ id: `wp:${w.id}`, name: w.current?.name ?? w.id, count: count(facets?.workplace, w.id), children: tops(d => d.workplace_id === w.id) }));
+    const sites = e.workplaces.map((w): Place => ({ id: `wp:${w.id}`, name: w.current?.name ?? w.id, count: count("workplace", w.id), children: tops(d => d.workplace_id === w.id) }));
     const [only] = sites;
     // A company whose one workplace carries its name is one place to the reader.
     const same = only && sites.length === 1 && nameKey(only.name) === nameKey(entityName(e)) ? only : undefined;
@@ -26,7 +37,7 @@ export function placeTree(entities: readonly Entity[], facets: Facets | undefine
       id: `le:${e.id}`,
       ...(same && { same: same.id }),
       name: entityName(e),
-      count: count(facets?.legal_entity, e.id),
+      count: count("legal_entity", e.id),
       children: [...(same ? same.children : sites), ...tops(d => d.legal_entity_id === e.id)],
     };
   });
