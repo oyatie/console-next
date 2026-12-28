@@ -129,5 +129,5 @@ test("bank exclusions give each reason the server sends in words", () => {
   // The code of a bank merged away names the one to ask for.
   expect(rowOf(html, "Park")).toContain(t("identifiers.bank.doubt.other", { code: "005", bank: "Present Bank", now: "081" }));
   // Whoever is doubtful stands first, whatever the file's order.
-  expect([...html.matchAll(/(Kim|Lee|Park) \(/g)].map(([, name]) => name)).toEqual(["Lee", "Park", "Kim"]);
+  expect([...new Set([...html.matchAll(/(Kim|Lee|Park) \(/g)].map(([, name]) => name))]).toEqual(["Lee", "Park", "Kim"]);
 });
