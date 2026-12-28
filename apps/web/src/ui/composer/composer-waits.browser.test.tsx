@@ -55,12 +55,12 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await mounted?.close(); });
 
+const put = (next: unknown) => page.evaluate(v => (window as unknown as { show: (v: unknown) => void }).show(v), next);
+// The form before has to be gone: closed and opened in one render, it would keep that test's answers.
 const show = async (layout: string, pressed = false) => {
-  await page.evaluate((next) => {
-    const w = window as unknown as { show: (v: unknown) => void };
-    w.show(null);
-    setTimeout(() => w.show(next));
-  }, { layout, pressed });
+  await put(null);
+  await element(page.locator("#commit")).toHaveCount(0);
+  await put({ layout, pressed });
   await element(page.getByRole("heading", { name: "Review" })).toBeVisible();
 };
 
@@ -98,7 +98,6 @@ test("what a press found missing is announced", async () => {
 // A menu that opened the form keeps everything else shut until it has gone, and the lists of a form can come later.
 test("a form names its fields although it was shut, or still empty, when it opened", async () => {
   const all = t("composer.missing", { fields: "Kind, Items, Person, Date, Memo, Told" }), commit = page.locator("#commit");
-  const put = (next: unknown) => page.evaluate(v => (window as unknown as { show: (v: unknown) => void }).show(v), next);
   await put(null);
   await page.evaluate(() => { document.querySelector("main")!.inert = true; });
   await put({ layout: "inline" });
