@@ -34,6 +34,12 @@ export function rememberInterrupted(href = location.pathname + location.search +
 /** Only the interrupted account resumes its URL, including search and fragment. */
 export const consentDestination = () => readInterrupted()?.href ?? home();
 
+/** Runs once somebody is signed in: at once, or when the session a cold start restores or a sign-in begins arrives. */
+export function whenSignedIn(run: () => void) {
+  if (session.token) return run();
+  const off = session.subscribe(() => { if (session.token) { off(); run(); } });
+}
+
 /** A reload loses the in-memory access token; the refresh cookie restores it. */
 export async function ensureSession({ location }: { location: { pathname: string; href?: string } }) {
   // A session that ended in use stays on its screen under the re-auth dialog (auth/IdleGuard.tsx).
