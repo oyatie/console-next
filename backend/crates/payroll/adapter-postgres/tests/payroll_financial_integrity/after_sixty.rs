@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Whoever is over 60 owes no pension. The run asks each of them once whether they go on of their own will, and then
-//! takes the whole premium, which no employer shares.
+//! Whoever is over 60 owes no pension. Where they go on of their own will the run takes the whole premium, which no
+//! employer shares.
 use super::overtime_question_open::{Desk, pay};
 use super::pension_not_insured::{calculate, dates, question};
 use super::premiums_by_date::{OWED, PAY, employed, employer, taken};
@@ -98,6 +98,38 @@ async fn going_on_is_said_once_and_costs_the_whole_premium(pool: PgPool) {
     dates(&pool, desk.employee, None, Some("2026-08-01")).await;
     calculate(&desk, august, 1, None).await;
     assert_eq!(asked(&desk, august).await, nothing(None));
+}
+
+/// One can apply for it until 65, so a yes ends with the month of the 65th birthday and is asked for once more, whatever
+/// the pay states. A no stays a no.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_yes_is_asked_for_again_after_sixty_five(pool: PgPool) {
+    let (desk, june) = Desk::new(&pool).await;
+    dates(&pool, desk.employee, Some("1961-06-30"), Some("2025-01-01")).await;
+    let (goes_on, stopped) = ((WHOLE, None, None), nothing(None));
+    let july = desk.next(june, desk.employee).await;
+    let august = desk.next(july, desk.employee).await;
+    for (revision, (in_june, asks)) in (0..).zip([(false, None), (true, Some(WHOLE))]) {
+        assert_eq!(desk.wish(june, desk.employee, in_june).await, Ok(()));
+        calculate(&desk, june, revision, None).await;
+        let june_takes = if in_june { &goes_on } else { &stopped };
+        assert_eq!(&asked(&desk, june).await, june_takes);
+        calculate(&desk, july, revision, None).await;
+        assert_eq!(asked(&desk, july).await, nothing(asks));
+    }
+    let over_65: bool = sqlx::query_scalar(
+        "SELECT (detail->>'over_65')::boolean FROM payroll_run_exceptions WHERE run_id = $1 AND status = 'OPEN'",
+    )
+    .bind(july)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(over_65);
+    assert_eq!(desk.wish(july, desk.employee, true).await, Ok(()));
+    calculate(&desk, july, 2, None).await;
+    assert_eq!(asked(&desk, july).await, goes_on);
+    calculate(&desk, august, 0, None).await;
+    assert_eq!(asked(&desk, august).await, goes_on);
 }
 
 /// A register that takes the whole pension says that they go on, one that takes none that they do not. Half of it is
