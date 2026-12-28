@@ -38,6 +38,7 @@ export const enRoster = {
   "roster.bulk.resolving": "Checking who is included",
   "roster.selection.inView": "{count, number} in the list shown",
   "roster.selection.dropHidden": "Exclude the {count, number} not shown",
+  "roster.selection.unseen": "{named, plural, =0 {{more, number} not on the screen} other {Not on the screen: {names}{more, plural, =0 {} other { and # more}}}}",
   "roster.changed": "The list changed · Refresh",
   "roster.panel.close": "Close employee details",
   "roster.panel.unit": "Placement details",
