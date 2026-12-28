@@ -100,9 +100,8 @@ export function RosterExportDialog({ query, total, sel, shown, exited, close }: 
               ))}
             </div>
           </details>
-          <p id="export-logged" className="muted">{t("roster.export.logged")}</p>
+          <p id="export-logged" role="status" className="muted">{t(run.isPending && waiting ? "roster.export.waiting" : "roster.export.logged")}</p>
         </>}
-        {run.isPending && waiting && <p role="status">{t("roster.export.waiting")}</p>}
         <CommandError error={run.error} />
         <div className="row">
           <Button disabled={run.isPending} onClick={close}>{t("common.back")}</Button>
