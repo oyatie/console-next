@@ -92,4 +92,20 @@ async fn exact_filters_use_tenant_keyset_indexes(pool: PgPool) {
         assert!(rendered.contains("Index Cond"), "{rendered}");
         eprintln!("{rendered}");
     }
+
+    // Without the indexes the rows are read in full, and the check above names it.
+    sqlx::raw_sql(
+        "SET LOCAL enable_indexscan=off; SET LOCAL enable_indexonlyscan=off; SET LOCAL enable_bitmapscan=off",
+    )
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    let plan: Value = sqlx::query_scalar(
+        "EXPLAIN (FORMAT JSON) SELECT id FROM ordinary_audit_events WHERE org_id=$1",
+    )
+    .bind(w.org)
+    .fetch_one(tx.as_mut())
+    .await
+    .unwrap();
+    assert!(plan::full_scans(&plan).contains(&"audit_events"), "{plan}");
 }
