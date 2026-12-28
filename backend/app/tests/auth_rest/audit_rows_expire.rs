@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The daily job empties the rows as the program writes them: sign-ins, looks at personal data, changed rights.
 use super::*;
-use console_kernel_core::{AuditAction, AuditEvent};
+use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
 use console_platform_audit_chain::{
     ChainReportKind, InMemoryEd25519Signer, ROWS_A_DAY, SealConfig, SealSigner, empty_next,
     everyone, seal_org_once, verify_org_chain,
