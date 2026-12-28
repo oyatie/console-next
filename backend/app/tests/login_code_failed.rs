@@ -173,8 +173,8 @@ async fn a_manager_of_one_workplace_is_told_only_of_the_logins_that_are_theirs_t
         if name == "Cook Of Both" {
             let second_job = employee(&owner, "Cook Of Both, evenings", Some(branches[1])).await;
             sqlx::query(
-                "INSERT INTO employee_person_bindings (org_id, employee_id, person_id, payload_digest) \
-                 SELECT b.org_id, $2, b.person_id, b.payload_digest FROM employee_person_bindings b \
+                "INSERT INTO employee_person_bindings (org_id, employee_id, person_id, payload_digest, origin) \
+                 SELECT b.org_id, $2, b.person_id, b.payload_digest, 'binding' FROM employee_person_bindings b \
                    JOIN users u ON u.org_id = b.org_id AND u.employee_id = b.employee_id WHERE u.id = $1",
             )
             .bind(account)
