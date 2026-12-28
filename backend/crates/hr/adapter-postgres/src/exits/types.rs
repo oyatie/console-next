@@ -274,7 +274,8 @@ pub struct EmployeeExitSettlementPackageResponse {
     pub submitted_at: Option<OffsetDateTime>,
     /// True when the reader does not settle exits of the person's workplace, legal
     /// entity or company: every pay figure and `service_days` are omitted, the basis is `{}`
-    /// and the two documents keep only `certification_status`. Omitted when false.
+    /// and the two documents keep only `certification_status`, as they do for a leaver who settles
+    /// their own exit. Omitted when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub figures_withheld: bool,
     /// Digest of this revision's figures, stored on a settlement payment statement when it
@@ -295,12 +296,17 @@ impl EmployeeExitSettlementPackageResponse {
         self.statutory_daily_wage_milliwon = None;
         self.daily_wage_basis = None;
         self.statutory_basis = json!({});
-        let marker = json!({ "certification_status": &self.certification_status });
-        self.insurance_loss_payload = marker.clone();
-        self.approval_payload = marker;
+        self.withhold_documents();
         self.generated_by = None;
         self.generated_by_name = None;
         self.figures_withheld = true;
+    }
+
+    /// Both documents quote what was written about the exit.
+    pub(super) fn withhold_documents(&mut self) {
+        let marker = json!({ "certification_status": &self.certification_status });
+        self.insurance_loss_payload = marker.clone();
+        self.approval_payload = marker;
     }
 }
 

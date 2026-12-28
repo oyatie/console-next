@@ -177,6 +177,9 @@ impl EmployeeExitCaseResponse {
         if !to.part.words {
             self.site_manager_note.clear();
             self.closed_reason = None;
+            if let Some(package) = self.settlement_package.as_mut() {
+                package.withhold_documents();
+            }
         }
         if !to.part.reason {
             self.reason_missing = self.exit_reason_code.is_none();
