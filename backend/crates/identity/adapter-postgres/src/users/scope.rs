@@ -120,7 +120,6 @@ pub(crate) async fn user_in_scope(
                 .await?;
             Ok(exists.is_some())
         }
-        BranchScope::Branches(branches) if branches.is_empty() => Ok(false),
         BranchScope::Branches(_) => {
             let scope = scope.clone();
             with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {

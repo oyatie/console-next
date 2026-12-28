@@ -305,19 +305,25 @@
       "model": "BranchScope",
       "file": "backend/crates/identity/adapter-postgres/src/users/directory.rs",
       "kind": "reference",
-      "count": 6
+      "count": 5
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/identity/adapter-postgres/src/users/read.rs",
       "kind": "reference",
-      "count": 6
+      "count": 4
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/identity/adapter-postgres/src/users/scope.rs",
       "kind": "reference",
-      "count": 11
+      "count": 10
+    },
+    {
+      "model": "BranchScope",
+      "file": "backend/crates/identity/application/src/login_state.rs",
+      "kind": "reference",
+      "count": 3
     },
     {
       "model": "BranchScope",
@@ -396,12 +402,6 @@
       "file": "backend/crates/identity/rest/src/policy/status.rs",
       "kind": "reference",
       "count": 2
-    },
-    {
-      "model": "BranchScope",
-      "file": "backend/crates/identity/rest/src/users/authz.rs",
-      "kind": "reference",
-      "count": 5
     },
     {
       "model": "BranchScope",
@@ -597,6 +597,12 @@
     },
     {
       "model": "BranchScope",
+      "file": "backend/crates/platform/authz/src/account_scope.rs",
+      "kind": "reference",
+      "count": 13
+    },
+    {
+      "model": "BranchScope",
       "file": "backend/crates/platform/authz/src/cedar_pbac/mode_contract.rs",
       "kind": "reference",
       "count": 2
@@ -731,7 +737,7 @@
       "model": "BranchScope",
       "file": "backend/crates/platform/request-context/src/record_access.rs",
       "kind": "reference",
-      "count": 8
+      "count": 1
     },
     {
       "model": "BranchScope",
@@ -1113,6 +1119,12 @@
     },
     {
       "model": "matrix",
+      "file": "backend/crates/identity/rest/src/directory/routes.rs",
+      "kind": "reference",
+      "count": 2
+    },
+    {
+      "model": "matrix",
       "file": "backend/crates/identity/rest/src/me/authz.rs",
       "kind": "reference",
       "count": 2
@@ -1163,7 +1175,13 @@
       "model": "matrix",
       "file": "backend/crates/platform/auth-rest/src/admin.rs",
       "kind": "reference",
-      "count": 6
+      "count": 2
+    },
+    {
+      "model": "matrix",
+      "file": "backend/crates/platform/auth-rest/src/credential_authority.rs",
+      "kind": "reference",
+      "count": 2
     },
     {
       "model": "matrix",
@@ -1194,6 +1212,12 @@
       "file": "backend/crates/platform/authz/src/cedar_pbac/mode_contract/fail_closed.rs",
       "kind": "reference",
       "count": 3
+    },
+    {
+      "model": "matrix",
+      "file": "backend/crates/platform/authz/src/decide.rs",
+      "kind": "reference",
+      "count": 2
     },
     {
       "model": "matrix",
@@ -1253,7 +1277,7 @@
       "model": "matrix",
       "file": "backend/crates/platform/request-context/src/record_access.rs",
       "kind": "reference",
-      "count": 8
+      "count": 6
     },
     {
       "model": "matrix",
@@ -1278,12 +1302,6 @@
       "file": "backend/crates/platform/request-context/src/record_access/support.rs",
       "kind": "reference",
       "count": 3
-    },
-    {
-      "model": "matrix",
-      "file": "backend/crates/platform/request-context/src/record_access/tests.rs",
-      "kind": "reference",
-      "count": 2
     },
     {
       "model": "matrix",
@@ -1413,15 +1431,9 @@
     },
     {
       "model": "web-grants",
-      "file": "apps/web/src/features/people/ui/accounts-list.tsx",
-      "kind": "control-guard",
-      "count": 2
-    },
-    {
-      "model": "web-grants",
       "file": "apps/web/src/features/people/ui/card-page.tsx",
       "kind": "control-guard",
-      "count": 3
+      "count": 2
     },
     {
       "model": "web-grants",
@@ -1518,6 +1530,12 @@
       "file": "apps/web/src/reference/authz/ui/use-can.ts",
       "kind": "control-guard",
       "count": 1
+    },
+    {
+      "model": "web-grants",
+      "file": "apps/web/src/reference/authz/ui/use-managed-logins.ts",
+      "kind": "control-guard",
+      "count": 3
     },
     {
       "model": "web-grants",

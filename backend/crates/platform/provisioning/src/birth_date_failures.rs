@@ -3,8 +3,7 @@
 //! or a stranger holds their slip. Whoever hands out logins finds them in their inbox.
 
 use crate::work_ends_at_tx;
-use console_kernel_core::{BranchScope, OrgId};
-use console_platform_authz::manages_account_tx;
+use console_platform_authz::{Principal, account_scope, manages_account_tx};
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -17,13 +16,13 @@ pub struct BirthDateFailure {
 
 /// Those still waiting among the accounts the reader may give a new code: a newer code, a passkey, a closed login or the
 /// last day at work settles one.
-/// The caller's transaction is armed to `org`.
+/// The caller's transaction is armed to the reader's company.
 pub async fn open_birth_date_failures_tx(
     tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    managed: &BranchScope,
+    reader: &Principal,
     now: OffsetDateTime,
 ) -> Result<Vec<BirthDateFailure>, sqlx::Error> {
+    let (org, managed) = (reader.org_id, account_scope(reader));
     let rows: Vec<(Uuid, String, OffsetDateTime)> = sqlx::query_as(
         "SELECT u.id, u.display_name, c.revoked_at FROM auth_bootstrap_credentials c \
            JOIN person_accounts_current u ON u.org_id = c.org_id AND u.id = c.user_id AND u.is_active \
@@ -38,7 +37,7 @@ pub async fn open_birth_date_failures_tx(
     .await?;
     let mut open = Vec::with_capacity(rows.len());
     for (user_id, display_name, failed_at) in rows {
-        let theirs = manages_account_tx(tx, org, managed, user_id)
+        let theirs = manages_account_tx(tx, org, &managed, user_id)
             .await
             .map_err(|error| sqlx::Error::Protocol(error.message))?;
         if !theirs {

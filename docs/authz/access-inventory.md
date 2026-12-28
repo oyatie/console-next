@@ -66,9 +66,10 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/hr/adapter-postgres/src/scope_sql.rs | reference | 5 |
 | BranchScope | backend/crates/identity/adapter-postgres/src/second_person.rs | reference | 4 |
 | BranchScope | backend/crates/identity/adapter-postgres/src/second_person/holders.rs | reference | 7 |
-| BranchScope | backend/crates/identity/adapter-postgres/src/users/directory.rs | reference | 6 |
-| BranchScope | backend/crates/identity/adapter-postgres/src/users/read.rs | reference | 6 |
-| BranchScope | backend/crates/identity/adapter-postgres/src/users/scope.rs | reference | 11 |
+| BranchScope | backend/crates/identity/adapter-postgres/src/users/directory.rs | reference | 5 |
+| BranchScope | backend/crates/identity/adapter-postgres/src/users/read.rs | reference | 4 |
+| BranchScope | backend/crates/identity/adapter-postgres/src/users/scope.rs | reference | 10 |
+| BranchScope | backend/crates/identity/application/src/login_state.rs | reference | 3 |
 | BranchScope | backend/crates/identity/application/src/org.rs | reference | 3 |
 | BranchScope | backend/crates/identity/rest/src/authz.rs | reference | 6 |
 | BranchScope | backend/crates/identity/rest/src/context.rs | reference | 1 |
@@ -82,7 +83,6 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/identity/rest/src/policy/routes.rs | reference | 4 |
 | BranchScope | backend/crates/identity/rest/src/policy/runtime.rs | reference | 7 |
 | BranchScope | backend/crates/identity/rest/src/policy/status.rs | reference | 2 |
-| BranchScope | backend/crates/identity/rest/src/users/authz.rs | reference | 5 |
 | BranchScope | backend/crates/inspection/adapter-postgres/src/lib.rs | reference | 1 |
 | BranchScope | backend/crates/inspection/application/src/lib.rs | reference | 3 |
 | BranchScope | backend/crates/inspection/rest/src/lib.rs | reference | 1 |
@@ -115,6 +115,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/platform/authz/src/access/model.rs | reference | 11 |
 | BranchScope | backend/crates/platform/authz/src/access/project.rs | reference | 4 |
 | BranchScope | backend/crates/platform/authz/src/access/tests.rs | reference | 3 |
+| BranchScope | backend/crates/platform/authz/src/account_scope.rs | reference | 13 |
 | BranchScope | backend/crates/platform/authz/src/cedar_pbac/mode_contract.rs | reference | 2 |
 | BranchScope | backend/crates/platform/authz/src/decide.rs | reference | 9 |
 | BranchScope | backend/crates/platform/authz/src/grants_sql.rs | reference | 7 |
@@ -137,7 +138,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/platform/request-context/src/error_response.rs | reference | 1 |
 | BranchScope | backend/crates/platform/request-context/src/lib.rs | reference | 2 |
 | BranchScope | backend/crates/platform/request-context/src/principal.rs | reference | 2 |
-| BranchScope | backend/crates/platform/request-context/src/record_access.rs | reference | 8 |
+| BranchScope | backend/crates/platform/request-context/src/record_access.rs | reference | 1 |
 | BranchScope | backend/crates/platform/request-context/src/record_access/hr.rs | reference | 6 |
 | BranchScope | backend/crates/platform/request-context/src/record_access/observed.rs | reference | 3 |
 | BranchScope | backend/crates/platform/request-context/src/record_access/operation.rs | reference | 8 |
@@ -201,6 +202,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | matrix | backend/crates/hr/adapter-postgres/src/rrn/reveal.rs | reference | 1 |
 | matrix | backend/crates/identity/rest/src/authz.rs | reference | 2 |
 | matrix | backend/crates/identity/rest/src/cedar_shadow.rs | reference | 1 |
+| matrix | backend/crates/identity/rest/src/directory/routes.rs | reference | 2 |
 | matrix | backend/crates/identity/rest/src/me/authz.rs | reference | 2 |
 | matrix | backend/crates/identity/rest/src/users/authz.rs | reference | 3 |
 | matrix | backend/crates/inspection/rest/src/lib.rs | reference | 4 |
@@ -209,12 +211,14 @@ Detector fixtures retain historical defects after the product fixes them.
 | matrix | backend/crates/logistics/rest/src/lib.rs | reference | 3 |
 | matrix | backend/crates/ontology/rest/src/lib.rs | reference | 3 |
 | matrix | backend/crates/orgchange/rest/src/access.rs | reference | 2 |
-| matrix | backend/crates/platform/auth-rest/src/admin.rs | reference | 6 |
+| matrix | backend/crates/platform/auth-rest/src/admin.rs | reference | 2 |
+| matrix | backend/crates/platform/auth-rest/src/credential_authority.rs | reference | 2 |
 | matrix | backend/crates/platform/authz-rest/src/lib.rs | reference | 2 |
 | matrix | backend/crates/platform/authz/src/cedar_pbac/boundary.rs | reference | 3 |
 | matrix | backend/crates/platform/authz/src/cedar_pbac/enforce.rs | reference | 1 |
 | matrix | backend/crates/platform/authz/src/cedar_pbac/mode_contract.rs | reference | 1 |
 | matrix | backend/crates/platform/authz/src/cedar_pbac/mode_contract/fail_closed.rs | reference | 3 |
+| matrix | backend/crates/platform/authz/src/decide.rs | reference | 2 |
 | matrix | backend/crates/platform/platform-rest/src/groups.rs | reference | 1 |
 | matrix | backend/crates/platform/platform-rest/src/lib.rs | reference | 2 |
 | matrix | backend/crates/platform/platform-rest/src/onboard.rs | reference | 2 |
@@ -224,12 +228,11 @@ Detector fixtures retain historical defects after the product fixes them.
 | matrix | backend/crates/platform/platform-rest/src/tenant_erase.rs | reference | 1 |
 | matrix | backend/crates/platform/realtime/src/filter.rs | reference | 8 |
 | matrix | backend/crates/platform/realtime/src/reader.rs | reference | 2 |
-| matrix | backend/crates/platform/request-context/src/record_access.rs | reference | 8 |
+| matrix | backend/crates/platform/request-context/src/record_access.rs | reference | 6 |
 | matrix | backend/crates/platform/request-context/src/record_access/hr.rs | reference | 6 |
 | matrix | backend/crates/platform/request-context/src/record_access/observed.rs | reference | 9 |
 | matrix | backend/crates/platform/request-context/src/record_access/operation.rs | reference | 5 |
 | matrix | backend/crates/platform/request-context/src/record_access/support.rs | reference | 3 |
-| matrix | backend/crates/platform/request-context/src/record_access/tests.rs | reference | 2 |
 | matrix | backend/crates/platform/storage/src/sigv4.rs | reference | 1 |
 | matrix | backend/crates/production/rest/src/lib.rs | reference | 7 |
 | matrix | backend/crates/recruiting/rest/src/lib.rs | reference | 6 |
@@ -251,8 +254,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | web-grants | apps/web/src/features/org/ui/org-change-record.tsx | control-guard | 1 |
 | web-grants | apps/web/src/features/org/ui/use-freeze-check.ts | control-guard | 2 |
 | web-grants | apps/web/src/features/people/ui/account-panel.tsx | control-guard | 2 |
-| web-grants | apps/web/src/features/people/ui/accounts-list.tsx | control-guard | 2 |
-| web-grants | apps/web/src/features/people/ui/card-page.tsx | control-guard | 3 |
+| web-grants | apps/web/src/features/people/ui/card-page.tsx | control-guard | 2 |
 | web-grants | apps/web/src/features/people/ui/exit-block.tsx | control-guard | 2 |
 | web-grants | apps/web/src/features/people/ui/exit-confirm.tsx | control-guard | 3 |
 | web-grants | apps/web/src/features/people/ui/exit-facts.tsx | control-guard | 2 |
@@ -269,4 +271,5 @@ Detector fixtures retain historical defects after the product fixes them.
 | web-grants | apps/web/src/features/structure/ui/page-head.tsx | control-guard | 2 |
 | web-grants | apps/web/src/features/structure/ui/use-structure-gestures.ts | control-guard | 2 |
 | web-grants | apps/web/src/reference/authz/ui/use-can.ts | control-guard | 1 |
+| web-grants | apps/web/src/reference/authz/ui/use-managed-logins.ts | control-guard | 3 |
 | web-grants | apps/web/src/reference/org/ui/structure-members.tsx | control-guard | 2 |
