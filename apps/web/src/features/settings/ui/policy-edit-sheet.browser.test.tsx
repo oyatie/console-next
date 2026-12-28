@@ -61,7 +61,7 @@ async function serve(query = "", plan: { ends?: object[]; worker_consent?: boole
     const start = body.effective_from && body.effective_from !== "2026-12-29T00:00:00+09:00" ? body.effective_from : TOMORROW;
     if (url.searchParams.get("dry_run")) {
       sent.plans.push(body);
-      if (Date.parse(start) < Date.parse(NOW)) return route.fulfill({ status: 422, json: { error: { code: "setting_backdated", message: "", earliest_effective_from: TOMORROW } } });
+      if (Date.parse(start) < Date.parse(NOW)) return route.fulfill({ status: 422, json: { error: { code: "setting_backdated", message: "", details: { earliest_effective_from: TOMORROW } } } });
       return route.fulfill({ json: { key: "k", scope_entity_id: null, value: body.value, effective_from: start, direction: "loosen", path: "step_up_delayed",
         requires: { reason: true, step_up: true, second_person: false, worker_consent: plan.worker_consent ?? false }, ends: plan.ends ?? [], earliest_effective_from: TOMORROW,
         in_force: { value: 30, version: "code_default", scope_entity_id: null }, reaches: { scope_entity_id: null, keeps_own_value: [] } } });
@@ -69,7 +69,7 @@ async function serve(query = "", plan: { ends?: object[]; worker_consent?: boole
     sent.changes.push(body);
     sent.keys.push(route.request().headers()["idempotency-key"]!);
     if (plan.lost) return route.abort();
-    if (plan.late) return route.fulfill({ status: 409, json: { error: { code: "setting_loosening_too_soon", message: "", earliest_effective_from: LATER } } });
+    if (plan.late) return route.fulfill({ status: 409, json: { error: { code: "setting_loosening_too_soon", message: "", details: { earliest_effective_from: LATER } } } });
     return route.fulfill({ status: 201, json: { id: "id", key: "k", value: body.value, effective_from: start, direction: "loosen" } });
   });
   await page.goto(`${h.url}${query}`);

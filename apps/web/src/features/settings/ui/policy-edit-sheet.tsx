@@ -140,7 +140,7 @@ export function PolicyEditSheet({
   });
 
   const currentError = save.error ?? preview.error;
-  const refusedUntil = currentError instanceof ApiError ? currentError.earliest : undefined;
+  const refusedUntil = currentError instanceof ApiError ? currentError.details.earliest_effective_from as string | undefined : undefined;
   const earliest = refusedUntil ?? plan?.earliest_effective_from;
   // The date field says it itself, where it is corrected.
   const saidAtDay = Boolean(refusedUntil && day && day < (kstDayIso(refusedUntil) ?? ""));

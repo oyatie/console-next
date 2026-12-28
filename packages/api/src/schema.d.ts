@@ -71352,6 +71352,9 @@ export interface operations {
                             code: string;
                             message: string;
                             earliest_effective_from?: components["schemas"]["Timestamp"];
+                            details?: {
+                                earliest_effective_from?: components["schemas"]["Timestamp"];
+                            };
                             current_version?: components["schemas"]["SettingVersionId"] | null;
                         };
                     };
@@ -71368,6 +71371,9 @@ export interface operations {
                             code: string;
                             message: string;
                             earliest_effective_from?: components["schemas"]["Timestamp"];
+                            details?: {
+                                earliest_effective_from?: components["schemas"]["Timestamp"];
+                            };
                             errors?: {
                                 field: string;
                                 code: string;
