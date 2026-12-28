@@ -115,9 +115,11 @@ POST /api/v1/employees/{id}/contracts the response property `wage_won` became op
 
 # Reviewed response change: linking one's own account to the employee record of somebody who has left is
 # refused with a code of its own; the released server made that link. A page opened before the release
-# does not know the code and shows the server's general sentence for it, with the code under "why"; the
-# name typed stays and the button can be pressed again. Before the passkey step the same answer only
-# means that the page does not offer the link. No other path answers the code in a closed list.
+# does not know the code and shows the server's message for it (in Korean a general sentence), with the
+# code under the reason; the name typed stays and the button can be pressed again. Pressing the button
+# on such a page is refused before the passkey is asked for. A record opened after the release is not
+# offered the link. Creating one's own record can answer the code too, when it returns a record made
+# earlier whose job is over; its list does not name it.
 # backend/crates/identity/rest/tests/org_setup/leaver_login.rs covers both paths. Remove when no
 # supported released baseline declares the list without the code.
 POST /api/v1/users/me/employee-link added the new `account_link.refuse.employee_left` enum value to the `error/code` response property for the response status `409`
