@@ -15342,6 +15342,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description One workplace's worker register on a date, by employee number; after is the last row's employee_id. */
         get: operations["readWorkerRegister"];
         put?: never;
         post?: never;
@@ -15358,7 +15359,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Every register row in reach as a download. export_purpose is required; the download is logged (excel_export_logs and an employee.export access log row naming the log row) and a refusal as employee.export_refused. */
+        /** @description Every register row in reach as a download. export_purpose is required; the download is logged (excel_export_logs and an employee.export access log row naming the log row) and a refusal as employee.export_refused. The rows hold clear birth dates, phones and addresses, so each file takes one passkey. */
         get: operations["exportWorkerRegister"];
         put?: never;
         post?: never;
@@ -37221,6 +37222,8 @@ export interface components {
             /** Format: uuid */
             workplace_id: string;
             workplace_name: string;
+            /** @description The departments the caller's range ends at within this workplace; absent when it covers the whole workplace */
+            departments?: string[];
             headers: string[];
             /** Format: int64 */
             total: number;
@@ -71362,7 +71365,10 @@ export interface operations {
                 format: string;
                 export_purpose: string;
             };
-            header?: never;
+            header?: {
+                /** @description A MobilePasskeyStepUpEnvelope as JSON, once per file. Its binding is PII_REVEAL on the nil UUID with the SHA-256 of five lines: statutory/worker-register, workplace_id, as_of, format and export_purpose, as sent. */
+                "X-Passkey-Assertion"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -71377,6 +71383,13 @@ export interface operations {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                     "application/json": components["schemas"]["WorkerRegisterPage"];
                 };
+            };
+            /** @description step_up_required without a passkey, passkey_step_up_failed for a wrong or used one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Cedar denies register or export access */
             403: {
