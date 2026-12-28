@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! What each missing detail blocks and by when: every date is read from the filing register, the
 //! payroll or the contract, and without one of those there is no date.
+#[path = "data_health_work/accounts.rs"]
+mod accounts;
 #[path = "data_health_work/figures.rs"]
 mod figures;
 mod support;
@@ -18,6 +20,7 @@ use console_hr_adapter_postgres::directory::data_health::{
     Step, Window,
 };
 use console_kernel_core::{OrgId, UserId};
+use console_platform_test_support::bank_account::seed_bank_account;
 use serde_json::Value;
 use sqlx::{PgPool, Postgres, Transaction};
 use support::{access_rows, employee, principal};

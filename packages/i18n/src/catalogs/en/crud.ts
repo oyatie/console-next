@@ -95,7 +95,6 @@ export const enCrud = {
   "crud.bulkExit.open": "Exit {count, number} selected",
   "crud.bulkExit.kicker": "Exit · {count, number}",
   "crud.bulkExit.title": "Report {count, number} exits",
-  "crud.bulkExit.subtitle": "Each person gets the same checks as one by one · confirmation and settlement continue in exits",
   "crud.bulkExit.done": "{ok, number} reported · {refused, number} refused",
   "crud.bulkExit.consequence": "Reports the exit of {count, number} people ({date}) · employment changes once HR confirms",
   "crud.bulkExit.needDate": "Enter the last working day and the note to report",

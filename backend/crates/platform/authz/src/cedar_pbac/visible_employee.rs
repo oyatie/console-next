@@ -79,6 +79,13 @@ pub struct EmployeeVisibility {
 }
 
 impl EmployeeVisibility {
+    /// Whether the reader sees the people of department `unit`.
+    #[must_use]
+    pub fn permits_department(&self, unit: Uuid) -> bool {
+        let node = format!("{}:{unit}", NodeKind::Department.as_str());
+        (self.permitted.as_ref()).is_none_or(|permitted| permitted.contains(&node))
+    }
+
     #[must_use]
     pub fn reads_assignment(&self) -> bool {
         self.permitted.is_some()

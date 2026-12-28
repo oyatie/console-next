@@ -67,6 +67,9 @@
     "/api/v1/payroll/runs/{id}/payslip-delivery": [
       "get"
     ],
+    "/api/v1/payroll/runs/{id}/pension-wish": [
+      "post"
+    ],
     "/api/v1/payroll/runs/{id}/professional-validation": [
       "get",
       "post"

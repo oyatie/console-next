@@ -1,4 +1,4 @@
-import { api, unwrap } from "@console/api";
+import { api, filePasskey, unwrap } from "@console/api";
 export { ApiError } from "@console/api";
 import type { FilingTask, RecordFiling, RegisterPage } from "@console/api/pending";
 import { get, queryPath } from "../../lib/query";
@@ -13,8 +13,9 @@ export const registerQuery = (workplace_id: string, as_of: string, after?: strin
 export const recordFiling = (task: FilingTask, body: RecordFiling, key: string) => unwrap(api.POST("/api/v1/statutory/insurance-filings/{event_id}/{kind}/{insurer}", {
   params: {path: {event_id: task.event_id, kind: task.kind, insurer: task.insurer}, header: {"Idempotency-Key": key}}, body,
 }));
-export const exportRegister = (workplace_id: string, as_of: string, format: "xlsx" | "pdf", export_purpose: string) => unwrap(api.GET("/api/v1/statutory/worker-register/export", {
-  params: {query: {workplace_id, as_of, format, export_purpose}}, parseAs: format === "xlsx" ? "blob" : "json",
+/** With clear birth dates, phones and addresses, so it takes one passkey bound to this file. */
+export const exportRegister = async (workplace_id: string, as_of: string, format: "xlsx" | "pdf", export_purpose: string) => unwrap(api.GET("/api/v1/statutory/worker-register/export", {
+  params: {query: {workplace_id, as_of, format, export_purpose}, header: await filePasskey("statutory/worker-register", workplace_id, as_of, format, export_purpose)}, parseAs: format === "xlsx" ? "blob" : "json",
 })) as Promise<Blob | RegisterPage>;
 
 export const requestFiling = (source_event_id: string, filing_kind: string, anchor_on: string, key: string) => unwrap(api.POST(FILINGS, {

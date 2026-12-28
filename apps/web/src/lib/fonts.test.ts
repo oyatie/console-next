@@ -76,5 +76,5 @@ test("the face is chosen once before the first paint and nothing swaps it after"
       'document.documentElement.dataset.fontFallback = "";',
     ],
   });
-  expect(readFileSync(new URL("src/main.tsx", web), "utf8")).toMatch(/void prepareFonts\(\)\.then\(\(\) => createRoot\(/);
+  expect(readFileSync(new URL("src/main.tsx", web), "utf8")).toMatch(/void prepareFonts\(\)\.then\(\(\) => \{\s+root = createRoot\(/);
 });

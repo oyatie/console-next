@@ -18,6 +18,8 @@ export function fmtWon(won: number): string {
 const dayText = (day: number | "LAST_DAY" | "FIRST") => day === "LAST_DAY" ? t("payroll.rule.lastDay") : t("payroll.rule.day", { day: day === "FIRST" ? 1 : day });
 export const payDateRule = (rule: PayGroup["pay_date_rule"]) => t("payroll.rule.payDate", { month: t(`payroll.rule.payMonth.${rule.month_offset}`), day: dayText(rule.day), business: t(`payroll.rule.${rule.non_business_day}`) });
 export const periodRule = (rule: PayGroup["base_period"]) => t("payroll.rule.period", { month: t(`payroll.rule.periodMonth.${rule.month_offset}`), day: dayText(rule.start_day) });
+/** The words for why a premium is not taken; none for a code this version does not know. */
+export const pensionReason = (code: string | null | undefined) => codeText(`payrollRun.exceptions.pensionReason.${code}`, "") || undefined;
 export const runStatus = (status: PayrollRun["status"]) => t(`payroll.run.${status}`);
 export const runName = (run: PayrollRun, group?: PayGroup) => group && group.id === run.pay_group_id && group.legal_entity_id === run.legal_entity_id && run.kind && run.attribution_month
   ? t("payroll.runLabel", { group: group.name, month: run.attribution_month, kind: t(`payroll.create.kind.${run.kind}`) })
@@ -269,10 +271,10 @@ export function payrollLifecycleError(code: string) {
 /** The run changed since the version a decision named. */
 export const isStaleVersion = (error: unknown) => error instanceof ApiError && error.code === "stale_version";
 
-/** Whose pay source an upload refused, and which earning item in it. */
+/** Whose pay source an upload refused, and which earning item in it; or whom an answer cannot stand for, and from which income. */
 export function refusedSource(error: unknown) {
-  const { employee_display_name: name, earning_code: code } = error instanceof ApiError ? error.details : {};
-  return [name, code].filter(part => typeof part === "string").join(" · ");
+  const { employee_display_name: name, earning_code: code, names, insured_from_won: from } = error instanceof ApiError ? error.details : {};
+  return [typeof from === "number" && t("payrollRun.exceptions.insuredFrom", { amount: fmtNumber(from) }), Array.isArray(names) ? names.join(", ") : name, code].filter(part => typeof part === "string").join(" · ");
 }
 
 type EarningItem = NonNullable<PayrollLineSummary["earning_items"]>[number];

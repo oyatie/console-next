@@ -44,6 +44,13 @@ export async function assertBoundPasskeyHash(kind: StepUpKind, objectId: string,
   return assertBinding(binding);
 }
 
+/**
+ * The passkey of one file with people's birth dates, sexes, phones or addresses, as the header its download carries.
+ * `file` is where it is taken out, then what makes it this file, as the server names them.
+ */
+export const filePasskey = async (...file: string[]) =>
+  ({ "X-Passkey-Assertion": JSON.stringify(await assertBoundPasskey("PII_REVEAL", NIL_UUID, file.join("\n"))) });
+
 export function assertWorkOrderApprovalPasskey(objectId: string): Promise<Envelope> {
   return assertBinding({ action_kind: "APPROVAL_DECISION", object_id: objectId, reason_key: "operations_passkey_approval_decision", replay_attempt: null });
 }

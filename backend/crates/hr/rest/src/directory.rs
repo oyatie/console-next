@@ -3,12 +3,14 @@
 use axum::Json;
 use axum::body::Body;
 use axum::extract::{Extension, Query, State};
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use console_hr_adapter_postgres::HrService;
 use console_hr_adapter_postgres::directory::read_export::ExportPurposeQuery;
 use console_hr_adapter_postgres::directory::read_facets::EmployeeFacets;
 use console_hr_adapter_postgres::directory::read_filters::EmployeeListQuery;
+use console_hr_adapter_postgres::file_passkey::FilePasskey;
+use console_platform_auth::PasskeyService;
 use console_platform_authz::Principal;
 use futures::StreamExt;
 
@@ -31,9 +33,12 @@ pub async fn employee_facets(
 pub async fn export_employees_csv(
     State(hr): State<HrService>,
     Extension(principal): Extension<Principal>,
+    State(passkeys): State<Option<PasskeyService>>,
     Query(query): Query<EmployeeListQuery>,
-    Query(purpose): Query<ExportPurposeQuery>,
+    Query(mut purpose): Query<ExportPurposeQuery>,
+    headers: HeaderMap,
 ) -> Result<Response, HrApiError> {
+    purpose.passkey = FilePasskey::from_headers(&headers, passkeys)?;
     let (file_name, chunks) = hr.export_employees_csv(principal, query, purpose).await?;
     let body = Body::from_stream(
         chunks.map(|chunk| chunk.map_err(|error| std::io::Error::other(error.message))),

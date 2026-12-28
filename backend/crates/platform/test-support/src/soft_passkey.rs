@@ -83,6 +83,27 @@ impl SoftKey {
             .map_err(|e| format!("{e:?}"))
     }
 
+    /// The envelope of a fresh assertion by `user`, whose key this is, bound to `binding`.
+    pub async fn step_up_for(
+        &mut self,
+        pool: &PgPool,
+        user: UserId,
+        binding: MobilePasskeyStepUpBinding,
+    ) -> Value {
+        let ceremony = passkey_service()
+            .start_mobile_step_up(pool, *user.as_uuid(), binding.clone())
+            .await
+            .unwrap();
+        let mut challenge = serde_json::to_value(&ceremony.challenge).unwrap();
+        challenge["publicKey"]["allowCredentials"] =
+            json!([{ "type": "public-key", "id": self.credential_id }]);
+        let credential = self.assert(&challenge).unwrap();
+        json!({
+            "binding": binding,
+            "assertion": { "ceremony_id": ceremony.ceremony_id, "credential": credential },
+        })
+    }
+
     /// A fresh `{ ceremony_id, credential }` step-up assertion.
     pub async fn step_up(&mut self, pool: &PgPool) -> Value {
         let ceremony = passkey_service().start_authentication(pool).await.unwrap();

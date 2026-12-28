@@ -2,8 +2,8 @@
 //!
 //! Proves the enterprise invariants of the removal:
 //!   (a) a platform-super-admin can remove an EMPTY tenant — its shell rows are
-//!       gone and the org is gone, and its immutable audit trail SURVIVES,
-//!       re-homed to the platform sentinel;
+//!       gone and the org is gone, and its immutable audit trail SURVIVES
+//!       without a company;
 //!   (b) removal of a tenant WITH real data (equipment) is REFUSED with 409 and
 //!       nothing is deleted (the transaction rolled back);
 //!   (c) a non-platform (tenant) principal is rejected with 403;
@@ -262,19 +262,21 @@ async fn delete_org_with(
 /// Archive a tenant through the platform API (PATCH status=ARCHIVED), the
 /// reversible step that must precede a force-removal.
 async fn archive_org(service: &Router, token: &str, org_id: Uuid) {
+    set_org_status(service, token, org_id, "ARCHIVED").await;
+}
+
+async fn set_org_status(service: &Router, token: &str, org_id: Uuid, status: &str) {
     let request = Request::builder()
         .method("PATCH")
         .uri(format!("/api/platform/orgs/{org_id}"))
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(r#"{"status":"ARCHIVED"}"#))
+        .body(Body::from(
+            serde_json::json!({ "status": status }).to_string(),
+        ))
         .unwrap();
     let response = service.clone().oneshot(request).await.unwrap();
-    assert_eq!(
-        response.status(),
-        StatusCode::OK,
-        "archiving a tenant must succeed"
-    );
+    assert_eq!(response.status(), StatusCode::OK, "{status} must succeed");
 }
 
 /// Insert the platform-admin user under the sentinel org so the audit-event actor
@@ -623,7 +625,7 @@ async fn otp_only_platform_session_cannot_create_org(owner_pool: PgPool) {
 }
 
 // ---------------------------------------------------------------------------
-// (a) Empty tenant: removed; shell + org gone; audit trail survives re-homed.
+// (a) Empty tenant: removed; shell + org gone; audit trail survives.
 // ---------------------------------------------------------------------------
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn platform_admin_removes_empty_tenant_and_preserves_audit(owner_pool: PgPool) {
@@ -642,6 +644,7 @@ async fn platform_admin_removes_empty_tenant_and_preserves_audit(owner_pool: PgP
     );
     let audit_before = count_in_org(&owner_pool, "audit_events", org_id).await;
     assert!(audit_before >= 1, "onboarding writes an audit row");
+    let kept_before = erase::audits_without_company(&owner_pool).await;
 
     let (status, body) = delete_org(&service, &platform_token, org_id).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
@@ -665,17 +668,16 @@ async fn platform_admin_removes_empty_tenant_and_preserves_audit(owner_pool: PgP
         );
     }
 
-    // The tenant's audit rows are NOT destroyed — re-homed to the platform
-    // sentinel (so the immutable trail survives the tenant).
+    // The tenant's audit rows are NOT destroyed — they stay without a company
+    // (so the immutable trail survives the tenant).
     assert_eq!(
         count_in_org(&owner_pool, "audit_events", org_id).await,
         0,
         "no audit rows should still carry the removed org id"
     );
-    let rehomed = count_in_org(&owner_pool, "audit_events", *OrgId::platform().as_uuid()).await;
     assert!(
-        rehomed >= audit_before,
-        "the tenant's audit rows must survive re-homed to the sentinel"
+        erase::audits_without_company(&owner_pool).await >= kept_before + audit_before,
+        "the tenant's audit rows must survive the tenant"
     );
 
     // The removal itself is audited as platform.tenant.remove by the operator.
@@ -861,7 +863,7 @@ async fn force_removal_without_command_pool_fails_closed_and_preserves_target(ow
 // ---------------------------------------------------------------------------
 // (f) THE critical test: force-removing an ARCHIVED tenant WITH data erases ALL
 //     of its rows across every touched table and the org itself; its audit trail
-//     survives re-homed to the sentinel; and a SECOND tenant's data is COMPLETELY
+//     survives without a company; and a SECOND tenant's data is COMPLETELY
 //     untouched (tenant isolation — a force-delete must never cross orgs).
 // ---------------------------------------------------------------------------
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -948,14 +950,10 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
     }
     let a_audit_before = count_in_org(&owner_pool, "audit_events", org_a).await;
     assert!(a_audit_before >= 1, "org A has audit rows to re-home");
-    let sentinel_audit_before =
-        count_in_org(&owner_pool, "audit_events", *OrgId::platform().as_uuid()).await;
+    let kept_before = erase::audits_without_company(&owner_pool).await;
 
     erase::due(&owner_pool, org_a, *admin.as_uuid()).await;
-    let erased = sqlx::query_scalar::<_, i64>("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(&harness.force_pool)
-        .await
-        .unwrap();
+    let erased = erase::due_erase::run_due(&harness).await;
     assert_eq!(erased, 1);
 
     // Org A is GONE: the org row and every touched table.
@@ -971,12 +969,10 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
         );
     }
 
-    // Org A's audit trail SURVIVES, re-homed to the platform sentinel.
-    let sentinel_audit_after =
-        count_in_org(&owner_pool, "audit_events", *OrgId::platform().as_uuid()).await;
+    // Org A's audit trail SURVIVES without a company.
     assert!(
-        sentinel_audit_after >= sentinel_audit_before + a_audit_before,
-        "org A's audit rows must survive re-homed to the sentinel"
+        erase::audits_without_company(&owner_pool).await >= kept_before + a_audit_before,
+        "org A's audit rows must survive org A"
     );
 
     // The force-removal itself is audited DISTINCTLY as platform.tenant.force_remove.

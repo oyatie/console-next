@@ -35,10 +35,10 @@ for (const width of [1440, 390] as const) {
         await expect(page.getByRole("main").locator("h1")).toHaveCount(1);
         await expect(page.getByRole("heading", { level: 1, name: t("roster.head.title"), exact: true })).toBeVisible();
 
-        await expect(page.getByRole("button", { name: new RegExp(t("people.stat.activeViewing")) })).toBeVisible();
+        await expect(page.getByRole("button", { name: t("roster.view.current"), exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: new RegExp(t("roster.status.ON_LEAVE")) })).toBeVisible();
         await expect(page.getByRole("button", { name: new RegExp(t("people.stat.preHire")) })).toBeVisible();
-        await expect(page.getByRole("button", { name: new RegExp(t("people.stat.exited")) })).toBeVisible();
+        await expect(page.getByRole("button", { name: t("people.stat.exited"), exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: new RegExp(t("people.stat.missing")) })).toBeVisible();
 
         const rows = pattern.locator('[role="row"][data-row-id]');
@@ -269,7 +269,7 @@ test("Console /people interactive filters (StatRow, FilterRail, IndexBar), side-
     await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(8);
 
     // StatRow Exited tile switches to EXITED retention view and shows ExitPeek in side pane
-    const exitedStatBtn = page.getByLabel(t("people.stat.label")).getByRole("button", { name: new RegExp(t("people.stat.exited")) });
+    const exitedStatBtn = page.getByLabel(t("people.stat.label")).getByRole("button", { name: t("people.stat.exited"), exact: true });
     await exitedStatBtn.click();
     const exitedRow = pattern.locator(`[role="row"][data-row-id="${SAEON_EXITED_ID}"]`);
     await expect(exitedRow).toBeVisible();

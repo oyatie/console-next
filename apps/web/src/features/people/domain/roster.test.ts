@@ -56,6 +56,7 @@ describe("server queries", () => {
     expect(listQuery({ status: "current", review: ["contractSoon"], unit: "u1", q: "kim" }, TODAY, 60)).toEqual({
       search: "kim",
       org_unit_id: "u1",
+      include_sub_units: true,
       status: ["ACTIVE", "ON_LEAVE", "UNKNOWN", "PRE_HIRE"],
       identity_review_required: undefined,
       lifecycle_apply_failed: undefined,
@@ -66,6 +67,8 @@ describe("server queries", () => {
   test("two facet reads: the list's own filter, and the status filter with the renewal window for the review chips", () => {
     const c = facetQueries({ status: "EXITED", review: ["failed"], q: "k" }, TODAY, 60);
     expect(c.list).toMatchObject({ status: ["EXITED"], search: "k", lifecycle_apply_failed: true });
+    // The tree's departments come with the one read whose counts are the list's.
+    expect(c.list).toMatchObject({ with_departments: true });
     expect(c.review).toEqual({ status: ["EXITED"], search: "k", org_unit_id: undefined, contract_ending_before: "2026-12-02" });
   });
   test("facet counts in chip order; an unlisted status is 0, a missing read unknown", () => {
@@ -245,4 +248,12 @@ test("listQuery and facetQueries forward in_probation and address_missing and re
   };
   expect(railReviewCounts(review)).toEqual({ inProbation: 12, addressMissing: 34 });
   expect(railReviewCounts(undefined)).toEqual({ inProbation: undefined, addressMissing: undefined });
+});
+
+test("the hire dates narrow the list and both of its counts", () => {
+  const filter = { status: "current" as const, review: [] as const, hiredFrom: "2024-01-01", hiredTo: "2024-12-31" };
+  const hired = { hired_from: "2024-01-01", hired_to: "2024-12-31" };
+  expect(listQuery(filter, TODAY, 60)).toMatchObject(hired);
+  expect(facetQueries(filter, TODAY, 60)).toMatchObject({ list: hired, review: hired });
+  expect(listQuery({ ...filter, hiredTo: undefined }, TODAY, 60)).not.toHaveProperty("hired_to");
 });

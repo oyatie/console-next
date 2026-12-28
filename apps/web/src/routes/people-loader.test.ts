@@ -4,8 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { AnyRoute } from "@tanstack/react-router";
 import { peopleRoutes } from "./people";
 import { employeeQuery } from "../features/people/api";
-import { assignmentsRef, entitiesRef } from "../reference/entity/api";
-import { unitsQuery } from "../reference/org/api";
+import { assignmentsRef } from "../reference/entity/api";
 
 const session = vi.hoisted(() => ({ token: null as string | null, lost: false }));
 vi.mock("@console/api", async original => ({ ...await original<typeof import("@console/api")>(), session }));
@@ -23,7 +22,7 @@ for (const state of ["restoring", "expired", "active", "aborted"] as const) for 
   if (state === "aborted") abortController.abort();
   await navigation;
   if (state === "active" && !preload) {
-    const reads = [employeeQuery("person"), assignmentsRef("person"), entitiesRef, unitsQuery];
+    const reads = [employeeQuery("person"), assignmentsRef("person")];
     expect(ensure).toHaveBeenCalledTimes(reads.length);
     for (const [index, query] of reads.entries()) expect(ensure).toHaveBeenNthCalledWith(index + 1, { ...query, queryFn: expect.any(Function) });
   } else expect(ensure).not.toHaveBeenCalled();

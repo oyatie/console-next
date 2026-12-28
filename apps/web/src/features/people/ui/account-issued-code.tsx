@@ -39,9 +39,9 @@ export function IssuedCode({ issued, onDone }: { issued: Issued | null; onDone: 
         <>
           <Muted>{intro}</Muted>
           {/* The sign-in ID goes with the code: the person signs in with both (decisions #33). */}
-          {issued.signInId && <KeyValue items={[{ key: "signInId", label: t("accounts.issued.signInId"), value: <span className="code">{issued.signInId}</span> }]} />}
+          {issued.signInId && <KeyValue items={[{ key: "signInId", label: t("accounts.issued.signInId"), value: <code className="code">{issued.signInId}</code> }]} />}
           {!peerDelivered && !replayed && <div className="secret" aria-label={t("common.oneTimeCode")}>{issued.otp}</div>}
-          {!replayed && <span className="muted num">{t("common.expiresAt", { at: fmtDateTime(issued.expires_at) })}</span>}
+          {!replayed && <Muted>{t("common.expiresAt", { at: fmtDateTime(issued.expires_at) })}</Muted>}
           {inviteUrl && (
             <div className="qr-group" role="group" aria-label={t("common.inviteLink")}>
               <code className="code">{inviteUrl}</code>
