@@ -34,6 +34,7 @@ let h: Awaited<ReturnType<typeof startHarness>>;
 beforeAll(async () => {
   await loadCatalog("ko");
   h = await startHarness("policy-edit-sheet", code);
+  h.page.setDefaultTimeout(10_000); // a press that finds nothing says so before the test's own time is up
   await h.page.clock.setFixedTime(new Date(NOW));
 }, 60_000);
 afterAll(async () => { await h?.close(); });
@@ -136,7 +137,8 @@ test("a change to the workers' disadvantage is saved only with their consent con
   const consent = sheet.getByRole("checkbox", { name: t("settingsHub.policy.workerConsentRequired") });
   await expect(consent).toBeVisible();
   expect(sent.bindings, "no passkey is asked for a change that cannot be saved yet").toEqual([]);
-  await consent.click();
+  await sheet.locator("label", { has: consent }).click();
+  await expect(consent).toBeChecked();
   await sheet.locator('button[type="submit"]').click();
   await expect.poll(() => sent.changes.length).toBe(1);
   expect(sent.changes[0]).toMatchObject({ value: 60, worker_consent: true });
@@ -156,8 +158,7 @@ test("a value that a planned one takes over from says so before it is saved", as
 
 test("holding overtime is not promised for a day before the work rules are confirmed", async () => {
   const { sheet, sent } = await serve("?overtime");
-  await selectTrigger(h.page, t("settingsHub.policy.valueLabel")).click();
-  await h.page.getByRole("option", { name: t("settingsHub.code.approval"), exact: true }).click();
+  await sheet.getByText(t("settingsHub.code.approval"), { exact: true }).click();
   await sheet.getByRole("button", { name: t("settingsHub.policy.dryRun") }).click();
   await expect(sheet.getByText(t("settingsHub.policy.heldAfterConfirmation"))).toBeVisible();
   await expect(sheet.getByText(t("settingsHub.policy.countsFromDay", { date: fmtDate("2026-12-30") }))).toHaveCount(0);

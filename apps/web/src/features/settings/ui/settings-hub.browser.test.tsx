@@ -204,6 +204,7 @@ test("the overtime record distinguishes an unavailable confirmation from an empt
     default: "approval", value: "approval", until_confirmed: "recorded" as string | undefined, governance: "tenant", source: { layer: "tenant" },
     scheduled: [], chain: [], legal_basis: null,
   }] };
+  const chosen = page.getByText(t("settingsHub.code.approval"), { exact: true });
   const paid = t("settingsHub.policy.beforeConfirmation", { value: t("settingsHub.code.recorded") });
   let status = 503;
   let items: { id: string; confirmed_on: string; rule_reference: string }[] = [];
@@ -217,7 +218,7 @@ test("the overtime record distinguishes an unavailable confirmation from an empt
   await expect(confirmation).toContainText(t("settingsHub.attestation.effect"));
   await expect(confirmation.getByRole("button", { name: t("common.retry") })).toBeVisible();
   await expect(page.getByText(paid, { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(t("settingsHub.code.approval"), { exact: true })).toHaveCount(0);
+  await expect(chosen, "only the default is called so").toHaveCount(1);
   await expect(confirmation).not.toContainText(t("settingsHub.attestation.empty"));
   status = 200;
   await confirmation.getByRole("button", { name: t("common.retry") }).click();
@@ -226,7 +227,7 @@ test("the overtime record distinguishes an unavailable confirmation from an empt
   settings.items[0]!.until_confirmed = undefined;
   await page.reload();
   await expect(confirmation).toContainText("Synthetic clause");
-  await expect(page.getByText(t("settingsHub.code.approval"), { exact: true }).first()).toBeVisible();
+  await expect(chosen.nth(1), "the value in force").toBeVisible();
   await expect(page.getByText(paid, { exact: true })).toHaveCount(0);
   await expect(confirmation).toContainText(t("settingsHub.attestation.effect"));
   await expect(confirmation).not.toContainText(t("settingsHub.attestation.empty"));
