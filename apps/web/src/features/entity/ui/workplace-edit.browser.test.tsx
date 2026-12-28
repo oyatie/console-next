@@ -71,7 +71,6 @@ beforeAll(async () => {
           export const readVersion = (r) => Math.max(r.current?.version ?? 0, ...(r.scheduled ?? []).map((x) => x.version));
           export const isStale = () => false;
           export const fieldIssues = () => [];
-          export const addressQuery = () => read('/api/v1/regions', async () => ({ items: [] }));
           export const codesQuery = () => read('/api/v1/branches', async () => ({ items: [] }));
           export const reviseInsurance = async () => { window.insuranceWrites = (window.insuranceWrites ?? 0) + 1; return {}; };
           export const reviseWorkplace = async (_key, workplaceId, body) => {
