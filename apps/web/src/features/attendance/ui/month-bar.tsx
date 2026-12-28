@@ -11,7 +11,7 @@ import s from "./records.module.css";
 
 /** One thing the bar says, on one line, with the one way on from it. Cut short by its neighbours, it is whole as a title. */
 export function BarLine({ children, tone, action }: { children: string; tone?: "danger"; action?: ReactNode }) {
-  return <div className={s.barLine} data-tone={tone}><p title={children}>{children}</p>{action}</div>;
+  return <div className={tone ? `${s.barLine} t-danger` : s.barLine}><p title={children}>{children}</p>{action}</div>;
 }
 
 /** What a closed month says of a person's closed days, while others may still write: it goes with the selection, so here. */
@@ -38,7 +38,7 @@ type Props = {
  */
 export function MonthBar({ children, onDay, drafts, online, saveOpen, onSave }: Props) {
   return (
-    <Band as="footer" edge="top" className={s.bar}>
+    <Band as="footer" edge="top" className={`${s.bar} t-xs`}>
       <div role="status" aria-atomic={false} className={s.barLines}>{children}</div>
       {onDay && <Button size="sm" className={s.nowrap} onClick={onDay}>{t("attendanceRecords.toolbar.day")} <Kbd keys="P" /></Button>}
       {drafts.count > 0 && (
