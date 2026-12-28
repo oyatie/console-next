@@ -3,8 +3,8 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect as dom, type Browser, type Page, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, test } from "vitest";
-import { loadCatalog } from "@console/i18n";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
@@ -26,21 +26,26 @@ beforeAll(async () => {
         import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
         import { configure } from '@console/api'; import { loadCatalog } from '@console/i18n';
         import { RosterPage } from '/apps/web/src/features/people/ui/roster-page';
+        import { ConsoleStatusBar } from '/apps/web/src/shell/console/console-status-bar';
         import { bulkReceipt } from '/apps/web/src/features/people/api/bulk-receipt';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         // A bulk appointment recorded on the appointments tab, handed to the roster before it mounts.
         window.bulkReceipt = bulkReceipt;
-        bulkReceipt.hand(${JSON.stringify(RECEIPT)}, [{ id: 'batch', count: 3 }]);
+        if (!location.search) bulkReceipt.hand(${JSON.stringify(RECEIPT)}, [{ id: 'batch', count: 3 }]);
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
         const client = new QueryClient({ defaultOptions:{queries:{retry:false}} });
         const root = createRootRoute(), app = createRoute({getParentRoute:()=>root,id:'app'});
-        const people = createRoute({getParentRoute:()=>app,path:'people',validateSearch:search=>search,component:()=>[h('input',{key:'find','aria-label':'Find'}),h('main',{key:'main'},h(RosterPage,{manage:true}))],beforeLoad:()=>({peopleAccess:{unplaced:{domain:'hr_basic',level:'edit',tenant:true}}})});
-        const router = createRouter({routeTree:root.addChildren([app.addChildren([people])]),history:createMemoryHistory({initialEntries:['/people?unit=department']})});
+        const people = createRoute({getParentRoute:()=>app,path:'people',validateSearch:search=>search,component:()=>[h('input',{key:'find','aria-label':'Find'}),h('main',{key:'main'},h(RosterPage,{manage:true})),h(ConsoleStatusBar,{key:'bar',currentTitle:'',inboxExact:true})],beforeLoad:()=>({peopleAccess:{unplaced:{domain:'hr_basic',level:'edit',tenant:true}}})});
+        const away = createRoute({getParentRoute:()=>app,path:'away',component:()=>h('p',null,'Away')});
+        const router = createRouter({routeTree:root.addChildren([app.addChildren([people,away])]),history:createMemoryHistory({initialEntries:['/people?unit=department']})});
+        // A person was given a department on another page: the counts kept from the last visit are out of date.
+        window.change = async () => { await router.navigate({to:'/away'}); await client.invalidateQueries({refetchType:'none'}); };
+        window.back = () => router.navigate({to:'/people',search:{unit:'sales'}});
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
-        if (req.url !== "/roster-receipt-test") return next();
+        if (req.url?.split("?")[0] !== "/roster-receipt-test") return next();
         res.setHeader("Content-Type", "text/html");
         res.end('<html lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roster</title><div id="root"></div><script type="module" src="/roster-receipt-test.js"></script></html>');
       }); },
@@ -49,6 +54,7 @@ beforeAll(async () => {
   await server.listen();
   browser = await browserEngine().launch();
   page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.setDefaultTimeout(8_000);
   await page.route("**/api/v1/**", route => {
     const path = new URL(route.request().url()).pathname;
     return route.fulfill({ json: path === "/api/v1/access/me" ? { is_ops: true, entries: [] } : path === "/api/v1/org-structure" ? { entities: [] } : { items: [] } });
@@ -92,3 +98,105 @@ test("somebody already typing elsewhere keeps the focus when the list comes late
   await page.keyboard.type("d");
   await dom(find).toHaveValue("word");
 });
+
+/**
+ * From now on, looks at every control and heading outside the list and its bar on every frame. The answer names what
+ * moved, changed its width or went, and whatever else the bottom bar said than the list's own facts.
+ */
+async function watch() {
+  await page.evaluate(own => {
+    const watched = [...document.querySelectorAll("main a, main button, main input, main section > div:first-child")].filter(el => el.checkVisibility() && !el.closest("[role=grid], [data-selection-bar]"));
+    const at = watched.map(el => el.getBoundingClientRect()), found = new Set<string>(), bar = document.querySelector("body footer[data-surface=chrome]")!;
+    if (watched.length < 20) found.add(`only ${watched.length} watched`);
+    const look = () => {
+      watched.forEach((el, i) => {
+        const { x, y, width } = el.getBoundingClientRect(), was = at[i]!;
+        if (Math.max(Math.abs(x - was.x), Math.abs(y - was.y), Math.abs(width - was.width)) > 0.5) found.add(`${el.getAttribute("aria-label") ?? el.textContent} ${el.isConnected ? [x - was.x, y - was.y, width - was.width] : "went"}`);
+      });
+      if (!bar.textContent!.includes(own)) found.add(`bottom bar: ${bar.textContent}`);
+      frame = requestAnimationFrame(look);
+    };
+    let frame = requestAnimationFrame(look);
+    (window as unknown as { found: () => string[] }).found = () => { cancelAnimationFrame(frame); return [...found]; };
+  }, t("people.status.barSort", { label: t("people.col.name") }));
+  return () => page.evaluate(() => (window as unknown as { found: () => string[] }).found());
+}
+
+const PEOPLE = Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: `Person ${i}`, employee_number: `E-${i}`, status: "ACTIVE" }));
+/** Twelve people at work in Seoul, in one team where `placed`, nobody on leave; the counts take a moment. */
+let placed = true;
+async function openRoster() {
+  await page.route("**/api/v1/**", async route => {
+    const url = new URL(route.request().url()), nobody = url.searchParams.get("status") === "ON_LEAVE", total = nobody ? 0 : 12;
+    const at = (value: string) => nobody ? [] : [{ value, count: total }];
+    const answers: Record<string, unknown> = {
+      "/api/v1/me/authz": { capabilities: [{ feature: "excel_download", permission: "allow", branch_scope: { kind: "all" }, org_wide: true, scoped: false }] },
+      "/api/v1/legal-entities": { items: [{ id: "alpha", current: { name: "Alpha" }, workplaces: [{ id: "seoul", current: { name: "Seoul" } }] }] },
+      "/api/v1/employees": { total, next_cursor: null, items: PEOPLE.slice(0, total) },
+      "/api/v1/employees/facets": { total, status: [{ value: "ACTIVE", count: 12 }], employment_type: at("REGULAR"), legal_entity: at("alpha"), workplace: at("seoul"), review: {},
+        departments: nobody || !placed ? [] : [{ id: "sales", name: "Sales", parent_id: null, legal_entity_id: "alpha", workplace_id: "seoul", count: total }] },
+    };
+    if (nobody || url.pathname.endsWith("/facets")) await new Promise(done => setTimeout(done, 200));
+    return url.pathname in answers ? route.fulfill({ json: answers[url.pathname] }) : route.fallback();
+  });
+  await page.goto(`${address()}?plain`);
+  await dom(page.getByRole("button", { name: t("roster.export"), exact: true })).toBeEnabled();
+  await dom(page.getByRole("checkbox", { name: placed ? "Sales" : "Seoul" })).toBeVisible();
+}
+
+test("nothing outside the list and its bar moves while people are ticked, and the bar downloads the ticked ones", async () => {
+  await openRoster();
+  const bar = page.locator("[data-selection-bar]"), named = { name: t("roster.export"), exact: true };
+  const tick = (row: RegExp) => page.getByRole("grid").getByRole("row", { name: row }).locator("label", { has: page.getByRole("checkbox") }).click();
+  const found = await watch();
+  for (const name of ["Person 3", "Person 4", "Person 6"]) await tick(new RegExp(name));
+  await dom(bar.getByRole("status")).toContainText("3");
+  await bar.getByRole("button", { name: t("uiLongTable.selection.clear") }).click();
+  await dom(bar.getByRole("button")).toHaveCount(0);
+  expect(await found()).toEqual([]);
+
+  await tick(/Person 5/);
+  const dialog = page.getByRole("dialog", { name: t("roster.export.title") });
+  await bar.getByRole("button", named).click();
+  await dom(dialog.getByRole("button", { name: t("roster.export.ticked", { count: 1 }), exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dom(dialog).toBeHidden();
+  // The head's own download stands for the list as filtered, whoever is ticked.
+  await page.getByRole("button", named).first().click();
+  await dom(dialog.getByRole("button", { name: t("roster.export.commit", { count: 12 }), exact: true })).toBeVisible();
+  await dom(dialog.getByText(t("roster.export.whom"))).toHaveCount(0);
+}, 45_000);
+
+// The address of this page has a place chosen already, as a link from the organisation gives it.
+test("a filter that finds nobody leaves every place where it was, at 0, and the head and the bottom bar as they are", async () => {
+  await openRoster();
+  const found = await watch();
+  await page.getByRole("button", { name: t("roster.status.ON_LEAVE"), exact: true }).click();
+  await dom(page.getByText(t("people.noMatch.title"))).toBeVisible();
+  expect(await found()).toEqual([]);
+  for (const place of ["Alpha", "Seoul", "Sales"]) await dom(page.locator("main label", { has: page.getByRole("checkbox", { name: place }) })).toHaveText(`${place}0`);
+}, 45_000);
+
+test("coming back to the list after a change elsewhere, the sections below the tree and the chosen place's chip are drawn once, in their place", async () => {
+  placed = false;
+  await openRoster();
+  await page.evaluate(() => (window as unknown as { change: () => Promise<void> }).change());
+  placed = true;
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    const look = () => {
+      for (const heading of document.querySelectorAll("main section > div:first-child")) seen.add(`${heading.textContent} ${heading.getBoundingClientRect().y}`);
+      for (const chip of document.querySelectorAll("main li:has(> button[aria-label])")) if (chip.checkVisibility({ visibilityProperty: true })) seen.add(`${chip.textContent} ${chip.getBoundingClientRect().right}`);
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { seen: () => [...seen] });
+    return (window as unknown as { back: () => Promise<void> }).back();
+  });
+  await dom(page.getByRole("checkbox", { name: "Sales" })).toBeVisible();
+  const seen = await page.evaluate(async () => {
+    for (let frames = 0; frames < 6; frames += 1) await new Promise(requestAnimationFrame);
+    return (window as unknown as { seen: () => string[] }).seen();
+  });
+  expect(seen.map(at => at.replace(/ [\d.]+$/, "")).sort()).toEqual([t("people.rail.org"), t("people.rail.empType"), t("people.rail.missing"), t("people.rail.upcoming"), "Sales"].sort());
+}, 45_000);

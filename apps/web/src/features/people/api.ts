@@ -167,8 +167,6 @@ export async function reviewSelfAttestedBinding(id: string, decision: components
 
 /** Someone changed the record since it was read; any other 409 is a refusal with a reason of its own. */
 export const isStale = (e: unknown) => e instanceof ApiError && ["conflict", "stale_record", "stale_revision"].includes(e.code);
-/** The fields somebody changed first, as a refused correction names them. */
-export const staleFields = (e: unknown): readonly string[] => (isStale(e) && e instanceof ApiError ? e.lastChange?.fields ?? [] : []);
 
 export type LifecycleRequest = components["schemas"]["CreateEmployeeLifecycleEventRequest"];
 /** Records one lifecycle event (applied now, or scheduled for a later date); one user intent per `key`. */
