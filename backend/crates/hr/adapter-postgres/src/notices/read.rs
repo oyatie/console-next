@@ -12,6 +12,7 @@ use super::{
 };
 use crate::authz::{HrReach, hr_reach, out_of_scope, push_reach};
 
+use crate::exits::reader::withhold_from_events;
 use crate::lifecycle::events_page::encode_events_cursor;
 use crate::lifecycle::rows::employee_lifecycle_event_from_row;
 use crate::{HrError, HrService, lifecycle_event_select};
@@ -66,14 +67,15 @@ fn summary(row: &sqlx::postgres::PgRow) -> Result<AppointmentNoticeSummary, HrEr
     })
 }
 
-/// One notice with its lines; `manager` false redacts each event as the
-/// lifecycle history does for a reader.
+/// One notice with its lines, each event as the lifecycle history shows it to `reader`; `manager`
+/// false redacts them as it does for one who keeps no records.
 pub(super) async fn load_notice(
     tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
+    reader: &Principal,
     id: Uuid,
     manager: bool,
 ) -> Result<AppointmentNotice, HrError> {
+    let org = *reader.org_id.as_uuid();
     let head = sqlx::query(sqlx::AssertSqlSafe(format!(
         "{SUMMARY} WHERE n.org_id = $1 AND n.id = $2"
     )))
@@ -86,14 +88,18 @@ pub(super) async fn load_notice(
             "notice not found",
         ))
     })?;
-    let events = sqlx::query(lifecycle_event_select!(
+    let mut events = sqlx::query(lifecycle_event_select!(
         "JOIN appointment_notice_lines x ON x.org_id = l.org_id AND x.lifecycle_event_id = l.id \
          WHERE x.org_id = $1 AND x.notice_id = $2 ORDER BY x.line_no"
     ))
     .bind(org)
     .bind(id)
     .fetch_all(tx.as_mut())
-    .await?;
+    .await?
+    .into_iter()
+    .map(employee_lifecycle_event_from_row)
+    .collect::<Result<Vec<_>, HrError>>()?;
+    withhold_from_events(tx, reader, &mut events).await?;
     let people: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
         "SELECT e.id, e.name, e.employee_number FROM person_employees_current e \
          JOIN employee_lifecycle_events l ON l.org_id = e.org_id AND l.employee_id = e.id \
@@ -105,13 +111,11 @@ pub(super) async fn load_notice(
     .fetch_all(tx.as_mut())
     .await?;
     let mut lines = Vec::with_capacity(events.len());
-    for (n, row) in events.into_iter().enumerate() {
-        let event = employee_lifecycle_event_from_row(row)?;
+    for (n, event) in events.into_iter().enumerate() {
         let event = if manager {
             event
         } else {
-            // An order is read by the staff it names: why one of them left stays with the exit.
-            event.redact_for_reader(false)
+            event.redact_for_reader()
         };
         let (name, number) = people
             .iter()
@@ -186,7 +190,6 @@ impl HrService {
     ) -> Result<AppointmentNotice, HrError> {
         let reach = hr_reach(&principal, Feature::EmployeeDirectoryRead)?;
         let manage = hr_reach(&principal, Feature::EmployeeDirectoryManage).ok();
-        let org = *principal.org_id.as_uuid();
         with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
                 // AX-5: every line inside the grant set, or `out_of_scope`
@@ -199,7 +202,7 @@ impl HrService {
                     Some(reach) => notice_in_reach(tx, id, reach).await?,
                     None => false,
                 };
-                load_notice(tx, org, id, manager).await
+                load_notice(tx, &principal, id, manager).await
             })
         })
         .await

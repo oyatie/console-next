@@ -29,7 +29,7 @@ use crate::authz::{
 use crate::clock::today_kst;
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::exits::group_transfer_case::{sending_branch, withdraw_settlement_case};
-use crate::exits::reason_reader::reads_reason;
+use crate::exits::reader::withhold_from_events;
 use crate::idempotency::idempotency_key_reused;
 use crate::metrics::record_hr_read;
 use crate::{HrError, HrService, lifecycle_event_select};
@@ -49,7 +49,7 @@ impl HrService {
         let org_uuid = *org.as_uuid();
         let reader = principal.clone();
 
-        let (head_version, items, manager, reads_reason) =
+        let (head_version, items, manager) =
             with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
                 Box::pin(async move {
                     // AX-5: the history of a person inside the reader's grant set.
@@ -57,7 +57,6 @@ impl HrService {
                     authorize_hr_person(tx, &reader, read, employee_id).await?;
                     let manage = Feature::EmployeeDirectoryManage;
                     let manager = hr_may_person(tx, &reader, manage, employee_id).await?;
-                    let reads_reason = manager || reads_reason(tx, &reader, employee_id).await?;
                     // Keep missing employees distinguishable from an employee with no
                     // lifecycle events, without returning raw employee/import data;
                     // the version pin (BW-11) is the only head field read.
@@ -92,7 +91,8 @@ impl HrService {
                     .map(employee_lifecycle_event_from_row)
                     .collect::<Result<Vec<_>, HrError>>()?;
                     super::action_refusals::project(tx, &reader, employee_id, &mut items).await?;
-                    Ok(((head_version, items, manager, reads_reason), vec![event]))
+                    withhold_from_events(tx, &reader, &mut items).await?;
+                    Ok(((head_version, items, manager), vec![event]))
                 })
             })
             .await?;
@@ -119,7 +119,7 @@ impl HrService {
                 if manager {
                     item
                 } else {
-                    item.redact_for_reader(reads_reason)
+                    item.redact_for_reader()
                 }
             })
             .collect();

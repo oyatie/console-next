@@ -17,6 +17,7 @@ use crate::exits::deadlines::settlement_deadlines;
 use crate::exits::queries::{
     ExitCaseFilters, ExitReach, count_filtered_exit_cases, load_exit_cases,
 };
+use crate::exits::reader::{shown, shown_one};
 use crate::exits::types::{EmployeeExitCasePage, EmployeeExitCaseResponse, ExitCaseListQuery};
 use crate::metrics::record_hr_read;
 use crate::{HrError, HrService};
@@ -67,6 +68,7 @@ impl HrService {
                     let total = count_filtered_exit_cases(tx, &reach, &filters).await?;
                     let items = load_exit_cases(tx, &reach, &filters, limit, offset).await?;
                     let subjects: Vec<Uuid> = items.iter().map(|item| item.employee_id).collect();
+                    let items = shown(tx, &reader, items).await?;
                     let me = actor_employee_id(tx, &reader).await?;
                     let event = access_event(
                         &reader,
@@ -80,10 +82,7 @@ impl HrService {
             })
             .await?;
         Ok(EmployeeExitCasePage {
-            items: items
-                .into_iter()
-                .map(|item| item.for_reader(&principal))
-                .collect(),
+            items,
             total,
             limit,
             offset,
@@ -101,7 +100,7 @@ impl HrService {
         record_hr_read("exit_case");
         let reader = principal.clone();
         let register = register.clone();
-        let item = with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
+        with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
                 let filters = ExitCaseFilters {
                     case_id: Some(case_id),
@@ -128,10 +127,9 @@ impl HrService {
                 item.settlement_deadlines =
                     Some(settlement_deadlines(&item.effective_exit_date, &register)?);
                 super::payment_plan::expose_plans(tx, &reader, &mut item).await?;
-                Ok((item, vec![event]))
+                Ok((shown_one(tx, &reader, item).await?, vec![event]))
             })
         })
-        .await?;
-        Ok(item.for_reader(&principal))
+        .await
     }
 }

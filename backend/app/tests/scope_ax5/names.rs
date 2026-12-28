@@ -6,7 +6,7 @@ use super::*;
 
 const NAMES: &str = "/api/v1/employees/names";
 
-async fn holding(w: &mut World, lines: &[(&str, &str, &str, Option<&str>)]) -> Ctx {
+pub(super) async fn holding(w: &mut World, lines: &[(&str, &str, &str, Option<&str>)]) -> Ctx {
     let user = support::add_user(&w.pool, w.org, &[]).await;
     for (domain, level, kind, node) in lines {
         let role = w

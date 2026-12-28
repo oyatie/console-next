@@ -105,7 +105,8 @@ pub struct EmployeeLifecycleEventResponse {
     /// Catalog code for a system-authored line; absent on legacy and user-written notes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_code: Option<String>,
-    /// An exit read by somebody with no part in it: `comment` is empty and the codes are omitted.
+    /// An exit read by somebody with no part in it, or by the leaver: `comment` is empty and the codes
+    /// are omitted.
     /// Omitted when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reason_withheld: bool,
@@ -146,22 +147,8 @@ pub struct GroupTransferView {
 impl EmployeeLifecycleEventResponse {
     /// The read-only (`employee_directory_read` without manage) view: the
     /// leave type (ILLNESS and MATERNITY reveal health, Personal Information
-    /// Protection Act Article 23) and the free-text cancel reason are omitted, and so
-    /// is why somebody left unless `reads_reason`.
-    pub fn redact_for_reader(mut self, reads_reason: bool) -> Self {
-        let exit = matches!(
-            self.event_type.as_str(),
-            "TERMINATE" | "OFFBOARD" | "EXIT_REVERSAL"
-        );
-        if exit && !reads_reason {
-            self.comment.clear();
-            self.comment_code = None;
-            self.reason_code = None;
-            // Only a dismissal is refused on its date, so the refusal tells the reason too.
-            self.failure_code = None;
-            self.failure_reason = None;
-            self.reason_withheld = true;
-        }
+    /// Protection Act Article 23) and the free-text cancel reason are omitted.
+    pub fn redact_for_reader(mut self) -> Self {
         self.leave_type = None;
         self.cancel_reason = None;
         if let Some(facts) = self.group_transfer.as_mut() {

@@ -2,10 +2,13 @@
 use super::{CaseItem, CaseItemPage, CaseItemQuery, LifecycleCase};
 use crate::{
     HrError, HrService,
-    authz::{Tier, hr_reach_in, out_of_scope},
+    authz::{HrCaseFacts, Tier, hr_reach_in, out_of_scope},
 };
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
-use console_platform_authz::{Feature, Principal, access::exit::REASON_READERS};
+use console_platform_authz::{
+    Feature, Principal,
+    access::exit::{ExitPart, REASON_READERS},
+};
 use console_platform_db::with_audits;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
@@ -72,12 +75,25 @@ async fn read(
         version: row.try_get("version")?,
         items: items(tx, p, id).await?,
     };
-    if case.kind == "EXIT" && !reads_reason(tx, p, id).await? {
+    let (part, own) = if case.kind == "EXIT" {
+        exit_part(tx, p, id, employee).await?
+    } else {
+        let whole = ExitPart {
+            reason: true,
+            words: true,
+            notice: true,
+        };
+        (whole, false)
+    };
+    if !part.words {
         case.cancellation_reason = None;
+    }
+    if !part.reason {
         let mut kept = Vec::with_capacity(case.items.len());
         for item in case.items {
             if !item.tells_reason
-                || super::write::holds_owner(tx, p, id, item.owner_line.as_deref()).await?
+                || (!own
+                    && super::write::holds_owner(tx, p, id, item.owner_line.as_deref()).await?)
             {
                 kept.push(item);
             }
@@ -87,18 +103,23 @@ async fn read(
     Ok(case)
 }
 
-/// Whether `p` reads why the person of an exit left.
-async fn reads_reason(
+/// What `p` reads of this exit, and whether it is their own; the case keeps the unit of its event after the person moves.
+async fn exit_part(
     tx: &mut Transaction<'_, Postgres>,
     p: &Principal,
     id: Uuid,
-) -> Result<bool, HrError> {
+    employee: Uuid,
+) -> Result<(ExitPart, bool), HrError> {
+    let own = HrCaseFacts::load(tx, *p.user_id.as_uuid(), &[employee]).await?;
+    let mut held = Vec::with_capacity(REASON_READERS.len());
     for feature in REASON_READERS {
         if super::access::may(tx, p, feature, id).await? {
-            return Ok(true);
+            held.push(feature);
         }
     }
-    Ok(false)
+    let own = own.is_own(employee);
+    let part = ExitPart::decide(own, |feature| held.contains(&feature));
+    Ok((part, own))
 }
 
 async fn items(

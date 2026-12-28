@@ -21,6 +21,7 @@ use crate::corrections::refusal;
 use crate::digest::sha256_hex;
 use crate::exits::audit::exit_case_audit_event;
 use crate::exits::queries::load_exit_case_by_id;
+use crate::exits::reader::shown_one;
 use crate::exits::settlement_store::upsert_exit_settlement_package;
 use crate::exits::store::{insert_confirmed_exit_lifecycle_event, load_exit_case_context};
 use crate::exits::types::{ConfirmEmployeeExitCaseRequest, EmployeeExitCaseResponse};
@@ -73,7 +74,7 @@ impl HrService {
         let org_uuid = *org.as_uuid();
         let note = normalize_optional_limited_text(body.note, 1000, "note")?;
 
-        let exit_case = with_audits::<_, _, HrError>(&self.pool, org, |tx| {
+        with_audits::<_, _, HrError>(&self.pool, org, |tx| {
         Box::pin(async move {
             let context = load_exit_case_context(tx, org_uuid, case_id, true).await?;
             let mut involuntary = false;
@@ -232,12 +233,10 @@ impl HrService {
                 }),
             )?;
             events.push(event);
-            Ok((exit_case, events))
+            Ok((shown_one(tx, &reader, exit_case).await?, events))
         })
     })
-    .await?;
-
-        Ok(exit_case.for_reader(&reader))
+    .await
     }
 }
 

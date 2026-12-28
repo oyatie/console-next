@@ -53,6 +53,7 @@ properties:
     description: YYYY-MM-DD
   site_manager_note:
     type: string
+    description: Empty for a reader who does not report, confirm, approve or settle exits; closed_reason is then omitted.
   exit_reason_code:
     type: string
     description: BE-EMP-UI. The case's exit reason (BW-07 exit_reason code); omitted when none was given.
@@ -145,9 +146,11 @@ properties:
     description: Present on REJECTED/CANCELLED cases.
   reason_withheld:
     type: boolean
-    description: Present and true when the reader has no part in the exit (keeps neither the person's HR record nor
-      reports, confirms or settles exits). site_manager_note is then empty, exit_reason_code and closed_reason are omitted,
-      dismissal_notice is null, and involuntary and notice_required read false whatever the reason is.
+    description: Present and true when the reader neither keeps the person's HR record nor reports, confirms, approves or
+      settles exits, and always on the reader's own exit. The case then tells the person, the last working day and the
+      stage. site_manager_note is empty, exit_reason_code and closed_reason are omitted, the `*_name` fields, dismissal_notice,
+      notice_disposition and notice_pay are null, protected_periods is empty, and involuntary and notice_required read
+      false whatever the reason is.
   settlement_package:
     $ref: '#/components/schemas/EmployeeExitSettlementPackage'
   exit_lifecycle_event_id:

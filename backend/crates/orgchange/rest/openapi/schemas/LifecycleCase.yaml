@@ -43,6 +43,6 @@ properties:
     format: "int64"
   items:
     type: "array"
-    description: "The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and cancellation_reason is null."
+    description: "The steps of the case. For a reader with no part in an exit, the steps that only some reasons for leaving have are left out unless the reader does them, and nobody reads them of their own exit. cancellation_reason is null for whoever does not handle exits."
     items:
       "$ref": "#/components/schemas/LifecycleCaseItem"
