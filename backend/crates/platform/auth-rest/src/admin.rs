@@ -130,6 +130,9 @@ pub(crate) async fn issue_admin_otp(
     )
     .await?;
 
+    if !manages_login(&state.pool, &principal, body.user_id, "auth.otp.issue").await? {
+        return Err(not_eligible());
+    }
     // Resolve the TARGET's real roles. A missing or inactive target is a 403 here
     // (the caller is authenticated; it is the requested target that is invalid),
     // not the 401 the sign-in paths use. The target lives in the caller's tenant
@@ -138,9 +141,6 @@ pub(crate) async fn issue_admin_otp(
     let target = load_user_auth_context_in_org(&state.pool, principal.org_id, body.user_id)
         .await
         .map_err(forbidden_if_unauthorized)?;
-    if !manages_login(&state.pool, &principal, body.user_id, "auth.otp.issue").await? {
-        return Err(not_eligible());
-    }
     let target_roles = parse_roles(&target.roles)?;
 
     let caller_is_super_admin = principal.roles.contains(&Role::SuperAdmin);
@@ -296,12 +296,6 @@ pub(crate) async fn admin_credential_reset(
         return crate::admin_ops_reset::reset_other_ops_holder(&state, &principal, body).await;
     }
 
-    // Resolve the TARGET's real roles inside the CALLER's tenant (IDOR / cross-org
-    // guard): a user in another org is not visible under the caller's org GUC and
-    // surfaces as the same generic 403 as a missing/inactive target.
-    let target = load_user_auth_context_in_org(&state.pool, principal.org_id, body.user_id)
-        .await
-        .map_err(forbidden_if_unauthorized)?;
     if !manages_login(
         &state.pool,
         &principal,
@@ -312,6 +306,12 @@ pub(crate) async fn admin_credential_reset(
     {
         return Err(not_eligible());
     }
+    // Resolve the TARGET's real roles inside the CALLER's tenant (IDOR / cross-org
+    // guard): a user in another org is not visible under the caller's org GUC and
+    // surfaces as the same generic 403 as a missing/inactive target.
+    let target = load_user_auth_context_in_org(&state.pool, principal.org_id, body.user_id)
+        .await
+        .map_err(forbidden_if_unauthorized)?;
     let target_roles = parse_roles(&target.roles)?;
 
     let caller_is_super_admin = principal.roles.contains(&Role::SuperAdmin);
