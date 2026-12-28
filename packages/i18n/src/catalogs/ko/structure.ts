@@ -105,6 +105,7 @@ export const koStructure: Record<keyof typeof enStructure, string> = {
   "structure.drop.ownSubtree": "자기 하위 부서로는 이동할 수 없습니다",
   "structure.drop.deptOtherEntity": "부서는 다른 법인으로 이동할 수 없습니다 · 사람은 전적으로 발령합니다",
   "structure.drop.here": "지금 있는 곳",
+  "structure.drop.outOfReach": "변경 권한이 없는 곳입니다",
   "structure.drop.notMovable": "사업장은 이동하지 않고 같은 법인 안에서 순서만 변경합니다",
   "structure.drop.siteOtherEntity": "사업장은 다른 법인으로 이동할 수 없습니다",
   "structure.drop.siteOrderOnly": "사업장은 같은 법인의 다른 사업장 사이로만 이동합니다",

@@ -1139,7 +1139,7 @@
       "model": "matrix",
       "file": "backend/crates/identity/rest/src/users/authz.rs",
       "kind": "reference",
-      "count": 3
+      "count": 1
     },
     {
       "model": "matrix",

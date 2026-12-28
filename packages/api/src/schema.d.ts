@@ -30624,6 +30624,8 @@ export interface components {
             as_of?: string;
             known_at?: string | null;
             read_only?: boolean;
+            /** @description Whether the reader may change the whole chart (legal entities, setup batches, the order of departments); absent from a server that does not say it. */
+            can_manage?: boolean;
         };
         OrgStructureNode: {
             /** @enum {string} */
@@ -30668,6 +30670,10 @@ export interface components {
             children: components["schemas"]["OrgStructureNode"][];
             scheduled_by?: components["schemas"]["StructureScheduledBy"];
             changed_after?: boolean;
+            /** @description Whether the reader may change this record directly, by where it lies; absent from a server that does not say it. */
+            can_manage?: boolean;
+            /** @description Whether the reader may propose a change of this record once the company is live. True wherever can_manage is, and at or under a department their right names, which opens no direct change. Absent from a server that does not say it. */
+            can_propose?: boolean;
         };
         /**
          * @description Org-tree node kind. COMPANY is the tenant itself (id = the tenant org id), projected as the root; the others are OrgUnit kinds.

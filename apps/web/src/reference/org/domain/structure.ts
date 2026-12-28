@@ -11,15 +11,22 @@ export type Place = {
   workplace?: Node;
   /** Names from the legal entity down to the node's parent. */
   path: string[];
+  /** Whether the reader may change the whole chart, which the order of departments takes; absent when the server does not say. */
+  whole?: boolean;
 };
 export type Located = (Place & { kind: "entity" | "workplace" | "dept" }) | undefined;
+
+/** Whether the reader may change `n` at all, directly or by proposing it; yes where the server does not say. */
+export const changeable = (n: Node) => n.can_manage !== false || n.can_propose === true;
+/** The reader may propose its changes only: its code, its head and its deletion are direct changes. */
+export const byProposal = (n: Node) => n.can_manage === false && n.can_propose === true;
 
 /** Every node by id, with its place. A workplace is also found by its own org unit's id (the old chart's SITE). */
 export function placesOf(s: Structure): Map<string, Place> {
   const out = new Map<string, Place>();
   const walk = (n: Node, parent: Node | undefined, entity: Node, workplace: Node | undefined, path: string[]) => {
     const wp = n.kind === "WORKPLACE" ? n : workplace;
-    const place: Place = { node: n, parent, entity, workplace: wp, path };
+    const place: Place = { node: n, parent, entity, workplace: wp, path, whole: s.can_manage };
     out.set(n.id, place);
     if (n.kind === "WORKPLACE" && n.org_unit_id) out.set(n.org_unit_id, place);
     for (const c of n.children) walk(c, n, entity, wp, [...path, n.name]);
