@@ -101,6 +101,8 @@ export const enTenants = {
   "tenants.erase.coolingUntil": "Erasure runs after {at}. You can cancel until execution.",
   "tenants.erase.failed": "Erasure failed",
   "tenants.erase.failedAt": "Not erased at {at}. It is tried again every hour. Error {code}",
+  "tenants.erase.storageWait": "Erasure waiting · check storage",
+  "tenants.erase.storage_check": "More than 100,000 audit records.",
   "tenants.erase.held": "Preserved · {why}",
   "tenants.erase.heldRequests": "support request records",
   "tenants.erase.heldUntil": "support request records until {at}",
