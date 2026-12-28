@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A first sign-in code that three wrong birth dates used up, for whoever hands out logins: ask the person, then
-//! make a new code on their account.
+//! make a new code on their account. The account stands in the directory, so whoever cannot read that is not asked.
 use console_action_inbox_application::{
     ActionInboxLink, ActionInboxSourceItem, ActionInboxSourcePage, ActionInboxSourceQuery,
     page_source_items,
 };
 use console_kernel_core::KernelError;
-use console_platform_authz::{Principal, authorize_account_management};
+use console_platform_authz::{
+    Action, Feature, Principal, authorize_account_management, authorize_capability,
+};
 use console_platform_db::DbError;
 use console_platform_provisioning::open_birth_date_failures_tx;
 
@@ -15,7 +17,10 @@ pub(crate) async fn page(
     principal: &Principal,
     query: ActionInboxSourceQuery,
 ) -> Result<ActionInboxSourcePage, KernelError> {
-    if authorize_account_management(principal).is_err() {
+    let directory = Feature::EmployeeDirectoryRead;
+    let reads_accounts = authorize_capability(principal, Action::new(directory)).is_ok()
+        || principal.scopes_for(directory).next().is_some();
+    if !reads_accounts || authorize_account_management(principal).is_err() {
         return Ok(super::super::empty_source_page());
     }
     let (reader, now) = (principal.clone(), query.now);
