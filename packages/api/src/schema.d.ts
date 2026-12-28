@@ -35315,10 +35315,17 @@ export interface components {
              */
             expected_recorded_at?: string | null;
         };
+        SelfBindingConflict: {
+            error: {
+                /** @enum {string} */
+                code: "account_link.refuse.employee_taken" | "account_link.refuse.employee_left";
+                message: string;
+            };
+        };
         SelfBindingError: {
             error: {
                 /** @enum {string} */
-                code: "step_up_required" | "step_up_failed" | "account_link.refuse.solo_ineligible" | "account_link.refuse.employee_taken" | "account_link.refuse.not_own_record" | "account_link.refuse.withdraw_ineligible" | "account_link.refuse.review_stale" | "account_link.refuse.review_ineligible" | "account_link.refuse.identity_unbound" | "account_link.refuse.employee_left" | "passkey_step_up_required" | "not_found" | "unauthorized" | "unavailable" | "internal";
+                code: "step_up_required" | "step_up_failed" | "account_link.refuse.solo_ineligible" | "account_link.refuse.employee_taken" | "account_link.refuse.not_own_record" | "account_link.refuse.withdraw_ineligible" | "account_link.refuse.review_stale" | "account_link.refuse.review_ineligible" | "account_link.refuse.identity_unbound" | "passkey_step_up_required" | "not_found" | "unauthorized" | "unavailable" | "internal";
                 message: string;
             };
         };
@@ -73900,13 +73907,13 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description account_link.refuse.employee_taken */
+            /** @description account_link.refuse.employee_taken or account_link.refuse.employee_left */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SelfBindingError"];
+                    "application/json": components["schemas"]["SelfBindingConflict"];
                 };
             };
             422: components["responses"]["ValidationError"];
@@ -73961,13 +73968,13 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description account_link.refuse.employee_taken */
+            /** @description account_link.refuse.employee_taken or account_link.refuse.employee_left */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SelfBindingError"];
+                    "application/json": components["schemas"]["SelfBindingConflict"];
                 };
             };
             422: components["responses"]["ValidationError"];

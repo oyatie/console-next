@@ -775,6 +775,7 @@
     "ReplacePolicyRoleAssignmentsRequest",
     "RevokePlatformOperatorRequest",
     "RouteAdoptionMetric",
+    "SelfBindingConflict",
     "SelfBindingError",
     "SelfBindingPrepareRequest",
     "SelfBindingRequest",

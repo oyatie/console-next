@@ -37527,11 +37527,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: account_link.refuse.employee_taken
+          description: account_link.refuse.employee_taken or account_link.refuse.employee_left
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SelfBindingError'
+                $ref: '#/components/schemas/SelfBindingConflict'
         '422':
           $ref: '#/components/responses/ValidationError'
         '428':
@@ -37575,11 +37575,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: account_link.refuse.employee_taken
+          description: account_link.refuse.employee_taken or account_link.refuse.employee_left
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SelfBindingError'
+                $ref: '#/components/schemas/SelfBindingConflict'
         '422':
           $ref: '#/components/responses/ValidationError'
         '503':
@@ -75677,6 +75677,22 @@ components:
           type: [string, 'null']
           format: date-time
           description: The recorded_at of the account the employee saw (required to confirm or report); absent or null when they saw none. 409 bank_account_changed when it was replaced since.
+    SelfBindingConflict:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - account_link.refuse.employee_taken
+                - account_link.refuse.employee_left
+            message:
+              type: string
     SelfBindingError:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -75698,7 +75714,6 @@ components:
                 - account_link.refuse.review_stale
                 - account_link.refuse.review_ineligible
                 - account_link.refuse.identity_unbound
-                - account_link.refuse.employee_left
                 - passkey_step_up_required
                 - not_found
                 - unauthorized

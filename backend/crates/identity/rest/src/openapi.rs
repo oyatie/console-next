@@ -2509,6 +2509,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/RouteAdoptionMetric.yaml"),
     },
     NamedYaml {
+        name: "SelfBindingConflict",
+        body: include_str!("../openapi/schemas/SelfBindingConflict.yaml"),
+    },
+    NamedYaml {
         name: "SelfBindingError",
         body: include_str!("../openapi/schemas/SelfBindingError.yaml"),
     },
