@@ -185,13 +185,15 @@ test.each([["may manage period locks", ""], ["may not", "&approver"]])("a closed
     await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions${reader}`);
     await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
     const month = { month: fmtMonth("2026-10") }, shut = t("attendanceRecords.card.closed", month);
+    const said = reader ? `${shut} · ${t("attendanceClose.askLocks")}` : t("attendanceRecords.month.closed", month);
     const sheet = page.getByRole("dialog"), way = sheet.getByRole("link", { name: t("attendanceRecords.month.requestUnlock") });
-    await expectElement(sheet.getByText(reader ? `${shut} · ${t("attendanceClose.askLocks")}` : t("attendanceRecords.month.closed", month), { exact: true })).toBeVisible();
+    await expectElement(sheet.getByText(said, { exact: true })).toBeVisible();
     await expectElement(way).toHaveCount(reader ? 0 : 1);
     if (!reader) await expectElement(way).toHaveAttribute("href", "/people/period-locks?unlock=lock");
-    // The button still says why it takes nothing, to whoever hears the page.
-    await expectElement(sheet.getByRole("button", { name: commitLabel({ kind: "attendanceOvertimeDecision", mode: "record" }) })).toHaveAccessibleDescription(shut);
-    expect(await sheet.getByText(shut, { exact: true }).evaluateAll(all => all.filter(e => e.getBoundingClientRect().width > 1).length)).toBe(0);
+    // At the button that takes nothing, which says it to whoever hears the page as well.
+    await expectElement(sheet.getByRole("button", { name: commitLabel({ kind: "attendanceOvertimeDecision", mode: "record" }) })).toHaveAccessibleDescription(said);
+    await expectElement(sheet.getByText(said)).toHaveCount(1);
+    await expectElement(sheet.getByText(shut)).toHaveCount(reader ? 1 : 0);
   } finally { await page.close(); }
 });
 
