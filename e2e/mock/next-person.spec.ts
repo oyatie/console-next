@@ -89,11 +89,15 @@ test("another person signing in from the lock sees nothing of the screen while t
     const held = new Promise<void>(done => { answer = done; });
     const asked = page.waitForRequest(request => request.isNavigationRequest() && new URL(request.url()).pathname === "/");
     await page.route(url => url.pathname === "/", async route => { await held; await route.continue(); });
+    // The browser answers no question about a page whose next one is on its way, so the page says itself what it still holds.
+    await page.evaluate(typed => addEventListener("beforeunload", () => setInterval(() => console.log(JSON.stringify({
+      page: document.getElementById("root")!.innerHTML, text: document.body.innerText.trim(),
+      kept: [...Object.values(sessionStorage), ...Object.values(localStorage)].filter(value => value.includes(typed)).length,
+    })), 50)), TYPED);
     await lock.getByRole("button", { name: t("idle.reauth.signIn") }).click();
     await asked;
-    await expect(page.locator("#root")).toBeEmpty();
-    expect(await page.evaluate(() => document.body.innerText.trim())).toBe("");
-    expect(await kept()).toBe(0);
+    const said = await page.waitForEvent("console", message => message.text().startsWith('{"page"'));
+    expect(JSON.parse(said.text())).toEqual({ page: "", text: "", kept: 0 });
     answer();
     await expect(page).toHaveURL(/\/$/);
     await routeReady(page);
