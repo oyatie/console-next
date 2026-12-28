@@ -147,6 +147,7 @@ test.each(["a second later", "at the first touch"])("a machine woken without any
   await asleep.clock.runFor(6_000);
   await expect.poll(() => opacities(asleep)).toEqual([1, 1]);
   expect(await asleep.getByText(t("idle.reauth.offline")).count()).toBe(0);
+  await expect.poll(() => asleep.title()).toBe("Pay register · Console");
   expect(await note.inputValue()).toBe(typed);
   await asleep.close();
 });
