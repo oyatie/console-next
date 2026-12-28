@@ -125,8 +125,7 @@ test("a day is named once, only what must be entered is marked, and more breaks 
   assert(text.startsWith(`${t("attendancePatterns.day.kind", { day: t("attendancePatterns.weekday.0") })} ${required} `)).toBe(true);
   assert([text.split(required).length - 1, text.includes(optional)]).toEqual([3, false]);
   const tooMany = monday.getByText(t("attendancePatterns.day.tooManyBreaks", { max: 4 }));
-  await box(monday, from(1)).focus();
-  await page.keyboard.type("10-10:10, 11-11:10, 12-13, 15-15:10, 16-16:10");
+  await box(monday, from(1)).fill("10-10:10, 11-11:10, 12-13, 15-15:10, 16-16:10");
   await expect(tooMany).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(tooMany).toBeVisible();
@@ -137,6 +136,12 @@ test("a day is named once, only what must be entered is marked, and more breaks 
   // Two breaks that touch are one, of an hour and a quarter.
   await expect(monday).toContainText(t("attendancePatterns.day.scheduled", { time: fmtMinutes(540 - 95) }));
   await expect(button(monday, t("attendancePatterns.day.breakAdd"))).toHaveAccessibleDescription(new RegExp(`^${t("attendancePatterns.day.tooManyBreaks", { max: 4 })}`));
+  // A fifth typed in the last line, left by a press on another day's kind, which is taken.
+  await box(monday, from(4)).fill("15-15:10, 16-16:10");
+  await kindOf(weekday(1), "REST_DAY");
+  await expect(weekday(1).getByRole("radio", { checked: true })).toHaveValue("REST_DAY");
+  await expect(box(monday, from(4))).toHaveAccessibleDescription(t("attendancePatterns.day.tooManyBreaks", { max: 4 }));
+  await expect(box(monday, from(4))).toHaveValue("15-15:10, 16-16:10");
 }, 60_000);
 
 test("a press made while a field still holds a wrong time lands on what was pressed", async () => {
