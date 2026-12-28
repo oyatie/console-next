@@ -25,6 +25,7 @@ const WRITERS: Record<string, Kept> = {
   "apps/web/src/lib/react/draft-owner.ts": { tab: () => ["console.draft.principal"] },
   "apps/web/src/lib/react/session.ts": { tab: (p) => [draftKey(p, "session", "", "return")] },
   "apps/web/src/lib/react/use-draft.ts": { tab: (p) => [draftKey(p, "/people/$id", "record", "exit.report")] },
+  "apps/web/src/reference/directory/domain/export.ts": { browser: () => ["console.export.purpose"] },
   "apps/web/src/shell/console/tab-storage.ts": { browser: (p) => [`console.tabs.${p}`, `console.tabs.${p}.active`] },
   "apps/web/src/shell/entity-scope.ts": { tab: () => ["console.entityScope"] },
   "apps/web/src/shell/frame/shell-frame.tsx": { browser: (p) => [`console.nav.${p}`] },
