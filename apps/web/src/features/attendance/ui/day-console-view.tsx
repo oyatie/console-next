@@ -30,7 +30,7 @@ import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { useDayParts, useDraftPeople } from "./use-day-parts";
-import { useShownMonth } from "./use-shown-period";
+import { useMonthOfDay } from "./use-shown-period";
 import { useAttendanceRights, useScheduleTree } from "./use-attendance-rights";
 import { useDrafts } from "./use-drafts";
 import { usePlanKinds } from "./use-plan-kinds";
@@ -54,8 +54,7 @@ export function DayConsoleView() {
   const date = dayOf(search.date);
   // The day asked for, which the page follows a moment later: an arrow pressed in between steps from it.
   const asked = dayOf(useLocation({ select: (l) => (l.search as { date?: string }).date }));
-  // The other pages open on the month of the day shown here.
-  useShownMonth();
+  useMonthOfDay();
   const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
   const mark = ATTENDANCE_MARK.values.find(value => value === search.mark);
   const board = useQuery(

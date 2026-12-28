@@ -369,7 +369,7 @@ dialog while the unsaved line is shown, and again with a restored draft.
 | `onClose` | yes | `() => void` |  |  |
 | `open` | yes | `boolean` |  |  |
 | `title` | yes | `string` |  |  |
-| `dirty` | no | `boolean` |  | An authoritative dirty state; without it, committed form values are compared with this opening. |
+| `dirty` | no | `boolean` |  | An authoritative dirty state; without it, committed form values are compared with this opening. False once what a sheet that stays open sent is in. |
 | `kicker` | no | `ReactNode` |  | A line above the title saying where the action applies (an icon and a path). |
 | `loading` | no | `boolean` |  | The lists the body draws from are still arriving: one loading line stands in for the whole body, so the form draws once, whole. Drawn field by field, a list landing late (a catalog's chips) grew above fields already under the pointer and pushed them down. |
 | `locked` | no | `boolean` |  | The body is read-only (a lost response is being checked); the foot still acts. |
@@ -386,7 +386,7 @@ dialog while the unsaved line is shown, and again with a restored draft.
 
 | Prop | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `draft` | yes | `SheetDraftState` |  |  |
+| `draft` | yes | `SheetDraftState \| undefined` |  |  |
 | `children` | no | `ReactNode` |  |  |
 
 <!-- /ds:props -->

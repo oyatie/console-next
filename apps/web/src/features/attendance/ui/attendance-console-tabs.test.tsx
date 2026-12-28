@@ -27,7 +27,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => vi.fn() }),
-  useLocation: ({ select }: { select: (l: { search: object }) => unknown }) => select({ search: state.search }),
+  useLocation: ({ select }: { select: (l: { search: object; state: object }) => unknown }) => select({ search: state.search, state: {} }),
   Link: ({ children, to, className }: { children: ReactNode; to: string; className?: string }) => (
     <span data-href={to} className={className}>
       {children}

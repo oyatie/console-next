@@ -7,6 +7,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet
 import { loadCatalog, t } from "@console/i18n";
 import { excludeReasonsQuery, runQuery, type ImportRun } from "../api";
 import { entitiesRef } from "../../../reference/entity/api";
+import { authzQuery } from "../../../reference/authz/api";
 import { rulesQuery } from "../../../reference/identifiers/api";
 import type { ImportReport } from "../domain/contract";
 import { DoneStep } from "./done-step";
@@ -24,8 +25,9 @@ const appliedRun: ImportRun = {
 const labels = () => [t("import.again"), t("import.viewEmployees")];
 
 /** The applied run's page markup, and the result card inside it. */
-async function applied(component: () => ReactNode) {
+async function applied(component: () => ReactNode, rights?: Awaited<ReturnType<typeof authzQuery.queryFn>>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, staleTime: Infinity } } });
+  if (rights) await client.prefetchQuery({ ...authzQuery, queryFn: async () => rights });
   await client.prefetchQuery({ ...runQuery(appliedRun.id), queryFn: async () => appliedRun });
   const root = createRootRoute({ component: Outlet });
   const app = createRoute({ getParentRoute: () => root, id: "app", component: Outlet });
@@ -52,6 +54,18 @@ test("the applied result keeps its next steps in the docked action bar", async (
   const { html } = await applied(ImportConsole);
   const bar = html.match(/<div[^>]*data-sticky="true"[^>]*>[\s\S]*?<\/div><\/div>/)?.[0] ?? "";
   for (const label of labels()) expect(bar, label).toContain(`>${label}</a>`);
+});
+
+// The reader's rights can be known after the page is drawn.
+test("the link to hand out logins comes after the others, so none of them moves when it arrives", async () => {
+  const links = async (rights?: Parameters<typeof applied>[1]) => {
+    const { html } = await applied(ImportConsole, rights);
+    return [...html.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map(([, label]) => label).filter(label => next.includes(label!));
+  };
+  const others = [t("empRec.import.link"), t("import.gaps.dataHealth"), t("unplaced.title")];
+  const next = [...others, t("setup.fix.hand_out_logins")];
+  expect(await links()).toEqual(others);
+  expect(await links({ branch_scope: { kind: "all" }, capabilities: [{ feature: "user_manage", permission: "allow", branch_scope: { kind: "all" }, org_wide: true, scoped: false }] } as unknown as Parameters<typeof applied>[1])).toEqual(next);
 });
 
 const skippedReport = { skipped_rows: [{ sheet: "Sheet1", row: 2, source_key: "synthetic-key", outcome: "skipped" }] } as ImportReport;

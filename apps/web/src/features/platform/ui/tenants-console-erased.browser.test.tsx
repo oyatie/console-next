@@ -11,6 +11,15 @@ const { page: served, platform } = serveTenants(".cache/tenants-console-erased-t
 let page: Page;
 beforeAll(() => { page = served(); });
 
+/**
+ * In place of the live event, which reads the list and the open customer again; the app itself reads nothing again on focus.
+ * A look at the window joins a reading that is still on its way, and that one has the answer from before: so it looks again.
+ */
+const readAgain = (seen: () => Promise<void>) => element(async () => {
+  await page.evaluate(() => void dispatchEvent(new Event("visibilitychange")));
+  await seen();
+}).toPass({ timeout: 20_000 });
+
 const GONE = { status: 404, json: { error: { ...failure("tenant_erased").error, details: { erased_at: AT, audit_rows_until: "2029-12-27T15:00:00Z" } } } };
 
 test.each([["chosen", `?sel=${id(5000)}`], ["open by itself", ""]])("a customer erased while its record is %s says so, with the date and the name this window still knows", async (_how, search) => {
@@ -25,8 +34,6 @@ test.each([["chosen", `?sel=${id(5000)}`], ["open by itself", ""]])("a customer 
   const record = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
   await element(record.getByRole("button", { name: t("tenants.remove.force", { org: "Synthetic customer" }), exact: true })).toBeVisible();
 
-  // In place of the live event, which reads the same two again; the app itself reads nothing again on focus.
-  const refresh = () => page.evaluate(() => void dispatchEvent(new Event("visibilitychange")));
   const said = async () => {
     await element(record.getByRole("status")).toContainText(t("tenants.erased.done"));
     await element(record.getByRole("status")).toContainText(fmtDateTime(AT));
@@ -35,11 +42,10 @@ test.each([["chosen", `?sel=${id(5000)}`], ["open by itself", ""]])("a customer 
     await element(record.getByRole("button", { name: t("tenants.remove.force", { org: "Synthetic customer" }), exact: true })).toHaveCount(0);
   };
   gone = true;
-  await refresh();
+  await readAgain(() => element(record.getByRole("status")).toContainText(t("tenants.erased.done"), { timeout: 1_000 }));
   await said();
   listed = [other];
-  await refresh();
-  await element(page.getByRole("gridcell", { name: "Synthetic customer", exact: true })).toHaveCount(0);
+  await readAgain(() => element(page.getByRole("gridcell", { name: "Synthetic customer", exact: true })).toHaveCount(0, { timeout: 1_000 }));
   await said();
   await record.getByRole("button", { name: t("common.closePanel"), exact: true }).click();
   await element(page.getByRole("complementary", { name: /customer/ })).toHaveCount(0);
@@ -60,8 +66,7 @@ test("a record that was closed stays closed when its customer is erased later", 
   await element(record).toHaveCount(0);
   gone = true;
   const answered = page.waitForResponse("**/api/platform/orgs/*/erase", { timeout: 2_000 }).catch(() => undefined);
-  await page.evaluate(() => void dispatchEvent(new Event("visibilitychange")));
-  await element(page.getByRole("gridcell", { name: "Synthetic customer", exact: true })).toHaveCount(0);
+  await readAgain(() => element(page.getByRole("gridcell", { name: "Synthetic customer", exact: true })).toHaveCount(0, { timeout: 1_000 }));
   await answered;
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await element(record).toHaveCount(0);

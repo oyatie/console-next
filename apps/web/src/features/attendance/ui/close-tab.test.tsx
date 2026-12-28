@@ -17,6 +17,7 @@ import { CloseTab } from "./close-tab";
 type Row = components["schemas"]["AttendanceMonthCloseItem"];
 const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[], closeRead: "", desktop: false, locks: true }));
 vi.mock("@tanstack/react-router", () => ({
+  useLocation: () => "entry",
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", wp: state.wp }), useNavigate: () => vi.fn() }),
   Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> }) => (
     <span data-href={search ? `${to}?${new URLSearchParams(search)}` : to}>{children}</span>

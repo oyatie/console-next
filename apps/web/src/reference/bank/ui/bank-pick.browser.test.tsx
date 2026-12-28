@@ -53,6 +53,7 @@ const none = { bank: null, extra: null };
 test("a former name finds the bank, and its code comes with it", async () => {
   await open();
   await element(bank()).toBeVisible();
+  await element(bank()).toHaveJSProperty("required", true);
   const width = async (field: ReturnType<typeof number>) => (await field.boundingBox())!.width;
   expect(await width(bank().locator("..")), "as wide as the field below it").toBe(await width(number()));
   await bank().fill("Old T");

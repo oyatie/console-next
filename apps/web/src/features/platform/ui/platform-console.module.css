@@ -51,6 +51,27 @@
   flex-wrap: wrap;
 }
 
+/* One line beside an open record too, so a row keeps its height: the group's name gives way first, then the customer's. */
+@container list-table (width > 480px) {
+  .cellGroup {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+
+  .cellGroup > * {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    word-break: break-all;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+  }
+
+  .cellGroup > bdi {
+    flex-shrink: 1000;
+  }
+}
+
 .actionRow {
   display: flex;
   flex-wrap: wrap;
