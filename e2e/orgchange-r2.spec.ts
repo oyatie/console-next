@@ -2,7 +2,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { expect, test, type Page } from "@playwright/test";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { withLifecycleDate } from "./clock";
-import { go, kstDate, registerEmployee, shownDate } from "./flows";
+import { go, gotoAndWait, kstDate, registerEmployee, shownDate } from "./flows";
 import { addDepts, openUnit, sheet } from "./helpers/structure";
 import { registerBranch, startOperations, tenantInSetup } from "./setup-flows";
 import { inlineUnitDetails, box, leaveScreen } from "./structure-flows";
@@ -171,7 +171,7 @@ test("a scheduled change can be moved or cancelled, frees its unit when cancelle
   await expect(admin.getByRole("main")).toContainText(new RegExp(t("orgChange.scheduled.title", { date: `${shownDate(due)} \\d{2}:\\d{2}`, days: 3 })));
   await withLifecycleDate(due, async () => {
     await expect(async () => {
-      await admin.goto(record);
+      await gotoAndWait(admin, record);
       await expect(admin.getByRole("main")).toContainText(t("enum.orgChangeStatus.APPLIED"), { timeout: 2_000 });
     }).toPass({ intervals: [2_000, 3_000, 5_000], timeout: 45_000 });
   });

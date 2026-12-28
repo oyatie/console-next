@@ -14,7 +14,10 @@ test("a solo administrator adds, changes, corrects, promotes and edits a grade f
   // Regression (e2e-load-stall-dev): the catalog arrives after the sheet opened, as under host load. The sheet draws
   // whole once it is in; drawn field by field, its chips landed above 언제부터 and moved it 43 px (gradeJourney's check).
   await admin.route("**/api/v1/job-titles", async (route) => (await new Promise((r) => setTimeout(r, 2_000)), route.continue()), { times: 1 });
+  // Waiting for the whole page would wait for the held catalog too; its request shows that the app has started.
+  const asked = admin.waitForRequest("**/api/v1/job-titles");
   await admin.reload();
+  await asked;
   await expect(admin.getByRole("heading", { name: /직급직원/, level: 1 })).toBeVisible();
   await gradeJourney(admin);
 });
