@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Whom a run takes no pension from because their pay states a base of 0. A typed 0 may be a slip, so
-//! the run names each of them once and somebody says why, unless a date on file does.
+//! the run names each of them once and somebody says why, unless a date on file does. And whom it asks once whether they
+//! go on after 60.
 use console_kernel_core::KernelError;
 use console_payroll_domain::national_pension_income_threshold_on;
 use sqlx::postgres::PgRow;
@@ -9,7 +10,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::{LifecycleError, run_head};
-use crate::retro::Unowed;
+use crate::retro::{AFTER_60, FIRST_MONTH, Unowed};
 
 /// Why somebody takes part in no pension.
 const REASONS: [&str; 8] = [
@@ -32,15 +33,23 @@ const SHORT_STAY: &str = "UNDER_A_MONTH";
 /// that day the hire date decides, and without one the month is owed.
 /// `short`: hired on the 1st and gone before the last day, they owe no pension; health insurance they do.
 /// `over_sixty`: the month of the 60th birthday was the last one insured.
+/// `wished`: what they said of a pension they do not owe, on this line or, after 60, in an earlier run since they were
+/// hired. A base stated then is no such word.
 macro_rules! said_by_the_dates {
     () => {
         "(SELECT CASE WHEN e.exit_on < first.day THEN 'LEFT' \
                       WHEN employer.id <> g.legal_entity_id THEN 'OTHER_EMPLOYER' \
                       WHEN employer.id IS NULL AND e.hire_on > first.day THEN 'NEXT_MONTH' END AS unowed, \
                  COALESCE(e.hire_on = first.day AND e.exit_on < (first.day + interval '1 month')::date - 1, false) AS short, \
-                 COALESCE((e.birth_date + interval '60 years')::date < first.day, false) AS over_sixty \
+                 age.over_sixty, COALESCE(l.pension_wished, CASE WHEN age.over_sixty THEN ( \
+                   SELECT o.pension_wished FROM payroll_draft_lines o JOIN payroll_draft_runs a ON a.org_id = o.org_id AND a.id = o.run_id \
+                   WHERE o.org_id = l.org_id AND o.employee_id = l.employee_id AND o.pension_wished IS NOT NULL \
+                     AND a.status <> 'VOID' AND a.period_end < r.period_start AND a.period_end >= COALESCE(e.hire_on, a.period_end) \
+                     AND date_trunc('month', a.period_end)::date > (e.birth_date + interval '60 years')::date \
+                   ORDER BY a.period_end DESC, o.updated_at DESC, o.id LIMIT 1) END) AS wished \
           FROM (SELECT date_trunc('month', r.period_end)::date AS day) first \
           LEFT JOIN person_employees_current e ON e.org_id = l.org_id AND e.id = l.employee_id \
+          CROSS JOIN LATERAL (SELECT COALESCE((e.birth_date + interval '60 years')::date < first.day, false) AS over_sixty) age \
           LEFT JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id \
           LEFT JOIN LATERAL (SELECT a.legal_entity_id AS id FROM employment_assignments a \
             WHERE a.org_id = l.org_id AND a.employee_id = l.employee_id AND a.superseded_at IS NULL \
@@ -50,9 +59,9 @@ macro_rules! said_by_the_dates {
 }
 pub(super) use said_by_the_dates;
 
-/// Notes whether somebody asked to pay the pension of the month they start in, which they otherwise do not owe unless
-/// they start on the 1st (National Pension Act art. 17(1)). The next calculation follows it.
-pub async fn wish_first_month_in_tx(
+/// Notes whether somebody pays a pension they do not owe: for the month they start in, unless on its 1st (National
+/// Pension Act art. 17(1)), or after 60 (art. 13(1)). The next calculation follows it.
+pub async fn wish_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     employee: Uuid,
@@ -61,7 +70,7 @@ pub async fn wish_first_month_in_tx(
     // The run before its lines, as a calculation locks them.
     run_head(tx, run_id, true).await?;
     let noted = sqlx::query(
-        "UPDATE payroll_draft_lines SET pension_first_month = $3, updated_at = now() \
+        "UPDATE payroll_draft_lines SET pension_wished = $3, updated_at = now() \
          WHERE run_id = $1 AND employee_id = $2 AND calculation_status <> 'VOID'",
     )
     .bind(run_id)
@@ -75,35 +84,48 @@ pub async fn wish_first_month_in_tx(
     Ok(())
 }
 
-/// What a line read with [`said_by_the_dates`] owes nothing for. Over 60 a stated `base` insures, and the first month's
-/// pension is paid where the line or its `register` says so.
+/// What a line read with [`said_by_the_dates`] owes nothing for. A pension it does not owe is paid where the line or its
+/// `register` says so. Over 60 a stated `base` of 0 says no, any other nothing, and somebody employed all month is asked.
 pub(super) fn unowed(
     row: &PgRow,
     base: Option<i64>,
-    register: bool,
+    register: Option<bool>,
 ) -> Result<Unowed, sqlx::Error> {
-    let wished = register || row.try_get("pension_first_month")?;
+    // Yes over no over nothing said.
+    let wished = register.max(row.try_get("wished")?);
     let said: Option<String> = row.try_get("unowed")?;
     let health = ["LEFT", "OTHER_EMPLOYER", "NEXT_MONTH"]
         .into_iter()
         .find(|reason| said.as_deref() == Some(reason));
     let short: bool = row.try_get("short")?;
-    let pension = if row.try_get("over_sixty")? && base.unwrap_or(0) == 0 {
-        Some("OVER_60")
-    } else if wished && (short || health == Some("NEXT_MONTH")) {
-        None
-    } else {
-        health.or(short.then_some(SHORT_STAY))
+    let over_sixty: bool = row.try_get("over_sixty")?;
+    let elsewhere = health.filter(|reason| *reason != "NEXT_MONTH");
+    let unowed = health
+        .or(short.then_some(SHORT_STAY))
+        .or(over_sixty.then_some("OVER_60"));
+    let pension = match unowed {
+        Some(_) if elsewhere.is_none() && wished == Some(true) => None,
+        Some(_) if over_sixty => elsewhere.or(Some("OVER_60")),
+        unowed => unowed,
     };
-    Ok(Unowed { pension, health })
+    Ok(Unowed {
+        pension,
+        health,
+        by_wish: (unowed.is_some() && pension.is_none()).then_some(if over_sixty {
+            AFTER_60
+        } else {
+            FIRST_MONTH
+        }),
+        undecided: over_sixty && unowed == Some("OVER_60") && wished.is_none() && base != Some(0),
+    })
 }
 
 /// Asks about each line of the run calculated on a pension base of 0, unless a date on file says why or the answer of
-/// an earlier run still holds. An answer ends with a base, stated since then or before in this run. What a month can
-/// change ends with its month. 60 or over is said only while no birth date is on file. A leave covers the month it
-/// starts in and the one it ends in, unless it ends on the 1st (Enforcement Decree art. 61(6)). The wish of a minor ends
-/// when they turn 18. What may change unseen is asked again in the first run of a year, with the answer of the year
-/// before.
+/// an earlier run still holds; and, with the amount, whether somebody over 60 goes on, which only [`wish_in_tx`] answers.
+/// An answer ends with a base, stated since then or before in this run. What a month can change ends with its month. 60
+/// or over is said only while no birth date is on file. A leave covers the month it starts in and the one it ends in,
+/// unless it ends on the 1st (Enforcement Decree art. 61(6)). The wish of a minor ends when they turn 18. What may
+/// change unseen is asked again in the first run of a year, with the answer of the year before.
 /// A base corrected to an amount takes the question back, and another 0 asks again; so does an income that is insured
 /// however short the hours, once it is stated after that answer.
 /// Returns how many questions it adds or brings back.
@@ -129,12 +151,15 @@ pub(super) async fn ask_in_tx(
     .await?;
     let asked = sqlx::query(concat!(
         "WITH uninsured AS MATERIALIZED ( \
-           SELECT l.*, told.last_reason FROM payroll_draft_runs r \
+           SELECT l.*, goes_on.won AS continues_won, CASE WHEN goes_on.won IS NULL THEN told.last_reason END AS last_reason \
+           FROM payroll_draft_runs r \
            JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id \
            JOIN ",
         calculation_in_force!("$1"),
         " LEFT JOIN person_employees_current e ON e.org_id = l.org_id AND e.id = l.employee_id \
            CROSS JOIN LATERAL (SELECT date_trunc('month', r.period_end)::date AS first, (e.birth_date + interval '18 years')::date AS adult) day \
+           CROSS JOIN LATERAL (SELECT jsonb_path_query_first(c.deductions, '$[*] ? (@.code == \"NATIONAL_PENSION\")') AS taken) pension \
+           CROSS JOIN LATERAL (SELECT pension.taken->'continues_won' AS won) goes_on \
            CROSS JOIN LATERAL ( \
                SELECT (array_agg(CASE WHEN stands.yearly THEN q.resolved_reason END ORDER BY a.period_end DESC, q.resolved_at DESC))[1] AS last_reason, \
                  bool_or(CASE q.resolved_reason WHEN 'OVER_60' THEN e.birth_date IS NULL \
@@ -163,19 +188,21 @@ pub(super) async fn ask_in_tx(
                      AND i.pension_standard_monthly_income_won IS DISTINCT FROM 0 \
                      AND (b.id = r.id OR (b.status <> 'VOID' AND b.period_end > a.period_end AND b.period_end < r.period_start \
                        AND i.version = (SELECT max(v.version) FROM payroll_line_calculations v WHERE v.run_id = o.run_id))))) told \
-           WHERE r.id = $1 AND c.pension_standard_monthly_income_won = 0 AND told.holds IS NOT TRUE \
-             AND NOT jsonb_path_exists(c.deductions, '$[*] ? (@.code == \"NATIONAL_PENSION\" && exists(@.none_because))')), insured AS ( \
+           WHERE r.id = $1 AND (goes_on.won IS NOT NULL OR (c.pension_standard_monthly_income_won = 0 \
+             AND told.holds IS NOT TRUE AND pension.taken->'none_because' IS NULL))), insured AS ( \
            UPDATE payroll_run_exceptions x SET detail = x.detail || '{\"pension_not_insured\": false}', updated_at = now() \
            WHERE x.run_id = $1 AND x.detail->'pension_not_insured' = 'true' \
              AND NOT EXISTS (SELECT 1 FROM uninsured u WHERE u.id = x.line_id)) \
          INSERT INTO payroll_run_exceptions AS x \
            (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, summary_ko, detail) \
          SELECT u.org_id, u.run_id, u.id, u.employee_id, u.employee_display_name, 'ABSENCE_DEDUCTION', 'warn', \
-                'pension_not_insured', jsonb_build_object('pension_not_insured', true, 'last_reason', u.last_reason) FROM uninsured u \
+                'pension_not_insured', jsonb_build_object('pension_not_insured', true, 'last_reason', u.last_reason, 'continues_won', u.continues_won) \
+         FROM uninsured u \
          ON CONFLICT (org_id, run_id, line_id, kind) WHERE line_id IS NOT NULL \
          DO UPDATE SET detail = x.detail || excluded.detail, status = 'OPEN', resolved_at = NULL, resolved_by = NULL, \
            resolved_reason = NULL, updated_at = now() \
-         WHERE x.detail->'pension_not_insured' = 'false'",
+         WHERE x.detail->'pension_not_insured' = 'false' \
+           OR x.detail->>'continues_won' IS DISTINCT FROM excluded.detail->>'continues_won'",
     ))
     .bind(run_id)
     .execute(tx.as_mut())
@@ -196,7 +223,7 @@ pub(super) async fn verify_answers(
 ) -> Result<(), LifecycleError> {
     let asked = sqlx::query(concat!(
         "SELECT q.employee_display_name AS name, r.period_end, COALESCE(c.taxable_won, c.gross_won, 0) AS income_won, \
-           q.detail->>'last_reason' AS last_reason, \
+           q.detail->>'last_reason' AS last_reason, q.detail->>'continues_won' IS NOT NULL AS over_sixty, \
            COALESCE((e.birth_date + interval '60 years')::date >= date_trunc('month', r.period_end)::date, false) AS under_sixty, \
            COALESCE(e.hire_on + interval '1 month' <= LEAST(r.period_end, e.exit_on) + 1, \
              EXISTS (SELECT 1 FROM payroll_run_exceptions p JOIN payroll_draft_runs a ON a.org_id = p.org_id AND a.id = p.run_id \
@@ -218,6 +245,14 @@ pub(super) async fn verify_answers(
     let Some(first) = asked.first() else {
         return Ok(());
     };
+    for row in &asked {
+        if row.try_get("over_sixty")? {
+            return Err(LifecycleError::Refused(
+                KernelError::validation("say whether they go on paying the pension after 60")
+                    .with_code("pension_reason_needed"),
+            ));
+        }
+    }
     if action == "CONFIRM" && reason.is_none() {
         let mut kept = true;
         for row in &asked {

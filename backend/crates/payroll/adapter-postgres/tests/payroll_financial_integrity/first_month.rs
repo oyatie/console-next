@@ -74,10 +74,5 @@ async fn somebody_may_ask_to_pay_the_pension_of_the_month_they_start_in(pool: Pg
     calculate(&desk, run, 7, Some(0)).await;
     assert_eq!(taken(&desk, run).await.0[0], 0);
     assert!(question(&desk, run).await.is_some());
-
-    // Over 60 a stated base insures, not the wish.
-    dates(&pool, desk.employee, Some("1960-01-01"), None).await;
-    calculate(&desk, run, 8, None).await;
-    assert_eq!(taken(&desk, run).await.1.as_deref(), Some("OVER_60"));
     assert!(desk.wish(run, Uuid::new_v4(), true).await.is_err());
 }

@@ -9,8 +9,8 @@ mod settlement;
 #[path = "retro_withdrawal.rs"]
 mod withdrawal;
 
-use console_payroll_domain::DeductionCode;
 use console_payroll_domain::retro::{RetroDelta, RetroTotals, validate_source_period};
+use console_payroll_domain::{DeductionCode, PremiumShare};
 use invalidation::row_to_retro;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
@@ -107,7 +107,15 @@ pub struct RetroAdjustmentRow {
 pub struct Unowed {
     pub pension: Option<&'static str>,
     pub health: Option<&'static str>,
+    /// The pension is taken all the same, because the person asked for it: [`FIRST_MONTH`] or [`AFTER_60`].
+    pub by_wish: Option<&'static str>,
+    /// Over 60, nobody has said yet whether they go on with the pension.
+    pub undecided: bool,
 }
+
+pub const FIRST_MONTH: &str = "FIRST_MONTH";
+/// Whoever goes on after 60 pays the whole premium.
+pub const AFTER_60: &str = "AFTER_60";
 
 impl Unowed {
     pub(crate) const fn because(self, code: DeductionCode) -> Option<&'static str> {
@@ -115,6 +123,16 @@ impl Unowed {
             DeductionCode::NationalPension => self.pension,
             DeductionCode::HealthInsurance | DeductionCode::LongTermCare => self.health,
             _ => None,
+        }
+    }
+
+    pub(crate) fn share(self, code: DeductionCode) -> PremiumShare {
+        if self.because(code).is_some() {
+            PremiumShare::Nothing
+        } else if self.by_wish == Some(AFTER_60) && code == DeductionCode::NationalPension {
+            PremiumShare::Whole
+        } else {
+            PremiumShare::Own
         }
     }
 }

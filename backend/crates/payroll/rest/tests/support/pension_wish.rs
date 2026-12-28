@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
-/// One press records that somebody asked to pay the pension of the month they start in, with who pressed it, and
-/// calculates the run; a later calculation keeps it.
+/// One press records that somebody asked to pay the pension of the month they start in, or whether they go on after 60,
+/// with who pressed it, and calculates the run; a later calculation keeps it.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_pension_of_the_first_month_is_asked_for_on_the_run(pool: PgPool) {
+async fn a_pension_that_is_not_owed_is_asked_for_on_the_run(pool: PgPool) {
     let keys = Keys::generate();
     let rt = runtime_role_pool(&pool).await;
     let org = OrgId::one();
@@ -39,7 +39,7 @@ async fn the_pension_of_the_first_month_is_asked_for_on_the_run(pool: PgPool) {
         "payroll": {"monthly_gross_pay_won": 3_200_000,
             "nts_tax_row": {"table_version": "reviewed", "monthly_income_tax_won": 74350, "local_income_tax_won": 7430}}});
     let wish = |who: Uuid, wished: bool| Some(json!({"employee_id": who, "wished": wished}));
-    const WISH: &str = "first-month-pension";
+    const WISH: &str = "pension-wish";
     for (path, body, wished, won) in [
         (
             "close-attendance",
@@ -61,16 +61,51 @@ async fn the_pension_of_the_first_month_is_asked_for_on_the_run(pool: PgPool) {
         assert_eq!(status, StatusCode::OK, "{path}: {detail}");
         let Some(won) = won else { continue };
         let line = &detail["lines"][0];
-        assert_eq!(line["pension_first_month"], json!(wished), "{path}");
         let pension = &line["deductions"][0];
         assert_eq!(pension["code"], "NATIONAL_PENSION");
         assert_eq!(pension["amount_won"], json!(won), "{path}");
+        let by_wish = wished.then_some("FIRST_MONTH");
+        assert_eq!(pension["by_wish"].as_str(), by_wish, "{path}");
+    }
+
+    sqlx::query(
+        "UPDATE employees SET birth_date = '1960-01-01', hire_on = '2025-01-01' WHERE id = $1",
+    )
+    .bind(employee)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The answer of the first month would still stand: nobody has said anything of the years after 60.
+    sqlx::query("UPDATE payroll_draft_lines SET pension_wished = NULL WHERE run_id = $1")
+        .bind(run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (path, body, won, because, by_wish, asks) in [
+        ("calculate", None, 0, Some("OVER_60"), None, Some(304_000)),
+        (
+            WISH,
+            wish(employee, true),
+            304_000,
+            None,
+            Some("AFTER_60"),
+            None,
+        ),
+        (WISH, wish(employee, false), 0, Some("OVER_60"), None, None),
+    ] {
+        let (status, detail) = press(path, body).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {detail}");
+        let pension = &detail["lines"][0]["deductions"][0];
+        assert_eq!(pension["amount_won"], json!(won), "{pension}");
+        assert_eq!(pension["none_because"].as_str(), because);
+        assert_eq!(pension["by_wish"].as_str(), by_wish);
+        assert_eq!(pension["continues_won"].as_i64(), asks);
     }
     let (status, _) = press(WISH, wish(Uuid::new_v4(), true)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let noted: Vec<(Option<Uuid>, bool)> = sqlx::query_as(
         "SELECT actor, (after_snap->>'wished')::boolean FROM audit_events \
-         WHERE action = 'payroll_run.first_month_pension' AND target_id = $1 AND after_snap->>'employee_id' = $2 \
+         WHERE action = 'payroll_run.pension_wish' AND target_id = $1 AND after_snap->>'employee_id' = $2 \
          ORDER BY occurred_at",
     )
     .bind(run.to_string())
@@ -79,5 +114,6 @@ async fn the_pension_of_the_first_month_is_asked_for_on_the_run(pool: PgPool) {
     .await
     .unwrap();
     let who = Some(*actor.as_uuid());
-    assert_eq!(noted, [(who, true), (who, false)]);
+    let twice = [(who, true), (who, false)];
+    assert_eq!(noted, [twice, twice].concat());
 }

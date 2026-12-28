@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "payroll_financial_integrity/after_sixty.rs"]
+mod after_sixty;
 #[path = "payroll_financial_integrity/approval_step_once.rs"]
 mod approval_step_once;
 #[path = "payroll_financial_integrity/contract_employment.rs"]

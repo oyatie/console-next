@@ -61,14 +61,14 @@
     "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve": [
       "post"
     ],
-    "/api/v1/payroll/runs/{id}/first-month-pension": [
-      "post"
-    ],
     "/api/v1/payroll/runs/{id}/issue-payslips": [
       "post"
     ],
     "/api/v1/payroll/runs/{id}/payslip-delivery": [
       "get"
+    ],
+    "/api/v1/payroll/runs/{id}/pension-wish": [
+      "post"
     ],
     "/api/v1/payroll/runs/{id}/professional-validation": [
       "get",

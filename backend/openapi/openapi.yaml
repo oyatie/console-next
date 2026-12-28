@@ -30468,52 +30468,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
-  /api/v1/payroll/runs/{id}/first-month-pension:
-    post:
-      # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
-      tags:
-      - payroll
-      operationId: recordPayrollFirstMonthPension
-      summary: Record whether somebody asked to pay the pension of the month they start in, and calculate the run with it
-      description: Hired after the 1st, or hired on it and gone before the last day, somebody owes no pension for the month unless they ask to pay it. The run keeps the answer through every new calculation. Without such a month the answer changes nothing.
-      security:
-      - bearerAuth: []
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          $ref: '#/components/schemas/Uuid'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [employee_id, wished]
-              properties:
-                employee_id:
-                  $ref: '#/components/schemas/Uuid'
-                wished: { type: boolean }
-      responses:
-        '200':
-          description: The run detail after the calculation, including the latest calculation summary.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PayrollRunDetail'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /api/v1/payroll/runs/{id}/issue-payslips:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -30601,6 +30555,52 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/payroll/runs/{id}/pension-wish:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: recordPayrollPensionWish
+      summary: Record whether somebody pays a pension they do not owe, and calculate the run with it
+      description: Hired after the 1st, or hired on it and gone before the last day, somebody owes no pension for the month, and from the month after their 60th birthday none at all, unless they ask to pay it. In the month they start in that is the usual half, after 60 the whole premium. The run keeps the answer through every new calculation; the one after 60 also holds in later runs until another one is recorded or the person is hired again. Where the pension is owed anyway the answer changes nothing.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [employee_id, wished]
+              properties:
+                employee_id:
+                  $ref: '#/components/schemas/Uuid'
+                wished: { type: boolean }
+      responses:
+        '200':
+          description: The run detail after the calculation, including the latest calculation summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollRunDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/payroll/runs/{id}/professional-validation:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -66447,7 +66447,17 @@ components:
           description: The reason the dates on file give for taking nothing. The month's pension, health and long-term care
             premiums are owed by who employed the person on the 1st, so NEXT_MONTH, hired after it; OTHER_EMPLOYER, moved
             within the group after it; LEFT, left in an earlier month. On NATIONAL_PENSION alone UNDER_A_MONTH, hired on the
-            1st and left before the last day, and OVER_60, 60 in an earlier month without a stated base.
+            1st and left before the last day, and OVER_60, 60 in an earlier month.
+        by_wish:
+          type: string
+          x-extensible-enum: [FIRST_MONTH, AFTER_60]
+          description: On NATIONAL_PENSION, that it is not owed and taken because the person asked to pay it. AFTER_60 is the
+            whole premium, which nobody shares.
+        continues_won:
+          type: integer
+          format: int64
+          description: On NATIONAL_PENSION, what somebody over 60 pays if they go on, while nobody has said whether they do. The
+            run asks then, and nothing is taken.
     PayrollClosePreflight:
       type: object
       required:
@@ -66765,8 +66775,8 @@ components:
                   counted_in: { type: string, pattern: "^\\d{4}-\\d{2}$", description: The payroll month of the earlier run that counted them as zero; absent for this run. }
             pension_not_insured:
               type: boolean
-              description: "On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why:
-                nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the
+              description: "On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why,
+                or continues_won asks: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the
                 next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension),
                 FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused
                 with 422 pension_under_60 where the birth date on file says the month of the 60th birthday is not over,
@@ -66774,6 +66784,11 @@ components:
                 asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won)
                 and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the
                 hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then."
+            continues_won:
+              type: [integer, 'null']
+              format: int64
+              description: Beside pension_not_insured, what somebody over 60 pays for the pension if they go on. It asks whether
+                they do, which only POST /api/v1/payroll/runs/{id}/pension-wish answers.
             last_reason:
               type: [string, 'null']
               description: Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a
@@ -66966,9 +66981,6 @@ components:
           type: array
           description: Source cells that could not be read, as SOURCE_TIME_UNREADABLE:<field>. They never hold the line.
           items: { type: string }
-        pension_first_month:
-          type: boolean
-          description: Whether the person asked to pay the pension of the month they start in, which calculating the run records.
         wage_source_revision:
           type: [integer, 'null']
           description: Current verified payroll input revision. Use zero for the first input.

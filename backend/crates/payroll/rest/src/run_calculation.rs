@@ -20,10 +20,10 @@ pub(crate) struct CalculateBody {
     wage_sources: Vec<lifecycle::wage_sources::WageSourceRow>,
 }
 
-/// Whether somebody pays the pension of the month they start in.
+/// Whether somebody pays a pension they do not owe.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct FirstMonthPension {
+pub(crate) struct PensionWish {
     employee_id: Uuid,
     wished: bool,
 }
@@ -36,11 +36,11 @@ pub(crate) async fn calculate_run(
     calculate(state, headers, run_id, None, None).await
 }
 
-pub(crate) async fn first_month_pension(
+pub(crate) async fn pension_wish(
     State(state): State<PayrollRestState>,
     headers: HeaderMap,
     Path(run_id): Path<Uuid>,
-    Json(wish): Json<FirstMonthPension>,
+    Json(wish): Json<PensionWish>,
 ) -> Result<Response, RestError> {
     calculate(state, headers, run_id, None, Some(wish)).await
 }
@@ -59,7 +59,7 @@ async fn calculate(
     headers: HeaderMap,
     run_id: Uuid,
     body: Option<CalculateBody>,
-    wish: Option<FirstMonthPension>,
+    wish: Option<PensionWish>,
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let (org, actor) = (principal.org_id, principal.user_id);
@@ -93,16 +93,16 @@ async fn calculate(
             // here, under the month locks and before the run's, as a close takes them.
             crate::closed_attendance::ensure_in_tx(tx, org, actor, run_id).await?;
             let mut events = Vec::new();
-            if let Some(FirstMonthPension {
+            if let Some(PensionWish {
                 employee_id,
                 wished,
             }) = wish
             {
-                lifecycle::not_insured::wish_first_month_in_tx(tx, run_id, employee_id, wished)
+                lifecycle::not_insured::wish_in_tx(tx, run_id, employee_id, wished)
                     .await
                     .map_err(RestError::from_lifecycle)?;
                 let noted = json!({ "employee_id": employee_id, "wished": wished });
-                let action = "payroll_run.first_month_pension";
+                let action = "payroll_run.pension_wish";
                 let of = "payroll_draft_run";
                 events.push(audit_event(actor, org, action, of, run_id, Some(noted))?);
             }

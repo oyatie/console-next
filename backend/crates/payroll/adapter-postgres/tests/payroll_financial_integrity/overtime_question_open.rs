@@ -3,7 +3,7 @@
 use super::fixture::{seed_employee, seed_line, seed_org_and_actor, seed_run};
 use console_payroll_adapter_postgres::PgPayrollError;
 use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
-use console_payroll_adapter_postgres::lifecycle::not_insured::wish_first_month_in_tx;
+use console_payroll_adapter_postgres::lifecycle::not_insured::wish_in_tx;
 use console_payroll_adapter_postgres::lifecycle::overtime::Reconciliation;
 use console_payroll_adapter_postgres::lifecycle::wage_sources::{
     WageFigures, WageSourceRow, Withholding, record_wage_sources_in_tx,
@@ -171,10 +171,10 @@ impl Desk {
         .unwrap();
     }
 
-    /// Notes whether `who` asked to pay the pension of the month they start in.
+    /// Notes whether `who` pays a pension they do not owe.
     pub async fn wish(&self, run: Uuid, who: Uuid, wished: bool) -> Result<(), String> {
         with_org_conn::<_, _, PgPayrollError>(&self.rt, self.org, move |tx| {
-            Box::pin(async move { Ok(wish_first_month_in_tx(tx, run, who, wished).await) })
+            Box::pin(async move { Ok(wish_in_tx(tx, run, who, wished).await) })
         })
         .await
         .unwrap()

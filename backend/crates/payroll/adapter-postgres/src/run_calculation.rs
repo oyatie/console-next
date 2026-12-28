@@ -179,7 +179,7 @@ pub async fn calculate_run_with_options_in_tx(
                 .and_then(|emp_id| retro_by_employee.get(&emp_id))
                 .copied()
                 .unwrap_or_default();
-            // A reviewed register that deducts the first month's pension states the wish to pay it.
+            // A reviewed register that deducts a pension nobody owes states the wish to pay it.
             let unowed = not_insured::unowed(
                 row,
                 amounts.pension_standard_monthly_income_won,
@@ -214,6 +214,14 @@ pub async fn calculate_run_with_options_in_tx(
                             });
                             if let Some(because) = unowed.because(line.code) {
                                 deduction["none_because"] = json!(because);
+                            }
+                            if line.code == DeductionCode::NationalPension {
+                                if let Some(wish) = unowed.by_wish {
+                                    deduction["by_wish"] = json!(wish);
+                                }
+                                if let Some(won) = computed.continues_won {
+                                    deduction["continues_won"] = json!(won);
+                                }
                             }
                             deduction
                         })

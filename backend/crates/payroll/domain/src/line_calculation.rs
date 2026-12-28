@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::{
     DeductionCode, DeductionLine, VerifiedNtsTaxRow, deduction_totals, employee_deduction_lines,
-    nts_source,
+    nts_source, whole_national_pension_won,
 };
 use console_kernel_core::KernelError;
 use time::Date;
@@ -45,19 +45,33 @@ pub fn build_line_calculation_for_assessment(
     input: LineCalculationInput,
     assessment_date: Date,
 ) -> Result<LineCalculation, KernelError> {
-    calculate(input, assessment_date, |_| true)
+    calculate(input, assessment_date, |_| PremiumShare::Own)
+}
+
+/// How much of a month's premium the pay bears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PremiumShare {
+    Nothing,
+    /// The person's own half.
+    Own,
+    /// The national pension of whoever goes on of their own will, with no employer to pay half of it.
+    Whole,
 }
 
 impl LineCalculation {
-    /// Pay on which not every pension, health and long-term care premium is owed: one that `charged` does not admit is
-    /// 0. Employment insurance and tax stay on each amount paid.
+    /// Pay that does not bear the usual half of every pension, health and long-term care premium. Employment insurance
+    /// and tax stay on each amount paid.
     pub fn with_monthly_premiums(
         input: LineCalculationInput,
         assessment_date: Date,
-        charged: impl Fn(DeductionCode) -> bool,
+        share: impl Fn(DeductionCode) -> PremiumShare,
     ) -> Result<Self, KernelError> {
         calculate(input, assessment_date, |code| {
-            !code.is_monthly_premium() || charged(code)
+            if code.is_monthly_premium() {
+                share(code)
+            } else {
+                PremiumShare::Own
+            }
         })
     }
 }
@@ -65,7 +79,7 @@ impl LineCalculation {
 fn calculate(
     input: LineCalculationInput,
     assessment_date: Date,
-    charged: impl Fn(DeductionCode) -> bool,
+    share: impl Fn(DeductionCode) -> PremiumShare,
 ) -> Result<LineCalculation, KernelError> {
     if input.gross_won < 0 {
         return Err(KernelError::validation(
@@ -106,9 +120,19 @@ fn calculate(
         input.tax_row.local_income_tax_won,
         nts_source().url,
     )?;
-    for line in lines.iter_mut().filter(|line| !charged(line.code)) {
-        // No rate applied, so none can be confirmed later either.
-        (line.amount_won, line.provisional) = (0, false);
+    for line in &mut lines {
+        match share(line.code) {
+            // No rate applied, so none can be confirmed later either.
+            PremiumShare::Nothing => (line.amount_won, line.provisional) = (0, false),
+            PremiumShare::Whole if line.code == DeductionCode::NationalPension => {
+                line.amount_won = whole_national_pension_won(
+                    input.pension_standard_monthly_income_won,
+                    insurance_basis_won,
+                    assessment_date,
+                )?;
+            }
+            PremiumShare::Own | PremiumShare::Whole => {}
+        }
     }
     let (total_employee_deductions_won, net_won) = deduction_totals(&lines, input.gross_won)?;
 

@@ -84,6 +84,12 @@ pub struct PayrollLineDeduction {
     /// The reason the dates on file give for taking nothing, such as `NEXT_MONTH`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub none_because: Option<String>,
+    /// The wish by which a pension nobody owes is taken: `FIRST_MONTH` or `AFTER_60`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_wish: Option<String>,
+    /// The pension if somebody over 60 goes on, while nobody has said whether they do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues_won: Option<i64>,
 }
 
 /// One employee's readiness/staging row for a run, plus optional calculation
@@ -123,8 +129,6 @@ pub struct PayrollLineSummary {
     pub blockers: Value,
     /// Source cells that could not be read: noted, never holding the line.
     pub notices: Value,
-    /// Somebody hired in the run's month asked to pay the pension from it on.
-    pub pension_first_month: bool,
     pub calculation_version: Option<i32>,
     pub wage_source_revision: Option<i32>,
     pub wage_source_ref: Option<String>,

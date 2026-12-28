@@ -22,26 +22,6 @@ async fn because(desk: &Desk, run: Uuid, code: &str) -> Option<String> {
     .unwrap()
 }
 
-/// The month of the 60th birthday is the last one insured. From the next one on only a base above 0, by which somebody
-/// goes on of their own will, takes a pension: 4.75 percent of 3,200,000 won, rated on the pay without one.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn nothing_is_taken_for_the_pension_after_sixty(pool: PgPool) {
-    let (desk, run) = Desk::new(&pool).await;
-    for (revision, (born, base, taken)) in (0..).zip([
-        ("1966-05-31", None, 0),
-        ("1966-05-31", Some(0), 0),
-        ("1966-05-31", Some(PAY), 152_000),
-        ("1966-06-01", None, 152_000),
-    ]) {
-        dates(&pool, desk.employee, Some(born), None).await;
-        calculate(&desk, run, revision, base).await;
-        assert_eq!(pension(&desk, run).await, taken, "{born} {base:?}");
-        let said = because(&desk, run, "NATIONAL_PENSION").await;
-        assert_eq!(said.as_deref(), (taken == 0).then_some("OVER_60"));
-        assert!(question(&desk, run).await.is_none());
-    }
-}
-
 /// Hired after the 1st, or over 60, nobody is asked why the pay states a base of 0, and the line shows it.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn nobody_asks_what_a_date_on_file_says(pool: PgPool) {
@@ -104,7 +84,7 @@ pub async fn left(desk: &Desk, last_day: Option<&str>) {
 }
 
 /// The legal entity whose pay group the run is of.
-async fn employer(desk: &Desk, run: Uuid) -> Uuid {
+pub async fn employer(desk: &Desk, run: Uuid) -> Uuid {
     sqlx::query_scalar(
         "SELECT g.legal_entity_id FROM payroll_draft_runs r JOIN pay_groups g ON g.id = r.pay_group_id WHERE r.id = $1",
     )
@@ -115,7 +95,7 @@ async fn employer(desk: &Desk, run: Uuid) -> Uuid {
 }
 
 /// Records whom the desk's person worked for, in place of what was recorded; the last day named is the first one gone.
-async fn employed(desk: &Desk, spans: &[(Uuid, &str, Option<&str>)]) {
+pub async fn employed(desk: &Desk, spans: &[(Uuid, &str, Option<&str>)]) {
     sqlx::query("UPDATE employment_assignments SET superseded_at = now() WHERE employee_id = $1 AND superseded_at IS NULL")
         .bind(desk.employee)
         .execute(&desk.owner)
@@ -194,14 +174,6 @@ async fn a_month_is_owed_from_its_first_day_on(pool: PgPool) {
             "{hired} {last_day:?}"
         );
     }
-    // Over 60 and going on: the base insures them, from the next month on like anybody else.
-    left(&desk, None).await;
-    dates(&pool, desk.employee, Some("1960-01-01"), Some("2026-06-15")).await;
-    calculate(&desk, run, 8, Some(PAY)).await;
-    assert_eq!(
-        because(&desk, run, CODES[0]).await.as_deref(),
-        Some("NEXT_MONTH")
-    );
 }
 
 /// Gone on 10 June and hired again on the 20th by the same employer: it employed them on the 1st, and June is owed. Gone

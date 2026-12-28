@@ -81,8 +81,7 @@ pub const PAYROLL_RUN_EXCEPTIONS_RESOLVE_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/exceptions/resolve";
 pub const PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/exceptions/{exception_id}/resolve";
-pub const PAYROLL_RUN_FIRST_MONTH_PENSION_PATH_TEMPLATE: &str =
-    "/api/v1/payroll/runs/{id}/first-month-pension";
+pub const PAYROLL_RUN_PENSION_WISH_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/pension-wish";
 pub const PAYROLL_RUN_SUBMIT_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/submit";
 pub const PAYROLL_RUN_DECISION_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/decision";
 pub const PAYROLL_RUN_WITHDRAW_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/withdraw";
@@ -124,7 +123,7 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE,
     PAYROLL_RUN_EXCEPTIONS_RESOLVE_PATH_TEMPLATE,
     PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE,
-    PAYROLL_RUN_FIRST_MONTH_PENSION_PATH_TEMPLATE,
+    PAYROLL_RUN_PENSION_WISH_PATH_TEMPLATE,
     PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,
     PAYROLL_RUN_DECISION_PATH_TEMPLATE,
     PAYROLL_RUN_WITHDRAW_PATH_TEMPLATE,
@@ -199,8 +198,8 @@ pub fn router(state: PayrollRestState) -> Router {
             post(lifecycle_exceptions::resolve_exception),
         )
         .route(
-            PAYROLL_RUN_FIRST_MONTH_PENSION_PATH_TEMPLATE,
-            post(run_calculation::first_month_pension),
+            PAYROLL_RUN_PENSION_WISH_PATH_TEMPLATE,
+            post(run_calculation::pension_wish),
         )
         .route(
             PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,

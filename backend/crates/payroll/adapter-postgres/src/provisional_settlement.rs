@@ -5,7 +5,9 @@ use console_payroll_domain::provisional_settlement::{
     DeductionAmount, EmployeeProvisionalSettlement, compute_provisional_settlement,
     provisional_deduction_codes,
 };
-use console_payroll_domain::{LineCalculation, LineCalculationInput, VerifiedNtsTaxRow};
+use console_payroll_domain::{
+    LineCalculation, LineCalculationInput, PremiumShare, VerifiedNtsTaxRow,
+};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
@@ -13,6 +15,7 @@ use std::collections::{BTreeMap, HashMap};
 use time::Date;
 use uuid::Uuid;
 
+use crate::retro::AFTER_60;
 use crate::{PayrollLineDeduction, PgPayrollError};
 
 /// An employee the statement cannot compare, and why: money is never settled
@@ -268,10 +271,12 @@ async fn statements_in_tx(
             },
             period_end,
             // A monthly premium the line did not charge is not owed on it now either.
-            |code| {
-                stored
-                    .iter()
-                    .any(|d| d.code == code.as_str() && d.amount_won > 0)
+            |code| match stored.iter().find(|d| d.code == code.as_str()) {
+                Some(d) if d.amount_won > 0 && d.by_wish.as_deref() == Some(AFTER_60) => {
+                    PremiumShare::Whole
+                }
+                Some(d) if d.amount_won > 0 => PremiumShare::Own,
+                _ => PremiumShare::Nothing,
             },
         );
         let Ok(recalc) = recalc else {

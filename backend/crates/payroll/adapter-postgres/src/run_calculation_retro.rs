@@ -4,11 +4,11 @@
 //! `PROVISIONAL_SETTLEMENT` lines are applied post-insurance so they never
 //! distort the four major social-insurance remuneration bases.
 
-use console_payroll_domain::LineCalculation;
 use console_payroll_domain::earned_withholding::{
     RetroWithholdingError, resolve_withholding_for_retro,
 };
 use console_payroll_domain::retro::{FoldedRetroAmounts, fold_retro_into_amounts};
+use console_payroll_domain::{LineCalculation, whole_national_pension_won};
 use time::Date;
 
 use super::super::{LineCalculationInput, SourceAmounts};
@@ -25,6 +25,8 @@ pub(super) struct ComputedLine {
     /// pension income, kept so a settlement recomputes from the same inputs.
     pub(super) insurance_basis_won: i64,
     pub(super) pension_standard_monthly_income_won: Option<i64>,
+    /// The pension of somebody over 60 if they go on, while nobody has said whether they do.
+    pub(super) continues_won: Option<i64>,
 }
 
 pub(super) fn compute_line_with_retro(
@@ -94,9 +96,16 @@ pub(super) fn compute_line_with_retro(
             tax_row: resolved_tax_row,
         },
         period_end,
-        |code| adjustments.unowed.because(code).is_none(),
+        |code| adjustments.unowed.share(code),
     )
     .map_err(|err| format!("CALCULATION_REJECTED: {}", err.message))?;
+    let continues_won = (adjustments.unowed.undecided)
+        .then(|| {
+            let base = pension_standard_monthly_income_won;
+            whole_national_pension_won(base, insurance_basis_won, period_end)
+        })
+        .transpose()
+        .map_err(|err| format!("CALCULATION_REJECTED: {}", err.message))?;
     let net_won = folded
         .gross_won
         .checked_sub(rated.total_employee_deductions_won)
@@ -141,6 +150,7 @@ pub(super) fn compute_line_with_retro(
         net_won,
         insurance_basis_won,
         pension_standard_monthly_income_won,
+        continues_won,
     })
 }
 

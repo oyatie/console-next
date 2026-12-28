@@ -21,7 +21,7 @@ pub const KR_RATE_TABLE_VERSION: &str = "statutory-rates-2026-12-11";
 mod statutory_rates;
 mod withholding_annex;
 pub use line_calculation::{
-    LineCalculation, LineCalculationInput, build_line_calculation,
+    LineCalculation, LineCalculationInput, PremiumShare, build_line_calculation,
     build_line_calculation_for_assessment,
 };
 use premium_bands::national_pension_basis;
