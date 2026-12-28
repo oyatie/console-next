@@ -58,6 +58,56 @@ async fn a_name_dated_ahead_reaches_the_people_on_its_day(pool: PgPool) {
     assert_eq!(company().await, "New Co");
 }
 
+/// The day's comparison gives a person the name of the legal entity they are placed at, whatever wrote another one; the
+/// next day finds nothing. A company text of their own and the name of their time for someone who left stay.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_company_name_that_is_not_the_placements_is_right_after_the_job(pool: PgPool) {
+    let f = fixture(pool, true).await;
+    let (entity, w) = f.entity(1).await;
+    let (other, _) = f.entity(1).await;
+    f.place(entity, w[0]).await;
+    for (of, version, from, name) in [
+        (entity, 1, HIRE, "Old Co"),
+        (entity, 2, day(-30).as_str(), "Co"),
+        (other, 1, HIRE, "Other Co"),
+    ] {
+        seed(&f.owner, f.org, format!(
+            "INSERT INTO legal_entity_revisions (org_id,legal_entity_id,version,command_id,effective_from,name,change_mode,reason_code,payload_digest,settings_snapshot) \
+             VALUES ('{}','{of}',{version},gen_random_uuid(),'{from}','{name}','MIGRATION','TEST',sha256('x'::bytea),'{{}}')",
+            f.org
+        )).await;
+    }
+    let undecided = console_hr_domain::import::plan::ENTITY_UNDECIDED;
+    let after_the_job = async |stored: &str| -> (u64, String) {
+        sqlx::query("UPDATE employees SET company = $2 WHERE id = $1")
+            .bind(f.employee)
+            .bind(stored)
+            .execute(&f.owner)
+            .await
+            .unwrap();
+        let corrected = f.hr.compare_companies_with_placements().await;
+        let company = sqlx::query_scalar("SELECT company FROM employees WHERE id = $1")
+            .bind(f.employee)
+            .fetch_one(&f.owner)
+            .await
+            .unwrap();
+        (corrected, company)
+    };
+    for wrong in [undecided, "Old Co", "Other Co"] {
+        assert_eq!(after_the_job(wrong).await, (1, "Co".to_owned()), "{wrong}");
+    }
+    for right in ["Co", "Chosen Co"] {
+        assert_eq!(after_the_job(right).await, (0, right.to_owned()));
+    }
+    sqlx::query("UPDATE employees SET employment_status = 'EXITED', exit_on = $2::text::date, exit_date = $2 WHERE id = $1")
+        .bind(f.employee)
+        .bind(day(-60))
+        .execute(&f.owner)
+        .await
+        .unwrap();
+    assert_eq!(after_the_job("Old Co").await, (0, "Old Co".to_owned()));
+}
+
 /// A transfer recorded while nobody had decided the legal entity, undone after it was: the person
 /// keeps the name of where they work and never goes back to "undecided".
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
