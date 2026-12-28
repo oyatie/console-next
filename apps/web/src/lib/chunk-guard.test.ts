@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { afterEach, expect, test, vi } from "vitest";
 import { isModuleNotFoundError } from "@tanstack/router-core";
 import { i18n, loadBootCatalog, t } from "@console/i18n";
-import { chunk, crashed, isChunkError, localChunk } from "./chunk-guard";
+import { ahead, chunk, crashed, isChunkError, localChunk } from "./chunk-guard";
 import { page, SRC, type Guard } from "./chunk-guard.fixture";
 import { resolveStatusOrigin } from "./live/status-origin";
 
@@ -102,6 +102,9 @@ test("a locally handled preload rejects to its boundary without reloading the fo
   await expect(localChunk(Promise.reject(error))).rejects.toBe(error);
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(event.defaultPrevented).toBe(true);
+  expect(p.navigations).toEqual([]);
+  // Nor does one that was only fetched ahead: whoever needs it asks again.
+  await expect(ahead(() => Promise.reject(error))).resolves.toBeUndefined();
   expect(p.navigations).toEqual([]);
 });
 
