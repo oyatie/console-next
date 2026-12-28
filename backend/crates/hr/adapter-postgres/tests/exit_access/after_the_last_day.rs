@@ -23,6 +23,17 @@ impl World {
         .unwrap();
         (employee, account)
     }
+
+    async fn passkey(&self, account: Uuid) {
+        sqlx::query(
+            "INSERT INTO auth_webauthn_credentials (user_id, org_id, credential_id, passkey_json) \
+             SELECT id, org_id, 'key-' || id, '{}' FROM users WHERE id = $1",
+        )
+        .bind(account)
+        .execute(&self.owner)
+        .await
+        .unwrap();
+    }
 }
 
 /// regression: an exit confirmed ahead, or on the last day itself, left the login open for good.
@@ -119,4 +130,86 @@ async fn the_owner_login_and_a_person_with_another_job_stay(pool: PgPool) {
     assert!(w.scalar::<bool>(ACTIVE, account).await, "another job here");
     assert!(w.scalar::<bool>(ACTIVE, owner).await, "the owner login");
     assert_eq!(w.scalar::<i64>(CLOSED, owner).await, 0);
+}
+
+const PASSKEYS: &str = "SELECT count(*) FROM auth_webauthn_credentials WHERE user_id = $1";
+const PAPERS: &str = "SELECT former_until FROM users WHERE id = $1";
+
+/// The login is off, the sessions are over, and the passkeys stay for the own pay slips and certificates: for the days
+/// the company sets, counted from the end of the last working day. Then the passkeys go too.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_passkeys_stay_for_the_own_papers_and_go_with_them(pool: PgPool) {
+    let w = world(pool).await;
+    let today = kst_today();
+    let yesterday = today.previous_day().unwrap();
+    // One exit is confirmed after the last day, one before it and closed by the daily run.
+    let mut accounts = Vec::new();
+    for last_day in [yesterday, today] {
+        let (employee, account) = w.hr_worker().await;
+        w.passkey(account).await;
+        w.exit(employee, last_day).await.unwrap();
+        w.hr.apply_due(last_day.next_day().unwrap()).await.unwrap();
+
+        assert!(!w.scalar::<bool>(ACTIVE, account).await);
+        assert_eq!(w.scalar::<i64>(SESSIONS, account).await, 0);
+        assert_eq!(w.scalar::<i64>(PASSKEYS, account).await, 1);
+        let end = (last_day + time::Duration::days(91))
+            .midnight()
+            .assume_offset(UtcOffset::from_hms(9, 0, 0).unwrap());
+        assert_eq!(
+            w.scalar::<Option<OffsetDateTime>>(PAPERS, account).await,
+            Some(end)
+        );
+        accounts.push(account);
+    }
+
+    sqlx::query("UPDATE users SET former_until = now() - interval '1 second' WHERE id = $1")
+        .bind(accounts[0])
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    for _ in 1..=2 {
+        w.hr.apply_due(today).await.unwrap();
+        assert_eq!(w.scalar::<i64>(PASSKEYS, accounts[0]).await, 0);
+        assert_eq!(
+            w.scalar::<Option<OffsetDateTime>>(PAPERS, accounts[0])
+                .await,
+            None
+        );
+        let told = "SELECT count(*) FROM audit_events WHERE action = 'auth.passkey.revoke_all' \
+                     AND target_id = $1::text AND source = 'SCHEDULER'";
+        assert_eq!(w.scalar::<i64>(told, accounts[0]).await, 1);
+    }
+    assert_eq!(
+        w.scalar::<i64>(PASSKEYS, accounts[1]).await,
+        1,
+        "still running"
+    );
+}
+
+/// Negative: a login somebody blocked before the exit stays blocked, and one that left long ago gets no time any more.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_blocked_login_and_an_old_exit_get_no_time(pool: PgPool) {
+    let w = world(pool).await;
+    let (employee, blocked) = w.hr_worker().await;
+    sqlx::query("UPDATE users SET is_active = false WHERE id = $1")
+        .bind(blocked)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    w.exit(employee, kst_today().previous_day().unwrap())
+        .await
+        .unwrap();
+    let (_, long_gone) = w.left_in_january().await;
+    w.passkey(long_gone).await;
+    w.hr.apply_due(kst_today()).await.unwrap();
+
+    for account in [blocked, long_gone] {
+        assert!(!w.scalar::<bool>(ACTIVE, account).await);
+        assert_eq!(w.scalar::<i64>(PASSKEYS, account).await, 0);
+        assert_eq!(
+            w.scalar::<Option<OffsetDateTime>>(PAPERS, account).await,
+            None
+        );
+    }
 }

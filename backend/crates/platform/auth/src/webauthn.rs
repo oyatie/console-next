@@ -541,6 +541,16 @@ async fn lock_assertion_account_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     credential: &PublicKeyCredential,
 ) -> Result<(Uuid, Uuid, Uuid), AuthError> {
+    match lock_assertion_login_tx(tx, credential).await? {
+        (locator, crate::Login::Open) => Ok(locator),
+        _ => Err(invalid_ceremony()),
+    }
+}
+
+async fn lock_assertion_login_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    credential: &PublicKeyCredential,
+) -> Result<((Uuid, Uuid, Uuid), crate::Login), AuthError> {
     let id = serialize_to_string(&credential.raw_id, "authentication credential id")?;
     let org = resolve_credential_org(tx, &id)
         .await?
@@ -552,10 +562,10 @@ async fn lock_assertion_account_tx(
     let (key, user): (Uuid, Uuid) = sqlx::query_as(
         "SELECT id, user_id FROM auth_webauthn_credentials WHERE credential_id = $1 AND org_id = $2")
         .bind(id).bind(org).fetch_optional(tx.as_mut()).await?.ok_or_else(invalid_ceremony)?;
-    if crate::lock_account_tx(tx, OrgId::from_uuid(org), user).await? != Some(true) {
-        return Err(invalid_ceremony());
-    }
-    Ok((org, key, user))
+    let login = crate::lock_login_tx(tx, OrgId::from_uuid(org), user)
+        .await?
+        .ok_or_else(invalid_ceremony)?;
+    Ok(((org, key, user), login))
 }
 
 struct CeremonyRow {

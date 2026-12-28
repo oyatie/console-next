@@ -42,7 +42,7 @@ async function mount(over: object, answers: (object | null)[], { status = "ACTIV
         const [, id, act] = path.match(/^\\/api\\/v1\\/users\\/([\\w-]+)(?:\\/(\\w+))?$/) ?? [];
         if (id && request.method !== 'GET') {
           window.sent.push({ path, method: request.method, body: await request.json().catch(() => null) });
-          if (act === 'deactivate') Object.assign(login, { is_active: false, has_passkey: false });
+          if (act === 'deactivate') Object.assign(login, { is_active: false, has_passkey: false, former_until: undefined });
           if (act === 'activate') Object.assign(login, { is_active: true });
           return Response.json(login);
         }
@@ -101,4 +101,15 @@ test("somebody who left: the login is closed, with neither a code nor an undo", 
   const page = await mount({ is_active: false, has_passkey: false }, [], { status: "EXITED" });
   await expect(page.locator("main")).toContainText("Login closed");
   await expect(page.getByRole("button", { name: /login|code/i })).toHaveCount(0);
+});
+
+test("somebody who left still opens their own papers: the card says until when, and one press ends it", async () => {
+  const page = await mount({ is_active: false, former_until: "2027-04-01T00:00:00+09:00" }, [], { status: "EXITED" });
+  const main = page.locator("main");
+  await expect(main).toContainText("Own payslips and certificates until 2027-03-31");
+  await main.getByRole("button", { name: "End access" }).click();
+  await expect(main).not.toContainText("until");
+  await expect(main).toContainText("Login closed");
+  const requests = await sent();
+  expect(requests).toMatchObject([{ path: "/api/v1/users/account-1/deactivate", body: { step_up: { ceremony_id: "c" } } }]);
 });

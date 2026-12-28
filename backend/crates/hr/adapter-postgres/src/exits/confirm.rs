@@ -24,6 +24,7 @@ use crate::exits::queries::load_exit_case_by_id;
 use crate::exits::settlement_store::upsert_exit_settlement_package;
 use crate::exits::store::{insert_confirmed_exit_lifecycle_event, load_exit_case_context};
 use crate::exits::types::{ConfirmEmployeeExitCaseRequest, EmployeeExitCaseResponse};
+use crate::lifecycle::leaver_logins::papers_until;
 use crate::own_record::own_record_guard;
 use crate::{HrError, HrService};
 
@@ -271,9 +272,17 @@ async fn end_leaver_access(
     )
     .map_err(|_| HrError::from_kernel(KernelError::internal("exit date is not a date")))?;
     let ends_at = access_end(mode, exit_date, now);
-    let (_, events) =
-        revoke_privileged_access(tx, org, context.employee_id, ends_at, Some(actor), now)
-            .await
-            .map_err(HrError::from_kernel)?;
+    let papers = papers_until(tx, org, exit_date, now).await?;
+    let (_, events) = revoke_privileged_access(
+        tx,
+        org,
+        context.employee_id,
+        ends_at,
+        papers,
+        Some(actor),
+        now,
+    )
+    .await
+    .map_err(HrError::from_kernel)?;
     Ok(events)
 }

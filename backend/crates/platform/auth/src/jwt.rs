@@ -168,7 +168,19 @@ pub struct AccessClaims {
     /// token.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enrollment: bool,
+    /// Unix seconds until which somebody who has left may read their own pay slips and certificates. Such a session
+    /// reaches only the routes listed for it; request validation requires this claim to match the account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub former_until: Option<i64>,
     pub alg: String,
+}
+
+/// What a session is good for beyond the roles it carries.
+#[derive(Clone, Copy)]
+enum SessionKind {
+    Ordinary,
+    Enrollment,
+    Former(i64),
 }
 
 impl AccessClaims {
@@ -344,7 +356,14 @@ impl JwtIssuer {
         family_id: Uuid,
         deadline: time::OffsetDateTime,
     ) -> Result<String, AuthError> {
-        self.session_access_token(input, access_scope, group_roles, family_id, deadline, false)
+        self.session_access_token(
+            input,
+            access_scope,
+            group_roles,
+            family_id,
+            deadline,
+            SessionKind::Ordinary,
+        )
     }
 
     /// [`Self::issue_session_access_token`] for an OTP-derived enrollment
@@ -357,7 +376,36 @@ impl JwtIssuer {
         family_id: Uuid,
         deadline: time::OffsetDateTime,
     ) -> Result<String, AuthError> {
-        self.session_access_token(input, None, group_roles, family_id, deadline, true)
+        self.session_access_token(
+            input,
+            None,
+            group_roles,
+            family_id,
+            deadline,
+            SessionKind::Enrollment,
+        )
+    }
+
+    /// [`Self::issue_session_access_token`] for somebody who has left, never beyond the end of that access and never
+    /// with a role, a branch or a grant.
+    pub fn issue_former_session_access_token(
+        &self,
+        mut input: AccessTokenInput,
+        family_id: Uuid,
+        deadline: time::OffsetDateTime,
+        until: time::OffsetDateTime,
+    ) -> Result<String, AuthError> {
+        input.roles.clear();
+        input.branches.clear();
+        input.feature_grants.clear();
+        self.session_access_token(
+            input,
+            None,
+            Vec::new(),
+            family_id,
+            deadline.min(until),
+            SessionKind::Former(until.unix_timestamp()),
+        )
     }
 
     fn session_access_token(
@@ -367,7 +415,7 @@ impl JwtIssuer {
         group_roles: Vec<String>,
         family_id: Uuid,
         deadline: time::OffsetDateTime,
-        enrollment: bool,
+        kind: SessionKind,
     ) -> Result<String, AuthError> {
         let ttl = self
             .settings
@@ -390,7 +438,7 @@ impl JwtIssuer {
             None,
             None,
             Some(family_id),
-            enrollment,
+            kind,
         )
     }
 
@@ -415,7 +463,7 @@ impl JwtIssuer {
             None,
             None,
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -435,7 +483,7 @@ impl JwtIssuer {
             None,
             None,
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -460,7 +508,7 @@ impl JwtIssuer {
             Some(actor_session.home_org.to_string()),
             Some(actor_session),
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -487,7 +535,7 @@ impl JwtIssuer {
             None,
             None,
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -508,7 +556,7 @@ impl JwtIssuer {
             None,
             Some(actor_session),
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -524,7 +572,7 @@ impl JwtIssuer {
         actor_home_org: Option<String>,
         actor_session: Option<ActorSession>,
         session_family_id: Option<Uuid>,
-        enrollment: bool,
+        kind: SessionKind,
     ) -> Result<String, AuthError> {
         if input.support.is_some() && !group_roles.is_empty() {
             return Err(AuthError::InvalidStoredData(
@@ -601,7 +649,11 @@ impl JwtIssuer {
             authz_subject_version: input.authz_subject_version,
             authz_policy_version: input.authz_policy_version,
             session_generation: input.session_generation,
-            enrollment,
+            enrollment: matches!(kind, SessionKind::Enrollment),
+            former_until: match kind {
+                SessionKind::Former(until) => Some(until),
+                _ => None,
+            },
             alg: "ES256".to_owned(),
         };
 

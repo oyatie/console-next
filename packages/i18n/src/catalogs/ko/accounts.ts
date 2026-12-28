@@ -57,6 +57,10 @@ export const koAccounts: Record<keyof typeof enAccounts, string> = {
   "accounts.deactivate.consequence": "{name}님의 로그인된 세션과 패스키가 바로 끝나고, 차단을 해제할 때까지 로그인할 수 없습니다. 해제한 뒤에는 새 로그인 코드로 다시 로그인합니다.",
   "accounts.deactivated": "{name}님의 로그인을 차단했습니다",
   "accounts.activate": "로그인 차단 해제",
+  "accounts.papers": "임금명세서·증명서 열람",
+  "accounts.papers.until": "{date}까지",
+  "accounts.papers.end": "열람 종료",
+  "accounts.papers.ended": "{name}님의 임금명세서·증명서 열람을 종료했습니다",
   "accounts.activated": "{name}님의 로그인 차단을 해제했습니다",
 
 

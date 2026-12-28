@@ -1,6 +1,6 @@
 use crate::audit::auth_audit_event;
 use crate::context::grants::resolve_feature_grant_keys_for_user_in_tx;
-use crate::context::load::load_user_auth_context_tx;
+use crate::context::load::load_sign_in_context_tx;
 use crate::context::request::authenticated_user_context;
 use crate::dto::passkey::LoginFinishRequest;
 use crate::dto::passkey::LoginStartRequest;
@@ -136,7 +136,7 @@ pub(crate) async fn finish_login(
     let mut tx = state.pool.begin().await.map_err(DbError::Sqlx)?;
     let outcome = match services
         .passkeys
-        .finish_authentication_in_tx(&mut tx, body.ceremony_id, body.credential)
+        .finish_sign_in_in_tx(&mut tx, body.ceremony_id, body.credential)
         .await
     {
         Ok(outcome) => outcome,
@@ -154,7 +154,7 @@ pub(crate) async fn finish_login(
     };
     // Verification resolved and armed the credential's Company in this same
     // transaction. No proof, family, token or success audit survives a failure.
-    let mut user = load_user_auth_context_tx(&mut tx, outcome.user_id).await?;
+    let mut user = load_sign_in_context_tx(&mut tx, outcome.user_id).await?;
     user.feature_grants = resolve_feature_grant_keys_for_user_in_tx(&mut tx, &user).await?;
     let tokens = issue_token_pair_in_tx(&mut tx, services, &user, false).await?;
     let cancelled_recovery_request =

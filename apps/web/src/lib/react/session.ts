@@ -11,6 +11,8 @@ async function signInAgain(): Promise<never> {
   throw redirect({ to: "/login" });
 }
 
+/** The one page of somebody who has left; the server refuses them every other read. */
+const FORMER_HOME = "/payslips";
 const home = () => (session.claims?.platform ? "/platform" : "/");
 let interrupted: { principal: string | null; href: string } | null = null;
 session.subscribe(() => { if (interrupted?.principal !== session.principal) interrupted = null; });
@@ -51,6 +53,10 @@ export async function ensureSession({ location }: { location: { pathname: string
     const key = interruptedKey();
     if (key) sessionStorage.removeItem(key);
   } catch { interrupted = { principal: session.principal, href: home() }; }
+  if (session.claims?.former_until) {
+    if (location.pathname === FORMER_HOME) return;
+    throw redirect({ to: FORMER_HOME });
+  }
   // Vendor-tier tokens are refused by tenant routes and vice versa; send each tier home.
   // My account (own passkeys, language) serves both tiers.
   if (location.pathname === "/account") return;

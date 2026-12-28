@@ -9,6 +9,7 @@ use console_platform_authz::access::{CredentialSweep, sweep_credentials_tx};
 use console_platform_db::with_audits;
 use console_platform_request_context::current_org;
 use sqlx::{Postgres, Transaction};
+use time::OffsetDateTime;
 
 impl PgOrgStore {
     /// Soft-deactivate a user AND revoke every active credential + session.
@@ -48,23 +49,17 @@ impl PgOrgStore {
                 {
                     return Err(PgOrgError::Domain(KernelError::not_found("user not found")));
                 }
-                let affected = sqlx::query(
-                    "UPDATE users SET is_active = false WHERE id = $1 AND is_active = true",
-                )
-                .bind(*user_id.as_uuid())
-                .execute(tx.as_mut())
-                .await?
-                .rows_affected();
-                if affected == 0 {
-                    // Either the user is missing or already inactive.
-                    let exists: Option<uuid::Uuid> =
-                        sqlx::query_scalar("SELECT id FROM users WHERE id = $1")
-                            .bind(*user_id.as_uuid())
-                            .fetch_optional(tx.as_mut())
-                            .await?;
-                    if exists.is_none() {
-                        return Err(PgOrgError::Domain(KernelError::not_found("user not found")));
-                    }
+                // The lock above holds the row. A login that still opens a leaver's own papers closes here too.
+                let (was_active, former_until): (bool, Option<OffsetDateTime>) =
+                    sqlx::query_as("SELECT is_active, former_until FROM users WHERE id = $1")
+                        .bind(*user_id.as_uuid())
+                        .fetch_one(tx.as_mut())
+                        .await?;
+                sqlx::query("UPDATE users SET is_active = false, former_until = NULL WHERE id = $1")
+                    .bind(*user_id.as_uuid())
+                    .execute(tx.as_mut())
+                    .await?;
+                if !was_active && former_until.is_none() {
                     let sweep =
                         sweep_user_credentials_tx(tx, actor, user_id, &trace, occurred_at, org)
                             .await?;
@@ -87,7 +82,7 @@ impl PgOrgStore {
                 )?
                 .with_org(org)
                 .with_snapshots(
-                    Some(serde_json::json!({ "is_active": true })),
+                    Some(serde_json::json!({ "is_active": was_active, "former_until": former_until })),
                     Some(serde_json::json!({ "is_active": false })),
                 );
                 let policy_event = policy_account_audit_event(
@@ -100,8 +95,8 @@ impl PgOrgStore {
                 .with_org(org)
                 .with_snapshots(
                     Some(serde_json::json!({
-                        "is_active": true,
-                        "account_status": "ACTIVE"
+                        "is_active": was_active,
+                        "account_status": if was_active { "ACTIVE" } else { "ARCHIVED" },
                     })),
                     Some(serde_json::json!({
                         "is_active": false,

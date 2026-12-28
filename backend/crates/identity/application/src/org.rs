@@ -650,6 +650,7 @@ mod tests {
             roles: Vec::new(),
             branch_ids: Vec::new(),
             is_active: true,
+            former_until: None,
             is_tenant_ops: false,
             has_passkey: true,
             account_status: AccountStatus::Active,

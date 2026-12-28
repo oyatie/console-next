@@ -22,6 +22,37 @@ pub async fn lock_account_tx(
     .await
 }
 
+/// What the login of an account opens now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Login {
+    Open,
+    /// Somebody who has left, until this instant: their own pay slips and certificates, nothing else.
+    Former(OffsetDateTime),
+    Closed,
+}
+
+/// [`lock_account_tx`] for signing in, renewing a session and the request boundary, the only places that know people
+/// who have left. Everything else asks `lock_account_tx`, which refuses them.
+pub async fn lock_login_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+) -> Result<Option<Login>, sqlx::Error> {
+    let row: Option<(bool, Option<OffsetDateTime>)> = sqlx::query_as(
+        "SELECT is_active, CASE WHEN former_until > clock_timestamp() THEN former_until END \
+           FROM users WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE",
+    )
+    .bind(user)
+    .bind(*org.as_uuid())
+    .fetch_optional(tx.as_mut())
+    .await?;
+    Ok(row.map(|row| match row {
+        (true, _) => Login::Open,
+        (false, Some(until)) => Login::Former(until),
+        (false, None) => Login::Closed,
+    }))
+}
+
 /// Sample after the last lock wait. The argument is a trusted internal instant,
 /// never a request-selected timestamp; a past value cannot extend validation.
 pub async fn authentication_time_tx(

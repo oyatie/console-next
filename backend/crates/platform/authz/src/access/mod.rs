@@ -25,7 +25,10 @@ pub use catalog::{
     CatalogError, Domain, Level, action_group, normalize_levels, parse_action_group,
 };
 pub use cedar::{AccessEngineError, AccessSlice};
-pub use exit::{CredentialSweep, ExitRevocation, revoke_privileged_access, sweep_credentials_tx};
+pub use exit::{
+    CredentialSweep, ExitRevocation, end_former_login, revoke_privileged_access,
+    sweep_credentials_tx,
+};
 pub use load::{
     dept_path, dept_paths_of, load_access_ceiling_subject, load_access_subject,
     load_active_access_slice, load_tenant_phase, lock_access_subject, scope_path,

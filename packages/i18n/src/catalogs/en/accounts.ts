@@ -53,6 +53,10 @@ export const enAccounts = {
   "accounts.deactivate.consequence": "{name}’s open sessions and passkeys end at once, and signing in stays blocked until you unblock it. After that, {name} signs in again with a new sign-in code.",
   "accounts.deactivated": "Blocked {name}’s login",
   "accounts.activate": "Unblock login",
+  "accounts.papers": "Own payslips and certificates",
+  "accounts.papers.until": "until {date}",
+  "accounts.papers.end": "End access",
+  "accounts.papers.ended": "{name} can no longer open their payslips and certificates",
   "accounts.activated": "Unblocked {name}’s login",
 
 

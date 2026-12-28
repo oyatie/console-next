@@ -171,6 +171,7 @@ impl HrService {
                 }
             }
             self.close_leaver_logins(org, applied_on).await;
+            self.end_former_logins(org).await;
         }
         Ok(settled)
     }

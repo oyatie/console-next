@@ -30,6 +30,7 @@ pub(crate) const USER_SELECT_WITH_PASSKEY: &str = r#"
            u.roles,
            u.team,
            u.is_active,
+           CASE WHEN account.former_until > now() THEN account.former_until END AS former_until,
            u.is_tenant_ops,
            u.created_at,
            EXISTS (
@@ -67,6 +68,9 @@ pub(crate) const USER_SELECT_DIRECTORY: &str = r#"
            u.roles,
            u.team,
            u.is_active,
+           (SELECT f.former_until FROM users f
+             WHERE f.org_id = u.org_id AND f.id = u.id AND f.former_until > now()
+           ) AS former_until,
            u.is_tenant_ops,
            u.created_at,
            EXISTS (
@@ -205,6 +209,7 @@ fn user_from_row_with_phone(
         roles: row.try_get("roles")?,
         branch_ids,
         is_active,
+        former_until: row.try_get("former_until")?,
         is_tenant_ops: row.try_get("is_tenant_ops")?,
         has_passkey,
         account_status: account_status_for(is_active, has_passkey),

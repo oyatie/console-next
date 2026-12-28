@@ -42,6 +42,13 @@ pub struct UserSummary {
     pub roles: Vec<String>,
     pub branch_ids: Vec<BranchId>,
     pub is_active: bool,
+    /// On a login that is off: until when it still opens the leaver's own pay slips and certificates.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub former_until: Option<Timestamp>,
     /// The tenant's one ops account (break-glass; never a role). The console
     /// shows it as "Operations account" and offers no "Deactivate" on it.
     pub is_tenant_ops: bool,
@@ -81,6 +88,13 @@ pub struct DirectoryPerson {
     pub roles: Vec<String>,
     pub branch_ids: Vec<BranchId>,
     pub is_active: bool,
+    /// On a login that is off: until when it still opens the leaver's own pay slips and certificates.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub former_until: Option<Timestamp>,
     /// The tenant's one ops account (break-glass; never a role). The console
     /// shows it as "Operations account" and offers no "Deactivate" on it.
     pub is_tenant_ops: bool,
@@ -117,6 +131,7 @@ impl From<UserSummary> for DirectoryPerson {
             roles,
             branch_ids,
             is_active,
+            former_until,
             is_tenant_ops,
             has_passkey,
             account_status,
@@ -141,6 +156,7 @@ impl From<UserSummary> for DirectoryPerson {
             roles,
             branch_ids,
             is_active,
+            former_until,
             is_tenant_ops,
             has_passkey,
             account_status,

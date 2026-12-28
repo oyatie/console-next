@@ -32,6 +32,10 @@ export function idleCutoff(last: number | null, timeoutMs: number | null, now: n
   return now >= at ? "ended" : now >= at - lead ? at : null;
 }
 
+/** Each session reports to a route it may call: one that refuses it records nothing. */
+const reportActivity = () => session.claims?.platform ? api.GET("/api/platform/users/me")
+  : session.claims?.former_until ? api.GET("/api/v1/me/certificates") : api.GET("/api/v1/users/me");
+
 /** Keep the same user's drafts after expiry; reload after another user signs in so cached data and recent destinations cannot cross accounts. */
 export function watchSession(qc: QueryClient, signedOut: () => void) {
   const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("console.session") : null;
@@ -45,9 +49,8 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
     if (!e.isTrusted) return;
     const now = Date.now();
     touch(now);
-    // Each tier reports to its own route: a tenant route refuses a platform token and records nothing.
     if (session.token && session.stage === "app" && !session.lost && now - lastReported() >= ACTIVITY_REPORT_MS)
-      void (session.claims?.platform ? api.GET("/api/platform/users/me") : api.GET("/api/v1/users/me")).catch(() => undefined);
+      void reportActivity().catch(() => undefined);
     if (now - shared < SHARE_EVERY_MS) return;
     shared = now;
     try {

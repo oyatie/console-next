@@ -76,7 +76,7 @@ watchSession(queryClient, () => {
 
 // The shell's one event stream follows the principal (registered after watchSession, so a new principal's
 // cache is already dropped when it opens). Full tenant and platform sessions use their own readers.
-// An enrollment session does not stream; a lost session keeps its stream until re-auth decides.
+// An enrollment session and somebody who has left do not stream; a lost session keeps its stream until re-auth decides.
 const setStreamActive = sessionStream(queryClient);
 let streaming: string | null = null;
 // A sign-out (not a session lost in use), or a reload after the server ended the session for inactivity, pauses the
@@ -91,7 +91,7 @@ session.subscribe(() => {
   if ((signedIn && !session.token) || session.ended === IDLE_EXPIRED) pauseAutofill();
   signedIn = Boolean(session.token);
   const next = session.token ? (session.claims?.sub ?? null) : null;
-  const streams = next && session.stage === "app" && session.consentAccepted ? next : null;
+  const streams = next && session.stage === "app" && session.consentAccepted && !session.claims?.former_until ? next : null;
   if (streams === streaming) return;
   streaming = streams;
   if (streams) {

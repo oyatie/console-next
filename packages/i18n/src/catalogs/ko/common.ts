@@ -136,6 +136,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.last_platform_operator": "최소 한 명의 활성 플랫폼 운영자는 남아 있어야 합니다.",
   "common.failed.code.passkey_required": "패스키로 본인 확인한 뒤 다시 실행하십시오.",
   "common.failed.code.passkey_step_up_failed": "패스키 확인을 통과하지 못했습니다. 패스키로 다시 본인 확인하십시오.",
+  "common.failed.code.former_login_limited": "퇴직한 뒤에는 본인의 임금명세서와 증명서만 열람할 수 있습니다.",
   "common.failed.code.step_up_failed": "패스키 확인을 통과하지 못했습니다. 패스키로 다시 본인 확인하십시오.",
   "common.failed.code.step_up_required": "패스키로 다시 본인 확인한 뒤 실행하십시오.",
   "common.failed.code.approval_return_not_allowed": "이 결재선은 보완 요청을 허용하지 않습니다. 승인하거나 반려하십시오.",

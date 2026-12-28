@@ -135,6 +135,8 @@ export type Claims = {
   read_only: boolean;
   /** A one-time-code session: the server lets it reach only consent, passkey registration, refresh and sign-out. */
   enrollment?: boolean;
+  /** Somebody who has left, until when (Unix seconds): the server lets them reach only their own pay slips and certificates. */
+  former_until?: number;
   /** Expiry, Unix seconds on the server's clock. */
   exp?: number;
 };

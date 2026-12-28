@@ -17,7 +17,7 @@ mod audit;
 mod bulk;
 mod cancel;
 mod events;
-mod leaver_logins;
+pub(crate) mod leaver_logins;
 pub mod normalize;
 pub mod requests;
 

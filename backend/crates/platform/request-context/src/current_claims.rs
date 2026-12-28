@@ -1,5 +1,6 @@
 use super::*;
 use console_kernel_core::Timestamp;
+use console_platform_auth::Login;
 use sqlx::{Postgres, Transaction};
 
 /// Validate current authority at the request boundary.
@@ -98,11 +99,16 @@ async fn validate_in_tx(
         .execute(tx.as_mut())
         .await
         .map_err(authority_unavailable)?;
-    if console_platform_auth::lock_account_tx(tx, home, *user.as_uuid())
+    let former = match console_platform_auth::lock_login_tx(tx, home, *user.as_uuid())
         .await
         .map_err(authority_unavailable)?
-        != Some(true)
     {
+        Some(Login::Open) => None,
+        Some(Login::Former(until)) if !delegated && !claims.enrollment => Some(until),
+        _ => return Err(RequestContextError::InvalidToken),
+    };
+    // A token from before the exit, or from before the end moved, is not this session any more.
+    if former.map(|until| until.unix_timestamp()) != claims.former_until {
         return Err(RequestContextError::InvalidToken);
     }
     // Hold existing freshness rows against revocation until the protected read commits.
@@ -150,7 +156,7 @@ async fn validate_in_tx(
     // An OTP-bound family mints only enrollment tokens and nothing else does:
     // a token whose marker disagrees with its family (a pre-marker OTP token,
     // or a delegation sourced from an enrollment session) is not a session.
-    if !active
+    if active == former.is_some()
         || otp_family != claims.enrollment
         || (delegated && claims.enrollment)
         || (home != OrgId::platform() && status != "ACTIVE")
@@ -181,5 +187,8 @@ async fn validate_in_tx(
     claims
         .validate_expiry()
         .map_err(|_| RequestContextError::InvalidToken)?;
+    if former.is_some() {
+        crate::former::admit(crate::access::request_line())?;
+    }
     Ok((user, target, write_back))
 }

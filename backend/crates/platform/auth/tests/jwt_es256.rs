@@ -390,6 +390,7 @@ fn es256_scoped_token_rejects_unknown_group_role_on_verify() {
         authz_policy_version: 0,
         session_generation: 0,
         enrollment: false,
+        former_until: None,
         alg: "ES256".to_owned(),
     };
     let token = jsonwebtoken::encode(
@@ -465,6 +466,7 @@ fn access_scope_claims_must_be_a_complete_pair() {
         authz_policy_version: 0,
         session_generation: 0,
         enrollment: false,
+        former_until: None,
         alg: "ES256".to_owned(),
     };
 

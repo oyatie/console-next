@@ -1,7 +1,7 @@
 use crate::context::grants::resolve_feature_grant_keys_for_user_in_tx;
 #[cfg(feature = "dev-auth")]
 use crate::context::load::UserAuthContext;
-use crate::context::load::load_user_auth_context_tx;
+use crate::context::load::load_sign_in_context_tx;
 use crate::cookies::refresh_set_cookie;
 use crate::cookies::select_refresh_credential;
 use crate::cookies::wants_cookie_transport;
@@ -82,7 +82,7 @@ pub(crate) async fn refresh_token(
     // Refresh is a pre-auth route (no tenant middleware); rotate_in_tx armed the
     // token's Company GUC. Keep current-user reads and JWT signing in that same
     // transaction so a signing failure never spends an undisclosed token.
-    let mut user = load_user_auth_context_tx(&mut tx, issue.user_id).await?;
+    let mut user = load_sign_in_context_tx(&mut tx, issue.user_id).await?;
     if user.org_id != issue.org_id {
         return Err(RestError::unauthorized("refresh Account Company changed"));
     }
