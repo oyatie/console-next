@@ -60,7 +60,7 @@ async function serve(approves: () => number, refusals = 0, held?: Promise<void>)
   return sent;
 }
 
-const commit = () => page.getByRole("button", { name: t("attendanceRecords.save.commit", { count: 1 }), exact: true });
+const commit = (count = 1) => page.getByRole("button", { name: t("attendanceRecords.save.commit", { count }), exact: true });
 const evidence = () => page.getByRole("radio", { name: t("attendanceRecords.evidence.WORK_OUTPUT"), exact: true }).locator("xpath=ancestor::label[1]");
 
 test("the dock says what the save approves and the save carries that figure", async () => {
@@ -117,15 +117,15 @@ test("hours typed while a save is on its way stay as drafts, in a new day and in
   await expect(page.locator("#drafts")).toHaveText("10-06 7h, 10-07 9h");
 });
 
-/** Each save is refused by the next of `values`, saved by a colleague meanwhile; then saves succeed. */
-async function colleague(...values: string[]) {
+/** Each save is refused by the next of `values`, saved by a colleague on `days` meanwhile; then saves succeed. */
+async function colleague(values: string[], days = values.map(() => "2026-10-06")) {
   const sent = await serve(() => 0);
   const saved = (id: string) => ({ id, kind: "WORKED", segments: [], declared: { plain: 420 }, evidence_kind: "WORK_OUTPUT", created_by_name: "Lee", created_at: "2026-10-06T09:00:00Z" });
   await page.route(/\/api\/v1\/attendance\/entries$/, (route) => {
-    const id = values.shift();
+    const id = values.shift(), work_date = days.shift();
     if (!id) return route.fallback();
     sent.push(route.request().postDataJSON());
-    return route.fulfill({ status: 409, json: { error: { code: "entry_conflict", message: "conflict", details: { conflicts: [{ employee_id: PERSON, work_date: "2026-10-06", current: saved(id), mine: "8h+2" }] } } } });
+    return route.fulfill({ status: 409, json: { error: { code: "entry_conflict", message: "conflict", details: { conflicts: [{ employee_id: PERSON, work_date, current: saved(id), mine: "8h+2" }] } } } });
   });
   await openBrowserTestPage(page, url, evidence());
   await evidence().click();
@@ -140,7 +140,7 @@ const type = (date: string, value: string | null) => page.evaluate(([d, v]) => (
 const LEE = "00000000-0000-4000-8000-00000000e001", PARK = "00000000-0000-4000-8000-00000000e002";
 
 test("hours typed over a day after its saved value was preferred are sent, not dropped", async () => {
-  const sent = await colleague(LEE);
+  const sent = await colleague([LEE]);
   await choose(theirs());
   await expect(page.getByRole("button", { name: t("attendanceRecords.save.commit", { count: 0 }), exact: true })).toHaveAttribute("aria-disabled", "true");
   await type("2026-10-06", "9h");
@@ -156,7 +156,7 @@ test("hours typed over a day after its saved value was preferred are sent, not d
 }, 60_000);
 
 test("a second colleague's value asks for a choice of its own", async () => {
-  const sent = await colleague(LEE, PARK);
+  const sent = await colleague([LEE, PARK]);
   await choose(mine());
   await commit().click();
   await expect.poll(() => sent.length).toBe(2);
@@ -169,10 +169,23 @@ test("a second colleague's value asks for a choice of its own", async () => {
 }, 60_000);
 
 test("a day whose typed hours are taken out again no longer waits for a choice", async () => {
-  await colleague(LEE);
+  await colleague([LEE]);
   await type("2026-10-07", "8h");
   await expect(commit()).toHaveCount(0);
   await type("2026-10-06", null);
   await expect(theirs()).toHaveCount(0);
   await expect(commit()).toBeEnabled();
+}, 60_000);
+
+test("a conflict on another day leaves what was decided about the first one", async () => {
+  const sent = await colleague([LEE, PARK], ["2026-10-06", "2026-10-07"]);
+  await type("2026-10-07", "8h");
+  await choose(mine());
+  await commit(2).click();
+  await expect(mine()).toHaveCount(2);
+  await expect(mine().first()).toBeChecked();
+  await choose(mine().last());
+  await commit(2).click();
+  await expect(page.locator("#done")).toHaveText("saved");
+  expect(sent[2]?.cells).toMatchObject([{ value: "8h+2", base_entry_id: LEE }, { value: "8h", base_entry_id: PARK }]);
 }, 60_000);

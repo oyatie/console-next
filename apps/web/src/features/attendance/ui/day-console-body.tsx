@@ -229,6 +229,7 @@ export function DayConsoleBody({
                 onClose: () => onSetSave(false),
                 children: (
                   <DaySavePaneBody
+                    key={store.scope}
                     drafts={store.drafts}
                     rows={people}
                     kindOf={kindOf}

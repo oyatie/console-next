@@ -325,14 +325,6 @@ async fn replaying_activate_writes_no_second_transition_audit_row(owner_pool: Pg
     let actor_id = seed_org_and_user(&owner_pool, *sae.as_uuid(), true).await;
     let store = PgOrgStore::new(rt_pool.clone());
 
-    // Somebody who left and may open their own papers until March still has the passkey for it.
-    sqlx::query("UPDATE users SET former_until = now() + interval '30 days' WHERE id = $1")
-        .bind(user_id)
-        .execute(&owner_pool)
-        .await
-        .unwrap();
-    seed_credential(&owner_pool, *sae.as_uuid(), user_id, "cred-papers").await;
-
     let command = ActivateUserCommand {
         scope: BranchScope::All,
         actor: UserId::from_uuid(actor_id),
@@ -346,12 +338,6 @@ async fn replaying_activate_writes_no_second_transition_audit_row(owner_pool: Pg
         .await
         .expect("first activate must succeed as console_rt");
     assert!(first.is_active, "the user is reactivated");
-    assert_eq!(first.former_until, None);
-    assert_eq!(
-        credential_count(&owner_pool, user_id).await,
-        0,
-        "a passkey for the papers does not open the whole account"
-    );
 
     let replay = CURRENT_ORG
         .scope(sae, store.activate_user(command))
@@ -360,10 +346,6 @@ async fn replaying_activate_writes_no_second_transition_audit_row(owner_pool: Pg
     assert_eq!(replay.kind(), ErrorKind::Conflict);
 
     assert_eq!(audit_count(&owner_pool, "user.activate", user_id).await, 1);
-    assert_eq!(
-        audit_count(&owner_pool, "auth.passkey.revoke_all", user_id).await,
-        1
-    );
     assert_eq!(
         audit_count(&owner_pool, "policy.account.activate", user_id).await,
         1

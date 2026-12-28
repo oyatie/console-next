@@ -100,13 +100,13 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
     onSuccess: onSaved,
   });
   const save = () => run.mutate(Object.fromEntries(entries.filter(([k]) => byKey.has(k) || choices[k] === "theirs")));
-  // A 409 replaces the conflicts shown; they stay while the person chooses and saves again.
+  // A 409 replaces the conflicts of the days it names; the others stay while the person chooses and saves again.
   const [seen, setSeen] = useState<unknown>(null);
   if (run.error !== seen) {
     setSeen(run.error);
     const c = conflictsOf(run.error);
     if (c.length) {
-      setFound(c);
+      setFound([...found.filter((f) => !c.some((x) => keyOf(x) === keyOf(f))), ...c]);
       // Somebody saved another value meanwhile: what was chosen against the value before says nothing about this one.
       setChosen(Object.fromEntries(Object.entries(chosen).filter(([k]) => !c.some((x) => keyOf(x) === k))));
     }
