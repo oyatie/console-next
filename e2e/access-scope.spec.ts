@@ -148,8 +148,8 @@ for (const { key, scope } of [
       ["day", `/attendance/days?date=${todayKst()}`],
       ["schedule", "/attendance/schedule/tree"],
     ]) {
-      // A department's holder reads that department's month and its days. The schedule is planned for a whole workplace, so
-      // its tab shows them the month.
+      // A department's holder reads that department's month and its days. Every other tab, here the schedule, is about a
+      // whole workplace and shows them the month.
       const drawn = key === "department" && tab === "schedule" ? "/attendance/month" : read!.split("?")[0];
       const response = hr.waitForResponse(r => r.request().method() === "GET" && new URL(r.url()).pathname === `/api/v1${drawn}`);
       await hr.goto(`/attendance?tab=${tab}`);
