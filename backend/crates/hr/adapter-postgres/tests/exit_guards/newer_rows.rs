@@ -11,9 +11,9 @@ async fn widen(pool: &PgPool) {
         "employee_exit_cases_notice_method",
         "employee_exit_cases_notice_complete",
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "ALTER TABLE employee_exit_cases DROP CONSTRAINT {constraint}"
-        ))
+        )))
         .execute(pool)
         .await
         .unwrap();
