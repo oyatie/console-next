@@ -249,6 +249,7 @@ export const enAudit = {
   "audit.log.action.privacy.request.decide": "Privacy rights request decided",
   "audit.log.action.attendance.close.confirm": "Attendance month closed",
   "audit.log.action.audit.export": "Audit log exported",
+  "audit.log.action.audit.rows.emptied": "Personal data removed from records past their retention",
   "audit.log.export.csv": "Export CSV",
   "audit.log.export.jsonl": "Export JSONL",
   "audit.log.export.nextBatch": "Next export batch",

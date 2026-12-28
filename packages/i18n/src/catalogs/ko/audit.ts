@@ -250,6 +250,7 @@ export const koAudit: Record<keyof typeof enAudit, string> = {
   "audit.log.action.privacy.request.decide": "개인정보 권리 요구 결정",
   "audit.log.action.attendance.close.confirm": "근태 월 마감 확정",
   "audit.log.action.audit.export": "감사 기록 내보내기",
+  "audit.log.action.audit.rows.emptied": "보존 기간이 지난 기록의 개인정보 삭제",
   "audit.log.export.csv": "CSV 내보내기",
   "audit.log.export.jsonl": "JSONL 내보내기",
   "audit.log.export.nextBatch": "다음 묶음 내보내기",

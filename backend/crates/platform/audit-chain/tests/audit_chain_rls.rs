@@ -1462,3 +1462,6 @@ async fn verify_returns_corrupt_seal_verdict_for_truncated_hash(owner_pool: PgPo
     assert_eq!(report.kind, ChainReportKind::CorruptSeal, "{report:?}");
     assert_eq!(report.first_bad_seq, Some(1));
 }
+
+#[path = "audit_chain_rls/expiry.rs"]
+mod expiry;
