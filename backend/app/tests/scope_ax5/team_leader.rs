@@ -176,6 +176,32 @@ async fn a_leader_corrects_the_hours_of_their_team_on_its_days(pool: PgPool) {
         assert_eq!(status, expected, "{body}");
     }
 
+    // What the office recorded of the leader stands, and so does a day before somebody was hired.
+    for (person, refusal) in [
+        (&t.own, (StatusCode::UNPROCESSABLE_ENTITY, "own_row")),
+        (&t.member, (FORBIDDEN, "forbidden")),
+    ] {
+        let (status, saved) =
+            t.w.ops
+                .call("POST", ENTRIES, Some(typed(person, &t.moved_on)))
+                .await;
+        assert_eq!(status, StatusCode::CREATED, "{saved}");
+        if *person == t.member {
+            let hired =
+                format!("UPDATE employees SET hire_on = entity_today() WHERE id = '{person}'");
+            fixture(&t.w.pool, hired).await;
+        }
+        let undo = format!(
+            "/api/v1/attendance/batches/{}/undo",
+            saved["batch_id"].as_str().unwrap()
+        );
+        let why = json!({ "reason": "Typed twice" });
+        let (status, body) = leader.call("POST", &undo, Some(why.clone())).await;
+        assert_eq!((status, code(&body)), refusal, "{body}");
+        let (status, body) = t.w.ops.call("POST", &undo, Some(why)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
     // Who may only look changes nothing.
     let reader = t.leader(&["view"]).await;
     let (status, body) = reader

@@ -48,6 +48,11 @@ impl WriteReach {
         })
     }
 
+    /// Whether the range holds a day on which the person was placed nowhere: no department has it.
+    pub fn unplaced(&self) -> bool {
+        self.caller.org_wide || !self.caller.branch_ids.is_empty()
+    }
+
     /// Whether the person, as placed on the day written, is in the range.
     pub fn covers(&self, u: &Universe, p: &Person) -> bool {
         visible(&self.caller, u, p)

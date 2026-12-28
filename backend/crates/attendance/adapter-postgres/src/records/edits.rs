@@ -17,7 +17,7 @@ use super::BoardAccessFuture;
 use super::cells::{Judging, judge, refusal_of};
 use super::entries::{current, one};
 use super::next_month::retire_next_month;
-use super::roster::load_members;
+use super::roster::{load_members, own_employee};
 use super::save::{check_evidence, tally, write_batch};
 use super::save_rules::deltas;
 use super::write_reach::WriteReach;
@@ -222,10 +222,13 @@ impl PgAttendanceStore {
                 let mut branches = Vec::new();
                 for (employee, date) in &days {
                     let p = members.iter().find(|m| m.id == *employee).and_then(|m| m.on(*date));
-                    if p.as_ref().is_some_and(|p| !reach.covers(&u, p)) {
+                    if !p.as_ref().map_or(reach.unplaced(), |p| reach.covers(&u, p)) {
                         return Err(ScheduleStoreError::Forbidden);
                     }
                     branches.push(p.as_ref().and_then(|p| branch_of(&u, p)));
+                }
+                if own_employee(tx, caller.user_id).await?.is_some_and(|own| ids.contains(&own)) {
+                    return Err(ScheduleStoreError::Invalid(codes::OWN_ROW));
                 }
                 lock_months(tx, caller.org_id, days.iter().map(|d| d.1)).await?;
                 let closed = closed_months(tx, &branches).await?;
