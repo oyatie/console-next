@@ -19,6 +19,8 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { isDate } from "../../../ui/date/days";
 import { overtimeDecisionsQuery, recordOvertimeDecision, refusalCode, type OvertimeDecisionInput } from "../api";
 import { MonthStateBanner } from "./month-state-banner";
+import { OvertimePress, OvertimeTold } from "./overtime-press";
+import { useOvertimePress } from "./use-overtime-press";
 import s from "./attendance-console.module.css";
 
 // Needed only after a refusal for an unlinked account: kept out of the page's own chunk.
@@ -53,7 +55,13 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
   const original = active.find(row => row.id === target);
   const start = reversal ? original?.from_minutes ?? -1 : minute(from);
   const end = reversal ? original?.to_minutes ?? -1 : minute(to);
-  const entryId = decisions.data?.sources[0]?.entry_id;
+  const sources = decisions.data?.sources ?? [];
+  const entryId = sources[0]?.entry_id;
+  // A break nobody typed splits a day into stretches; what is open on it is still one question.
+  const open = sources.filter(row => row.settlement_state === "OPEN");
+  const whole = entryId !== undefined && open.length > 0 && !closed(state) && sources.every(row => row.settlement_state !== "DISPUTED" && row.settlement_state !== "SCHEDULE_REQUIRED")
+    ? [{ employee_id: employee, work_date: date, entry_id: entryId, minutes: open.reduce((sum, row) => sum + row.to_minutes - row.from_minutes, 0) }] : [];
+  const press = useOvertimePress();
   const nonWork = action === "NOT_WORK";
   const valid = start >= 0 && end > start && end <= 2880;
   const command = useCommand({
@@ -85,6 +93,8 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
     <Field label={t("attendance.overtime.decision.date")} required>{props =>
       <DateInput {...props} label={t("attendance.overtime.decision.date")} value={date} onChange={changeDate} onDraftChange={changeDate} onInvalid={setInvalidDate} />}</Field>
     {isDate(date) && <QueryState q={decisions} layout="list">{({decisions: rows, sources}) => <>
+      <OvertimePress press={press} days={whole} />
+      <OvertimeTold press={press} />
       {sources.length > 0 && <ul aria-label={t("attendance.overtime.decision.sources")}>{sources.map(row => <li key={row.from_minutes}>
         {clock(row.from_minutes)}–{clock(row.to_minutes)} · {t(`attendance.overtime.decision.state.${row.settlement_state}`)}
         {row.prior_rejection_reason && <> · {row.prior_rejection_reason}</>}

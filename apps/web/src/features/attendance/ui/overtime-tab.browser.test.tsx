@@ -159,6 +159,41 @@ test("an approver records an overnight interval through the decision composer wi
   } finally { await page.close(); }
 });
 
+// Sunday, 9:00 to 17:00: the break nobody typed leaves two stretches, and the day is one question.
+test("a day split by its break is approved with one press, and one refused in advance is not offered", async () => {
+  const page = await browser.newPage();
+  const stretch = (from_minutes: number, to_minutes: number, settlement_state: string) => ({
+    employee_id: "00000000-0000-4000-8000-000000000001", work_date: "2026-10-06", from_minutes, to_minutes, settlement_state,
+    entry_id: "00000000-0000-4000-8000-000000000003", evidence_kind: null, evidence_id: null, pay_components: ["HOLIDAY"], recognised: true,
+    attendance_category: "HOLIDAY", reason_code: "HOLIDAY_WORK",
+  });
+  let sources = [stretch(540, 720, "OPEN"), stretch(780, 1020, "OPEN")];
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => route.fulfill({ json: { decisions: [], sources, minutes_approvals: [], month_state: { state: "OPEN" } } }));
+  await page.route("**/api/v1/attendance/overtime-decisions", route => {
+    sent.push(route.request().postDataJSON());
+    sources = sources.map(row => ({ ...row, settlement_state: "APPROVED" }));
+    return route.fulfill({ json: { days: 1, minutes: 420, left_out: [] } });
+  });
+  const sheet = page.getByRole("dialog"), amount = t("attendance.overtime.press.amount", { count: 1, minutes: "7:00" });
+  const press = sheet.getByRole("button", { name: t("attendance.overtime.press.POST_APPROVED", { amount }), exact: true });
+  const open = async () => {
+    await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions`);
+    await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
+  };
+  try {
+    await open();
+    await press.click();
+    await expectElement(sheet.getByRole("status").filter({ hasText: t("attendance.overtime.press.done.POST_APPROVED", { amount }) })).toBeVisible();
+    await expectElement(press).toHaveCount(0);
+    expect(sent).toEqual([{ action: "POST_APPROVED", days: [{ employee_id: "00000000-0000-4000-8000-000000000001", work_date: "2026-10-06", entry_id: "00000000-0000-4000-8000-000000000003", minutes: 420 }] }]);
+    sources = [stretch(540, 720, "OPEN"), stretch(780, 1020, "DISPUTED")];
+    await open();
+    await expectElement(sheet.getByText(t("attendance.overtime.decision.state.DISPUTED"))).toBeVisible();
+    await expectElement(sheet.getByRole("button", { name: t("attendance.overtime.press.POST_APPROVED", { amount: "" }).trim() })).toHaveCount(0);
+  } finally { await page.close(); }
+});
+
 // Someone who left a closed workplace on the 16th: the month as a whole is closed, their days after that are not.
 test("a decision is held back by the close of its own day's workplace, not by the month's", async () => {
   const page = closedPage;
