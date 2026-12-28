@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
-import { batchRefusal, SiteNotes } from "../../../reference/org/ui/site-notes";
+import { batchRefusal } from "../../../reference/org/api/batch-refusal";
+import { SiteNotes } from "../../../reference/org/ui/site-notes";
 import { RowsRefused, SitesRefused } from "../api";
 import s from "./bulk.module.css";
 
