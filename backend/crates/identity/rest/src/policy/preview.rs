@@ -32,6 +32,7 @@ use console_identity_application::CreatePolicyAssignmentPreviewReceiptCommand;
 use console_kernel_core::UserId;
 use console_platform_authz::PermissionLevel;
 use console_platform_authz::Role;
+use console_platform_authz::account_scope;
 use console_platform_authz::permission_for;
 use console_platform_authz::{Feature, Principal};
 use std::collections::BTreeSet;
@@ -63,9 +64,14 @@ pub(crate) async fn preview_policy_assignments(
     if !account_scope_preview || explicit_custom_role_preview {
         authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
     }
+    let scope = if account_scope_preview {
+        account_scope(&principal)
+    } else {
+        principal.branch_scope.clone()
+    };
     let user = state
         .store
-        .get_user(user_id, &principal.branch_scope)
+        .get_user(user_id, &scope)
         .await
         .map_err(RestError::from_store)?;
     let current_assignments = state

@@ -139,23 +139,19 @@ pub fn authorize_capability(principal: &Principal, action: Action) -> Result<(),
     authorize_inner(principal, action, None, None)
 }
 
-/// [`authorize_capability`] for accounts (`UserManage`), where grants for several companies add up. An account door
-/// reaches only where access management does, so nothing outside those grants opens; every other door asks one grant
-/// for the caller's whole scope.
+/// The first question at a door to accounts: does the caller manage logins anywhere? Which ones, [`account_scope`]
+/// decides behind it, so grants for several companies add up and a wider reading right closes nothing.
 ///
 /// # Errors
-/// [`console_kernel_core::ErrorKind::Forbidden`] when the caller sees more than it manages accounts in.
+/// [`console_kernel_core::ErrorKind::Forbidden`] when the caller manages no logins.
 pub fn authorize_account_management(principal: &Principal) -> Result<(), KernelError> {
-    authorize_capability(principal, Action::new(Feature::UserManage)).or_else(|refused| {
-        if principal.support.is_none()
-            && has_branch_scope(principal)
-            && account_scope(principal).covers(&principal.branch_scope)
-        {
-            Ok(())
-        } else {
-            Err(refused)
-        }
-    })
+    if principal.support.is_none()
+        && has_branch_scope(principal)
+        && !account_scope(principal).is_empty()
+    {
+        return Ok(());
+    }
+    authorize_capability(principal, Action::new(Feature::UserManage))
 }
 
 /// [`authorize_capability`] at a decision instant — the branch-LESS half of the

@@ -23,8 +23,7 @@ use console_identity_application::{
 };
 use console_kernel_core::{BranchScope, OrgId, TraceContext, UserId};
 use console_platform_request_context::CURRENT_ORG;
-use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 

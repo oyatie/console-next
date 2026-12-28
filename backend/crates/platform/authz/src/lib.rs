@@ -369,7 +369,7 @@ mod tests {
         assert!(authorize_capability(&org_wide, Action::new(Feature::CompletionReview)).is_ok());
     }
 
-    /// Account doors reach only where access management does, so grants for two companies add up there and only there.
+    /// A door to accounts asks whether logins are managed anywhere; which ones, `account_scope` says behind it.
     #[test]
     fn account_management_adds_up_grants_that_no_other_capability_adds_up() {
         let (seoul, busan) = (BranchId::new(), BranchId::new());
@@ -388,23 +388,22 @@ mod tests {
             )
         };
         let (users, allow) = (Feature::UserManage, PermissionLevel::Allow);
-        let both = holder(&[(users, allow, seoul), (users, allow, busan)]);
-        assert!(authorize_account_management(&both).is_ok());
-        assert!(authorize_capability(&both, Action::new(users)).is_err());
-
-        for short in [
-            holder(&[(users, allow, seoul)]),
-            holder(&[
-                (users, allow, seoul),
-                (users, PermissionLevel::Limited, busan),
-            ]),
+        for held in [
+            holder(&[(users, allow, seoul), (users, allow, busan)]),
             holder(&[
                 (users, allow, seoul),
                 (Feature::CompletionReview, allow, busan),
             ]),
+        ] {
+            assert!(authorize_account_management(&held).is_ok());
+            assert!(authorize_capability(&held, Action::new(users)).is_err());
+        }
+        for none in [
+            holder(&[(users, PermissionLevel::Limited, seoul)]),
+            holder(&[(Feature::CompletionReview, allow, seoul)]),
             principal_with([Role::Member], BranchScope::none()),
         ] {
-            assert!(authorize_account_management(&short).is_err());
+            assert!(authorize_account_management(&none).is_err());
         }
     }
 

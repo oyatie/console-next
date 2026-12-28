@@ -95,8 +95,8 @@ pub(crate) async fn issue_admin_otp(
         resolve_branch_scope_in_org(&state.pool, principal.org_id, target.user_id, &target_roles)
             .await
             .map_err(|err| RestError::internal(err.to_string()))?;
-    // governance-01: a roleless account (no title, no branch) is issued for by whoever
-    // manages accounts; it carries no access of its own.
+    // governance-01: an account without a title is issued for by whoever manages it. Its access grants, and a custom
+    // role it may still hold, are compared behind the locks in `require_credential_authority_tx`.
     let caller_manages_roleless =
         target_roles.is_empty() && authorize_account_management(&principal).is_ok();
     let target_branches =
@@ -274,8 +274,8 @@ pub(crate) async fn admin_credential_reset(
         resolve_branch_scope_in_org(&state.pool, principal.org_id, target.user_id, &target_roles)
             .await
             .map_err(|err| RestError::internal(err.to_string()))?;
-    // governance-01: a roleless account (no title, no branch) is issued for by whoever
-    // manages accounts; it carries no access of its own.
+    // governance-01: an account without a title is issued for by whoever manages it. Its access grants, and a custom
+    // role it may still hold, are compared behind the locks in `require_credential_authority_tx`.
     let caller_manages_roleless =
         target_roles.is_empty() && authorize_account_management(&principal).is_ok();
     let target_branches =

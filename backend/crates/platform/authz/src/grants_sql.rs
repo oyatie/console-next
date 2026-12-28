@@ -27,6 +27,28 @@ struct RuntimePolicyConditionRow {
     condition_values: Vec<String>,
 }
 
+/// Whether the account holds a custom role in force. Its rights join every request
+/// ([`resolve_effective_feature_grants_in_tx`]) but stand in no comparison of access grants.
+///
+/// # Errors
+/// [`console_kernel_core::ErrorKind::Internal`] when the store cannot answer.
+pub async fn holds_custom_role_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    account: uuid::Uuid,
+) -> Result<bool, KernelError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM user_role_assignments ura
+           JOIN policy_roles pr ON pr.org_id = ura.org_id AND pr.id = ura.role_id
+          WHERE ura.org_id = $1 AND ura.user_id = $2 AND pr.status = 'ACTIVE' AND NOT pr.is_system)",
+    )
+    .bind(*org.as_uuid())
+    .bind(account)
+    .fetch_one(tx.as_mut())
+    .await
+    .map_err(map_effective_policy_error)
+}
+
 /// Resolve runtime-effective tenant custom-role grants under an explicitly
 /// armed org.
 ///

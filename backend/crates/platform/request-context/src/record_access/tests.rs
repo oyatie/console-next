@@ -145,7 +145,8 @@ async fn account_feature_scope_is_independent_of_other_grants(pool: PgPool) {
     assert!(may_read(&f.rt, &tenant_access, "user", &unassigned.to_string(), None).await);
     let mut partial = scoped;
     partial.branch_scope = BranchScope::All;
-    assert!(!may_read(&f.rt, &partial, "user", &inside.to_string(), None).await);
+    assert!(may_read(&f.rt, &partial, "user", &inside.to_string(), None).await);
+    assert!(!may_read(&f.rt, &partial, "user", &outside.to_string(), None).await);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

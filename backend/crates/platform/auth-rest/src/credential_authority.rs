@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use crate::error::RestError;
-use crate::util::ensure_managed;
 use console_kernel_core::{BranchScope, OrgId, UserId};
 use console_platform_authz::access::{
     AccessSlice, load_access_ceiling_subject, load_access_subject, lock_access_subject,
 };
-use console_platform_authz::{account_reach_tx, hold_person_tx};
+use console_platform_authz::{account_reach_tx, hold_person_tx, holds_custom_role_tx};
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::error::RestError;
+use crate::util::ensure_managed;
+
+/// Whether `actor` may hand out a code for, or reset, the login `target`: asked behind the locks, before either is done.
 pub(crate) async fn require_credential_authority_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -36,6 +38,14 @@ pub(crate) async fn require_credential_authority_tx(
             .await
             .map_err(RestError::from_kernel)?,
     )?;
+    // The comparison below does not see a custom role of the older kind.
+    if !scope.is_all()
+        && holds_custom_role_tx(tx, org, target)
+            .await
+            .map_err(RestError::from_kernel)?
+    {
+        return Err(RestError::older_role_kind());
+    }
     for account in accounts {
         if !lock_access_subject(tx, org, account)
             .await

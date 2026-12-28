@@ -92,6 +92,15 @@ impl RestError {
         }
     }
 
+    pub(crate) fn older_role_kind() -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            code: "older_role_kind",
+            message: "whoever manages every account does this for an account with an older role"
+                .to_owned(),
+        }
+    }
+
     /// 403 `passkey_required`: the caller's user has no enrolled passkey (an
     /// OTP-only first-login session, `requires_passkey_setup == true`).
     pub(crate) fn passkey_required() -> Self {
