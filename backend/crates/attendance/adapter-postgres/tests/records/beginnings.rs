@@ -16,7 +16,7 @@ use time::{Date, macros::date};
 use super::close_marks::marks as blocking;
 use super::own_uncounted::clocks;
 use super::save::{cell, save, scheduled};
-use super::support::{TestReads, World, assign, key, office, seed, today, world};
+use super::support::{TestReads, World, assign, key, name_everybody, office, seed, today, world};
 
 /// The company still sets itself up.
 async fn in_setup(w: &World) {
@@ -241,6 +241,7 @@ async fn in_set_up_a_schedule_is_missing_only_once_the_company_has_one(owner: Pg
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_close_names_the_people_and_days_before_the_start(owner: PgPool) {
     let w = scheduled(owner).await;
+    name_everybody(&w.owner).await;
     live_at(&w, "2026-10-13 00:00+09").await;
     let input = |month: &str| CloseMonth {
         month: month.into(),

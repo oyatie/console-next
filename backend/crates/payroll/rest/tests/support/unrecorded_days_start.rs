@@ -74,6 +74,7 @@ async fn a_run_asks_about_the_days_before_the_company_began(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_first_run_after_going_live_is_paid_with_the_month_before(pool: PgPool) {
     let shop = shop(pool).await;
+    attendance::name_everybody(&shop.pool).await;
     let (before, month) = (month_from_now(-1), month_from_now(0));
     let start = (OffsetDateTime::now_utc() + Duration::hours(9)).date();
     shop.began(start, start).await;

@@ -72,6 +72,12 @@ pub async fn seed(pool: &PgPool, sql: String) {
     tx.commit().await.unwrap();
 }
 
+/// Everybody's name is known, as it is for the people a company registers.
+pub async fn name_everybody(pool: &PgPool) {
+    let bind = "SELECT console_bind_employee_person(org_id, id) FROM employees";
+    seed(pool, bind.into()).await;
+}
+
 fn unit(org: Uuid, actor: Uuid, id: Uuid, name: &str, kind: &str, parent: Option<Uuid>) -> String {
     let parent = parent
         .map(|p| format!(", \"parent_id\": \"{p}\""))
