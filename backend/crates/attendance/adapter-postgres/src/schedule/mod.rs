@@ -13,6 +13,7 @@ mod layers;
 pub(crate) mod moves;
 pub(crate) mod org;
 mod patterns;
+mod placed;
 pub(crate) mod preview;
 pub(crate) mod read;
 pub use console_attendance_domain::schedule::DayKind;
@@ -20,6 +21,7 @@ pub use deciding::deciding_patterns_in_tx;
 pub use read::{EmployeeScheduleSpan, ScheduleDaySummary};
 mod tree;
 pub(crate) mod universe;
+mod working;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +29,7 @@ use console_attendance_application::CallerScope;
 use console_attendance_domain::close::{self, LockWindow, MonthClose, MonthState};
 use console_attendance_domain::schedule::ScheduleRefusal;
 use console_kernel_core::AuditEvent;
-use console_platform_db::{DbError, PeriodLockDomain, lock_period_lock_key};
+use console_platform_db::{DbError, PeriodLockDomain, lock_period_lock_key, period_lock_overlaps};
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration, OffsetDateTime};
@@ -104,6 +106,8 @@ const MONTH_STATE_DECISIONS_TOTAL: &str = "attendance_month_state_decisions_tota
 pub(crate) struct Closes {
     closes: Vec<MonthClose>,
     windows: Vec<LockWindow>,
+    /// The month that no payroll lock is in force over, for a reader who may lock it.
+    unlocked: Option<Date>,
     /// A write's decisions in closed or reopened months, by (month, state,
     /// outcome), reported once per write; `None` for a read or a preview.
     decisions: Option<BTreeMap<(Date, &'static str, &'static str), u64>>,
@@ -141,8 +145,27 @@ impl Closes {
         Ok(Self {
             closes,
             windows,
+            unlocked: None,
             decisions: None,
         })
+    }
+
+    /// As [`Self::load`], to show `month`. A reader who may lock it also learns whether any lock
+    /// would refuse that; a write never asks.
+    pub(crate) async fn shown(
+        tx: &mut Transaction<'_, Postgres>,
+        month: Date,
+        may_lock: bool,
+    ) -> Result<Self, sqlx::Error> {
+        let mut shown = Self::load(tx).await?;
+        let first = close::month_of(month);
+        if may_lock && shown.closes.iter().any(|c| c.month == first) {
+            let last = close::last_day(first);
+            let refused =
+                period_lock_overlaps(tx, PeriodLockDomain::Payroll, None, first, last).await?;
+            shown.unlocked = (!refused).then_some(first);
+        }
+        Ok(shown)
     }
 
     pub(crate) fn metered(self) -> Self {
@@ -154,7 +177,13 @@ impl Closes {
 
     /// The state of `date`'s month for people in `branches`.
     pub(crate) fn state(&self, date: Date, branches: &[Option<Uuid>]) -> MonthState {
-        close::strictest(date, branches, &self.closes, &self.windows)
+        match close::strictest(date, branches, &self.closes, &self.windows) {
+            MonthState::Closed { lock_id: None, .. } => MonthState::Closed {
+                lock_id: None,
+                no_period_lock: self.unlocked == Some(close::month_of(date)),
+            },
+            state => state,
+        }
     }
 
     /// Does `date`'s month take a write for a person in `branch`? A write

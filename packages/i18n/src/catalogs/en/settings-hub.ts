@@ -152,7 +152,7 @@ export const enSettingsHub = {
   "settingsHub.inspector.boundsRange": "Floor {min} · Ceiling {max}", "settingsHub.inspector.boundsFloor": "Statutory floor {min}",
   "settingsHub.inspector.boundsCap": "Statutory ceiling {max}",
   "settingsHub.policy.impactSummary": "Applies to {affected, number} · Out of scope {outOfScope, number} · Disfavorable {disfavored, number}",
-  "settingsHub.policy.workerConsentRequired": "Confirmed majority worker consent procedure under the Labor Standards Act for disfavorable rule changes",
+  "settingsHub.policy.workerConsentRequired": "The union organizing a majority of the workers or, where there is none, a majority of the workers has consented",
   "settingsHub.policy.problem.consent": "Confirm the worker consent procedure before saving.",
   "settingsHub.error.setting_scope_not_allowed": "This policy cannot be overridden at the selected scope.",
   "settingsHub.error.setting_tenant_root_disallowed": "Paying approved overtime only can be set for a legal entity or below it.",

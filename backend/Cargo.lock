@@ -1029,6 +1029,7 @@ dependencies = [
  "console-attendance-domain",
  "console-kernel-core",
  "console-orgchange-domain",
+ "console-platform-authz",
  "console-platform-db",
  "console-platform-request-context",
  "console-platform-test-support",

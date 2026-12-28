@@ -3,6 +3,7 @@ import { chromium, expect as visible, type Browser, type Locator, type Page } fr
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { BoardRow, DayBoard } from "../api";
+import { closedText } from "../present";
 import { pickerTestServer } from "../../../ui/server-picker/browser-test";
 
 let server: Awaited<ReturnType<typeof pickerTestServer>>;
@@ -33,8 +34,9 @@ beforeAll(async () => {
       const store = useDrafts('day-detail-test');
       const [note, setNote] = useState(null);
       const board = ${JSON.stringify(board)};
-      if (new URLSearchParams(location.search).has('closed')) board.groups[0].rows[0].month_state = {state: 'CLOSED'};
-      return h('main', null, h('h1', null, 'Day detail'), h('p', {id: 'board-grammar'}, t('attendanceRecords.grammar.hint')), note && h('p', {role: 'status'}, note), h(DayDetail, {board, store, grammarHintId: 'board-grammar', onAssign() {}, onNote: setNote}));
+      const shut = new URLSearchParams(location.search).get('closed');
+      if (shut !== null) for (const row of board.groups.flatMap(g => g.rows)) if (!shut || row.employee_id === shut) row.month_state = {state: 'CLOSED'};
+      return h('main', null, h('h1', null, 'Day detail'), h('p', {id: 'board-grammar'}, t('attendanceRecords.grammar.hint')), note && h('p', {role: 'status'}, note), h(DayDetail, {board, store, grammarHintId: 'board-grammar', writes: true, onAssign() {}, onNote: setNote}));
     }
     createRoot(document.getElementById('root')).render(h(Fixture));
   `);
@@ -141,4 +143,13 @@ test("arrow keys enter a closed-month input without allowing a draft", async () 
   await visible(input).toHaveValue("");
   await input.press("ArrowRight");
   await visible(input).toBeFocused();
+});
+
+test("beside people whose day takes entries, a closed person's row says so in place of the field", async () => {
+  await page.goto(`${page.url()}?closed=0-0`);
+  const row = page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "0-0", exact: true }) });
+  await visible(row.getByText(closedText("2026-10-06"), { exact: true })).toBeVisible();
+  await visible(row.getByRole("textbox")).toHaveCount(0);
+  await visible(page.getByRole("textbox", { name: t("attendanceRecords.detail.inputFor", { name: "0-1" }) })).toBeEditable();
+  await visible(page.getByText(closedText("2026-10-06"), { exact: true })).toHaveCount(1);
 });

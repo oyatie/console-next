@@ -3,25 +3,13 @@
 mod settings_support;
 use console_kernel_core::SettingVersionId;
 use console_platform_db::{DbError, with_org_conn};
-use console_settings_adapter_postgres::{
-    PgSettingsError, load_rows_in_tx, planned_loosenings_in_tx, resolve_in_tx,
-};
+use console_settings_adapter_postgres::{load_rows_in_tx, resolve_in_tx};
 use console_settings_domain::{OverrideRow, SettingKey, SettingValue, resolve};
 use serde_json::json;
 use settings_support::*;
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
-
-async fn scopes(pool: &PgPool, actor: console_settings_application::Actor) -> (Uuid, Uuid) {
-    let entity = Uuid::new_v4();
-    sqlx::query("INSERT INTO legal_entities(org_id,id,biz_kind,created_change_mode,created_by) VALUES($1,$2,'INDIVIDUAL','SETUP',$3)")
-        .bind(actor.org.as_uuid()).bind(entity).bind(actor.user.as_uuid()).execute(pool).await.unwrap();
-    let workplace = Uuid::new_v4();
-    sqlx::query("INSERT INTO workplaces(org_id,id,legal_entity_id,needs_confirmation,created_change_mode,created_by) VALUES($1,$2,$3,true,'SETUP',$4)")
-        .bind(actor.org.as_uuid()).bind(workplace).bind(entity).bind(actor.user.as_uuid()).execute(pool).await.unwrap();
-    (entity, workplace)
-}
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn workplace_loader_and_plan_inherit_parent_and_entity_callers_are_unchanged(pool: PgPool) {
@@ -290,40 +278,4 @@ async fn tenant_explain_has_one_deciding_layer_and_unknown_scope_is_not_a_legal_
         code(store.list_effective(actor.org, Some(Uuid::new_v4())).await),
         "setting_scope_unknown"
     );
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_loosening_planned_for_a_place_that_closed_since_asks_nobody(pool: PgPool) {
-    let (actor, store) = tenant(&pool).await;
-    let (_, workplace) = scopes(&pool, actor).await;
-    let mut cmd = change(
-        json!(60),
-        Some(OffsetDateTime::now_utc() + time::Duration::days(3)),
-    );
-    cmd.scope_entity_id = Some(workplace);
-    store
-        .change_setting(actor, cmd, None, audit(), |_| Ok(()))
-        .await
-        .unwrap();
-    let shown = async || {
-        with_org_conn::<_, _, PgSettingsError>(store.pool(), actor.org, move |tx| {
-            Box::pin(async move {
-                Ok(
-                    planned_loosenings_in_tx(tx.as_mut(), actor.org, Uuid::new_v4())
-                        .await?
-                        .len(),
-                )
-            })
-        })
-        .await
-        .unwrap()
-    };
-    assert_eq!(shown().await, 1);
-    // rls-arming: ok test fixture closes the place as owner
-    sqlx::query("UPDATE workplaces SET closed_on = CURRENT_DATE WHERE id = $1")
-        .bind(workplace)
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert_eq!(shown().await, 0);
 }

@@ -93,9 +93,15 @@
     },
     {
       "model": "BranchScope",
+      "file": "backend/crates/attendance/rest/src/closes_read.rs",
+      "kind": "reference",
+      "count": 2
+    },
+    {
+      "model": "BranchScope",
       "file": "backend/crates/attendance/rest/src/lib.rs",
       "kind": "reference",
-      "count": 16
+      "count": 14
     },
     {
       "model": "BranchScope",

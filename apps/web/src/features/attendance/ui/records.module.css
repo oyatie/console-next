@@ -7,16 +7,26 @@
 .scopeCompact { min-inline-size: calc(var(--space-6) * 6); max-width: 100%; flex-shrink: 1; }
 .filterPair { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
 @media (--phone) {
-  .filterPair { display: flex; width: 100%; }
-  .scopeCompact { flex: 1 1 0%; min-inline-size: 0; }
+  /* Beside a date field there is no room for the name of a place: it takes the next line. */
+  .filterPair { display: flex; flex-wrap: wrap; width: 100%; }
+  .scopeCompact { flex: 1 1 0%; min-inline-size: calc(var(--space-6) * 3); }
 }
 .headTools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .headActions { display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0; white-space: nowrap; }
 .nowrap { white-space: nowrap; flex-shrink: 0; }
 .phoneOnly { display: none; }
 @media (--phone) { .phoneOnly { display: inline; } }
-/* A status line over the grid keeps the page's inset, as the banners beside it do. */
-.selection { margin: 0 var(--space-4); }
+/* The bar under the month table: one row high whatever it says. */
+.bar, .barLines, .barLine { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.bar { flex: none; box-sizing: border-box; block-size: var(--row-h); }
+.barLines { flex: 1; }
+.barLine + .barLine { flex-shrink: 9; }
+.barLine > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barLine > :not(p) { flex: none; white-space: nowrap; }
+@media (--phone) {
+  .barLine + .barLine, .barLines:not(:empty) ~ bdi, .bar kbd { display: none; }
+  .barLine > p { max-block-size: 2lh; white-space: normal; }
+}
 /* The grid and a docked sheet side by side; the grid reflows (all four totals stay) rather than folding columns. */
 .monthLayout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
 .boardPage .monthLayout { flex: 1; height: 0; overflow: hidden; }
@@ -31,8 +41,14 @@
 .monthLayout[data-docked] .boardRow > :nth-child(n + 3), [data-detail] .boardRow > :nth-child(n + 3) { grid-column: 2; }
 @media (max-width: 1360px) { .dayLayout { grid-template-columns: minmax(0, 1fr); } }
 .boardHead { composes: t-label t-medium from global; }
-.boardHead, .boardRow { display: grid; grid-template-columns: var(--space-6) minmax(calc(var(--space-6) * 4), 1fr) minmax(calc(var(--space-6) * 6), 2fr) minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-3); align-items: center; }
+.boardHead, .boardRow { display: grid; grid-template-columns: var(--space-6) minmax(calc(var(--space-6) * 4), 1fr) minmax(calc(var(--space-6) * 6), 3fr) minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-3); align-items: center; }
 .boardHeadDock { position: sticky; top: 0; z-index: 2; }
+/* The bar and, in a column of one width on every row, its times: the scale in the head stands over the bars alone. */
+.hours { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--space-6) * 4 + var(--space-3)); gap: var(--space-3); align-items: center; }
+.hours > svg { min-width: 0; }
+.hoursLine { display: flex; gap: var(--space-1); }
+.hoursLine > dt { white-space: nowrap; }
+.hours :is(dl, dd) { margin: 0; }
 .boardRow > * { min-width: 0; overflow-wrap: normal; }
 .rowAction { display: flex; min-width: 0; align-items: flex-end; gap: var(--space-2); }
 .rowAction > :last-child { min-width: 0; }

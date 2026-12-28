@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { FieldError, Label, Radio, RadioGroup } from "react-aria-components";
+import { FieldError, Label, Radio } from "react-aria-components";
 import { t } from "@console/i18n";
+import { RadioGroup } from "../choice/groups";
 import { Field, Marker } from "../field/field";
 import { TextArea } from "../field/text-area";
 import { reasonProblem, type Reason } from "./reason";

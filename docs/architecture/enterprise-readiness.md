@@ -527,8 +527,8 @@ unverified department on a copied payroll line cannot establish that history. Ov
 workplace and department grants count a permitted line once. Whole-run actions retain
 their own checks.
 
-The [attendance view](../../apps/web/src/features/attendance/ui/scoped-month.tsx) displays
-the dates returned by the grid. A full person-month still requires access on every date.
+The [attendance month](../../apps/web/src/features/attendance/ui/month-tab.tsx) displays the
+dates returned by the grid, and a person's month holds the same dates and no other.
 The [register](../../apps/web/src/features/payroll/ui/scoped-register.tsx) uses authorized
 subtotals across all pages. Neither view requires setup data. The mounted browser fixture
 checked 390, 1280 and 1440 pixels in both themes on Chromium, Firefox and WebKit. The

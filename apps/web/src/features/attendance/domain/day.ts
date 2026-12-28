@@ -2,7 +2,7 @@
 // text of a grid cell. Drawing excludes scheduled breaks; the totals are always the server's.
 import { ATTENDANCE_MARK, labeled } from "../../../lib/labels";
 import type { Shift, Window } from "./minutes";
-import { duration } from "./minutes";
+import { clock, duration } from "./minutes";
 import { totals, typedHours, type Buckets } from "./buckets";
 
 export const GLYPH: Partial<Record<string, string>> = { danger: "▲", warn: "◆", info: "●" };
@@ -37,6 +37,9 @@ export function withoutBreaks(recorded: readonly Window[], breaks: readonly Wind
 
 /** Hours as the grid prints them: "8" for whole hours, else "7:39". */
 export const hours = (min: number) => (min % 60 === 0 ? String(min / 60) : duration(min));
+
+/** A shift's start in a cell two digits wide: "09", "22", and "9:30" where it is not on the hour. */
+export const startText = (min: number) => { const [h, m] = clock(min).split(":") as [string, string]; return m === "00" ? h : `${Number(h)}:${m}`; };
 
 /** Hours recorded without clock times as the month cell shows them: "8h", "8h+2", "8h30m+1h30m" (entered overtime after the +). */
 export function declaredText(d: Buckets): string {

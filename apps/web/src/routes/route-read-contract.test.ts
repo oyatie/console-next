@@ -84,7 +84,8 @@ test("attendance record reads use one Cedar fact snapshot; schedule keeps its pr
   expect(source("attendance/rest/src/records_access.rs").match(/load_facts/g)).toHaveLength(1);
   expect(source("attendance/rest/src/schedule/mod.rs")).toMatch(/const READ: Feature = Feature::EmployeeDirectoryRead/);
   expect(source("attendance/rest/src/schedule/mod.rs")).toContain("if branch_ids.is_empty()");
-  for (const op of routeReads["/attendance"].reads) expect(operationAccess[op]).toEqual({ domain: "hr_basic", level: "view" });
+  for (const op of ["GET /api/v1/attendance/month", "GET /api/v1/attendance/days", "GET /api/v1/attendance/people/{employee_id}/month"] as const)
+    expect(operationAccess[op]).toEqual({ destinations: [{ domain: "attendance", level: "view" }, { domain: "hr_basic", level: "view" }] });
   expect(operationAccess["GET /api/v1/attendance/schedule/tree"]).toEqual({ domain: "hr_basic", level: "view", scopes: ["TENANT", "LEGAL_ENTITY", "WORKPLACE"] });
 });
 
@@ -117,15 +118,17 @@ test.each(SETTINGS_VIEWS)("$to hub summary shares its destination read path", vi
   expect(queryPath(view.summary)).toBe(routeReads[view.to].reads[0].slice(4));
 });
 
-test("either enforced scope read grants entry to overtime, with writes authorized separately", () => {
-  const get = alternativeRouteReads["/settings/overtime"];
-  const need = routes["/settings/overtime"]!.options.staticData!.access!;
-  expect(need).toEqual(operationAccess[get]);
-  expect(operationAccess[get].destinations).toEqual([{ domain: "settings", level: "view" }, { domain: "attendance", level: "view" }]);
+test("overtime attestations are written with a right of their own", () => {
+  expect(operationAccess[alternativeRouteReads["/settings/overtime"]].destinations).toEqual([{ domain: "settings", level: "view" }, { domain: "attendance", level: "view" }]);
   expect(operationAccess["POST /api/v1/settings/overtime-attestations"].destinations).toEqual([
     { domain: "settings", level: "edit" }, { domain: "attendance", level: "approve" },
   ]);
-  if (need === "signed-in") throw new Error("Missing overtime read guard");
+});
+
+test.each(Object.entries(alternativeRouteReads))("%s: either enforced scope read grants entry", (path, get) => {
+  const need = routes[path]!.options.staticData!.access!;
+  expect(need).toEqual(operationAccess[get]);
+  if (need === "signed-in") throw new Error("Missing read guard");
   for (const { domain, level } of operationAccess[get].destinations) {
     for (const kind of scopeKinds) {
       const access = { is_ops: false, entries: [{ domain, level, enforcement: "ENFORCED", scope: { kind } }] } as AccessEffective;

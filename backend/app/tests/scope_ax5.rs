@@ -56,6 +56,8 @@ mod places;
 mod refusals;
 #[path = "support/http.rs"]
 mod support;
+#[path = "scope_ax5/team_leader.rs"]
+mod team_leader;
 #[allow(dead_code)]
 #[path = "../../crates/hr/adapter-postgres/tests/support/trail_queries.rs"]
 mod trail_queries;

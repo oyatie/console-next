@@ -154,7 +154,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.inspector.boundsRange": "하한 {min} · 상한 {max}", "settingsHub.inspector.boundsFloor": "법정 하한 {min}",
   "settingsHub.inspector.boundsCap": "법정 상한 {max}",
   "settingsHub.policy.impactSummary": "적용 대상 {affected, number}명 · 범위 밖 {outOfScope, number}명 · 불리 {disfavored, number}명",
-  "settingsHub.policy.workerConsentRequired": "근로자에게 불리한 취업규칙 변경에 해당할 수 있으므로 근로자 과반수 동의 절차를 확인했습니다",
+  "settingsHub.policy.workerConsentRequired": "근로자의 과반수로 조직된 노동조합(없으면 근로자의 과반수)의 동의를 받았습니다",
   "settingsHub.policy.problem.consent": "불리 변경 동의 절차를 확인하십시오.",
   "settingsHub.error.setting_scope_not_allowed": "이 설정은 선택한 하위 범위에서 재정의할 수 없습니다.",
   "settingsHub.error.setting_tenant_root_disallowed": "승인한 연장근로만 지급하는 기준은 법인 이하에서만 정할 수 있습니다.",

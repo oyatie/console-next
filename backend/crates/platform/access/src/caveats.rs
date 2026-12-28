@@ -24,6 +24,11 @@ pub fn caveats(domain: Domain, level: Level, kind: NodeKind) -> Vec<&'static str
         // Exit report and HR confirmation: people in scope; settlement and closing are
         // still by branch.
         (Domain::Exit, Level::Edit) => vec!["scope_people", "exit_settlement_branch"],
+        // A department grant corrects its people's hours; giving them a schedule asks for their
+        // workplace or legal entity.
+        (Domain::Attendance, Level::Edit) if kind == NodeKind::Department => {
+            vec!["workplace_records"]
+        }
         _ => Vec::new(),
     }
 }
@@ -44,5 +49,11 @@ mod tests {
             ["scope_people", "tenant_wide_bulk_appointment"]
         );
         assert!(caveats(Domain::Access, Level::Edit, NodeKind::Workplace).is_empty());
+        assert_eq!(
+            caveats(Domain::Attendance, Level::Edit, NodeKind::Department),
+            ["workplace_records"]
+        );
+        assert!(caveats(Domain::Attendance, Level::Edit, NodeKind::Workplace).is_empty());
+        assert!(caveats(Domain::Attendance, Level::Approve, NodeKind::Department).is_empty());
     }
 }

@@ -14,7 +14,7 @@ date is `""`.
 |---|---|
 | `DateField` | A date in a form: the label, the input, the calendar, and optionally quick picks, bounds with their reasons, and a weekend suggestion. |
 | `DateInput` | The input and the calendar alone, where something else owns the label: inside a [`Field`](field.md), in a table cell, in a filter row. |
-| `DateCalendar` | Nothing directly. `DateInput` loads it when the calendar is asked for, and nothing else imports it. |
+| `DateCalendar` | Nothing directly. `LazyCalendar` in `lazy-calendar.tsx` loads it when the calendar is asked for, for `DateInput` and for the picker of [`PeriodStepper`](period-stepper.md). |
 
 | Do not use it for | Use instead |
 |---|---|
@@ -149,8 +149,8 @@ window also passes it as `minReason` or `maxReason`, so a refused date still nam
 | Key | Where | What it does |
 |---|---|---|
 | Tab, Shift+Tab | The family | Each quick pick, the input and the calendar button are tab stops, in that order. Leaving the input reads what was typed. |
-| Typing | Input | Changes the text only. Nothing is read and `onChange` is not called. `onDraftChange`, when given, is called with the text. |
-| Enter | Input | Reads what was typed, as leaving the input does. It never submits the form: the default is prevented. Then the caller's `onKeyDown` runs. |
+| Typing | Input | Changes the text only. After a Tab, and after the first press where the date is shown with its weekday, it replaces the date that is there. Nothing is read and `onChange` is not called. `onDraftChange`, when given, is called with the text. |
+| Enter | Input | Reads what was typed, as leaving the input does. A refused text stays, marked and selected, so the next key replaces it. It never submits the form: the default is prevented. Then the caller's `onKeyDown` runs. |
 | Enter while the Korean input method is composing | Input | Left to the input method. Nothing is read, the key does not reach handlers further up, and the caller's `onKeyDown` is not called. |
 | Any other key | Input | Passed to the caller's `onKeyDown`. |
 | Enter, Space | Quick pick | Sets the date. Does nothing on a quick pick that cannot be used. |
@@ -251,6 +251,7 @@ What tests the family:
 | Test | Covers |
 |---|---|
 | `date-input.test.tsx` | When typed text is read, what is refused and with which message, `onInvalid`, `onDraftChange`, and that a calendar pick honours the bounds. |
+| `date-replace.browser.test.tsx` | In a browser: a date typed after a Tab or a press replaces the one that is there, in both display formats. |
 | `date-input.browser.test.tsx` | In a browser: the calendar's bounds and blocked days, arrow keys, Enter, and focus returning to the button. A `DateField` showing one error for refused text, at the height of the line it replaces at desktop width, and showing its error again when a form sets a date and then clears it. |
 | `days.test.ts` | Date arithmetic and how typed text is read. |
 | `date-gate.test.ts` | No native date input and no ad hoc locale date formatting in the web source; no ISO date written in a catalog message. |
@@ -350,7 +351,7 @@ phone rule of its own: in `date.module.css` the input's inline padding narrows t
 | `className` | no | `string` |  |  |
 | `disabled` | no | `boolean` |  |  |
 | `disabledDates` | no | `readonly string[]` | `[]` |  |
-| `displayFormat` | no | `"default" \| "short-weekday"` | `"default"` |  |
+| `displayFormat` | no | `"default" \| "short-weekday" \| "weekday"` | `"default"` | How the date reads while nobody types in it: as it is typed, or with its weekday, without the year ("short-weekday") or with it. |
 | `id` | no | `string` |  |  |
 | `inputRef` | no | `Ref<HTMLInputElement>` |  |  |
 | `label` | no | `string` |  |  |
@@ -383,6 +384,7 @@ phone rule of its own: in `date.module.css` the input's inline padding narrows t
 | `onPick` | yes | `(date: string) => void` |  |  |
 | `max` | no | `string` |  |  |
 | `min` | no | `string` |  |  |
+| `takesFocus` | no | `boolean` | `true` | `false` while a field above it has the keyboard. |
 | `value` | no | `string` |  |  |
 
 <!-- /ds:props -->

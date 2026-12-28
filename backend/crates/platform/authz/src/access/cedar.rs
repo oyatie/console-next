@@ -38,8 +38,8 @@ pub enum AccessEngineError {
 }
 
 pub use super::cedar_schema::{
-    BULK_APPOINTMENT, GO_LIVE_RECEIPT_READ, PRIVACY_REQUEST_INTAKE_READ, SETTINGS_RUNTIME_READ,
-    schema_source,
+    ATTENDANCE_READ, BULK_APPOINTMENT, GO_LIVE_RECEIPT_READ, PRIVACY_REQUEST_INTAKE_READ,
+    SETTINGS_RUNTIME_READ, schema_source,
 };
 
 const PLATFORM_POLICIES: [(&str, &str); 3] = [

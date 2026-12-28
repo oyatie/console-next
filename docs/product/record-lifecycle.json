@@ -6296,7 +6296,7 @@
     },
     "update": {
      "st": "by-design",
-     "why": "trg_attendance_month_closes_append_only; corrections are amendments"
+     "why": "trg_attendance_month_closes_append_only; a closed month changes through a period unlock"
     },
     "lifecycle": {
      "st": "gap",

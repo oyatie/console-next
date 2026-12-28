@@ -1,4 +1,4 @@
-x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "any", "engine": "cedar"}
+x-console-authz: {"permissions": ["attendance:view", "EmployeeDirectoryRead"], "scope": "any", "engine": "cedar"}
 tags: [attendance]
 operationId: readAttendancePersonMonth
 summary: One person's month (personal attendance card) — every day with its plan, entry, recognition and marks, and the entry history (provisional until closed)

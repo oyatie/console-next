@@ -423,6 +423,8 @@ test("Item 25 /audit log lookup and /audit/access-log monthly review workflow", 
   await page.getByRole("button", { name: t("composer.commit", { action: t("accessLog.review.noun"), verb: t("composer.verb.apply"), count: 0, unit: t("composer.unit.units") }) }).click();
   await expect(page.getByText(t("accessLog.review.startedReceipt"), { exact: true })).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: t("accessLog.review.recordFinding"), exact: true }).click();
+  await expect(page.getByText(t("common.failed.code.outcome_required"))).toBeVisible();
+  await page.getByRole("dialog").getByLabel(new RegExp(t("accessLog.review.outcomeInput"))).fill("Checked with the team lead");
   await page.getByRole("button", { name: t("composer.commit", { action: t("accessLog.review.noun"), verb: t("composer.verb.record"), count: 0, unit: t("composer.unit.units") }) }).click();
   await page.getByRole("dialog").getByRole("button", { name: t("accessLog.review.complete"), exact: true }).click();
   await page.getByRole("button", { name: t("composer.commit", { action: t("accessLog.review.noun"), verb: t("composer.verb.complete"), count: 0, unit: t("composer.unit.units") }) }).click();
@@ -592,7 +594,7 @@ test("AssignSubstitutionComposer works from /attendance?tab=day without ?wp= via
           to_minutes: 1080,
           covered_employee_id: firstEmp.employee_id,
           worker_employee_id: id(102),
-          reason_kind: "LEAVE",
+          reason_kind: String(assignedBody.reason_kind),
           status: "ACTIVE",
         },
       });
@@ -613,7 +615,12 @@ test("AssignSubstitutionComposer works from /attendance?tab=day without ?wp= via
   await page.getByRole("option", { name: new RegExp(saeonUniverse.statusSamples.onLeave.name) }).click();
   await dialog.getByLabel(new RegExp(t("attendance.sub.site"))).fill("HQ");
   await dialog.getByLabel(new RegExp(t("attendance.sub.role"))).fill("Shift");
+  await expect(dialog.getByText(t("attendance.sub.required"))).toBeVisible();
+  await dialog.getByRole("button", { name: new RegExp(t("attendance.sub.reasonKind")) }).click();
+  await page.getByRole("option", { name: t("reason.substitution.OTHER"), exact: true }).click();
+  await dialog.getByLabel(new RegExp(t("attendance.sub.reasonDetail"))).fill("Training");
   await dialog.getByRole("button", { name: t("composer.commit", { action: t("attendance.sub.noun"), verb: t("composer.verb.assign"), count: 0, unit: t("composer.unit.units") }) }).click();
   await expect.poll(() => assignedBody?.branch_id).toBe(hqId);
+  expect(assignedBody).toMatchObject({ reason_kind: "OTHER", reason_detail: "Training" });
   expect(fixture.unexpected).toEqual([]);
 });

@@ -3,15 +3,29 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 //! Attendance record reads commit one batched access log record before returning personal data.
 
+#[path = "support/go_live.rs"]
+mod go_live;
+#[allow(dead_code)] // Of its two helpers, only the second workplace is used here.
+#[path = "support/places.rs"]
+mod places;
+#[allow(dead_code)] // Only its record of statements is used here.
+#[path = "../../crates/hr/adapter-postgres/tests/support/trail_queries.rs"]
+mod queries;
 #[path = "support/http.rs"]
 mod support;
 #[path = "access_log_reads/support.rs"]
 mod transport;
 
+#[path = "attendance_records/close_without_lock.rs"]
+mod close_without_lock;
+#[path = "attendance_records/moved_month.rs"]
+mod moved_month;
 #[path = "attendance_access_log/org.rs"]
 mod org;
 #[path = "attendance_records/punch_identity.rs"]
 mod punch_identity;
+#[path = "attendance_records/substitution_reasons.rs"]
+mod substitution_reasons;
 
 use http::StatusCode;
 use serde_json::{Value, json};
