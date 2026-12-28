@@ -45,7 +45,7 @@ test.each([["Start", "Before", fmtDateShortWeekday], ["End", "Between", fmtDateI
   await element(input).toBeFocused();
   // A date that reads as it is typed keeps the browser's own caret.
   if (label === "Start") {
-    await element.poll(chosen).toBe("2027-01-08".length);
+    await element.poll(chosen).toBe(fmtDateInput("2027-01-08").length);
     await page.keyboard.type("2027-02-09");
     await out.focus();
     await element(input).toHaveValue(written("2027-02-09"));
