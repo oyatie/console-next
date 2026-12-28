@@ -4,12 +4,12 @@ use super::after_the_last_day::{ACTIVE, SESSIONS};
 use super::*;
 use console_hr_adapter_postgres::exits::types::CloseEmployeeExitCaseRequest;
 
-const ENDS: &str = "SELECT array_agg(COALESCE(valid_to, 'infinity')::text ORDER BY id) FROM access_grants WHERE account_id = $1";
+pub(crate) const ENDS: &str = "SELECT array_agg(COALESCE(valid_to, 'infinity')::text ORDER BY id) FROM access_grants WHERE account_id = $1";
 const GIVEN_BACK: &str = "SELECT count(*) FROM audit_events WHERE target_id = $1::text AND \
      action IN ('user.access.give_back', 'user.activate') AND after_snap ->> 'reason' = 'exit_taken_back'";
 
 impl World {
-    async fn take_back(&self, employee: Uuid) {
+    pub(crate) async fn take_back(&self, employee: Uuid) {
         let case: Uuid = self
             .scalar(
                 "SELECT id FROM employee_exit_cases WHERE employee_id = $1 ORDER BY created_at DESC LIMIT 1",
