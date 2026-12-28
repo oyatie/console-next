@@ -258,7 +258,10 @@ async fn replaying_deactivate_writes_no_second_transition_audit_row(owner_pool: 
         .await
         .unwrap();
     let shown = CURRENT_ORG
-        .scope(sae, store.get_user(UserId::from_uuid(user_id)))
+        .scope(
+            sae,
+            store.get_user(UserId::from_uuid(user_id), &BranchScope::All),
+        )
         .await
         .unwrap();
     assert!(shown.former_until.is_some(), "the card says until when");
