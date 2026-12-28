@@ -49,6 +49,7 @@ pub struct RegisterFactsQueryItem {
     /// The roster facts the bulk grid fills, as the personal-facts read gives them.
     pub nationality: Option<String>,
     pub residence_status: Option<String>,
+    pub residence_end_date: Option<String>,
     pub first_hire_date: Option<String>,
     pub leave_base_date: Option<String>,
     pub leave_settlement_basis: Option<String>,
@@ -127,6 +128,7 @@ impl HrService {
                        (to_jsonb(a) - '{org_id,id,employee_id,created_by,created_at}'::text[])::text \
                      END AS address, \
                      car.careers, pf.nationality, pf.residence_status, \
+                     to_char(pf.residence_end_date, 'YYYY-MM-DD') AS residence_end_date, \
                      to_char(pf.first_hire_date, 'YYYY-MM-DD') AS first_hire_date, \
                      to_char(pf.leave_base_date, 'YYYY-MM-DD') AS leave_base_date, \
                      pf.leave_settlement_basis, pf.work_arrangement, pf.qualifications::text AS qualifications, \
@@ -205,6 +207,7 @@ impl HrService {
                             .map(|d| RevealField::BirthDate.masked(&d.to_string())),
                         nationality: row.try_get("nationality")?,
                         residence_status: row.try_get("residence_status")?,
+                        residence_end_date: row.try_get("residence_end_date")?,
                         first_hire_date: row.try_get("first_hire_date")?,
                         leave_base_date: row.try_get("leave_base_date")?,
                         leave_settlement_basis: row.try_get("leave_settlement_basis")?,

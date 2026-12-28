@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use time::{Date, Month};
 
 /// The correction fields this module owns (`employee_corrections.field`).
-pub const PERSONAL_FIELDS: [&str; 15] = [
+pub const PERSONAL_FIELDS: [&str; 16] = [
     "name_hanja",
     "name_en",
     "nationality",
@@ -26,6 +26,7 @@ pub const PERSONAL_FIELDS: [&str; 15] = [
     "group_service_start_date",
     "bank_account_registered",
     "residence_status",
+    "residence_end_date",
     "first_hire_date",
     "leave_base_date",
     "leave_settlement_basis",

@@ -26,6 +26,7 @@ register, and the renewal horizon uses `hr.contract_soon_days`.
 | Identity confirmation | HrIdentity / identity_review | Personnel card |
 | Not placed in a department, one row for everybody | HrUnplaced / unplaced | Personnel card, or the roster filtered to them |
 | Contract ending in reminder window | HrContract / contract_renewal | Personnel card, renewal sheet (`j3-renewal.spec.ts`) |
+| Stay ending within 60 days, or over | HrResidence / residence_ending | Personnel card, end date of the stay |
 | Pending insurance filing | HrInsurance / insurance_filing | Statutory filing panel |
 | Unlock needing a second person | PeriodUnlock / period_unlock | Period lock, selected request (`period-unlock-approve.spec.ts`, live arrival / reject / approve) |
 | Unconfirmed own grant | GrantNotice / grant_notice | Inline notice confirmation (`period-unlock-approve.spec.ts`, disclosure / confirmation) |

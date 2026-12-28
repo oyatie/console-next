@@ -31,7 +31,8 @@ impl ActionInboxSourcePort for Raw<'_> {
                 ActionInboxSource::Governance => sources.governance_page(query).await,
                 ActionInboxSource::HrIdentity
                 | ActionInboxSource::HrUnplaced
-                | ActionInboxSource::HrContract => {
+                | ActionInboxSource::HrContract
+                | ActionInboxSource::HrResidence => {
                     sources::hr_followups::page(&sources.pool, &sources.principal, source, query)
                         .await
                 }
