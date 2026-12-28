@@ -35,6 +35,8 @@ const listened = new WeakSet<HTMLElement>();
 // A write with no entry (made while the router's location is already another page's) keeps the entry it had.
 const remember = (key: string, q: string, patch: Partial<NonNullable<typeof memory>>) => void (memory = { ...(memory?.key === key ? memory : { key, q, top: 0, row: null }), ...patch, entry: patch.entry ?? memory?.entry });
 
+const own = (sel: Selection) => (sel.kind === "ids" && sel.ids.size > 0 ? { by: signedInAccount(), picked: sel } : undefined);
+
 /** URL, reads, commands and restoration shared by the roster screen. */
 export function useRosterScreen() {
   const contractWindow = useQuery(rosterWindowQuery);
@@ -66,11 +68,12 @@ export function useRosterScreen() {
   const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
   // The people picked by hand come back with the filters, for the same account, unless a bulk command has just
   // recorded them. A select-all is not kept: the letter, types and date it was taken under are not in the key.
-  // Those a workspace was opened on come back on every way, a select-all as the people it was then.
-  const [sel, setPicked] = useState<Selection>(() => (bulkReceipt.peek() ? NO_SELECTION : bulkSelection.ticks() ?? (back?.sel && back.sel.by === signedInAccount() ? back.sel.picked : NO_SELECTION)));
+  // Those a workspace was opened on come back from it (bulkSelection.ticks), a select-all as the people it was then.
+  const href = useLocation({ select: (l) => l.href });
+  const [sel, setPicked] = useState<Selection>(() => (bulkReceipt.peek() ? NO_SELECTION : bulkSelection.ticks(href, back?.sel && back.sel.by === signedInAccount() ? back.sel.picked : NO_SELECTION)));
   const setSel = (next: Selection) => {
     bulkSelection.release();
-    remember(key, q, { entry, sel: next.kind === "ids" && next.ids.size > 0 ? { by: signedInAccount(), picked: next } : undefined });
+    remember(key, q, { entry, sel: own(next) });
     setPicked(next);
   };
   // Taken once the roster has mounted: a render thrown away before then must still find it.
@@ -106,8 +109,9 @@ export function useRosterScreen() {
     !contractWindow.isPending,
   );
   const view = useRosterColumns();
-  // The memory always describes the current filters (a new filter starts at the top).
-  useEffect(() => remember(key, q, { entry, q }), [key, q, entry]);
+  // The memory always describes the current filters (a new filter starts at the top) and the people ticked in this visit,
+  // not in an earlier one to the same address.
+  useEffect(() => remember(key, q, { entry, q, sel: own(sel) }), [key, q, entry, sel]);
 
   const setEmpTypes = (next: SetStateAction<Set<EmpType>>) => {
     if (sel.kind === "all") setSel(NO_SELECTION);

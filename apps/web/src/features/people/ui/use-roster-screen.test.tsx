@@ -9,7 +9,7 @@ import { useRosterScreen } from "./use-roster-screen";
 const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false, path: "/people", entry: "entry-1", roster: { rows: [] as unknown[], total: 0 as number | undefined, loading: false } }));
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate, useMatch: ({ select }: { select: (m: { pathname: string }) => unknown }) => select({ pathname: "/people" }) }),
-  useLocation: ({ select }: { select: (l: { pathname: string; state: { __TSR_key: string } }) => unknown }) => select({ pathname: state.path, state: { __TSR_key: state.entry } }),
+  useLocation: ({ select }: { select: (l: { pathname: string; href: string; state: { __TSR_key: string } }) => unknown }) => select({ pathname: state.path, href: [state.path, new URLSearchParams(state.search)].filter(String).join("?"), state: { __TSR_key: state.entry } }),
 }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, isError: state.windowFailed, isPending: false }) }));
 vi.mock("../../../lib/react/announce", () => ({ focusSoon: vi.fn() }));
@@ -54,34 +54,21 @@ test("the people picked in the list are still picked after a record is opened an
   expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
 });
 
-test("people a bulk workspace was opened on stay picked on every way back, until something is saved for them", () => {
+test("the people a bulk workspace was opened on are picked again in the list it was opened from, until the picks change there", () => {
   const picked = { kind: "ids" as const, ids: new Set(["p-1", "p-2"]) };
   render().setSel(picked);
-  bulkSelection.hand(new Map([["p-1", "Kim"], ["p-2", "Lee"]]));
-  // Back, and the list opened anew from the workspace: another history entry, and none of the filters it was left with.
+  bulkSelection.hand(new Map([["p-1", "Kim"], ["p-2", "Lee"]]), picked, { state: { location: { href: "/people", search: {} } }, subscribe: () => () => {} } as never);
+  // Cancel is another history entry; another filter is another list.
+  state.entry = "entry-2";
   expect(render().sel).toEqual(picked);
-  Object.assign(state, { entry: "entry-2", search: { status: "EXITED" } });
-  expect(render().sel).toEqual(picked);
-  // Taken out of the workspace, a person is not picked in the list either.
-  bulkSelection.drop("p-2");
-  expect(render().sel).toEqual({ kind: "ids", ids: new Set(["p-1"]) });
-  // Saved: nobody is, not even on the page they were picked on.
-  bulkSelection.spend();
+  state.search = { status: "EXITED" };
   expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
-  Object.assign(state, { entry: "entry-1", search: {} });
-  expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
-});
-
-test("another pick in the list takes the place of the people a workspace was opened on", () => {
-  bulkSelection.hand(new Map([["p-1", "Kim"]]));
-  const next = { kind: "ids" as const, ids: new Set(["p-1", "p-3"]) };
+  state.search = {};
+  const next = { kind: "ids" as const, ids: new Set(["p-3"]) };
   render().setSel(next);
   expect(render().sel).toEqual(next);
+  // An exit was reported for them, or they were unticked: the list opens with nobody.
   render().setSel({ kind: "ids", ids: new Set() });
-  expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
-  // Nor do people picked elsewhere, for what they are missing, become the list's.
-  bulkSelection.hand(new Map([["p-1", "Kim"]]));
-  bulkSelection.set(new Map([["p-9", "Park"]]));
   expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
 });
 

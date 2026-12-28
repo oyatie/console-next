@@ -40,6 +40,7 @@ export const koRoster: Record<keyof typeof enRoster, string> = {
   "roster.bulk.resolving": "대상 확인 중",
   "roster.selection.inView": "지금 보이는 목록에 {count, number}명",
   "roster.selection.dropHidden": "보이지 않는 {count, number}명 제외",
+  "roster.selection.unseen": "{named, plural, =0 {화면에 없는 사람 {more, number}명} other {화면에 없는 사람: {names}{more, plural, =0 {} other { 외 #명}}}}",
   "roster.changed": "목록이 바뀌었습니다 · 새로 고침",
   "roster.panel.close": "직원 상세 닫기",
   "roster.panel.unit": "소속 부서 상세",
