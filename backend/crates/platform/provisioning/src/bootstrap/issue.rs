@@ -3,7 +3,8 @@ use crate::{
     hash_conditional_otp, issue_bootstrap_if_needed_tx,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
-use console_platform_authz::custom_role_features_tx;
+use console_platform_auth::lock_account_tx;
+use console_platform_authz::{access::reopen_for_rehire_tx, custom_role_features_tx};
 use console_platform_db::with_audits;
 use sqlx::{PgPool, Postgres, Transaction};
 use time::{Duration, OffsetDateTime};
@@ -94,7 +95,8 @@ impl BootstrapCredentialStore {
         Ok((issue, vec![event]))
     }
 
-    /// A first sign-in code that lives as long as its account allows ([`code_rule_tx`]).
+    /// A first sign-in code that lives as long as its account allows ([`code_rule_tx`]). Somebody hired again gets the
+    /// login of the time before back with it, unless somebody has blocked that one.
     pub async fn issue_first_sign_in_tx(
         &self,
         tx: &mut Transaction<'_, Postgres>,
@@ -106,13 +108,22 @@ impl BootstrapCredentialStore {
     ) -> Result<(BootstrapCredentialIssue, Vec<AuditEvent>), ProvisioningError> {
         let life = life.into();
         // The issue below takes the same lock: no role can arrive between the look and the code.
-        crate::require_active_account_tx(tx, org, user_id).await?;
+        let active = (lock_account_tx(tx, org, user_id).await?)
+            .ok_or(ProvisioningError::InvalidBootstrapCredential)?;
         let starts_at = life.starts_at.filter(|start| *start > now);
         let from = starts_at.unwrap_or(now);
         let (ttl, asks_birth_date) = code_rule_tx(tx, user_id, org, from, life.otherwise).await?;
-        let (mut issue, events) = self
+        let mut events = Vec::new();
+        if !active {
+            events = reopen_for_rehire_tx(tx, org, user_id, actor, now).await?;
+            if events.is_empty() {
+                return Err(ProvisioningError::InvalidBootstrapCredential);
+            }
+        }
+        let (mut issue, issued) = self
             .issue_for_zero_credential_user_tx(tx, actor, user_id, org, now, ttl + (from - now))
             .await?;
+        events.extend(issued);
         if asks_birth_date || starts_at.is_some() {
             let key = self.resolve_hmac_key()?;
             condition_code_tx(tx, &key, &mut issue, asks_birth_date, starts_at).await?;

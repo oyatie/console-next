@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use console_identity_adapter_postgres::PgOrgError;
 use console_identity_adapter_postgres::sign_in_id::parse_login;
 use console_identity_adapter_postgres::users::create::create_user_in_tx;
 use console_identity_application::CreateUserCommand;
@@ -90,8 +91,10 @@ impl Person {
             None => Some("NOT_FOUND"),
             Some("EXITED") => Some("LEFT"),
             Some("PRE_HIRE") if self.starts_at.is_none() => Some("NOT_STARTED"),
+            // A closed login keeps its passkeys while it opens the leaver's own papers. Without a role it gets a code,
+            // which opens it again unless somebody has blocked it.
+            _ if !self.active => self.has_access.then_some("STOPPED"),
             _ if self.signed_in_at.is_some() => Some("SIGNED_IN"),
-            _ if !self.active => Some("STOPPED"),
             _ if self.has_access => Some("HAS_ACCESS"),
             _ if self.code_issued_at.is_some_and(kept) => Some("HAS_CODE"),
             _ => None,
@@ -175,9 +178,17 @@ pub async fn create(
                             trace: TraceContext::generate(),
                             occurred_at: now,
                         };
-                        let (user, event) = create_user_in_tx(tx, org, &command)
-                            .await
-                            .map_err(map_org_err)?;
+                        let (user, event) = match create_user_in_tx(tx, org, &command).await {
+                            Ok(made) => made,
+                            // The last working day is over and the exit not carried out yet.
+                            Err(PgOrgError::Domain(why))
+                                if why.code == Some("account_link.refuse.employee_left") =>
+                            {
+                                left_out.push(skip("LEFT"));
+                                continue;
+                            }
+                            Err(error) => return Err(map_org_err(error)),
+                        };
                         events.push(event);
                         *user.id.as_uuid()
                     }
@@ -197,7 +208,7 @@ pub async fn create(
                     .await
                 {
                     Ok(issue) => issue,
-                    // Signed in or stopped since they were read above.
+                    // Signed in since they were read above, or blocked by somebody.
                     Err(ProvisioningError::UserAlreadyHasPasskey) => {
                         left_out.push(skip("SIGNED_IN"));
                         continue;
@@ -275,8 +286,8 @@ async fn people(
     .fetch_all(tx.as_mut())
     .await?;
     for person in &mut people {
-        if let (Some(account), None, false) =
-            (person.account, person.signed_in_at, person.has_access)
+        if let (Some(account), false) = (person.account, person.has_access)
+            && (person.signed_in_at.is_none() || !person.active)
         {
             person.has_access = !custom_role_features_tx(tx, OrgId::from_uuid(org), account)
                 .await?

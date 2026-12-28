@@ -282,5 +282,7 @@ async fn a_thousand_people_fit_one_request(pool: PgPool) {
 
 #[path = "employee_login_codes.rs"]
 mod codes;
+#[path = "employee_login_hired_again.rs"]
+mod hired_again;
 #[path = "employee_login_older_role.rs"]
 mod older_role;

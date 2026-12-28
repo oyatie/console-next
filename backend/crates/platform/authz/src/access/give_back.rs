@@ -6,7 +6,7 @@ use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::exit::user_event;
+use super::exit::{sweep_credentials_tx, user_event};
 
 fn db(err: sqlx::Error) -> KernelError {
     KernelError::internal(format!("access could not be given back: {err}"))
@@ -75,7 +75,8 @@ pub async fn ops_holding_ended_tx(
 }
 
 /// Give back what the exit confirmed at `confirmed_at` ended for the person behind `employee`, also when another job of
-/// theirs carries the login: its roles get the end they had before, and a login it closed opens again. The passkeys are gone, so the person signs in anew with a new code.
+/// theirs carries the login: its roles get the end they had before, and a login it closed opens again. Passkeys that the
+/// exit deleted stay gone: then the person needs a new code.
 /// The ops account does not come back by itself: another holder names its holders.
 ///
 /// # Errors
@@ -106,6 +107,46 @@ pub async fn give_back_access(
     Ok(events)
 }
 
+/// Opens the login of somebody hired again, if an exit closed it and nobody has blocked it. Nothing else of the time
+/// before comes back: no role, and its passkeys and sessions end. Without an event the login stays closed.
+///
+/// # Errors
+/// A query failure; the caller rolls back.
+pub async fn reopen_for_rehire_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    account: Uuid,
+    actor: Option<UserId>,
+    now: Timestamp,
+) -> Result<Vec<AuditEvent>, KernelError> {
+    if !open_again(tx, org, account, Timestamp::UNIX_EPOCH).await? {
+        return Ok(Vec::new());
+    }
+    let (user, trace) = (UserId::from_uuid(account), TraceContext::generate());
+    let sweep = sweep_credentials_tx(tx, org, actor, user, &trace, now, "hired_again").await?;
+    let opened = user_event("user.activate", actor, user, &trace, now, org)?.with_snapshots(
+        Some(json!({ "is_active": false })),
+        Some(json!({ "is_active": true, "reason": "hired_again" })),
+    );
+    Ok(vec![opened, sweep.credential_event, sweep.session_event])
+}
+
+async fn open_again(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    account: Uuid,
+    since: Timestamp,
+) -> Result<bool, KernelError> {
+    let opened = sqlx::query(OPEN_AGAIN)
+        .bind(org.as_uuid())
+        .bind(account)
+        .bind(since)
+        .execute(tx.as_mut())
+        .await
+        .map_err(db)?;
+    Ok(opened.rows_affected() > 0)
+}
+
 async fn open_account(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -122,15 +163,7 @@ async fn open_account(
         .fetch_all(tx.as_mut())
         .await
         .map_err(db)?;
-    let opened = sqlx::query(OPEN_AGAIN)
-        .bind(org.as_uuid())
-        .bind(account)
-        .bind(since)
-        .execute(tx.as_mut())
-        .await
-        .map_err(db)?
-        .rows_affected()
-        > 0;
+    let opened = open_again(tx, org, account, since).await?;
     let user = UserId::from_uuid(account);
     let trace = TraceContext::generate();
     let mut events = Vec::new();
