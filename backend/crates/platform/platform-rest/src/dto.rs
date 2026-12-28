@@ -17,6 +17,8 @@ pub(crate) struct OrgResponse {
     erase_notice: Option<String>,
     #[serde(with = "time::serde::rfc3339::option")]
     erase_notice_since: Option<OffsetDateTime>,
+    audit_rows_late_days: Option<i32>,
+    audit_rows_days_left: Option<i32>,
     lifecycle: String,
     code_issued_count: i64,
     passkey_registered_count: i64,
@@ -45,6 +47,8 @@ impl From<OrganizationSummary> for OrgResponse {
             removal_refusal: o.removal_refusal,
             erase_notice: o.erase_notice,
             erase_notice_since: o.erase_notice_since,
+            audit_rows_late_days: o.audit_rows_late_days,
+            audit_rows_days_left: o.audit_rows_days_left,
             lifecycle: o.lifecycle,
             code_issued_count: o.code_issued_count,
             passkey_registered_count: o.passkey_registered_count,

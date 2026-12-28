@@ -254,7 +254,7 @@ function TenantsConsolePage({
         label: erased.name,
         title: erased.name,
         onClose: dismiss,
-        children: <ErasedTenant at={erased.at} />,
+        children: <ErasedTenant at={erased.at} auditRowsUntil={erased.auditRowsUntil} />,
       } : selected ? {
         id: selected.id,
         label: selected.name,

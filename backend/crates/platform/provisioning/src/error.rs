@@ -51,7 +51,10 @@ pub enum ProvisioningError {
     NotFound(String),
 
     #[error("tenant_erased")]
-    TenantErased(time::OffsetDateTime),
+    TenantErased {
+        erased_at: time::OffsetDateTime,
+        audit_rows_until: Option<time::OffsetDateTime>,
+    },
 
     #[error("conflict: {0}")]
     Conflict(String),

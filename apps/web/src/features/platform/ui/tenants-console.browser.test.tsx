@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { expect as element, type Locator, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { browserEngine, browserTestOptimizeDeps, settleFonts, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { AT, failure, id } from "../../../../../../e2e/mock/fixtures";
 import { MAX_RETRY_AFTER_MS } from "../../../lib/react/query-defaults";
@@ -341,7 +341,7 @@ test("a customer erased while its record is open says so, with the date and the 
   let gone = false, listed = [org("ARCHIVED"), other];
   await page.route("**/api/platform/orgs/*/ops-recovery", route => route.fulfill({ json: RECOVERY }));
   await page.route("**/api/platform/orgs/*/erase", route => route.fulfill(gone
-    ? { status: 404, json: { error: { ...failure("tenant_erased").error, details: { erased_at: AT } } } }
+    ? { status: 404, json: { error: { ...failure("tenant_erased").error, details: { erased_at: AT, audit_rows_until: "2029-12-27T15:00:00Z" } } } }
     : { json: erased("ARCHIVED") }));
   const list = await platform(() => ({ json: listed }), `/platform?sel=${id(5000)}`);
   list.hold.resolve();
@@ -352,6 +352,7 @@ test("a customer erased while its record is open says so, with the date and the 
   const said = async () => {
     await element(record.getByRole("status")).toContainText(t("tenants.erased.done"));
     await element(record.getByRole("status")).toContainText(fmtDateTime(AT));
+    await element(record.getByRole("status")).toContainText(t("tenants.auditRows.until", { at: fmtDate("2029-12-27T15:00:00Z") }));
     await element(record.getByRole("alert")).toHaveCount(0);
     await element(record.getByRole("button", { name: t("tenants.remove.force", { org: "Synthetic customer" }), exact: true })).toHaveCount(0);
   };

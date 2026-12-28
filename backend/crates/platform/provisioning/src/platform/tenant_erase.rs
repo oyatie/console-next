@@ -73,8 +73,18 @@ async fn company(
         found => return found,
     };
     arm(tx, OrgId::platform()).await?;
-    let erased_at = request(tx, org).await?.and_then(|r| r.erased_at);
-    Err(erased_at.map_or(missing, ProvisioningError::TenantErased))
+    let Some(erased_at) = request(tx, org).await?.and_then(|r| r.erased_at) else {
+        return Err(missing);
+    };
+    let audit_rows_until = sqlx::query_scalar("SELECT audit_rows_kept_until($1,$2)")
+        .bind(org)
+        .bind(erased_at)
+        .fetch_one(tx.as_mut())
+        .await?;
+    Err(ProvisioningError::TenantErased {
+        erased_at,
+        audit_rows_until,
+    })
 }
 impl PlatformProvisioner {
     pub async fn read_tenant_erase(

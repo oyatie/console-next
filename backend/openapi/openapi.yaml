@@ -56583,6 +56583,10 @@ components:
                   type: string
                   format: date-time
                   description: When the customer's data was erased, present on a tenant_erased refusal.
+                audit_rows_until:
+                  type: string
+                  format: date-time
+                  description: When the last of its audit rows loses its names, present on a tenant_erased refusal.
             code:
               type: string
             message:
@@ -70053,6 +70057,14 @@ components:
         erase_notice_since:
           type: [string, 'null']
           format: date-time
+        audit_rows_late_days:
+          type: [integer, 'null']
+          format: int32
+          description: Days the oldest audit row past its retention has been waiting to be emptied, when more than two.
+        audit_rows_days_left:
+          type: [integer, 'null']
+          format: int32
+          description: Days the daily job still needs for this customer, with audit_rows_late_days.
         lifecycle:
           type: string
           enum: [OPENED, CODE_ISSUED, ENROLLED, SETUP, OPERATING]

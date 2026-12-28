@@ -228,6 +228,12 @@ async fn a_window_left_open_learns_when_its_company_was_erased(owner: PgPool) {
         OffsetDateTime::parse(told, &time::format_description::well_known::Rfc3339).unwrap(),
         erased_at
     );
+    // Its access record is kept for two years, everything else for three.
+    let until = body["error"]["details"]["audit_rows_until"]
+        .as_str()
+        .unwrap();
+    assert_eq!(until[..4], (erased_at.year() + 3).to_string());
+    assert_eq!(until[4..19], told[4..19]);
     // What the same window asks beside it is no failure of ours either.
     let (status, body) = read(format!("/api/platform/orgs/{org}/ops-recovery")).await;
     assert!(!status.is_server_error(), "{body}");
