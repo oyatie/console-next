@@ -104,4 +104,17 @@ async fn a_certificate_states_the_pay_only_with_the_payroll_right(pool: PgPool) 
             "{out}"
         );
     }
+
+    // Asked again under the same key, the paper answers like the first time.
+    let uri = "/api/v1/hr/certificate-settings";
+    let numbers = json!({ "legal_entity_id": p.w.le_a, "prefix": "CERT", "width": 6,
+                          "seal_text": "Chief Executive", "expected_version": 0 });
+    let (status, out) = p.w.ops.call("PUT", uri, Some(numbers)).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let uri = "/api/v1/hr/certificates";
+    let (status, first) = p.payroll.call("POST", uri, Some(issue.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert!(first["snapshot"].get("wage").is_some(), "{first}");
+    let (_, again) = p.payroll.retry("POST", uri, Some(issue)).await;
+    assert_eq!(again["snapshot"], first["snapshot"], "{again}");
 }

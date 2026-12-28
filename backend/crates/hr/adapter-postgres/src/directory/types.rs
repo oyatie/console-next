@@ -220,6 +220,10 @@ pub struct EmployeeDetailResponse {
     /// person (an import without an employment type). Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phone_e164: Option<String>,
+    /// Whether the reader may state a pay for this person: none is recorded yet, or they hold the
+    /// payroll right. Absent for a caller without `employee_directory_manage`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pay_editable: Option<bool>,
     /// Lifecycle events recordable now (empty once EXITED, and for callers
     /// without `employee_directory_manage`). Exits are not listed: they go
     /// through `/api/v1/hr/exit-cases`.
@@ -288,6 +292,7 @@ impl EmployeeDetailResponse {
             employment.base_pay = None;
         }
         self.phone_e164 = None;
+        self.pay_editable = None;
         self.allowed_events.clear();
         self.allowed_scheduled_events.clear();
         self.warnings

@@ -272,6 +272,7 @@ test.each([
   ["contract_renewal", "employee", "/people/record?act=CONTRACT_RENEWAL"],
   ["contract_pay", "employee", "/people/record#s3"],
   ["contract_pay", "payroll_employee", "/payroll/employees/record"],
+  ["contract_pay", "access_grants", "/access/grants"],
   ["hr_request", "change_request", "/people/requests?sel=record"],
   ["hr_exit_confirm", "exit_case", "/people/exits/record?act=confirm_exit"],
   ["hr_exit_confirm_hq", "exit_case", "/people/exits/record?act=confirm_exit_hq"],

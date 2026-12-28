@@ -59,7 +59,7 @@ export const koFacts: Record<keyof typeof enFacts, string> = {
   "facts.contract.start": "계약 시작일",
   "facts.contract.end": "계약 종료일",
   "facts.contract.wage": "임금",
-  "facts.contract.wage.kept": "근로시간이 같으면 현재 임금 유지",
+  "facts.contract.wage.kept": "시급은 유지, 그 밖의 임금은 근로시간이 같으면 유지",
   "facts.contract.unit": "임금 단위",
   "facts.contract.hours": "주 소정근로시간",
   "facts.contract.hours.unit": "시간",

@@ -42882,7 +42882,7 @@ components:
         One server-ordered canonical source-object reference for an action-inbox
         item. Clients resolve only explicitly registered kind/id pairs; current
         registered kinds include approval_run, work_order, support_ticket, dispatch_offer,
-        payroll_employee (a person's pay page), and people_review (id: unplaced or register, the people a counted row stands for).
+        payroll_employee (a person's pay page), access_grants (where a right is given; id: the person it is missing for), and people_review (id: unplaced or register, the people a counted row stands for).
         Unknown kinds remain valid for forward compatibility and MUST stay inert
         until a client registry adds support. Clients MUST NOT accept a server URL
         or infer a destination from the enclosing item kind, item id, label, or a
@@ -52048,6 +52048,11 @@ components:
           description: With no employment profile (an import without an employment type), the reveal mask of the phone kept
             on the person; only POST /api/v1/employees/{id}/reveal returns the number. Absent when employment or
             pending_employment carries the phone, when none is recorded, and for callers without employee_directory_manage.
+        pay_editable:
+          type: boolean
+          description: Whether the caller may state a pay for this person, none being recorded yet or with
+            payroll_run_manage over them. False means that any pay sent for them is refused (pay_right_required).
+            Absent for callers without employee_directory_manage.
         allowed_events:
           type: array
           description: Lifecycle events the server accepts for this employee right now, computed by the same state rules

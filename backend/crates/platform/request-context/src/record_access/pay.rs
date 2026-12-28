@@ -33,19 +33,30 @@ pub(super) async fn mask(
     if !states_pay(result) {
         return;
     }
-    let people: Vec<Uuid> = (touched.as_array().into_iter().flatten())
-        .filter(|item| item["type"] == "employee")
-        .map(|item| &item["id"])
-        .chain(result.get("employee_id"))
-        .filter_map(|id| Uuid::parse_str(id.as_str()?).ok())
-        .collect();
-    let open = match reader {
-        Some(PayReader(may_read)) if !people.is_empty() => may_read(pool, p, people).await,
+    let open = match (reader, about(touched, result)) {
+        (Some(PayReader(may_read)), Some(people)) => may_read(pool, p, people).await,
         _ => false,
     };
     if !open {
         take_out(result);
     }
+}
+
+/// The people an answer names a pay of: those written to, the one it is about, and one for each line of a
+/// payroll run. `None` where a pay belongs to nobody known.
+fn about(touched: &Value, result: &Value) -> Option<Vec<Uuid>> {
+    let id = |value: &Value| Uuid::parse_str(value.as_str()?).ok();
+    let mut people: Vec<Uuid> = (touched.as_array().into_iter().flatten())
+        .filter(|item| item["type"] == "employee")
+        .map(|item| &item["id"])
+        .chain(result.get("employee_id"))
+        .filter_map(id)
+        .collect();
+    let lines = result["lines"].as_array().into_iter().flatten();
+    for line in lines.filter(|line| states_pay(line)) {
+        people.push(id(&line["employee_id"])?);
+    }
+    (!people.is_empty()).then_some(people)
 }
 
 fn stated(fields: &Map<String, Value>) -> bool {
@@ -123,6 +134,24 @@ mod tests {
                 "snapshot": { "name": "Employee one", "pay_withheld": true },
             })
         );
+    }
+
+    #[test]
+    fn the_lines_of_a_payroll_run_say_whose_pay_they_state() {
+        let [one, two] = [1, 2].map(Uuid::from_u128);
+        let run = json!([{ "type": "payroll_run", "id": Uuid::from_u128(9) }]);
+        let line = |who: Option<Uuid>, won: Option<i64>| json!({ "employee_id": who, "base_pay_won": won });
+        let lines = |lines: &[Value]| about(&run, &json!({ "lines": lines }));
+        let first = line(Some(one), Some(3_100_000));
+        let second = line(Some(two), Some(2_900_000));
+        assert_eq!(lines(&[first.clone(), second]), Some(vec![one, two]));
+        assert_eq!(
+            lines(&[first.clone(), line(None, None)]),
+            Some(vec![one]),
+            "a line without a pay"
+        );
+        assert_eq!(lines(&[first, line(None, Some(2_900_000))]), None, "whose?");
+        assert_eq!(lines(&[]), None);
     }
 
     #[test]

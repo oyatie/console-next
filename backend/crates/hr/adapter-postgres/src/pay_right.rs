@@ -143,7 +143,8 @@ impl HrService {
         with_org_conn::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let companies: Vec<Uuid> = sqlx::query_scalar(
-                    "SELECT DISTINCT legal_entity_id FROM pay_groups WHERE org_id = $1 AND sensitive",
+                    "SELECT DISTINCT legal_entity_id FROM pay_groups \
+                      WHERE org_id = $1 AND COALESCE(sensitive, TRUE)",
                 )
                 .bind(org.as_uuid())
                 .fetch_all(tx.as_mut())
@@ -158,8 +159,11 @@ impl HrService {
                         .await
                         .map_err(HrError::from_kernel)?;
                     for (company, count) in &mut deciders {
-                        *count +=
-                            u64::from(reaches_sensitive(&facts, Feature::PayrollRunManage, *company)?);
+                        *count += u64::from(reaches_sensitive(
+                            &facts,
+                            Feature::PayrollRunManage,
+                            *company,
+                        )?);
                     }
                 }
                 Ok(deciders)

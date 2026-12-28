@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::authz::{HrReach, hr_reach, people_in_reach};
 use crate::clock::today_kst;
+use crate::own_record::{other_holders, own_records_refused};
 use crate::pay_right::pay_changeable;
 use crate::{HrError, HrService};
 
@@ -16,13 +17,24 @@ pub struct ContractWithoutWage {
     pub employee_id: Uuid,
     pub name: String,
     pub created_at: OffsetDateTime,
+    pub step: PayStep,
+}
+
+/// What brings the wage onto the contract.
+#[derive(Clone, Copy)]
+pub enum PayStep {
     /// The reader keeps this person's staff record, so the contract itself is theirs to complete.
-    pub keeps_record: bool,
+    Contract,
+    /// Without the staff record right the wage is set on the payroll side.
+    Payroll,
+    /// It is the reader's own contract and nobody else may set its wage: they give somebody the right.
+    GiveRight,
 }
 
 impl HrService {
     /// The live contracts without a wage whose pay `principal` may set, oldest first. One is done as soon as
-    /// its correction, or payroll's own wage record from its start on, states an amount.
+    /// its correction, or payroll's own wage record from its start on, states an amount. Nobody is asked for
+    /// their own wage, except a sole administrator.
     // shortcut: a payroll right for one place without the staff record right has no page to set a wage on,
     // so nothing is listed for it; list it once payroll's page takes a scoped right.
     pub async fn contracts_without_a_wage(
@@ -67,19 +79,36 @@ impl HrService {
                     Some(reach) => people_in_reach(tx, reach, &people).await?,
                     None => Vec::new(),
                 };
-                Ok(open
-                    .into_iter()
-                    .filter(|(_, person, ..)| {
-                        changeable.contains(person) && (pay == HrReach::All || kept.contains(person))
-                    })
-                    .map(|(contract_id, employee_id, name, created_at)| ContractWithoutWage {
+                let (org, me) = (principal.org_id, principal.user_id);
+                let own =
+                    own_records_refused(tx, org, me, &people, Feature::EmployeeDirectoryManage).await?;
+                let mut rows = Vec::new();
+                for (contract_id, employee_id, name, created_at) in open {
+                    let step = if !changeable.contains(&employee_id) {
+                        continue;
+                    } else if own.contains(&employee_id) {
+                        let others =
+                            other_holders(tx, org, me, employee_id, Feature::PayrollRunManage).await?;
+                        if others > 0 || !principal.is_tenant_ops {
+                            continue;
+                        }
+                        PayStep::GiveRight
+                    } else if kept.contains(&employee_id) {
+                        PayStep::Contract
+                    } else if pay == HrReach::All {
+                        PayStep::Payroll
+                    } else {
+                        continue;
+                    };
+                    rows.push(ContractWithoutWage {
                         contract_id,
                         employee_id,
                         name,
                         created_at,
-                        keeps_record: kept.contains(&employee_id),
-                    })
-                    .collect())
+                        step,
+                    });
+                }
+                Ok(rows)
             })
         })
         .await

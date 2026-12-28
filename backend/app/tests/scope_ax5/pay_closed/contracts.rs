@@ -104,6 +104,61 @@ async fn a_contract_without_a_wage_waits_for_the_payroll_holder(pool: PgPool) {
     assert_eq!(p.wages_to_set(&p.payroll).await, Vec::<Value>::new());
 }
 
+/// Nobody is asked to set their own wage, which only a sole administrator may do.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_wage_of_ones_own_contract_waits_for_somebody_else(pool: PgPool) {
+    let p = paid(pool).await;
+    let uri = format!("/api/v1/employees/{}/contracts", p.w.a2);
+    let (status, out) =
+        p.hr.call("POST", &uri, Some(next("2026-01-02", None, 1200)))
+            .await;
+    assert_eq!(status, StatusCode::CREATED, "{out}");
+    assert_eq!(out["pay_undetermined"], true, "{out}");
+    // rls-arming: ok owner links the one staff record to another account.
+    let is_a2 = async |reader: &Ctx| {
+        sqlx::query("UPDATE users SET employee_id = NULL WHERE employee_id = $1::uuid")
+            .bind(&p.w.a2)
+            .execute(&p.w.pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE users SET employee_id = $2::uuid WHERE id = $1")
+            .bind(reader.user.as_uuid())
+            .bind(&p.w.a2)
+            .execute(&p.w.pool)
+            .await
+            .unwrap();
+    };
+    let asked = async |reader: &Ctx| {
+        let lines = p.wages_to_set(reader).await;
+        lines.first().map(|line| line["links"][0]["kind"].clone())
+    };
+    let contract = Some(json!("employee"));
+    assert_eq!(asked(&p.payroll).await, contract);
+    is_a2(&p.payroll).await;
+    assert_eq!(asked(&p.payroll).await, None);
+    assert_eq!(asked(&p.w.ops).await, contract, "somebody else who may");
+    is_a2(&p.w.ops).await;
+    assert_eq!(asked(&p.w.ops).await, None);
+    assert_eq!(asked(&p.payroll).await, contract);
+    // rls-arming: ok owner ends every payroll grant.
+    sqlx::query(
+        "UPDATE access_grants g SET valid_to = now() - interval '1 second' \
+          WHERE g.org_id = $1 AND EXISTS (SELECT 1 FROM access_role_lines l \
+                WHERE l.org_id = g.org_id AND l.role_id = g.role_id AND l.domain = 'pay')",
+    )
+    .bind(p.w.org)
+    .execute(&p.w.pool)
+    .await
+    .unwrap();
+    assert_eq!(asked(&p.payroll).await, None);
+    let right = Some(json!("access_grants"));
+    assert_eq!(
+        asked(&p.w.ops).await,
+        right,
+        "nobody may: the right is given first"
+    );
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn whoever_sees_the_pay_without_changing_it_corrects_the_rest_of_the_contract(pool: PgPool) {
     let mut p = paid(pool).await;
@@ -194,6 +249,11 @@ async fn the_pay_of_an_ended_employment_is_not_taken_up_again(pool: PgPool) {
             }
             Some(body)
         };
+        let card = format!("/api/v1/employees/{person}");
+        for (reader, may) in [(&p.hr, false), (&p.payroll, true)] {
+            let (_, card) = reader.call("GET", &card, None).await;
+            assert_eq!(card["pay_editable"], may, "the form asks for a pay: {card}");
+        }
         if untyped {
             // Right or wrong, a stated amount gets the same answer.
             for won in [2_750_000, 2_900_000] {

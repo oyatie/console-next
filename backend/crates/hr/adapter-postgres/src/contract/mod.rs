@@ -28,7 +28,7 @@ use crate::{HrError, HrService};
 mod pay_open;
 mod refusal;
 mod terms;
-pub use pay_open::ContractWithoutWage;
+pub use pay_open::{ContractWithoutWage, PayStep};
 pub use terms::{ContractRows, contract_standard_hours_in_tx};
 
 const MANAGE: Feature = Feature::EmployeeDirectoryManage;

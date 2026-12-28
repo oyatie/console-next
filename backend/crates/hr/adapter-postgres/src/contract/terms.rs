@@ -76,8 +76,8 @@ pub(crate) async fn insert_row(
     .await?)
 }
 
-/// The recorded pay a request leaves alone: that of the corrected row, of the contract that runs up to the
-/// new one for the same hours, or of the profile while there is no contract. A labour contract without a
+/// The recorded pay a request leaves alone: that of the corrected row, of the contract whose wage goes on with
+/// the new one, or of the profile while there is no contract. A labour contract without a
 /// wage has none, and the profile of somebody rehired may still name the pay of the time before.
 async fn kept_pay(
     tx: &mut Transaction<'_, Postgres>,

@@ -5,6 +5,7 @@ use console_action_inbox_application::{
     page_source_items,
 };
 use console_hr_adapter_postgres::HrService;
+use console_hr_adapter_postgres::contract::PayStep;
 use console_kernel_core::KernelError;
 use console_platform_authz::Principal;
 
@@ -25,12 +26,11 @@ pub(crate) async fn page(
             kind: "contract_pay".into(),
             title: row.name,
             created_at: row.created_at,
-            // The contract carries the wage; without the record right it is set on the payroll side.
             links: vec![ActionInboxLink {
-                kind: if row.keeps_record {
-                    "employee"
-                } else {
-                    "payroll_employee"
+                kind: match row.step {
+                    PayStep::Contract => "employee",
+                    PayStep::Payroll => "payroll_employee",
+                    PayStep::GiveRight => "access_grants",
                 }
                 .into(),
                 id: row.employee_id.to_string(),

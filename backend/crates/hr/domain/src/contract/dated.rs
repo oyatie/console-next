@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::{ContractKind, ContractRow, ContractTerms, in_force, validate_unpaid_terms};
+use super::{ContractKind, ContractRow, ContractTerms, PayUnit, in_force, validate_unpaid_terms};
 use console_kernel_core::KernelError;
 use time::Date;
 
@@ -26,8 +26,9 @@ pub fn correction_terms(
 }
 
 /// The contract whose wage `next` goes on with: the one in force up to the day before it starts, as long
-/// as the working hours and the kind of work paid for stay the same. An ended contract, or one for other
-/// hours, says nothing about the new pay.
+/// as the kind of work paid for and the time the wage is for stay the same. An hourly wage holds for any
+/// hours, a daily one for days of the same length, a monthly or yearly one for the same week. An ended
+/// contract says nothing about the new pay.
 #[must_use]
 pub fn handed_on<'a>(rows: &'a [ContractRow], next: &ContractTerms) -> Option<&'a ContractRow> {
     use ContractKind::{FixedTerm, OpenEnded, PartTime};
@@ -38,10 +39,19 @@ pub fn handed_on<'a>(rows: &'a [ContractRow], next: &ContractTerms) -> Option<&'
             || [last.kind, next.kind]
                 .iter()
                 .all(|kind| matches!(kind, OpenEnded | FixedTerm | PartTime)))
-            && last.weekly_minutes == next.weekly_minutes
-            && same(last.daily_minutes, next.daily_minutes)
-            && same(last.scheduled_days_per_week, next.scheduled_days_per_week)
-            && same(last.weekly_paid_minutes, next.weekly_paid_minutes)
+            && match last.pay_unit {
+                PayUnit::Hourly => true,
+                PayUnit::Daily if last.daily_minutes.is_some() && next.daily_minutes.is_some() => {
+                    last.daily_minutes == next.daily_minutes
+                }
+                // Without both days stated, the week is all there is to compare.
+                PayUnit::Daily | PayUnit::Monthly | PayUnit::Annual => {
+                    last.weekly_minutes == next.weekly_minutes
+                        && same(last.daily_minutes, next.daily_minutes)
+                        && same(last.scheduled_days_per_week, next.scheduled_days_per_week)
+                        && same(last.weekly_paid_minutes, next.weekly_paid_minutes)
+                }
+            }
     })
 }
 

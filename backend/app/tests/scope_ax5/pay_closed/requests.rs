@@ -63,7 +63,7 @@ async fn a_group_correction_does_not_show_or_confirm_the_pay(pool: PgPool) {
     assert_eq!(out["rows"][0]["fields"][0]["before"], "3100000", "{out}");
 }
 
-async fn pay_group(w: &World, name: &str, sensitive: bool) -> Uuid {
+async fn pay_group(w: &World, name: &str, sensitive: Option<bool>) -> Uuid {
     sqlx::query_scalar(
         "INSERT INTO pay_groups (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, \
                                  proration, channel, sensitive, pay_basis_allowed) \
@@ -104,9 +104,9 @@ async fn a_person_who_may_belong_to_the_sensitive_group_is_closed_to_payroll_wit
         (card["employment"].get("base_pay").is_some(), asked)
     };
     assert_eq!(open().await, (true, true));
-    pay_group(&p.w, "Executives", true).await;
+    pay_group(&p.w, "Executives", Some(true)).await;
     assert_eq!(open().await, (false, false), "in no group yet");
-    let staff = pay_group(&p.w, "Staff", false).await;
+    let staff = pay_group(&p.w, "Staff", Some(false)).await;
     // rls-arming: ok owner places the person in the other group.
     sqlx::query(
         "INSERT INTO employee_pay_group_assignments (org_id, employee_id, pay_group_id, effective_from) \
@@ -168,6 +168,19 @@ async fn a_sensitive_pay_waits_only_for_somebody_who_may_decide_it(pool: PgPool)
         out["rows"][0]["fields"][0]["path"].clone()
     };
     assert_eq!(path().await, "SECOND_PERSON", "an ordinary pay");
-    pay_group(&p.w, "Executives", true).await;
-    assert_eq!(path().await, "SOLE_HOLDER_REVIEW", "nobody else decides it");
+    // A group from before the mark counts as sensitive until somebody says it is not.
+    let group = pay_group(&p.w, "Executives", None).await;
+    for (sensitive, answer) in [
+        (None, "SOLE_HOLDER_REVIEW"),
+        (Some(true), "SOLE_HOLDER_REVIEW"),
+        (Some(false), "SECOND_PERSON"),
+    ] {
+        sqlx::query("UPDATE pay_groups SET sensitive = $2 WHERE id = $1")
+            .bind(group)
+            .bind(sensitive)
+            .execute(&p.w.pool)
+            .await
+            .unwrap();
+        assert_eq!(path().await, answer, "{sensitive:?}");
+    }
 }

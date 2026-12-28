@@ -18237,7 +18237,7 @@ export interface components {
             /** @description Command refusal code when can_decide is false; absent when allowed. */
             cannot_reason?: string;
         };
-        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, dispatch_offer, payroll_employee (a person's pay page), and people_review (id: unplaced or register, the people a counted row stands for). Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
+        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, dispatch_offer, payroll_employee (a person's pay page), access_grants (where a right is given; id: the person it is missing for), and people_review (id: unplaced or register, the people a counted row stands for). Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
         ActionInboxLink: {
             /** @description Canonical source-object kind. Registered values include approval_run, work_order, support_ticket, dispatch_offer, and people_review; other strings are forward-compatible but inert. */
             kind: string;
@@ -23617,6 +23617,8 @@ export interface components {
             pending_employment?: components["schemas"]["EmployeePendingEmploymentDetail"];
             /** @description With no employment profile (an import without an employment type), the reveal mask of the phone kept on the person; only POST /api/v1/employees/{id}/reveal returns the number. Absent when employment or pending_employment carries the phone, when none is recorded, and for callers without employee_directory_manage. */
             phone_e164?: string;
+            /** @description Whether the caller may state a pay for this person, none being recorded yet or with payroll_run_manage over them. False means that any pay sent for them is refused (pay_right_required). Absent for callers without employee_directory_manage. */
+            pay_editable?: boolean;
             /** @description Lifecycle events the server accepts for this employee right now, computed by the same state rules POST /api/v1/employees/{id}/lifecycle-events enforces (empty once EXITED, and empty for callers without employee_directory_manage, and empty on the caller's own record, people-self-33). Exits are not listed; they go through /api/v1/hr/exit-cases. */
             allowed_events: components["schemas"]["AllowedLifecycleEvent"][];
             /** @description Lifecycle events schedulable for an effective_date after schedule_after, computed by the same rules against the employee as they will stand after their last SCHEDULED event (e.g. RETURN_FROM_LEAVE after a scheduled LEAVE_OF_ABSENCE). Empty when nothing is scheduled (allowed_events then covers every date), once an exit is scheduled, for callers without employee_directory_manage, and on the caller's own record. */
