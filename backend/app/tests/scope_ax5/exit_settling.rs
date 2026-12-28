@@ -86,8 +86,15 @@ async fn the_only_administrator_settles_their_own_exit(pool: PgPool) {
     let mut l = leaving(pool).await;
     let uri = format!("/api/v1/hr/exit-cases/{}", l.case);
     let draft = format!("{uri}/approval-draft");
-    let hq = json!({ "hq_confirmation": true });
-    l.w.ok("POST", &format!("{uri}/confirm"), hq).await;
+    let lines = [
+        ("hr_basic", "view", "TENANT", None),
+        ("exit", "approve", "TENANT", None),
+    ];
+    let approver = holding(&mut l.w, &lines).await;
+    let hq = Some(json!({ "hq_confirmation": true }));
+    let confirm = format!("{uri}/confirm");
+    let (status, done) = approver.call("POST", &confirm, hq).await;
+    assert_eq!(status, StatusCode::OK, "{done}");
     l.settled().await;
     let ops = l.w.ops.user;
     // One account to a person: the leaver's own is let go, and nobody else keeps a right.
