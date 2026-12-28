@@ -88,7 +88,7 @@ test("a stored account keeps the name it was stored with until another bank is c
   await number().click();
   await sent(chosen("088", "Stored Bank"));
   await page.getByRole("button", { name: t("identifiers.bank.open") }).click();
-  await element(option("Stored Bank")).toHaveText("Harbour Bank");
+  await element(option("Harbour Bank")).toHaveAttribute("aria-selected", "true");
 });
 
 test("the field is there before the list, and keeps its text and the focus when the list arrives", async () => {

@@ -101,8 +101,9 @@ export function PathPicker({ id, options, value, onChange, onUnknown, names, pla
     else tell(text);
   };
   const offers = names && ((text: string, typed: string) => {
-    const o = options.find((option) => option.text === text)!;
-    return o.always || holds(o, plain(typed)) || names(typed).includes(o.id);
+    const o = options.find((option) => option.text === text);
+    // The list drawn is one step behind `options`: a text just replaced goes with the next step.
+    return !o || o.always || holds(o, plain(typed)) || names(typed).includes(o.id);
   });
   return (
     <ComboBox id={id} defaultFilter={offers} onOpenChange={onOpenChange} className={s.picker} aria-label={label} selectedKey={value || null} onSelectionChange={(k) => onChange((k as string) ?? "")} onInputChange={() => { if (unknown) tell(""); }} defaultItems={options} allowsEmptyCollection allowsCustomValue isInvalid={invalid || unknown !== ""} data-dense={dense || undefined} data-chosen={chosen ? true : undefined} data-form-value={value || unknown}>
