@@ -170,6 +170,27 @@ test("the menu and the overtime tab keep the month last opened", async () => {
   await browserExpect.poll(() => weeks.at(-1)).toBe("2026-12-14");
 });
 
+test("going back shows the month and the week that stood there, also where the address names none", async () => {
+  await page.clock.setFixedTime(new Date("2026-12-02T09:00:00+09:00"));
+  await open((m) => staff(m, 2));
+  const back = () => page.evaluate(() => (window as unknown as { goBack: () => void }).goBack());
+  const period = page.getByRole("group", { name: t("attendance.period.label"), exact: true });
+  const before = (unit: "attendance.week.prev" | "attendanceRecords.toolbar.prevMonth") => page.getByRole("button", { name: t(unit), exact: true });
+  await page.evaluate(() => (window as unknown as { openMenu: () => Promise<void> }).openMenu());
+  await before("attendanceRecords.toolbar.prevMonth").click();
+  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
+  await back();
+  await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
+  // This week reaches into November; the one before lies whole in it.
+  await page.getByRole("link", { name: t("attendance.tab.overtime"), exact: true }).click();
+  await browserExpect(before("attendance.week.prev")).toBeVisible();
+  const shown = await period.innerText();
+  await before("attendance.week.prev").click();
+  await browserExpect.poll(() => period.innerText()).not.toBe(shown);
+  await back();
+  await browserExpect.poll(() => period.innerText()).toBe(shown);
+});
+
 test("the list under the table reaches the last exception by scrolling, the date first, and the head's count filters the table", async () => {
   await open((m) => staff(m, 12, (n, c) => (n < 6 && c.plan_kind === "WORK" ? { marks: ["NO_RECORD"] } : {})));
   const total = 6 * 23;

@@ -33,6 +33,7 @@ vi.mock("react", async (original) => {
   } };
 });
 vi.mock("@tanstack/react-router", () => ({
+  useLocation: () => "entry",
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", ...(state.elsewhere ? { row: "elsewhere", from: "2026-10-01", to: "2026-10-02" } : {}) }), useNavigate: () => vi.fn() }),
   Link: ({ children, to, className }: { children: ReactNode; to: string; className?: string }) => <span data-href={to} className={className}>{children}</span>,
 }));

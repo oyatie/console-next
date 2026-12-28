@@ -42,5 +42,5 @@ const router = createRouter({
   history: createMemoryHistory({ initialEntries: [today ? "/attendance?tab=month" : `/attendance?tab=month&month=2026-12${named}`] }),
 });
 // The top menu's link names no month.
-Object.assign(window, { openMenu: () => router.navigate({ to: "/attendance", search: {} }) });
+Object.assign(window, { openMenu: () => router.navigate({ to: "/attendance", search: {} }), goBack: () => router.history.back() });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
