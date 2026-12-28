@@ -71,11 +71,11 @@ test("a lost phone is one step on the person's page: who to make sure of, the ne
   await page.getByRole("button", { name: "New phone · sign-in code", exact: true }).click();
   const ask = page.getByRole("dialog", { name: "New phone · sign-in code", exact: true });
   await expect(ask).toContainText("make sure the request really comes from Cook One");
-  const commit = ask.getByRole("button", { name: "Confirm with passkey and issue one-time code" });
+  const commit = ask.getByRole("button", { name: "Confirm with passkey and issue sign-in code" });
   await commit.click();
   await expect(ask).toContainText("Your passkey could not be verified");
   await commit.click();
-  const shown = page.getByRole("dialog", { name: "New one-time code", exact: true });
+  const shown = page.getByRole("dialog", { name: "New sign-in code", exact: true });
   await expect(shown).toContainText("ABCDE-12345");
   await expect(shown).toContainText("cook@bakery");
   await expect(shown).toContainText(/date of birth/i);
@@ -84,7 +84,7 @@ test("a lost phone is one step on the person's page: who to make sure of, the ne
   expect(requests[1]).toMatchObject({ path: "/api/v1/auth/admin/credential-reset", body: { user_id: login.id, step_up: { ceremony_id: "c" } } });
   // The code went missing on the way: the same place gives another one.
   await shown.getByRole("button", { name: "Code delivered" }).click();
-  await expect(page.getByRole("button", { name: "Confirm with passkey and issue one-time code" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm with passkey and issue sign-in code" })).toBeVisible();
 });
 
 test("a stolen phone: the login is blocked after one question, says since when, and comes back only with a new code", async () => {
@@ -96,7 +96,7 @@ test("a stolen phone: the login is blocked after one question, says since when, 
   await expect(page.locator("main")).toContainText(/Login blocked · .*2026/);
   await expect(page.getByRole("button", { name: /code/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Unblock login", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Confirm with passkey and issue one-time code" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm with passkey and issue sign-in code" })).toBeVisible();
   await expect(page.locator("main")).not.toContainText("Login blocked");
   const requests = await sent();
   expect(requests.map((r) => r.path)).toEqual(["/api/v1/users/account-1/deactivate", "/api/v1/users/account-1/activate"]);
