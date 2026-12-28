@@ -168,17 +168,17 @@ async function openLongList(page: Page, width: number, released: boolean) {
   return page.getByRole("grid", { name: t("approvals.list"), exact: true }).getByRole("columnheader");
 }
 
-// Console approval list columns: status first and the open command last, with the number, route, requester and date
-// only where the desk is wide. Once returns are released, bulk selection leads (its header is the select-all box,
-// with no text) and the due date follows the route.
+// Console approval list columns: status first and the open command last. Beside a paper on a small laptop the number
+// and the route still have room; the requester and the date only where the desk is wide. Once returns are released,
+// bulk selection leads (its header is the select-all box, with no text) and the due date follows the route.
 for (const [width, released] of [[1280, false], [1440, false], [1440, true]] as const) test(`Console approval list columns at ${width}px${released ? " once returns are released" : ""}`, async ({ page }) => {
   const select = released ? [""] : [];
-  const wide = width === 1440 ? [t("approvals.field.documentNo")] : [];
   const due = released ? [t("approvals.col.dueAt")] : [];
-  const wideTail = width === 1440 ? [t("approvals.preview.route"), ...due, t("approvals.col.requester"), t("approvals.col.requestedAt")] : [];
+  const wide = width === 1440 ? [t("approvals.col.requester"), t("approvals.col.requestedAt")] : [];
   const headers = await openLongList(page, width, released);
   await expect(headers).toHaveText([
-    ...select, t("approvals.col.status"), ...wide, t("approvals.col.title"), t("approvals.col.source"), ...wideTail, t("home.worklist.col.action"),
+    ...select, t("approvals.col.status"), t("approvals.field.documentNo"), t("approvals.col.title"), t("approvals.col.source"),
+    t("approvals.preview.route"), ...due, ...wide, t("home.worklist.col.action"),
   ]);
   if (released) await expect(headers.first().getByRole("checkbox", { name: t("approvals.select.all"), exact: true })).toBeVisible();
 });
