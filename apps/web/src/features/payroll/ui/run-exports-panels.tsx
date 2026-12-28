@@ -158,7 +158,10 @@ export function BankTransferPreview({ batch }: { batch: PayrollBankTransferBatch
             { header: t("payroll.exports.ledger.employee"), card: "title", rowHeader: true, cell: (row) => formatEmployeeLabel(row.employee_name, row.employee_number) },
             { header: t("payroll.exports.bank.department"), card: "fact", cell: (row) => row.department ?? "—" },
             { header: t("payroll.exports.ledger.net"), card: "status", cell: (row) => <bdi className="num">{fmtWon(row.net_pay_won)}</bdi> },
-            { header: t("payroll.exports.bank.account"), card: "fact", cell: (row) => row.bank_name && row.account_last4 ? <bdi className="num">{maskedAccount(row.bank_name, row.account_last4)}</bdi> : "—" },
+            { header: t("payroll.exports.bank.account"), card: "fact", cell: (row) => row.bank_name && row.account_last4 ? <>
+              <bdi className="num">{maskedAccount(row.bank_name, row.account_last4)}</bdi>
+              {row.doubt && <> <Chip tone="danger">{t(`identifiers.bank.doubt.${row.doubt}`, { code: row.bank_code ?? "" })}</Chip></>}
+            </> : "—" },
           ]}
         />
       )}

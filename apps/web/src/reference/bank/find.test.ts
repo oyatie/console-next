@@ -12,3 +12,7 @@ test("what people write finds the bank, or asks which one, as the server does", 
   expect(examples.names.length).toBeGreaterThan(20);
   expect(examples.names.map(({ text }) => ({ text, codes: findBanks(codes, text).map((bank) => bank.code) }))).toEqual(examples.names);
 });
+
+test("a name written in separate letters is the same name", () => {
+  expect(findBanks([{ code: "088", label: "Café Bank" }], "Café Bank".normalize("NFD"))).toHaveLength(1);
+});

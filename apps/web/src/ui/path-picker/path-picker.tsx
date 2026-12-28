@@ -9,9 +9,9 @@ import s from "./path-picker.module.css";
 
 /**
  * One place: its full path as text (searched and shown), its own `name` where the path says more, `also` the other names it
- * is found by, and a count beside it (e.g. its headcount). `always`: offered whatever is typed, and never what a text means.
+ * is found by, `was` those it is offered for and never taken by, and a count beside it (e.g. its headcount). `always`: offered whatever is typed, and never what a text means.
  */
-export type PathOption = { id: string; text: string; name?: string; also?: readonly string[]; content?: ReactNode; count?: string; always?: boolean };
+export type PathOption = { id: string; text: string; name?: string; also?: readonly string[]; was?: readonly string[]; content?: ReactNode; count?: string; always?: boolean };
 
 type Named = (typed: string) => readonly string[];
 const plain = (text: string) => text.normalize("NFC").trim().toLowerCase();
@@ -103,7 +103,7 @@ export function PathPicker({ id, options, value, onChange, onUnknown, names, pla
   const offers = names && ((text: string, typed: string) => {
     const o = options.find((option) => option.text === text);
     // The list drawn is one step behind `options`: a text just replaced goes with the next step.
-    return !o || o.always || holds(o, plain(typed)) || names(typed).includes(o.id);
+    return !o || o.always || holds(o, plain(typed)) || o.was?.some((name) => plain(name).includes(plain(typed))) || names(typed).includes(o.id);
   });
   return (
     <ComboBox id={id} defaultFilter={offers} onOpenChange={onOpenChange} className={s.picker} aria-label={label} selectedKey={value || null} onSelectionChange={(k) => onChange((k as string) ?? "")} onInputChange={() => { if (unknown) tell(""); }} defaultItems={options} allowsEmptyCollection allowsCustomValue isInvalid={invalid || unknown !== ""} data-dense={dense || undefined} data-chosen={chosen ? true : undefined} data-form-value={value || unknown}>

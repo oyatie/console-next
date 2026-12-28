@@ -9,12 +9,12 @@ import { createServer, type ViteDevServer } from "vite";
 import { browserEngine, browserTestOptimizeDeps, type Browser, type Page } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./bank-pick.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
-// Two banks carry "Farm" and one was called "Old Town" before, as on the real list.
+// Two banks carry "Farm", one was called "Old Town" before and one took "Merged Savings" over, as on the real list.
 const items = [
   { code: "088", label: "Harbour Bank", aliases: ["Harbour"] },
   { code: "011", label: "Farm Bank", aliases: ["Farm"] },
   { code: "012", label: "Local Farm Co-op", aliases: ["Farm"] },
-  { code: "031", label: "New Town Bank", aliases: ["Old Town"] },
+  { code: "031", label: "New Town Bank", aliases: ["Old Town"], former: ["Merged Savings"] },
 ];
 
 let server: ViteDevServer;
@@ -51,6 +51,9 @@ const none = { bank: null, extra: null };
 
 test("a former name finds the bank, and its code comes with it", async () => {
   await open();
+  await element(bank()).toBeVisible();
+  const width = async (field: ReturnType<typeof number>) => (await field.boundingBox())!.width;
+  expect(await width(bank().locator("..")), "as wide as the field below it").toBe(await width(number()));
   await bank().fill("Old T");
   await element(option("Harbour Bank")).toHaveCount(0);
   await option("New Town Bank").click();
@@ -76,10 +79,19 @@ test("a name two banks carry stays a question, also over a bank chosen before", 
   await element(page.getByText(t("identifiers.bank.which"))).toBeVisible();
   await element(bank()).toHaveValue("Farm");
   await sent(none);
-  await bank().fill("Farm");
+  await page.getByRole("button", { name: t("identifiers.bank.open") }).click();
   await option("Local Farm Co-op").click();
   await element(page.getByText(t("identifiers.bank.which"))).toHaveCount(0);
   await sent(chosen("012", "Local Farm Co-op"));
+});
+
+test("a bank merged into another is offered by its old name and never taken for it", async () => {
+  await open();
+  await bank().fill("Merged");
+  await element(option("New Town Bank")).toBeVisible();
+  await number().click();
+  await element(page.getByText(t("identifiers.bank.which"))).toBeVisible();
+  await sent(none);
 });
 
 test("a stored account keeps the name it was stored with until another bank is chosen", async () => {

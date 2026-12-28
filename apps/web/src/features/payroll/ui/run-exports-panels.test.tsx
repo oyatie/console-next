@@ -100,8 +100,9 @@ test("bank exclusions give each reason the server sends in words", () => {
     <BankTransferPreview
       batch={{
         run_id: runId, attribution_month: "2026-10", pay_date: "2026-11-25", run_status: "APPROVED", currency: "KRW",
-        batch_reference: "PAY-2026-10", transfer_count: 1, total_transfer_won: 3_100_000, excluded_count: excluded.length,
-        items: [{ line_id: "l1", employee_id: "e1", employee_name: "Kim", employee_number: "E001", department: "Platform", net_pay_won: 3_100_000, bank_account_registered: true, bank_name: "Synthetic Bank", account_last4: "6789", payment_memo: "2026-10" }],
+        batch_reference: "PAY-2026-10", transfer_count: 2, total_transfer_won: 6_200_000, excluded_count: excluded.length,
+        items: [{ line_id: "l1", employee_id: "e1", employee_name: "Kim", employee_number: "E001", department: "Platform", net_pay_won: 3_100_000, bank_account_registered: true, bank_name: "Synthetic Bank", account_last4: "6789", payment_memo: "2026-10" },
+          { line_id: "l2", employee_id: "e2", employee_name: "Lee", employee_number: "E002", net_pay_won: 3_100_000, bank_account_registered: true, bank_name: "Synthetic Bank", account_last4: "4321", bank_code: "004", doubt: "NAME_DIFFERS", payment_memo: "2026-10" }],
         excluded,
       }}
     />,
@@ -116,4 +117,8 @@ test("bank exclusions give each reason the server sends in words", () => {
   expect(html).toContain(t("payroll.exports.bank.department"));
   // The preview names the receiving account by its bank and last four digits only.
   expect(text).toContain("Synthetic Bank ••••6789");
+  // The file carries the bank's code alone, so a code that is another bank's is named beside that person only.
+  const doubt = t("identifiers.bank.doubt.NAME_DIFFERS", { code: "004" });
+  expect(rowOf(html, "Lee")).toContain(doubt);
+  expect(rowOf(html, "Kim")).not.toContain(doubt);
 });

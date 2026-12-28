@@ -47,7 +47,7 @@ Bank code list (backend/crates/refdata/lists/data/bank-2026-12-28.json), made
   from the bank codes the Korea Ocean Business Corporation published on the
   Korean open data portal in 2026, under the Korea Open Government License type
   1 (attribution). Its Korean title is in the file. Read on 2026-12-28, shortened
-  to the institutions that hold a salary account, with everyday and former names
-  added. Source: https://www.data.go.kr/data/15163980/fileData.do
+  to the banks, cooperatives, post office and securities firms in use, with
+  everyday and former names added. Source: https://www.data.go.kr/data/15163980/fileData.do
 
 Mozilla CA certificate bundle (webpki-roots), CDLA-Permissive-2.0.

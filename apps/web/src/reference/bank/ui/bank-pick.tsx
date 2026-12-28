@@ -53,9 +53,9 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
   const options: PathOption[] = [
     ...extras.map((choice) => ({ id: EXTRA + choice.value, text: choice.label })),
     ...(isPending && value ? [{ id: value.bank_code, text: value.bank_name }] : []),
-    ...banks.map(({ code, label: listedName, aliases = [] }) => code === value?.bank_code
-      ? { id: code, text: value.bank_name, content: listedName, also: [listedName, ...aliases] }
-      : { id: code, text: listedName, also: aliases }),
+    ...banks.map(({ code, label: listedName, aliases = [], former: was }) => code === value?.bank_code
+      ? { id: code, text: value.bank_name, content: listedName, also: [listedName, ...aliases], was }
+      : { id: code, text: listedName, also: aliases, was }),
     ...(isPending ? [] : [{ id: OTHER, text: t("identifiers.bank.other"), always: true }]),
   ];
   const picker = (id?: string) => <PathPicker
@@ -80,5 +80,5 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
     openLabel={t("identifiers.bank.open")}
     invalid={error != null}
   />;
-  return dense ? picker() : <Field label={label} required={required} error={error ?? (unknown ? t("identifiers.bank.which") : undefined)}>{(p) => picker(p.id)}</Field>;
+  return dense ? picker() : <Field label={label} required={required} error={error ?? (unknown ? t("identifiers.bank.which") : undefined)}>{(p) => <div>{picker(p.id)}</div>}</Field>;
 }

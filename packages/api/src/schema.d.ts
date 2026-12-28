@@ -30794,6 +30794,12 @@ export interface components {
             bank_name?: string;
             /** @description The receiving account's last four digits; the number itself is only in the CSV file. */
             account_last4?: string;
+            bank_code?: string;
+            /**
+             * @description The bank's name and code do not fit together, or the code is on no list; the file pays the code. Absent when they fit; optional for older servers.
+             * @enum {string}
+             */
+            doubt?: "NAME_DIFFERS" | "UNKNOWN_CODE";
             /** Format: int64 */
             net_pay_won: number;
             payment_memo: string;
@@ -33933,10 +33939,12 @@ export interface components {
             code: string;
             label: string;
             parent_label?: string | null;
-            /** @description Other names it is known by, former names included. Sent by the bank list; optional for older servers. */
+            /** @description Other names it is known by, those it was renamed from included. Sent by the bank list; optional for older servers. */
             aliases?: string[];
+            /** @description Names of the institutions merged into it; offered, never taken for it. Sent by the bank list. */
+            former?: string[];
             /** @description The code of every institution whose own name ends so, such as each savings bank. Sent by the bank list. */
-            ends_with?: string;
+            ends_with?: string[];
             /** Format: uri */
             citation_url?: string | null;
             abstract_workplace?: boolean | null;
