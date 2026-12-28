@@ -8,6 +8,7 @@
       "src/features/notifications/ui/bell-drawer.tsx",
       "src/lib/react/crash-console-extras.tsx",
       "src/lib/react/crash-details.tsx",
+      "src/routes/attendance-tabs.ts",
       "src/routes/not-found.tsx",
       "src/shell/console/operator-guide.tsx"
     ],
