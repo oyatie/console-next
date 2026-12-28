@@ -60,8 +60,8 @@ pub(crate) async fn tree(pool: &PgPool, w: &World) -> Tree {
         .enumerate()
     {
         sql.push_str(&format!(
-            "UPDATE employees SET org_unit_id = '{unit}', org_unit = 'x', hire_date = '2024-01-0{}' \
-               WHERE id = '{}';",
+            "UPDATE employees SET org_unit_id = '{unit}', org_unit = 'x', hire_on = '2024-01-0{0}', \
+               hire_date = '2024-01-0{0}' WHERE id = '{1}';",
             n + 1,
             w.people[n]
         ));
@@ -235,7 +235,12 @@ async fn tree_within_the_api_budget(pool: PgPool, people: usize) {
             ));
         }
     }
-    sql.push_str("ANALYZE;");
+    sql.push_str(&format!(
+        "UPDATE employees SET hire_on = DATE '2023-07-01' + substr(employee_number, 3)::int % 700 \
+           WHERE org_id = '{0}'; \
+         UPDATE employees SET hire_date = hire_on::text WHERE org_id = '{0}'; ANALYZE;",
+        w.org
+    ));
     seed(&pool, sql).await;
     let me = reader(&w);
     let seconds: f64 = include_str!("../../../../../app/slos/api-latency.openslo.yaml")

@@ -76,6 +76,9 @@ async fn the_file_holds_as_many_people_as_the_list_with_every_filter(pool: PgPoo
             narrowed.push(filter);
         }
     }
-    // Most of them do narrow this list.
+    // Most of them do narrow this list, the new ones among them.
     assert!(narrowed.len() >= 12, "{narrowed:?}");
+    for key in ["include_sub_units", "hired_from", "hired_to"] {
+        assert!(narrowed.iter().any(|f| f.get(key).is_some()), "{key}");
+    }
 }
