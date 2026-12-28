@@ -90,8 +90,11 @@ async fn only_holder(
     let (org, actor) = (principal.org_id, principal.user_id);
     for feature in REASON_READERS {
         let decided = own_record_decisions_many(tx, org, actor, own, feature).await?;
-        let sole = |(person, decision)| (decision == OwnRecord::SoleHolderOps).then_some(person);
-        alone.extend(decided.into_iter().filter_map(sole).map(|p| (feature, p)));
+        for (person, decision) in decided {
+            if decision == OwnRecord::SoleHolderOps {
+                alone.push((feature, person));
+            }
+        }
     }
     Ok(alone)
 }
