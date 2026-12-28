@@ -70,7 +70,7 @@ export function buildTenantColumns(health: ReadonlyMap<string, Health>): Column<
       card: "omit",
       wide: true,
       fit: true,
-      cell: (o) => <bdi className={`num ${s.nowrap}`}>{fmtDate(health.get(o.id)?.last_activity_at)}</bdi>,
+      cell: (o) => <bdi className={`num ${s.lateDate}`}>{fmtDate(health.get(o.id)?.last_activity_at)}</bdi>,
     },
     {
       header: t("tenants.col.created"),
