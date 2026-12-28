@@ -34,6 +34,7 @@ mod off_work_days;
 mod open_shift;
 mod overtime;
 mod overtime_days;
+mod overtime_days_beside;
 mod overtime_holds;
 mod overtime_source;
 mod own_limits;

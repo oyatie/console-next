@@ -16,14 +16,14 @@ use super::declared::{THU, TUE, WED, allow, day, only};
 use super::save::{cell, save, scheduled};
 use super::support::{TestReads, World, key, rows, today};
 
-async fn world(owner: PgPool) -> World {
+pub async fn world(owner: PgPool) -> World {
     let mut w = scheduled(owner).await;
     w.store = w.store.clone().with_declared_hours(true);
     w
 }
 
 /// Makes the caller the second person, so the first and the third are theirs to decide.
-async fn is_the_second_person(w: &World) {
+pub async fn is_the_second_person(w: &World) {
     // rls-arming: ok owner links the account to the second person's employee record.
     sqlx::query("UPDATE users SET employee_id=$1 WHERE org_id=$2 AND id=$3")
         .bind(w.people[1])
@@ -34,7 +34,7 @@ async fn is_the_second_person(w: &World) {
         .unwrap();
 }
 
-async fn type_in(w: &World, cells: &[(usize, Date, &str)]) {
+pub async fn type_in(w: &World, cells: &[(usize, Date, &str)]) {
     let cells = cells.iter().map(|(who, d, v)| cell(w, *who, *d, v));
     w.store
         .save_entries(&w.hr(), &key(), save(cells.collect()))
@@ -44,7 +44,7 @@ async fn type_in(w: &World, cells: &[(usize, Date, &str)]) {
 }
 
 /// The days as a reader of the month table sees them now, with their open minutes.
-async fn seen(w: &World, days: &[(usize, Date)]) -> Vec<OvertimeDay> {
+pub async fn seen(w: &World, days: &[(usize, Date)]) -> Vec<OvertimeDay> {
     let mut out = Vec::new();
     for (who, date) in days {
         let (minutes, _, _, entry_id) = day(w, *who, *date).await;
@@ -66,7 +66,7 @@ fn press(undo: bool, days: &[OvertimeDay]) -> OvertimeDaysInput {
     }
 }
 
-async fn decide(
+pub async fn decide(
     w: &World,
     undo: bool,
     days: &[OvertimeDay],
@@ -76,7 +76,7 @@ async fn decide(
         .await
 }
 
-fn left_out(w: &World, who: usize, work_date: Date, reason: DayLeftOut) -> OvertimeDayLeftOut {
+pub fn left_out(w: &World, who: usize, work_date: Date, reason: DayLeftOut) -> OvertimeDayLeftOut {
     OvertimeDayLeftOut {
         employee_id: w.people[who],
         work_date,
@@ -84,7 +84,7 @@ fn left_out(w: &World, who: usize, work_date: Date, reason: DayLeftOut) -> Overt
     }
 }
 
-fn receipt(days: u32, minutes: u32) -> OvertimeDaysReceipt {
+pub fn receipt(days: u32, minutes: u32) -> OvertimeDaysReceipt {
     OvertimeDaysReceipt {
         days,
         minutes,
@@ -281,116 +281,4 @@ async fn the_undo_takes_back_the_last_press_and_leaves_an_earlier_approval(owner
         refused.left_out,
         vec![left_out(&w, 0, TUE, DayLeftOut::Changed)]
     );
-}
-
-/// Refuses an hour before it is worked, as an approver does with an application.
-async fn refuse(w: &World, date: Date, from: i32, to: i32) {
-    // rls-arming: ok owner seeds a decision dated before the shift, which cannot be recorded now.
-    sqlx::query(
-        "INSERT INTO attendance_overtime_approvals (org_id, employee_id, work_date, from_minutes, to_minutes, approver_employee_id, \
-         method_code, evidence, recorded_by, recorded_at, decision_kind, decision_reason, idempotency_key, request_fingerprint) \
-         VALUES ($1, $2, $3, $4, $5, $6, 'IN_APP', '[]', $7, '2026-10-05T01:00:00Z', 'PRIOR_REJECTED', 'No work order', $8, repeat('a', 64))",
-    )
-    .bind(w.org)
-    .bind(w.people[0])
-    .bind(date)
-    .bind(from)
-    .bind(to)
-    .bind(w.people[1])
-    .bind(w.admin)
-    .bind(format!("refused-{date}"))
-    .execute(&w.owner)
-    .await
-    .unwrap();
-}
-
-/// What was refused before it was worked stays open and held: approving it takes a decision that
-/// looks at the refusal. Work outside the refused time is an ordinary day.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_day_with_overtime_refused_in_advance_is_left_out(owner: PgPool) {
-    let w = world(owner).await;
-    type_in(&w, &[(0, TUE, "9-20"), (0, WED, "8h+2"), (0, THU, "8-18")]).await;
-    for date in [TUE, WED, THU] {
-        refuse(&w, date, 1080, 1140).await;
-    }
-    let days = seen(&w, &[(0, TUE), (0, WED), (0, THU)]).await;
-    let open: Vec<u32> = days.iter().map(|d| d.minutes).collect();
-    assert_eq!(open, [120, 120, 60]);
-    let done = decide(&w, false, &days).await.unwrap();
-    assert_eq!(
-        done.left_out,
-        vec![
-            left_out(&w, 0, TUE, DayLeftOut::Refused),
-            left_out(&w, 0, WED, DayLeftOut::Refused),
-        ]
-    );
-    assert_eq!((done.days, done.minutes), (1, 60));
-    assert_eq!(day(&w, 0, TUE).await.0, 120);
-    assert_eq!(day(&w, 0, WED).await.0, 120);
-}
-
-/// Typed hours are approved as that entry: once it is corrected there is nothing of it to take
-/// back, and the answer says that the record is another one.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_undo_after_a_correction_names_the_corrected_record(owner: PgPool) {
-    let w = world(owner).await;
-    type_in(&w, &[(0, WED, "8h+2")]).await;
-    let days = seen(&w, &[(0, WED)]).await;
-    decide(&w, false, &days).await.unwrap();
-    let mut again = cell(&w, 0, WED, "8h+3");
-    again.base_entry_id = Some(days[0].entry_id);
-    w.store
-        .save_entries(&w.hr(), &key(), save(vec![again]))
-        .await
-        .unwrap();
-    let back = decide(&w, true, &days).await.unwrap();
-    assert_eq!(
-        back.left_out,
-        vec![left_out(&w, 0, WED, DayLeftOut::Corrected)]
-    );
-    assert_eq!(day(&w, 0, WED).await.0, 180);
-}
-
-/// Approved by the clock, then corrected to typed hours: the approval counts on, so the day still
-/// offers to take it back, and that works however much of it the typed overtime uses.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_approval_by_the_clock_is_taken_back_from_a_day_typed_as_hours_since(owner: PgPool) {
-    let w = world(owner).await;
-    type_in(&w, &[(0, TUE, "8-20"), (0, WED, "8-20")]).await;
-    let days = seen(&w, &[(0, TUE), (0, WED)]).await;
-    decide(&w, false, &days).await.unwrap();
-    let corrected = [(TUE, "8h+4"), (WED, "8h+1")].iter().zip(&days);
-    let cells = corrected.map(|((date, value), was)| {
-        let mut typed = cell(&w, 0, *date, value);
-        typed.base_entry_id = Some(was.entry_id);
-        typed
-    });
-    let cells = cells.collect();
-    w.store
-        .save_entries(&w.hr(), &key(), save(cells))
-        .await
-        .unwrap();
-    let mut now = seen(&w, &[(0, TUE), (0, WED)]).await;
-    for (day_now, counted) in now.iter_mut().zip([180, 60]) {
-        assert_eq!(day(&w, 0, day_now.work_date).await.1, counted);
-        day_now.minutes = counted;
-    }
-    assert_eq!(decide(&w, true, &now).await.unwrap(), receipt(2, 240));
-    assert_eq!(day(&w, 0, TUE).await.0, 240);
-    assert_eq!(day(&w, 0, WED).await.0, 60);
-}
-
-/// Hours typed by an approver are approved as typed, but never over a refusal.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_approver_who_types_over_a_refusal_approves_nothing(owner: PgPool) {
-    let w = world(owner).await;
-    is_the_second_person(&w).await;
-    refuse(&w, WED, 1080, 1140).await;
-    let cells = vec![cell(&w, 0, WED, "8h+3")];
-    w.store
-        .save_entries_approving(&w.hr(), &key(), save(cells), allow)
-        .await
-        .unwrap();
-    let (open, approved, _, _) = day(&w, 0, WED).await;
-    assert_eq!((open, approved), (180, 0));
 }
