@@ -17,6 +17,14 @@ async fn next_month(desk: &Desk, run: Uuid, people: &[(&'static str, Uuid)]) -> 
     next
 }
 
+async fn no_hire_date(pool: &PgPool, who: Uuid) {
+    sqlx::query("UPDATE employees SET hire_date = NULL, hire_on = NULL WHERE id = $1")
+        .bind(who)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 /// What a month can change is asked again the next month; the rest is said once.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_answer_holds_as_long_as_its_reason_can(pool: PgPool) {
@@ -33,6 +41,7 @@ async fn an_answer_holds_as_long_as_its_reason_can(pool: PgPool) {
     ];
     let people = uninsured(&desk, run, &reasons.map(|(reason, _)| reason)).await;
     let (_, short) = people[6];
+    no_hire_date(&pool, short).await;
     desk.calculate(run).await;
     let asked = open(&desk, run).await;
     for (reason, _) in reasons {
@@ -52,13 +61,7 @@ async fn an_answer_holds_as_long_as_its_reason_can(pool: PgPool) {
     for hired in [Some("2026-07-01"), Some("2026-06-10"), None] {
         match hired {
             Some(day) => dates(&pool, short, None, Some(day)).await,
-            None => {
-                sqlx::query("UPDATE employees SET hire_date = NULL, hire_on = NULL WHERE id = $1")
-                    .bind(short)
-                    .execute(&pool)
-                    .await
-                    .unwrap();
-            }
+            None => no_hire_date(&pool, short).await,
         }
         let refused = desk
             .resolve(next, asked["UNDER_A_MONTH"], "CONFIRM", "UNDER_A_MONTH")
